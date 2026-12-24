@@ -1,6 +1,6 @@
 /**
  * 把题稿的跟学文字配到教具上。制作、审稿和安装都要先核对触点和手势，
- * 避免某一问加减一步后，下一问念出错位的词。旧包没有 follow，仍使用原播放器。
+ * 避免某一问加减一步后，下一问念出错位的词。家庭服务在旧包缺稿时按课补齐。
  */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
 import { bookPlan } from './book-activity.ts';
@@ -12,7 +12,7 @@ import { SQUARES_ZONE } from './book-squares.ts';
 
 type Entry = BookFollow['entries'][number];
 
-// 迁移已有题稿时把原播放器使用的文字导出一次。新词不由应用重新生成。
+// 旧包开课和导出兼容稿共用同一个转换。新题的讲词始终以题稿为准。
 export function initialFollow(zone: string, script: BookExplanation): BookFollow {
   const entries = bookPlan(zone)!.starts.map((start, i): Entry => {
     const hit = script.methods[0].steps[start].hit!;

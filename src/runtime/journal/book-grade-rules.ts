@@ -2,6 +2,8 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { initialFollow } from '../../schema/book-follow.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceAnswers } from './book-distance-grade.ts';
@@ -260,7 +262,13 @@ export function practiceSummary(pages: readonly ZonePage[]) {
     })));
     const practiceZones = Object.keys(blanks);
     const activities = Object.fromEntries(practiceZones.map(id => [id, plans[id]]));
-    return { practiceZones, blankSizes: blanks, activities };
+    // 新稿的跟学词仍从 /guide 按题取。只有通过核对、确实没有随书稿的旧题才补词。
+    const legacyFollow: Record<string, BookFollow> = Object.create(null);
+    for (const page of pages) walkZones(page.zones, q => {
+      if (q.explanation && !q.explanation.follow && Object.hasOwn(activities, q.id))
+        legacyFollow[q.id] = initialFollow(q.id, q.explanation);
+    });
+    return { practiceZones, blankSizes: blanks, activities, ...(Object.keys(legacyFollow).length && { legacyFollow }) };
   });
 }
 

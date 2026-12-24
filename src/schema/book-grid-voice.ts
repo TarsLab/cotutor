@@ -9,9 +9,9 @@ import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide, pageTool } from './book-page-steps.ts';
 import { bookPlan } from './book-activity.ts';
 import { SQUARES_ZONE } from './book-squares.ts';
-import gridCues from './book-grid-v36.json' with { type: 'json' };
+import { legacyBook } from './book-legacy.ts';
 
-export { gridCues };
+export const gridCues = legacyBook?.grid ?? [];
 export const GRID_CUES = [...new Set(gridCues.flat())];
 // 首排逐格数，余下每排各有一句分组和一句累计。三幅图末尾都是算式、口诀和结论。
 export function gridCueCounts({ rows, cols }: Pick<GridSeries, 'rows' | 'cols'>) {
@@ -22,7 +22,7 @@ export function gridCueCounts({ rows, cols }: Pick<GridSeries, 'rows' | 'cols'>)
 export function gridLines({ mode, rows }: BookGridTool, script?: BookFollow) {
   const index = gridModes.indexOf(mode);
   const entry = script?.entries[index];
-  const cues = !script ? gridCues[index] : entry?.kind === 'grid' ? entry.cues : [];
+  const cues = !script ? gridCues[index] ?? [] : entry?.kind === 'grid' ? entry.cues : [];
   const cols = rows[0][1], split = cols + rows.length - 1;
   const end = gridCueCounts({ rows: rows.length, cols })[index] - 3;
   return {
@@ -47,7 +47,7 @@ export function pageCues(zone: string, start?: number, follow?: BookFollow): str
   if (start !== undefined && !starts.includes(start)) return [];
   if (pageTool(zone) === 'grid') {
     if (zone !== SQUARES_ZONE) return [];
-    return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
+    return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)] ?? [];
   }
   const cues = new Set<string>();
   for (const at of start === undefined ? starts : [start]) {

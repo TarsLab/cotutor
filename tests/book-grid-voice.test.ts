@@ -314,6 +314,17 @@ for (const q of fetched.slice(begin)) {
 }
 edition.dispose();
 
+// 同一课可以有旧稿和随书稿。补出的稿只能使用旧入口，不能因此放宽新稿的代次检查。
+const legacy = script('旧稿第一句');
+const mixed = new GridVoice('math', src, { [SQUARES_ZONE]: legacy });
+const oldStart = fetched.length;
+mixed.prepare(SQUARES_ZONE, 0, 0, legacy);
+assert.equal(fetched.length, oldStart + 3);
+assert.ok(fetched.slice(oldStart).every(q => !q.has('generation') && !q.has('b')));
+mixed.prepare(SQUARES_ZONE, 0, 0, firstEdition);
+assert.equal(fetched.at(-1)!.get('generation'), src.generation);
+mixed.dispose();
+
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
 silent.prepare(SQUARES_ZONE, 0);

@@ -22,7 +22,10 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review'>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(tutor: string, source?: { b: string; generation: string }) {
+  private readonly legacy?: Record<string, BookFollow>;
+
+  constructor(tutor: string, source?: { b: string; generation: string }, legacy?: Record<string, BookFollow>) {
+    this.legacy = legacy;
     this.tutor = tutor;
     this.source = source;
   }
@@ -48,9 +51,11 @@ export class GridVoice {
   private preload(at: number) {
     if (!this.lesson || at < 0) return;
     const { zone, start, cues, script } = this.lesson;
-    if (script && !this.source) return;
+    // 家庭服务补出的旧词仍走旧配音入口。只要是随书稿，就必须锁定来源和安装代次。
+    const fromBook = script && script !== this.legacy?.[zone];
+    if (fromBook && !this.source) return;
     for (let i = at; i < Math.min(at + 3, cues.length); i++) {
-      this.load(cues[i], { zone, start: String(start), cue: String(i), ...(script && this.source) });
+      this.load(cues[i], { zone, start: String(start), cue: String(i), ...(fromBook && this.source) });
     }
   }
 

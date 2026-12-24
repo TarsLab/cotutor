@@ -7,7 +7,7 @@ import type { PagePart, SquareProgress } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import { legacyWords } from './book-lesson-v36.ts';
+import { legacyBook } from './book-legacy.ts';
 import { missingFactor, type CakeDiagram, type IllustrationPlan } from './book-illustration.ts';
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
@@ -391,7 +391,7 @@ export function lessonFrames(zone: string, start: number, plan = bookPlan(zone))
   if (!plan) return [];
   const drawing = lessonDrawing(zone, start, plan);
   if (!drawing) return [];
-  const words = legacyWords(zone, plan, plan.starts.indexOf(start), drawing);
+  const words = legacyBook?.lesson(zone, plan, plan.starts.indexOf(start), drawing);
   return words ? legacyFrames(drawing, words) : [];
 }
 

@@ -6,7 +6,7 @@ import type { BookFollow } from './book-explanation.ts';
 import { multiplicationFact } from './book-lesson-story.ts';
 import { bookPlan } from './book-activity.ts';
 import type { SquareProgress } from './book-squares.ts';
-import legacy from './book-page-v36.json' with { type: 'json' };
+import { legacyBook } from './book-legacy.ts';
 
 export type PianoLine = 'white' | 'black' | 'answer';
 type Beat = { phase: SquareProgress['phase']; step: number };
@@ -92,7 +92,7 @@ export function pageGuide(zone: string, start: number, follow?: BookFollow) {
   if (!plan) return;
   const entry = follow?.entries[index];
   if (follow && (entry?.kind !== 'page' || pageProblem(plan, entry))) return;
-  const old: Record<string, Words[][]> = legacy;
+  const old: Record<string, Words[][]> = legacyBook?.pages ?? {};
   const lines = entry?.kind === 'page' ? entry.frames : old[zone]?.[index];
   if (!lines || lines.length !== plan.frames.filter(f => !('direction' in f)).length) return;
   let i = 0;

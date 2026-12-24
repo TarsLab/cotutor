@@ -54,6 +54,7 @@ import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, cutToolKey, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { bookPracticeBox } from '../../chalk/kit/book.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
@@ -290,6 +291,7 @@ interface Geo {
   revision?: string;
   generation?: string;
   followZones?: string[];
+  legacyFollow?: Record<string, BookFollow>;
   activities?: BookActivities;
   practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
   gridTools?: Record<string, BookMathTool>;
@@ -1344,7 +1346,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
       const bookLines = bookQuery ? fetchLines()
         .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
-        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
+        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; legacyFollow?: Record<string, BookFollow>; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1404,6 +1406,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (Array.isArray(j?.zones)) g.zones = j.zones;
         // 整式的原笔存于首格。首次回显前就要合并印刷格，后续加载讲解不会触发笔迹重绘。
         g.activities = j?.activities;
+        g.legacyFollow = j?.legacyFollow;
         g.practiceZones = j?.practiceZones;
         g.blankSizes = j?.blankSizes;
         paintCells();
@@ -1643,7 +1646,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
     const generation = geo.current?.generation;
-    const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined);
+    const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined,
+      geo.current?.legacyFollow);
     setVoice(player);
     return () => player.dispose();
   }, [squareTutor, geoKey]);
@@ -1696,7 +1700,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const lessonGuide = selected && !pageTool(selected.zone);
   const focusArea = (follow || squarePad) && squares ? squares.area : selected?.area;
-  const script = focusArea?.script.follow;
+  const script = focusArea && (focusArea.script.follow ?? geo.current?.legacyFollow?.[focusArea.id]);
   const pendingFollow = !pad && focusArea && !script && geo.current?.followZones?.includes(focusArea.id) ? focusArea : undefined;
   const squareTop = focusArea && focusArea.top + focusArea.sy * focusArea.box[1];
   squareFocus.current = squareTop;

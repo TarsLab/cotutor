@@ -1,7 +1,8 @@
 /**
- * 第 37 版及更早的 custom 只有格序。仅在装入旧包时补齐旧版公开题面，
+ * 旧包的原图题和口诀题缺少部分参数。仅在装入旧包时补齐原有公开题面，
  * 不借用新索引里的参数，避免更新题面后把旧版误判为兼容。新题只写逐题稿。
  */
+import { activities } from './book-activity-data.ts';
 import { GuideActivitySchema, type GuideActivity } from './book-activity-source.ts';
 
 type Details<T> = T extends { layout: 'illustration' } ? Omit<T, 'groups' | 'fields'> : never;
@@ -30,6 +31,20 @@ const original: Record<string, Details<GuideActivity>> = {
 export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, zone);
 
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
+  // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
+  const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (old?.layout === 'array' && activity.layout === 'array' && !activity.picture)
+    return { ...activity, picture: old.picture };
+  if (old?.layout === 'multiples' && activity.layout === 'multiples' && !activity.picture && old.picture)
+    return { ...activity, picture: old.picture };
+  if (old?.layout === 'meaning' && activity.layout === 'meaning' && !activity.picture && !activity.rows && !activity.cols)
+    return { ...activity, picture: old.picture, rows: old.rows, cols: old.cols };
+  if (old?.layout === 'missing' && activity.layout === 'missing' && !activity.equations)
+    return { ...activity, equations: old.equations };
+  if (old?.layout === 'machine' && activity.layout === 'machine' && !activity.machines)
+    return { ...activity, machines: old.machines };
+  if (old?.layout === 'game' && activity.layout === 'game' && !activity.examples)
+    return { ...activity, examples: old.examples };
   if (activity.layout !== 'custom' || !hasLegacyIllustration(zone)) return activity;
   // 重新按契约排列字段，让同一题的旧包和新包编出逐字相同的索引。
   return GuideActivitySchema.parse({ ...activity, ...original[zone] });

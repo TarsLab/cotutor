@@ -40,8 +40,8 @@
 .bk-lesson-guide:is([data-model="reasoning"],[data-model="word"])[data-demo-lines="3"] .bk-lesson-answer > span:last-child {
   grid-column:1 / -1;
 }
-.bk-lesson-guide[data-zone="81-2"] .bk-lesson-answer > span:nth-child(2) svg,
-.bk-lesson-guide:is([data-zone="82-1"],[data-zone="42-2"]) .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
+.bk-lesson-guide[data-green-line="2"] .bk-lesson-answer > span:nth-child(2) svg,
+.bk-lesson-guide[data-green-line="3"] .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
 @media (prefers-reduced-motion:no-preference) {
   .bk-lesson-answer > span { animation:bk-lesson-show .32s ease-out both; }
   .bk-lesson-answer path { animation:bk-lesson-ink .16s linear both; stroke-dasharray:1; }
@@ -129,7 +129,7 @@
   gap:min(1.05vh,10px); font-size:clamp(18px,min(3.4vw,4.5vh),35px);
 }
 .bk-lesson-guide[data-roll] .bk-roll-current .bk-page-art > svg { margin-block:0; }
-.bk-lesson-guide[data-zone="82-3"] .bk-roll-notes .bk-lesson-answer {
+.bk-lesson-guide[data-model="formula"] .bk-roll-notes .bk-lesson-answer {
   display:grid; grid-template-columns:repeat(2,max-content); gap:0 1.1em;
 }
 @media (min-width:641px) and (orientation:portrait) {

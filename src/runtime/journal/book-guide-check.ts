@@ -18,7 +18,13 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const dynamic = math && checkBookActivities(content).dynamic;
   const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
   const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
-  const minimum = dynamic ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+  const hasParameters = (q: PackedZone): boolean => {
+    const a = q.teacher?.activity;
+    return !!(a && ((a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
+      a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
+      || q.children?.some(hasParameters));
+  };
+  const minimum = dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');

@@ -8,6 +8,16 @@ import { readGridSeries } from './book-grid-series.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') {
+    if (a.layout === 'multiples' && a.motif === 'recall') return a.picture ? undefined : a;
+    if (!a.picture || a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4]) return;
+    if (a.layout === 'meaning') return a.rows && a.cols ? { ...a, rows: a.rows, cols: a.cols, picture: a.picture } : undefined;
+    if (a.layout === 'array') return { ...a, picture: a.picture };
+    return a;
+  }
+  if (a.layout === 'machine') return a.machines && { ...a, machines: a.machines };
+  if (a.layout === 'missing') return a.equations && { ...a, equations: a.equations };
+  if (a.layout === 'game') return a.examples && { ...a, examples: a.examples };
   if (a.layout !== 'illustration') return a;
   switch (a.task) {
     case 'keys': {

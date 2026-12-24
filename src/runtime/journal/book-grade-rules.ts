@@ -25,7 +25,8 @@ import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../..
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
-import { divisionPlan } from '../../schema/book-division.ts';
+import { divisionAnswers } from '../../schema/book-division-check.ts';
+import { divisionPlan, isDivision } from '../../schema/book-division.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { publicActivity } from '../../schema/book-illustration-source.ts';
 import { hasLegacyIllustration, normalizedActivity } from '../../schema/book-illustration-legacy.ts';
@@ -382,6 +383,11 @@ function checkedExercise(sheet: ZonePage, zone: string) {
       (config.layout === 'illustration' && !hasLegacyIllustration(zone)) || q.teacher?.feedback) return;
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
+  if (isDivision(config)) {
+    if (method.id !== config.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
+        starts.length !== config.starts.length || starts.some((v, i) => v !== config.starts[i])) return;
+    return checked(divisionAnswers(config, q));
+  }
   switch (config.layout) {
     case 'illustration': return checked(illustrationAnswers(config, q));
     case 'lengthLesson': return checked(distanceAnswers(config, writes()));
@@ -419,7 +425,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const checked = checkedExercise(sheet, zone);
   if (!checked) return;
   const { q, config, method, starts, expected } = checked;
-  const plan = divisionPlan(zone), activity = activityPlan(zone);
+  const activity = activityPlan(zone);
   const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
   // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
@@ -459,20 +465,6 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     const answers = multiplesAnswers(config, zone, method.steps.flatMap(s => s.write ?? []));
     return answers && rule(answers);
   }
-  if (plan) {
-    if (method.id !== plan.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
-        starts.length !== plan.starts.length || starts.some((v, i) => v !== plan.starts[i])) return;
-    if (plan.extra && q.regions?.length) return;
-    if (plan.layout === 'game') {
-      const [a, b] = plan.card, total = a * b;
-      const lines = [a + '×' + b + '=' + total, b + '×' + a + '=' + total, total + '÷' + a + '=' + b, total + '÷' + b + '=' + a];
-      return rule(new Map(ids.map((id, i) => [id, lines[i]])));
-    }
-    if (plan.layout === 'meaning') {
-      const values = ['4', '8', '8', '4', '4', '8'];
-      return rule(new Map(ids.map((id, i) => [id, values[i]])));
-    }
-  }
   if (q.regions?.length !== cells.length || !cells.every(id =>
     q.regions?.some(r => r.id === id && answerRegion(r)))) return;
   const writes = method.steps.flatMap(s => s.write ?? []);
@@ -492,9 +484,6 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
       if (value !== String(parseArithmetic(config.expressions[i])?.result)) return;
     } else if (activity) {
       if (!solutions(activity, i).includes(value)) return;
-    } else if (plan?.layout === 'array') {
-      // 印刷横线必须对应图中的整句口诀，防止把别版的积当作口诀批改。
-      if (plan.long?.includes(cell) ? value !== multiplicationFact(plan.rows, plan.cols) : !/^[1-9一二三四五六七八九]$/.test(value)) return;
     } else if (!/^\d{1,2}$/.test(value)) return;
     answers.set(ids[i], value);
   }

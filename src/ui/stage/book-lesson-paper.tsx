@@ -98,14 +98,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     ][group];
     return ['第' + (group + 1) + '幅棋图', left, 700, right, bottom];
   }
-  switch (zone) {
-    case '73-4': return ['七幅拼图', 194, 320, 837, 524];
-    case '75-1': return ['八朵花', 194, 58, 788, 294];
-    case '77-1': return ['九九消寒图', 192, 102, 430, 314];
-    case '81-2': return ['方格', 170, 151, 405, 337];
-    case '81-3.1': return ['圆片', 158, 480, 490, 585];
-    case '82-1': return ['方格', 160, 59, 477, 219];
-  }
+  if (spec?.layout === 'multiples' || spec?.layout === 'array' || spec?.layout === 'meaning') return spec.picture;
 }
 function paths(strokes: Ink, width: number, color = WRITE_INK) {
   return strokes.map((stroke, i) => <path key={i} d={'M' + stroke.join('L') + (stroke.length === 1 ? 'l.1 0' : '')}

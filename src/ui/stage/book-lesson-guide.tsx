@@ -138,6 +138,8 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const next = nextGuideStart(zone, start);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
+  const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
+    : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
   const last = boards.at(-1)?.last;
   const overview = cumulative && last && (frame.demo && !picture.pattern ? frame : last);
@@ -153,7 +155,7 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
     }
   }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
-    data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
+    data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length} data-model={frame.picture.kind}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}

@@ -181,13 +181,13 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
     const topic = card ?? hit ?? method.id;
     const task = reasoningPlan(q.id)?.task;
     const spec = bookPlan(q.id);
-    const heading = spec && 'sequence' in spec ? spec.heading
-      : illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
+    const heading = card && plan?.layout === 'game' ? undefined : spec && 'sequence' in spec ? spec.heading
+      : plan?.heading ?? illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
     const where = location(q.id) + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const notes = teachingNotes(q, hit);
     if (q.teacher?.teaching && !notes) return;
     if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, '第' + (frame!.step + 1) + '步。');
-    const check = illustration ? illustrationChecks[illustration.task] : checks[q.id];
+    const check = illustration ? illustrationChecks[illustration.task] : undefined;
     const teacher = notes ? ['教学重点（当前小问）', ...notes] : ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
       ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(check ? [check] : []),
       '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
@@ -251,18 +251,6 @@ const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
   cake: '先听孩子要问什么。区分每盘的草莓数、切成的小块数和其中没有草莓的块数。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
   missing: '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
 };
-const checks: Record<string, string> = {
-  '81-2': '同一张七列八行的图，竖看每列八格共七列，横看每行七格共八行。先看孩子把哪一排当作一组，再联系七八五十六。',
-  '81-3.1': '看圆片图解释每个数。4×8 表示八列，每列四个。32÷8 是按行分，32÷4 是按列分。让孩子指给你看一组在哪里。',
-  '81-3.2': '保留同一张卡上的三个数。先指总数，再看除数是哪个数，商就是另一个乘数。',
-  '81-3.3': '乘号旁缺一个乘数时先看积，除法先找总数。把要填的数放回乘法检查。',
-  '82-1': '六行九列。横看每行九格共六行，竖看每列六格共九列。总数始终是五十四，除数是一组有几格。',
-  '82-2.1': '三列算式各用一句口诀。除法先从积出发，指着除数找另一个乘数，留意第三列的顺序。',
-  '82-2.2': '左边沿箭头除以八，右边除以九。先看孩子跟的是哪支箭头，再判断是看错除数还是不会求商。',
-  '82-3': '示范用七九或三九。自己写换成四七二十八，要写两道不同的乘法和两道不同的除法，顺序不限。不要把示范卡和孩子的卡混淆。',
-};
-
-
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);

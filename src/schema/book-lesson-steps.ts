@@ -4,7 +4,7 @@
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
 import type { PagePart, SquareProgress } from './book-squares.ts';
-import { DIVISION_INPUTS, DIVISION_MISSING } from './book-division.ts';
+import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
 import { legacyWords } from './book-lesson-v36.ts';
@@ -32,7 +32,7 @@ export { multiplicationFact } from './book-lesson-story.ts';
 export type DivisionPicture =
   | { kind: 'array'; rows: number; cols: number; vertical: boolean; turn: boolean; item: 'square' | 'disc' | 'dot';
       lines: { prompt: string; answer: string; reveal: number; pick?: boolean }[] }
-  | { kind: 'machine'; total: number; each: number }
+  | { kind: 'machine'; total: number; each: number; first: boolean }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
   | ConnectionPicture
@@ -216,10 +216,10 @@ function turnArray(rows: number, cols: number, index: number) {
   return plan;
 }
 
-function counters(index: number) {
-  const vertical = index !== 1, each = vertical ? 4 : 8, groups = 32 / each;
+function counters(rows: number, cols: number, index: number) {
+  const vertical = index !== 1, each = vertical ? rows : cols, groups = vertical ? cols : rows;
   const plan = arraySteps({
-    kind: 'array', item: 'disc', rows: 4, cols: 8, vertical, turn: false,
+    kind: 'array', item: 'disc', rows, cols, vertical, turn: false,
     lines: [question('每组 ' + each + ' 个', 1, '每组 □ 个'), question('一共 ' + groups + ' 组', 2, '一共 □ 组')],
   });
   plan.group(vertical);
@@ -362,10 +362,10 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   return part.cells.filter((_, i) => step >= picture.lines[i === 1 ? 1 : 2].reveal);
 }
 
-export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 63;
-function machine(index: number) {
-  const total = DIVISION_INPUTS[index], each = index < 4 ? 8 : 9, groups = total / each;
-  const plan = layout({ kind: 'machine', total, each });
+export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * Math.min(63, 352 / (groups - 1));
+function machine({ total, each }: { total: number; each: number }, first: boolean) {
+  const groups = total / each;
+  const plan = layout({ kind: 'machine', total, each, first });
   plan.add('move', drag([105, 165], [400, 165]));
   plan.add('group', swipe([gateX(0, groups), 165], [gateX(groups - 1, groups), 165]));
   plan.show();
@@ -374,8 +374,8 @@ function machine(index: number) {
 
 export const triangle: [Point, Point, Point] = [[221, 72], [95, 249], [347, 249]];
 function formulaCard(a: number, b: number) {
-  const total = a * b, text = multiplicationFact(a, b);
-  const equations = [product(a, b), product(b, a), quotient(total, a), quotient(total, b)];
+  const text = multiplicationFact(a, b);
+  const equations = cardLines(a, b);
   const plan = layout({ kind: 'formula', a, b, fact: text, equations });
   const [top, left, right] = triangle;
   plan.add('fact', tap(221, 165));
@@ -421,17 +421,17 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
     case 'quotient': return completeFact(plan.facts[i], plan.gaps[i]);
     case 'dotFacts': return dotFacts(plan.rows, plan.cols);
     case 'array': return turnArray(plan.rows, plan.cols, i);
-    case 'meaning': return counters(i);
+    case 'meaning': return counters(plan.rows, plan.cols, i);
     case 'family': {
       const [a, b, divisor] = plan.facts[Math.floor(i / 3)];
       return relatedFacts(a, b, i % 3 === 0 ? a : i % 3 === 1 ? divisor : a * b / divisor, i % 3 === 0, false);
     }
     case 'missing': {
-      const [total, each, gap] = DIVISION_MISSING[i];
+      const { total, each, gap } = missingTerm(plan.equations[i]);
       return relatedFacts(each, total / each, each, gap, gap);
     }
-    case 'machine': return machine(i);
-    case 'game': return formulaCard(i === 0 ? 7 : 3, 9);
+    case 'machine': return machine(machineTerms(plan)[i], i < plan.machines[0].inputs.length);
+    case 'game': return formulaCard(...plan.examples[i]);
     case 'illustration': return illustrationLayout(plan, i);
   }
 }

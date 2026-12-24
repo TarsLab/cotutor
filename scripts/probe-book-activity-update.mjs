@@ -15,6 +15,7 @@ import { installZonePack } from '../src/memory/textbook-install.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
+import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
@@ -73,7 +74,7 @@ try {
   const grade = (revision, question = { zone }, body) => route(body ? 'POST' : 'GET',
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
-  const old = await install('0.6.3');
+  const old = await install(checkGuideRelease({ content }));
   const lesson = await update({ t: 'act', act: { k: '翻', page: {
     kind: 'book', id: base, src: b, title: '临时课', layout: 'math', pages: [page],
     cut: 0, pick: false, notebook: { source, tops: [0] },
@@ -81,6 +82,12 @@ try {
   assert.equal(lessonPage(lesson)?.id, base);
   assert.equal((await grade(old.revision, { zone: keys.id })).status, 200);
 
+  // 兼容从旧包开始演练。跨到新版本时，逐题补齐旧书原有的条件。
+  function upgrade(q) {
+    if (q.teacher?.activity) q.teacher.activity = normalizedActivity(q.id, q.teacher.activity);
+    q.children?.forEach(upgrade);
+  }
+  content.pages.forEach(page => page.zones.forEach(upgrade));
   content.revision++;
   keys.teacher.activity.heading = '分别数一数白键和黑键。';
   await assert.rejects(install('0.6.3'), /低估了所需的播放器版本/);

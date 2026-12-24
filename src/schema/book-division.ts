@@ -1,19 +1,33 @@
 /**
- * 人教二上第 81、82 页的题面与讲稿绑定。原书入口、答卷排法和讲解共用一份题干，
- * 例题先看图再写多处空，游戏换卡后才独立作答。印刷格的标准写法仍从服务端讲稿取。
+ * 用口诀求商的题面与讲稿绑定。原书入口、答卷排法和讲解共用一份题干，
+ * 例题先看图再写多处空，游戏换卡后才独立作答。算式按题稿的已知数生成。
  */
+import { product, quotient } from './book-lesson-story.ts';
 import { bookPlan, type CompiledActivity } from './book-activity.ts';
 
 export type DivisionPlan = Extract<CompiledActivity, { layout: 'array' | 'meaning' | 'family' | 'missing' | 'machine' | 'game' }>;
-export const DIVISION_INPUTS = [24, 48, 16, 40, 36, 18, 45, 27];
-export const DIVISION_MISSING: readonly [number, number, boolean][] = [
-  [35, 5, true], [42, 6, true], [49, 7, false],
-  [40, 8, false], [24, 8, false], [64, 8, true],
-];
+export function missingTerm(equation: string) {
+  const gap = equation.includes('×');
+  const [a, b] = equation.match(/\d+/g)!.map(Number);
+  return gap ? { total: b, each: a, gap } : { total: a, each: b, gap };
+}
+
+export function machineTerms(plan: Extract<DivisionPlan, { layout: 'machine' }>) {
+  return plan.machines.flatMap(({ inputs, divisor }) => inputs.map(total => ({ total, each: divisor })));
+}
+
+export function cardLines(a: number, b: number) {
+  return [product(a, b), product(b, a), quotient(a * b, a), quotient(a * b, b)];
+}
+
+export function isDivision(p: CompiledActivity): p is DivisionPlan {
+  return p.layout === 'array' || p.layout === 'meaning' || p.layout === 'family' ||
+    p.layout === 'missing' || p.layout === 'machine' || p.layout === 'game';
+}
+
 export function divisionPlan(zone: string): DivisionPlan | undefined {
   const p = bookPlan(zone);
-  if (p && (p.layout === 'array' || p.layout === 'meaning' || p.layout === 'family' ||
-      p.layout === 'missing' || p.layout === 'machine' || p.layout === 'game')) return p;
+  if (p && isDivision(p)) return p;
 }
 
 // 题面上的例号与数据里的分块编号无关。合并到单元长页后仍以书上的称呼为准。

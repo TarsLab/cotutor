@@ -167,15 +167,17 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('lotus'), expressions, flowers: z.array(count).length(3), extra: z.literal(true) }),
   z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks) }),
   z.strictObject({ ...cells, layout: z.literal('custom') }),
-  z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, long: z.array(name) }),
-  z.strictObject({ ...headed, layout: z.literal('meaning') }),
+  z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, picture: figure.picture.optional(), long: z.array(name) }),
+  z.strictObject({ ...headed, layout: z.literal('meaning'), rows: count.optional(), cols: count.optional(), picture: figure.picture.optional() }),
   z.strictObject({ ...headed, layout: z.literal('multiples'), motif: z.enum(['tangram', 'petals', 'plum', 'recall']),
-    factor: count, gaps: z.array(name).min(1).max(9).optional(),
+    factor: count, picture: figure.picture.optional(), gaps: z.array(name).min(1).max(9).optional(),
     lines: z.array(z.array(name).length(4)).max(16).optional() }),
   z.strictObject({ ...headed, layout: z.literal('family'), facts: z.array(z.tuple([count, count, count])).length(3) }),
-  z.strictObject({ ...headed, layout: z.literal('missing') }),
-  z.strictObject({ ...headed, layout: z.literal('machine') }),
-  z.strictObject({ ...headed, layout: z.literal('game'), card: pair }),
+  z.strictObject({ ...headed, layout: z.literal('missing'),
+    equations: z.array(z.string().regex(/^(?:[1-9]×_=[1-9]\d?|[1-9]\d?÷[1-9]=_)$/)).length(6).optional() }),
+  z.strictObject({ ...headed, layout: z.literal('machine'),
+    machines: z.array(z.strictObject({ divisor: count, inputs: z.array(quantity).length(4) })).length(2).optional() }),
+  z.strictObject({ ...headed, layout: z.literal('game'), card: pair, examples: z.array(pair).length(2).optional() }),
   z.strictObject({ ...headed, layout: z.literal('share'), total: z.int().min(2).max(36),
     item: z.enum(['yogurt', 'honey', 'banana']), parts: z.array(count).min(1).max(9) }),
   z.strictObject({ ...headed, layout: z.literal('quotient'), withResult: z.boolean(),
@@ -382,7 +384,7 @@ export function activityProblems(q: Item): string[] {
       return ix.length !== expected.length || ix.some((v, k) => v !== expected[k]);
     })) errors.push('本问没有对应到自己的算式与作答位置');
   }
-  if ('picture' in a && (a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4])) errors.push('原图范围无效');
+  if ('picture' in a && a.picture && (a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4])) errors.push('原图范围无效');
   if (a.layout === 'share' && (a.parts.length !== ids.length || a.parts.some(n => n < 2 || a.total % n)))
     errors.push('平均分份数与总数、格数不符');
   if (a.layout === 'quotient' && (a.gaps.length !== a.facts.length || ids.length !== a.facts.length * (a.withResult ? 3 : 2) ||

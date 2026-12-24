@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "a8822ec76615af1cb97e6eb1438198585ea36da4ef61835c7b95408ca835d97a",
+  "sha256": "775e57b62400ef79cb2486cb7d958dbc7be9b565d4e9ee673eb28e79694207a3",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 38,
+    "revision": 39,
     "layout": "math",
     "toc": [
       5
@@ -895,7 +895,8 @@
                 "badge": "1",
                 "layout": "multiples",
                 "motif": "tangram",
-                "factor": 7
+                "factor": 7,
+                "picture": ["七幅拼图", 194, 320, 837, 524]
               },
               "feedback": {
                 "complete": "一幅用七块。每添一幅，表里就多七块。七幅共四十九块，七七四十九。",
@@ -4660,7 +4661,8 @@
                     "75-格28",
                     "75-格29"
                   ]
-                ]
+                ],
+                "picture": ["八朵花", 194, 58, 788, 294]
               },
               "feedback": {
                 "complete": "一朵花对应一跳。跳了几次，就有几个八。跳满八次，共有六十四片花瓣。",
@@ -11056,7 +11058,8 @@
                 "badge": "3",
                 "layout": "multiples",
                 "motif": "plum",
-                "factor": 9
+                "factor": 9,
+                "picture": ["九九消寒图", 192, 102, 430, 314]
               },
               "feedback": {
                 "complete": "每染满一朵就过了九天。多一个九，可以先加十再减一。九朵都染满，共八十一天。",
@@ -18365,7 +18368,8 @@
                 "cols": 7,
                 "long": [
                   "81-格18"
-                ]
+                ],
+                "picture": ["方格", 170, 151, 405, 337]
               },
               "feedback": {
                 "complete": "七格一行有八行，八格一列有七列，都用七八五十六。",
@@ -18925,7 +18929,10 @@
                     "extra": true,
                     "heading": "看图说一说，每道算式表示什么意思？",
                     "badge": "1",
-                    "layout": "meaning"
+                    "layout": "meaning",
+                    "picture": ["圆片", 158, 480, 490, 585],
+                    "rows": 4,
+                    "cols": 8
                   },
                   "feedback": {
                     "complete": "八个一组能分四组，四个一组能分八组，都是三十二个圆片。",
@@ -20428,7 +20435,8 @@
                     ],
                     "heading": "方框里填几？",
                     "badge": "3",
-                    "layout": "missing"
+                    "layout": "missing",
+                    "equations": ["5×_=35", "6×_=42", "49÷7=_", "40÷8=_", "24÷8=_", "8×_=64"]
                   },
                   "feedback": {
                     "complete": "乘法里缺的乘数和除法里的商，都能用口诀找到。",
@@ -20954,7 +20962,8 @@
                 "cols": 9,
                 "long": [
                   "82-格10"
-                ]
+                ],
+                "picture": ["方格", 160, 59, 477, 219]
               },
               "feedback": {
                 "complete": "九格一行有六行，六格一列有九列，都用六九五十四。",
@@ -22564,7 +22573,8 @@
                     ],
                     "heading": "看箭头，填一填。",
                     "badge": "2",
-                    "layout": "machine"
+                    "layout": "machine",
+                    "machines": [{"divisor": 8, "inputs": [24, 48, 16, 40]}, {"divisor": 9, "inputs": [36, 18, 45, 27]}]
                   },
                   "feedback": {
                     "complete": "左边的商乘八，右边的商乘九，都能得到箭头前的数。",
@@ -23267,7 +23277,8 @@
                 "card": [
                   4,
                   7
-                ]
+                ],
+                "examples": [[7, 9], [3, 9]]
               },
               "feedback": {
                 "complete": "四七二十八，一句口诀能写出两道乘法和两道除法。",

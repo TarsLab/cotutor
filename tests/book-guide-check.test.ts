@@ -63,6 +63,21 @@ assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 
 // 不依赖整册校验也要从子题识别版本。再把题稿还原为只有格序的旧版。
 c.revision = 35;
+assert.equal(checkGuideRelease(pack), '0.6.4');
+assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
+for (const question of questions) {
+  const a = question.teacher!.activity!;
+  if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') delete a.picture;
+  if (a.layout === 'meaning') { delete a.rows; delete a.cols; }
+  if (a.layout === 'missing') delete a.equations;
+  if (a.layout === 'machine') delete a.machines;
+  if (a.layout === 'game') delete a.examples;
+}
+c.revision = 39;
+assert.throws(local, /第 39 版起须在题稿中给齐/);
+c.revision = 38;
+assert.equal(local().dynamic, false);
+c.revision = 35;
 assert.equal(checkGuideRelease(pack), '0.6.3');
 assert.throws(() => checkGuideRelease(pack, '0.6.2'), /播放器版本/);
 for (const q of illustrations) {

@@ -8,6 +8,8 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } f
 import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { PAGE_STARTS, questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
+import { gridSpeech } from '../../schema/book-grid-voice.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide, GridPicture } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
@@ -44,7 +46,7 @@ export function squareIndex(q: BookPractice | undefined, lesson: ReturnType<type
 }
 
 interface Props {
-  tool: BookGridTool; voice: GridVoice;
+  tool: BookGridTool; voice: GridVoice; script?: BookFollow;
   index: number; tools: BookGridTool[];
   onNext(index: number): void;
   onReview(index?: number): void;
@@ -75,13 +77,14 @@ function Figure({ tool, live, children }: {
   </div>;
 }
 
-export function SquareLesson({ tool, voice, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
+export function SquareLesson({ tool, voice, script, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
   const past = tools.slice(first, index).map((item, i) => ({
     start: first + i, content: <Figure tool={item}><Formula frame={gridReview(item).at(-1)!}/></Figure>,
   }));
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
+  const speak = (key: string) => voice.speak(gridSpeech(index, key, script));
   const steps = useMemo(() => gridReview(tool), [tool]);
   // -1 指拼好后等待点括号。翻到下一幅时只换教具，保留滚动位置和本次跟学的起点。
   const [review, setReview] = useState<{ index: number; at: number }>();
@@ -90,23 +93,23 @@ export function SquareLesson({ tool, voice, index, tools, onNext, onReview, onAc
   const current = at === undefined ? undefined : steps[Math.min(at, steps.length - 1)];
   const step = current ? 'sum' : at === -1 ? 'blank' : 'move';
   useEffect(() => {
-    voice.prepare(SQUARES_ZONE, PAGE_STARTS[SQUARES_ZONE][index]);
+    voice.prepare(SQUARES_ZONE, PAGE_STARTS[SQUARES_ZONE][index], 0, script);
     onAction({ op: 'open', mode: tool.mode, tool });
     // 再听一遍时从印刷原图开始。服务端对尚未移动过的原图忽略此动作。
     onAction({ op: 'reset' });
     return () => voice.stop();
-  }, [tool, voice, index]);
+  }, [tool, voice, index, script]);
 
   useLayoutEffect(() => { if (current) onProgress(current.progress); }, [current, onProgress]);
   useEffect(() => {
     if (!current || at === undefined || finished) return;
     let stopped = false, cancelHold: () => void;
     const hold = new Promise<void>(resolve => { cancelHold = voice.after(current.ms, resolve); });
-    void Promise.all([voice.speak(current.speech), hold]).then(() => {
+    void Promise.all([speak(current.speech), hold]).then(() => {
       if (!stopped) setReview({ index, at: at + 1 });
     });
     return () => { stopped = true; cancelHold(); };
-  }, [current, voice, finished, index, at]);
+  }, [current, voice, finished, index, at, script]);
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <section className="bk-square-lesson bk-page-guide bk-answer-paper" aria-label={names[tool.mode] + '，跟老师做'} data-step={step}
@@ -117,7 +120,7 @@ export function SquareLesson({ tool, voice, index, tools, onNext, onReview, onAc
     <GuideRoll voice={voice} current={index} past={past} onReview={onReview} ready={finished}
       onNext={index + 1 < tools.length ? () => onNext(index + 1) : undefined}>
       <Figure key={index} tool={tool} live={<GridGuide tool={tool} onAction={onAction}
-        onReady={() => setReview({ index, at: -1 })} speak={key => voice.speak(key)}
+        onReady={() => setReview({ index, at: -1 })} speak={speak}
         onProgress={onProgress} counted={current?.progress.row} paused={paused} />}>
         {current ? <Formula frame={current}/> :
           <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={at !== -1 || paused}

@@ -1,13 +1,17 @@
 /**
- * GET /api/kid/textbook/grid-voice?tutor&zone&start&cue 取当前小问的第 cue 句配音，从零编号。
+ * GET /api/kid/textbook/grid-voice?tutor&zone&start&cue[&b&generation] 取当前小问的第 cue 句配音，从零编号。
  * GET /api/kid/textbook/grid-voice?tutor&feedback 取刚刚交卷时老师选中的一句，不能按题号遍历讲评。
  * 与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
  * 缓存键包含音色，页面地址不含音色，换老师声音后浏览器必须回家庭服务重取。
  */
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
+import type { BookExplanation } from '../../schema/book-explanation.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
-import type { PaperFeedback } from '../../schema/book-squares.ts';
+import { pageNumber, SQUARES_SOURCE, type PaperFeedback } from '../../schema/book-squares.ts';
 import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import type { RouteResult } from './app.ts';
@@ -22,20 +26,30 @@ export function gridFeedback(ws: Workspace, tutor: string, text: string): PaperF
   return { text, voice };
 }
 
-function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
+async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   if (q.has('feedback')) {
     const line = comments.get(q.get('feedback')!);
     if (q.size === 2 && line && line.tutor === tutor && line.root === ws.root && line.until > Date.now()) return line.text;
     return;
   }
   const start = q.get('start') ?? '', cue = q.get('cue') ?? '';
-  if (/^\d+$/.test(start) && /^\d+$/.test(cue)) return pageCues(q.get('zone') ?? '', Number(start))[Number(cue)];
+  if (!/^\d+$/.test(start) || !/^\d+$/.test(cue)) return;
+  const zone = q.get('zone') ?? '';
+  if (!q.has('b') && !q.has('generation')) return pageCues(zone, Number(start))[Number(cue)];
+  // 与 /guide 绑定同一代。取不到时保留画面节拍，不能在换版后念到另一份讲词。
+  const b = q.get('b'), generation = q.get('generation');
+  if (!b || !generation || !pageNumber(zone)) return;
+  const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, 'installed', generation);
+  if (index?.sha256 !== SQUARES_SOURCE) return;
+  const json = await questionText(ws.root, index, pageNumber(zone), zone);
+  const script = json && (JSON.parse(json) as BookExplanation).follow;
+  if (script) return pageCues(zone, Number(start), script)[Number(cue)];
 }
 
 export async function gridVoice(ws: Workspace, q: URLSearchParams): Promise<RouteResult> {
   const id = q.get('tutor') ?? '', tutor = ws.config.tutors[id];
-  const text = voiceText(ws, id, q);
-  if (!text || !tutor?.enabled || canonicalSubject(tutor.subject) !== '数学') return { status: 404, json: { error: 'not_found' } };
+  const text = tutor?.enabled && canonicalSubject(tutor.subject) === '数学' && await voiceText(ws, id, q);
+  if (!text) return { status: 404, json: { error: 'not_found' } };
   const voice = cardVoice(ws.config.tutors, id);
   const result = voice && await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, timeoutMs: 8000 });
   return result && result.file

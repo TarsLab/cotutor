@@ -8,7 +8,7 @@ import { bookPlan } from '../src/schema/book-activity.ts';
 import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
 import { pageGroups, pageZones, pencilY } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
 import { handIn, played } from './_book-hand-in.mjs';
 import { checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank } from './_book-squares.mjs';
 import { oralRows as relationOralRows, relationWriting } from './_book-relations.mjs';
@@ -134,7 +134,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
     await tap(button);
     for (;;) {
       console.log(engine, zone, '跟着学', start);
-      const frames = lessonFrames(zone, start);
+      const frames = followFrames(zone, start, qs.get(zone).explanation.follow);
       const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
       await stage.locator(at + '[data-paused=false]').waitFor();
       const [history] = await Promise.all([
@@ -145,6 +145,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
       for (const frame of frames.filter(f => f.action)) {
         const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
         const { from, to } = await touchCue(action, 22000);
+        assert.equal(await action.getAttribute('aria-label', { timeout: 22000 }), frame.speech, zone + ' 跟学要用本题的讲词');
         if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
         else await page.touchscreen.tap(from.x, from.y);
       }

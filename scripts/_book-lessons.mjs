@@ -15,7 +15,7 @@ import { reviewAnswers, reviewPaper } from './_book-review.mjs';
 import { practiceAnswers, practicePaper } from './_book-practice.mjs';
 import { productAnswers, productPaper } from './_book-connections.mjs';
 import { studyAnswers, studyPaper } from './_book-study.mjs';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { expectMissing, handIn, played } from './_book-hand-in.mjs';
@@ -471,7 +471,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     await button.tap();
     for (;;) {
       console.log(engine, zone, '跟着学', start);
-      const frames = lessonFrames(zone, start);
+      const frames = followFrames(zone, start, qs.get(zone).explanation.follow);
       const label = fromPaper ? zone + '-指定空' + start : start ? zone + '-接着学' + start : zone;
       const active = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
       if (history.length === 1) {
@@ -500,6 +500,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await action.waitFor({ timeout: 22000 });
           await review();
         }
+        assert.equal(await action.getAttribute('aria-label', { timeout: 22000 }), frame.speech, zone + ' 跟学要用本题的讲词');
         await gesture(action, frame);
       }
       // 示范已经写出、最后一句还没讲完时，不应提前宣告结束。

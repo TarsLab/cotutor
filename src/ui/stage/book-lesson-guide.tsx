@@ -6,7 +6,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
-import { lessonFrames, weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
+import { followFrames } from '../../schema/book-follow.ts';
+import { weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
@@ -23,7 +25,7 @@ import './book-lesson-guide.css';
 import './book-study-guide.css';
 
 interface Props {
-  zone: string; start: number; voice: GridVoice;
+  zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
   onReview(start?: number): void;
   onNext?(start: number): void;
@@ -92,12 +94,12 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, onProgress, onClose, onNext, past, onReview }: Props) {
-  const frames = useMemo(() => lessonFrames(zone, start), [zone, start]);
+export function LessonGuide({ zone, start, voice, script, onProgress, onClose, onNext, past, onReview }: Props) {
+  const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
-    const last = lessonFrames(zone, start).at(-1)!;
+    const last = followFrames(zone, start, script).at(-1)!;
     return { start, last, content: <Blackboard frame={last}/> };
-  }), [zone, past]);
+  }), [zone, past, script]);
   const [index, setIndex] = useState(0);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
@@ -108,9 +110,9 @@ export function LessonGuide({ zone, start, voice, onProgress, onClose, onNext, p
   const callbacks = useRef({ onProgress, onClose });
   callbacks.current = { onProgress, onClose };
   useEffect(() => {
-    voice.prepare(zone, start);
+    voice.prepare(zone, start, 0, script);
     return () => voice.stop();
-  }, [zone, start, voice]);
+  }, [zone, start, voice, script]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onClose();
     else callbacks.current.onProgress({ phase: frame.phase, step: frame.step });

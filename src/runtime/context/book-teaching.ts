@@ -17,10 +17,10 @@ import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-pr
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
-import { GRID_EQUATIONS, GRID_ENDINGS } from '../../schema/book-grid-voice.ts';
+import { GRID_EQUATIONS, GRID_ENDINGS, GRID_FACTS, GRID_TOTALS, gridSpeech } from '../../schema/book-grid-voice.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
-import { pageGuide } from '../../schema/book-page-steps.ts';
-import { lessonFrames, multiplicationFact, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
+import { followFrames, followPage } from '../../schema/book-follow.ts';
+import { multiplicationFact, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
 import { CAKE_QUESTION, decodeOral, lessonExtras, pageGroups, pageNumber, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
@@ -40,6 +40,8 @@ export function teachingNotes(zone: Zone, hit?: string) {
 
 type Square = NonNullable<BookPracticePosition['square']>;
 const gridHits = ['左图', '中图', '右图'];
+const gridModes = ['rows', 'slide', 'stair'] as const;
+const lineNote = (text?: string) => text ? '本步讲词「' + text + '」。' : '';
 
 // 课本例子、规律观察借用相邻行的答格。换卡、换数和自拟问题的独立作答也不能为演示作证。
 function historyCell(zone: string, start: number, cell: string) {
@@ -64,15 +66,16 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
   let result: string;
   if (q.id === SQUARES_ZONE) {
     const i = parts.indexOf(old);
-    const mode = (['rows', 'slide', 'stair'] as const)[i];
+    const mode = gridModes[i];
     if (gridHits[i] !== hit || !mode) return;
-    result = GRID_EQUATIONS[mode] + GRID_ENDINGS[mode];
+    const script = q.explanation?.follow;
+    result = gridSpeech(i, GRID_EQUATIONS[mode], script) + gridSpeech(i, GRID_ENDINGS[mode], script);
   } else if (pageNumber(q.id) === SQUARES_PAGE) {
-    const last = pageGuide(q.id, old.start)?.frames.at(-1);
+    const last = followPage(q.id, old.start, q.explanation?.follow)?.frames.at(-1);
     if (!last || !('speech' in last) || last.phase !== 'fill') return;
     result = last.speech;
   } else {
-    const last = lessonFrames(q.id, old.start).at(-1);
+    const last = followFrames(q.id, old.start, q.explanation?.follow).at(-1);
     if (!last?.demo) return;
     result = last.summary.replace(/。$/u, '') + '。';
   }
@@ -123,9 +126,13 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   const prep = teachingNotes(zone, hit), progress = screen(s, index);
   if (!progress) return;
   if (s.reviewStart !== undefined) return reviewContext(zone, start, s, progress);
+  const mode = gridModes[index], script = zone.explanation?.follow;
+  const cue = s.phase === 'multiply' ? GRID_EQUATIONS[mode] : s.phase === 'result' ? GRID_FACTS[mode] :
+    s.phase === 'fill' ? GRID_ENDINGS[mode] : s.phase === 'count' && s.row ? GRID_TOTALS[s.row - 1] : undefined;
   return {
     cell: s.cell,
-    where: '原图引导，课本第76页第3题「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress,
+    where: '原图引导，课本第76页第3题「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress
+      + lineNote(cue && script ? gridSpeech(index, cue, script) : undefined),
     teacher: prep ?? [],
   };
 }
@@ -148,7 +155,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   if (n !== SQUARES_PAGE) {
     if (!method || !stepAt || (part.start && !hit)) return;
     const prep = q.teacher?.prep?.find(p => p.method === method.id);
-    const frames = lessonFrames(q.id, part.start), last = frames.at(-1);
+    const frames = followFrames(q.id, part.start, q.explanation?.follow), last = frames.at(-1);
     if (!prep || !last) return;
     const writing = s.phase === 'write' || s.phase === 'submitted';
     const frame = frames.find(f => f.step === s.step && f.phase === s.phase);
@@ -157,7 +164,8 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const name = questionName(q.id);
     const progress = writing
       ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
-      : '跟着学，画面是「' + frame!.summary + '」。' + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
+      : '跟着学，画面是「' + frame!.summary + '」。' + lineNote(q.explanation?.follow && frame!.speech)
+        + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
     const plan = divisionPlan(q.id);
     const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
     const topic = card ?? (writing && q.id === '74-2' ? '四和七的卡片' : hit ?? method.id);
@@ -178,7 +186,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const paper = writing ? onPaper(q.id, s.cell, cells) : '';
     return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
   }
-  const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
+  const teacher = teachingNotes(q, hit), plan = followPage(q.id, part.start, q.explanation?.follow);
   if (!hit || !teacher || !plan) return;
   const writing = s.phase === 'write' || s.phase === 'submitted';
   const place = '课本第76页第' + q.id.slice(-1) + '题「' + hit + '」';
@@ -196,7 +204,8 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     return { cell: s.cell, where: where + progress, teacher };
   }
   const step = s.step;
-  if (step === undefined || !plan.frames.some(f => f.phase === s.phase && f.step === step)) return;
+  const matching = plan.frames.filter(f => f.phase === s.phase && f.step === step);
+  if (step === undefined || !matching.length) return;
   // 语音展示和手势等待可能共用一步。只说孩子已经完成的动作，不推断他听完了哪句话。
   const progress = () => {
     switch (plan.kind) {
@@ -213,7 +222,8 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     }
   };
   if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, progress());
-  return { cell: s.cell, where: where + progress() + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
+  const line = q.explanation?.follow && matching.length === 1 && 'speech' in matching[0] ? matching[0].speech : undefined;
+  return { cell: s.cell, where: where + progress() + lineNote(line) + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }
 
 // 兼容没有逐问备课的旧包。新版只取讲稿当前小问的内容。

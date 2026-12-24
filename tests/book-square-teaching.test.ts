@@ -45,6 +45,12 @@ assert.match(stair.teacher.join(''), /掌握转化思想.*5格和7格.*5＋7＝1
 assert.doesNotMatch(stair.teacher.join(''), /8×4|32/);
 assert.match(squareContext(position(2, { phase: 'fill' }), pages)!.where, /演示.*还没有交/);
 assert.match(squareContext(position(2, { phase: 'submitted', closed: true }), pages)!.where, /收起前.*已提交/);
+const revised = structuredClone(pages);
+const grid = revised[0].zones[0].explanation!.follow!.entries[0];
+assert.ok(grid.kind === 'grid');
+grid.cues[grid.cues.length - 3] = '四排都是八个。';
+assert.match(squareContext(position(0, { phase: 'multiply' }), revised)!.where, /四排都是八个/);
+assert.doesNotMatch(squareContext(position(0, { phase: 'write' }), revised)!.where, /四排都是八个/);
 check('写字、点图与交题后追问都只给当前图的数学事实、误区及理解依据', true);
 
 for (const bad of [position(2, { phase: 'slide' }), position(1, { phase: 'count', row: 1 }),
@@ -217,7 +223,10 @@ for (const p of parts) {
   assert.equal(current(p, { phase: 'turn' }), undefined);
 }
 check('第 76 页另四题的 27 个起点逐步核对备课，30 个手写空不接收错配动作', true);
-assert.match(current(parts[12], { phase: 'result', step: 3 })!.where, /黑键总数尚未显示/);
+const white = current(parts[12], { phase: 'result', step: 3 })!.where;
+assert.match(white, /黑键总数尚未显示.*七七四十九/);
+assert.doesNotMatch(white, /三十五/);
+assert.doesNotMatch(current(parts[12], { phase: 'fill', step: 3 })!.where, /本步讲词/, '琴键的多句示范共用同一步，不猜孩子听到了哪句');
 assert.match(current(parts[12], { phase: 'fill', step: 3 })!.where, /写单位和答句.*尚未独立交题/);
 assert.match(current(parts[12], { phase: 'write' }, '81.76-黑键')!.where, /黑键.*在无提示的答卷.*汉字和单位已印好/);
 assert.match(current(parts[12], { phase: 'submitted' })!.where, /提交整张手写答卷/);

@@ -30,6 +30,7 @@ const load = (change: Record<string, string> = {}) => gridVoice(ws, new URLSearc
 }));
 try {
   const invalid: Record<string, string>[] = [
+    { b: '数学.pdf' }, { generation: '仅指定一代' },
     { tutor: 'english' }, { tutor: 'missing' }, { tutor: 'other' }, { start: '1' }, { zone: 'constructor' },
     { zone: '76-1.9' }, { cue: '' }, { cue: '-1' }, { cue: '500' }, { cue: 'abc' }, { cue: '4', start: '2' },
   ];
@@ -295,6 +296,23 @@ assert.equal(played.at(-1)?.buffer?.n, 6);
 played.at(-1)!.onended!();
 await jump;
 sequence.dispose();
+
+// 升级后仍按已打开的那一代取词。换句要重新预取，同题同句不重发，也不能把原文放进地址。
+const src = { b: '数学.pdf', generation: '已打开的版本' };
+const edition = new GridVoice('math', src);
+const script = (first: string) => ({ v: 1 as const, entries: [{ kind: 'grid' as const, hit: '左图', cues: [first, '二', '三'] }] });
+const firstEdition = script('原稿第一句');
+const begin = fetched.length;
+edition.prepare(SQUARES_ZONE, 0, 0, firstEdition);
+edition.prepare(SQUARES_ZONE, 0, 0, firstEdition);
+edition.prepare(SQUARES_ZONE, 0, 0, script('新稿第一句'));
+assert.deepEqual(fetched.slice(begin).map(q => q.get('cue')), ['0', '1', '2', '0', '1', '2']);
+for (const q of fetched.slice(begin)) {
+  assert.equal(q.get('b'), src.b);
+  assert.equal(q.get('generation'), src.generation);
+  assert.equal(q.size, 6);
+}
+edition.dispose();
 
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');

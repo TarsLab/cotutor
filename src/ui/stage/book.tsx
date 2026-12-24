@@ -285,6 +285,8 @@ interface Cam { cx: number; cy: number; s: number }
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
   revision?: string;
+  generation?: string;
+  followZones?: string[];
   practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
   gridTools?: Record<string, BookMathTool>;
   series?: string[];
@@ -1336,7 +1338,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
       const bookLines = bookQuery ? fetchLines()
         .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
-        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
+        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1470,6 +1472,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (p.kind === 'book') {
         const j = await material;
         if (cancelled || geo.current !== g) return;
+        g.followZones = j?.followZones; g.generation = j?.generation;
         g.revision = j?.revision; g.gridTools = j?.gridTools;
         g.series = gridSeriesKeys(j?.gridTools);
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation, g.series);
@@ -1500,7 +1503,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               if (g !== geo.current) return;
               const zone = { id, kind: 'problem' as const, label: entry.label, box: entry.box, regions: entry.regions, explanation: script };
               const [full] = pageGuides([{ page: entry.page, zones: [zone] }], g.sheets, g.base, doc);
-              if (full) { Object.assign(entry, full, { depth: entry.depth }); setGeoRev(n => n + 1); }
+              if (full) {
+                // 只替换与讲稿有关的字段。原书画布是只读 getter，保留题区引用供答卷和跟学复用。
+                entry.script = full.script;
+                entry.images = full.images;
+                entry.detail = full.detail;
+                setGeoRev(n => n + 1);
+              }
             }).catch(() => { queries.delete(id); });
             queries.set(id, task);
             return task;
@@ -1626,7 +1635,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const [voice, setVoice] = useState<GridVoice>();
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
-    const player = new GridVoice(squareTutor);
+    const generation = geo.current?.generation;
+    const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined);
     setVoice(player);
     return () => player.dispose();
   }, [squareTutor, geoKey]);
@@ -1679,6 +1689,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const newLesson = selected && selected.area.page !== SQUARES_PAGE;
   const focusArea = (follow || squarePad) && squares ? squares.area : selected?.area;
+  const script = focusArea?.script.follow;
+  const pendingFollow = !pad && focusArea && !script && geo.current?.followZones?.includes(focusArea.id) ? focusArea : undefined;
   const squareTop = focusArea && focusArea.top + focusArea.sy * focusArea.box[1];
   squareFocus.current = squareTop;
   useLayoutEffect(() => {
@@ -1819,6 +1831,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const cell = paperPlace && paperCell(paperPlace.cell);
     if (cell) openPad(cell);
   };
+  // 摘要没有跟学分句。只取点中的题，迟到的讲稿不能让上一题重新开口。
+  useEffect(() => {
+    const g = geo.current;
+    if (!pendingFollow || !g?.loadGuide) return;
+    let active = true;
+    void g.loadGuide(pendingFollow.id).then(() => {
+      if (active && g === geo.current && !pendingFollow.script.follow) closeLesson();
+    });
+    return () => { active = false; };
+  }, [pendingFollow, geoKey]);
   const visibleQuestion = question ?? (showingHint ? example : undefined);
   // 追问有时印在上一问的答案下面。上滑、点字和截取当前窗时也要盖住中间的解法。
   const cover = visibleQuestion && practiceInfo?.box && visibleQuestion.box[1] > practiceInfo.box[1]
@@ -3209,14 +3231,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {part && voice && !pad && newLesson ? <LessonGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
+        {pendingFollow ? null : part && voice && !pad && newLesson ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
           onNext={paperPlace && (studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
-        : part && voice && !pad ? <PageGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
+        : part && voice && !pad ? <PageGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
-        : follow && !pad ? <SquareLesson tool={follow.tool} voice={follow.voice} index={squareAt}
+        : follow && !pad ? <SquareLesson script={script} tool={follow.tool} voice={follow.voice} index={squareAt}
           tools={follow.squares.keys.map(k => tools![k] as BookGridTool)}
           onNext={i => {
             sendCut({ op: 'close' });

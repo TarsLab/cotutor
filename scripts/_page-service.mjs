@@ -72,7 +72,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, mathPage, mathTitle }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, mathPage, mathTitle }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -85,7 +85,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   });
   if (audioMs) mouth.audioMs = audioMs;
   const { TRIAL_KID_VOICE } = await import('../src/app/http/trial-voice.ts');
-  const tts = await startFakeTts({ wav: PROBE_WAV, vadVoice: homePage || openMic ? TRIAL_KID_VOICE : undefined });
+  const tts = await startFakeTts({ wav: readTtsText ? undefined : PROBE_WAV, vadVoice: homePage || openMic ? TRIAL_KID_VOICE : undefined });
   if (teacher) process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
   process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;
   process.env.COTUTOR_TTS_ENDPOINT = tts.url;

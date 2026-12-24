@@ -3,14 +3,16 @@
  * 提前取后两句，滑过几格按顺序念。断网或超时仍留一拍看数字，避免临时换成别的声音。
  * 孩子提问时下载可以继续，播放、保底时钟和演示一起暂停，收起后迟到的音频一律丢弃。
  */
+import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 
 export class GridVoice {
   private readonly tutor: string;
+  private readonly source?: { b: string; generation: string };
   private readonly queue: { text: string; done(): void }[] = [];
   private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
-  private lesson?: { zone: string; start: number; cues: string[]; firstCue: number };
+  private lesson?: { zone: string; start: number; cues: string[]; firstCue: number; script?: BookFollow };
   private loading?: AbortController;
   private bell?: GainNode;
   private disposed = false;
@@ -20,15 +22,16 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review'>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(tutor: string) {
+  constructor(tutor: string, source?: { b: string; generation: string }) {
     this.tutor = tutor;
+    this.source = source;
   }
 
-  prepare(zone: string, start: number, firstCue = 0) {
-    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start && this.lesson.firstCue === firstCue)) return;
+  prepare(zone: string, start: number, firstCue = 0, script?: BookFollow) {
+    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start && this.lesson.firstCue === firstCue && this.lesson.script === script)) return;
     this.stop();
     this.unlock();
-    this.lesson = { zone, start, cues: pageCues(zone, start), firstCue };
+    this.lesson = { zone, start, cues: pageCues(zone, start, script), firstCue, script };
     this.preload(firstCue);
   }
 
@@ -44,9 +47,10 @@ export class GridVoice {
 
   private preload(at: number) {
     if (!this.lesson || at < 0) return;
-    const { zone, start, cues } = this.lesson;
+    const { zone, start, cues, script } = this.lesson;
+    if (script && !this.source) return;
     for (let i = at; i < Math.min(at + 3, cues.length); i++) {
-      this.load(cues[i], { zone, start: String(start), cue: String(i) });
+      this.load(cues[i], { zone, start: String(start), cue: String(i), ...(script && this.source) });
     }
   }
 

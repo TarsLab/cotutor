@@ -1149,6 +1149,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const generation = generationId(book.index);
       // 先认出每个小问能用的工具，再把目录式讲解缩成摘要。动手时无需取回整份演示稿。
       const tools: Record<string, BookMathTool> = Object.create(null);
+      const followZones: string[] = [];
       const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
       const moving: Record<string, number[][]> = Object.create(null);
       const sharing: Record<string, number[][]> = Object.create(null);
@@ -1162,6 +1163,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           if (tool?.mode === 'links' || tool?.mode === 'petals') break;
         }
         if (!summary) return;
+        if (script.follow) followZones.push(z.id);
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         moving[z.id] = script.methods.map(movingSteps);
         const timed = script.methods.map(sharingSteps);
@@ -1185,7 +1187,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           return rule ? [[id, blankSizes(rule)]] : guideOnly(pg, id) ? [[id, []]] : [];
         }))) : undefined;
       return { status: 200, json: { ...material, generation, ...(blanks ? { practiceZones: Object.keys(blanks), blankSizes: blanks } : {}),
-        ...(summary ? { moving } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
+        ...(summary ? { moving } : {}), ...(followZones.length ? { followZones } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
         ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {

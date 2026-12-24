@@ -1,5 +1,5 @@
 /**
- * 数学课本随动作播放的短句。服务端只合成这张表，舞台按小问依次预取音频。
+ * 数学课本随动作播放的短句。舞台和服务端按小问读取同一代题稿，旧包保留原有用词。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
 import type { BookFollow } from './book-explanation.ts';
@@ -28,6 +28,12 @@ export const gridCues = (['rows', 'slide', 'stair'] as const).map(mode => [...ne
   ...gridGestures[mode], GRID_EQUATIONS[mode], GRID_FACTS[mode], GRID_ENDINGS[mode],
 ])]);
 export const GRID_CUES = [...new Set(gridCues.flat())];
+
+/** 方格教具按原动作定位一句。换稿后两句话可能相同，必须在配音去重前定位。 */
+export function gridSpeech(index: number, cue: string, script?: BookFollow) {
+  const entry = script?.entries[index];
+  return entry?.kind === 'grid' ? entry.cues[gridCues[index].indexOf(cue)] : cue;
+}
 
 /** 服务端和舞台按同样的顺序去重。同一个数在小问内出现多次也只准备一份声音。 */
 export function pageCues(zone: string, start?: number, follow?: BookFollow): string[] {

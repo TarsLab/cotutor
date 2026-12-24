@@ -4,7 +4,9 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
-import { pageGuide, type PageFrame, type PageGuidePlan, type PianoLine } from '../../schema/book-page-steps.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
+import { followPage } from '../../schema/book-follow.ts';
+import type { PageFrame, PageGuidePlan, PianoLine } from '../../schema/book-page-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { useGuideGesture } from './book-guide-gesture.ts';
@@ -17,7 +19,7 @@ import { PianoPaper } from './piano-paper.tsx';
 import './book-page-guide.css';
 
 interface Props {
-  zone: string; start: number; voice: GridVoice;
+  zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
   onNext?(start: number): void;
   onReview(start?: number): void;
@@ -180,15 +182,15 @@ function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; pa
   return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
 }
 
-export function PageGuide({ zone, start, voice, past, onNext, onReview, onProgress, onClose }: Props) {
-  const plan = useMemo(() => pageGuide(zone, start), [zone, start]);
+export function PageGuide({ zone, start, voice, script, past, onNext, onReview, onProgress, onClose }: Props) {
+  const plan = useMemo(() => followPage(zone, start, script), [zone, start, script]);
   const next = nextGuideStart(zone, start);
   const boards = useMemo(() => (past ?? []).map(at => {
-    const previous = pageGuide(zone, at)!;
+    const previous = followPage(zone, at, script)!;
     return { start: at, content: <div className="bk-page-art">
       <Picture frame={previous.frames.at(-1)!} plan={previous} fraction={1}/>
     </div> };
-  }), [past, zone]);
+  }), [past, zone, script]);
   // 从课本或答卷直接进来要从起点数。连续讲同一行时，前面的跳数已经做过，画面和配音都从新的一跳开始。
   const jumped = boards.length && plan?.kind === 'jump' ? plan.hops - 1 : 0;
   const [index, setIndex] = useState(() => jumped ? plan!.frames.findIndex(f => f.step === jumped && 'direction' in f) : 0);
@@ -199,9 +201,9 @@ export function PageGuide({ zone, start, voice, past, onNext, onReview, onProgre
   const callbacks = useRef({ onProgress, onClose });
   callbacks.current = { onProgress, onClose };
   useEffect(() => {
-    voice.prepare(zone, start, jumped);
+    voice.prepare(zone, start, jumped, script);
     return () => voice.stop();
-  }, [zone, start, voice, jumped]);
+  }, [zone, start, voice, jumped, script]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onClose();
     else if (!demo) callbacks.current.onProgress({ phase: frame.phase, step: frame.step });

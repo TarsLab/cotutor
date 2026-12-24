@@ -170,7 +170,8 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
   }
   if (clause) {
     const part = parts[clause.k], info = part.info;
-    const unit = info.label && !info.list && !info.column;
+    // 语文园地和课后附文的一题照课文点一截读一截，数学一道题从头读完
+    const unit = info.label && !info.list && !info.column && layout !== 'prose';
     const detail = unit ? '从头读完「' + info.label + '」。' : info.list ? '念「' + part.sents[clause.s] + '」。' : '读这一截「' + part.sents[clause.s] + '」,在读时跳到这里接着读。';
     return { kind: 'read', selected, label: info.label ?? (part.no ? '第 ' + part.no + ' 段' : '标题'), detail: detail + hold + offer, ...extra };
   }

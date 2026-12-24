@@ -143,6 +143,10 @@ try {
   const read = previewTap(p, para, x, y, 'prose', true);
   assert.equal(read.kind, 'read', '轻点课文读那一截');
   assert.match(read.detail, /读这一截「[^」]*鱼/);
+  const garden: ZonePage = { ...para, zones: [{ id: '1-1', kind: 'problem', role: 'exercise', label: '字词句运用第 1 题', box: [0, 0, 1000, 1000] }] };
+  const exercise = previewTap(p, garden, x, y, 'prose', true);
+  assert.equal(exercise.label, '字词句运用第 1 题');
+  assert.match(exercise.detail, /读这一截「[^」]*鱼/, '园地的题照课文点一截读一截');
   const say = await tap(900, 900);
   assert.equal(say.kind, 'say');
   assert.equal(say.reading?.text, '里层');

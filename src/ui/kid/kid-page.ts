@@ -2996,7 +2996,7 @@ __REEL_DOCK_JS__
   //      孩子轻点一截、按朗读就读;孩子端用共享的 Audio 放这一课的声音(/api/kid/textbook/read:课文整篇一次合成,单元一个一个合成;带每截从第几毫秒起;合成过的有缓存),
   //      第一次要等合成完;照放到第几秒告诉舞台在读哪一块哪一截。
   //      课文读到篇末，语文三张字词表接着读下一组。园地一题、数学一道、拼音一组、科学一栏读完停。
-  //      轻点:课文、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;园地、数学 = 从头读完这一块;字词表、英语 PDF = 单独念这一项。
+  //      轻点:课文、园地、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;数学 = 从头读完这一块;字词表、英语 PDF = 单独念这一项。
   //      语文、科学和拍照英语书点老师签开气泡，一直听时顶栏「▶ 朗读」读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回;⏭ = 下一块。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
   //      谁让谁在 liveStep(reading:按 ▶ 时老师在说、在想就停下这一轮,读的时候老师不出声);这里只取、放,告诉舞台在读哪一截(lsShow 的 read) ----
   const READ_TICK_MS = 100, READ_GUIDE_TICK_MS = 45, READ_LEAD_MS = 120;
@@ -3010,7 +3010,7 @@ __REEL_DOCK_JS__
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了;
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
    *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块;shown = 这一课读过了,顶栏展开成 ▶/❚❚ · ⏭ · 倍速(翻课、回首页才收回) */
-  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
+  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, clause: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
   /** 倍速(rate):老师气泡或顶栏选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
@@ -3064,9 +3064,11 @@ __REEL_DOCK_JS__
     return end < 0 ? RD.parts.length : end;
   };
   const readReady = () => RD.at === LS.l?.at && (RD.guide ? guideOk() : readOk() && readCount() > 0);
-  /** 第 k 块是哪种(舞台报的 info):list = 字词表的一组(轻点只念一项)· unit = 园地一题、数学一道(轻点从头读完)· column = 科学一栏(轻点同课文)· '' = 课文的标题、段(读到篇末)。
+  /** 第 k 块是哪种(舞台报的 info):list = 字词表的一组(轻点只念一项)· unit = 园地一题(轻点同课文，读到这一题末尾)、数学一道(轻点从头读完)· column = 科学一栏(轻点同课文)· '' = 课文的标题、段(读到篇末)。
    *  有叫法的单元各自合成。语文三张字词表整组朗读时，读完一组自动接同表下一组。 */
   const readKind = (k) => { const i = RD.info[k]; return !i?.label ? '' : i.list ? 'list' : i.column ? 'column' : 'unit'; };
+  /** 语文园地、课后附文的一题:有自己的音轨和读完停的地方，点一截的走法、提前量照课文 */
+  const proseUnit = (k) => readKind(k) === 'unit' && lessonPage(LS.l)?.layout === 'prose';
   const wordTable = (k) => ['识字表', '写字表', '词语表'].includes(RD.info[k]?.list);
   const hasNextGroup = (k = RD.k) => !RD.one && !RD.guide && wordTable(k) && k + 1 < readCount() &&
     RD.info[k + 1]?.list === RD.info[k].list;
@@ -3176,10 +3178,12 @@ ${libSource('table-reading')}
   const readReport = (done) => {
     const from = RD.nos[RD.from], to = RD.nos[Math.max(0, Math.min(RD.k, RD.nos.length - 1))];
     const ok = RD.from >= 0 && S.thread && LS.l && RD.at === LS.l.at && from !== undefined && to !== undefined;
-    RD.from = -1;
+    // 只听了题里的一截，不能跟老师说成听了整题
+    const clause = RD.clause;
+    RD.from = -1; RD.clause = false;
     if (RD.guide) { if (done) recordGuide(true); return; }
     if (ok && readKind(RD.k)) {
-      const part = RD.info[RD.k], text = part.label + (part.list ? (RD.one ? '第' + (RD.s + 1) + (part.list === '词语表' || part.list === '单词' ? '个词' : part.list === '汉语拼音' ? '项' : '个字') : '的' + part.list) : '');
+      const part = RD.info[RD.k], text = part.label + (part.list ? (RD.one ? '第' + (RD.s + 1) + (part.list === '词语表' || part.list === '单词' ? '个词' : part.list === '汉语拼音' ? '项' : '个字') : '的' + part.list) : clause ? '里的一句' : '');
       lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: RD.at, text } });
     } else if (ok) lvSend({ t: 'board', body: { k: 'read', thread: S.thread, base: RD.at, from, to, ...(done ? { done: true } : {}), ...(RD.rate !== 1 ? { rate: RD.rate } : {}) } });
   };
@@ -3328,9 +3332,9 @@ ${libSource('table-reading')}
    *  2026-11-27 Mac 的 WKWebView 实测:放着的时候直接跳不再发 playing,钮会一直转圈 */
   const readFrom = (at) => {
     const a = audioEl, src = readAudioUrl(), unit = Boolean(readKind(RD.k)), single = separateItem(), req = RD.req;
-    const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0];
+    const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0], lead = !unit || (proseUnit(RD.k) && !RD.guide) ? READ_LEAD_MS * RD.rate : 0;
     // 字词表的一项、英语 PDF 的一句都从片段开头放到自然结束。
-    const sec = at > 0 ? at : unit && (single || !RD.s || (RD.guide?.clip && RD.s === RD.guide.from)) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
+    const sec = at > 0 ? at : unit && (single || !RD.s || (RD.guide?.clip && RD.s === RD.guide.from)) ? 0 : Math.max(0, (begin - lead) / 1000);
     RD.turn = readTurn(RD.k, RD.s, sec * 1000);
     const next = RD.times[RD.k][RD.s + 1] ?? (RD.times[RD.k + 1] ? RD.times[RD.k + 1][0] : null);
     RD.stopAt = RD.one && !single ? next : null;
@@ -3442,7 +3446,7 @@ ${libSource('table-reading')}
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
   };
-  /** 舞台报的:轻点了第 k 块第 s 截。字词表、英语 PDF 只念这一项。园地、数学读整题。课文、科学在读时跳过去接着读，停着只读这一截。 */
+  /** 舞台报的:轻点了第 k 块第 s 截。字词表、英语 PDF 只念这一项。数学读整题。课文、园地、科学在读时跳过去接着读，停着只读这一截。 */
   const readTap = (m) => {
     if (typeof m.k !== 'number' || typeof m.s !== 'number' || !readPartsSet(m)) return;
     const guide = RD.info[m.k]?.guide;
@@ -3462,9 +3466,10 @@ ${libSource('table-reading')}
       RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.origin ?? m.guideStep, fraction: 0,
         ...(clip ? { clip, count: clips[clip] } : {}) };
     }
-    const kind = readKind(m.k);
-    RD.k = m.k; RD.s = RD.guide?.from ?? (kind === 'unit' ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
-    RD.one = englishBook() || kind === 'list' || (kind !== 'unit' && !going);
+    const kind = readKind(m.k), whole = kind === 'unit' && (!!method || !proseUnit(m.k));
+    RD.k = m.k; RD.s = RD.guide?.from ?? (whole ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
+    RD.one = englishBook() || kind === 'list' || (!whole && !going);
+    RD.clause = RD.one && proseUnit(m.k);
     // 进页就点字时收起开场提示，避免它在每个字的间隙重新出现。
     if (wordTable(m.k) && CV.ghostT) cvGhost(true);
     readGo();
@@ -3488,7 +3493,7 @@ ${libSource('table-reading')}
     // 只读一截时按 ▶:不停,接着往下读(字词表只念一项的那份声音只有这一项,换成整组的从这一项起读)
     if (LV.model.status === 'reading' && !zrOn() && RD.one) {
       if (readKind(RD.k) === 'list') { readHalt(); RD.one = false; RD.resume = false; RD.stopAt = null; RD.from = -1; readGo(); }
-      else { RD.one = false; RD.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); lsShow(); }
+      else { RD.one = RD.clause = false; RD.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); lsShow(); }
       return;
     }
     if (LV.model.status === 'reading' && !zrOn()) { RD.one = false; RD.stopAt = null; liveDispatch({ type: 'readStop' }); RD.resume = true; lsShow(); return; }

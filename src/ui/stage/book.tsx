@@ -40,7 +40,7 @@
  * 每块一截一截(一个停顿一截，bookPlaybackTexts 与服务端共用编号，末尾的课后讲解为零截)，算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
  * 手指轻点(等一下看是不是双击)照截的框认点中哪一截(readClauseAt),告诉页面(read k s);能写的格先;按住一会儿那一截描一圈学科色(.bk-read),到 LONG_MS 换成那个字,
  * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
- * 语文正文和三张字词表只预览起读的一截(.bk-read-preview)，朗读时只亮当前字词或短句(.bk-say)，暂停变淡，读完收起。
+ * 语文正文、园地题和三张字词表只预览起读的一截(.bk-read-preview)，朗读时只亮当前字词或短句(.bk-say)，暂停变淡，读完收起。
  * 其他单元预览整块，读完后(read.whole)整块淡淡铺着。字连拼音正片叠底，ReadPart.says 一行一个框。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 互动数学题只点题号跟学，正文留给孩子圈画。普通讲稿仍可点题展开草稿。示范期间换临时白纸。数学原页用橡皮逐笔擦，打开旧版草稿时仍可分别撤回和清空。
@@ -657,9 +657,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sayZones = useRef<SayZone[]>([]);
   /** 这一课点读的几块(场景坐标;文字层拉下来才有);手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
   const readParts = useRef<ReadPart[]>([]);
-  // 语文正文没有单元名。园地题、汉语拼音等独立单元仍保留整块预览。
-  const focusClause = (part: ReadPart) => page?.kind === 'book' && page.layout === 'prose' &&
-    (!part.info.label || ['识字表', '写字表', '词语表'].includes(part.info.list ?? ''));
+  // 语文正文、园地题和三张字词表只亮正在念的一截。汉语拼音仍保留整块预览。
+  const focusClause = (part: ReadPart) => page?.kind === 'book' && page.layout === 'prose' && part.info.list !== '汉语拼音';
   const readPress = useRef<{ k: number; s: number } | null>(null);
   const readPressTimer = useRef(0);
   const readPainted = useRef('');

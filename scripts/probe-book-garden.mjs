@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * 拿匹配的统编语文二上原件，在临时家庭验四题的朗读、选组、追问和停点。配音和老师只走本机。
+ * 园地一点原文按课文的走法：停着只读点中的一句，在读时跳过去接着读，都不从题首重来。
  * 园地五从同组第一种讲法切到第二种的短提示，既查实际请求的片段，也查试读时没有标音。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-garden.mjs --pdf <原件> [--browser webkit|chromium] [--out <截图库>]
  */
@@ -105,11 +106,20 @@ try {
       ac.resume().catch(() => {});
       return dst.stream;
     };
+    // 从第几秒起放只写在音频地址的 #t= 里，记下每次开播的地址
+    window.playFrom = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.playFrom.push(Number(this.src.split('#t=')[1] ?? -1));
+      return play.call(this);
+    };
     window.guideTurns = [];
     window.guideBytes = 0;
+    window.heardParts = [];
     window.WebSocket = class extends WebSocket {
       send(data) {
         if (typeof data !== 'string') window.guideBytes += data.byteLength || 0;
+        else if (JSON.parse(data).body?.k === 'hear') window.heardParts.push(JSON.parse(data).body.text);
         super.send(data);
       }
       constructor(...args) {
@@ -178,9 +188,40 @@ try {
   assert.equal(await choices.count(), 3);
   await page.touchscreen.tap(...(await at(0, 762, 745)));
   await choices.first().waitFor({ state: 'detached' });
-  await page.touchscreen.tap(...(await at(0, 234, 669)));
-  await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+  // 第 1 题的第 2 截是「迎上去」，第 5 截是「披红袍」
+  const tapAt = async (x, y) => page.touchscreen.tap(...(await at(0, x, y)));
+  const lit = (s) => stage.locator('.bk-say g:not(.bk-gone)[data-say^="1.' + s + '."]').waitFor({ state: 'attached' });
+  const starts = () => page.evaluate(() => window.playFrom.splice(0));
+  await starts();
+  await tapAt(234, 669);
+  await lit(2);
   assert.equal(await guide.count(), 0);
+  await page.locator('#cv-hold[data-reader="接着读"]').waitFor();
+  await lit(2);
+  assert.equal(await stage.locator('.bk-read-preview').count(), 0, '点一句只亮这一句');
+  assert.deepEqual(await page.evaluate(() => window.heardParts), ['字词句运用第 1 题里的一句']);
+  const [one] = await starts();
+  assert.ok(one > 0, '停着点一句，从这一句起读 ' + one);
+  await shot('点一句');
+  await page.locator('#cv-hold').tap();
+  await page.locator('#st-reader').getByRole('button', { name: '接着读' }).tap();
+  await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+  await tapAt(420, 706);
+  await lit(5);
+  await lit(6);
+  await tapAt(234, 669);
+  await lit(2);
+  await lit(3);
+  const [on, ahead, back] = await starts();
+  assert.ok(on === one && ahead > one && back === one, '接着读和跳着读的起点 ' + [on, ahead, back]);
+  await shot('跳着读');
+  assert.equal(await stage.locator('.bk-read-preview').count(), 0, '连着读也只亮当前这一截');
+  await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
+  assert.equal(await stage.locator('.bk-say g:not(.bk-gone)').count(), 0, '读完这一题收掉底色');
+  assert.ok((await page.evaluate(() => window.heardParts.slice(1))).every(t => t === '字词句运用第 1 题'));
+  await page.locator('#cv-hold').tap();
+  await page.locator('#st-reader').getByRole('button', { name: '朗读', exact: true }).tap();
+  await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
   assert.equal(await page.locator('#st-play').isVisible(), false);
   await page.locator('#cv-hold').tap();
   const pause = page.locator('#st-reader').getByRole('button', { name: '停一下' });

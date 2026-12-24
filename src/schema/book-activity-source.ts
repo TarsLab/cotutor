@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { comparePacks, relationLayout } from './book-relations.ts';
 import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
@@ -12,7 +13,7 @@ import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
-import { assignments, printedCells, tasks } from './book-reasoning.ts';
+import { answerRegion, assignments, printedCells, tasks } from './book-reasoning.ts';
 
 const position = z.number().min(0).max(1000);
 const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
@@ -88,6 +89,9 @@ export const PaperOperationSchema = z.discriminatedUnion('kind', [
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
+    groups: z.array(z.array(name).min(1).max(8)).max(33),
+    fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) }),
   z.strictObject({ ...sequenced, layout: z.literal('sharingLesson'), task: z.enum(sharingTasks),
     groups: z.array(z.array(name).min(1).max(4)).max(3),
     fields: z.array(z.array(z.int().min(0).max(10)).max(4)).min(1).max(9) }),
@@ -146,7 +150,7 @@ export function activityProblems(q: Item): string[] {
   if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');
   const crossesGroups = (indices: number[]) => {
     if (a.layout === 'lotus' || a.layout === 'connections' || (a.layout === 'practice' && a.task === 'homes') ||
-        ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson') && !indices.length) ||
+        ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson' || a.layout === 'timesLesson') && !indices.length) ||
         (a.layout === 'study' && (!indices.length || a.task === 'divisionTable'))) return false;
     return !a.groups.some(group => indices.every(i => group.includes(ids[i])));
   };
@@ -160,13 +164,16 @@ export function activityProblems(q: Item): string[] {
         (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'sharingLesson') {
-      const { groups, fields, printed } = sharingLayouts[a.task];
+    if (a.layout === 'timesLesson' || a.layout === 'sharingLesson') {
+      const { groups, fields, printed } = a.layout === 'sharingLesson' ? sharingLayouts[a.task] : {
+        groups: timesLayouts[a.task].rows.map(r => r.length), fields: timesLayouts[a.task].fields,
+        printed: timesLayouts[a.task].extra ? 0 : timesLayouts[a.task].rows.flat().length,
+      };
       if (!shape(groups) || a.whole || !!a.extra !== (!!ids.length && !printed) ||
           (a.pencil !== undefined) !== (printed < ids.length) || !!q.teacher?.feedback !== !!ids.length)
-        errors.push('平均分与求商的答格、入口或讲评不符');
+        errors.push('答格、入口或讲评与题型不符');
       if (a.fields.length !== fields.length || a.sequence.length !== fields.length ||
-          fields.some((row, i) => !mapped(i, ...row))) errors.push('平均分与求商的小问没有对应到自己的作答格');
+          fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'relations') {
       const { rows, fields, printed } = relationLayout(a.model);
       if (!shape(rows.map(row => row.length)) || a.whole || !!a.extra !== (!!ids.length && !printed.length) ||
@@ -286,7 +293,7 @@ export function activityProblems(q: Item): string[] {
   const regions = q.regions ?? [];
   const printed = printedCells(a);
   if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
-    printed.some(id => !regions.some(r => r.id === id && (r.cell === 'blank' || r.cell === 'table') && r.kind === 'write')))
+    printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))
     errors.push('作答格与原题不符，附卷需页边入口');
   if (a.layout === 'reasoning') {
     const def = assignments[a.task];

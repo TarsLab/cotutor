@@ -6,13 +6,8 @@ import type { RelationPlan } from '../../schema/book-activity.ts';
 import { comparePacks, type RelationModel } from '../../schema/book-relations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
-import { decodeOral } from '../../schema/book-squares.ts';
-import type { BookInk } from '../../schema/index.ts';
-import type { Look } from '../../scenes/look.ts';
-import type { AnswerSheet } from './book-hand-in.ts';
-import { questionNumbers, readOpenGroups, type OpenProblem } from './book-open-grade.ts';
+import { questionNumbers, type OpenProblem } from './book-open-grade.ts';
 import { evaluate, rowChecks, type RowResult } from './book-reasoning-grade.ts';
-import { inkBounds } from './book-work-image.ts';
 
 const money = ['元', '块钱', '块'];
 const equation = (a: number, op: '×' | '÷', b: number) => {
@@ -61,7 +56,6 @@ export function relationAnswers(plan: RelationPlan, writes: { at: string; text: 
 }
 
 const correct = (): RowResult => ({ verdict: 'correct' });
-const unavailable = (): RowResult => ({ verdict: 'unavailable' });
 const clean = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('/', '÷').replace(/[xX*]/g, '×');
 
 function checkFamily(cells: string[], values: (string | undefined)[], expected: string[]): RowResult {
@@ -161,48 +155,11 @@ function shopProblem(m: Extract<RelationModel, { kind: 'shop' }>, index: number)
   };
 }
 
-type Ink = (id: string) => BookInk['ink'] | undefined;
-type Read = (ids: string[]) => Promise<(string | null)[]>;
+export function relationProblem(m: RelationModel, last: number) {
+  return m.kind === 'ask' ? askProblem(m) : m.kind === 'shop' ? shopProblem(m, last) : undefined;
+}
 
-export async function gradeRelations(plan: RelationPlan, groups: string[][], ink: Ink, model: string, look: Look,
-  paper: AnswerSheet, read: Read): Promise<RowResult[]> {
-  const m = plan.model, expected = samples(m);
-  const rows = plan.groups.map(row => row.map(id => plan.page + '.' + id)), ids = rows.flat();
-  const problem = m.kind === 'ask' ? askProblem(m) : m.kind === 'shop' ? shopProblem(m, rows.length - 1) : undefined;
-  const ready = [], fixed: string[] = [], results = new Map<string, RowResult>();
-  for (const cells of groups) {
-    const index = rows.findIndex(row => row.includes(cells[0]));
-    if (!problem || m.kind === 'shop' && index !== rows.length - 1) {
-      fixed.push(...cells.filter(id => ink(id)?.length));
-      continue;
-    }
-    const question = decodeOral(ink(cells[0]));
-    const corrections = cells.filter((cell, i) => {
-      if (!i && question) return false;
-      const { moved, t, b } = inkBounds(ink(cell) ?? []);
-      return !moved || b - t < (i ? 40 : 12);
-    });
-    if (corrections.length) results.set(cells[0], { verdict: 'unclear', corrections });
-    else ready.push({ index, cells, question });
-  }
-
-  // 两路识图可并行。某一路失败时，另一路仍可保存已通过的原笔。
-  const [text, questions] = await Promise.all([
-    fixed.length ? read(fixed).catch(() => []) : [],
-    readOpenGroups(problem, ready, model, look, paper),
-  ]);
-  const written = new Map(fixed.map((id, i) => [id, text.length === fixed.length ? text[i] : null]));
-  ready.forEach(({ cells }, i) => results.set(cells[0], questions[i]));
-  return groups.map(cells => {
-    const marked = results.get(cells[0]);
-    if (marked) return marked;
-    if (cells.some(id => written.get(id) === null)) return unavailable();
-    const corrections = cells.filter(id => written.get(id) === '?');
-    if (corrections.length) return { verdict: 'unclear', corrections };
-    const values = cells.map(id => written.get(id) ?? undefined);
-    if (values.every(v => !v)) return unavailable();
-    if (m.kind === 'family') return checkFamily(cells, values, cells.map(id => expected[ids.indexOf(id)]));
-    const i = ids.indexOf(cells[0]);
-    return checkFixed(m, i, cells[0], clean(values[0]!), expected[i]);
-  });
+export function checkRelation(m: RelationModel, index: number, cells: string[], values: (string | undefined)[], expected: string[]) {
+  if (m.kind === 'family') return checkFamily(cells, values, expected);
+  return checkFixed(m, index, cells[0], clean(values[0]!), expected[0]);
 }

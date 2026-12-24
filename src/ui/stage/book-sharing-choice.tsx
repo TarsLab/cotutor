@@ -3,6 +3,7 @@
  * 端点、命中区域和笔迹共用两列的比例，旋转屏幕后仍能在原线位置擦除。
  */
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
+import { houseCards, houseLabels } from '../../schema/book-times-material.ts';
 import { checkInk, readCheck, type SharingTask } from '../../schema/book-sharing-tasks.ts';
 import {
   boneExpressions, boneQuestions, candyGroups, cucumberGroups, fruitExpressions, fruitSources,
@@ -11,10 +12,12 @@ import { SharingFruit, SharingPiece } from './book-sharing-piece.tsx';
 import { type LotusLayout, type LotusProps, usePaperPairs } from './lesson-paper-tools.tsx';
 import './book-sharing-choice.css';
 
-type Props = Pick<LotusProps, 'ids' | 'pencil' | 'edit' | 'at'> & {
-  task: SharingTask; active: string; correction?: string; disabled: boolean;
+export type ChoiceProps = Pick<LotusProps, 'ids' | 'pencil' | 'edit' | 'at'> & {
+  active: string; correction?: string; disabled: boolean;
   save: LotusProps['onSave']; select(id: string): void;
 };
+
+type Props = ChoiceProps & { task: SharingTask };
 
 function Piles({ candy, groups }: { candy: boolean; groups: number[] }) {
   const columns = candy ? 3 : 2;
@@ -65,12 +68,13 @@ function Checks({ task, ids, active, correction, disabled, select, edit, save, a
   </div>;
 }
 
-function Matches({ task, ids, active, correction, disabled, select, edit, save, at, pencil }: Props) {
+export function Matches({ task, ids, active, correction, disabled, select, edit, save, at, pencil }: ChoiceProps & { task: SharingTask | 'houses' }) {
+  const houses = task === 'houses';
   const fruit = task === 'fruit';
-  const sources = fruit ? fruitSources : boneExpressions;
-  const targets = fruit ? fruitExpressions : boneQuestions;
-  const left = fruit ? 46 : 35;
-  const right = fruit ? 76 : 58;
+  const sources = fruit ? fruitSources : houses ? houseCards : boneExpressions;
+  const targets = fruit ? fruitExpressions : houses ? houseLabels : boneQuestions;
+  const left = fruit ? 46 : houses ? 42 : 35;
+  const right = fruit ? 76 : houses ? 70 : 58;
   const layout: Pick<LotusLayout, 'hit' | 'point'> = {
     hit(x, y) {
       const row = (n: number) => Math.min(n - 1, Math.max(0, Math.floor(y * n)));
@@ -93,7 +97,8 @@ function Matches({ task, ids, active, correction, disabled, select, edit, save, 
     },
   });
   return <>
-    {!fruit && <div>有 15 根骨头，3 只小狗吃了 6 根。</div>}
+    {houses && <div>连到合适的乘法算式，没有合适的就选“不连”。</div>}
+    {task === 'bones' && <div>有 15 根骨头，3 只小狗吃了 6 根。</div>}
     <div className="bk-sharing-matches" data-fruit={fruit} data-paper-ink="" {...pairs.handlers}>
       <div style={{ width: left + '%' }}>
         {sources.map((label, i) => {

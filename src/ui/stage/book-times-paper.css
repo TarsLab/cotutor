@@ -1,0 +1,77 @@
+/* 乘法题的算式和口诀沿题面顺序排布。两张表在转屏后仍按原来的行列对齐。 */
+.bk-times-line, .bk-times-pair, .bk-times-example-row {
+  display:flex; align-items:center; justify-content:center; gap:.2em;
+}
+.bk-times-line, .bk-times-example-row { flex-wrap:wrap; }
+.bk-times-example-row { gap:1.1em; padding-block:.45em; }
+.bk-times-example-row + .bk-times-example-row { border-top:1px solid #d6e3e6; }
+.bk-times-prompt { display:grid; justify-items:center; gap:.5em; }
+.bk-times-prompt svg { width:7em; }
+.bk-times-scratch {
+  position:relative; width:min(100%,22em); aspect-ratio:1000 / 280; background:#fff;
+  border:1px solid #89a4ad; border-radius:.65em;
+}
+/* 原图上手指可以上下滚动。画圆的空白纸还要接住手指沿竖向画的弧线。 */
+.bk-lesson-paper[data-task=circles] .bk-times-scratch svg.bk-lesson-marks { touch-action:none; }
+.bk-times-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.1em .6em; }
+.bk-times-columns .bk-lesson-picture { margin-bottom:.6em; }
+/* 比较方格数时两图要同一比例。左图五行，右图四行。 */
+.bk-times-compare { --square-side:min(4vh,6vw); }
+.bk-times-compare > div:first-child .bk-lesson-picture { --picture-size:calc(var(--square-side) * 5); }
+.bk-times-compare > div:last-child .bk-lesson-picture { --picture-size:calc(var(--square-side) * 4); }
+/* 苹果图随行列数扩大。先给每组留足一整行，原书裁图才能按列宽计算缩放比例。 */
+.bk-times-apples { display:grid; width:100%; min-height:6.4em; align-items:center; }
+.bk-times-apples .bk-lesson-picture { margin:0 auto; }
+.bk-times-stack { display:grid; gap:.45em; justify-items:center; grid-template-columns:minmax(0,1fr); }
+.bk-times-line .bk-relation-expr { display:inline-flex; }
+.bk-times-rhyme .bk-blank-target { width:min(9em,42vw); }
+.bk-times-tail .bk-blank-target { width:min(6em,29vw); }
+.bk-times-op { display:inline-flex; }
+.bk-times-op .bk-blank-target { width:var(--blank); border-radius:50%; box-shadow:inset 0 0 0 1.5px #82969c; }
+.bk-times-unit .bk-lesson-gap .bk-blank-target { box-shadow:none; }
+.bk-times-arithmetic {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8em .3em;
+  font:500 clamp(18px,2.8vw,34px)/1.25 -apple-system,sans-serif;
+}
+.bk-times-arithmetic[data-family=true] { row-gap:0; }
+.bk-times-arithmetic[data-family=true] > div { padding:.35em 0; background:#fff7df; }
+.bk-lesson-paper[data-task=repeated] .bk-times-arithmetic { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.bk-times-primer .bk-times-rows { margin-top:1em; }
+.bk-times-primer .bk-lesson-picture { margin-bottom:1em; }
+.bk-times-strips { width:100%; height:calc(var(--blank) * 1.16); }
+.bk-times-arrow { display:grid; font-size:.8em; line-height:1; }
+.bk-times-arrow span { font-size:1.5em; }
+.bk-times-table:is(.bk-times-haw,.bk-times-products,.bk-times-stairs) {
+  max-width:none; margin-inline:auto; width:100%; box-sizing:border-box; align-self:start;
+}
+.bk-times-table.bk-times-haw { grid-template-columns:auto repeat(6,minmax(0,1fr)); }
+.bk-times-table.bk-times-haw > span:nth-child(7n+1) { padding-inline:.35em; }
+.bk-times-table.bk-times-products { grid-template-columns:repeat(7,minmax(0,1fr)); width:min(100%,28em); }
+.bk-times-table.bk-times-products > span { padding:0; min-height:var(--blank); }
+.bk-times-products > span:is(:nth-child(7n+1),:nth-child(-n+7)) { background:#fff0e9; color:#a53520; }
+.bk-times-table.bk-times-stairs {
+  grid-template-columns:repeat(6,minmax(0,1fr)); background:transparent; gap:2px; container-type:inline-size;
+}
+.bk-times-table.bk-times-stairs > span {
+  padding:.3em 0; font-size:clamp(15px,2.7cqw,28px); border:1px solid #dab67f;
+  border-radius:.22em; background:#fff5dc; white-space:nowrap;
+}
+.bk-times-stairs .bk-blank-target { width:60%; min-width:0; flex-shrink:1; }
+.bk-times-stairs .bk-blank-target:not(:last-child) { width:33%; flex-shrink:0; }
+.bk-times-stairs [data-full=true] .bk-blank-target { width:96%; }
+@media (max-width:700px) {
+  .bk-times-columns { grid-template-columns:1fr; }
+  .bk-times-arithmetic { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bk-times-arithmetic[data-family=true] { grid-template-columns:repeat(3,minmax(0,1fr)); font-size:3.3vw; }
+  .bk-times-arithmetic .bk-blank-target { width:var(--blank); }
+  .bk-times-table.bk-times-stairs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .bk-times-table.bk-times-stairs > span { grid-column:auto !important; grid-row:auto !important; }
+}
+@media (max-width:520px) {
+  .bk-times-example-row .bk-lesson-equation, .bk-lesson-paper[data-task=columns] .bk-lesson-equation { font-size:4.2vw; }
+  .bk-lesson-paper .bk-times-unit { gap:.1em; font-size:4.5vw; }
+  .bk-lesson-paper .bk-times-unit .bk-blank-target { width:10vw; }
+  .bk-times-arithmetic[data-family=true] .bk-blank-target { width:10vw; }
+  .bk-times-table.bk-times-haw { font-size:3.35vw; }
+  .bk-times-table.bk-times-haw .bk-blank-target { width:100%; }
+}

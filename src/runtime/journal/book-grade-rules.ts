@@ -2,6 +2,8 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { answerRegion } from '../../schema/book-reasoning.ts';
+import { timesAnswers } from './book-times-grade.ts';
 import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
@@ -11,7 +13,7 @@ import { operationPaper } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -55,7 +57,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
   }
   const practice = practicePlan(zone);
-  if (practice || relationPlan(zone) || sharingLessonPlan(zone)) {
+  if (practice || relationPlan(zone) || sharingLessonPlan(zone) || timesLessonPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
     if (sharingOperation(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
     if (practice?.task === 'matchFacts') {
@@ -223,7 +225,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (timesLessonPlan(zone) || sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -239,6 +241,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
+  const times = timesLessonPlan(zone);
+  if (times) return times.groups.map(() => ['signs', 'trays', 'cats', 'peaches', 'apples', 'table'].includes(times.task) ? 'square' : 'wide');
   const share = sharingLessonPlan(zone);
   if (share) return share.groups.map(() => share.task === 'operators' || share.task === 'stools' ? 'square' : 'wide');
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
@@ -280,8 +284,7 @@ function solutions(plan: NonNullable<ReturnType<typeof activityPlan>>, i: number
     case 'quotient': {
       const size = plan.withResult ? 3 : 2, k = Math.floor(i / size);
       const [total, each] = plan.facts[k], n = total / each;
-      // 课本十的口诀印作「二五一十」。
-      if (plan.gaps[k].replace('_', num(n)) !== multiplicationFact(each, n).replace(/^(..)十$/, '$1一十')) return [];
+      if (plan.gaps[k].replace('_', num(n)) !== multiplicationFact(each, n)) return [];
       return [i % size === 1 ? num(n) : String(n)];
     }
   }
@@ -366,6 +369,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
   switch (config.layout) {
+    case 'timesLesson': return checked(timesAnswers(config, writes()));
     case 'sharingLesson': return checked(sharingAnswers(config, writes()));
     case 'relations': return checked(relationAnswers(config, writes()));
     case 'practice': return checked(practiceAnswers(config, writes()));
@@ -466,7 +470,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     return rule(new Map([[ids[0], '7块蛋糕，每块3颗草莓']]));
   }
   if (q.regions?.length !== cells.length || !cells.every(id =>
-    q.regions?.some(r => r.id === id && r.kind === 'write' && r.cell === 'blank'))) return;
+    q.regions?.some(r => r.id === id && answerRegion(r)))) return;
   const writes = method.steps.flatMap(s => s.write ?? []);
   if (writes.length !== cells.length) return;
   // 三行的落点和下方的跳数使用同一把尺。课本印出的第一跳不算一空。
@@ -505,7 +509,7 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const complete = fields?.length === full.length;
   const operation = operationPaper(rule.zone);
   const review = reviewPlan(rule.zone);
-  if (operation ? !!fields : (practice || sharingLessonPlan(rule.zone) || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
+  if (operation ? !!fields : (practice || timesLessonPlan(rule.zone) || sharingLessonPlan(rule.zone) || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;

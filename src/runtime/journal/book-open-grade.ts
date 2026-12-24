@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { num } from '../../schema/book-lesson-story.ts';
-import { practicePlan, relationPlan } from '../../schema/book-activity.ts';
+import { hasQuestionPair, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
@@ -71,7 +71,7 @@ function openProblem(zone: string) {
 export function openFormat(zone: string) {
   const kind = relationPlan(zone)?.model.kind;
   if (kind === 'ask') return 'question';
-  if (kind === 'shop') return 'number';
+  if (kind === 'shop' || timesLessonPlan(zone) && hasQuestionPair(zone)) return 'number';
   return openProblem(zone)?.format;
 }
 

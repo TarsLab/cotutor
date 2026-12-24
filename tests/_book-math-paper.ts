@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import type { RelationPlan, SharingLessonPlan } from '../src/schema/book-activity.ts';
+import type { RelationPlan, SharingLessonPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { operationPaper } from '../src/schema/book-operations.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -19,7 +19,7 @@ import type { Look } from '../src/scenes/look.ts';
 export const noLook: Look = async () => { throw Error('不应请求识图'); };
 
 /** 从公开格序合成讲稿，核对整页规则和孩子提问时老师读到的内容。 */
-export function mathLesson(zone: string, plan: SharingLessonPlan | RelationPlan, writes: { at: string; text: string }[]) {
+export function mathLesson(zone: string, plan: SharingLessonPlan | RelationPlan | TimesLessonPlan, writes: { at: string; text: string }[]) {
   const { page, kind, method, starts, ...activity } = structuredClone(plan);
   const ids = activity.groups.flat(), original = printedCells(activity);
   const parts = starts.map(start => ({
@@ -52,7 +52,8 @@ export function mathPaper(root: string, rule: SquareRule) {
   assert.ok(page?.kind === 'book');
   const ids = gradingRows(zone).flat();
   assert.deepEqual([...rule.answers.keys()], ids);
-  const fields: HandInPaper['fields'] = ids.map((cell, i) => ({ cell, box: [20, i * 80, 880, i * 80 + 70] }));
+  const step = Math.min(80, Math.floor(1000 / ids.length));
+  const fields: HandInPaper['fields'] = ids.map((cell, i) => ({ cell, box: [20, i * step, 880, (i + 1) * step - 4] }));
   const paper = { fields, image: 'data:image/jpeg;base64,' + createCanvas(720, 960).toBuffer('image/jpeg').toString('base64') };
   const items: SquareSubmission[] = ids.map((cell, i) => ({ cell, strokes: [[[120 + i, 20], [150, 280]]] }));
   assert.ok(SquareGradeSchema.safeParse({ submissions: items, paper }).success);

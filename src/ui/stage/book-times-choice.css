@@ -1,0 +1,21 @@
+/* 每张卡片占一行，连线起点和命中区共用等高行。河上的石头用动物名标记归属。 */
+.bk-lesson-paper[data-task=houses] .bk-sharing-matches { height:clamp(400px,67vh,610px); margin-block:1vh; }
+.bk-river-bank, .bk-river-stream { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.5em; margin-top:.8em; }
+.bk-river-stream { background:#def3f7; padding:.65em; border-radius:1.5em; }
+.bk-river button {
+  border:none; border-radius:1em; background:#fff6de; color:#143f50; padding:.42em 0;
+  font:inherit; font-size:clamp(14px,2.7vw,32px); touch-action:manipulation;
+}
+.bk-river button > span { display:block; font-size:.7em; height:1.25em; }
+.bk-river .bk-river-stone { background:#fffffc; border-radius:48%; padding-top:.65em; }
+.bk-river-animal[aria-pressed=true], .bk-river .bk-river-stone[aria-pressed=true] { background:#176b71; color:#fff; }
+.bk-triple-row { display:grid; grid-template-columns:3.3em repeat(17,minmax(0,1fr)); align-items:center; margin-block:.85em; }
+.bk-triple-row button {
+  display:grid; place-items:center; padding:0; height:clamp(35px,5vw,65px); background:transparent;
+  color:#21536b; border:none; touch-action:manipulation;
+}
+.bk-triple-row button::before { content:""; width:min(2vw,25px); aspect-ratio:1; border-radius:50%; background:currentColor; }
+.bk-triple-row button[aria-pressed=true] { background:#d4eeeb; border-block:2px solid #188577; }
+.bk-triple-row button:first-of-type[aria-pressed=true] { border-left:2px solid #188577; border-radius:50% 0 0 50%; }
+.bk-triple-row button[data-last=true] { border-right:2px solid #188577; border-radius:0 50% 50% 0; }
+.bk-triple-row[data-focus=true], .bk-river-animal[data-focus=true] { outline:3px solid #148678; }

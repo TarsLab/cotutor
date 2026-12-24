@@ -4,7 +4,9 @@
  */
 import { num } from '../../schema/book-lesson-story.ts';
 import { checkSharing, checkSharingChoice } from './book-sharing-grade.ts';
-import { gradeRelations } from './book-relation-grade.ts';
+import { timesMove } from '../../schema/book-operations.ts';
+import { checkTimesMove } from './book-times-grade.ts';
+import { gradeQuestions } from './book-question-grade.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
@@ -13,7 +15,7 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -68,7 +70,7 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
 async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' | 'reasoning',
   zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
   const result = rows.map<string | null>(() => '?');
-  const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone);
+  const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
       result[i] = String(decodeMatch(strokes));
@@ -83,13 +85,13 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const { l, r, t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
-    const symbol = practice?.task === 'symbols' || (relation?.model.kind === 'split' || !!sharing) && kind === 'character';
-    const horizontal = (symbol || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
+    const symbol = practice?.task === 'symbols' || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
+    const horizontal = (symbol || kind === 'fact' || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
     const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
     // 填四则符号时横笔本身就是减号，不能用其它符号的笔高门槛筛掉它。
-    const minus = sharing?.task === 'operators' && horizontal && strokes.length === 1;
-    const floor = minus ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
+    const singleLine = (sharing?.task === 'operators' || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
+    const floor = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
     return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
   });
   if (!visible.length) return result;
@@ -166,11 +168,15 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
-      if ((relation || sharing) && kind === 'character') {
+      if (times && kind === 'fact') {
+        if (/^[一二三四五六七八九十得0-9]+$/.test(text)) result[i] = text;
+        return;
+      }
+      if ((relation || sharing || times) && kind === 'character') {
         if (/^[×÷xX*+/-]$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
         return;
       }
-      if ((relation || sharing) && kind === 'digits') {
+      if ((relation || sharing || times) && kind === 'digits') {
         if (/^\d{1,4}(?:\(\p{L}{1,4}\)|\p{L}{1,4})?$/u.test(text)) result[i] = text;
         return;
       }
@@ -310,6 +316,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone), relation = relationPlan(rule.zone), sharing = sharingLessonPlan(rule.zone);
+  const times = timesLessonPlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   let result!: Result;
   const proofs = new Map<string[], string>();
@@ -342,8 +349,12 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const fresh = batches.filter(({ key }) => !papers.has(key));
     const read = async (): Promise<RowResult[]> => {
       const ink = (id: string) => requests.find(r => r.cell === id)!.strokes;
-      if (relation && paper) {
-        return gradeRelations(relation, fresh.map(batch => batch.group), id => submitted.has(id) ? ink(id) : undefined,
+      const submittedInk = (id: string) => submitted.has(id) ? ink(id) : undefined;
+      if (times && timesMove(rule.zone)) return fresh.map(({ group }) =>
+        checkTimesMove(times, group, group.map(submittedInk), group.map(id => rule.answers.get(id)!)));
+      const questions = relation ?? times;
+      if (questions && paper) {
+        return gradeQuestions(questions, rule.answers, fresh.map(batch => batch.group), submittedInk,
           model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
       }
       if (sharing && sharingOperation(rule.zone)) return fresh.map(({ group: [id] }) =>
@@ -448,7 +459,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const corrections = evaluated.filter(row => row.verdict === result.verdict).flatMap(row => row.corrections ?? [])
             .concat(evaluated.filter(row => row.verdict !== result.verdict).flatMap(row => row.corrections ?? []));
           if (corrections.length) result.corrections = corrections;
-          if (relation || practice?.task === 'classify' || practice?.task === 'cars')
+          if (relation || times || practice?.task === 'classify' || practice?.task === 'cars')
             result.reason = evaluated[verdicts.indexOf(result.verdict)]?.reason;
           if (open) {
             // 订正时可以显示所问的单位，不下发推算出的答数。只有已通过的答句才随凭据保存。
@@ -458,7 +469,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
             }
             const i = verdicts.indexOf(result.verdict);
             const reason = evaluated[i]?.reason;
-            if (reason && (practice || relation)) {
+            if (reason && (practice || relation || times)) {
               if (result.verdict !== 'correct') result.reason = reason;
             } else if (reason) {
               const index = gradingRows(rule.zone).findIndex(row => row[0] === batches[i].group[0]);

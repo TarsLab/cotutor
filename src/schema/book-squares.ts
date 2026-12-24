@@ -49,6 +49,12 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  if (plan?.layout === 'timesLesson') {
+    if (!cell) return true;
+    // 只有可交换的乘数、方向、补齐策略或自拟题要连带重查。
+    return ['purple', 'cake', 'objects', 'bananas', 'rods', 'reverse', 'sixFacts', 'columns',
+      'peaches', 'trays', 'cats', 'river'].includes(plan.task) || hasQuestionPair(zone, cell);
+  }
   // 同一句口诀和同一图的两道除法需要一起复核，其余格可以独立订正。
   if (plan?.layout === 'sharingLesson') return !cell || plan.task === 'stories' ||
     plan.task === 'carrots' && plan.groups[1].includes(cell.replace(/^\d+\./, ''));

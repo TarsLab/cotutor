@@ -9,6 +9,7 @@
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
  * --squares --lesson-page 页码 验题目索引已收录的整页跟学与独立交卷。73～83 以外需 --pack 传整册讲稿，76 另用 --page76。
+ * 第 10～29 页验相同加数、乘法口诀、乘加乘减和生活题。用 --batch 可以从原格直接填写整张口诀表和乘法表。
  * 第 30～33、35～38、40、41、46～48 页验平均分、选图、算式与连线。只跟学的栏目转屏保留示范，操作题重进保留选择。
  * 第 43～45、99 页验分组、比较价格、仿写、按算式提问和自拟问题，第 100 页逐个点选自评入口。--batch 跳过可交卷题的跟学。
  * 第 75 页验题面滚动、末格避让、转屏、三八错一式、四八漏数轴和订正。加 --direct-75 从原书空格直接写，
@@ -51,7 +52,7 @@ const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
 const plans = Object.values(activities);
 const lessonPages = [...new Set(plans.map(p => p.page - 5))].filter(n => n !== 76).sort((a, b) => a - b);
-const wholePage = plans.some(p => p.page - 5 === mathPage && ['relations', 'sharingLesson'].includes(p.layout));
+const wholePage = plans.some(p => p.page - 5 === mathPage && ['relations', 'sharingLesson', 'timesLesson'].includes(p.layout));
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');

@@ -2,6 +2,7 @@
  * 讲稿、书写和批改共用的作答顺序。独立练习可以换一个例子，可以在原书横线旁
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
+import type { ZoneRegion } from './zones.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { productRows } from './book-connections.ts';
@@ -33,6 +34,12 @@ export const assignments: Record<ReasoningTask, Assignment> = {
   patterns: { groups: 7, row: ['equation', 'equation'], starts: 7, paper: 'extra', whole: true },
   transfer: { ...twoSteps, starts: 4 },
 };
+
+// 编者量出的算式横线没有印刷格型。孩子端已去掉量图来源，和课本画布一样按空格定位。
+export function answerRegion(r: ZoneRegion, kid = false) {
+  return r.kind === 'write' && (r.cell === 'blank' || r.cell === 'table' ||
+    (!r.cell && !r.tian && (kid || r.src === 'measured')));
+}
 
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {

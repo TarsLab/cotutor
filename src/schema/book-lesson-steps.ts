@@ -9,7 +9,8 @@ import { count, drag, multiplicationFact, num, product, quotient, story, swipe, 
 import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
-import { connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { hasQuestionPair, connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { timesLessonSteps, type TimesLessonPicture } from './book-times-lesson.ts';
 import { sharingLessonSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
 import { relationSteps, type RelationPicture } from './book-relation-steps.ts';
 import { practiceSteps, type PracticePicture } from './book-practice-steps.ts';
@@ -31,6 +32,7 @@ export type LessonPicture =
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
+  | TimesLessonPicture
   | SharingLessonPicture
   | RelationPicture
   | PracticePicture
@@ -316,6 +318,18 @@ function dotFacts(rows: number, cols: number, index: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
+  if (relation?.layout === 'timesLesson') {
+    const i = relation.starts.indexOf(part.start);
+    // 自选算式和购物问题只举例，孩子可以选另一组条件。
+    if (relation.task === 'rides' && i === 3 || relation.task === 'split20' && i === 2 ||
+        part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
+    const frame = lessonFrames(part.zone, part.start)[step];
+    const shown = frame?.demo ? part.cells : [];
+    // 第二问直接用了上一问的得数，只记提到的数，不能顺带把第一问的算式也记作看过。
+    if (i === 1 && frame && relation.task === 'cars') return [...shown, relation.page + '.' + relation.groups[0][1]];
+    if (i === 1 && frame?.demo && relation.task === 'cats') return [...shown, relation.page + '.' + relation.groups[0][3]];
+    return shown;
+  }
   if (relation?.layout === 'sharingLesson') {
     // 自选口诀和自由分点的示范只举一种可能，答卷仍由孩子自己决定。
     if (relation.task === 'stories' || relation.task === 'divideDots') return [];
@@ -396,6 +410,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'timesLesson') return timesLessonSteps(p, i);
   if (p?.layout === 'sharingLesson') return sharingLessonSteps(p, i);
   if (p?.layout === 'relations') return relationSteps(p, i);
   if (p?.layout === 'practice') return practiceSteps(p, i);

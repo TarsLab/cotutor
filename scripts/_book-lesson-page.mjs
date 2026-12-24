@@ -1,5 +1,5 @@
 /**
- * 表内除法、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
+ * 表内乘除法、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
  * 从原格或页边铅笔交整卷，再回到首页重进。只跟学的题不能出现答卷或勋章。
  */
 import assert from 'node:assert/strict';
@@ -10,14 +10,18 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { handIn, played } from './_book-hand-in.mjs';
 import { checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank } from './_book-squares.mjs';
-import { oralRows, relationWriting } from './_book-relations.mjs';
+import { oralRows as relationOralRows, relationWriting } from './_book-relations.mjs';
 import { sharingWriting, sharingActions } from './_book-sharing-lesson.mjs';
+import { drawCircles, timesOralRows, timesWriting } from './_book-times-lesson.mjs';
+import { timesActions } from './_book-times-actions.mjs';
 
-const fixed = { ...relationWriting, ...sharingWriting };
+const fixed = { ...relationWriting, ...sharingWriting, ...timesWriting };
+const oralRows = { ...relationOralRows, ...timesOralRows };
+const actions = { ...sharingActions, ...timesActions };
 
 export function paperAnswers(mathPage) {
   return pageZones(mathPage + 5).flatMap(zone => {
-    if (sharingActions[zone]) return [];
+    if (actions[zone]) return [];
     const rows = oralRows[zone];
     const values = fixed[zone] ?? [];
     assert.equal(values.length + (rows ?? []).reduce((n, r) => n + (r.written ? 2 : 1), 0),
@@ -39,7 +43,7 @@ async function answer(page, pad, q, ids, shot, dragGrid) {
   const zone = q.id, oral = pad.locator('.bk-lesson-oral');
   const values = fixed[zone] ?? [], rows = oralRows[zone] ?? [];
   assert.equal(await pad.locator('.bk-page-field > path, .bk-touch-cue').count(), 0);
-  const check = await sharingActions[zone]?.(pad, ids, dragGrid);
+  const check = zone === '13-2.2' ? await drawCircles(page, pad) : await actions[zone]?.(pad, ids, dragGrid);
   for (const [i, value] of values.entries()) await writeBlank(page, pad, ids[i], value);
   assert.equal(await oral.count(), rows.length);
   for (const [i, r] of rows.entries()) {
@@ -58,6 +62,11 @@ async function answer(page, pad, q, ids, shot, dragGrid) {
           Math.abs(height - width * canvas.height / canvas.width) > 2;
       }).map(canvas => canvas.getAttribute('aria-label')));
     assert.deepEqual(distorted, [], zone + ' 转屏保留原图比例');
+    if (zone === '23-1.4') {
+      const [left, right] = await pad.locator('.bk-lesson-picture').evaluateAll(pictures =>
+        pictures.map(el => el.getBoundingClientRect().width));
+      assert.ok(Math.abs(left / 5 - right / 6) < 1, '比较方格个数时左右两图的每格大小应相同');
+    }
     assert.deepEqual(await paths(), original, '转屏保留原笔');
     assert.deepEqual(await oral.evaluateAll(inputs => inputs.map(input => input.value)), rows.map(r => r.question), '转屏保留各自的问题');
     await check?.();
@@ -110,12 +119,14 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
       const frames = lessonFrames(zone, start);
       const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
       await stage.locator(at + '[data-paused=false]').waitFor();
-      await checkGuideActions(guide);
-      assert.deepEqual(await guide.locator('.bk-roll-past').evaluateAll(els => els.map(el => +el.dataset.start)), past);
+      const [history] = await Promise.all([
+        guide.locator('.bk-roll-past').evaluateAll(els => els.map(el => +el.dataset.start)),
+        checkGuideActions(guide),
+      ]);
+      assert.deepEqual(history, past);
       for (const frame of frames.filter(f => f.action)) {
         const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
-        await action.waitFor({ timeout: 22000 });
-        const { from, to } = await touchCue(action);
+        const { from, to } = await touchCue(action, 22000);
         if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
         else await page.touchscreen.tap(from.x, from.y);
       }
@@ -125,15 +136,16 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
       assert.deepEqual(boardText, frames.at(-1).demo, zone + ' 示范 ' + start);
       const next = nextGuideStart(zone, start);
       if (single) assert.equal(next, undefined, '自评只听自己点的那一行');
-      await checkGuideEnding(page, guide, next === undefined);
+      // 长表题的下一问会自动开始。截图前记录已播次数，避免截图期间切题而漏计下一问第一句。
+      const [after, medals] = await Promise.all([played(board), medal(zone).count(), checkGuideEnding(page, guide, next === undefined)]);
       const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
-      assert.ok(await played(board) - before >= speeches, zone + ' 每次操作的数数和讲解都要播完');
-      assert.equal(await medal(zone).count(), 0);
+      assert.ok(after - before >= speeches, zone + ' 每次操作的数数和讲解都要播完');
+      assert.equal(medals, 0);
       await shot(zone + '-示范-' + start);
       if (next === undefined) break;
       assert.ok(next > start);
       past.push(start);
-      before = await played(board);
+      before = after;
       start = next;
     }
     if (!single) {

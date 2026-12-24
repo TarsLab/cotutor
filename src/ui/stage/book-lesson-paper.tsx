@@ -13,6 +13,9 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper, sharingPicture } from './book-sharing-paper.tsx';
+import { timesMove } from '../../schema/book-operations.ts';
+import { TimesPaper, timesPicture } from './book-times-paper.tsx';
+import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
 import { RelationPaper } from './book-relation-paper.tsx';
 import { PracticePaper } from './book-practice-paper.tsx';
@@ -56,6 +59,7 @@ const arithmetic: Record<string, string[]> = {
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'timesLesson') return timesPicture(spec.task, group);
   if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
   if (spec?.layout === 'relations' && !group) {
     if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
@@ -145,7 +149,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const practice = spec?.layout === 'practice' ? spec : undefined;
   const relation = spec?.layout === 'relations' ? spec : undefined;
   const sharing = spec?.layout === 'sharingLesson' ? spec : undefined;
-  const choice = sharingOperation(zone);
+  const times = spec?.layout === 'timesLesson' ? spec : undefined;
+  const moveTask = timesMove(zone);
+  const choice = sharingOperation(zone) ?? moveTask;
   const asking = relation?.model.kind === 'ask';
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
@@ -216,7 +222,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
   // 收起时只有能直接擦写的纸面和题图参与判断。口述编码、手势和分物都不是笔迹。
   const marks = grid ? SQUARES_MARKS : groups.flatMap((_, g) =>
-    figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
+    times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
     (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
@@ -264,6 +270,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }
     onSubmit();
     const checking = choice === 'check' ? '我在看你选的分法…' : choice === 'match' ? '我在看你连的线…'
+      : moveTask === 'river' ? '我在看你走的路线…' : moveTask === 'triples' ? '我在看你圈的点…'
+      : moveTask === 'houses' ? '我在看你连的线…'
       : operation?.kind === 'order' ? '我在看你排的算式…'
       : operation?.kind === 'partition' ? '我在看你分的图形…'
       : practice?.task === 'homes' ? '我在看你安排的房间和方向…'
@@ -303,7 +311,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       data-paper-ink={free ? '' : undefined} ref={free ? paper.ref : undefined}
       viewBox={free ? paper.box(at(id)) : `0 0 ${w} ${h}`} preserveAspectRatio="none"
       onPointerDown={e => {
-        if (!free && e.pointerType === 'touch' && !pencil.erasing) return;
+        if (!free && times?.task !== 'circles' && e.pointerType === 'touch' && !pencil.erasing) return;
         down(e, id);
       }} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} onLostPointerCapture={end}>
@@ -425,7 +433,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const zoom = desk.zoom;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task} data-sheet={sheet} data-feedback={reply?.state}
+    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task ?? times?.task} data-sheet={sheet} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -443,6 +451,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : times ? <div className="bk-lesson-stem bk-relation-paper bk-times-paper">
+          {moveTask ? <TimesChoice task={moveTask} ids={ids} active={active} correction={correction}
+            disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
+            : <TimesPaper task={times.task} groups={groups} field={fieldAt} illustrate={illustration}
+              disabled={pending} at={at} change={change} openAnswer={grade.openAnswers?.[ids.at(-1)!]}
+              scratch={g => <div className="bk-times-scratch">{area(lessonExtras(zone, g)[1], '画圆', 'marks', 1000, 280)}</div>}/>}
+        </div>
         : sharing ? <div className="bk-lesson-stem bk-relation-paper bk-division-work">
           {choice ? <SharingChoice task={sharing.task} ids={ids} active={active} correction={correction}
             disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>

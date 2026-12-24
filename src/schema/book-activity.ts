@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import { timesLayouts } from './book-times-tasks.ts';
 import { sharingKind, sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { printedProductCount } from './book-connections.ts';
@@ -13,6 +14,11 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type TimesLessonPlan = Extract<CompiledActivity, { layout: 'timesLesson' }>;
+export function timesLessonPlan(zone: string): TimesLessonPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'timesLesson') return p;
+}
 export type SharingLessonPlan = Extract<CompiledActivity, { layout: 'sharingLesson' }>;
 export function sharingLessonPlan(zone: string): SharingLessonPlan | undefined {
   const p = bookPlan(zone);
@@ -67,7 +73,8 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
 /** 自拟问题与答数分两格，必须成对交给老师。 */
 export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
-  if ((plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry')) ||
+  if ((plan?.layout === 'timesLesson' && timesLayouts[plan.task].rows.at(-1)?.[0] === 'question') ||
+      (plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry')) ||
       (plan?.layout === 'relations' && plan.model.kind === 'shop'))
     return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
@@ -104,6 +111,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'timesLesson') return timesLayouts[p.task].rows.flat()[index];
   if (p.layout === 'sharingLesson') return sharingKind(p.task, index);
   if (p.layout === 'relations') return relationLayout(p.model).rows.flat()[index];
   if (p.layout === 'practice') {

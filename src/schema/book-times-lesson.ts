@@ -4,8 +4,7 @@
  */
 import type { TimesLessonPlan } from './book-activity.ts';
 import { num } from './book-lesson-story.ts';
-import { legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-times-v36.json' with { type: 'json' };
+import type { LessonLayout } from './book-lesson-layout.ts';
 import { dots, fact, groups, multiples, range, repeat, type TimesGroups } from './book-times-groups.ts';
 import { chain, chooseSign, reverseFact, rhymeSteps, tableSteps, tags, type TimesCard } from './book-times-cards.ts';
 import { frogs, houses, jumps, river, shift, timesSign, triples, type TimesMotion } from './book-times-motion.ts';
@@ -44,10 +43,6 @@ function families(i: number) {
   const n = [4, 5, 3][i % 3], minus = i >= 3 && i < 6, direct = i >= 6;
   return groups('圆片', repeat(6, n + Number(minus)),
     { direction: 'columns', removed: minus ? 6 : 0, extra: direct ? undefined : minus ? n : n - 1 });
-}
-
-export function timesLessonSteps(plan: TimesLessonPlan, i: number) {
-  return legacyFrames(timesLessonLayoutSteps(plan, i), legacy[plan.task][i]);
 }
 
 export function timesLessonLayoutSteps({ task }: TimesLessonPlan, i: number): LessonLayout {

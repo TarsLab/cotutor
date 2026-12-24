@@ -4,8 +4,7 @@
  */
 import { productPairs, type ConnectionPlan } from './book-connections.ts';
 import { drag, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-connections-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import type { PagePart } from './book-squares.ts';
 
 type Topic = ConnectionPlan['task'];
@@ -222,10 +221,6 @@ export function connectionLayoutSteps({ task }: ConnectionPlan, index: number): 
   }
   actions[task](index, { act, show: board.show });
   return board;
-}
-
-export function connectionSteps(plan: ConnectionPlan, index: number) {
-  return legacyFrames(connectionLayoutSteps(plan, index), legacy[plan.task][index]);
 }
 
 export function connectionReveal(plan: ConnectionPlan, part: PagePart, step: number) {

@@ -7,7 +7,7 @@ import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { answerKind, attachedCell, hasQuestionPair, relationPlan } from '../src/schema/book-activity.ts';
 import { checkRelation, relationAnswers, relationProblem } from '../src/runtime/journal/book-relation-grade.ts';
 import { readOpenGroups } from '../src/runtime/journal/book-open-grade.ts';
-import { relationSteps } from '../src/schema/book-relation-steps.ts';
+import { legacyVariant } from './_book-layout.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { pageParts, pageZones, questionUnit } from '../src/schema/book-squares.ts';
 
@@ -34,7 +34,7 @@ const model = { kind: 'compare' as const, packs: [[3, 18], [4, 20]] as [number, 
 assert.ok(change('44-2', model).success);
 const variant = { ...plan, model };
 assert.deepEqual(relationAnswers(variant, []), ['6', '5', '4']);
-assert.equal(relationSteps(variant, 2).at(-1)!.demo![0], '4 双装最便宜。');
+assert.equal(legacyVariant(variant, 2).at(-1)!.demo![0], '4 双装最便宜。');
 
 // 商品换名、换序时，题面、跟学和批改使用同一组量词。同为「支」的商品可以接受不同别称。
 const items: [string, number][] = [['钢笔', 6], ['铅笔', 3], ['练习本', 4]];
@@ -45,15 +45,15 @@ for (const bad of [{ 钢笔: ['支'] }, { ...units, 茶杯: ['只'] }, { ...unit
   { ...units, 铅笔: ['支', '支'] }, { ...units, 铅笔: ['支|顶'] }])
   assert.equal(change('45-4', { ...shop, units: bad }).success, false);
 const supplies = { ...relationPlan('45-4')!, model: shop };
-assert.match(relationSteps(supplies, 0)[0].speech, /一支钢笔/);
-assert.deepEqual(relationSteps(supplies, 1).at(-1)!.demo, ['24 ÷ 3 = 8（支）']);
-assert.deepEqual(relationSteps(supplies, 2).at(-1)!.demo, ['24 元可以买几本练习本？', '24 ÷ 4 = 6（本）']);
+assert.match(legacyVariant(supplies, 0)[0].speech, /一支钢笔/);
+assert.deepEqual(legacyVariant(supplies, 1).at(-1)!.demo, ['24 ÷ 3 = 8（支）']);
+assert.deepEqual(legacyVariant(supplies, 2).at(-1)!.demo, ['24 元可以买几本练习本？', '24 ÷ 4 = 6（本）']);
 assert.equal(checkRelation(shop, 2, ['式'], ['24÷3=8支'], ['24÷3=8']).verdict, 'correct');
 assert.equal(checkRelation(shop, 3, ['答'], ['8枝'], ['8']).verdict, 'correct');
 assert.equal(checkRelation(shop, 3, ['答'], ['8个'], ['8']).verdict, 'unit');
 const swapped = { ...shop, items: [items[0], items[2], items[1]] };
 assert.ok(change('45-4', swapped).success);
-assert.deepEqual(relationSteps({ ...supplies, model: swapped }, 2).at(-1)!.demo, ['24 元可以买几支铅笔？', '24 ÷ 3 = 8（支）']);
+assert.deepEqual(legacyVariant({ ...supplies, model: swapped }, 2).at(-1)!.demo, ['24 元可以买几支铅笔？', '24 ÷ 3 = 8（支）']);
 assert.equal(checkRelation(swapped, 3, ['答'], ['6本'], ['6']).verdict, 'correct');
 const legacyItems: [string, number][] = [['毛巾', 5], ['帽子', 6], ['茶杯', 4]];
 const legacy = { kind: 'shop' as const, items: legacyItems, first: 6, second: 24 };
@@ -75,16 +75,16 @@ const samePrice = { ...shop, second: 2, equivalent: '书包', units: { ...units,
 assert.ok(change('99-3', samePrice).success);
 assert.equal(change('99-3', { ...samePrice, units }).success, false);
 const tags = { ...relationPlan('99-3')!, model: samePrice };
-assert.equal(relationSteps(tags, 3).at(-1)!.demo![0], '一支铅笔 3 元。');
-assert.deepEqual(relationSteps(tags, 5)[0].counts, ['一支', '两支']);
-assert.equal(relationSteps(tags, 6).at(-1)!.demo![1], '一只书包 6 元。');
-assert.equal(relationSteps(tags, 8).at(-1)!.demo![0], '买 6 本练习本要多少钱？');
+assert.equal(legacyVariant(tags, 3).at(-1)!.demo![0], '一支铅笔 3 元。');
+assert.deepEqual(legacyVariant(tags, 5)[0].counts, ['一支', '两支']);
+assert.equal(legacyVariant(tags, 6).at(-1)!.demo![1], '一只书包 6 元。');
+assert.equal(legacyVariant(tags, 8).at(-1)!.demo![0], '买 6 本练习本要多少钱？');
 assert.match(relationProblem(samePrice, 3)!.stems[3], /2支铅笔的钱正好可以买一只书包/);
 
 const ask = { kind: 'ask' as const, item: '铅笔', unit: '支', total: 24, count: 3, more: 9 };
 assert.ok(change('99-2', ask).success);
 const pencils = { ...relationPlan('99-2')!, model: ask };
-assert.equal(relationSteps(pencils, 3).at(-1)!.demo![0], '一支铅笔多少钱？');
+assert.equal(legacyVariant(pencils, 3).at(-1)!.demo![0], '一支铅笔多少钱？');
 const questions = ['一支铅笔多少钱', '买九支这样的铅笔要多少钱'];
 assert.deepEqual(relationAnswers(pencils, printedCells(pencils).map((at, i) => ({ at, text: questions[i] }))), questions);
 assert.equal(relationProblem(ask, 1)!.matches!('一支铅笔多少钱', '24÷3', '元', 0), true);

@@ -5,11 +5,9 @@
 import type { PracticePlan } from './book-activity.ts';
 import { matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs, type PracticeTask } from './book-practice.ts';
 import { drag, multiplicationFact, swipe, tap, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { lengthActions } from './book-length-steps.ts';
 import { situationActions } from './book-situation-steps.ts';
-import practice from './book-practice-v36.json' with { type: 'json' };
-import situation from './book-situation-v36.json' with { type: 'json' };
 
 export type PracticePicture = { kind: 'practice'; task: PracticeTask; index: number };
 type Board = ReturnType<typeof layout>;
@@ -156,10 +154,4 @@ export function practiceLayoutSteps({ task }: PracticePlan, index: number): Less
   const board = layout({ kind: 'practice', task, index });
   actions[task](index, board);
   return board;
-}
-
-// 兼容没有逐问讲词的旧课包。新题稿只需配合同一套画面提供跟学帧。
-const legacy = { ...practice, ...situation };
-export function practiceSteps(plan: PracticePlan, index: number) {
-  return legacyFrames(practiceLayoutSteps(plan, index), legacy[plan.task][index]);
 }

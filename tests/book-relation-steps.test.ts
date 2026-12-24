@@ -9,7 +9,8 @@ import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationLayoutSteps, relationSteps } from '../src/schema/book-relation-steps.ts';
+import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
+import { legacyVariant } from './_book-layout.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
@@ -112,7 +113,7 @@ assert.deepEqual(prices.picture.bands[1].groups.map(g => g.size), [4, 4, 4], '�
 assert.deepEqual(prices.counts, ['二十元', '十二元', '十六元']);
 assert.deepEqual(shown('99-1', 0), []);
 assert.equal(shown('99-1', 3)?.length, 4);
-const variant = relationSteps({ ...relationPlan('99-1')!, model: { kind: 'compare', packs: [[2, 4], [1, 3]], buy: 6 } }, 2);
+const variant = legacyVariant({ ...relationPlan('99-1')!, model: { kind: 'compare', packs: [[2, 4], [1, 3]], buy: 6 } }, 2);
 assert.deepEqual(variant[1].counts, ['十二元', '十八元']);
 assert.equal(variant.at(-1)?.demo?.at(-1), '2 双装最便宜。');
 assert.deepEqual(pageParts('99-2').map((_, i) => shown('99-2', i)?.length), [0, 0, 0, 1, 0, 1]);
@@ -162,7 +163,7 @@ for (const zone of ['54-2', '72-2', '100-1']) {
   assert.deepEqual(relationLayout(model), { rows: [], fields, printed: [] });
   assert.equal(entries.length + 1, starts.length);
   assert.ok(entries.every(({ y }, i) => y > (entries[i - 1]?.y ?? 0) && y < 1000));
-  for (const i of starts.keys()) assert.deepEqual(relationSteps(moved, i), frames(zone, i));
+  for (const i of starts.keys()) assert.deepEqual(legacyVariant(moved, i), frames(zone, i));
 }
 
 // 学期末的自由书写没有涂花行。换稿时只替换所选入口的标题和讲词，保留其他行。

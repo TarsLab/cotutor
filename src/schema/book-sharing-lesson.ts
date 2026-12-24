@@ -7,8 +7,7 @@ import { groupCenter } from './book-relation-steps.ts';
 import { candyGroups, cucumberGroups } from './book-sharing-material.ts';
 import { connection, nameParts, readAloud, fillCard, numberMap, writeSign, type SharingCard } from './book-sharing-cards.ts';
 import { count, drag, num, swipe, tap, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-sharing-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import type { SharingLessonPlan } from './book-activity.ts';
 
 export type ShareItem = '饼干' | '橘子' | '糖' | '枫叶' | '小棒' | '杯子' | '黄瓜' | '玉米' | '风车' | '方块'
@@ -134,10 +133,6 @@ function flowers(i: number) {
   if (i === 1) return deal('花', 10, 2);
   return i ? sets('花', [6, 4], { labels: ['六枝', '四枝'] })
     : sets('花', many(4, 5), { labels: numbers(4, '', 5) });
-}
-
-export function sharingLessonSteps(plan: SharingLessonPlan, i: number) {
-  return legacyFrames(sharingLessonLayoutSteps(plan, i), legacy[plan.task][i]);
 }
 
 export function sharingLessonLayoutSteps({ task }: SharingLessonPlan, i: number): LessonLayout {

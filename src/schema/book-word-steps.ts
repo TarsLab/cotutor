@@ -3,8 +3,7 @@
  * 舞台按同一套坐标排实物、放指尖。独立作答只印答句的字，交卷时由家庭服务另核算式。
  */
 import type { WordPlan } from './book-activity.ts';
-import { layout, legacyFrames } from './book-lesson-layout.ts';
-import { legacyWordScript } from './book-word-v36.ts';
+import { layout } from './book-lesson-layout.ts';
 import { drag, swipe, tap } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
@@ -84,11 +83,6 @@ export function wordLayoutSteps({ model, numbers, fields }: WordPlan, i: number)
   actions[model](picture, add);
   show(picture.second ? 3 : 2);
   return { picture, frames };
-}
-
-export function wordSteps(plan: WordPlan, i: number) {
-  const board = wordLayoutSteps(plan, i);
-  return legacyFrames(board, legacyWordScript(board, wordWork(plan)));
 }
 
 // 两个瓶盖问题各自从同一批瓶盖出发，第二问不借用第一问的条数。

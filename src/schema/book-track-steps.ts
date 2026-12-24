@@ -5,9 +5,7 @@
 import type { TrackPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import type { BookExplanation } from './book-explanation.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import { legacyPondWords } from './book-track-v36.ts';
-import legacy from './book-track-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
@@ -94,12 +92,6 @@ export function trackLayoutSteps(p: TrackPlan, i: number): LessonLayout {
     i -= 18 / stride;
   }
   return compare(comparisons[i] ?? measures[i - comparisons.length]);
-}
-
-export function trackSteps(p: TrackPlan, i: number) {
-  if (!p.fields[i]) return [];
-  const board = trackLayoutSteps(p, i);
-  return legacyFrames(board, board.picture.kind === 'pond' ? legacyPondWords(board.picture) : legacy.tracks[i]);
 }
 
 // 第一跳的 3 已印好，虽与第二跳共用入口，不能记成已经示范了 6。

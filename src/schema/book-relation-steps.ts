@@ -4,9 +4,8 @@
  */
 import type { RelationPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { swipe, tap, type Point } from './book-lesson-story.ts';
-import { legacyRelationWords } from './book-relation-v36.ts';
 import { comparePacks, type RelationModel } from './book-relations.ts';
 
 export { reflectionEntries, reflectionRows } from './book-relations.ts';
@@ -197,8 +196,4 @@ export function relationLayoutSteps({ model }: RelationPlan, index: number): Les
     case 'split': return split(model, index);
     case 'draw': return draw(index);
   }
-}
-
-export function relationSteps(plan: RelationPlan, index: number) {
-  return legacyFrames(relationLayoutSteps(plan, index), legacyRelationWords(plan.model, index));
 }

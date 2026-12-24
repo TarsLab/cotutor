@@ -19,7 +19,8 @@ import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
-import { penRow, trayRow, wordLayoutSteps, wordSteps, wordX } from '../src/schema/book-word-steps.ts';
+import { penRow, trayRow, wordLayoutSteps, wordX } from '../src/schema/book-word-steps.ts';
+import { legacyVariant } from './_book-layout.ts';
 import type { HandInPaper, SquareSubmission } from '../src/schema/index.ts';
 
 const examples = {
@@ -46,7 +47,7 @@ assert.deepEqual(row('84-1', undefined, '?', undefined, undefined), { verdict: '
 
 // 改动题目中的量，演示和批改应随之改变。
 const other = { ...wordPlan('85-4')!, numbers: [35, 7, 5] as [number, number, number] };
-assert.deepEqual(wordSteps(other, other.sequence[1]).at(-1)!.demo, ['35 ÷ 7 = 5（个）', '5 × 5 = 25（盆）', '答：要摆 5 个图案，最后用了 25 盆。']);
+assert.deepEqual(legacyVariant(other, other.sequence[1]).at(-1)!.demo, ['35 ÷ 7 = 5（个）', '5 × 5 = 25（盆）', '答：要摆 5 个图案，最后用了 25 盆。']);
 assert.equal(checkWord(other, ['a', 'b', 'c', 'd'], ['35÷7=5', '35-10=25', '5', '25']).verdict, 'correct');
 
 // 铅笔总数和人数换了，第二问只需两轮。新稿与反查入口使用相同数量和手势。
@@ -68,7 +69,7 @@ assert.deepEqual(divided.slice(0, 2).map(f => f.action), [0, 1].map(i =>
 assert.deepEqual(divided.at(-1)!.demo, split.frames[2].demo);
 assert.deepEqual(divided, renderLayout(wordLayoutSteps(share, 2), split));
 assert.deepEqual(renderLayout(wordLayoutSteps(pencils, pencils.sequence[1]), split), []);
-assert.deepEqual(wordSteps(share, share.sequence[1]).at(-1)!.demo,
+assert.deepEqual(legacyVariant(share, share.sequence[1]).at(-1)!.demo,
   ['4 × 3 = 12（支）', '12 ÷ 6 = 2（支）', '答：一共有 12 支，每人分到 2 支。']);
 
 const image = 'data:image/jpeg;base64,' + createCanvas(800, 900).toBuffer('image/jpeg', 80).toString('base64');

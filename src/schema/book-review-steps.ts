@@ -3,8 +3,7 @@
  * 等分与排卡在这里给一种演示，孩子自己的操作不从演示继承，也不以手势顺序判分。
  */
 import { parseArithmetic } from './book-arithmetic.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-review-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, product, quotient, swipe, tap, type Point } from './book-lesson-story.ts';
 import { reviewCards, reviewParts, type ReviewQuestion } from './book-review.ts';
 
@@ -137,8 +136,4 @@ export function reviewLayoutSteps({ task }: ReviewQuestion, index: number): Less
   const board = layout({ kind: 'review', task, index });
   actions[task](index, board);
   return board;
-}
-
-export function reviewSteps(plan: ReviewQuestion, index: number) {
-  return legacyFrames(reviewLayoutSteps(plan, index), legacy[plan.task][index]);
 }

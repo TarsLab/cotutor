@@ -5,8 +5,7 @@
 import type { StudyPlan } from './book-activity.ts';
 import { bandSizes, divisionPositions, triangleCells, type StudyTask } from './book-study.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-study-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 
 export type StudyPicture = { kind: 'study'; task: StudyTask; index: number };
 type Board = ReturnType<typeof layout>;
@@ -123,8 +122,4 @@ export function studyLayoutSteps({ task }: StudyPlan, index: number): LessonLayo
   const board = layout({ kind: 'study', task, index });
   actions[task](index, board);
   return board;
-}
-
-export function studySteps(plan: StudyPlan, index: number) {
-  return legacyFrames(studyLayoutSteps(plan, index), legacy[plan.task][index]);
 }

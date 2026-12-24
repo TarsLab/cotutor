@@ -1,10 +1,9 @@
 /**
- * 口诀、方阵与两步应用题共用题内起点。舞台和审稿用同一套手势，旧包按题型、入口补词。
+ * 口诀、方阵与两步应用题共用题内起点。舞台和审稿用同一套手势。
  * 只在跟学出现的算式不写入孩子答卷。换口诀再试和照原题作答的帮助记录分开计算。
  */
 import type { ReasoningPlan } from './book-activity.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-reasoning-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
@@ -118,10 +117,6 @@ export function reasoningLayoutSteps({ task }: ReasoningPlan, index: number): Le
       break;
   }
   return plan;
-}
-
-export function reasoningSteps(p: ReasoningPlan, i: number) {
-  return legacyFrames(reasoningLayoutSteps(p, i), legacy[p.task][i]);
 }
 
 // 跟着老师接三九、四九，不代表看过独立练习的五九、七九或第六根手指。

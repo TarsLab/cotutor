@@ -3,8 +3,7 @@
  * 二次分类始终带着第一次选出的那一批。自选标准只举例，不代填孩子的表格。
  */
 import type { SortingPlan } from './book-activity.ts';
-import { legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-sorting-v36.json' with { type: 'json' };
+import type { LessonLayout } from './book-lesson-layout.ts';
 import {
   animals, bagItems, balloons, buttonBoxes, buttons, cards, clothes, differences, leafNames, leaves, people, shapes, signs, vegetables, vegetableNames, withWater,
 } from './book-sorting-material.ts';
@@ -72,10 +71,6 @@ function shapeSteps(i: number) {
   const solid = partition('shapes', ['正方体', '长方体', '圆柱'], shapes, figures.bins[1]);
   if (i === 2) return sort(solid);
   return chart(solid, [1, 2], true);
-}
-
-export function sortingSteps(plan: SortingPlan, i: number) {
-  return legacyFrames(sortingLayoutSteps(plan, i), legacy[plan.task][i]);
 }
 
 export function sortingLayoutSteps({ task }: SortingPlan, i: number): LessonLayout {

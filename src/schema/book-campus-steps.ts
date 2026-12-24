@@ -3,8 +3,7 @@
  * 纸牌转动时，人留在原地。地点移动与方向牌转动都用教具上的真实起落点。
  */
 import type { CampusPlan } from './book-activity.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-campus-v36.json' with { type: 'json' };
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { campusMap, places } from './book-campus-material.ts';
 import { campusAt, cardAt, center, crossAt } from './book-campus-points.ts';
 import { drag, swipe, tap, type Action } from './book-lesson-story.ts';
@@ -113,10 +112,6 @@ function host(i: number) {
   if (i === 2) return walk([3, yard, library]);
   if (i === 3) return walk([yard, school, hall]);
   return walk([gate, yard, library]);
-}
-
-export function campusSteps(plan: CampusPlan, i: number) {
-  return legacyFrames(campusLayoutSteps(plan, i), legacy[plan.task][i]);
 }
 
 export function campusLayoutSteps({ task }: CampusPlan, i: number): LessonLayout {

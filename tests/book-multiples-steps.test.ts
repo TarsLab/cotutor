@@ -8,7 +8,8 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { countY, jumpY, multiplesLayoutSteps, multiplesSteps, multipleSlot, multipleX, unitX } from '../src/schema/book-multiples-steps.ts';
+import { countY, jumpY, multiplesLayoutSteps, multipleSlot, multipleX, unitX } from '../src/schema/book-multiples-steps.ts';
+import { legacyVariant } from './_book-layout.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
 const lessons = [
@@ -94,8 +95,8 @@ assert.deepEqual(gaps.map(p => lessonFrames(p.zone, p.start).at(-1)?.demo?.[0]),
 // 同一页换成另一组留空，再调换次序。只有一列时用点按，避免要求孩子在原地滑动。
 const switched = { ...multiplesPlan('75-2')!, page: 888, starts: [0, 1, 2, 4, 5, 8],
   gaps: ['_八五十六', '一八_', '二八_', '_八四十', '三八_', '六八_'] };
-assert.deepEqual(multiplesSteps(switched, 0), lessonFrames('75-2', gaps[5].start));
-assert.deepEqual(multiplesSteps(switched, 2), lessonFrames('75-2', gaps[1].start));
+assert.deepEqual(legacyVariant(switched, 0), lessonFrames('75-2', gaps[5].start));
+assert.deepEqual(legacyVariant(switched, 2), lessonFrames('75-2', gaps[1].start));
 assert.equal(multiplesLayoutSteps({ ...switched, gaps: ['_八十七'] }, 0), undefined);
 const single = multiplesLayoutSteps(switched, 1)!;
 assert.ok(single.picture.kind === 'multiples' && single.picture.groups === 1);

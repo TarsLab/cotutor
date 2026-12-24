@@ -3,28 +3,28 @@
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
-import { PAGE_STARTS, type PagePart, type SquareProgress } from './book-squares.ts';
+import type { PagePart, SquareProgress } from './book-squares.ts';
 import { DIVISION_INPUTS, DIVISION_MISSING } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LegacyWords, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-lesson-v36.json' with { type: 'json' };
+import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
+import { legacyWords } from './book-lesson-v36.ts';
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
-import { wordSteps, wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
-import { trackSteps, trackLayoutSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
+import { wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
+import { trackLayoutSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
 import { hasQuestionPair, connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
-import { distanceSteps, distanceLayoutSteps, distanceReveal, type DistancePicture } from './book-distance-steps.ts';
-import { campusSteps, campusLayoutSteps, campusReveal, type CampusPicture } from './book-campus-steps.ts';
-import { sortingSteps, sortingLayoutSteps, sortingReveal, type SortingPicture } from './book-sorting-steps.ts';
-import { timesLessonSteps, timesLessonLayoutSteps, type TimesLessonPicture } from './book-times-lesson.ts';
-import { sharingLessonSteps, sharingLessonLayoutSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
-import { relationSteps, relationLayoutSteps, type RelationPicture } from './book-relation-steps.ts';
-import { practiceSteps, practiceLayoutSteps, type PracticePicture } from './book-practice-steps.ts';
-import { studySteps, studyLayoutSteps, type StudyPicture } from './book-study-steps.ts';
+import { distanceLayoutSteps, distanceReveal, type DistancePicture } from './book-distance-steps.ts';
+import { campusLayoutSteps, campusReveal, type CampusPicture } from './book-campus-steps.ts';
+import { sortingLayoutSteps, sortingReveal, type SortingPicture } from './book-sorting-steps.ts';
+import { timesLessonLayoutSteps, type TimesLessonPicture } from './book-times-lesson.ts';
+import { sharingLessonLayoutSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
+import { relationLayoutSteps, type RelationPicture } from './book-relation-steps.ts';
+import { practiceLayoutSteps, type PracticePicture } from './book-practice-steps.ts';
+import { studyLayoutSteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
-import { connectionReveal, connectionSteps, connectionLayoutSteps, type ConnectionPicture } from './book-connections-steps.ts';
-import { reviewSteps, reviewLayoutSteps, type ReviewPicture } from './book-review-steps.ts';
-import { multiplesReveal, multiplesSteps, multiplesLayoutSteps, type MultiplesPicture } from './book-multiples-steps.ts';
-import { reasoningReveal, reasoningSteps, reasoningLayoutSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
+import { connectionReveal, connectionLayoutSteps, type ConnectionPicture } from './book-connections-steps.ts';
+import { reviewLayoutSteps, type ReviewPicture } from './book-review-steps.ts';
+import { multiplesReveal, multiplesLayoutSteps, type MultiplesPicture } from './book-multiples-steps.ts';
+import { reasoningReveal, reasoningLayoutSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
 export { multiplicationFact } from './book-lesson-story.ts';
 
@@ -386,29 +386,13 @@ function formulaCard(a: number, b: number) {
   return plan;
 }
 
-export function lessonFrames(zone: string, start: number): LessonFrame[] {
-  const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
-  if (i < 0) return [];
-  const p = bookPlan(zone);
-  if (p?.layout === 'lengthLesson') return distanceSteps(p, i);
-  if (p?.layout === 'campus') return campusSteps(p, i);
-  if (p?.layout === 'sorting') return sortingSteps(p, i);
-  if (p?.layout === 'timesLesson') return timesLessonSteps(p, i);
-  if (p?.layout === 'sharingLesson') return sharingLessonSteps(p, i);
-  if (p?.layout === 'relations') return relationSteps(p, i);
-  if (p?.layout === 'practice') return practiceSteps(p, i);
-  if (p?.layout === 'review') return reviewSteps(p, i);
-  if (p?.layout === 'connections') return connectionSteps(p, i);
-  if (p?.layout === 'study') return studySteps(p, i);
-  if (p?.layout === 'tracks' || p?.layout === 'lotus') return trackSteps(p, i);
-  if (p?.layout === 'word') return wordSteps(p, i);
-  const reasoning = reasoningPlan(zone);
-  if (reasoning) return reasoningSteps(reasoning, i);
-  const multiples = multiplesPlan(zone);
-  if (multiples) return multiplesSteps(multiples, i);
-  const words: Record<string, LegacyWords[]> = legacy;
-  const plan = p && lessonDrawing(zone, start, p);
-  return plan && words[zone]?.[i] ? legacyFrames(plan, words[zone][i]) : [];
+// 仅旧包没有逐题跟学稿。未收录旧词的入口保持空白，不能用其他题的示范填补。
+export function lessonFrames(zone: string, start: number, plan = bookPlan(zone)): LessonFrame[] {
+  if (!plan) return [];
+  const drawing = lessonDrawing(zone, start, plan);
+  if (!drawing) return [];
+  const words = legacyWords(zone, plan, plan.starts.indexOf(start), drawing);
+  return words ? legacyFrames(drawing, words) : [];
 }
 
 // 编稿时使用候选题面，播放时用经安装校验的公开索引。教具不读讲词，也不查询其他题的起点。

@@ -12,7 +12,8 @@ import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema } from '../src/schema/lesson.ts';
-import { reflectionEntries, relationSteps } from '../src/schema/book-relation-steps.ts';
+import { reflectionEntries } from '../src/schema/book-relation-steps.ts';
+import { legacyVariant } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { guideOnly, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
 import { campusAnswers, checkCampusRecord } from '../src/runtime/journal/book-campus-grade.ts';
@@ -125,7 +126,7 @@ try {
     const entries = reflectionEntries(plan.model);
     assert.equal(entries.length, 6);
     assert.equal(pageParts(zone).length, entries.length + 1);
-    entries.forEach(({ label }, i) => assert.equal(relationSteps(plan, i + 1)[0].title, label));
+    entries.forEach(({ label }, i) => assert.equal(legacyVariant(plan, i + 1)[0].title, label));
   }
 } finally {
   await rm(root, { recursive: true, force: true });

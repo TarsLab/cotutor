@@ -1,12 +1,11 @@
 /**
  * 每添一幅拼图或一朵花才走一格。跟学和制包按题面的图组或口诀留空排手势，
- * 旧包按图案或留空补词。题号与答卷都能从一个指定小问开始，不提前送出后面的答案。
+ * 题号与答卷都能从一个指定小问开始，不提前送出后面的答案。
  */
 import type { MultiplesPlan } from './book-activity.ts';
-import { layout, legacyFrames, type LegacyWords, type LessonLayout } from './book-lesson-layout.ts';
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import type { PagePart } from './book-squares.ts';
 import { drag, multiplicationFact, num, swipe, tap, type Point } from './book-lesson-story.ts';
-import legacy from './book-multiples-v36.json' with { type: 'json' };
 
 export type MultiplesPicture = {
   kind: 'multiples'; motif: MultiplesPlan['motif']; factor: number; groups: number;
@@ -72,14 +71,6 @@ export function multiplesLayoutSteps(p: MultiplesPlan, i: number): LessonLayout 
   if (p.motif === 'recall') return recall(p, i);
   if (p.motif === 'plum' && i === p.factor) return pattern();
   if (i >= 0 && i < p.factor) return groupLayout(p, i + 1);
-}
-
-const oldGaps: Record<string, LegacyWords> = legacy.recall;
-export function multiplesSteps(p: MultiplesPlan, i: number) {
-  const plan = multiplesLayoutSteps(p, i);
-  if (!plan) return [];
-  const words = p.motif === 'recall' ? oldGaps[p.gaps![i]] : legacy[p.motif][i];
-  return words ? legacyFrames(plan, words) : [];
 }
 
 // 首幅是课本已印好的例子，借用下一组的作答位置，不能当作已经示范第二组。

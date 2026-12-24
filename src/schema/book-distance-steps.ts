@@ -4,8 +4,7 @@
  */
 import type { LengthLessonPlan } from './book-activity.ts';
 import type { DistanceTask } from './book-distance-tasks.ts';
-import { legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import legacy from './book-distance-v36.json' with { type: 'json' };
+import type { LessonLayout } from './book-lesson-layout.ts';
 import { scales } from './book-distance-scales.ts';
 import { lines } from './book-distance-lines.ts';
 import { observe } from './book-distance-observe.ts';
@@ -14,10 +13,6 @@ import { bodyLessons } from './book-body-steps.ts';
 export type { DistancePicture } from './book-distance-board.ts';
 
 const lessons: Record<DistanceTask, (i: number) => LessonLayout> = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
-export function distanceSteps(plan: LengthLessonPlan, i: number) {
-  return legacyFrames(distanceLayoutSteps(plan, i), legacy[plan.task][i]);
-}
-
 export function distanceLayoutSteps({ task }: LengthLessonPlan, i: number): LessonLayout {
   return lessons[task](i);
 }

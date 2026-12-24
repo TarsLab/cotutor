@@ -4,7 +4,8 @@
  */
 import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { gridCueCounts } from '../src/schema/book-grid-voice.ts';
-import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import type { CompiledActivity } from '../src/schema/book-activity.ts';
+import { lessonDrawing, lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageLayout } from '../src/schema/book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 
@@ -28,4 +29,9 @@ export function drawingFollow(zone: string, hits: string[]): BookFollow {
     })) };
   });
   return { v: 1, entries };
+}
+
+// 会按题面换数的旧包仅靠模型和小问序号回放。不给原题号，以免误读某一道题的固定旧词。
+export function legacyVariant(plan: CompiledActivity, i: number) {
+  return lessonFrames('', plan.starts[i], plan);
 }

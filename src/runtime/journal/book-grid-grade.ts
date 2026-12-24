@@ -44,16 +44,17 @@ const original: SquareRule = { zone: SQUARES_ZONE, answers: new Map(SQUARES_CELL
 
 const hash = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const digest = (ink?: Strokes) => ink?.length ? hash(ink) : '';
+const receiptKey = (rule: SquareRule) => rule.edition ? [rule.zone, rule.edition] : rule.zone;
 function receipt(rule: SquareRule, cell: string, ink: string) {
   const value = rule.answers.get(cell);
-  return value && ink ? hash([rule.zone, cell, value, ink]) : '';
+  return value && ink ? hash([receiptKey(rule), cell, value, ink]) : '';
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
   const task = illustrationTask(rule.zone);
   const extra = task === 'keys' ? illustrationInk(rule.zone).work : task === 'cake' ? illustrationInk(rule.zone).question : undefined;
   if ((extra && !sheet.cells[extra]?.length) || !group.some(id => sheet.cells[id]?.length)) return '';
-  return hash([rule.zone, group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id])]);
+  return hash([receiptKey(rule), group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id])]);
 }
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
@@ -66,7 +67,7 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   }
   // 已按原书两空完成的旧版保留原凭据，动笔改卷后重新整卷核对。
   const ink = digest(sheet.cells[cell]);
-  return saved === receipt(rule, cell, ink) || (saved === ink && rule.zone === original.zone &&
+  return saved === receipt(rule, cell, ink) || (!rule.edition && saved === ink && rule.zone === original.zone &&
     rule.answers.has(cell) && rule.answers.get(cell) === original.answers.get(cell));
 }
 

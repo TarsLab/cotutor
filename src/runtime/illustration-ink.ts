@@ -3,22 +3,23 @@
  * 由本版题稿反查所属题和用途，供收笔、撤回批改和老师的动作记录共用。
  */
 import { illustrationInk, illustrationPlan } from '../schema/book-illustration.ts';
-import { PAGE_STARTS } from '../schema/book-squares.ts';
+import { pageZones } from '../schema/book-squares.ts';
 
 type Role = 'keysMark' | 'keysWork' | 'gridMark' | 'gridWork' | 'question' | 'formula' | 'cards' | 'links';
-const roles = new Map<string, { zone: string; role: Role }>();
-for (const zone of Object.keys(PAGE_STARTS)) {
-  const plan = illustrationPlan(zone);
-  if (!plan) continue;
-  const { task } = plan;
-  if (task === 'keys' || task === 'grid') {
-    const { marks, work } = illustrationInk(zone);
-    for (const key of marks) roles.set(key, { zone, role: task === 'keys' ? 'keysMark' : 'gridMark' });
-    roles.set(work, { zone, role: task === 'keys' ? 'keysWork' : 'gridWork' });
-  }
-  if (task === 'cake') roles.set(illustrationInk(zone).question, { zone, role: 'question' });
-  if (task === 'cards' || task === 'cake' || task === 'links') {
-    for (const id of plan.groups.flat()) roles.set(plan.page + '.' + id, { zone, role: task === 'cake' ? 'formula' : task });
+export function illustrationField(id?: string): { zone: string; role: Role } | undefined {
+  if (!id) return;
+  for (const zone of pageZones(Number(id.split('.')[0]))) {
+    const plan = illustrationPlan(zone);
+    if (!plan) continue;
+    const { task } = plan;
+    if (task === 'keys' || task === 'grid') {
+      const { marks, work } = illustrationInk(zone);
+      if (marks.includes(id)) return { zone, role: task === 'keys' ? 'keysMark' : 'gridMark' };
+      if (work === id) return { zone, role: task === 'keys' ? 'keysWork' : 'gridWork' };
+    }
+    if (task === 'cake' && illustrationInk(zone).question === id) return { zone, role: 'question' };
+    if ((task === 'cards' || task === 'cake' || task === 'links') &&
+        plan.groups.some(group => group.some(cell => plan.page + '.' + cell === id)))
+      return { zone, role: task === 'cake' ? 'formula' : task };
   }
 }
-export const illustrationField = (id?: string) => id ? roles.get(id) : undefined;

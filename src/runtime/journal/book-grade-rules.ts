@@ -17,6 +17,9 @@ import { distanceMove, operationPaper, isSortingMark } from '../../schema/book-o
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
+import { originalActivity } from '../../memory/textbook-activity-index.ts';
+import { jsonDigest } from '../../memory/textbook-pack.ts';
+import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
 import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
@@ -34,7 +37,7 @@ import { comparisons, measures, runners } from '../../schema/book-track-steps.ts
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
-export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
+export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
 
 export const linkPaper = (zone: string) => illustrationTask(zone) === 'links' || bookPlan(zone)?.layout === 'lotus';
 
@@ -244,6 +247,20 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   return gradingRows(zone).map(group => group.every(id => answers.get(id)?.length === 1) ? 'square' : 'wide');
 }
 
+/** 只下发本课通过核对的题面。纯跟学有入口但没有答格，答案、讲评和逐问备课均留在服务端。 */
+export function practiceSummary(pages: readonly ZonePage[]) {
+  const plans = lessonActivities(pages);
+  return withBookActivities(plans, () => {
+    const blanks = Object.fromEntries(pages.flatMap(pg => pageZones(pg.page).flatMap(id => {
+      const rule = squareRule(pg, id);
+      return rule ? [[id, blankSizes(rule)]] : guideOnly(pg, id) ? [[id, []]] : [];
+    })));
+    const practiceZones = Object.keys(blanks);
+    const activities = Object.fromEntries(practiceZones.map(id => [id, plans[id]]));
+    return { practiceZones, blankSizes: blanks, activities };
+  });
+}
+
 export function questionAt(n: number, cell: string) {
   return pageZones(n).find(zone => gradingRows(zone).some(g => g.includes(cell)));
 }
@@ -403,7 +420,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const plan = divisionPlan(zone), activity = activityPlan(zone);
   const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
-  const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(feedback && { feedback }) });
+  // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
+  const edition = originalActivity(zone, config) ? undefined : jsonDigest(config);
+  const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(edition && { edition }), ...(feedback && { feedback }) });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));
   if (config.layout === 'word') {
     const answers = wordAnswers(config, method.steps.flatMap(s => s.write ?? []));

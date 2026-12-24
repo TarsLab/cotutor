@@ -4,6 +4,7 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
+ * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
@@ -12,7 +13,8 @@
  *   语文三表的 unit 可带 cached=1 只查预制录音。整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
-import { pageGroups, pageNumber, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
+import { pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -103,7 +105,7 @@ import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
-import { blankSizes, gradeComment, guideOnly } from '../../runtime/journal/book-grade-rules.ts';
+import { practiceSummary, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -807,48 +809,52 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const zone = q.get('zone') ?? SQUARES_ZONE;
       const all = q.has('all');
       if (all ? method !== 'GET' || q.get('all') !== '1' || q.getAll('all').length !== 1 || q.has('zone')
-        : !pageGroups(zone).length || q.getAll('zone').length > 1) return invalid;
-      const n = pageNumber(zone);
+        : !zone || q.getAll('zone').length > 1) return invalid;
       if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
       if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
-          page.notebook?.source !== SQUARES_SOURCE || (!all && !page.pages.includes(n))) return changed;
+          page.notebook?.source !== SQUARES_SOURCE) return changed;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
       if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       if (material.revision !== q.get('revision')) return changed;
-      if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
-      const sheet = book.zones.find(z => z.page === n);
-      if (!sheet) return changed;
-      const rule = squareRule(sheet, zone);
-      if (!rule) return changed;
-      if (method === 'PUT') {
-        const parsed = SquareHelpRequestSchema.safeParse(body);
-        if (!parsed.success) return invalid;
-        const cells = 'cells' in parsed.data ? parsed.data.cells : [parsed.data.cell];
-        if (cells.some(cell => !rule.answers.has(cell)) || new Set(cells).size !== cells.length) return invalid;
-        await rememberSquareHelp(ws.root, cells, parsed.data.help, rule);
-        return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
-      }
-      let submission, work, oral, paper: AnswerSheet | undefined;
-      if (method === 'POST') {
-        const parsed = SquareGradeSchema.safeParse(body);
-        if (!parsed.success) return invalid;
-        submission = 'submissions' in parsed.data ? parsed.data.submissions : [parsed.data];
-        work = 'work' in parsed.data ? parsed.data.work : undefined;
-        oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
-        if (!squareInputs(rule, work, oral)) return invalid;
-        if ('paper' in parsed.data && parsed.data.paper) {
-          paper = answerSheet(rule, submission, parsed.data.paper);
-          if (!paper) return invalid;
-        } else if (!sameSquareGroup(rule, submission)) return invalid;
-      }
-      const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
-      const text = method === 'POST' && gradeComment(rule, graded, submission);
-      const { reason: _reason, ...result } = graded;
-      const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
-      return { status: 200, json, cacheControl: 'no-store' };
+      return await withBookActivities(lessonActivities(book.zones), async () => {
+        if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
+        const n = pageNumber(zone);
+        if (!pageGroups(zone).length) return invalid;
+        if (!page.pages.includes(n)) return changed;
+        const sheet = book.zones.find(z => z.page === n);
+        if (!sheet) return changed;
+        const rule = squareRule(sheet, zone);
+        if (!rule) return changed;
+        if (method === 'PUT') {
+          const parsed = SquareHelpRequestSchema.safeParse(body);
+          if (!parsed.success) return invalid;
+          const cells = 'cells' in parsed.data ? parsed.data.cells : [parsed.data.cell];
+          if (cells.some(cell => !rule.answers.has(cell)) || new Set(cells).size !== cells.length) return invalid;
+          await rememberSquareHelp(ws.root, cells, parsed.data.help, rule);
+          return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
+        }
+        let submission, work, oral, paper: AnswerSheet | undefined;
+        if (method === 'POST') {
+          const parsed = SquareGradeSchema.safeParse(body);
+          if (!parsed.success) return invalid;
+          submission = 'submissions' in parsed.data ? parsed.data.submissions : [parsed.data];
+          work = 'work' in parsed.data ? parsed.data.work : undefined;
+          oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
+          if (!squareInputs(rule, work, oral)) return invalid;
+          if ('paper' in parsed.data && parsed.data.paper) {
+            paper = answerSheet(rule, submission, parsed.data.paper);
+            if (!paper) return invalid;
+          } else if (!sameSquareGroup(rule, submission)) return invalid;
+        }
+        const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
+        const text = method === 'POST' && gradeComment(rule, graded, submission);
+        const { reason: _reason, ...result } = graded;
+        const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
+        return { status: 200, json, cacheControl: 'no-store' };
+      });
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
@@ -1179,14 +1185,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      // 同一份 PDF 的旧版分块可能只有图和格，没有相应备课或完整写法。
-      // 逐题核对。纯跟学栏目开放题号，不创建可交卷的格子。
-      const blanks = book.index.sha256 === SQUARES_SOURCE ? Object.fromEntries(book.zones.flatMap(pg =>
-        pageZones(pg.page).flatMap(id => {
-          const rule = squareRule(pg, id);
-          return rule ? [[id, blankSizes(rule)]] : guideOnly(pg, id) ? [[id, []]] : [];
-        }))) : undefined;
-      return { status: 200, json: { ...material, generation, ...(blanks ? { practiceZones: Object.keys(blanks), blankSizes: blanks } : {}),
+      const practice = book.index.sha256 === SQUARES_SOURCE ? practiceSummary(book.zones) : undefined;
+      return { status: 200, json: { ...material, generation, ...practice,
         ...(summary ? { moving } : {}), ...(followZones.length ? { followZones } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
         ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }

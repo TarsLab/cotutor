@@ -5,7 +5,7 @@
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
-import { bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
+import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -52,9 +52,10 @@ export const paperPrompt = {
 export function paperNote(text?: string) {
   return text && !/[?？]|对了|答对|写对|算对|连对|全对|错了|错误|不正确|订正|没看清|没法批|批改失败|没能批改/.test(text) ? text : '';
 }
+// 仅用于旧版讲稿回归，课页的起点由 bookPlan 取得。
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
-export const pageZones = (page: number) => Object.keys(exercises).filter(zone => pageNumber(zone) === page);
+export const pageZones = (page: number) => Object.keys(bookActivities()).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {

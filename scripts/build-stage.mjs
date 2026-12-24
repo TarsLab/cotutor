@@ -40,7 +40,7 @@ const r = await build({
   minify: true,
   sourcemap: false,
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
+  define: { __COTUTOR_STAGE__: 'true', 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
   loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'dataurl', '.png': 'dataurl' },
   alias: { react: pkgDir('react'), 'react-dom': pkgDir('react-dom'), '@excalidraw/excalidraw': pkgDir('@excalidraw/excalidraw') },
   logLevel: 'warning',

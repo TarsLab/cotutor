@@ -1,15 +1,22 @@
 /**
  * node scripts/probe-book-illustrations.mjs <整册.zones.json>
- * 把每一道原图题另编一题，同页共存。只改临时稿和生成的索引，验证新版课页、跟学和批改。
+ * 把每一道原图题另编一题，同页共存。只改临时题稿，验证同一版舞台、跟学和批改。
  * 只验题型和作答数据，不把虚拟页拿去裁原书。裁图和手势另用实书探针。
  */
 import assert from 'node:assert/strict';
-import { cp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { activityIndexText, withActivityIndex } from './_book-activity-data.ts';
-import { activityIndex } from '../src/memory/textbook-activity-index.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
+import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { followFrames, followPage } from '../src/schema/book-follow.ts';
+import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { pageParts, dependsOnRow } from '../src/schema/book-squares.ts';
+import { illustrationNotes } from '../src/schema/book-illustration.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { changeDiagram, diagramSamples } from '../tests/_book-illustration-diagrams.ts';
 import { walkZones } from '../src/schema/zones.ts';
@@ -18,7 +25,8 @@ import { walkZones } from '../src/schema/zones.ts';
 process.env.NODE_ENV = 'production';
 const file = process.argv[2];
 if (!file) throw Error('需要第 38 版或以后的整册讲稿包');
-const { content } = parseZonePack(await readFile(file, 'utf8'));
+const pack = parseZonePack(await readFile(file, 'utf8'));
+const { content } = pack;
 const originals = [];
 for (const page of content.pages) walkZones(page.zones, q => {
   if (q.teacher?.activity?.layout === 'illustration') originals.push({ page, q });
@@ -59,17 +67,10 @@ const varied = diagramSamples.map((zone, i) => {
   return { copy, answers };
 });
 
-const { rows } = activityIndex(content);
-await withActivityIndex(activityIndexText(rows), async (local, root) => {
-  const { checkBookActivities } = await local('runtime/journal/book-guide-check');
-  const { squareRule } = await local('runtime/journal/book-grade-rules');
-  const { followFrames, followPage } = await local('schema/book-follow');
-  const { pageCues } = await local('schema/book-grid-voice');
-  const { nextGuideStart } = await local('schema/book-guide-roll');
-  const { pageParts, dependsOnRow } = await local('schema/book-squares');
-  const { illustrationNotes } = await local('schema/book-illustration');
-  const checked = checkBookActivities(content);
-  assert.deepEqual(checked.rows, rows);
+const { rows } = checkBookActivities(content);
+assert.equal(checkGuideRelease(pack), '0.6.4');
+assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
+withBookActivities(Object.fromEntries(rows), () => {
   let entries = 0, positions = 0;
   for (const { page, q, copy } of copies) {
     const id = copy.id, source = q.id, script = copy.explanation.follow;
@@ -99,14 +100,23 @@ await withActivityIndex(activityIndexText(rows), async (local, root) => {
       assert.ok(cues.length && cues.every(text => text.startsWith('新图')), id);
     }
   }
-  // 舞台也用刚生成的索引打包，和上面的家庭服务共用同一份换题数据。
-  const bundle = join(root, 'papers.mjs');
-  const entry = join(root, 'scripts/_book-illustration-paper.mjs');
-  await cp(new URL('./_book-illustration-paper.mjs', import.meta.url), entry);
-  await build({ entryPoints: [entry], outfile: bundle,
-    loader: { '.css': 'empty' }, jsx: 'automatic', bundle: true, packages: 'external', platform: 'node', format: 'esm' });
-  const { checkPapers } = await import(pathToFileURL(bundle).href);
-  checkPapers([...copies, ...varied].map(({ copy }) => copy));
-  console.log('另编 ' + copies.length + ' 题并渲染答卷，' + entries + ' 个跟学入口、' + positions + ' 个作答位置，' +
+  console.log('另编 ' + copies.length + ' 题，' + entries + ' 个跟学入口、' + positions + ' 个作答位置，' +
     '另换数 ' + varied.length + ' 题，整册 ' + rows.size + ' 题通过');
 });
+
+// 与真舞台一样不带题面快照，只给渲染器传课页接口能拿到的公开参数。
+const root = await mkdtemp(join(tmpdir(), 'cotutor-papers-'));
+try {
+  const bundle = join(root, 'papers.mjs');
+  await symlink(new URL('../node_modules', import.meta.url), join(root, 'node_modules'), 'junction');
+  await build({ entryPoints: [fileURLToPath(new URL('./_book-illustration-paper.mjs', import.meta.url))],
+    outfile: bundle, define: { __COTUTOR_STAGE__: 'true' }, loader: { '.css': 'empty' },
+    jsx: 'automatic', bundle: true, packages: 'external', platform: 'node', format: 'esm' });
+  const { checkPapers } = await import(pathToFileURL(bundle).href);
+  const questions = [...copies, ...varied].map(({ copy }) => copy);
+  const { activities } = practiceSummary([target]);
+  checkPapers(questions, JSON.parse(JSON.stringify(activities)));
+  console.log('同一版舞台按课页参数渲染 ' + questions.length + ' 道新题通过');
+} finally {
+  await rm(root, { recursive: true, force: true });
+}

@@ -66,7 +66,7 @@ import { decodeOral, lessonExtras, SQUARES_SOURCE, type BlankSize, type SquarePr
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
+import { bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, gridSeriesKeys, pageQuestionBox, practicePage } from './book-practice-questions.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
@@ -290,6 +290,7 @@ interface Geo {
   revision?: string;
   generation?: string;
   followZones?: string[];
+  activities?: BookActivities;
   practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
   gridTools?: Record<string, BookMathTool>;
   series?: string[];
@@ -481,6 +482,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sharp = useRef<HTMLCanvasElement>(null);
   const practiceLayer = useRef<HTMLCanvasElement>(null);
   const geo = useRef<Geo | null>(null);
+  // 一个舞台窗口同时只铺一课。题面跟着已接收的课页切换，迟到的网络响应不会另改题库。
+  useEffect(() => bindBookActivities(() => geo.current?.activities), []);
   const cam = useRef<Cam>({ cx: BOOK_W / 2, cy: 400, s: 1 });
   /** 孩子的笔画(这一页的;页面发来的状态为准,落笔时先在这里画上) */
   const ink = useRef<[number, number][][]>([]);
@@ -1341,7 +1344,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
       const bookLines = bookQuery ? fetchLines()
         .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
-        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
+        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1400,6 +1403,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (Array.isArray(j?.pages)) g.lines = j.pages;
         if (Array.isArray(j?.zones)) g.zones = j.zones;
         // 整式的原笔存于首格。首次回显前就要合并印刷格，后续加载讲解不会触发笔迹重绘。
+        g.activities = j?.activities;
         g.practiceZones = j?.practiceZones;
         g.blankSizes = j?.blankSizes;
         paintCells();

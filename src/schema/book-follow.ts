@@ -8,13 +8,13 @@ import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
 import { gridCues, gridCueCounts } from './book-grid-voice.ts';
 import { lessonDrawing, lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide, pageLayout, pageProblem, pageTool } from './book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
+import { SQUARES_ZONE } from './book-squares.ts';
 
 type Entry = BookFollow['entries'][number];
 
 // 迁移已有题稿时把原播放器使用的文字导出一次。新词不由应用重新生成。
 export function initialFollow(zone: string, script: BookExplanation): BookFollow {
-  const entries = PAGE_STARTS[zone].map((start, i): Entry => {
+  const entries = bookPlan(zone)!.starts.map((start, i): Entry => {
     const hit = script.methods[0].steps[start].hit!;
     if (zone === SQUARES_ZONE && pageTool(zone) === 'grid') return { kind: 'grid', hit, cues: [...gridCues[i]] };
     const page = pageGuide(zone, start);

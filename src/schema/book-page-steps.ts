@@ -5,7 +5,7 @@
 import type { BookFollow } from './book-explanation.ts';
 import { multiplicationFact } from './book-lesson-story.ts';
 import { bookPlan } from './book-activity.ts';
-import { PAGE_STARTS, type SquareProgress } from './book-squares.ts';
+import type { SquareProgress } from './book-squares.ts';
 import legacy from './book-page-v36.json' with { type: 'json' };
 
 export type PianoLine = 'white' | 'black' | 'answer';
@@ -87,7 +87,7 @@ export function pageProblem(plan: PageLayout, entry: PageEntry) {
 }
 
 export function pageGuide(zone: string, start: number, follow?: BookFollow) {
-  const index = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
+  const index = bookPlan(zone)?.starts.indexOf(start) ?? -1;
   const plan = pageLayout(zone, index);
   if (!plan) return;
   const entry = follow?.entries[index];

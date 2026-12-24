@@ -1,4 +1,4 @@
-/** 用出厂样课核对整册上架、单课试装的不同边界。内容摘要正确也不能掩盖播放器不认识的改稿。 */
+/** 用出厂样课核对整册上架、单课试装的不同边界。新题面随包加载，缺失脚本时要在切换前拦下。 */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -41,6 +41,7 @@ function visit(q: PackedZone) {
 for (const page of c.pages) page.zones.forEach(visit);
 const local = () => checkedActivityIndex(c, false);
 assert.equal(local().rows.size, 34);
+assert.equal(local().dynamic, false);
 const illustrations = questions.filter(q => q.teacher?.activity?.layout === 'illustration');
 assert.equal(illustrations.length, 13);
 const firstPicture = illustrations[0].teacher!.activity!;
@@ -106,8 +107,15 @@ first.hit = hit;
 assert.equal(local().rows.size, 34);
 
 assert.ok('heading' in activity);
-activity.heading = '改过题面，播放器还没有更新。';
-assert.throws(local, /73-4.*互动配置与播放器不符/);
+activity.heading = '换一种说法。';
+assert.equal(local().dynamic, true);
+const modified = local().rows.get(q.id);
+assert.ok(modified && 'heading' in modified);
+assert.equal(modified.heading, activity.heading);
+c.revision = 36;
+assert.throws(local, /旧版讲词不能用于新题面/);
+c.revision = 37;
+delete q.explanation!.follow;
 const home = await mkdtemp(join(tmpdir(), 'cotutor-guide-check-'));
 try {
   process.env.HOME = home;
@@ -119,7 +127,7 @@ try {
   const pointer = join(dir, '.current');
   await writeFile(pointer, 'previous');
   const bytes = JSON.stringify({ ...pack, sha256: jsonDigest(c) });
-  await assert.rejects(installZonePack(loadWorkspace(root), bytes), /73-4.*互动配置与播放器不符/);
+  await assert.rejects(installZonePack(loadWorkspace(root), bytes), /73-4.*缺少跟学脚本/);
   assert.equal(await readFile(pointer, 'utf8'), 'previous');
 } finally {
   await rm(home, { recursive: true, force: true });

@@ -1,10 +1,11 @@
 /**
- * 原图换题探针在临时索引旁编译这份舞台入口。同步检查每种教具的题签、答句和手写区，
+ * 原图换题探针给这份舞台入口传入公开题面。同步检查每种教具的题签、答句和手写区，
  * 避免服务端接受了新题，孩子端仍显示旧题或把笔迹写回原题。
  */
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup as render } from 'react-dom/server';
+import { bindBookActivities, bookPlan } from '../src/schema/book-activity.ts';
 import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { LessonIllustration } from '../src/ui/stage/book-lesson-picture.tsx';
@@ -12,7 +13,14 @@ import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
 import { PianoPad } from '../src/ui/stage/piano-paper.tsx';
 
-export function checkPapers(questions) {
+export function checkPapers(questions, activities) {
+  assert.equal(bookPlan('76-1.2'), undefined, '舞台不能内置整册题面');
+  const release = bindBookActivities(() => activities);
+  try { renderPapers(questions); } finally { release(); }
+  assert.equal(bookPlan(questions[0].id), undefined);
+}
+
+function renderPapers(questions) {
   const grades = pageGrades('', questions.map(q => ({ zone: q.id })), () => {}).snapshot();
   for (const q of questions) {
     const zone = q.id, plan = illustrationPlan(zone);

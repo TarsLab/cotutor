@@ -1,5 +1,5 @@
 /**
- * 整册数学互动题的来源和安装约束。索引生成器只提取行，发布和安装还须核对播放器已有的入口。
+ * 整册数学互动题的来源和安装约束。公开题面从本代讲稿编译，旧包仍要核对内置讲词适配的题面。
  * 本地可单独导入一课。会员整册必须覆盖全部正文，部分包里的底页不能代替将要更新的题。
  */
 import { isDeepStrictEqual } from 'node:util';
@@ -25,12 +25,12 @@ function paperNotes(zone: string, plan: IllustrationPlan) {
   return illustrationNotes(zone, plan).concat(plan.groups.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
-// 制作时题号可能还未进入播放器。用本稿的触点和参数排画面，整册安装前再对照已发布索引。
-export function compileActivity(page: number, q: PackedZone, printed: number | null): CompiledActivity {
+// 制作、安装和打开课页共用同一个编译器。只有制作和安装时能拿到底页印刷页号。
+export function compileActivity(page: number, q: PackedZone, printed?: number | null): CompiledActivity {
   const activity = q.teacher?.activity, script = q.explanation, main = script?.methods[0];
   const normalized = activity && normalizedActivity(q.id, activity);
   if (normalized?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
-  if (normalized?.layout === 'illustration' && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
+  if (normalized?.layout === 'illustration' && printed !== undefined && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
   const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!normalized || !script || !main || !q.teacher?.teaching ||
@@ -54,7 +54,7 @@ export function activityIndex(content: Content, whole = true) {
   checkCoverage(content);
   const printed = new Set(content.pages.map(p => p.printed));
   if (whole && Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
-    throw new Error('请用完整的 100 页讲稿，不能用局部样包覆盖索引');
+    throw new Error('请用完整的 100 页讲稿，不能用局部样包发布整册');
   const rows = new Map<string, CompiledActivity>();
   function visit(q: PackedZone, page: Content['pages'][number]) {
     for (const child of q.children ?? []) visit(child, page);
@@ -68,7 +68,7 @@ export function activityIndex(content: Content, whole = true) {
     if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
     rows.set(q.id, compileActivity(page.page, q, page.printed));
   }
-  // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在写入索引前发现。
+  // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在发布前发现。
   const interactive = new Set<number>();
   for (const page of content.pages) {
     if (!whole && page.fallback) continue;
@@ -94,14 +94,21 @@ export function activityIndex(content: Content, whole = true) {
   return { rows, interactive };
 }
 
+/** 旧播放器和旧批改凭据只认识这份题面，跟学措辞的调整不影响它。 */
+export const originalActivity = (zone: string, plan: CompiledActivity) => isDeepStrictEqual(activities[zone], plan);
+
 export function checkedActivityIndex(content: Content, whole = true) {
   const index = activityIndex(content, whole);
+  let dynamic = false;
   for (const [zone, plan] of index.rows) {
-    if (!isDeepStrictEqual(activities[zone], plan)) throw new Error(zone + '：互动配置与播放器不符');
+    if (originalActivity(zone, plan)) continue;
+    if (content.revision < 37) throw new Error(zone + '：旧版讲词不能用于新题面，请提供第 37 版或更新的跟学脚本');
+    dynamic = true;
   }
+  // 原件已有的题要交齐，额外的同构题不限定题号。
   const pages = new Set(content.pages.filter(p => !p.fallback).map(p => p.page));
   for (const [zone, plan] of Object.entries(activities)) {
     if ((whole || pages.has(plan.page)) && !index.rows.has(zone)) throw new Error(zone + '：缺少互动题');
   }
-  return index;
+  return { ...index, dynamic };
 }

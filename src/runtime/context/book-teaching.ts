@@ -25,7 +25,7 @@ import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
 import { gridDiagram, illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
-import { decodeOral, lessonExtras, pageGroups, pageNumber, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
+import { decodeOral, lessonExtras, pageGroups, pageNumber, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
   const teaching = zone.teacher?.teaching;
@@ -127,7 +127,7 @@ function screen(s: Square, index: number, { rows, cols }: GridSeries) {
 function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
   if (!hit || s.step !== undefined ||
       !zone.regions?.some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
-  const index = PAGE_STARTS[zone.id].indexOf(start);
+  const index = bookPlan(zone.id)!.starts.indexOf(start);
   const lines = gridScript(zone, index, hit);
   if (!lines) return;
   const prep = teachingNotes(zone, hit), progress = screen(s, index, lines.size);
@@ -144,12 +144,12 @@ function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
 }
 
 // 索引来自讲稿构建产物。长表格逐帧报告进度，按触点直接查，避免每次扫描全册。
-const partsByKey = new Map(Object.keys(PAGE_STARTS).flatMap(pageParts).map(p => [p.key, p]));
 /** 即便已经收起教具，也可以从本版讲稿核对这个空和它的原图。不凭客户端报来的题号拼提示词。 */
 export function squareContext(pos: BookPracticePosition, zones: readonly ZonePage[], cells?: BookInk['cells']) {
   const { square: s, key } = pos;
   if (!s || (s.reviewStart !== undefined && (s.phase === 'write' || s.phase === 'submitted'))) return;
-  const part = partsByKey.get(key);
+  const zone = key.slice(key.indexOf('.') + 1, key.lastIndexOf('/'));
+  const part = pageParts(zone).find(p => p.key === key);
   if (!part || (part.cells.length ? !part.cells.includes(s.cell) : s.cell !== key)) return;
   const n = pageNumber(part.zone), found: Zone[] = [];
   for (const page of zones) if (page.page === n) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });

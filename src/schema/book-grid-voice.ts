@@ -7,7 +7,8 @@ import { gridModes, type GridSeries } from './book-grid-series.ts';
 import type { BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide, pageTool } from './book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
+import { bookPlan } from './book-activity.ts';
+import { SQUARES_ZONE } from './book-squares.ts';
 import gridCues from './book-grid-v36.json' with { type: 'json' };
 
 export { gridCues };
@@ -31,15 +32,19 @@ export function gridLines({ mode, rows }: BookGridTool, script?: BookFollow) {
 }
 
 /** 服务端和舞台按同样的顺序去重。同一个数在小问内出现多次也只准备一份声音。 */
+export function followCues(follow: BookFollow, starts: number[], start?: number) {
+  const at = start === undefined ? 0 : starts.indexOf(start);
+  if (at < 0 || !follow.entries[at]) return [];
+  const entries = start === undefined ? follow.entries : [follow.entries[at]];
+  return [...new Set(entries.flatMap(entry => entry.kind === 'grid' ? entry.cues :
+    entry.frames.flatMap(frame => [frame.speech, ...frame.counts ?? []])))];
+}
+
 export function pageCues(zone: string, start?: number, follow?: BookFollow): string[] {
-  if (!Object.hasOwn(PAGE_STARTS, zone)) return [];
-  const starts = PAGE_STARTS[zone];
+  const starts = bookPlan(zone)?.starts;
+  if (!starts) return [];
+  if (follow) return followCues(follow, starts, start);
   if (start !== undefined && !starts.includes(start)) return [];
-  if (follow) {
-    const entries = start === undefined ? follow.entries : follow.entries.slice(starts.indexOf(start), starts.indexOf(start) + 1);
-    return [...new Set(entries.flatMap(entry => entry.kind === 'grid' ? entry.cues :
-      entry.frames.flatMap(frame => [frame.speech, ...frame.counts ?? []])))];
-  }
   if (pageTool(zone) === 'grid') {
     if (zone !== SQUARES_ZONE) return [];
     return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];

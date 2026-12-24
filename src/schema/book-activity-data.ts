@@ -1,6 +1,7 @@
-/** 数学互动题的公开题面和起点。由 scripts/book-activities.ts 从整册讲稿生成，不含备课和批改答案。 */
+/** 第 38 版的播放器题面快照。家庭服务兼容旧包、旧答卷和判断最低版本用，舞台只读课页下发的题面。 */
 import type { CompiledActivity } from './book-activity.ts';
-export const activities: Record<string, CompiledActivity> = {
+declare const __COTUTOR_STAGE__: boolean;
+export const activities: Record<string, CompiledActivity> = typeof __COTUTOR_STAGE__ !== 'undefined' && __COTUTOR_STAGE__ ? {} : {
   "1-2": {"page":6,"kind":"example","method":"先看形状","starts":[0,4,8,11,14],"groups":[["1-2-附0","1-2-附1","1-2-附2"]],"fields":[[],[],[],[],[0,1,2]],"anchor":[130,200],"pencil":882,"extra":true,"heading":"把气球分类。先按形状看，再按颜色记录。","badge":"1","sequence":[0,1,2,3,4],"layout":"sorting","task":"balloons"},
   "2-1": {"page":7,"kind":"example","method":"生活中的分类","starts":[0,2,4],"groups":[],"fields":[[],[],[]],"anchor":[124,70],"heading":"生活中哪些事要分类整理？分类有什么好处？","badge":"说","sequence":[0,1,2],"layout":"sorting","task":"life"},
   "2-2.1": {"page":7,"kind":"problem","method":"给叶子排队","starts":[0,2,4,6,8],"groups":[["2-格0","2-2-1-附1"],["2-格1","2-2-1-附3"],["2-格2","2-2-1-附5"],["2-格3","2-2-1-附7"]],"fields":[[],[0,1],[2,3],[4,5],[6,7]],"anchor":[108,317],"pencil":427,"heading":"按叶子的形状分一分，再涂一涂、填一填。","badge":"1","sequence":[0,1,2,3,4],"layout":"sorting","task":"leaves"},

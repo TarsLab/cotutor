@@ -2,6 +2,7 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
 import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
@@ -14,10 +15,10 @@ import { squareRule, guideOnly } from './book-grade-rules.ts';
 // 播放器要同时认识题型和跟学帧。嵌套小问也能提高整包门槛。
 export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: string) {
   const math = interactiveMath(content);
-  if (math) checkBookActivities(content);
+  const dynamic = math && checkBookActivities(content).dynamic;
   const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
   const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
-  const minimum = content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+  const minimum = dynamic ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');
@@ -25,7 +26,11 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
 }
 
 export function checkBookActivities(content: ZonePack['content']) {
-  const { rows, interactive } = checkedActivityIndex(content);
+  const index = checkedActivityIndex(content);
+  return withBookActivities(Object.fromEntries(index.rows), () => checkLessons(content, index));
+}
+
+function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic }: ReturnType<typeof checkedActivityIndex>) {
   const lessons: string[] = [];
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
@@ -83,5 +88,5 @@ export function checkBookActivities(content: ZonePack['content']) {
     sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
     positions += cells.size;
   }
-  return { rows, lessons, pages: interactive.size, papers, positions, guides: rows.size - papers };
+  return { rows, dynamic, lessons, pages: interactive.size, papers, positions, guides: rows.size - papers };
 }

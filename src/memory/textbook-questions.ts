@@ -52,6 +52,23 @@ export function questionIndex(index: BookIndex) {
   return pending;
 }
 
+// 跟学只带题号。按打开的那一代反查页码，重号不能任选其中一页配音。
+const questionPages = new WeakMap<BookIndex, Map<string, number>>();
+export async function questionPage(index: BookIndex, id: string) {
+  let pages = questionPages.get(index);
+  if (!pages) {
+    const entries = await questionIndex(index);
+    if (!entries) return;
+    pages = new Map<string, number>();
+    for (const k of Object.keys(entries)) {
+      const [page, zone] = JSON.parse(k) as [number, string];
+      pages.set(zone, pages.has(zone) ? 0 : page);
+    }
+    questionPages.set(index, pages);
+  }
+  return pages.get(id);
+}
+
 export async function questionText(workspace: string, index: BookIndex, page: number, id: string) {
   const digest = (await questionIndex(index))?.[key(page, id)];
   if (!index.sha256 || !digest || !/^[a-f0-9]{64}$/.test(digest)) return null;

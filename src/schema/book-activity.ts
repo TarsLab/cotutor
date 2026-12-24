@@ -16,7 +16,20 @@ import { assignments, printedCells, type ResponseKind } from './book-reasoning.t
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
-export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type BookActivities = Readonly<Record<string, CompiledActivity>>;
+
+// 家庭服务按异步请求取本代题面，舞台每个窗口只有一份正在看的课。题库只能整份切换，
+// 指定了本课就不从旧包补题。旧课收起时，不能清掉后来打开的一课。
+let source: (() => BookActivities | undefined) | undefined;
+export function bindBookActivities(read: () => BookActivities | undefined) {
+  source = read;
+  return () => { if (source === read) source = undefined; };
+}
+export const bookActivities = (): BookActivities => source?.() ?? activities;
+export function bookPlan(zone: string) {
+  const plans = bookActivities();
+  return Object.hasOwn(plans, zone) ? plans[zone] : undefined;
+}
 // 这些题的手写格使用整张卷面定位。点击和摆放操作直接读存下的笔迹。
 export function usesFullPaper(layout: GuideActivity['layout']) {
   return ['lengthLesson', 'campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);

@@ -49,7 +49,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, cutToolKey, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
@@ -1529,7 +1529,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         }
         // 文字层晚于 PDF 铺好。分句到齐时再渲染一次，顶栏才能收到 readParts。
         setGeoRev((n) => n + 1);
-        sayZones.current = p.title !== BOOK_TOC ? bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []) : [];
+        sayZones.current = p.title !== BOOK_TOC ? tapSayZones(bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []), readParts.current, p.layout) : [];
         paintLook(false);
         paintRead();
       } else if (p.kind === 'workbook') {
@@ -2592,7 +2592,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const c = cellAt(sx, sy);
       if (c) cellHint(c, 'hover'); else if (cellHinted.current?.mode === 'hover') cellHint(null, 'hover');
       // 点读一块:悬着的那一块浅浅铺一层(按着的那块不动)
-      if (zoneHinted.current?.mode !== 'press') zoneHint(!c ? zoneAt(sx, sy) : null, 'hover');
+      if (zoneHinted.current?.mode !== 'press') {
+        const z = c ? null : zoneAt(sx, sy);
+        zoneHint(z?.quiet ? null : z, 'hover');
+      }
     }
     // 手指按着的那一格、那一块:滚起来就拿掉
     if (cellHinted.current?.mode === 'press' && gesture.current?.kind !== 'tap') cellHint(null, 'press');

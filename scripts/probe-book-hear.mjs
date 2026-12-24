@@ -4,7 +4,7 @@
  * 不进 pnpm test,要本机 Chrome、一本课本 PDF 和一份改好的分块(编程助手 push 出来的 教材/.zones/<指纹>/);假百炼 + 假老师 + 假配音,不花钱。
  * 搭法同 scripts/probe-book-read.mjs:本进程起服务,临时 workspace 的 教材/ 里链着给的 PDF、拷一份给的分块;这本书「上次翻到」记成那一课、窗停在那一块上。
  *  一、首页点这位老师的「课本」:直接铺那一课,窗在那一块上;平时不画范围。
- *  二、鼠标移到那一块(不在格子上):浅浅铺一层(.bk-zone-hint);移开收掉。
+ *  二、鼠标移到那一块(不在格子上):浅浅铺一层(.bk-zone-hint);移开收掉。里面有能点读的句子的块不铺(tapSayZones 的 quiet)。
  *  三、点它:假配音收到那一块的念法(一次);念的时候那一块铺学科色(.bk-say 的 z.<id>);报 {k:'hear', text: 叫法},服务端记进板的日志。
  *  四、念着再点同一块:停,铺的色收掉。
  *  五、再点:从头念;不再合成(有缓存)。念完铺的色收掉。
@@ -45,7 +45,7 @@ const { startFakeTeacher } = await import(join(repo, 'tests', '_fake-teacher.ts'
 const { readBoard } = await import(join(repo, 'src', 'runtime', 'journal', 'board-log.ts'));
 const { bookIndex } = await import(join(repo, 'src', 'memory', 'textbook-pdf.ts'));
 const { bookLesson } = await import(join(repo, 'src', 'board', 'lesson-fit.ts'));
-const { bookCut, bookSayZones, bookSheets } = await import(join(repo, 'src', 'chalk', 'index.ts'));
+const { bookCut, bookReadParts, bookSayZones, bookSheets, tapSayZones, zoneBlocks } = await import(join(repo, 'src', 'chalk', 'index.ts'));
 const { bookZones } = await import(join(repo, 'src', 'memory', 'textbook-zones.ts'));
 const { pickBookZones } = await import(join(repo, 'src', 'schema', 'index.ts'));
 const { startFakeTts } = await import(join(repo, 'tests', '_fake-tts.ts'));
@@ -78,7 +78,7 @@ const ns = at.pages.map((p) => p.n);
 const zones = await bookZones(wsx.paths.textbooks, cache, ix);
 const picked = pickBookZones(ix, zones, ns);
 const sheets = bookSheets(at.pages, undefined, bookCut(ix.pages));
-const say = bookSayZones(at.pages, sheets, picked.pages);
+const say = tapSayZones(bookSayZones(at.pages, sheets, picked.pages), bookReadParts(at.pages, sheets, zoneBlocks(at.pages, picked.pages, ix.layout), ix.layout), ix.layout);
 const target = say.find((z) => z.label === blockLabel);
 if (!target) { console.error(`《${lessonName}》的分块里没有写了念法、叫「${blockLabel}」的块(用的是${picked.which === 'vault' ? '给的分块' : '规则出的'})`); process.exit(2); }
 let sayText = '';
@@ -170,7 +170,8 @@ try {
   await mouse('mouseMoved', pt.x, pt.y);
   await sleep(300);
   const hv = await hint();
-  ok('鼠标移到那一块:浅浅铺一层', hv.length >= 1 && hv.every((o) => o === '0.06'), JSON.stringify(hv));
+  if (target.quiet) ok('里面有能点读的句子:鼠标移上去不铺', hv.length === 0, JSON.stringify(hv));
+  else ok('鼠标移到那一块:浅浅铺一层', hv.length >= 1 && hv.every((o) => o === '0.06'), JSON.stringify(hv));
   console.log('  ', await shot('1-悬停.png'));
   await mouse('mouseMoved', cam.left + 20, cam.top + 20);
   await sleep(300);

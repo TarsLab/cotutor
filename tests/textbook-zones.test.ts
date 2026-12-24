@@ -6,7 +6,7 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bookCellsOf, bookReadTexts, bookRegions, bookSayZones, bookSheets, bookTarget, bookTeacherLines, bookZoneInk, sayZoneAt, zoneBlocks } from '../src/chalk/index.ts';
+import { bookCellsOf, bookReadTexts, bookRegions, bookSayZones, tapSayZones, bookSheets, bookTarget, bookTeacherLines, bookZoneInk, sayZoneAt, zoneBlocks, type ReadPart } from '../src/chalk/index.ts';
 import { bookPageNames } from '../src/memory/textbook-page-names.ts';
 import { ruleLessonZones, ruleZones } from '../src/memory/textbook-zones-rules.ts';
 import { bookZones, forgetZones, readZoneBook, ruleZonesDir, vaultZonesDir, writeZonePages } from '../src/memory/textbook-zones.ts';
@@ -180,6 +180,17 @@ const fz = ruleLessonZones(fish, 'prose');
   const zs = bookSayZones([p], sh, [zp]);
   const y = (pm: number): number => sh[0].top + (pm / 1000) * p.h * sh[0].s;
   check('写了念法的块才能点(没写的「三七」不算);点在小块里落到小块,点在组里别处落到整组', zs.map((z) => z.label).join() === '口诀,二七' && sayZoneAt(zs, 300, y(230))?.label === '二七' && sayZoneAt(zs, 300, y(330))?.label === '口诀' && sayZoneAt(zs, 300, y(700)) === null, JSON.stringify(zs));
+}
+
+// ---- 写了念法的块框着能点读的句子:语文不再收这种块,别的学科还能点,悬着都不铺底色 ----
+{
+  const zone = (id: string, box: [number, number, number, number]) => ({ id, label: id, box });
+  const zs = [zone('整题', [100, 100, 900, 500]), zone('泡泡', [700, 120, 880, 180]), zone('插图', [100, 520, 900, 700])];
+  const part = (list?: '汉语拼音'): ReadPart => ({ no: 1, sents: ['迎上去、', '追上去。'], says: [[[120, 200, 300, 240]], [[120, 300, 300, 340]]], info: { label: '第 1 题', ...(list ? { list } : {}) } });
+  const ids = (z: readonly { id: string; quiet?: boolean }[]) => z.map((x) => x.id + (x.quiet ? '·静' : '')).join();
+  check('语文的整题不收,旁边的泡泡和插图照旧;拼音课、数学的整题能点,悬着不铺', ids(tapSayZones(zs, [part()], 'prose')) === '泡泡,插图'
+    && ids(tapSayZones(zs, [part('汉语拼音')], 'prose')) === '整题·静,泡泡,插图' && ids(tapSayZones(zs, [part()], 'math')) === '整题·静,泡泡,插图'
+    && ids(tapSayZones(zs, [], 'prose')) === '整题,泡泡,插图');
 }
 
 // ---- 铺开一个单元(外面那课)时照里面的课分开挑:改好的那一课用 vault 的,别的照规则 ----

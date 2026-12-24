@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { bookGuideAreas, guideHit, guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { basename } from 'node:path';
-import { bookCellsOf, bookPick, bookReadParts, bookPlaybackTexts, bookRegions, bookSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
+import { bookCellsOf, bookPick, bookReadParts, bookPlaybackTexts, bookRegions, bookSayZones, tapSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
 import { indexGeneration } from '../../memory/textbook-disk.ts';
 import { readZoneBook } from '../../memory/textbook-zones.ts';
@@ -148,7 +148,7 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
   const hold = letter ? '按住「' + letter.c + '」打开点字卡。' : '';
   const parts = hear && !writable ? bookReadParts(pages, sheets, zoneBlocks(pages, zones, layout), layout) : [];
   const clause = parts.length ? readClauseAt(parts, sx, sy) : null;
-  const speak = hear && !clause ? sayZoneAt(bookSayZones(pages, sheets, zones), sx, sy) : null;
+  const speak = hear && !clause ? sayZoneAt(tapSayZones(bookSayZones(pages, sheets, zones), parts, layout), sx, sy) : null;
   let reading: { id: string; label: string; text: string } | undefined;
   let owner: string | undefined;
   function visit(z: Zone) {

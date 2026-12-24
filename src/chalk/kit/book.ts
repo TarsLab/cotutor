@@ -1457,7 +1457,7 @@ export function bookRegions(pages: readonly BookPage[], sheets: readonly BookShe
  * 点读一块(docs/dev/课本.md):这一课分块里写了念法(say)的块在场景里的框,孩子单击落到框住那一点的最小的一块(舞台的 zoneAt);
  * 跨页的一块两页上各一个框,id 一样
  */
-export interface SayZone { id: string; label: string; box: Box }
+export interface SayZone { id: string; label: string; box: Box; /** 里面有能点读的句子:鼠标悬着不铺底色 */ quiet?: boolean }
 export function bookSayZones(pages: readonly BookPage[], sheets: readonly BookSheet[], zones: readonly ZonePage[]): SayZone[] {
   return pages.flatMap((p) => {
     const sh = sheetOf(sheets, p.n), zp = zones.find((x) => x.page === p.n);
@@ -1465,6 +1465,18 @@ export function bookSayZones(pages: readonly BookPage[], sheets: readonly BookSh
     const out: SayZone[] = [];
     walkZones(zp.zones, (z) => { if (z.say) out.push({ id: z.id, label: z.label, box: zoneSceneBox(p, sh, z.box) }); });
     return out;
+  });
+}
+
+/**
+ * 写了念法的块常常框着能点读的句子。鼠标从句子滑到字间的空隙，这一块的底色就亮一下又收掉，来回滑成了闪，所以这种块悬着不铺。
+ * 语文的句子各自能点，空隙和课文的行间一样不出声，这种块不收，免得从头念整题。拼音课要点图听整组，照旧能点。
+ */
+export function tapSayZones(zones: readonly SayZone[], parts: readonly ReadPart[], layout?: BookLayout): SayZone[] {
+  const rows = parts.flatMap((pt) => pt.says.flat().map((b) => ({ x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, own: layout === 'prose' && pt.info.list !== '汉语拼音' })));
+  return zones.flatMap((z) => {
+    const inside = rows.filter(({ x, y }) => x >= z.box[0] && x <= z.box[2] && y >= z.box[1] && y <= z.box[3]);
+    return inside.some((r) => r.own) ? [] : [inside.length ? { ...z, quiet: true } : z];
   });
 }
 

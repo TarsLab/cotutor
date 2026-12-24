@@ -2,6 +2,7 @@
 /**
  * 拿匹配的统编语文二上原件，在临时家庭验四题的朗读、选组、追问和停点。配音和老师只走本机。
  * 园地一点原文按课文的走法：停着只读点中的一句，在读时跳过去接着读，都不从题首重来。
+ * 鼠标从字上滑到空隙不铺整题的底色，点空隙不出声。旁边的泡泡照旧能悬、能点。
  * 园地五从同组第一种讲法切到第二种的短提示，既查实际请求的片段，也查试读时没有标音。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-garden.mjs --pdf <原件> [--browser webkit|chromium] [--out <截图库>]
  */
@@ -192,7 +193,18 @@ try {
   const tapAt = async (x, y) => page.touchscreen.tap(...(await at(0, x, y)));
   const lit = (s) => stage.locator('.bk-say g:not(.bk-gone)[data-say^="1.' + s + '."]').waitFor({ state: 'attached' });
   const starts = () => page.evaluate(() => window.playFrom.splice(0));
+  const hint = stage.locator('.bk-zone-hint');
+  const hovered = async (x, y) => { await page.mouse.move(...(await at(0, x, y))); return hint.count(); };
+  for (let y = 604; y < 744; y += 4) assert.equal(await hovered(320, y), 0, '滑过第 1 题不铺底色 ' + y);
+  for (let x = 170; x < 760; x += 10) assert.equal(await hovered(x, 687), 0, '两行之间不铺底色 ' + x);
   await starts();
+  await tapAt(320, 687);
+  await page.waitForTimeout(700);
+  assert.deepEqual(await starts(), [], '点空隙不出声');
+  await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: -900 });
+  await page.waitForTimeout(240);
+  assert.equal(await hovered(780, 232), 1, '泡泡悬着照旧铺一层');
+  await center(entry);
   await tapAt(234, 669);
   await lit(2);
   assert.equal(await guide.count(), 0);

@@ -3,6 +3,7 @@
  * 根据算式提问只写问句，商店自拟题还要写答数，两种任务共用手写和口述入口。
  */
 import type { RelationPlan } from '../../schema/book-activity.ts';
+import { shopUnits } from '../../schema/book-relations.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
 import { Pose } from './book-reasoning-paper.tsx';
@@ -18,7 +19,7 @@ type Props = {
 
 export function RelationPaper({ plan, field, illustrate, groups, at, change, disabled, openAnswer }: Props) {
   const m = plan.model;
-  const pose = (group: number, label: string) => <Pose {...{ group, at, change, disabled, openAnswer, label }}
+  const pose = (group: number, label: string, units?: string[]) => <Pose {...{ group, at, change, disabled, openAnswer, label, units }}
     long ids={groups[group]} field={i => field(group, i)}/>;
   const calculation = (group: number, prefix: string, unit: string, i = 0) =>
     <div className="bk-relation-work">
@@ -36,7 +37,7 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
     case 'ask': {
       const price = m.total / m.count;
       return <>
-        <div>小红带了 {m.total} 元，正好买 {m.count} 个同样的{m.item}。</div>
+        <div>小红带了 {m.total} 元，正好买 {m.count} {m.unit ?? '个'}同样的{m.item}。</div>
         {pose(0, '（1）我的问题')}
         <div>{m.total} ÷ {m.count} = {price}（元）</div>
         {pose(1, '（2）我的问题')}
@@ -45,22 +46,24 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
     }
     case 'shop': {
       const [[a], [b]] = m.items;
+      const units = m.items.map(([item]) => shopUnits(m, item));
+      const one = m.equivalent && '一' + shopUnits(m, m.equivalent)[0] + m.equivalent;
       return <>
         <div className="bk-relation-tags">
           {m.items.map(([item, price]) => <span key={item}>{item} {price} 元</span>)}
           {m.equivalent && <span>{m.equivalent} ？元</span>}
         </div>
-        <div>（1）买 {m.first} {m.equivalent ? '个' : '条'}{a}需要多少钱？</div>
+        <div>（1）买 {m.first} {units[0][0]}{a}需要多少钱？</div>
         {calculation(0, '要', '元')}
         {m.equivalent ? <>
-          <div>（2）买 {m.second} 个{b}的钱，刚好可以买一个{m.equivalent}。</div>
-          {calculation(1, m.second + ' 个' + b, '元')}
-          <div className="bk-reason-line">一个{m.equivalent}{field(2, 0)}元。</div>
+          <div>（2）买 {m.second} {units[1][0]}{b}的钱，刚好可以买{one}。</div>
+          {calculation(1, m.second + ' ' + units[1][0] + b, '元')}
+          <div className="bk-reason-line">{one}{field(2, 0)}元。</div>
         </> : <>
-          <div>（2）用 {m.second} 元可以买几个{b}？</div>
-          {calculation(1, '可以买', '个')}
+          <div>（2）用 {m.second} 元可以买几{units[1][0]}{b}？</div>
+          {calculation(1, '可以买', units[1][0])}
         </>}
-        {pose(groups.length - 1, '（3）再提一个用' + (m.equivalent ? '乘' : '除') + '法解决的问题。')}
+        {pose(groups.length - 1, '（3）再提一个用' + (m.equivalent ? '乘' : '除') + '法解决的问题。', m.equivalent ? undefined : units.flat())}
       </>;
     }
     case 'divide': {

@@ -16,6 +16,8 @@ type Group = { index: number; cells: string[]; question: string };
 export type OpenProblem = {
   format: 'product' | 'number' | 'question';
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
+  /** 同一量词可对应多个所求量时，结合题面确定本问的单位组。 */
+  unitIndex?: (question: string, expression: string, unit: string) => number;
   /** 仅当题意、单位和用数与原题相符时，才采用识图给出的列式。 */
   matches?: (question: string, expression: string, unit: string, index: number) => boolean;
 };
@@ -191,10 +193,10 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   }
   const match = /^(?:(.+)=)?(\d+)(?:\(([\p{L}]+)\)|([\p{L}]+))?$/u.exec(written);
   const formula = match?.[1], value = match?.[2], suffix = match?.[3] ?? match?.[4];
-  const preferred = questionUnit(question);
+  const preferred = questionUnit(question, problem.units.flat());
   // 明确问价时「十二块」也表示十二元。其余生活题里「块」可以是糖果等物品的量词。
   const asUnit = (s: string) => problem === life && (preferred === '块钱' || preferred === '元') && s === '块' ? '元' : s;
-  const kind = problem.units.findIndex(units => units.includes(asUnit(row.unit)));
+  const kind = problem.unitIndex?.(question, expr, row.unit) ?? problem.units.findIndex(units => units.includes(asUnit(row.unit)));
   // 「多少个小块」里的「个」只是泛指。预印仅帮忙选用同类量词，不决定所求的量或解法。
   const unit = preferred && problem.units[kind]?.includes(preferred) ? preferred : row.unit;
   const display = { unit, ...(!product && suffix && { handwrittenUnit: true }) };

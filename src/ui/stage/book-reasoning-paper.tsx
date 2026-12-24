@@ -63,15 +63,15 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan, long, label }: Omit<Props, 'plan' | 'illustrate'> & {
-  plan?: Props['plan']; long?: boolean; label?: string;
+export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan, long, label, units }: Omit<Props, 'plan' | 'illustrate'> & {
+  plan?: Props['plan']; long?: boolean; label?: string; units?: string[];
 }) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
   const manual = !text && !!ink.length;
   const mark = /[？?]$/.test(text) ? '' : '？';
   // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
-  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text);
+  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text, units);
   const input = <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
     data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
     autoComplete="off" enterKeyHint="done" value={text} maxLength={long ? 80 : 32}

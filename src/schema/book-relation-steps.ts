@@ -3,7 +3,7 @@
  * 配音按手指经过的组数接着数。自评只唤起孩子的回忆，花留给孩子在书上涂。
  */
 import type { RelationPlan } from './book-activity.ts';
-import { comparePacks, type RelationModel } from './book-relations.ts';
+import { comparePacks, shopUnits, type RelationModel } from './book-relations.ts';
 import type { LessonFrame } from './book-lesson-steps.ts';
 import { count, num, product, quotient, story, swipe, tap, type Point } from './book-lesson-story.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
@@ -86,7 +86,7 @@ function compare({ packs, buy }: Model<'compare'>, index: number) {
     n === 1 ? '一包正好 ' + buy + ' 双。' : product(price, n) + '（元）', last ? winner : '共花 ' + value + ' 元。');
 }
 
-function ask({ item, total, count: n, more }: Model<'ask'>, index: number) {
+function ask({ item, unit = '个', total, count: n, more }: Model<'ask'>, index: number) {
   const price = total / n, many = index >= 4;
   const { line, finish } = groups(!index ? '根据算式补问题' : many ? product(price, more) + '（元）' : quotient(total, n) + '（元）', index);
   if (!index) {
@@ -94,19 +94,22 @@ function ask({ item, total, count: n, more }: Model<'ask'>, index: number) {
       '两个算式都写好了，摸一摸得数后面的单位。');
     return finish('两问都和钱有关', '横线上要填问题。把条件和问题连起来读，再看能不能用给出的算式解答。', '我要问的是哪一笔钱？');
   }
-  const units = many ? more : n;
-  line(many ? '每个 ' + price + ' 元，要买几个？' : total + ' 元正好买 ' + n + ' 个', repeat(units, item, 1, many ? price + ' 元' : undefined),
-    many ? '一个' + item + '是' + num(price) + '元。算式里有几份这样的钱？' : '一样贵的' + item + '，每个算一份。',
-    numbers(units, many ? '个' : '份'));
-  if (index === 1) return finish('看清总钱数', '这些' + item + '价钱一样，' + num(total) + '元是合起来的钱。', n + ' 个同样的' + item + '共 ' + total + ' 元。');
-  if (index === 2) return finish('平均分后看其中一份', num(total) + '元平均分成' + count(n) + '份，一份就是一个的价钱。', '每个 ' + price + ' 元。');
-  if (index === 3) return finish('把一个的价钱换成问号', '把每个' + num(price) + '元改成问句。一个' + item + '多少钱？', '一个' + item + '多少钱？');
-  if (index === 4) return finish('从乘法里读出个数', '第二个乘数告诉我们要买' + count(more) + '个，求的是总钱数。', more + ' 个' + item + '，每个 ' + price + ' 元。');
-  return finish('把买几个写进问题里', '买' + count(more) + '个这样的' + item + '要多少钱？', '买 ' + more + ' 个这样的' + item + '要多少钱？');
+  const amount = many ? more : n;
+  line(many ? '每' + unit + ' ' + price + ' 元，要买几' + unit + '？' : total + ' 元正好买 ' + n + ' ' + unit,
+    repeat(amount, item, 1, many ? price + ' 元' : undefined),
+    many ? '一' + unit + item + '是' + num(price) + '元。算式里有几份这样的钱？' : '一样贵的' + item + '，每' + unit + '算一份。',
+    numbers(amount, many ? unit : '份'));
+  if (index === 1) return finish('看清总钱数', '这些' + item + '价钱一样，' + num(total) + '元是合起来的钱。', n + ' ' + unit + '同样的' + item + '共 ' + total + ' 元。');
+  if (index === 2) return finish('平均分后看其中一份', num(total) + '元平均分成' + count(n) + '份，一份就是一' + unit + '的价钱。', '每' + unit + ' ' + price + ' 元。');
+  if (index === 3) return finish('把一' + unit + '的价钱换成问号', '把每' + unit + num(price) + '元改成问句。一' + unit + item + '多少钱？', '一' + unit + item + '多少钱？');
+  if (index === 4) return finish('从乘法里读出个数', '第二个乘数告诉我们要买' + count(more) + unit + '，求的是总钱数。', more + ' ' + unit + item + '，每' + unit + ' ' + price + ' 元。');
+  return finish('把买几' + unit + '写进问题里', '买' + count(more) + unit + '这样的' + item + '要多少钱？', '买 ' + more + ' ' + unit + '这样的' + item + '要多少钱？');
 }
 
-function shop({ items, first, second, equivalent }: Model<'shop'>, index: number) {
+function shop(model: Model<'shop'>, index: number) {
+  const { items, first, second, equivalent } = model;
   const [[a, p], [b, q], [c, r]] = items;
+  const unitOf = (item: string) => shopUnits(model, item)[0];
   const { line, finish } = groups(equivalent ? '能从价签读到什么？' : '先看价钱，再看求什么', index);
   const tags = items.map(([item, price]) => ({ item, size: 1, label: price + ' 元' }));
   if (equivalent && index === 0) {
@@ -116,33 +119,36 @@ function shop({ items, first, second, equivalent }: Model<'shop'>, index: number
   if (equivalent && [1, 3, 7].includes(index)) {
     const i = index === 1 ? 0 : index === 3 ? 1 : 2;
     const [item, price] = items[i];
-    line('看清' + item + '的价签', [tags[i]], '点一点' + item + '，看看一个要多少钱。');
-    return finish('这是一个的价钱', '一个' + item + num(price) + '元。' + (i === 2 ? '要编乘法题，还得决定买几个。' : ''),
-      '一个' + item + ' ' + price + ' 元。');
+    const unit = unitOf(item);
+    line('看清' + item + '的价签', [tags[i]], '点一点' + item + '，看看一' + unit + '要多少钱。');
+    return finish('这是一' + unit + '的价钱', '一' + unit + item + num(price) + '元。' + (i === 2 ? '要编乘法题，还得决定买几' + unit + '。' : ''),
+      '一' + unit + item + ' ' + price + ' 元。');
   }
   if (index === (equivalent ? 2 : 0) || equivalent && index === 4) {
-    const [item, price, n, unit] = index === 4 ? [b, q, second, '个'] as const : [a, p, first, equivalent ? '个' : '条'] as const;
+    const [item, price, n] = index === 4 ? [b, q, second] as const : [a, p, first] as const;
+    const unit = unitOf(item);
     line('每' + unit + ' ' + price + ' 元', repeat(n, item, 1, price + ' 元'), '每多买一' + unit + item + '，就再加' + num(price) + '元。',
       numbers(n, '元', price));
     return finish(n + ' 个 ' + price + ' 元合起来', num(price) + '乘' + num(n) + '，一共' + num(price * n) + '元。',
       product(price, n) + '（元）', '答：共 ' + price * n + ' 元。');
   }
   if (equivalent && (index === 5 || index === 6)) {
-    const money = q * second;
-    line(second + ' 个' + b, repeat(second, b), '先划过这' + count(second) + '个' + b + '。', numbers(second, '个'));
-    line('正好买一个' + equivalent, repeat(1, equivalent), '同一笔钱正好买一个' + equivalent + '，两边的钱有什么关系？');
-    return index === 5 ? finish('同一笔钱', '正好可以买，说明两边的钱一样多。', second + ' 个' + b + '的钱＝一个' + equivalent + '的钱。')
-      : finish('不用再加一笔钱', count(second) + '个' + b + '一共' + num(money) + '元，一个' + equivalent + '也是' + num(money) + '元。',
-        product(q, second) + '（元）', '一个' + equivalent + ' ' + money + ' 元。');
+    const money = q * second, unit = unitOf(b), one = '一' + unitOf(equivalent) + equivalent;
+    line(second + ' ' + unit + b, repeat(second, b), '先划过这' + count(second) + unit + b + '。', numbers(second, unit));
+    line('正好买' + one, repeat(1, equivalent), '同一笔钱正好买' + one + '，两边的钱有什么关系？');
+    return index === 5 ? finish('同一笔钱', '正好可以买，说明两边的钱一样多。', second + ' ' + unit + b + '的钱＝' + one + '的钱。')
+      : finish('不用再加一笔钱', count(second) + unit + b + '一共' + num(money) + '元，' + one + '也是' + num(money) + '元。',
+        product(q, second) + '（元）', one + ' ' + money + ' 元。');
   }
   if (equivalent) {
-    const n = 6;
-    line('选一种器材，再定个数', repeat(n, c, 1, r + ' 元'), '试着选' + c + '。每个' + num(r) + '元，买' + count(n) + '个要多少钱？', numbers(n, '个'));
+    const n = 6, unit = unitOf(c);
+    line('选一种器材，再定个数', repeat(n, c, 1, r + ' 元'), '试着选' + c + '。每' + unit + num(r) + '元，买' + count(n) + unit + '要多少钱？', numbers(n, unit));
     return finish('这是一种问法', num(r) + '乘' + num(n) + '，一共' + num(r * n) + '元。你还想问什么？',
-      '买 ' + n + ' 个' + c + '要多少钱？', product(r, n) + '（元）');
+      '买 ' + n + ' ' + unit + c + '要多少钱？', product(r, n) + '（元）');
   }
   const own = index === 2;
-  const [item, price, unit] = own ? [c, r, '顶'] as const : [b, q, '个'] as const;
+  const [item, price] = own ? items[2] : items[1];
+  const unit = unitOf(item);
   const amount = second / price;
   line('每花 ' + price + ' 元就拿一' + unit, repeat(amount, item, 1, price + ' 元'), (own ? '我想问，' : '') +
     num(second) + '元能买几' + unit + item + '？每花' + num(price) + '元就拿一' + unit + '。', numbers(amount, '元', price));

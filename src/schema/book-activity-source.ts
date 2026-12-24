@@ -34,11 +34,14 @@ const quantity = z.int().min(1).max(99);
 const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).min(1).max(48);
 // 数量关系题只公开题面。相同包装数量必须能买够，按单价或总价比较都应有唯一选择。
 const divide = { total: quantity, parts: count };
+// 量词会印进题面和跟学，也供识图复核手写单位。第一项用来读写，其余是同义量词。
+const unit = z.string().max(4).regex(/^\p{Script=Han}+$/u);
+const itemUnits = z.record(name, z.array(unit).min(1).max(4).refine(words => new Set(words).size === words.length));
 const relationModel = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('compare'), packs: z.array(z.tuple([count, quantity])).min(2).max(3), buy: count.optional() }),
-  z.strictObject({ kind: z.literal('ask'), item: name, total: quantity, count, more: count }),
+  z.strictObject({ kind: z.literal('ask'), item: name, unit: unit.optional(), total: quantity, count, more: count }),
   z.strictObject({ kind: z.literal('shop'), items: z.array(z.tuple([name, count])).length(3),
-    first: count, second: quantity, equivalent: name.optional() }),
+    first: count, second: quantity, equivalent: name.optional(), units: itemUnits.optional() }),
   z.strictObject({ kind: z.literal('divide'), item: z.enum(['水杯', '拖把']), ...divide }),
   z.strictObject({ kind: z.literal('rules'), expressions: expressions.length(6) }),
   z.strictObject({ kind: z.literal('family'), each: count, groups: count }),
@@ -57,9 +60,14 @@ const relationModel = z.discriminatedUnion('kind', [
     case 'divide': case 'split': return divisible(m.total, m.parts);
     case 'family': return m.each !== m.groups;
     case 'ask': return divisible(m.total, m.count);
-    case 'shop': return m.items.length === 3 && new Set(m.items.map(([item]) => item)).size === m.items.length &&
-      (m.equivalent ? m.second <= 9 && !m.items.some(([item]) => item === m.equivalent)
-        : divisible(m.second, m.items[1][1]) && divisible(m.second, m.items[2][1]));
+    case 'shop': {
+      const names = m.items.map(([item]) => item);
+      if (m.equivalent) names.push(m.equivalent);
+      const { units } = m;
+      return m.items.length === 3 && new Set(names).size === names.length &&
+        (!units || Object.keys(units).length === names.length && names.every(item => Object.hasOwn(units, item))) &&
+        (m.equivalent ? m.second <= 9 : divisible(m.second, m.items[1][1]) && divisible(m.second, m.items[2][1]));
+    }
     case 'rules': return m.expressions.every((s, i) => {
       const expr = parseArithmetic(s);
       return expr?.op === '÷' && expr.b === (i % 2 ? 1 : expr.a);

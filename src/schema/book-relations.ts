@@ -6,6 +6,17 @@ import type { AnswerKind } from './book-activity.ts';
 import type { RelationModel } from './book-activity-source.ts';
 export type { RelationModel };
 
+/** 旧讲稿未列量词，按商品名补原题写法。换价签顺序不应改变量词。 */
+export function shopUnits(model: Extract<RelationModel, { kind: 'shop' }>, item: string): string[] {
+  if (model.units) return model.units[item];
+  switch (item) {
+    case '毛巾': return ['条'];
+    case '茶杯': return ['个', '只'];
+    case '帽子': return ['顶'];
+    default: return ['个'];
+  }
+}
+
 /** 指定双数就比买够这些双的总价，省略双数时比每双单价。 */
 export function comparePacks(packs: [number, number][], buy = 1) {
   const totals = packs.map(([size, price]) => price * buy / size);

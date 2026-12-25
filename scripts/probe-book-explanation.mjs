@@ -73,7 +73,7 @@ const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
 const transcript = '老师，我这一步怎么想';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
-  mathPage, mathTitle, squareAnswers: wholePage ? paperAnswers(mathPage) : mathPage ? lessonAnswers(mathPage)
+  mathPage, mathTitle, squareAnswers: wholePage ? paperAnswers(mathPage) : mathPage ? lessonAnswers(mathPage, material.find(p => p.page === mathPage + 5))
     : page76 ? pageAnswers.slice() : squares ? ['?', '31', '32', '32', '25'] : undefined });
 let browser, checkImages, kidPage;
 try {

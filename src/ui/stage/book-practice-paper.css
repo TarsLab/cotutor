@@ -71,13 +71,6 @@
   .bk-match-facts { font-size:3.3vw; height:clamp(290px,51vh,108vw); }
 }
 
-/* 算式按教材的列数对照。窄屏优先留够一格的落指范围。 */
-@media (min-width:760px) {
-  .bk-lesson-facts.bk-arithmetic[data-cols="5"] {
-    grid-template-columns:repeat(5,minmax(0,1fr)); font-size:clamp(18px,2.38vw,32px);
-  }
-  .bk-arithmetic[data-cols="5"] .bk-blank-target { width:clamp(46px,6.1vw,80px); }
-}
 .bk-lesson-facts.bk-practice-symbols {
   grid-template-columns:repeat(4,minmax(0,1fr)); font-size:clamp(18px,2.6vw,34px); row-gap:4vh;
 }

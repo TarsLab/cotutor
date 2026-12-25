@@ -1,5 +1,9 @@
 /** 第 84、89、97 页的三张口算表用相同流程。核对版面次序、讲稿、示范和交卷的位置。 */
 import assert from 'node:assert/strict';
+import { shortenExercises } from './_book-short-exercises.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { compileActivity } from '../src/memory/textbook-activity-index.ts';
+import { followFrames, initialFollow } from '../src/schema/book-follow.ts';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
@@ -59,6 +63,30 @@ function verify(id: string, expected: number[]) {
     start = nextGuideStart(id, starts[i]);
   }
   assert.equal(start, undefined);
+  // 单列、长短行混排以及折行时，下一问和交卷仍跟着稿中展平的格序走。
+  if (id === other) for (const rows of [[1], [1, 1, 1], [1, 3, 2], [9, 3], [10, 2]]) {
+    const copy = structuredClone(q), script = copy.explanation!;
+    copy.id = '口算加练';
+    script.follow = initialFollow(id, script);
+    shortenExercises(copy, rows);
+    if (rows[0] === 10) {
+      assert.throws(() => compileActivity(page, copy), /作答格过多/);
+      continue;
+    }
+    const plan = compileActivity(page, copy);
+    assert.deepEqual(plan.groups.map(g => g.length), rows);
+    withBookActivities({ [copy.id]: plan }, () => {
+      const rule = squareRule({ page, zones: [copy] }, copy.id)!;
+      const parts = pageParts(copy.id);
+      assert.deepEqual([...rule.answers.values()], expected.slice(0, plan.starts.length).map(String));
+      for (const [i, start] of plan.starts.entries()) {
+        assert.equal(nextGuideStart(copy.id, start), plan.starts[i + 1]);
+        assert.deepEqual(parts[i].cells, [page + '.' + ids[i]]);
+        const picture = followFrames(copy.id, start, script.follow)[0].picture;
+        assert.ok(picture.kind === 'arithmetic' && picture.result === expected[i]);
+      }
+    });
+  }
   const second = q.explanation!.methods[0].steps[1].write![0];
   second.text = '99';
   assert.equal(squareRule(sheet, id), undefined);

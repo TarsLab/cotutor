@@ -140,6 +140,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const cake = task === 'cake', links = task === 'links' || track?.layout === 'lotus';
   const card = illustrated?.task === 'cards' ? illustrated.card : undefined;
   const ids = groups.flat();
+  const arithmetic = spec?.layout === 'arithmetic' ? new Map(ids.map((id, i) => [id, spec.expressions[i]])) : undefined;
   const grid = task === 'grid';
   const paper = useWorkBox();
   const [active, setActive] = useState(start);
@@ -356,10 +357,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       </div>
       <div className="bk-lesson-answers">
         {illustrated && <PageExercises plan={illustrated} group={group} ids={ids} field={field}/>}
-        {spec?.layout === 'arithmetic' && <div className="bk-lesson-facts bk-arithmetic" data-cols={ids.length}>{ids.map((id, i) => {
-          const expr = spec.expressions[groups.flat().indexOf(id)];
-          return <div key={id}>{blank(expr.replace('-', '−') + ' =')}{field(i)}</div>;
-        })}</div>}
+        {arithmetic && <div className="bk-lesson-facts bk-arithmetic" data-cols={ids.length}>{ids.map((id, i) =>
+          <div key={id}>{blank(arithmetic.get(id)!.replace('-', '−') + ' =')}{field(i)}</div>)}</div>}
         {card && <div className="bk-lesson-card-answer">
           {!oral && <div className="bk-lesson-equation">{blank(card.join(' × ') + ' =')}{field(0)}</div>}
           {say(oral ? '说出口诀' : '或用键盘听写说出口诀')}

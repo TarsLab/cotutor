@@ -2,7 +2,7 @@
  * 用口诀求商的独立答卷。保留原书的行列关系、已印的算式和口诀缺口。
  * 题面只给孩子看原有条件，圈画层与答案格分开，附给老师时也保留两者的位置。
  */
-import { missingTerm, type DivisionPlan } from '../../schema/book-division.ts';
+import { machineColumns, missingTerm, type DivisionPlan } from '../../schema/book-division.ts';
 import { multiplicationFact, product, quotient } from '../../schema/book-lesson-story.ts';
 import './book-division-paper.css';
 
@@ -48,22 +48,22 @@ export function DivisionPaper({ plan, field, illustration }: {
         </div>
       </div>;
     case 'family':
-      return <div className="bk-division-families" data-common={plan.facts[0].slice(0, 2).some(n =>
+      return <div className="bk-division-families" data-cols={plan.facts.length} data-common={plan.facts[0].slice(0, 2).some(n =>
         plan.facts.every(([a, b]) => n === a || n === b)) || undefined}>
         {plan.facts.map((v, i) => <Family key={i} values={v} index={i} field={field}/>)}
       </div>;
     case 'missing':
-      return <div className="bk-lesson-facts bk-division-missing">
+      return <div className="bk-lesson-facts bk-division-missing" data-cols={plan.equations.length}>
         {plan.equations.map(missingTerm).map(({ total, each, gap: missing }, i) => <div key={i}>
           {missing ? <>{copy(each + ' ×')}{field(i)}{copy('= ' + total)}</> : <>{copy(total + ' ÷ ' + each + ' =')}{field(i)}</>}
         </div>)}
       </div>;
     case 'machine':
       return <div className="bk-division-machines">
-        {plan.machines.map(({ divisor, inputs }, i) => <div key={i}>
+        {machineColumns(plan).map(({ divisor, terms }, i) => <div key={i}>
           {copy('÷ ' + divisor)}
-          {inputs.map((v, j) => <div key={j}>
-            {copy(String(v))}{copy('⟶')}{field(inputs.length * i + j)}
+          {terms.map(({ total, index }) => <div key={index}>
+            {copy(String(total))}{copy('⟶')}{field(index)}
           </div>)}
         </div>)}
       </div>;

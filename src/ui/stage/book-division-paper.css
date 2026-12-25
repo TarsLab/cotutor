@@ -27,13 +27,17 @@
 .bk-division-families {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:min(2.2vw,26px);
 }
+@media (min-width:641px) {
+  .bk-division-families[data-cols="1"] { grid-template-columns:1fr; }
+  .bk-division-families[data-cols="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 .bk-division-family {
   display:grid; justify-content:center; gap:1.6vh;
   padding:2vh 0; border-radius:min(2.3vw,24px); background:#fff0e6;
 }
 .bk-division-families[data-common] .bk-division-family { background:#f1f7fa; }
 .bk-division-family > div { justify-content:space-between; gap:.24em; }
-.bk-division-machines { gap:9vw; text-align:center; font-size:clamp(23px,3.8vh,34px); }
+.bk-division-machines { align-items:flex-start; flex-wrap:wrap; gap:9vw; text-align:center; font-size:clamp(23px,3.8vh,34px); }
 .bk-division-machines > div > div { gap:1vw; margin-top:.6vh; }
 .bk-division-machines > div > div > span:first-child { min-width:2.5em; background:#fff7df; border-radius:.4em; padding:.15em 0; }
 .bk-division-machines > div > div > span:nth-child(2) { width:2em; color:#805b95; }

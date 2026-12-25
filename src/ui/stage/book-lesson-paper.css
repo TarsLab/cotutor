@@ -49,8 +49,16 @@
 .bk-lesson-statement,.bk-lesson-card-answer { flex-wrap:wrap; }
 .bk-lesson-equation,.bk-lesson-facts { font:500 clamp(23px,3.2vw,41px)/1.25 -apple-system,sans-serif; }
 .bk-lesson-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding-block:var(--gap); row-gap:2.6vh; }
+/* 短行只排本行实际格数。窄屏把长行折开，保留落笔范围和原题顺序。 */
+.bk-lesson-facts[data-cols="1"] { grid-template-columns:1fr; }
+.bk-lesson-facts[data-cols="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (min-width:760px) {
-  .bk-lesson-facts.bk-arithmetic { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:clamp(19px,2.65vw,35px); }
+  .bk-arithmetic { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:clamp(19px,2.65vw,35px); }
+  .bk-arithmetic[data-cols="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .bk-arithmetic[data-cols="5"] {
+    grid-template-columns:repeat(5,minmax(0,1fr)); font-size:clamp(18px,2.38vw,32px);
+  }
+  .bk-arithmetic[data-cols="5"] .bk-blank-target { width:clamp(46px,6.1vw,80px); }
 }
 .bk-lesson-facts > div { gap:.2em; white-space:nowrap; }
 .bk-lesson-paper svg[data-cell] { touch-action:none; cursor:crosshair; -webkit-touch-callout:none; }

@@ -12,8 +12,17 @@ export function missingTerm(equation: string) {
   return gap ? { total: b, each: a, gap } : { total: a, each: b, gap };
 }
 
-export function machineTerms(plan: Extract<DivisionPlan, { layout: 'machine' }>) {
-  return plan.machines.flatMap(({ inputs, divisor }) => inputs.map(total => ({ total, each: divisor })));
+// 一份答卷按机器逐列写入。每列的起点取决于前面已出现的输入数。
+type MachinePlan = Extract<DivisionPlan, { layout: 'machine' }>;
+export function machineColumns({ machines }: MachinePlan) {
+  let index = 0;
+  return machines.map(({ divisor, inputs }, i) => ({
+    divisor, terms: inputs.map(total => ({ total, each: divisor, first: i === 0, index: index++ })),
+  }));
+}
+
+export function machineTerms(plan: MachinePlan) {
+  return machineColumns(plan).flatMap(column => column.terms);
 }
 
 export function cardLines(a: number, b: number) {

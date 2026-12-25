@@ -51,6 +51,9 @@ const compile = (q: typeof source) => compileGuideUnit(base, [{ name: id + '.jso
 const bad = structuredClone(source);
 bad.explanation.follow.entries[0].frames[1].gesture = 'tap';
 assert.throws(() => compile(bad), /76-1.6.*第 2 帧/);
+const wrong = structuredClone(source);
+wrong.explanation.follow.entries[0].frames[2].demo = ['37 + 8 = 45'];
+assert.throws(() => compile(wrong), /口算跟学示范与题面不符/, '得数相同也不能沿用别题的示范');
 const built = compile(source);
 assert.equal(bookPlan(id), undefined);
 // 普通题也会检查圈画和摆放笔迹。两个不同题号不能让孩子写在同一格。

@@ -8,6 +8,9 @@ import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { compileActivity } from '../src/memory/textbook-activity-index.ts';
 import { correctRow, practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
+import { machineColumns } from '../src/schema/book-division.ts';
+import { shortenExercises } from './_book-short-exercises.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { type PackedZone, type Zone } from '../src/schema/index.ts';
 
@@ -121,6 +124,40 @@ for (const id of ['81-2', '82-1']) {
   const [first] = verify(q, ['9', '6', '2', '5', '4', '2', '5', '3']);
   assert.ok(first.kind === 'machine' && first.each === 3 && first.total === 27);
   a.machines![0].inputs[0] = 30;
+  reject(q);
+}
+// 原题有九格、六格和两列各四格。缩短后从第二列首格求助，不能接到旧第一列的末尾。
+for (const [id, lengths, expected] of [
+  ['81-3.2', [3], ['21', '3', '7']],
+  ['82-2.1', [6], ['63', '9', '7', '72', '9', '8']],
+  ['81-3.3', [1], ['7']],
+  ['81-3.3', [4], ['7', '7', '7', '5']],
+  ['82-2.2', [1], ['3']],
+  ['82-2.2', [2, 4], ['3', '6', '4', '2', '5', '3']],
+  ['82-2.2', [4, 1], ['3', '6', '2', '5', '4']],
+] satisfies [string, number[], string[]][]) {
+  const q = clone(id);
+  shortenExercises(q, lengths);
+  const a = GuideActivitySchema.parse(q.teacher!.activity);
+  const pictures = verify(q, expected);
+  assert.equal(pictures.length, expected.length);
+  const p = compileActivity(page, q);
+  if (p.layout === 'machine') {
+    const columns = machineColumns(p);
+    assert.deepEqual(columns.map(c => c.terms.length), lengths);
+    const terms = columns.flatMap(c => c.terms);
+    assert.deepEqual(terms.map(t => t.index), expected.map((_, i) => i));
+    for (const [i, frame] of pictures.entries()) {
+      assert.ok(frame.kind === 'machine');
+      assert.equal(frame.first, i < lengths[0]);
+      assert.equal(frame.each, i < lengths[0] ? 8 : 9);
+      assert.equal(frame.total / frame.each, Number(expected[i]));
+    }
+    const extra = { divisor: 7, inputs: [14] };
+    for (const machines of [[], [extra, extra, extra], [{ ...extra, inputs: [] }],
+      [extra, { ...extra, inputs: Array(9).fill(14) }]]) assert.ok(!GuideActivitySchema.safeParse({ ...a, machines }).success);
+  }
+  demo(q, expected.length - 1, '9÷3=3');
   reject(q);
 }
 {

@@ -24,7 +24,7 @@ import { studyTasks } from './book-study.ts';
 import { figureMaterial, multipleMaterial } from './book-figure-material.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
-import { box, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
+import { box, checkDemos, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
@@ -34,6 +34,8 @@ const position = z.number().min(0).max(1000);
 const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
 const count = z.int().min(1).max(9);
 const pair = z.tuple([count, count]);
+// 印刷格可并成整行算式。独立手写的一组最多九处，口算、缺数式和除法机器都按手写格计数。
+const handwritingLimit = 9;
 const cells = {
   groups: z.array(z.array(name).min(1).max(10)).min(1).max(160),
   fields: z.array(z.array(z.int().min(0).max(1439)).min(1).max(10)).min(1).max(160),
@@ -161,11 +163,12 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...headed, layout: z.literal('multiples'), motif: z.enum(['tangram', 'petals', 'plum', 'recall']),
     factor: count.min(3), material: multipleMaterial.optional(), picture: figure.picture.optional(), gaps: z.array(name).min(1).max(9).optional(),
     lines: z.array(z.array(name).length(4)).max(16).optional() }),
-  z.strictObject({ ...headed, layout: z.literal('family'), facts: z.array(z.tuple([count, count, count])).length(3) }),
+  z.strictObject({ ...headed, layout: z.literal('family'), facts: z.array(z.tuple([count, count, count])).min(1).max(3) }),
   z.strictObject({ ...headed, layout: z.literal('missing'),
-    equations: z.array(z.string().regex(/^(?:[1-9]×_=[1-9]\d?|[1-9]\d?÷[1-9]=_)$/)).length(6).optional() }),
+    equations: z.array(z.string().regex(/^(?:[1-9]×_=[1-9]\d?|[1-9]\d?÷[1-9]=_)$/)).min(1).max(handwritingLimit).optional() }),
   z.strictObject({ ...headed, layout: z.literal('machine'),
-    machines: z.array(z.strictObject({ divisor: count, inputs: z.array(quantity).length(4) })).length(2).optional() }),
+    machines: z.array(z.strictObject({ divisor: count, inputs: z.array(quantity).min(1).max(handwritingLimit) })).min(1).max(2)
+      .refine(list => list.reduce((n, m) => n + m.inputs.length, 0) <= handwritingLimit, '除法机器合计最多九个输入').optional() }),
   z.strictObject({ ...headed, layout: z.literal('game'), card: pair, examples: z.array(pair).length(2).optional() }),
   z.strictObject({ ...headed, layout: z.literal('share'), total: z.int().min(2).max(36),
     item: z.enum(['yogurt', 'honey', 'banana']), parts: z.array(count).min(1).max(9) }),
@@ -302,9 +305,15 @@ export function activityProblems(q: Item): string[] {
         ...track.runners.map(({ stride }, i) => track.finish / stride - (i ? 0 : offset)),
         track.comparisons.length, track.measures.length,
       ]))) errors.push('跳格图与比较题的空格数不符');
-      if (a.layout === 'arithmetic' && (a.extra || ids.length !== a.expressions.length ||
-          a.expressions.some((exp, i) => !parseArithmetic(exp) || exp.replace('−', '-') !== starts[i]?.hit?.replace('−', '-'))))
-        errors.push('口算题面与讲稿不符或超出表内乘除及百以内加减范围');
+      if (a.layout === 'arithmetic') {
+        const examples = a.expressions.flatMap((exp, i) => {
+          const term = parseArithmetic(exp);
+          return term && exp.replace('−', '-') === starts[i]?.hit?.replace('−', '-') ? [[exp + '=' + term.result]] : [];
+        });
+        if (a.extra || ids.length !== a.expressions.length || examples.length !== ids.length)
+          errors.push('口算题面与讲稿不符或超出表内乘除及百以内加减范围');
+        else if (q.explanation && !checkDemos(q.explanation, examples)) errors.push('口算跟学示范与题面不符');
+      }
       if (a.layout === 'lotus') {
         const results = a.expressions.map(exp => exp.includes('÷') ? parseArithmetic(exp)?.result : undefined);
         if (!shape([6, 6]) || ids.length !== results.length || new Set(a.flowers).size !== a.flowers.length ||
@@ -318,7 +327,7 @@ export function activityProblems(q: Item): string[] {
   // 讲稿仍逐格示范。底下印有等号的四格在孩子作答时合成一个整式，不能跨行或跨问。
   const lines = a.layout === 'multiples' ? a.lines ?? [] : [];
   // 一组纽扣逐粒点选，不占手写行的九个位置。
-  const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] : 9;
+  const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] : handwritingLimit;
   const joined = new Set(lines.flatMap(line => line.slice(1)));
   if (new Set(lines.flat()).size !== lines.length * 4 || lines.some(line => {
     const row = a.groups.find(group => group.includes(line[0]));

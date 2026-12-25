@@ -51,19 +51,30 @@ const rows = {
   '79-1.1': ['9 18 27 36 45 54 63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
   '79-1.4': ['7 7 8 6 8 9'],
   '81-2': ['7856 7 8 8'], '81-3.1': ['4 8 8 4 4 8'],
-  '81-3.2': ['21 3 7 48 6 8 28 4 7'], '81-3.3': ['7 7 7 5 3 8'],
-  '82-1': ['9 6954'], '82-2.1': ['63 9 7 72 9 8 27 9 3'],
-  '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
+  '82-1': ['9 6954'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
+// 可变格数的题按试稿的格序取主讲写入值，作为模拟手写和转录。家庭服务从题面另算得数。
+function writtenRows(q) {
+  const written = new Map(q.explanation.methods[0].steps.flatMap(s => s.write ?? []).map(w => [w.at, w.text]));
+  return pageGroups(q.id).map(row => row.map(id => {
+    assert.ok(written.has(id), id);
+    return written.get(id);
+  }));
+}
+
 const retry42 = process.argv.includes('--retry-42');
-export function lessonAnswers(n) {
+export function lessonAnswers(n, sheet) {
+  const questions = new Map();
+  walkZones(sheet.zones, q => questions.set(q.id, q));
   return pageZones(n + 5).flatMap(z => {
     if (practicePlan(z) || z === '97-1') return practiceAnswers(z);
     if (connectionPlan(z)) return z === '94-2' ? productAnswers() : [];
     if (n === 89 || n === 90) return reviewAnswers(z);
     if (studyPlan(z)) return studyAnswers(z);
     if (reasoningPlan(z) || wordPlan(z)) return reasoningAnswers(z);
-    if (z === '84-2') return ['7 9 8 19 7 28 48 9 27 7 9 6'.replaceAll(' ', '\n')];
+    const q = questions.get(z);
+    if (['arithmetic', 'family', 'missing', 'machine'].includes(q.teacher?.activity?.layout))
+      return [writtenRows(q).flat().join('\n')];
     if (z === '84-3') return ['6 9 12 15 18 6 12 18 9 18 2 3 3 2 3 6 3'.replaceAll(' ', '\n')];
     if (z === '79-1.3') return cakes;
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
@@ -809,12 +820,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await work.waitFor();
         }
       } else {
-        const values = rows[zone][i].split(' ');
+        const values = rows[zone]?.[i].split(' ') ?? writtenRows(q)[i];
         assert.equal(values.length, ids.length);
         assert.equal(await pad.locator('.bk-page-field').count(), groups.flat().length, '同一道题的空同时挂载');
         const zoom = pad.locator('svg.bk-blank-zoom');
         const size = values.some(v => v.length === 2) ? 'wide' : 'square';
-        const direct = zone === '81-3.2';
+        const direct = zone === '81-3.2' && ids.length === 9;
         if (direct) {
           for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
           await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box), shot,
@@ -844,7 +855,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await follow(zone, 1);
           await pad.locator('.bk-blank-zoom[data-cell="87.82-格10"][data-size="long"]').waitFor();
         }
-        const desk = zone === '82-2.1' && await pad.locator('.bk-blank-window').boundingBox();
+        const desk = zone === '82-2.1' && ids.length === 9 && await pad.locator('.bk-blank-window').boundingBox();
         if (desk) assert.equal(await pad.locator('.bk-blank-clear').isVisible(), false);
         if (retry) {
           await writeBlank(page, pad, cells[0], '3');

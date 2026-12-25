@@ -21,8 +21,25 @@ import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
+import { shortenExercises } from '../tests/_book-short-exercises.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
+
+// 口算缩成三行，除法机器保留两列各自的开头。只改变临时副本，不改原题印好的格。
+function shortRows(a) {
+  switch (a.layout) {
+    case 'arithmetic': return a.expressions.length > 6 ? [1, 3, 2] : a.expressions.length > 1 ? [1] : undefined;
+    case 'family': return a.facts.length > 1 ? [(a.facts.length - 1) * 3] : undefined;
+    case 'missing': return a.equations.length > 1 ? [Math.min(4, a.equations.length - 1)] : undefined;
+    case 'machine': {
+      const lengths = a.machines.map(m => m.inputs.length);
+      const i = lengths.findIndex(n => n > 1);
+      if (i < 0) return lengths.length > 1 ? [1] : undefined;
+      lengths[i] = Math.ceil(lengths[i] / 2);
+      return lengths;
+    }
+  }
+}
 
 // 同页保留原题和同构题。副本只验制包与按题取课，不依赖原题号和格名，不拿重叠的题框做视觉验收。
 function addExercises(content) {
@@ -31,9 +48,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a || !(a.material || content.revision >= 50 && (a.layout === 'relations' || a.operation) ||
-          content.revision >= 51 && (a.layout === 'illustration' || a.layout === 'multiples') ||
-          content.revision >= 52 && a.layout === 'reasoning')) continue;
+      if (!a) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -46,8 +61,10 @@ function addExercises(content) {
       rename(q);
       const copy = JSON.parse(JSON.stringify(q), (_, s) => cells.get(s) ?? s);
       copy.id = id;
+      const lengths = shortRows(a);
+      if (lengths) shortenExercises(copy, lengths);
       zones.push(copy);
-      added.push({ page, copy, original: q.id });
+      added.push({ page, copy, original: q.id, lengths });
     }
   }
   for (const p of content.pages) visit(p.zones, p.page);
@@ -453,12 +470,20 @@ try {
   }
   const fresh = await install('0.6.4');
   const pages = new Map();
-  for (const { page, copy, original } of added) {
+  for (const { page, copy, original, lengths } of added) {
     if (!pages.has(page)) pages.set(page, await lines({ p: String(page) }));
     const { activities, followZones } = pages.get(page);
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
-    for (const field of ['material', 'model', 'operation', 'numbers', 'relay', 'poster', 'fingers']) {
+    assert.deepEqual(activities[copy.id].fields, copy.teacher.activity.fields);
+    assert.equal(activities[copy.id].starts.length, copy.explanation.follow.entries.length);
+    if (lengths) {
+      assert.notEqual(activities[copy.id].starts.length, activities[original].starts.length);
+      assert.equal(activities[copy.id].starts.length, copy.teacher.activity.groups.flat().length);
+    }
+    for (const field of ['material', 'model', 'operation', 'numbers', 'relay', 'poster', 'fingers',
+      'expressions', 'facts', 'equations', 'machines', 'total', 'item', 'parts', 'gaps', 'flowers', 'card', 'examples',
+      'picture', 'rows', 'cols', 'long', 'withResult']) {
       if (field in copy.teacher.activity) assert.deepEqual(activities[copy.id][field], copy.teacher.activity[field]);
     }
     if (renamed.has(copy)) {
@@ -469,7 +494,8 @@ try {
     if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
-  console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
+  console.log('同页新增 ' + added.length + ' 道同构题，' + added.filter(t => t.lengths).length +
+    ' 道改格数，' + renamed.size + ' 道换用词或图例，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
   assert.equal(current.diagram.octaves, 4);
   assert.deepEqual(current.material, { white: 6, black: [1, 3, 4] });

@@ -367,7 +367,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
 }
 
 export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * Math.min(63, 352 / (groups - 1));
-function machine({ total, each }: { total: number; each: number }, first: boolean) {
+function machine({ total, each, first }: ReturnType<typeof machineTerms>[number]) {
   const groups = total / each;
   const plan = layout({ kind: 'machine', total, each, first });
   plan.add('move', drag([105, 165], [400, 165]));
@@ -434,7 +434,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
       const { total, each, gap } = missingTerm(plan.equations[i]);
       return relatedFacts(each, total / each, each, gap, gap);
     }
-    case 'machine': return machine(machineTerms(plan)[i], i < plan.machines[0].inputs.length);
+    case 'machine': return machine(machineTerms(plan)[i]);
     case 'game': return formulaCard(...plan.examples[i]);
     case 'illustration': return illustrationLayout(plan, i);
   }

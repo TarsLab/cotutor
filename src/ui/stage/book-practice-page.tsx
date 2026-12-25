@@ -4,6 +4,7 @@
 import { illustrationTask, illustrationPlan } from '../../schema/book-illustration.ts';
 import type { Question } from './book-practice-questions.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
+import { matchGroup, printedMatch } from '../../schema/book-practice-lines.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
@@ -149,15 +150,13 @@ function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const p = bookPlan(q.zone);
   // 算式在两侧，口诀在中间。同一句有多个端点时略微错开，线不盖住括号和口诀。
   if (p?.layout === 'practice' && p.task === 'matchFacts') {
-    const { x, y } = p.material.links;
     return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
       preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
-      {q.groups.map(([, id], i) => {
-        const target = decodeMatch(ink[id]);
+      {p.material.expressions.map((_, i) => {
+        const id = q.groups[matchGroup(p, i)][1];
+        const target = decodeMatch(ink[id], p.material.rhymes.length);
         if (target < 0) return null;
-        const left = i < 5, row = i % 5;
-        return <line key={id} data-link={id} x1={left ? x[0] : x[3]} y1={y[row]}
-          x2={left ? x[1] : x[2]} y2={y[target] + (row - 2) * 2.5}
+        return <line key={id} data-link={id} {...printedMatch(p.material, i, target)}
           stroke="#165975" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
       })}
     </svg>;

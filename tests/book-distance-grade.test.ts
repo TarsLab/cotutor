@@ -81,7 +81,7 @@ async function operation(zone: string) {
   const answers = originals[zone]?.split(' ');
   b.items.forEach((v, i) => {
     v.strokes = answers ? checkInk(answers[i] === '√') : lines[zone] ? encodeSpan(...lines[zone][i])
-      : zone === '62-3' ? i === 3 ? encodeMatch(2) : checkInk(true) : encodeMatch(choices[zone][i], 13);
+      : zone === '62-3' ? i === 3 ? encodeMatch(2, 4) : checkInk(true) : encodeMatch(choices[zone][i], 13);
   });
   assert.ok(SquareGradeSchema.safeParse({ submissions: b.items }).success);
   assert.equal(submittedGroups(b.rule, b.items, b.paper.fields), undefined);
@@ -90,7 +90,7 @@ async function operation(zone: string) {
   const plan = lengthLessonPlan(zone)!;
   const last = b.items.length - 1;
   item.strokes = answers ? checkInk(!readCheck(saved)) : lines[zone] ? encodeSpan(0, 1)
-    : zone === '62-3' ? encodeMatch(1) : encodeMatch(choices[zone][last] ? 0 : 1);
+    : zone === '62-3' ? encodeMatch(1, 4) : encodeMatch(choices[zone][last] ? 0 : 1, 13);
   assert.ok(distanceMark(plan, last, item.strokes), zone);
   assert.equal(distanceMark(plan, last, [[[1, 1], [2, 3]]]), undefined, zone);
   await b.save();
@@ -172,7 +172,7 @@ try {
   assert.equal(distanceMark(lengthLessonPlan('62-5')!, 0, encodeMatch(13, 14)), undefined);
   assert.equal(distanceMark(lengthLessonPlan('62-3')!, 1, checkInk(false)), undefined);
   assert.equal(distanceMark(lengthLessonPlan('70-2')!, 0, encodeMatch(3, 4)), undefined);
-  assert.equal(distanceMark(lengthLessonPlan('69-2')!, 6, encodeMatch(2)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('69-2')!, 6, encodeMatch(2, 3)), undefined);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

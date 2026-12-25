@@ -9,40 +9,49 @@ export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
   'symbols', 'mixed', 'compareLengths', 'measure', 'lengthUnits', 'homes', 'cars', 'poultry'] as const;
 export type PracticeTask = typeof practiceTasks[number];
 
-const matchRows = 10;
 const oneAtATime = (n: number) => Array.from({ length: n }, (_, i) => [i]);
-type FixedTask = Exclude<PracticeTask, 'classify' | 'homes' | 'cars'>;
+type FixedTask = Exclude<PracticeTask, 'classify' | 'homes' | 'cars' | 'matchFacts' | 'symbols' | 'mixed' | 'measure'>;
 const practiceGroups: Record<FixedTask, number[]> = {
-  factsLife: [4, 3, 3, 2], sachets: [5, 5, 5], matchFacts: Array(matchRows).fill(2),
-  symbols: [4, 4], mixed: [3, 3], compareLengths: [1, 1], measure: [1, 1], lengthUnits: [2, 1, 1, 1],
+  factsLife: [4, 3, 3, 2], sachets: [5, 5, 5], compareLengths: [1, 1], lengthUnits: [2, 1, 1, 1],
   poultry: [2, 2, 2],
 };
 const practiceFields: Record<FixedTask, number[][]> = {
   factsLife: [...oneAtATime(10), [10, 11]],
   sachets: [0, 5, 10].map(i => [i, i + 1, i + 2, i + 3, i + 4]),
-  matchFacts: Array.from({ length: matchRows }, (_, i) => [2 * i, 2 * i + 1]),
-  symbols: oneAtATime(8), mixed: oneAtATime(6),
-  compareLengths: [[0], [1]], measure: oneAtATime(2), lengthUnits: oneAtATime(5),
+  compareLengths: [[0], [1]], lengthUnits: oneAtATime(5),
   poultry: [[], [0, 1], [], [2, 3], [4, 5]],
 };
 
 // 原稿可在组内调换存档位置。分组长度和每个起点所需的格数按图中材料复核。
 export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial | undefined, groups: string[][]) {
   const index = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => offset + i);
+  if (task === 'matchFacts') {
+    const n = data && 'rhymes' in data ? data.expressions.length : groups.length;
+    return { sizes: Array<number>(n).fill(2), fields: index(n).map(i => [2 * i, 2 * i + 1]), order: 'pairs' as const };
+  }
+  if (task === 'measure') {
+    const n = data && 'segments' in data ? data.segments.length : groups.length;
+    return { sizes: Array<number>(n).fill(1), fields: oneAtATime(n), order: 'slots' as const };
+  }
+  if (task === 'symbols' || task === 'mixed') {
+    const n = task === 'symbols' && data && 'pairs' in data ? data.pairs.length
+      : task === 'mixed' && data && 'expressions' in data ? data.expressions.length : groups.flat().length;
+    return { sizes: groups.map(row => row.length), fields: oneAtATime(n), order: 'slots' as const };
+  }
   if (task === 'classify') {
     const n = data && 'cards' in data && data.words ? data.words.first.bins.length + 1 : (groups[0]?.length ?? 0) / 2;
-    return { sizes: [2 * n], fields: [[], index(n), index(n, n), []], flexible: true };
+    return { sizes: [2 * n], fields: [[], index(n), index(n, n), []], order: 'groups' as const };
   }
   if (task === 'homes') {
     const n = data && 'rooms' in data ? data.rooms.length : groups[0]?.length ?? 0;
-    return { sizes: [n, n], fields: [[], [], ...index(n).map(i => [i, i + n])], flexible: true };
+    return { sizes: [n, n], fields: [[], [], ...index(n).map(i => [i, i + n])], order: 'groups' as const };
   }
   if (task === 'cars') {
     const n = data && 'kinds' in data ? data.kinds.length : groups[0]?.length ?? 0;
     const second = data && 'headings' in data ? 2 * data.headings.length - 1 : groups[1]?.length ?? 0;
-    return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], flexible: true };
+    return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], order: 'groups' as const };
   }
-  return { sizes: practiceGroups[task], fields: practiceFields[task], flexible: false };
+  return { sizes: practiceGroups[task], fields: practiceFields[task], order: 'fixed' as const };
 }
 
 // 单位只在跟学的本帧示范出现时才画，独立答卷无需读取标准答案。
@@ -87,10 +96,10 @@ export function matchBoard(rows: [string, string][], order: (number | string)[])
   return { sources, targets, column: (row: number) => targets.indexOf(rows[row][1]) };
 }
 
-export function encodeMatch(index: number, choices = matchRows / 2): [number, number][][] {
+export function encodeMatch(index: number, choices: number): [number, number][][] {
   return Number.isInteger(index) && index >= 0 && index < choices ? [[[998, index]]] : [];
 }
-export function decodeMatch(ink?: [number, number][][], choices = matchRows / 2): number {
+export function decodeMatch(ink: [number, number][][] | undefined, choices: number): number {
   if (ink?.length !== 1 || ink[0].length !== 1 || ink[0][0][0] !== 998) return -1;
   const index = ink[0][0][1];
   return Number.isInteger(index) && index >= 0 && index < choices ? index : -1;

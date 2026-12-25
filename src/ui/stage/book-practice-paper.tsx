@@ -4,12 +4,13 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
+import { entryForSlot, matchGroup, matchPaper } from '../../schema/book-practice-lines.ts';
 import { practiceOrder } from '../../schema/book-practice-tables.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { comparisonLabel, decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { MeasurePaper } from './book-measure-paper.tsx';
-import { type LotusLayout, type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
+import { type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
 import { Pose } from './book-reasoning-paper.tsx';
 import './book-practice-paper.css';
 
@@ -24,40 +25,28 @@ type Props = LotusProps & {
   correction?: string;
 };
 
-// 左右算式各占全宽的四分之一。口诀两侧各留出一段空白，交叉线也能单独擦掉。
-const layout: Pick<LotusLayout, 'hit' | 'point'> = {
-  hit(x, y) {
-    const row = Math.min(4, Math.max(0, Math.floor(y * 5)));
-    if (x < .31) return row;
-    if (x > .69) return row + 5;
-    if (x >= .35 && x <= .65) return row + 10;
-  },
-  point(i, other) {
-    const y = (i % 5 + .5) * 200;
-    if (i < 10) return [i < 5 ? 250 : 750, y];
-    if (other === undefined) return [500, y];
-    return [other < 5 ? 390 : 610, y + (other % 5 - 2) * 9];
-  },
-};
-
-function MatchFacts({ material, field, groups, at, onSave, pencil, blocked, edit, correction }: Props & { material: PracticeMaterial['matchFacts'] }) {
-  const ids = groups.map(row => row[1]);
+function MatchFacts({ plan, field, groups, at, onSave, pencil, blocked, edit, correction }:
+  Props & { plan: Extract<PracticePlan, { task: 'matchFacts' }> }) {
+  const { material } = plan, layout = matchPaper(material);
+  const { expressions, rhymes } = material;
+  const ids = expressions.map((_, i) => groups[matchGroup(plan, i)][1]);
   const pairs = usePaperPairs({ layout, ids, pencil, blocked, edit,
     target(i) {
-      const n = decodeMatch(at(ids[i]));
+      const n = decodeMatch(at(ids[i]), rhymes.length);
       if (n >= 0) return n;
     },
-    save: (i, n) => onSave(ids[i], n === undefined ? [] : encodeMatch(n)),
+    save: (i, n) => onSave(ids[i], n === undefined ? [] : encodeMatch(n, rhymes.length)),
   });
-  return <div className="bk-match-facts" role="group" aria-label="把算式和口诀连起来" {...pairs.handlers}>
-    {material.expressions.map((expression, i) => <div key={ids[i]} className="bk-match-expression"
-      style={{ gridRow: i % 5 + 1, gridColumn: i < 5 ? 1 : 5 }} data-focus={ids[i] === correction}>
+  return <div className="bk-match-facts" role="group" aria-label="把算式和口诀连起来" {...pairs.handlers}
+    style={{ minHeight: layout.rows * 62 }}>
+    {expressions.map((expression, i) => <div key={ids[i]} className="bk-match-expression"
+      style={layout.style(i)} data-focus={ids[i] === correction}>
       <button type="button" disabled={blocked} data-cell={ids[i]} data-expression={i}
         aria-label={'连接算式' + expression} {...pairs.button(i)}>{expression}＝</button>
-      {field(i, 0)}
+      {field(matchGroup(plan, i), 0)}
     </div>)}
-    {material.rhymes.map((text, i) => <button type="button" key={text} className="bk-match-rhyme" disabled={blocked}
-      data-rhyme={i} style={{ gridRow: i + 1 }} {...pairs.button(i + 10)}>{text}</button>)}
+    {rhymes.map((text, i) => <button type="button" key={text} className="bk-match-rhyme" disabled={blocked}
+      data-rhyme={i} style={layout.style(i + ids.length)} {...pairs.button(i + ids.length)}>{text}</button>)}
     {pairs.lines}
   </div>;
 }
@@ -166,17 +155,22 @@ export function PracticePaper(props: Props) {
         <div className="bk-lesson-equation">{field(g, 1)}{field(g, 2)}{field(g, 3)}＝{field(g, 4)}</div>
       </div>)}
     </>;
-    case 'matchFacts': return <MatchFacts material={m} key={String(pencil.erasing)} {...props}/>;
-    case 'symbols': return <div className="bk-lesson-facts bk-practice-symbols">
-      {m.pairs.map(([left, right], i) => <div key={i}>
-        <span>{left}</span>{field(Math.floor(i / 4), i % 4)}<span>{right}</span>
-      </div>)}
-    </div>;
-    case 'mixed': return <div className="bk-lesson-facts bk-practice-mixed">
-      {m.expressions.map((expr, i) => <div key={i}>
-        <span>{expr.replace('-', '−')} ＝</span>{field(Math.floor(i / 3), i % 3)}
-      </div>)}
-    </div>;
+    case 'matchFacts': return <MatchFacts {...props} plan={plan} key={String(pencil.erasing)}/>;
+    case 'symbols':
+    case 'mixed': {
+      const ids = groups.flat();
+      return <>{groups.map((row, g) => <div key={g} style={{ '--items': row.length } as React.CSSProperties}
+        className={'bk-lesson-facts bk-practice-' + task}>
+        {row.map((id, j) => {
+          const i = entryForSlot(plan, ids.indexOf(id));
+          if (task === 'mixed') return <div key={id}>
+            <span>{m.expressions[i].replace('-', '−')} ＝</span>{field(g, j)}
+          </div>;
+          const [left, right] = m.pairs[i];
+          return <div key={id}><span>{left}</span>{field(g, j)}<span>{right}</span></div>;
+        })}
+      </div>)}</>;
+    }
     case 'compareLengths': return <div className="bk-compare-lengths">
       {illustrate()}
       <div>
@@ -184,7 +178,7 @@ export function PracticePaper(props: Props) {
         <div>（2）{comparisonLabel(m, 1)}{gap(1)}厘米。</div>
       </div>
     </div>;
-    case 'measure': return <MeasurePaper segments={m.segments} blocked={blocked} field={field}/>;
+    case 'measure': return <MeasurePaper material={m} blocked={blocked} field={i => field(plan.fields[i][0], 0)}/>;
     case 'lengthUnits': return <div className="bk-length-story">
       {m.words.lines.map((line, i) => <div key={i}>
         {!i && m.student}{line.split('_').map((part, j) => <span key={j}>

@@ -2,6 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
+import { entryForSlot, matchPosition } from '../../schema/book-practice-lines.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
 import { connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
@@ -54,7 +55,11 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     if (practice?.task === 'sachets') position = '第' + (1 + Math.floor(index / 5)) + '问的' +
       ['答句括号', '算式左数', '算式圆圈内', '算式右数', '等号后'][index % 5];
-    if (practice?.task === 'matchFacts') position = (index < 5 ? '左' : '右') + '列第' + (index % 5 + 1) + '行' + practice.material.expressions[index] + '等号后';
+    if (practice?.task === 'matchFacts') {
+      const i = entryForSlot(practice, 2 * index);
+      const { left, row } = matchPosition(practice.material, i);
+      position = (left ? '左' : '右') + '列第' + (row + 1) + '行' + practice.material.expressions[i] + '等号后';
+    }
     if (practice?.task === 'factsLife') position = practice.material.expressions[index] + '等号后';
     if (practice?.task === 'homes') position = roomField(practice, index).side + '方' + practice.material.words.place +
       '对应的' + (index < practice.material.rooms.length ? practice.material.words.resident + '名' : '方向');
@@ -62,10 +67,10 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       const animal = practice.material.words.animals[index < 2 ? 0 : 1];
       position = (index < 2 ? '第一问' : '第二问') + animal + (index % 2 ? '的答句中' : '的算式');
     }
-    if (practice?.task === 'symbols') position += '（' + practice.material.pairs[index].join('○') + '）的圆圈内';
-    if (practice?.task === 'mixed') position = practice.material.expressions[index] + '等号后';
+    if (practice?.task === 'symbols') position += '（' + practice.material.pairs[entryForSlot(practice, index)].join('○') + '）的圆圈内';
+    if (practice?.task === 'mixed') position = practice.material.expressions[entryForSlot(practice, index)] + '等号后';
     if (practice?.task === 'lengthUnits') position = practice.material.scenes[index].join(' ') + ' 后面的括号内';
-    if (practice?.task === 'measure') position = (index ? '下方' : '上方') + '线段右侧的括号内';
+    if (practice?.task === 'measure') position = practice.material.guides[entryForSlot(practice, index)].label + '线段右侧的括号内';
     if (practice?.task === 'compareLengths') position = '第' + (index + 1) + '问的括号内';
     if (illustration === 'petals') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
     if (study) position = studyLocation(study, cell) || position;

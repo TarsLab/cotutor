@@ -202,7 +202,7 @@ async function reviewPractice() {
 
   const links = await exercise('96-2', '3 3 4 0 6 2 32 0 35 1 16 4 9 3 8 0 5 1 8 4'.split(' '));
   const targets = [3, 0, 2, 0, 1, 4, 3, 0, 1, 4];
-  for (const [i, target] of targets.entries()) links.items[i * 2 + 1].strokes = encodeMatch(i ? target : 1);
+  for (const [i, target] of targets.entries()) links.items[i * 2 + 1].strokes = encodeMatch(i ? target : 1, 5);
   await links.save(links.items);
   const checked = await links.submit(links.items, async ({ prompt }) => {
     assert.ok(prompt.includes('共10行') && !prompt.includes('第6行'));
@@ -210,11 +210,11 @@ async function reviewPractice() {
   });
   assert.deepEqual(checked.corrections, [links.ids[1]]);
   assert.equal(checked.passed.length, 19);
-  links.items[1].strokes = encodeMatch(3);
+  links.items[1].strokes = encodeMatch(3, 5);
   await links.save([links.items[1]]);
   assert.equal((await links.submit([links.items[1]], async () => { throw Error('改线无需识图'); })).medal, true);
-  assert.equal(decodeMatch([[[998, 8]]]), -1);
-  assert.equal(decodeMatch([[[998, 3], [998, 3]]]), -1);
+  assert.equal(decodeMatch([[[998, 8]]], 5), -1);
+  assert.equal(decodeMatch([[[998, 3], [998, 3]]], 5), -1);
 
 }
 

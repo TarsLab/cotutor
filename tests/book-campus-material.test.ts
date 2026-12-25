@@ -198,7 +198,7 @@ try {
       }
       b.items.forEach((item, i) => { item.strokes = encodeMatch(choices[i], 9); });
       const item = b.items[0], correct = item.strokes;
-      item.strokes = encodeMatch(choices[0] ? 0 : 1);
+      item.strokes = encodeMatch(choices[0] ? 0 : 1, 9);
       await b.save();
       assert.deepEqual((await b.submit(noLook)).corrections, [item.cell], id);
       item.strokes = correct;

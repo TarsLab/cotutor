@@ -32,10 +32,15 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
   else if (a.layout === 'arithmetic') {
     a.expressions.length = count;
     a.sequence.length = count;
+  } else if (a.layout === 'practice' && a.material) {
+    if (a.task === 'symbols' && 'pairs' in a.material) a.material.pairs.length = count;
+    else if (a.task === 'mixed' && 'expressions' in a.material) a.material.expressions.length = count;
+    else throw Error('只能取单格算式');
+    a.sequence.length = count;
   } else throw Error('只能从单格口算和口诀练习取题');
   const selected = indices.map(i => ids[i]);
   const remaining = selected.slice();
-  a.groups = a.layout === 'arithmetic' ? lengths.map(n => remaining.splice(0, n)) : [selected];
+  a.groups = a.layout === 'arithmetic' || a.layout === 'practice' ? lengths.map(n => remaining.splice(0, n)) : [selected];
   a.fields = indices.map((_, i) => [i]);
   q.regions = q.regions!.filter(r => selected.includes(r.id));
   e.methods[0].steps = indices.flatMap(i => steps.slice(starts[i], starts[i + 1]));

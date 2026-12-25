@@ -125,6 +125,18 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 55) {
+    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
+    for (const [task, key] of [['matchFacts', 'columns'], ['symbols', 'options'], ['measure', 'guides']]) {
+      const { material } = activities.find(a => a?.layout === 'practice' && a.task === task);
+      const source = task === 'matchFacts' ? material.links : material;
+      const previous = source[key];
+      delete source[key];
+      assert.throws(() => checkGuideRelease({ content }), /第 55 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 54 } }), '0.6.4');
+      source[key] = previous;
+    }
+  }
   if (content.revision >= 54) {
     const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
     for (const task of ['classify', 'cars', 'homes']) {
@@ -520,6 +532,39 @@ try {
       const { groups, fields } = q.teacher.activity;
       const before = groups.flat();
       groups.forEach(g => g.reverse());
+      const after = groups.flat();
+      for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
+    }
+  }
+  if (content.revision >= 55) {
+    const practice = task => added.find(({ copy: q }) =>
+      q.teacher.activity.layout === 'practice' && q.teacher.activity.task === task).copy;
+    const match = practice('matchFacts'), { material } = match.teacher.activity;
+    material.rhymes.unshift('七九六十三');
+    material.links.y.unshift(600);
+    material.links.columns = [[620, 666, 714, 763, 810, 860], [637, 703, 775, 860]];
+    const { steps } = match.explanation.methods[0];
+    for (const step of steps) if (step.tool) step.tool.board.layout.right = [...material.rhymes];
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '多了一句口诀，旧的连线不能接着用');
+    for (const step of steps) for (const move of step.workMoves ?? []) if (move[0] === 0) move[2]++;
+    const circles = practice('symbols');
+    shortenExercises(circles, [1, 3, 1]);
+    const { options } = circles.teacher.activity.material;
+    options.operations.reverse();
+    options.comparisons.reverse();
+    const sums = practice('mixed'), all = sums.teacher.activity.groups.flat();
+    // 保留最后一题的另一种解法，改成三行。
+    sums.teacher.activity.groups = [all.slice(0, 1), all.slice(1, 4), all.slice(4)];
+    const lengths = practice('measure'), guide = lengths.teacher.activity.material.guides[1];
+    const { label } = guide;
+    guide.label = '乙';
+    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    guide.label = label;
+    for (const q of [match, circles, sums, lengths]) {
+      const { groups, fields } = q.teacher.activity;
+      const before = groups.flat();
+      if (q === match || q === lengths) groups.reverse();
+      else groups.forEach(row => row.reverse());
       const after = groups.flat();
       for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
     }

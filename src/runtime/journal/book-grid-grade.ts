@@ -81,7 +81,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   const comparison = practice?.task === 'symbols' || length?.task === 'compare';
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
-      result[i] = String(decodeMatch(strokes));
+      result[i] = String(decodeMatch(strokes, practice.material.rhymes.length));
       return [];
     }
     const kind = answerKind(zone, cells[i]);

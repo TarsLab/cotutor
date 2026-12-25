@@ -10,7 +10,7 @@ const cards = z.array(label).min(2).max(10);
 const cell = z.int().min(0).max(80);
 const layout = z.discriminatedUnion('kind', [
   z.strictObject({
-    kind: z.literal('connect'), left: cards, right: cards, fill: z.literal(true).optional(),
+    kind: z.literal('connect'), left: z.array(label).min(1).max(20), right: z.array(label).min(1).max(10), fill: z.literal(true).optional(),
     pictures: z.array(PermilleBoxSchema).optional(),
   }),
   z.strictObject({ kind: z.literal('dots'), h: z.int().min(1).max(6), w: z.int().min(2).max(17) }),

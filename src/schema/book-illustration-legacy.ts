@@ -50,6 +50,15 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (activity.layout === 'practice' && activity.material && old?.layout === 'practice' && old.task === activity.task) {
+    const m = activity.material;
+    if (old.task === 'matchFacts' && 'links' in m && !('columns' in m.links))
+      return { ...activity, material: { ...m, links: { ...m.links, columns: [m.links.y, m.links.y] } } };
+    if (old.task === 'symbols' && 'pairs' in m && !('options' in m))
+      return { ...activity, material: { ...m, options: old.material.options } };
+    if (old.task === 'measure' && 'segments' in m && !('guides' in m))
+      return { ...activity, material: { ...m, guides: old.material.guides } };
+  }
   // 旧版已能换数，补用词时必须保留旧题稿给出的数字和取图范围。
   if ((activity.layout === 'practice' || activity.layout === 'reasoning' || activity.layout === 'review') &&
       old?.layout === activity.layout && old.task === activity.task) {

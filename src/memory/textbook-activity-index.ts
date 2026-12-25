@@ -17,6 +17,7 @@ import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
   // 数值与用词分两版加入。只有数值已给齐时才按新版门槛检查缺失的用词。
+  if (a.layout === 'practice' && a.material && ['matchFacts', 'symbols', 'measure'].includes(a.task)) return 55;
   if (a.layout === 'practice' && a.material && ['classify', 'homes', 'cars'].includes(a.task)) return 54;
   if (a.layout === 'review' && a.material) return 53;
   if ((a.layout === 'practice' && a.material) ||

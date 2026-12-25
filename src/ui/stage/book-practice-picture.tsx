@@ -4,7 +4,7 @@
  */
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { cardNumber } from '../../schema/book-practice-tables.ts';
-import { cardAt, cardBoard, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
+import { cardAt, cardBoard, dishX, dotX, factAt, matchLane, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
 import { LengthIllustration } from './book-length-picture.tsx';
 import { SituationIllustration } from './book-situation-picture.tsx';
 
@@ -157,29 +157,33 @@ function Sachets({ index, step, fraction, material }: Progress & { material: Pra
 function Matching({ index, step, fraction, material }: Progress & { material: PracticeMaterial['matchFacts'] }) {
   const current = matchRoute(index, material), t = step ? 1 : Math.max(0, fraction);
   return <>
-    {material.rhymes.map((name, i) => <g key={i} transform={at(400, 44 + i * 63)}>
-      <rect x="-86" y="-27" width="172" height="54" rx="27" fill={i === current.row && t === 1 ? honey : '#e7f4f3'}/>
-      <text fill={i === current.row && t === 1 ? warm : ink} y="10" fontSize="29">{name}</text>
-    </g>)}
+    {material.rhymes.map((name, i) => {
+      const { y, scale } = matchLane(i, material.rhymes.length);
+      return <g key={name} transform={at(current.middle, y)}>
+        <rect x="-86" y={-27 * scale} width="172" height={54 * scale} rx={27 * scale}
+          fill={i === current.row && t === 1 ? honey : '#e7f4f3'}/>
+        <text fill={i === current.row && t === 1 ? warm : ink} y={Math.min(10, 15 * scale)}
+          fontSize={Math.min(29, 43 * scale)}>{name}</text>
+      </g>;
+    })}
     {material.expressions.map((expr, i) => {
-      const { from: [x, y], to: [tx, ty], value } = matchRoute(i, material);
+      const { from: [x, y], to: [tx, ty], value, left, scale } = matchRoute(i, material);
       const active = i === index, done = i < index || active && step > 0, p = active ? t : 1;
-      const left = i < 5;
+      const center = x + (left ? -98 : 98);
       return <g key={i}>
         {(done || active) && <line x1={x} y1={y} x2={mix(x, tx, p)} y2={mix(y, ty, p)}
           stroke={active ? warm : green} opacity={active ? 1 : .46} strokeWidth={active ? 6 : 3} strokeLinecap="round"/>}
         <circle cx={x} cy={y} r="6" fill={active ? warm : '#92b4b5'}/>
-        {active && <rect x={left ? 7 : 615} y={y - 27} width="178" height="54" rx="18" fill={honey}/>}
-        <text x={left ? 96 : 704} y={y + 11} fontSize="33" fill={active ? warm : ink}>{expr}={done ? value : '□'}</text>
+        {active && <rect x={center - 89} y={y - 27 * scale} width="178" height={54 * scale} rx="18" fill={honey}/>}
+        <text x={center} y={y + Math.min(11, 16 * scale)} fontSize={Math.min(33, 44 * scale)} fill={active ? warm : ink}>{expr}={done ? value : '□'}</text>
       </g>;
     })}
   </>;
 }
 
 function Symbols({ index, step, fraction, material }: Progress & { material: PracticeMaterial['symbols'] }) {
-  const { left, right, value, operation, mark, source } = symbolAt(index, material);
+  const { left, right, value, operation, mark, source, choices } = symbolAt(index, material);
   const t = progress(step, fraction, 1);
-  const options = operation ? [['×', 284], ['÷', 516]] as const : [['>', 230], ['=', 400], ['<', 570]] as const;
   return <g fontSize="60" fill={ink}>
     <circle cx="400" cy="84" r="55" fill={t === 1 ? mint : 'white'} stroke={green} strokeWidth="3"/>
     {operation ? <>
@@ -196,7 +200,7 @@ function Symbols({ index, step, fraction, material }: Progress & { material: Pra
       <text x="586" y="105">{right}</text>
       {step > 0 && <text x="214" y="189" fontSize="49" fill={green}>{value}</text>}
     </>}
-    {step === 1 && options.map(([symbol, x]) => <g key={symbol} transform={at(x, 264)}>
+    {step === 1 && choices.map(({ symbol, x }) => <g key={symbol} transform={at(x, 264)}>
       <rect x="-59" y="-51" width="118" height="102" rx="22" fill={symbol === mark ? honey : '#e8f0f2'}/>
       {(symbol !== mark || t < 0) && <text y="2" fill={symbol === mark ? warm : ink}>{symbol}</text>}
     </g>)}

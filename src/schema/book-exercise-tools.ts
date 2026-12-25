@@ -6,6 +6,7 @@ import type { BookExplanation } from './book-explanation.ts';
 import { practiceTool } from './book-math.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { cardBin, cardNumber, carColumnOf, homeRooms } from './book-practice-tables.ts';
+import { parsePracticeFact } from './book-practice-lines.ts';
 import { roomSides } from './book-route-moves.ts';
 import { discCount } from './book-review.ts';
 import type { publicReview } from './book-review-source.ts';
@@ -90,6 +91,14 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
             items.some((k, j) => tool.tokens[j].name !== tool.rules[primary].bins[k])) return false;
         return sorted(primary, secondary, (j, second) =>
           second && items[j] !== undefined ? carColumnOf(m, items[j]) : items[j]);
+      }
+      case 'matchFacts': {
+        if (tool.mode !== 'cards' || tool.layout.kind !== 'connect' || !tool.layout.fill ||
+            tool.layout.left.join() !== m.expressions.join() || tool.layout.right.join() !== m.rhymes.join()) return false;
+        return moves().every(([op, index, value]) => {
+          const pair = m.expressions[index] && parsePracticeFact(m.expressions[index]);
+          return !!pair && (op === 1 ? value === pair.value : op === 0 && m.rhymes[value] === pair.fact);
+        });
       }
       case 'factsLife': {
         if (i >= m.expressions.length) return true;

@@ -3,6 +3,7 @@
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
 import { cmX, rulerHome, rulerLine, unitPaths } from '../../schema/book-length-steps.ts';
+import { measureReference } from '../../schema/book-practice-lines.ts';
 import { demoUnits } from '../../schema/book-practice.ts';
 import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
 
@@ -69,9 +70,9 @@ function Comparison({ index, step, fraction, material: { pencilCm, knifeCm, word
   </>;
 }
 
-function Segment({ index, step, fraction, material: { segments: segmentCm } }:
+function Segment({ index, step, fraction, material }:
   Progress & { material: PracticeMaterial['measure'] }) {
-  const n = segmentCm[index], example = index ? segmentCm[0] : 1;
+  const n = material.segments[index], example = measureReference(material, index);
   const y = rulerHome + (rulerLine - rulerHome) * progress(step, fraction, 1);
   const end = progress(step, fraction, 2) * n;
   const marks = end ? [0, Math.round(end)] : [0];
@@ -80,7 +81,8 @@ function Segment({ index, step, fraction, material: { segments: segmentCm } }:
       fill="none" stroke={color} strokeWidth="5" strokeLinecap="round"/>;
   return <>
     {segment(39, example, green)}
-    <text x={Math.min(729, cmX(example) + 87)} y="50" fill={green} fontSize="35">{example} 厘米</text>
+    <text x={example > 8 ? cmX(example / 2) : cmX(example) + 87} y={example > 8 ? 88 : 50}
+      fill={green} fontSize="35">{example} 厘米</text>
     {step > 0 && <Ruler y={y} marks={marks}/>}
     {segment(rulerLine, n, ink)}
     {!step && fraction > 0 && segment(rulerLine, n * fraction, green)}

@@ -12,6 +12,7 @@ import { sortingAnswers } from './book-sorting-grade.ts';
 import { timesAnswers } from './book-times-grade.ts';
 import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
+import { entryForSlot, matchPosition } from '../../schema/book-practice-lines.ts';
 import { practiceOrder, roomField } from '../../schema/book-practice-tables.ts';
 import { comparisonLabel } from '../../schema/book-practice.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
@@ -151,17 +152,25 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
   if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
     const index = gradingRows(rule.zone).flat().indexOf(first);
+    if (practice.task === 'matchFacts') {
+      const { left, row } = matchPosition(practice.material, entryForSlot(practice, index));
+      return revisit((left ? '左' : '右') + '边第' + num(row + 1) + '道的' + (index % 2 ? '连线' : '得数'));
+    }
+    if (practice.task === 'symbols') {
+      const cell = practice.groups.flat()[index];
+      const group = practice.groups.findIndex(row => row.includes(cell));
+      const column = practice.groups[group].indexOf(cell);
+      return revisit('第' + num(group + 1) + '行第' + num(column + 1) + '个圈里的符号');
+    }
     const side = practice.task === 'homes' ? roomField(practice, index).side : '';
     const where = practice.task === 'sachets' ? '第' + num(1 + Math.floor(index / 5)) + '问的' + (index % 5 ? '算式' : '答数')
-      : practice.task === 'matchFacts' ? (index < 10 ? '左' : '右') + '边第' + num(1 + Math.floor(index % 10 / 2)) + '道的' + (index % 2 ? '连线' : '得数')
       : practice.task === 'classify' ? '分类表'
       : practice.task === 'homes' ? side + ('上下'.includes(side) ? '面' : '边') + practice.material.words.place + '的' +
         (index < practice.material.rooms.length ? practice.material.words.resident : '方向')
       : practice.task === 'cars' ? index < practice.material.kinds.length ? '第一张表第' +
         num(practiceOrder(practice).indexOf(index) + 1) + '种' + practice.material.words.item + '的' + practice.material.words.quantity : '第二张表'
       : practice.task === 'lengthUnits' ? practice.material.scenes[index][0] + '的单位'
-      : practice.task === 'symbols' ? '第' + num(1 + Math.floor(index / 4)) + '行第' + num(1 + index % 4) + '个圈里的符号'
-      : practice.task === 'measure' ? (index ? '下面' : '上面') + '这条线段的长度'
+      : practice.task === 'measure' ? practice.material.guides[entryForSlot(practice, index)].label + '这条线段的长度'
       : practice.task === 'compareLengths' ? comparisonLabel(practice.material, index) + '多少的答数'
       : practice.task === 'factsLife' && index >= 10 ? '生活题'
       : '第' + num(index + 1) + '道算式的得数';

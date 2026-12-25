@@ -1,17 +1,17 @@
 /**
- * 「自己写」的图内厘米尺。尺面和两条线在同一坐标系里，旋屏时同步缩放。
+ * 「自己写」的图内厘米尺。尺面和各条线在同一坐标系里，旋屏时同步缩放。
  * 只保留孩子写下的读数。拖动尺子不能代填、改卷或撤回勋章。
  */
 import { useRef, useState } from 'react';
+import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { segmentRows } from '../../schema/book-practice-lines.ts';
 import { capturePencil, usePencilCancel } from './pencil.tsx';
 
 // 横向每厘米 100，纵向按可用高度的百分比排。尺的 0 刻度离尺边半厘米。
 const width = 1300, start = 100, zero = 50, ruler = 1100;
-const rows = [13, 47], rest = { x: 186, y: 74 };
 const horizontal = (value: number) => value * 100 / width + '%';
 const ticks = Array.from({ length: 101 }, (_, i) =>
   'M' + (zero + i * 10) + ' 2v' + (i % 10 === 0 ? 46 : i % 5 === 0 ? 32 : 19)).join('');
-const aligned = (row: number) => ({ x: start - zero, y: rows[row] + 2 });
 
 type Drag = {
   pointer: number; surface: HTMLButtonElement;
@@ -19,17 +19,20 @@ type Drag = {
 };
 type Pointer = React.PointerEvent<HTMLButtonElement>;
 
-export function MeasurePaper({ field, blocked, segments }: {
-  segments: number[];
-  field(group: number, i: number): React.ReactNode;
+export function MeasurePaper({ field, blocked, material }: {
+  material: PracticeMaterial['measure'];
+  field(i: number): React.ReactNode;
   blocked: boolean;
 }) {
+  const { segments, guides } = material;
+  const { rows, top, nearest, height } = segmentRows(segments.length);
+  const rest = { x: 186, y: top(-1) };
   const [row, select] = useState(-1);
   const [moving, move] = useState<typeof rest>();
   const drag = useRef<Drag>();
   const cancel = () => { drag.current = undefined; move(undefined); };
   usePencilCancel(drag, cancel);
-  const position = moving ?? (row < 0 ? rest : aligned(row));
+  const position = moving ?? (row < 0 || row >= rows.length ? rest : { x: start - zero, y: top(row) });
   const next = () => select((row + 1) % rows.length);
   const shift = (e: Pointer, done: boolean) => {
     const p = drag.current;
@@ -44,25 +47,27 @@ export function MeasurePaper({ field, blocked, segments }: {
     const x = p.dx + dx * width / rect.width, y = p.dy + dy * 100 / rect.height;
     if (done) {
       // 靠近线段就摆正，允许小手偏到线的上方或下方。拖到空处归位。
-      select(rows.findIndex((_, i) => Math.abs(y - aligned(i).y) < 17));
+      select(nearest(y));
       cancel();
     } else {
       move({ x: Math.max(0, Math.min(width - ruler, x)), y: Math.max(0, Math.min(rest.y, y)) });
     }
   };
 
-  return <div className="bk-measure">
+  return <div className="bk-measure" style={{ minHeight: (rows.length + 1) * 78 }}>
     <div className="bk-measure-track">
+      {guides.map(({ label }, i) => <span key={label} className="bk-measure-label" aria-hidden
+        style={{ left: horizontal(start), top: rows[i] + '%' }}>{label}</span>)}
       {segments.map((cm, i) => {
         const end = start + cm * 100;
-        return <svg key={i} className="bk-measure-segment" role="img" aria-label={'第 ' + (i + 1) + ' 条线段'}
+        return <svg key={i} className="bk-measure-segment" role="img" aria-label={guides[i].label + '线段'}
           style={{ top: rows[i] + '%' }} viewBox={'0 0 ' + width + ' 12'} preserveAspectRatio="none">
           <path d={'M' + start + ' 6H' + end + 'M' + start + ' 2v8M' + end + ' 2v8'} stroke="#163d47" strokeWidth="3" fill="none"/>
         </svg>;
       })}
       <button type="button" className="bk-measure-ruler" disabled={blocked} data-row={row} data-moving={!!moving}
         aria-label="厘米尺，拖到线段下方，或轻点换一条线段" style={{
-          left: horizontal(position.x), top: position.y + '%', width: horizontal(ruler),
+          left: horizontal(position.x), top: position.y + '%', width: horizontal(ruler), height: height + '%',
         }}
         onPointerDown={e => {
           if (blocked || drag.current || !e.isPrimary || e.button !== 0) return;
@@ -82,7 +87,7 @@ export function MeasurePaper({ field, blocked, segments }: {
       </button>
     </div>
     {rows.map((y, i) => <div key={i} className="bk-measure-gap" style={{ top: y + '%' }}>
-      <span className="bk-lesson-gap">（{field(i, 0)}）</span>厘米
+      <span className="bk-lesson-gap">（{field(i)}）</span>厘米
     </div>)}
   </div>;
 }

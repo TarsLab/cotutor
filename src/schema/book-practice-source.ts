@@ -8,6 +8,7 @@ import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { box, picture, checkDemos, type Demonstration } from './book-exercise-material.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
+import { parsePracticeFact } from './book-practice-lines.ts';
 import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import { cardGroups, cardNumber, carTotals, homeRooms, residentName } from './book-practice-tables.ts';
 import { demoUnits, poultryCounts, practiceSymbol, type PracticeTask } from './book-practice.ts';
@@ -17,16 +18,13 @@ const label = z.string().trim().min(1).max(12).regex(/^\p{Script=Han}+$/u);
 const amount = z.int().min(1).max(99);
 const pair = z.tuple([digit, digit]);
 const fact = z.string().regex(/^[1-9]\d?[×÷][1-9]$/).refine(s => !!parseArithmetic(s));
-const mixed = z.string().regex(/^[1-9]×[1-9][+-][1-9]\d?$/).refine(s => {
-  const n = Number(s[0]) * Number(s[2]) + Number(s.slice(3));
-  return n >= 0 && n <= 99;
-});
+const mixed = z.string().refine(s => !!parsePracticeFact(s)?.extra);
 const paint = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const card = z.strictObject({ number: z.int().min(0).max(99).optional(), shape: z.enum(['三角形', '圆形', '正方形', '长方形']),
   color: label.max(4), fill: paint.optional(), angle: z.int().min(-90).max(90) })
   .refine(c => !!c.fill || ['红', '蓝', '绿', '黄', '粉'].includes(c.color));
 const percent = z.number().min(0).max(100);
-const grid = (size: number) => z.array(z.number().min(0).max(1000)).length(size)
+const grid = (min: number, max = min) => z.array(z.number().min(0).max(1000)).min(min).max(max)
   .refine(ns => ns.every((x, i) => !i || ns[i - 1] < x));
 const vehicle = z.strictObject({
   label, aliases: z.array(label).max(10), sign: z.boolean().optional(), tag: label.max(5).optional(), box,
@@ -35,6 +33,21 @@ const vehicle = z.strictObject({
 const room = z.strictObject({ name: label.max(4), icon: z.int().min(0).max(3).optional(), at: z.tuple([percent, percent]) });
 const distinct = (items: unknown[]) => new Set(items).size === items.length;
 const symbolPair = z.tuple([z.string().max(6), z.string().max(6)]).refine(pair => !!practiceSymbol(pair));
+// 第 54 版及以前，原题的左右算式和中间口诀共用一列纵坐标。只有同号旧题可在编译前补布局。
+const legacyMatch = z.strictObject({ expressions: z.array(fact).length(10), rhymes: z.array(label).length(5),
+  links: z.strictObject({ x: grid(4), y: grid(5) }) });
+const legacySymbols = z.strictObject({ pairs: z.array(symbolPair).length(8) });
+const legacyMeasure = z.strictObject({ segments: pair });
+const rhyme = label.refine(s => {
+  const number = (c: string) => '零一二三四五六七八九'.indexOf(c);
+  const a = number(s[0]), b = number(s[1]);
+  return a > 0 && b > 0 && s === multiplicationFact(a, b);
+});
+const options = z.strictObject({
+  operations: z.array(z.enum(['×', '÷'])).length(2).refine(distinct),
+  comparisons: z.array(z.enum(['>', '=', '<'])).min(2).max(3).refine(distinct),
+});
+const guide = z.strictObject({ label: label.max(6), reference: z.union([z.literal('unit'), z.int().nonnegative()]) });
 const schemas = {
   factsLife: z.strictObject({
     expressions: z.array(z.string().max(6)).length(10), example: pair,
@@ -55,16 +68,20 @@ const schemas = {
       const per = m.rows * m.cols / n;
       return Number.isInteger(per) && per >= 2 && per <= 9;
     })),
-  matchFacts: z.strictObject({ expressions: z.array(fact).length(10), rhymes: z.array(label).length(5),
-    links: z.strictObject({ x: grid(4), y: grid(5) }) }).refine(m => new Set(m.rhymes).size === m.rhymes.length &&
-    m.expressions.every(expr => {
-      const f = parseArithmetic(expr);
-      return !!f && m.rhymes.includes(multiplicationFact(f.op === '÷' ? f.result : f.a, f.b));
-    })),
-  symbols: z.strictObject({ pairs: z.array(symbolPair).length(8) }),
-  mixed: z.strictObject({ expressions: z.array(mixed).length(6) }),
+  matchFacts: z.strictObject({
+    expressions: z.array(fact).min(1).max(20), rhymes: z.array(rhyme).min(1).max(10),
+    links: z.strictObject({ x: grid(4), y: grid(1, 10), columns: z.tuple([grid(0, 10), grid(0, 10)]) }),
+  }).refine(({ expressions, rhymes, links }) => distinct(rhymes) && rhymes.length === links.y.length &&
+    links.columns.flat().length === expressions.length && expressions.every(expr => rhymes.includes(parsePracticeFact(expr)?.fact ?? ''))),
+  symbols: z.strictObject({ pairs: z.array(symbolPair).min(1).max(48), options }).refine(({ pairs, options }) => {
+    const signs = [...options.operations, ...options.comparisons];
+    return pairs.every(pair => signs.includes(practiceSymbol(pair)!));
+  }),
+  mixed: z.strictObject({ expressions: z.array(mixed).min(1).max(48) }),
   compareLengths: z.strictObject({ pencilCm: digit.max(8), knifeCm: digit, picture, words: words.compareLengths.optional() }).refine(m => m.pencilCm > m.knifeCm),
-  measure: z.strictObject({ segments: pair }),
+  measure: z.strictObject({ segments: z.array(z.int().min(1).max(10)).min(1).max(6), guides: z.array(guide).min(1).max(6) })
+    .refine(({ segments, guides }) => segments.length === guides.length && distinct(guides.map(g => g.label)) &&
+      guides.every((g, i) => g.reference === 'unit' || g.reference < i)),
   lengthUnits: z.strictObject({ scenes: z.array(z.tuple([label.max(5), amount])).length(5), student: label.max(4), words: words.lengthUnits.optional() }),
   homes: z.strictObject({ center: label.max(4), box, rooms: z.array(room).min(2).max(4),
     origin: z.tuple([percent, percent]).optional(), words: words.homes.optional() })
@@ -90,7 +107,8 @@ const schemas = {
 } satisfies Record<PracticeTask, z.ZodType>;
 
 export const practiceMaterial = z.union([schemas.factsLife, schemas.classify, schemas.sachets, schemas.matchFacts,
-  schemas.symbols, schemas.mixed, schemas.compareLengths, schemas.measure, schemas.lengthUnits, schemas.homes, schemas.cars, schemas.poultry]);
+  schemas.symbols, schemas.mixed, schemas.compareLengths, schemas.measure, schemas.lengthUnits, schemas.homes, schemas.cars, schemas.poultry,
+  legacyMatch, legacySymbols, legacyMeasure]);
 export type PracticeSourceMaterial = z.infer<typeof practiceMaterial>;
 export type PracticeMaterial = { [K in PracticeTask]: Described<z.infer<typeof schemas[K]>> };
 export type PracticeData = { [K in PracticeTask]: { task: K; material: PracticeMaterial[K] } }[PracticeTask];
@@ -103,12 +121,11 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
   if (!script.follow) return p;
   const { task, material: m } = p;
   let rows: (Demonstration | null)[];
-  const answer = (s: string) => s + '=' + parseArithmetic(s)!.result;
-  const calculate = (s: string) => s + '=' + (Number(s[0]) * Number(s[2]) + Number(s.slice(3)));
+  const answer = (s: string) => s + '=' + parsePracticeFact(s)!.value;
   switch (task) {
     case 'factsLife': {
       const [each, plates] = m.example, { unit, item, group } = m.words;
-      rows = [...m.expressions.map((s, i) => [i < 7 ? answer(s) : calculate(s)]),
+      rows = [...m.expressions.map(s => [answer(s)]),
         [{ numbers: [each, plates], terms: [item, unit, group] }, product(each, plates) + '（' + unit + '）',
           { numbers: [each * plates], terms: [unit, item] }]];
       break;
@@ -130,13 +147,13 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
     }
     case 'matchFacts': rows = m.expressions.map(s => [answer(s)]); break;
     case 'symbols': rows = m.pairs.map(pair => [pair[0] + practiceSymbol(pair) + pair[1]]); break;
-    case 'mixed': rows = m.expressions.map(s => [calculate(s)]); break;
+    case 'mixed': rows = m.expressions.map(s => [answer(s)]); break;
     case 'compareLengths': {
       const n = m.pencilCm - m.knifeCm;
       rows = [0, 1].map(() => [m.pencilCm + '-' + m.knifeCm + '=' + n + '（厘米）', { numbers: [n], terms: m.words.items }]);
       break;
     }
-    case 'measure': rows = m.segments.map(n => [[n]]); break;
+    case 'measure': rows = m.segments.map((n, i) => [{ numbers: [n], terms: [m.guides[i].label, '厘米'] }]); break;
     case 'lengthUnits':
       rows = m.scenes.map(([, amount], i) => [{
         numbers: i === 1 ? [m.scenes[0][1], amount] : [amount], terms: i < 2 ? [m.student] : [],

@@ -52,7 +52,7 @@ async function choose(zone: string, values: number[]) {
     assert.match(where, /路线2从大门依次点了中排中格（空格）、中排右格（图书馆）/);
   }
   const last = b.items.at(-1)!, correct = last.strokes;
-  last.strokes = encodeMatch(values.at(-1) ? 0 : 1);
+  last.strokes = encodeMatch(values.at(-1) ? 0 : 1, 9);
   await b.save();
   const wrong = await b.submit(noLook);
   assert.deepEqual(wrong.corrections, [last.cell], zone);

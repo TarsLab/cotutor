@@ -3,10 +3,11 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
+import { matchPosition, parsePracticeFact } from './book-practice-lines.ts';
 import { cardGroups } from './book-practice-tables.ts';
 import { practiceSymbol } from './book-practice.ts';
 import type { PracticeData, PracticeMaterial } from './book-practice-source.ts';
-import { drag, multiplicationFact, swipe, tap, type Point } from './book-lesson-story.ts';
+import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { lengthActions } from './book-length-steps.ts';
 import { situationActions } from './book-situation-steps.ts';
@@ -15,13 +16,9 @@ export type PracticePicture = { kind: 'practice'; index: number } & PracticeData
 type Board = ReturnType<typeof layout>;
 
 export function factAt(expr: string) {
-  const [a, b, extra = 0] = expr.split(/[×÷+-]/).map(Number);
-  const division = expr.includes('÷'), sign = expr.includes('-') ? '-' : '+';
-  const first = division ? a / b : a * b;
-  const fact = multiplicationFact(division ? first : a, b);
-  const value = first + (sign === '-' ? -extra : extra);
+  const item = parsePracticeFact(expr)!;
   const text = expr.replace(/[×÷+-]/g, s => ' ' + s + ' ');
-  return { a, b, first, division, extra, sign, fact, value, text, answer: text + ' = ' + value };
+  return { ...item, text, answer: text + ' = ' + item.value };
 }
 export const rowY = (i: number, rows: number) => 165 + (i - (rows - 1) / 2) * Math.min(82, 313 / rows);
 export const dotX = (i: number, size: number) => 362 + (i - (size - 1) / 2) * 55;
@@ -109,20 +106,30 @@ function sachets(i: number, { add, show }: Board, m: PracticeMaterial['sachets']
   show(2);
 }
 
-export const matchAt = (i: number): Point => [i < 5 ? 194 : 606, 44 + i % 5 * 63];
-export function matchRoute(i: number, { expressions: matchExpressions, rhymes: matchRhymes }: PracticeMaterial['matchFacts']) {
-  const item = factAt(matchExpressions[i]);
-  const row = matchRhymes.indexOf(item.fact);
-  const to: Point = [i < 5 ? 314 : 486, matchAt(row)[1]];
-  return { ...item, row, from: matchAt(i), to };
+// 左列、右列和口诀列各有自己的行距。单侧题面把空白让给两列之间的连线。
+export function matchLane(i: number, n: number) {
+  const gap = Math.min(63, 315 / n);
+  return { y: 170 + (i - (n - 1) / 2) * gap, scale: gap / 63 };
+}
+export function matchRoute(i: number, m: PracticeMaterial['matchFacts']) {
+  const item = factAt(m.expressions[i]), row = m.rhymes.indexOf(item.fact);
+  const pos = matchPosition(m, i), { y, scale } = matchLane(pos.row, pos.count);
+  const single = m.links.columns.some(col => !col.length);
+  const middle = single ? pos.left ? 581 : 219 : 400;
+  const x = single ? 308 : 194;
+  const from: Point = [pos.left ? x : 800 - x, y];
+  const to: Point = [middle + (pos.left ? -86 : 86), matchLane(row, m.rhymes.length).y];
+  return { ...item, row, from, to, middle, scale, left: pos.left };
 }
 
 // 等号已经印在题里时要补运算。遇到比较式先求积或商，再把大口朝向较大的数。
-export function symbolAt(i: number, { pairs: symbolPairs }: PracticeMaterial['symbols']) {
-  const [left, right] = symbolPairs[i], mark = practiceSymbol(symbolPairs[i])!;
-  if (mark === '×' || mark === '÷')
-    return { left, right, operation: true, mark, source: mark === '×' ? 284 : 516 };
-  return { left, right, operation: false, value: factAt(left).value, mark, source: { '>': 230, '=': 400, '<': 570 }[mark] };
+export function symbolAt(i: number, { pairs, options }: PracticeMaterial['symbols']) {
+  const [left, right] = pairs[i], mark = practiceSymbol(pairs[i])!;
+  const operation = right.includes('=');
+  const signs = operation ? options.operations : options.comparisons;
+  const choices = signs.map((symbol, k) => ({ symbol, x: 400 + (k - (signs.length - 1) / 2) * (signs.length === 2 ? 232 : 170) }));
+  return { left, right, operation, value: operation ? undefined : factAt(left).value, mark, choices,
+    source: choices.find(c => c.symbol === mark)!.x };
 }
 function symbols(i: number, { add, show }: Board, material: PracticeMaterial['symbols']) {
   const { operation, source } = symbolAt(i, material);

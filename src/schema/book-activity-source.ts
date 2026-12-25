@@ -132,7 +132,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).length(5).optional(),
-    fields: z.array(z.array(z.int().min(0).max(19)).max(5)).min(1).max(18) }),
+    fields: z.array(z.array(z.int().min(0).max(47)).max(5)).min(1).max(48) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
     material: z.record(z.string(), z.unknown()).optional(),
@@ -251,13 +251,19 @@ export function activityProblems(q: Item): string[] {
       if (a.fields.length !== fields.length || a.sequence.length !== main ||
           fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'practice') {
-      const { fields, sizes, flexible } = practiceMapping(a.task, a.material, a.groups);
+      const { fields, sizes, order } = practiceMapping(a.task, a.material, a.groups);
       const extra = a.task === 'factsLife' || a.task === 'poultry';
-      if (!shape(sizes) || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
+      if (!shape(sizes) || fields.flat().length !== ids.length || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
           a.whole || !q.teacher?.feedback || q.kind !== 'problem') errors.push('复习练习缺少对应的答格、入口或讲评');
-      const wrong = fields.some((row, i) => flexible
-        ? a.fields[i]?.length !== row.length || row.some((j, k) => (j < sizes[0]) !== (a.fields[i][k] < sizes[0]))
-        : !mapped(i, ...row));
+      // 单格入口可任意换序。连线的得数和线头同进同出，必须属于同一道式子。
+      const wrong = fields.some((row, i) => {
+        const cells = a.fields[i];
+        if (cells?.length !== row.length) return true;
+        if (order === 'slots') return false;
+        if (order === 'pairs') return cells[0] % 2 !== 0 || cells[1] !== cells[0] + 1;
+        if (order === 'groups') return row.some((j, k) => (j < sizes[0]) !== (cells[k] < sizes[0]));
+        return !mapped(i, ...row);
+      });
       if (a.fields.length !== fields.length || a.sequence.length !== fields.length || wrong)
         errors.push('复习练习的讲解与作答位置不符');
     } else if (a.layout === 'connections') {

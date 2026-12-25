@@ -3,14 +3,13 @@
  * 房间与分类都有多解。住户要不重不漏，开放分类在 book-table-grade.ts 按孩子的分法核对。
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
-import { parseArithmetic } from '../../schema/book-arithmetic.ts';
-import { multiplicationFact } from '../../schema/book-lesson-story.ts';
+import { parsePracticeFact } from '../../schema/book-practice-lines.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { cardGroups, carTotals, homeRooms, practiceOrder, residentName } from '../../schema/book-practice-tables.ts';
 import { poultryCounts, practiceSymbol } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { evaluate, rowChecks, type RowResult } from './book-reasoning-grade.ts';
+import { rowChecks, type RowResult } from './book-reasoning-grade.ts';
 import { inkBounds } from './book-work-image.ts';
 export { readCars, readClassification } from './book-table-grade.ts';
 
@@ -61,11 +60,11 @@ function examples({ task, material: m }: PracticePlan, measureUnits?: string[]):
         String(ducks), '自拟问题', '相应答数'];
     }
     case 'symbols': return m.pairs.map(pair => writtenSign[practiceSymbol(pair)!]);
-    case 'mixed': return m.expressions.map(expr => String(evaluate(expr, true)));
+    case 'mixed': return m.expressions.map(expr => String(parsePracticeFact(expr)!.value));
     case 'compareLengths': return Array(2).fill(String(m.pencilCm - m.knifeCm));
     case 'measure': return m.segments.map(String);
     case 'lengthUnits': return measureUnits ?? [];
-    case 'factsLife': return [...m.expressions.map(expr => String(evaluate(expr, true))), '自拟乘除问题', '相应答数'];
+    case 'factsLife': return [...m.expressions.map(expr => String(parsePracticeFact(expr)!.value)), '自拟乘除问题', '相应答数'];
     case 'classify': {
       const { first } = cardGroups(m);
       return [m.words.category, ...first.map(b => b.label), m.words.quantity, ...first.map(b => String(b.ids.length))];
@@ -76,9 +75,8 @@ function examples({ task, material: m }: PracticePlan, measureUnits?: string[]):
       return [n, m.cols, '×', m.rows, n, ...divide(m.strings), ...divide(m.perString)].map(String);
     }
     case 'matchFacts': return m.expressions.flatMap(expr => {
-      const { op, a, b, result } = parseArithmetic(expr)!;
-      const rhyme = multiplicationFact(op === '÷' ? result : a, b);
-      return [String(result), String(m.rhymes.indexOf(rhyme))];
+      const { fact, value } = parsePracticeFact(expr)!;
+      return [String(value), String(m.rhymes.indexOf(fact))];
     });
   }
 }
@@ -86,8 +84,10 @@ function examples({ task, material: m }: PracticePlan, measureUnits?: string[]):
 export function practiceAnswers(plan: PracticePlan, writes: { at: string; text: string }[], measureUnits?: string[]) {
   const values = examples(plan, measureUnits), ids = plan.groups.flat(), printed = printedCells(plan);
   const expected = values.slice();
-  if (plan.task === 'homes' || plan.task === 'cars' || plan.task === 'classify')
-    practiceOrder(plan).forEach((slot, i) => { expected[slot] = values[i]; });
+  const order = plan.task === 'homes' || plan.task === 'cars' || plan.task === 'classify' ? practiceOrder(plan)
+    : plan.task === 'mixed' || plan.task === 'measure' || plan.task === 'symbols' || plan.task === 'matchFacts'
+      ? plan.fields.flat() : undefined;
+  order?.forEach((slot, i) => { expected[slot] = values[i]; });
   if (ids.length !== expected.length || expected.some(s => !s || s === '-1' || s === 'undefined') ||
       writes.length !== printed.length || printed.some(id => writes.find(w => w.at === id)?.text !== expected[ids.indexOf(id)])) return;
   return expected;

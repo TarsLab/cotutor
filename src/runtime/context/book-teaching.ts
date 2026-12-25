@@ -13,6 +13,7 @@ import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts
 import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
+import { entryForSlot, matchGroup } from '../../schema/book-practice-lines.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { factStart } from '../../schema/book-reasoning.ts';
@@ -364,9 +365,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     return cuts.length ? '以左上角为原点，向右、向下数格，孩子画了' + description.join('、') + '。' : '这里还没画分割线。';
   }
   if (spec?.layout === 'practice' && spec.task === 'matchFacts') {
-    const lines = spec.groups.flatMap(([, link], i) => {
-      const target = decodeMatch(cells[spec.page + '.' + link]);
-      return target < 0 ? [] : [spec.material.expressions[i] + '连到' + spec.material.rhymes[target]];
+    const lines = spec.material.expressions.flatMap((expr, i) => {
+      const link = spec.groups[matchGroup(spec, i)][1];
+      const target = decodeMatch(cells[spec.page + '.' + link], spec.material.rhymes.length);
+      return target < 0 ? [] : [expr + '连到' + spec.material.rhymes[target]];
     });
     return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
   }
@@ -408,7 +410,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (spec?.layout === 'practice' && (spec.task === 'cars' && group || spec.task === 'classify'))
       note += '孩子自己定分类标准，先看各列的名称，按他的分法查有没有重数或漏数。';
     if (spec?.layout === 'practice' && spec.task === 'measure')
-      note += '孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
+      note += '当前量' + spec.material.guides[entryForSlot(spec, group)].label + '这条线段。孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
     const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];
     if (kind === 'question' || hasQuestionPair(zone, cell)) {
       const text = decodeOral(ink);

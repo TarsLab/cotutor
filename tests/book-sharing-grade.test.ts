@@ -85,8 +85,8 @@ function teacherView() {
   for (const [zone, ink, description] of [
     ['32-1', checkInk(true), '孩子勾了第1幅图'],
     ['35-1', checkInk(true), '孩子勾了第1幅图'],
-    ['47-2', encodeMatch(0), '连到「8÷4」'],
-    ['48-3', encodeMatch(2), '连到「还剩几根？」'],
+    ['47-2', encodeMatch(0, 4), '连到「8÷4」'],
+    ['48-3', encodeMatch(2, 3), '连到「还剩几根？」'],
   ] as const) {
     const sheet = material(zone);
     const { key, cells: [cell] } = pageParts(zone)[0];
@@ -120,12 +120,12 @@ async function choices() {
   await cucumber.save();
   assert.deepEqual((await cucumber.submit(noLook)).corrections, [cucumber.ids[2]], '平均分成两份不符合四人的条件');
   for (const [zone, links] of [['47-2', [2, 1]], ['48-3', [1, 2, 0]]] as const) {
-    const p = paper(zone);
-    p.items.forEach((item, i) => { item.strokes = encodeMatch(links[i]); });
-    p.items[0].strokes = encodeMatch(4);
+    const p = paper(zone), count = zone === '47-2' ? 4 : 3;
+    p.items.forEach((item, i) => { item.strokes = encodeMatch(links[i], count); });
+    p.items[0].strokes = encodeMatch(4, 5);
     await p.save();
     assert.deepEqual((await p.submit(noLook)).corrections, [p.ids[0]]);
-    p.items[0].strokes = encodeMatch(links[0]);
+    p.items[0].strokes = encodeMatch(links[0], count);
     await p.save();
     assert.equal((await p.submit(noLook, [p.items[0]])).medal, true);
   }

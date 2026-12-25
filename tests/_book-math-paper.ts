@@ -7,6 +7,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import type { ConnectionPlan } from '../src/schema/book-connections.ts';
 import type { ReviewQuestion } from '../src/schema/book-review.ts';
+import { practicePlan } from '../src/schema/book-activity.ts';
 import type { PracticePlan, MultiplesPlan, WordPlan, StudyPlan, LengthLessonPlan, CampusPlan, RelationPlan, SharingLessonPlan, SortingPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
 import type { IllustrationPlan } from '../src/schema/book-illustration.ts';
 import { pageCellNames } from '../src/schema/book-reasoning.ts';
@@ -57,7 +58,9 @@ export function mathPaper(root: string, rule: SquareRule) {
   const ids = gradingRows(zone).flat();
   assert.deepEqual([...rule.answers.keys()], ids);
   const step = Math.min(80, Math.floor(1000 / ids.length));
-  const fields: HandInPaper['fields'] = ids.filter(id => !isSortingMark(zone, id)).map((cell, i) => ({ cell, box: [20, i * step, 880, (i + 1) * step - 4] }));
+  const written = practicePlan(zone)?.task === 'matchFacts' ? gradingRows(zone).map(row => row[0])
+    : ids.filter(id => !isSortingMark(zone, id));
+  const fields: HandInPaper['fields'] = written.map((cell, i) => ({ cell, box: [20, i * step, 880, (i + 1) * step - 4] }));
   const paper = { fields, image: 'data:image/jpeg;base64,' + createCanvas(720, 960).toBuffer('image/jpeg').toString('base64') };
   const items: SquareSubmission[] = ids.map((cell, i) => ({ cell, strokes: [[[120 + i, 20], [150, 280]]] }));
   assert.ok(SquareGradeSchema.safeParse({ submissions: items, paper }).success);

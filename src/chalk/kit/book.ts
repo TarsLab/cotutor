@@ -580,7 +580,9 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
   }
   for (const [k, b] of paras.entries()) {
     const sents = proseSentences(b.text);
-    if (sents.length) out.push({ no: b.no ?? k + 1, sents, line: b.refs[0], rows: b.refs });
+    // 标了段号的课里，没段号的是段中间的小标题，如《黄帝的传说》的「造车」。照念，算在它后面那一段。
+    const no = b.no ?? paras.slice(k).find((x) => x.no !== undefined)?.no ?? k + 1;
+    if (sents.length) out.push({ no, sents, line: b.refs[0], rows: b.refs });
   }
   return out;
 }

@@ -141,6 +141,16 @@ for (const book of selected) {
         assert.doesNotMatch(maple.join(''), /我能猜出|的意思。/);
         const prompts = pagesOfZones.find(p => p.name === '48').zones.filter(z => z.kind === 'bubble');
         assert.deepEqual(prompts.map(z => z.say), ['我能猜出“绿荫”的意思。']);
+        // 2026-12-25 改过段号的四课。诗照节、儿歌照句，小标题照念、不占段号。
+        const nos = title => reading[index.lessons.findIndex(e => e.title === title)].map(p => p.no).join();
+        assert.equal(nos('雷锋叔叔，你在哪里'), '0,1,2,3,4,5');
+        assert.equal(nos('神州谣'), '0,1,2,3,4');
+        assert.equal(nos('传统节日'), '0,1,2,3,4,5,6,7,8');
+        assert.equal(nos('黄帝的传说'), '0,1,2,2,3,4,5,5,6,7,8');
+        const tasks = Object.fromEntries(pagesOfZones.flatMap(p => p.zones).map(z => [z.id, z]));
+        for (const [id, kinds] of [['34-12', 'figure,figure'], ['64-2', 'table'], ['89-9', 'figure'], ['102-12', 'table'], ['105-14', 'table']])
+          assert.equal(tasks[id].children.map(z => z.kind).join(), kinds, id + ' 的材料没归到题里');
+        assert.equal(tasks['79-3'].children[0].regions.length, 12, '第 79 页写字题应有 12 格');
       }
     }
     if (expected.grade === '三上') {

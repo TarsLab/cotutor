@@ -138,6 +138,15 @@ const reads = bookReadTexts(fish, blocks);
 check('点读:标题(只读课名)在前,接着一段一块,一段切成一截一截', reads.map((x) => `${x.no}:${x.sents.join('/')}`).join('|') === '0:小鱼吹泡泡|1:小鱼在水里吹泡泡。|2:小鱼说：/“泡泡圆圆的，/像一个个小月亮，/飞到天上去。/泡泡飞呀飞，/飞进了井沿边的小花园。”|3:小鸟听了，/也来吹泡泡。', JSON.stringify(reads));
 const poemReads = bookReadTexts(lp('静夜思'), poem);
 check('点读:诗一节一块(一行一段的并起来);标题读课名,再读标题下面的诗题', poemReads.map((x) => `${x.no}:${x.sents.join('/')}`).join('|') === '0:古诗两首/静夜思|1:床前明月光，/疑是地上霜。', JSON.stringify(poemReads));
+{
+  // 段中间的小标题没有段号(《黄帝的传说》的「造车」「造船」):照念，算在后面那一段,后面的段号不跟着多数一段
+  const line = (text: string, y: number): BookLine => ({ text, x1: 60, x2: 60 + 18 * text.length, y1: y, y2: y + 18, z: 18, f: 't', chars: Array.from(text).map((c, k) => ({ c, x1: 60 + 18 * k, x2: 78 + 18 * k })) });
+  const words = ['从前有一个很爱动脑筋的首领，大家都敬重他。', '造车', '那时候人们出门只能走路，又慢又累。', '后来他们做出了车，出门就方便多了。', '造船', '有一天他看见水面上漂着一片树叶。'];
+  const page: BookPage = { n: 1, printed: 1, w: W, h: H, lines: words.map((t, k) => line(t, 100 + 40 * k)) };
+  const nos = [1, undefined, 2, 3, undefined, 4];
+  const parts = bookReadTexts([page], words.map((text, k) => ({ kind: 'para' as const, text, ...(nos[k] ? { no: nos[k] } : {}), refs: [{ n: 1, i: k }] })));
+  check('点读:小标题照念，不占段号', parts.map((x) => x.no).join() === '1,2,2,3,4,4' && parts.map((x) => x.sents.join('')).join('|') === words.join('|'), JSON.stringify(parts.map((x) => [x.no, x.sents])));
+}
 check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园地一'), garden).length === 0);
 {
   // 整篇一次合成:合成回来的字像百炼那样,标点粘在后一个字前面(「。泡」),一个 100 毫秒;句的起点 = 句里第一个字

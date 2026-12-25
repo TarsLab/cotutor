@@ -79,7 +79,7 @@ export interface ReelSay {
   seek?: number;
 }
 
-/** 按住说话收尾时孩子看到的:sent 发出去了 · unclear「没听清,再按住说一次」· cancel 作废了(触摸被系统收走、切走、关页;以前还有上滑取消) */
+/** 按住说话收尾时孩子看到的:sent 发出去了 · unclear 没听清· cancel 作废了(触摸被系统收走、切走、关页;以前还有上滑取消) */
 export type ReelHoldResult = 'sent' | 'unclear' | 'cancel';
 
 /**
@@ -269,7 +269,7 @@ export const REEL_GAP_PLAY_MS = 1500;
 export const REEL_TAIL_MS = 1500;
 /** 按住说话连着几次没发出去(中间一句也没发成)才标出来(待定,真看几个话题再调) */
 export const REEL_MISS_STREAK = 3;
-/** 「没听清,再按住说一次」在输入条上留多久(同孩子端) */
+/** 「没听清」标多久 */
 export const REEL_UNCLEAR_MS = 2500;
 
 /**
@@ -671,7 +671,7 @@ export interface ReelFrame {
    * lv = 到这一刻为止最近 25 个 100 毫秒的音量(0–9;没记 = null,页面用假波形);diag = 老话题推的
    */
   hold: { phase: 'wait' | 'live' | 'tail'; lv: string | null } | null;
-  /** 输入条上「没听清,再按住说一次」那 2.5 秒 */
+  /** 刚才那一下没听清的 2.5 秒 */
   unclear: boolean;
   /** 在打字:输入框里这一刻的字 */
   typing: { v: string } | null;

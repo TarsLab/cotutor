@@ -809,7 +809,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
       return name + ' · ' + (steps.length === current.steps.length ? '整种讲法' : '第 ' + steps.map(s => s + 1).join('、') + ' 步') + '待复核';
     });
     if (changes.interactions.length) lines.push('互动改动 · ' + changes.interactions.map(r => r.title).join('、'));
-    if (practiceChanged(was?.explanation, z.explanation)) lines.push('试做遮挡改了');
+    if (practiceChanged(was?.explanation, z.explanation)) lines.push('露出范围改了');
     for (const old of was?.explanation?.methods ?? []) {
       if (!z.explanation?.methods.some(m => m.id === old.id)) lines.push('移除讲法 · ' + old.name);
     }
@@ -842,7 +842,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
         <h3>怎样算「待复核」</h3>
         <p>改了讲词、动作或停点，复核这一步。</p>
         <p>增删讲法、换顺序、改备课或小问绑定，复核受影响的整种讲法。</p>
-        <p>改了题区、格子或试做遮挡，复核整题。</p>
+        <p>改了题区、格子或露出范围，复核整题。</p>
         <p>讲解每一步放到结束，才算「已核」。跟学和讲评另看右栏，逐项核对后勾选。全部核过才能点「通过」。</p>
       </div>
     </nav>

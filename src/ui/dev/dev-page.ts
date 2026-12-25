@@ -210,7 +210,6 @@ ${BRAND_CSS}
   .ask .tag { font:600 12px/22px var(--sans); padding:0 8px; border-radius:var(--r-tag); flex:none; background:var(--sunk); color:var(--muted); }
   .ask.from-kid .tag { background:var(--kid-soft); color:var(--kid); }
   .ask .q { flex:1; min-width:0; white-space:pre-wrap; word-break:break-word; font-size:15px; }
-  .ask .q .did { display:block; margin-top:6px; font-size:13.5px; color:var(--kid); background:var(--kid-soft); border-radius:8px; padding:4px 10px; white-space:normal; }
   .ask .when { font:400 12px/22px var(--mono); color:var(--muted); flex:none; font-variant-numeric:tabular-nums; text-align:right; }
 
   .board { padding:14px 18px 8px; display:flex; flex-direction:column; gap:9px; }
@@ -219,25 +218,6 @@ ${BRAND_CSS}
   .line p { margin:0; min-width:0; }
   .line mark { background:none; color:var(--accent); border-bottom:1.5px solid var(--accent-line); }
   .line.ask-line p::after { content:"停下等孩子"; font:400 11.5px/1 var(--mono); color:var(--muted); margin-left:8px; }
-  .card { border-radius:var(--r-ctl); box-shadow:0 0 0 1px var(--line); margin-left:28px; overflow:hidden; }
-  .card .kindbar { display:flex; align-items:center; gap:8px; padding:5px 12px; background:var(--surface-2); border-bottom:1px solid var(--line-soft); font:400 11.5px/1.6 var(--mono); color:var(--muted); }
-  .card .kindbar i { width:7px; height:7px; border-radius:2px; background:var(--accent-line); display:block; }
-  .card .kindbar .more { margin-left:auto; }
-  .card .body { padding:12px 14px; }
-  .card.step .body { display:flex; gap:11px; align-items:flex-start; }
-  .card.step .idx { font:600 13px/22px var(--mono); width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; text-align:center; flex:none; }
-  .card .body b { font-size:14.5px; display:block; }
-  .card .body p { margin:2px 0 0; color:var(--ink-2); white-space:pre-wrap; }
-  .card.formula .body { text-align:center; font:400 20px/1.5 var(--serif); padding:16px 14px; color:var(--ink); }
-  .card.quote .body { font-style:italic; text-align:center; }
-  .opt { display:flex; align-items:center; gap:10px; padding:7px 10px; box-shadow:0 0 0 1px var(--line); border-radius:8px; margin-top:6px; background:var(--surface); }
-  .opt .k { font:400 12px/1 var(--mono); color:var(--muted); width:14px; flex:none; }
-  .opt.right { box-shadow:0 0 0 1.5px var(--ok); }
-  .opt .ans { margin-left:auto; font:600 11.5px/1 var(--sans); color:var(--ok); background:var(--ok-soft); padding:3px 7px; border-radius:5px; flex:none; }
-  .rseg { display:inline-block; box-shadow:0 0 0 1px var(--line); background:var(--surface); border-radius:var(--r-tag); padding:3px 8px; margin:0 6px 6px 0; font-size:14px; }
-  .card img { max-width:100%; border-radius:6px; display:block; }
-  .card pre { margin:0; font:400 13px/1.7 var(--mono); white-space:pre-wrap; word-break:break-word; color:var(--ink-2); }
-  .card .meta2 { font:400 12px/1.6 var(--mono); color:var(--muted); }
 
   .turn-foot { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:9px 18px; border-top:1px solid var(--line-soft); background:var(--surface-2); }
   .turn-foot .right { margin-left:auto; display:flex; gap:4px; }
@@ -264,7 +244,6 @@ ${BRAND_CSS}
   .running.dead { color:var(--muted); font-weight:400; } .running.dead::before { background:var(--off); box-shadow:none; }
   .trace { padding:0 18px 12px; }
   .trace .tool, .trace .done { font:400 12.5px/1.6 var(--mono); color:var(--muted); white-space:pre-wrap; word-break:break-word; }
-  .trace .tool-error { font:400 12.5px/1.6 var(--mono); color:var(--err); white-space:pre-wrap; }
   .trace .say { white-space:pre-wrap; color:var(--ink-2); margin:4px 0; }
   .trace details { font-size:13px; color:var(--muted); margin:4px 0; }
   .trace summary { cursor:pointer; }
@@ -344,10 +323,6 @@ ${BRAND_CSS}
   .kline { display:flex; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--line-soft); }
   .kline .n2 { font:400 11.5px/1.6 var(--mono); color:var(--faint); width:18px; flex:none; }
   .kline .cut { color:var(--muted); text-decoration:line-through; text-decoration-color:var(--err); }
-  .kline .kidstate { color:var(--kid); }
-  .kline .au { margin-left:auto; font:500 12px/1 var(--mono); color:var(--ok); flex:none; }
-  .kline .au.bad { color:var(--err); }
-  .kline .au.none { color:var(--muted); }
 
   /* ---------- 老师团 / 音色 / 设置 ---------- */
   .wrap { max-width:1040px; padding:20px 28px 40px 8px; display:flex; flex-direction:column; gap:16px; }

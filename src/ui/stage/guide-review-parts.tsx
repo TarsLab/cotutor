@@ -79,7 +79,7 @@ function fields(zone: Zone | undefined, method: GuideMethod | undefined) {
     选组: method?.topic,
     选组短语: prep?.topicCues?.join('、'),
     同屏: method?.fit,
-    试做: script?.practiceBottom !== undefined ? '试做和提示默认只露到整页的 ' + script.practiceBottom + '‰' : undefined,
+    露出范围: script?.practiceBottom !== undefined ? '提示默认只露到整页的 ' + script.practiceBottom + '‰' : undefined,
     特例: rows,
   };
 }

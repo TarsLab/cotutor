@@ -1,5 +1,5 @@
 /**
- * 英文单词的画法:四线三格、按笔顺写、分段两色与合拢。插进孩子端老师页(kid-page.ts)的内联脚本。
+ * 英文单词的画法:四线三格、按笔顺写、分段两色。插进孩子端老师页(kid-page.ts)的内联脚本。
  * 插进去的地方要已经有 h(tag, attrs, ...kids)与 sv(tag, attrs)(建 SVG 元素);样式在 kid-page.ts 的 .wg。
  * 念这个词由页面做(老师页走配音与播放仲裁)。脚本里不写反斜杠、反引号、美元加花括号(模板字符串)。
  */
@@ -16,7 +16,7 @@ const WORD_DRAW = `
   /** 正常:讲到时、紧凑态;慢:舞台里(写字每 x 高毫秒数、笔间停顿、段间停顿、念的倍速) */
   const WORD_SPEED = { ms: 120, pause: 50, chunk: 0 };
   const WORD_SLOW = { ms: 190, pause: 110, chunk: 320, rate: 0.7 };
-  /** 一个词的四线三格:chunks 给了(舞台)就按段上两色、先分开摆,wordMerge 合拢;fresh = 先淡着等写 */
+  /** 一个词的四线三格:chunks 给了(舞台)就按段上两色、分开摆;fresh = 先淡着等写 */
   /** 每个字母的宽、字间距、空格宽(服务端从 src/chalk/glyphs 拼进来):格子同步就排好、画出准确大小,排版量的是终态;笔画晚到只往里填 */
   const WORD_ADV = __WORD_ADV__;
   const WORD_G = Object.fromEntries(Object.entries(WORD_ADV.adv).map(([ch, a]) => [ch, { advance: a }]));
@@ -94,12 +94,6 @@ const WORD_DRAW = `
       timer = setTimeout(step, ms + sp.pause + (i < jobs.length ? jobs[i].wait : 0));
     };
     step();
-  };
-  /** 舞台里分开写的段合拢成整词(merged = true)或再分开;合拢时分段的两色一起退掉(颜色只为分开时看出哪里是一段,不表示什么) */
-  const wordMerge = (grid, merged) => {
-    if (!grid._split) return;
-    grid.classList.toggle('merged', merged);
-    for (const l of grid.querySelectorAll('.lt')) l.style.transform = 'translate(' + l._x[merged ? 0 : 1] + 'px, 0px)';
   };
 `;
 

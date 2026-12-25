@@ -138,8 +138,8 @@ try {
   await page.locator('.pc.front [data-tile="check"]').click();
   await page.waitForSelector('#stage.on #cv-hold');
   await sleep(2500);
-  const open = await page.evaluate(() => ({ gum: window.__gum, sent: window.__sentBin, lvOpen: document.body.classList.contains('lv-open'), err: window.__err }));
-  ok('一直听:连开 VAD 的连接;不按也推;页面没报错', open.lvOpen && fake.conns.length > nc && fake.conns.at(-1).session?.turn_detection?.type === 'server_vad' && open.sent > 0 && open.err.length === 0, JSON.stringify({ ...open, conns: fake.conns.length }));
+  const open = await page.evaluate(() => ({ gum: window.__gum, sent: window.__sentBin, err: window.__err }));
+  ok('一直听:连开 VAD 的连接;不按也推;页面没报错', fake.conns.length > nc && fake.conns.at(-1).session?.turn_detection?.type === 'server_vad' && open.sent > 0 && open.err.length === 0, JSON.stringify({ ...open, conns: fake.conns.length }));
 } finally {
   await browser.close();
   server.close();

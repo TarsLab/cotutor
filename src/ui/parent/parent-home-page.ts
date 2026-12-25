@@ -37,10 +37,6 @@ ${BRAND_CSS}
   .seg { display:flex; padding:3px; border-radius:12px; background:#e9e6de; }
   .seg > * { flex:1; height:36px; border:0; border-radius:9px; background:transparent; font-size:15px; color:var(--dim); display:flex; align-items:center; justify-content:center; text-decoration:none; cursor:pointer; }
   .seg > .on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); }
-  .who { display:flex; gap:4px; overflow-x:auto; }
-  .mini { flex:none; width:76px; display:flex; flex-direction:column; align-items:center; gap:3px; border:0; border-radius:12px; background:transparent; font-size:13px; color:var(--mute); padding:4px 0; cursor:pointer; }
-  .mini.on { color:var(--ink); font-weight:600; background:#fff; }
-  .mini.hid .av { opacity:.4; }
   .av { position:relative; flex:none; width:48px; height:48px; display:grid; place-items:center; }
   .av svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
   .av circle { fill:none; stroke:currentColor; stroke-width:8; stroke-linecap:round; stroke-dasharray:221.17 55.29; transform-origin:50px 50px; transform:rotate(36deg); }
@@ -94,7 +90,6 @@ ${BRAND_CSS}
   .ch.slide { transition:transform .15s; }
   .hint { padding:28px 20px; text-align:center; color:var(--dim); font-size:15px; line-height:1.6; }
   .btns { display:flex; gap:10px; align-items:center; }
-  .btns .del { height:44px; padding:0 12px; border:0; background:transparent; color:var(--red); font-size:15px; cursor:pointer; }
   .btns .go { margin-left:auto; height:44px; padding:0 22px; border:0; border-radius:12px; background:var(--ink); color:#fff; font-size:15px; font-weight:600; cursor:pointer; }
   .btns .go:disabled { opacity:.35; }
   .x { height:44px; padding:0 10px; border:0; background:transparent; color:var(--accent); font-size:15px; cursor:pointer; }
@@ -105,7 +100,6 @@ ${BRAND_CSS}
   .nav button { border:0; background:transparent; color:var(--accent); font-size:17px; min-height:44px; padding:0 4px; cursor:pointer; }
   .nav button:disabled { color:#c9c5bc; }
   .nav b { font-size:17px; }
-  .danger { height:50px; border:0; border-radius:14px; background:#fff; color:var(--red); font-size:17px; cursor:pointer; }
   #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%); max-width:min(560px,calc(100% - 32px)); padding:12px 18px; border-radius:16px; background:#2b2b2bee; color:#fff; font-size:15px; display:none; z-index:20; white-space:pre-line; }
   #toast.on { display:block; }
   .main { display:flex; flex-direction:column; gap:18px; }
@@ -264,9 +258,6 @@ ${BRAND_JS}
   // $ / h / toast / api(page-dom.ts,几页共用)
 ${pageDomJs(3200)}
   const CHEV = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>';
-  const GRIP = '<svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="4" r="1.6"></circle><circle cx="10" cy="4" r="1.6"></circle><circle cx="4" cy="9" r="1.6"></circle><circle cx="10" cy="9" r="1.6"></circle><circle cx="4" cy="14" r="1.6"></circle><circle cx="10" cy="14" r="1.6"></circle></g></svg>';
-  const PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"></path></svg>';
-  const AGAIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"></path><path d="M20 4v5h-5"></path></svg>';
   // 学科色服务端定好随老师下发(src/ui/shared/tutor-color.ts)
   const avatar = (t) => { const el = h('span', { class: 'av', style: 'color:' + t.color }); el.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"></circle></svg>'; const f = h('span', { class: 'face' }); if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) f.append(h('img', { src: '/api/kid/avatar/' + t.name, alt: '' })); else f.textContent = t.avatar || (t.subject || t.display || '?').slice(0, 1); el.append(f); return el; };
   // 方砖在「每天都在」里的那句:点进去老师怎么带(参数都空着,老师先请孩子拍材料)
@@ -646,7 +637,7 @@ ${pageDomJs(3200)}
     const box = h('div', { class: 'vpbox', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'vp-t', tabindex: '-1' },
       h('div', { class: 'vphd' },
         h('div', { class: 'tx' }, h('b', { id: 'vp-t' }, (t ? t.display : '') + ' · ' + (kind === 'mouth' ? '说话的声音' : '点读的声音')),
-          h('small', {}, (kind === 'mouth' ? '孩子听到老师开口就是它' : '点读卡、单词卡、听写念词都用它') + ' · 一共 ' + LOOK.d[kind].options.length + ' 个')),
+          h('small', {}, (kind === 'mouth' ? '孩子听到老师开口就是它' : '课本朗读、跟学、字词、听写都用它') + ' · 一共 ' + LOOK.d[kind].options.length + ' 个')),
         h('button', { type: 'button', class: 'vpx', 'aria-label': '关掉', html: LK_X, on: { click: vpClose } })),
       h('div', { class: 'vpctl' }, q, h('div', { id: 'vp-f' })),
       h('div', { class: 'vplist', id: 'vp-list' }),
@@ -723,8 +714,8 @@ ${pageDomJs(3200)}
     return h('div', { id: 'look', class: 'lk' }, head, big,
       h('div', {}, h('div', { class: 'gh' }, h('span', {}, '头像 · 孩子的首页、老师页上都是这张')), grid),
       h('div', {}, h('div', { class: 'gh' }, h('span', {}, '声音')),
-        h('div', { class: 'grp' }, cur('mouth', '说话的声音 · 老师开口说话'), cur('card', '点读的声音 · 点读卡、单词卡、听写念词')),
-        h('div', { class: 'note' }, '改了说话的声音,下次开口就换;已经配好音的卡,下次点开才换。')));
+        h('div', { class: 'grp' }, cur('mouth', '说话的声音 · 老师开口说话'), cur('card', '点读的声音 · 课本朗读、跟学、字词、听写')),
+        h('div', { class: 'note' }, '改了声音,下次开口、下次点读就换。')));
   }
   // ---- 作业本导出:一天一行(新的在上),勾几天,一张照片一页的 PDF;缺省勾最近那一天 ----
   const exportHomework = (t, book) => {

@@ -73,7 +73,7 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
   for (const [n, i] of starts.entries()) {
     const s = steps[i], hit = s.hit!;
     const [top, bottom] = e.practiceRows?.[hit] ?? [0, e.practiceBottom ?? 1000];
-    if (all.some(b => b[1] < top || b[3] > bottom)) return '连线或染色的整幅图须在每问试做范围内';
+    if (all.some(b => b[1] < top || b[3] > bottom)) return '连线或染色的整幅图须在每问露出范围内';
     if (!s.partSteps || !s.hintSteps || s.hintSteps >= s.partSteps || i + s.partSteps > steps.length ||
         steps.some((t, j) => j !== i && t.hit === hit)) return '原图的每一问须有独立触点、提示和示范范围';
     // 第一朵已经印红，观察之后接着讲第二朵。其它入口只演示选中的一问。
@@ -164,7 +164,7 @@ function compileArray(e: BookExplanation, part: Steps): BookMathTool | string {
     return '圈一圈的行列须按从上到下、从左到右等分同一幅方格图';
   const entry = part[0], limits = entry.hit && e.practiceRows?.[entry.hit];
   if (t < (limits ? limits[0] : 0) || b > (limits ? limits[1] : e.practiceBottom ?? 1000))
-    return '圈一圈的原图须在试做范围内';
+    return '圈一圈的原图须在露出范围内';
   const axis = arrayBands(e, entry)?.axis;
   const each = entry.tool?.kind === 'array' ? entry.tool.each : undefined;
   if (each !== undefined && each !== (axis === 'row' ? width : height)) return '圈一圈的每组格数与示范方向不符';
@@ -205,7 +205,7 @@ function compileRide(e: BookExplanation, start: number, cue: Extract<NonNullable
   if (!parsed.success) return '换乘时须能坐满整车且不超过10辆';
   const box = e.targets?.[at];
   if (!Object.hasOwn(e.targets ?? {}, at) || box?.length !== 1 || (e.practiceBottom !== undefined && box[0][3] > e.practiceBottom))
-    return '换乘示范须指向试做范围内的一处图框';
+    return '换乘示范须指向露出范围内的一处图框';
   const main = e.methods[0].steps;
   if (start || (main[0].partSteps ?? main.length) !== main.length || main.slice(1).some(s => s.tool || s.grid?.tool))
     return '换乘教具只能放在整题开头';

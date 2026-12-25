@@ -3,7 +3,7 @@
  * 首页每位老师一页，点册进相应的 activity，同一天可续的话题回到上次的课页。
  * 家长端「记录」(/parent)是自己的一页(parent-page.ts),这里没有家长的分支。
  * 录像里孩子的屏幕(/reel)是同一个页面:__MODE__ 里 reel = true——孩子端的样子,数据是 /reel 给的一个话题,
- * 屏幕由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(输入条露着、点不动)、
+ * 屏幕由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(打过的字照样进输入条、点不动)、
  * 一节课的舞台(只读)、启动与重载,以及录像那一块;别处看到 REEL 就是写错了。
  * 家长端「首页」里的预览(/preview)也是同一个页面:__MODE__ 里 preview = true——孩子端首页本身,在家长页的 iframe 里;点牌上的按钮不跳走,
  * 经 window.parent.cotutorPreview 告诉家长页点了哪颗,家长页经 window.cotutorPreviewSet 换最前那张或刷新入口。PREVIEW 的分支只准出现在首页那几处与启动。
@@ -111,7 +111,6 @@ ${faviconLinks()}
   @keyframes av-draw { from { stroke-dasharray:0 276.46; stroke-dashoffset:-221.17; } to { stroke-dasharray:221.17 276.46; stroke-dashoffset:0; } }
   @keyframes av-pop { from { opacity:0; transform:scale(.7); } to { opacity:1; transform:scale(1); } }
   @media (prefers-reduced-motion:reduce) { .av .ring circle, .av .face { animation:none !important; transition:none; } }
-  .lbl { font-size:14px; color:var(--dim); }
   #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%); max-width:min(560px,calc(100% - 32px)); padding:12px 18px; border-radius:16px; background:#2b2b2bee; color:#fff; font-size:15px; line-height:1.5; white-space:pre-line; z-index:50; display:none; }
   #toast.on { display:block; }
   #rest { display:none; text-align:center; color:var(--dim); font-size:16px; padding:12px 0; }
@@ -167,7 +166,7 @@ ${faviconLinks()}
   body.offline #tabs .av, body.gated:not(.local-books) #tabs .av { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark, body.gated #ct-mark { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark .ct-go, body.offline #ct-mark .ct-gi, body.gated #ct-mark .ct-go, body.gated #ct-mark .ct-gi { transform:rotate(90deg); }
-  body.offline .c-tutor .nm, body.offline .c-tutor .bt, body.gated:not(.local-books) .c-tutor .nm, body.gated:not(.local-books) .c-tutor .bt { color:var(--dim); }
+  body.offline .c-tutor .bt, body.gated:not(.local-books) .c-tutor .bt { color:var(--dim); }
   /* ---- 老师页 ---- */
   #tutor { position:fixed; inset:0; background:var(--paper); display:none; z-index:10; }
   #tutor.on { display:flex; }
@@ -175,7 +174,6 @@ ${faviconLinks()}
   .blank { flex:1; grid-column:1 / -1; min-height:50vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:40px 20px; color:var(--dim); }
   .blank b { font-size:22px; font-weight:600; color:var(--ink); }
   #pill[hidden] { display:none; }
-  #pill .ic[hidden] { display:none; }
   #wrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
   #rl-caption { position:absolute; inset:0; margin:0; display:grid; place-items:center; padding:12%; text-align:center; font-size:clamp(20px, 3vw, 36px); line-height:1.5; }
   #rl-caption[hidden] { display:none; }
@@ -247,7 +245,7 @@ ${faviconLinks()}
   body.trial.live:not(.nosend):not(.typing) #stage.cv #cv-type { display:flex; position:absolute; z-index:2; right:calc(env(safe-area-inset-right) + 16px); bottom:calc(env(safe-area-inset-bottom) + 20px); align-items:center; gap:6px; padding:8px 16px 8px 12px; border-radius:22px; background:#fffffff2; box-shadow:0 4px 18px #0000001f; font-size:15px; font-weight:600; color:var(--ink); }
   body.trial.live.hand-left #stage.cv #cv-type { right:auto; left:calc(env(safe-area-inset-left) + 16px); }
   #cv-type .ic { display:grid; color:var(--dim); }
-  /* 竖屏、手机:输入条平时在板下面,舞台铺满会盖住它;试用里打字时它浮到舞台上面(平板横屏本来就这样,见「平板横屏」) */
+  /* 输入条只在试用里打字时出来,浮在舞台上面;录像里孩子打过字也照样显 */
   body:not(.typing) #bar { display:none; }
   body.live.typing #bar { position:fixed; left:0; right:0; bottom:var(--kb, 0px); z-index:25; background:#faf9f4f5; }
   /* 老师是左边中间浮着的一张卡——大头像,底下一行显示通话状态(按住说话 / 在听…);左手的在右边。原来是左下 64px 的小圆,孩子按不准 */
@@ -350,20 +348,11 @@ ${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back)')}
   #stage.bp.bk.hw #st-nav.on { flex:none; }
   /* 手机上作业本的顶栏挤:拍照、相册、目录只留图标 */
   /* 孩子从纸上交的画:节前一张——图(点开看大图)、几笔、接着画 */
-  /* 输入条 */
+  /* 输入条:一个框、一颗发送 */
   #bar { padding:8px 16px calc(env(safe-area-inset-bottom) + 12px); }
   #pill { display:flex; align-items:center; gap:12px; height:56px; padding:0 14px; border-radius:28px; background:#fff; border:1px solid var(--line); box-shadow:0 2px 10px #00000010; }
-  #pill .ic { color:var(--ink); display:grid; place-items:center; width:32px; height:44px; }
-  /* 一直听(activity 头上 listen: open 与 live.listen):输入条里的麦克风(点它关麦 / 开麦,外圈跟着音量) */
-  #pill #lv-mic { display:none; }
-  body.live.lv-open #pill #lv-mic { display:grid; width:44px; border-radius:50%; color:#2a5ea8; box-shadow:0 0 0 calc(var(--lv, 0) * 10px) #3d7fd933; transition:box-shadow .1s; }
-  body.live.lv-open #pill #lv-mic.hear { background:#3d7fd9; color:#fff; }
-  body.live.lv-open #pill #lv-mic.off { color:var(--dim); box-shadow:none; }
-  #mid { flex:1; min-width:0; min-height:44px; display:flex; align-items:center; font-size:17px; color:var(--dim); touch-action:none; }
-  #typed { flex:1; min-width:0; font:inherit; font-size:18px; color:var(--ink); border:0; outline:0; background:none; -webkit-user-select:text; user-select:text; }
-  #typed[hidden] { display:none; }
+  #typed { flex:1; min-width:0; min-height:44px; font:inherit; font-size:18px; color:var(--ink); border:0; outline:0; background:none; -webkit-user-select:text; user-select:text; }
   #go { width:36px; height:36px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; }
-  #go[hidden] { display:none; }
   /* 录像栏(reel-dock.ts,话题与听写共用):直接打开 /reel(不在家长页的 iframe 里)时在孩子的屏幕底下 */
 __REEL_DOCK_CSS__
 __BRAND_CSS__
@@ -378,8 +367,8 @@ __BRAND_CSS__
   #rl-ps-img { position:absolute; inset:0; margin:auto; max-width:100%; max-height:100%; object-fit:contain; }
   body.rlk #ps-cv { visibility:hidden; }
   body.pending #pill { opacity:.45; }
-  /* 老师在想时中间那段照旧接按(按了说「老师在想,等一下再说」,busyHint),相机、加号不接 */
-  body.pending #pill > :not(#mid) { pointer-events:none; }
+  /* 老师在想时照旧能打字,先不发 */
+  body.pending #go { pointer-events:none; }
   #sheet { position:absolute; inset:0; display:none; z-index:30; }
   #sheet.on { display:block; }
   #sheet .dimmer { position:absolute; inset:0; background:#00000033; }
@@ -438,7 +427,7 @@ __BRAND_CSS__
   /* ---- 按压反馈(全局关了系统的点击高亮,这里统一补):三种手感,按下快(60ms)、松开慢(200ms)。
      圆钮与胶囊:缩到 94% + 暗一档;深色屏上的钮:缩 + 变淡;大块面:缩到 98.5% + 暗一点;行内文字:变淡。
      板书里的卡在滚动容器里,按下延迟 80ms 才显(不然一滑整屏都在闪);卡里的小钮按着时卡自己不动。交互不是皮肤,写在页面里,主题不用跟 ---- */
-  #st-go, #pill .ic, #go, .c-tutor .bt,
+  #st-go, #go, .c-tutor .bt,
   #ps .tools button, #ps .foot button, #ps-strip .x,
   #sheet label, .hz, .c-tutor .tt, #ps-strip .t { transition:transform .2s ease-out, filter .2s ease-out, opacity .2s ease-out, background-color .2s ease-out; }
   /* ---- 弹层进出场:遮罩淡入,面板按来的方向动(菜单从右上角放大、相册面板从底下滑上来、卡的弹窗与看大图轻轻放大、发照片屏上浮)。
@@ -462,9 +451,9 @@ __BRAND_CSS__
   }
   @media (prefers-reduced-motion:reduce) { #sheet, #ps, #stage, #sheet .dimmer, #sheet .panel { transition:none; } }
   @media (hover:hover) {
-    #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover { filter:brightness(.97); }
+    #sheet label:hover, .c-tutor .bt:hover { filter:brightness(.97); }
   }
-  #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
+  #st-go:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
   #ps .tools button:active, #ps .foot button:active, #ps-strip .x:active { transform:scale(.94); opacity:.65; transition-duration:.06s; }
   #sheet label:active, .hz:active, .c-tutor .tt:active, #ps-strip .t:active { transform:scale(.985); filter:brightness(.95); transition-duration:.06s; }
   button:disabled { opacity:.35; }
@@ -473,7 +462,6 @@ __BRAND_CSS__
 __VOICE_CSS__
   @media (min-width:900px) and (orientation:landscape) {
     body.live.typing #bar { padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); }
-    body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
   }
 ${READER_CSS}
 ${EXAMPLE_CSS}
@@ -498,11 +486,8 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
     </div>
     <div id="bar">
       <div id="pill">
-        <label class="ic" id="cam"><input type="file" accept="image/*" capture="environment"></label>
-        <div id="mid"><span id="ph">发消息或按住说话…</span><input id="typed" type="text" autocomplete="off" hidden></div>
-        <button class="ic" id="lv-mic" type="button" aria-label="关麦"></button>
-        <button id="go" type="button" hidden></button>
-        <button class="ic" id="plus" type="button"></button>
+        <input id="typed" type="text" aria-label="打字" autocomplete="off">
+        <button id="go" type="button" aria-label="发送"></button>
       </div>
     </div>
     __REEL_DOCK_HTML__
@@ -560,17 +545,13 @@ __BRAND_JS__
 ${pageDomJs(4000)}
   const SVG =(paths, size, sw) => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   const ICON = {
-    // 相机、相册同拍照听写那几屏(photo-ui.ts);加号面板里两个一样大
-    camera: __CAMERA_22__,
+    // 相机、相册同拍照听写那几屏(photo-ui.ts);选照片的单子里两个一样大
     cameraLg: __CAMERA_28__,
-    plus: SVG('<path d="M12 5v14M5 12h14"></path>', 22, 2.2),
     play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"></path>', 16, 1.5),
     pause: SVG('<path d="M8 5v14M16 5v14"></path>', 16, 2.6),
     speaker: SVG('<path d="M4 10v4h4l5 4V6L8 10z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"></path>', 24),
     send: SVG('<path d="M12 19V5M5 12l7-7 7 7"></path>', 20, 2.4),
-    micMd: SVG('<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>', 22, 2),
     keyboard: SVG('<rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M7 10h1M11 10h1M15 10h1M8 15h8"></path>', 26, 1.8),
-    micOff: SVG('<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"></path>', 22, 2),
     album: __ALBUM_28__,
     toc: SVG('<path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1.2" fill="currentColor"></circle><circle cx="4.5" cy="12" r="1.2" fill="currentColor"></circle><circle cx="4.5" cy="18" r="1.2" fill="currentColor"></circle>', 20, 2.2),
     close: SVG('<path d="M6 6l12 12M18 6L6 18"></path>', 24, 2.2),
@@ -984,7 +965,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       setOffline(false);
       // 「我的」里刚换的还没存完:这一份可能是换之前的,存完会再读
       if (MINE.jobs || turn !== MINE.turn) return;
-      S.home = MINE.saved = home; mineHand(); setGated(!REEL && S.home.ready === false); renderHome(); phIdle(); coverSoon();
+      S.home = MINE.saved = home; mineHand(); setGated(!REEL && S.home.ready === false); renderHome(); coverSoon();
     } catch { setOffline(true); }
   };
   /**
@@ -1115,7 +1096,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     S.door = null;
     if (t && th) bookBoardQueue.then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
   };
-  /** 拍照 / 相册:一个现做的 file input(和输入条的相机同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
+  /** 拍照 / 相册:一个现做的 file input(和选照片的单子同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
   const bpPick = (camera) => {
     if (!S.tutor || S.pending || REEL) return;
     unlock();
@@ -1636,7 +1617,6 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (done) done(patch); else send('', patch);
       return;
     }
-    if (m.type === 'close' || m.type === 'error') { /* 页铺不出来:舞台留着,老师会说 */ }
   };
 
   /**
@@ -1783,7 +1763,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const go = (k) => { if (k >= boxes.length) return; const b = boxes[k]; b._then = () => setTimeout(() => go(k + 1), 320); tianzigeWrite(b); };
     go(0);
   };
-  // ---- 点字弹的四线三格(wordGrid / wordWrite / wordMerge、wordLayout)在 word-draw.ts,和听写页共用;词卡下面的自然拼读拆分(phonicsParts)在 src/shared/phonics.ts ----
+  // ---- 点字弹的四线三格(wordGrid / wordWrite、wordLayout)在 word-draw.ts,和听写页共用;词卡下面的自然拼读拆分(phonicsParts)在 src/shared/phonics.ts ----
 __WORD_DRAW_JS__
 __PHONICS_JS__
   // ---- 小课堂:一节课里的一页(页集里的「小课堂」),舞台照一节课的状态在页上放(stage/lecture.tsx)。
@@ -1825,7 +1805,7 @@ __PHONICS_JS__
     }
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
-  /** 输入条、加号面板、册尾白纸都把完整的选择交给发照片屏。 */
+  /** 选照片的单子、册尾白纸都把完整的选择交给发照片屏。 */
   const wireFile = (f) => {
     f.addEventListener('change', () => { $('#sheet').classList.remove('on'); const files = Array.from(f.files || []); f.value = ''; psOpen(files); });
   };
@@ -2142,7 +2122,7 @@ __PHONICS_JS__
     if (!S.pending) S.waitSince = null;
     document.body.classList.toggle('pending', S.pending && !speaking);
     document.body.classList.toggle('speaking', Boolean(speaking));
-    if (!REEL) { liveListenUi(); cvCap(); }
+    if (!REEL) { avListen(); cvCap(); }
     voiceSync();
   };
 
@@ -2373,15 +2353,13 @@ __PHONICS_JS__
     if (R.sign !== f.sign || R.signHand !== f.desk?.hand) { R.sign = f.sign; R.signHand = f.desk?.hand; voiceSync(); }
     teacherButton.level(rh && rh.phase !== 'wait' ? (f.hold?.lv ? Number(f.hold.lv.slice(-1)) / 9 : 0.5) : 0);
   };
-  /** 输入条:在打字就是输入框里那一刻的字;没听清那 2.5 秒是「没听清,再按住说一次」;别的时候是占位字 */
+  /** 输入条:在打字就是输入框里那一刻的字 */
   const reelInput = (f) => {
-    const R = S.reel, ty = f.typing;
-    const key = JSON.stringify([ty, f.unclear]);
+    const R = S.reel, ty = f.typing, key = JSON.stringify(ty);
     if (key === R.inKey) return;
     R.inKey = key;
     drawTyping(Boolean(ty));
     $('#typed').value = ty ? ty.v : '';
-    $('#ph').textContent = f.unclear ? '没听清,再按住说一次' : '发消息或按住说话…';
   };
   /** 键盘:在打字、记下的屏幕尺寸里有键盘高,就在底下垫一块示意的键盘,输入条挪到它上面(iPad 上键盘弹起来只缩可见的那块) */
   const reelKbd = (f) => {
@@ -2613,15 +2591,10 @@ __REEL_DOCK_JS__
     const R = S.reel; clearInterval(R.timer); clearInterval(R.liveTimer); S.reel = null; silence(); if (S.stage) closeStage();
   };
 
-  // ---- 输入条:相机 | 发消息或按住说话 | 加号 ----
-  $('#cam').insertAdjacentHTML('afterbegin', ICON.camera);
-  $('#plus').innerHTML = ICON.plus;
+  // ---- 输入条(试用里打字)、选照片的单子 ----
   $('#go').innerHTML = ICON.send;
   $('#ic-album').innerHTML = ICON.album; $('#ic-cam2').innerHTML = ICON.cameraLg;
-  const drawTyping = (on) => {
-    $('#ph').hidden = on; $('#typed').hidden = !on; $('#go').hidden = !on;
-    document.body.classList.toggle('typing', on);
-  };
+  const drawTyping = (on) => document.body.classList.toggle('typing', on);
   const setBar = (mode) => {
     if (mode === 'typing' && S.bar !== 'typing') typeRec('focus');
     else if (mode !== 'typing' && S.bar === 'typing') typeRec('blur');
@@ -2632,21 +2605,15 @@ __REEL_DOCK_JS__
   /** 软键盘的高(--kb):打字时输入条贴着它上沿;visualViewport 没有就当 0 */
   const kbSync = () => { const vv = window.visualViewport; const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0; document.documentElement.style.setProperty('--kb', kb + 'px'); };
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbSync); window.visualViewport.addEventListener('scroll', kbSync); }
-  const mid = $('#mid'), typed = $('#typed');
+  const typed = $('#typed');
   // 试用:打的字当孩子说的(trialSay,在下面)
   $('#go').addEventListener('click', () => { const t = typed.value; typeHeard.put(t); typeRec('send'); typed.value = ''; setBar(barNext(S.bar, 'sent')); if (TRIAL && LV.on) trialSay(t); else send(t); });
   typed.addEventListener('input', () => typeHeard.put(typed.value));
   // 输入法选字的那下回车不算发(Safari 先 compositionend 再 keydown,isComposing 已是假,只剩 keyCode 229 认得出)
   typed.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('#go').click(); } });
   typed.addEventListener('blur', () => { if (!typed.value.trim()) setBar(barNext(S.bar, 'blur')); });
-  $('#plus').addEventListener('click', () => { $('#sheet-note').hidden = true; $('#sheet').classList.add('on'); });
   $('#sheet .dimmer').addEventListener('click', () => $('#sheet').classList.remove('on'));
 
-  // 中间那段:点 = 打字;实时老师页上按住 150ms = 说话(推给嘴),松手发
-  const PH_IDLE = () => (LV.on && LV.model.open ? (LV.model.muted ? '麦关了,点右边的麦克风再听' : '我在听,直接说就行…') : '发消息或按住说话…');
-  /** 输入条上是空闲那句就按现在的重写(实时连上、一直听开关),「没听清」那几秒不动 */
-  const phIdle = () => { const ph = $('#ph'); if (ph && /^(发消息|我在听|麦关了)/.test(ph.textContent)) ph.textContent = PH_IDLE(); };
-  $('#ph').textContent = PH_IDLE();
   let press = null;
   // 麦克风常开(真机诊断 2026-09-19)。这台 iPad 上的两条事实:
   // ① 麦克风关了再开,也常开到哑的 → 开了就不关(只有页面退到后台才放,那时系统本来也会掐);开完自检 600ms,纯 0 就拆掉重开,最多 3 回
@@ -2734,7 +2701,6 @@ __REEL_DOCK_JS__
   document.addEventListener('touchstart', () => {}, { passive: true }); // iOS Safari:没有触摸监听时 :active 不一定触发,按压反馈靠它
   // 这次按住的编号、话筒何时开好、有没有采到过非零信号。松手后的提示只认本次编号。
   const hold = { id: 0, audioAt: 0, signal: false };
-  let phTimer = 0;
   // ---- 实时的老师:嘴是 realtime,讲稿由它照念,声音从 WebSocket /api/live/<老师>/ws 下来,
   //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
@@ -2802,14 +2768,6 @@ __REEL_DOCK_JS__
       if (LV.model.status === 'mouth') liveDispatch({ type: 'drained', ...(LV.playLine ? { play: lcPlayable() ? 'open' : 'skip' } : LV.endLine && LV.endLine.echo ? { echo: true } : {}) });
     }, 150);
   };
-  /** 一直听的样子:输入条里的麦克风(关着 / 在听你说)、输入条上那句 */
-  const liveListenUi = () => {
-    const open = LV.on && LV.model.open;
-    document.body.classList.toggle('lv-open', open);
-    const m = $('#lv-mic'); m.innerHTML = LV.model.muted ? ICON.micOff : ICON.micMd; m.classList.toggle('off', LV.model.muted); m.classList.toggle('hear', open && LV.model.hearing); m.setAttribute('aria-label', LV.model.muted ? '开麦' : '关麦');
-    avListen();
-    phIdle();
-  };
   /** 这一刻的状态凑成 VoiceIn(voice-view.ts);录像里孩子的屏幕照记录的按住与播放状态 */
   const voiceNow = () => {
     if (!LV.on) {
@@ -2841,22 +2799,17 @@ __REEL_DOCK_JS__
     }
     teacherButton.set(v, $('#st-go'), guideFinished ? $('#stage .paper-face') : null);
     if (!REEL && S.stage) readerSign();
-    const ph = $('#ph');
-    if (LV.model.status === 'holding') { ph.textContent = v.say; ph.dataset.holding = '1'; }
-    else if (ph.dataset.holding) { delete ph.dataset.holding; ph.textContent = PH_IDLE(); }
     clearTimeout(VB.silentT);
     if (v.bars && LV.model.status === 'holding' && !hold.signal) VB.silentT = setTimeout(voiceSync, Math.max(0, VOICE_SILENT_MS - (Date.now() - hold.audioAt)) + 30);
   }
   const clearVoiceHint = () => {
     clearTimeout(VB.hintT); VB.hint = '';
-    clearTimeout(phTimer); $('#ph').textContent = PH_IDLE();
   };
-  /** 刚才那一下的提示:泡泡里的话留 2 秒、晃一下(每按一次都晃;停下了、开关麦不晃);ph = 手机输入条上那行字 */
-  const voiceHint = (k, ph) => {
+  /** 刚才那一下的提示:泡泡里的话留 2 秒、晃一下(每按一次都晃;停下了、开关麦不晃) */
+  const voiceHint = (k) => {
     VB.hint = k; clearTimeout(VB.hintT); VB.hintT = setTimeout(() => { VB.hint = ''; voiceSync(); }, 2000);
     voiceSync();
     if (k !== 'stop' && k !== 'mute' && k !== 'unmute') teacherButton.shake();
-    if (ph) { $('#ph').textContent = ph; clearTimeout(phTimer); phTimer = setTimeout(() => { $('#ph').textContent = PH_IDLE(); }, 2000); }
   };
   /** 实时老师页按了按住说话却不接的那几下记一笔 voice-diag(where: busy):看一晚碰到几次、等了多久;st = 嘴那时的状态,还没连上记 connecting */
   const busyDiag = (st) => {
@@ -2864,9 +2817,9 @@ __REEL_DOCK_JS__
     try { fetch('/api/kid/voice-diag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(row), keepalive: true }).catch(() => {}); } catch {}
   };
   /** 老师在想(脑在写、嘴没在说)时按了按住说话:不接,但要让孩子知道——10-20 晚孩子几次想打断按不动,那时这块关着 pointer-events,按了什么都不发生 */
-  const busyHint = () => { voiceHint('busy', '老师在想,等一下再说'); busyDiag(LV.model.status); };
+  const busyHint = () => { voiceHint('busy'); busyDiag(LV.model.status); };
   /** 嘴还没连上(刚进老师页、换连接、断了在重连)时按了:不接,说一声 */
-  const connectingHint = () => { voiceHint('connecting', '正在叫老师,等一下'); busyDiag('connecting'); };
+  const connectingHint = () => { voiceHint('connecting'); busyDiag('connecting'); };
   // ---- 点读(课本的一课,docs/dev/课本.md):课本页上一直能点读。舞台把这一课切好报来(readParts:每块几截、是第几段、是不是一个单元),
   //      孩子轻点一截、按朗读就读;孩子端用共享的 Audio 放这一课的声音(/api/kid/textbook/read:课文整篇一次合成,单元一个一个合成;带每截从第几毫秒起;合成过的有缓存),
   //      第一次要等合成完;照放到第几秒告诉舞台在读哪一块哪一截。
@@ -3421,8 +3374,8 @@ ${CHOICES_JS}
     hold.id++;
     S.pending = false; VB.photo = false;
     if (LV.inkWas !== null) { LS.inkAt = Math.min(LS.inkAt, LV.inkWas); LV.inkWas = null; lsShow(); }
-    if (m.drop === 'unclear') voiceHint('unclear', '没听清,再按住说一次');
-    else voiceHint('retry', VOICE_SAYS.retry[0]);
+    if (m.drop === 'unclear') voiceHint('unclear');
+    else voiceHint('retry');
     renderSubtitle();
   };
   /** 脑开始写这一轮:话题定下来,拉今天(讲稿与动作从那里来) */
@@ -3457,7 +3410,7 @@ ${CHOICES_JS}
     // 读的时候老师不出声:按 ▶ 时停下的那一轮还在路上的字、念到的句(和它的动作)不要(声音 liveStep 丢)
     if (LV.model.status === 'reading' && (m.t === 'tutor' || m.t === 'read')) return;
     switch (m.t) {
-      case 'ready': { LV.ready = true; LV.retries = 0; phIdle(); voiceSync(); liveMicOn(); const q = LV.queued; LV.queued = null; if (q) liveSendNow(q[0], q[1]); break; }
+      case 'ready': { LV.ready = true; LV.retries = 0; voiceSync(); liveMicOn(); const q = LV.queued; LV.queued = null; if (q) liveSendNow(q[0], q[1]); break; }
       // 一直听:服务端说孩子开口 / 说完;开口时报一次这一轮的上下文(话题),收下时当松手的 body
       case 'vad': {
         if (m.on) {
@@ -3551,7 +3504,7 @@ ${CHOICES_JS}
           if (LV.diag && v > LV.diag.peak) LV.diag.peak = v;
           return;
         }
-        if (LV.gateOn) { const lv = Math.min(1, v * 6); $('#lv-mic').style.setProperty('--lv', String(lv)); teacherButton.level(lv); }
+        if (LV.gateOn) teacherButton.level(Math.min(1, v * 6));
       };
     }
     LV.audio.wake().catch(() => {});
@@ -3584,7 +3537,7 @@ ${CHOICES_JS}
     clearTimeout(LV.retryTimer);
     if (!LV.on || !S.tutor) return;
     LV.retries = (LV.retries || 0) + 1;
-    phIdle(); voiceSync(); renderSubtitle();
+    voiceSync(); renderSubtitle();
     LV.retryTimer = setTimeout(() => { if (LV.on && S.tutor && !LV.ws) liveConnect(); }, Math.min(30000, 1000 * 2 ** Math.min(LV.retries, 5)));
   };
   /** 实时那个 AudioContext 关掉(连着它的麦克风也放掉);下次要用(进实时、开麦克风、按住)再起新的 */
@@ -3605,8 +3558,6 @@ ${CHOICES_JS}
     const row = { where: 'audio', tutor: S.tutor ? S.tutor.name : null, ua: navigator.userAgent, ...s };
     try { fetch('/api/kid/voice-diag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(row), keepalive: true }).catch(() => {}); } catch {}
   };
-  // 输入条里的麦克风(一直听时):关麦 / 开麦
-  $('#lv-mic').addEventListener('click', (e) => { e.stopPropagation(); if (LV.on) liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); });
   /** 收:告诉服务端挂了、关连接、清嘴的声音、关实时那个 AudioContext;页面回到没连嘴的样子(按着的那一下作废) */
   const liveClose = () => {
     const ws = LV.ws; LV.ws = null; LV.ready = false; LV.queued = null; LV.letGo = false; LV.practiceFrame = null; clearTimeout(LV.retryTimer);
@@ -3617,9 +3568,8 @@ ${CHOICES_JS}
     if (press && !press.held) { clearTimeout(press.timer); press = null; }
     if (!LV.on) return;
     LV.on = false;
-    document.body.classList.remove('speaking', 'lv-open');
+    document.body.classList.remove('speaking');
     if (press && press.live) { clearTimeout(press.timer); press = null; holdEnd('cancel'); setBar(barNext(S.bar, 'holdCancel')); }
-    phIdle();
     if (S.tutor) renderSubtitle();
   };
   /** 实时的一次按住记一行诊断(/api/kid/voice-diag,where: live):麦克风怎么开的、多久能推声音、推上去的音量峰值、松手时怎么收的;真机上出错是静默的,只有这份能说清 */
@@ -3670,7 +3620,7 @@ ${CHOICES_JS}
       liveDispatch({ type: 'cancel' });
       // 按住「给老师看」没说出话(太短、麦克风没开上):照轻点交画;作废的不交
       if (kind === 'give' && !aborted) { giveTap(); renderSubtitle(); return; }
-      if (!aborted) voiceHint(long ? 'retry' : 'tap', long ? VOICE_SAYS.retry[0] : '');
+      if (!aborted) voiceHint(long ? 'retry' : 'tap');
       renderSubtitle();
       return;
     }
@@ -3831,7 +3781,7 @@ ${CHOICES_JS}
     if (give) {
       // 短按已交过图；单独的 click 也支持键盘及只能轻点的状态。
       el.addEventListener('click', () => { if (performance.now() - handledAt >= 800 && !LV.letGo) onTap(); });
-    } else if (el !== mid) {
+    } else {
       el.addEventListener('keydown', e => {
         if (e.key === 'Escape') { finish('keyboard', true, true); return; }
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -3845,7 +3795,6 @@ ${CHOICES_JS}
       el.addEventListener('blur', () => finish('keyboard', true, true));
     }
   };
-  bindHold(mid, () => setBar(barNext(S.bar, 'tap')));
   /** 轻点老师签可开关一直听的麦克风、开合朗读或作业例题气泡，老师在说、在想或其他页在读就停下。 */
   const holdTap = () => {
     if (LV.on && LV.model.open) { liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); voiceHint(LV.model.muted ? 'mute' : 'unmute'); return; }
@@ -4156,7 +4105,7 @@ ${CHOICES_JS}
 `;
 
 const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
-  .replace('__CAMERA_22__', () => JSON.stringify(cameraSvg(22))).replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
+  .replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 
 export interface KidPageMode {

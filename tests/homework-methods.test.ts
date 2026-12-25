@@ -55,7 +55,7 @@ assert.equal(trySteps(move, { say: askNext.say + answer.say }, answer), undefine
 assert.equal(trySteps({ ...move, write: [{ at: '格', text: '16' }] }, askNext, answer), undefined);
 assert.equal(trySteps({ ...move, paper: '16' }, askNext, answer), undefined);
 assert.equal(trySteps({ ...move, partSteps: 2 }, askNext, answer), undefined);
-check('跳八只演前三步，作者提示优先，无动画、越过试做下沿或已经答出都不演示', true);
+check('跳八只演前三步，作者提示优先，无动画、越过露出的下沿或已经答出都不演示', true);
 const mark = content.pages.find(p => p.printed === 76)!.page;
 const reading = { page: mark + 5, pages: [mark + 5, mark + 14] as [number, number] };
 const ask = (speech: string, list = methods) => matchHomework(content, list, { speech, mark, reading }).map(x => x.item.method);

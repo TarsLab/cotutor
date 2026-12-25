@@ -54,7 +54,7 @@ function App(): JSX.Element {
         else if (m.action === 'unpick') book.current?.unpick();
         else if (m.action === 'peek') book.current?.peek();
         else if (m.action === 'bookmark') book.current?.bookmarkTip();
-        else lecture.current?.control(m.action);
+        else lecture.current?.pause();
       }
     };
     window.addEventListener('message', onMsg);

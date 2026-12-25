@@ -75,9 +75,9 @@ export const BookExplanationSchema = z.strictObject({
   follow: BookFollowSchema.optional(),
   /** 旧讲稿里讲解入口的位置，读得进来，不再画。 */
   entry: z.tuple([permille, permille]).optional(),
-  /** 例题印了解答时，试做和提示只露到这一行（相对整页的千分比）。 */
+  /** 例题印了解答时，提示和借看的动画只露到这一行（相对整页的千分比）。 */
   practiceBottom: permille.optional(),
-  /** 同题的追问印在解答下方时，按主讲法触点单独给出试做的上、下沿（整页千分比）。 */
+  /** 同题的追问印在解答下方时，按主讲法触点单独给出露出的上、下沿（整页千分比）。 */
   practiceRows: z.record(name, z.tuple([permille, permille])).optional(),
   targets: z.record(name, z.array(box).min(1).max(128)).optional(),
   /** 同一幅方格图的原页行框和列框。几个小问共用图形，按各自的 light 演示圈法。 */
@@ -147,12 +147,12 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
   const errors: string[] = [];
   if (e.array && !e.methods[0].steps.some(s => s.tool?.kind === 'array')) errors.push('方格行列须对应主讲法的圈一圈入口');
   if (area && e.practiceBottom !== undefined && (e.practiceBottom <= area[1] || e.practiceBottom >= area[3]))
-    errors.push('试做时露出的下沿须在题区内');
+    errors.push('露出的下沿须在题区内');
   for (const [hit, [top, bottom]] of Object.entries(e.practiceRows ?? {})) {
     if (e.methods[0].steps.filter(s => s.hit === hit).length !== 1)
-      errors.push('试做范围须对应唯一的主讲法触点「' + hit + '」');
+      errors.push('露出范围须对应唯一的主讲法触点「' + hit + '」');
     if (top >= bottom || (area && (top < area[1] || bottom > area[3])))
-      errors.push('「' + hit + '」的试做范围须有高度且在题区内');
+      errors.push('「' + hit + '」的露出范围须有高度且在题区内');
   }
   if (new Set(e.methods.map(m => m.id)).size !== e.methods.length) errors.push('讲法编号重复');
   if (e.methods.some(m => m.topic) && e.methods.some(m => !m.topic || !Object.hasOwn(e.targets ?? {}, m.topic) || e.targets![m.topic].length !== 1))

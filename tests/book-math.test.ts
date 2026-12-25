@@ -120,7 +120,7 @@ reject('74-1.2', 3, e => { e.methods[0].steps[4].light!.push('第四', '第五')
 reject('76-1.2', 0, e => { e.targets!['组2'][0][0] = 0; }, /排列次序/);
 reject('79-1.2', 2, e => { e.methods[0].steps[3].light!.splice(3, 1); }, /漏组/);
 reject('79-1.2', 0, e => { e.methods[0].steps[1].light!.push('小鱼六'); }, /重圈/);
-reject('80-1.1', 0, e => { e.practiceBottom = 100; }, /试做范围/);
+reject('80-1.1', 0, e => { e.practiceBottom = 100; }, /露出范围/);
 check('七个圈数入口只给原图位置和日历排长，拒绝漏组、乱序、越界和把月末两天数成一周', true);
 
 const pair = pictures.methods[0], path = road.methods[0], weeks = calendar.methods[0];
@@ -174,7 +174,7 @@ assert.equal(petalsAt(plum, tens, 0, 0, 1), undefined);
 assert.equal(BookMathToolSchema.safeParse({ ...petals, starts: [...petals.starts.slice(1), 17] }).success, false);
 reject('77-1', 1, e => { e.targets!['第二朵的九瓣'].pop(); }, /相同数量的独立花瓣框/);
 reject('77-1', 0, e => { e.methods[0].steps[3].tint!.shift(); }, /多染一朵/);
-reject('77-1', 0, e => { e.practiceBottom = 190; }, /试做范围/);
+reject('77-1', 0, e => { e.practiceBottom = 190; }, /露出范围/);
 for (const [id, key] of [['74-1.3', '21的莲花'], ['77-1', '第二朵的九瓣']]) {
   const e = script(id), zone = zones.find(z => z.id === id)!;
   e.targets![key][0][0] = 0;
@@ -196,7 +196,7 @@ assert.deepEqual(rideAt(wheel, separate, 2, 0)?.pose, { gathered: false, cars: [
 assert.equal(rideAt(wheel, separate, 2, .3)?.pose.cars.at(-1)?.length, 1);
 check('换乘只给出原题条件，示范从整题开始。两种讲法的起点和终点相同，候车顺序不同', true);
 
-reject('83-1', 0, e => { e.targets!.换乘演示[0][3] = 520; }, /试做范围/);
+reject('83-1', 0, e => { e.targets!.换乘演示[0][3] = 520; }, /露出范围/);
 reject('83-1', 0, e => { e.methods[0].steps[0].tool = { kind: 'ride', cabins: 3, each: 4, seats: 2, at: 'constructor' }; }, /图框/);
 reject('83-1', 0, e => { e.methods[0].steps[0].tool = { kind: 'ride', cabins: 3, each: 5, seats: 2, at: '换乘演示' }; }, /坐满整车/);
 reject('83-1', 0, e => { e.methods[0].steps[0].partSteps = 3; }, /整题开头/);
@@ -236,7 +236,7 @@ for (const bad of [{ each: 5 }, { width: 1 }, { height: 11 }, { axis: 'column' }
 reject('81-2', 0, e => { delete e.array; }, /指定原图/);
 reject('81-2', 0, e => { e.array!.columns.reverse(); }, /等分/);
 reject('81-2', 0, e => { e.targets!.方格第一行[0][2] -= 6; }, /等分/);
-reject('81-2', 0, e => { e.practiceBottom = 210; }, /试做范围/);
+reject('81-2', 0, e => { e.practiceBottom = 210; }, /露出范围/);
 reject('81-2', 0, e => { e.methods[0].steps[0].partSteps = 4; }, /跨到另一问/);
 reject('81-2', 2, e => { e.methods[0].steps[2].tool = { kind: 'array', each: 7 }; }, /每组格数/);
 reject('81-2', 2, e => { e.methods[0].steps[2].light = [...e.array!.columns]; }, /提示/);

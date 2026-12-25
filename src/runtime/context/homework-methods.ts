@@ -37,7 +37,7 @@ export function homeworkDemo(script: BookExplanation, method: string, name: stri
   const added = first.length && first.every(k => last.includes(k)) && last.some(k => !first.includes(k));
   if (!added && !prefix.some(s => s.jump || s.motion || s.groups || s.share || s.grid || s.links?.length || s.tint?.length)) return null;
 
-  // 不带其他小问的命中框和答案位置。印有解答的题，原图和动画都不能越过试做下沿。
+  // 不带其他小问的命中框和答案位置。印有解答的题，原图和动画都不能越过露出的下沿。
   const { practiceBottom } = script;
   const keys = new Set(m.fit ? [m.fit] : []), diagrams = new Set<string>();
   const steps = prefix.map(({ partSteps, hintSteps, peekSteps, write, hit, tool, ...s }) => {

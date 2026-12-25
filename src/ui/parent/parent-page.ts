@@ -184,7 +184,7 @@ ${BRAND_CSS}
   #rl[hidden] { display:none; }
   html.rl-dark #rl { background:#1c1c1c; }
 ${REEL_DOCK_CSS}
-  /* 平板横屏:录像栏不铺满,和孩子端老师页的输入条一样宽(写在录像栏的样式后面才压得住它的内边距) */
+  /* 平板横屏:录像栏不铺满(写在录像栏的样式后面才压得住它的内边距) */
   @media (min-width:900px) and (orientation:landscape) { #reel { width:100%; max-width:1040px; margin:0 auto; padding-left:32px; padding-right:32px; } }
 </style>
 <div id="home">

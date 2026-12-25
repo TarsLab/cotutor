@@ -46,7 +46,7 @@ check('原件中的五道题逐题可播，示范各写进自己的位置', true
   assert.deepEqual(problems(script.practiceRows), []);
   assert.match(problems({ 别题: [600, 680] }).join(), /主讲法触点/);
   for (const rows of [[90, 300], [650, 650], [680, 610], [650, 701]] as [number, number][])
-    assert.match(problems({ 追问: rows }).join(), /试做范围/);
+    assert.match(problems({ 追问: rows }).join(), /露出范围/);
   check('印刷解答下方的追问单独取题面，换法沿用，错触点与越界拒绝', true);
 }
 

@@ -105,9 +105,9 @@ async function loadVideoClock(url: string): Promise<LectureClock> {
   return { skeletons: [], segments: j.segments.map((x, i) => ({ index: i, start: x.start, len: x.len, drawStart: 0, drawEnd: 0, audioMs: null, line: x.line })), total: j.total, elements: new Map() };
 }
 
-/** 页面的字幕行按钮(control toggle / play / pause)转到这里;家长看录像时页面每 100 毫秒对一次(follow) */
+/** 孩子开口时页面让它停下(control pause);家长看录像时页面每 100 毫秒对一次(follow) */
 export interface LectureStageHandle {
-  control(action: string): void;
+  pause(): void;
   follow(ms: number, playing: boolean, rate: number, marks: StageMark[]): void;
 }
 
@@ -386,9 +386,7 @@ export const LectureStage = forwardRef<LectureStageHandle, LectureStageProps>(fu
   }, [clock, playing, paint, syncAudio]);
   useEffect(() => { const f = pendingFollow.current; if (clock && f) applyFollow(f.ms, f.play, f.r, f.marks); }, [clock, applyFollow]);
   useImperativeHandle(ref, () => ({
-    control(action: string) {
-      if (action === 'toggle' || (action === 'play' && !playing) || (action === 'pause' && playing)) toggle();
-    },
+    pause() { if (playing) toggle(); },
     follow: applyFollow,
   }), [toggle, playing, applyFollow]);
 

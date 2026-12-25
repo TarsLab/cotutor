@@ -140,7 +140,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   check('连着三次没发出去(中间一句也没发成):三个淡点 + 一串;按住、打字、发照片屏照真实时间放(不压)', r.marks.filter((m) => m.kind === 'miss').length === 3 && r.misses.length === 1 && r.misses[0].n === 3 && r.misses[0].from === at(30000) && r.misses[0].to === at(52000) && r.marks.some((m) => m.kind === 'misses' && m.label === '按住说话连着 3 次没发出去' && m.to === at(52000)) && !r.gaps.some((g) => (g.from < at(35000) && g.to > at(30000)) || (g.from < at(66000) && g.to > at(60000)) || (g.from < at(79000) && g.to > at(70000))), JSON.stringify(r.gaps.map((g) => [g.from - T, g.to - T])));
   const f = (dt: number) => reelFrameAt(r, at(dt));
   check('按住:话筒没开「等一下」→ 在听 → 松手收尾;音量取到这一刻的最近 25 格', f(30500).hold?.phase === 'wait' && f(31900).hold?.phase === 'live' && f(33200).hold?.phase === 'live' && f(34500).hold?.phase === 'tail' && f(31000).hold?.lv === '0000000000000000012345678' && f(30500).miss?.k === 1 && f(41000).miss?.k === 2 && f(51000).miss?.n === 3, JSON.stringify([f(31000).hold, f(41000).miss]));
-  check('没听清:收尾后 2.5 秒输入条写「没听清」;再过就没了', f(35500).unclear && !f(38000).unclear && f(35500).hold === null);
+  check('没听清:收尾后 2.5 秒标着没听清;再过就没了', f(35500).unclear && !f(38000).unclear && f(35500).hold === null);
   check('打字:输入框里这一刻的字(删掉的大象也看得到);键盘高跟着屏幕尺寸的记录', f(62500).typing?.v === '他们在看大象' && f(64000).typing?.v === '他们在看' && f(65500).typing?.v === '他们在看大熊猫' && f(66500).typing === null && f(61000).view?.kb === 360 && f(67000).view?.kb === 0 && f(100).view?.w === 1180);
   check('发照片屏:开着时有最近的工具与那张照片', f(73000).photoScreen?.tool === 'pen' && f(73000).photoScreen?.photo === 'captures/2026-09-28/1201-1.jpg' && f(80000).photoScreen === null);
   // 中间发成了一句:不算连着

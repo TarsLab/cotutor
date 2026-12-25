@@ -1,6 +1,6 @@
 /**
  * 舞台包与孩子端页面之间的 postMessage 协议:页面在 iframe 里装 /stage/?card=<id>,
- * 小课堂、一节课的页的交互都在包里做,页面只管顶栏、字幕行与输入条。两边都只认带 source 的消息。
+ * 小课堂、一节课的页的交互都在包里做,页面只管顶栏与字幕行。两边都只认带 source 的消息。
  * 这份文件不能有运行时 import(页面那边不用它,只照着写;这里是包的真相)。
  */
 
@@ -43,7 +43,7 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'squarePause'; paused: boolean }
   /** 外层正显示老师的字幕，方格练习暂时让出自己的问题，避免同时问两句。 */
   | { source: typeof STAGE_SOURCE; type: 'caption'; visible: boolean }
-  /** 交题或在草稿上提问。页和小问都对得上，才通过 MessagePort 回传题目与草稿的 JPEG。 */
+  /** 交题。页和小问都对得上，才通过 MessagePort 回传题目与孩子作答的 JPEG。 */
   | { source: typeof STAGE_SOURCE; type: 'practiceShot'; base: string; key: string }
   /** 一节课此刻的样子(src/schema/lesson.ts):页面一句一句落好老师的动作、孩子做的事也落上,变了就发;舞台照它画页(book.tsx:课本、作业照片、白纸;lecture.tsx:小课堂) */
   | { source: typeof STAGE_SOURCE; type: 'lesson'; id: string; lesson: unknown; readonly?: boolean; hand?: 'left' | 'right';
@@ -71,9 +71,9 @@ export type ToStage =
     color?: string;
     /** 点读(课本的一课,这位老师有点读的声音):给了舞台才切课文、认分块里写了念法的块 */
     read?: StageRead }
-  /** peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它);
+  /** pause = 小课堂在放就停下;peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它);
    *  bookmark = 孩子在书签那一页又按了「学到这儿」:书签旁出一句夹在哪、哪天夹的 */
-  | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' | 'bookmark' }
+  | { source: typeof STAGE_SOURCE; type: 'control'; action: 'pause' | 'submit' | 'peek' | 'unpick' | 'bookmark' }
   /** 家长看录像时的小课堂(lesson 的 lecture.follow):录像这一刻停在课里的哪儿、在不在放、倍速、到这一刻画过的几处;页面每 100 毫秒发一次 */
   | { source: typeof STAGE_SOURCE; type: 'follow'; ms: number; playing: boolean; rate: number; marks: unknown[] };
 
@@ -150,7 +150,6 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'wipe' }
   /** 课本进页、跨页报 PDF 页码；其他页画好后报长边 480 的 JPEG。control peek 也回这一份。 */
   | ({ source: typeof STAGE_SOURCE; type: 'peek' } & StagePreview)
-  | { source: typeof STAGE_SOURCE; type: 'close' }
   /** 小课堂:放到结尾一次 = finished(停在最后一帧);带看了多久、停过几次 */
   | { source: typeof STAGE_SOURCE; type: 'lecture'; event: 'finished'; watchedMs: number; finished: boolean; pauses: number }
   /** 小课堂看的过程一条(录像用):那一刻(Date.now())停在课里的哪儿、之后在不在放 */

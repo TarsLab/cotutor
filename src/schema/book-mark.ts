@@ -46,7 +46,7 @@ export function compileMark(e: BookExplanation, cue: MarkCue, part: Steps): z.in
   const single = (key: string) => find(key).length === 1 ? find(key)[0] : undefined;
   const frame = single(cue.at), hit = part[0].hit;
   const [top, bottom] = (hit && e.practiceRows?.[hit]) || [0, e.practiceBottom ?? 1000];
-  if (!frame || frame[1] < top || frame[3] > bottom) return '圈数用的原图须在本问的试做范围内';
+  if (!frame || frame[1] < top || frame[3] > bottom) return '圈数用的原图须在本问露出范围内';
   const parsed = BookMarkToolSchema.safeParse({
     mode: 'mark', subject: cue.subject, box: frame, items: cue.items.map(single),
     ...(cue.trees && { trees: find(cue.trees) }), ...(cue.days && { days: cue.days }),

@@ -180,7 +180,7 @@ export function prepChanged(before: Zone | undefined, after: Zone, id: string) {
   return prep(before) !== prep(after);
 }
 
-/** 备课按讲法编号比较。小问绑定和试做遮挡也会改变孩子看到的内容，即使讲词与画面都没变。 */
+/** 备课按讲法编号比较。小问绑定和露出范围也会改变孩子看到的内容，即使讲词与画面都没变。 */
 export function pendingSteps(before: Zone | undefined, after: Zone): Map<string, number[]> {
   const out = new Map<string, number[]>();
   const methods = after.explanation?.methods ?? [];

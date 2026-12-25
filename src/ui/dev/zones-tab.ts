@@ -45,17 +45,10 @@ export const ZONES_CSS = `
   .zn-page canvas, .zn-page img { position:absolute; inset:0; width:100%; height:100%; }
   .zn-page .zn-msg { position:absolute; left:16px; right:16px; top:16px; font-size:12.5px; color:var(--muted); }
   .zn-ov { position:absolute; inset:0; touch-action:none; cursor:default; }
-  .zn-ov.add { cursor:crosshair; }
   .zn-ov > * { position:absolute; pointer-events:none; box-sizing:border-box; }
   .zn-tag { position:absolute; left:-1px; top:-19px; padding:0 6px; border-radius:4px; font:600 11px/17px var(--sans); white-space:nowrap; background:var(--surface); color:var(--info); box-shadow:0 0 0 1px var(--info); }
   .zn-tag.in { top:1px; left:1px; }
   .zn-tag.on { background:var(--info); color:#fff; }
-  .zn-hd { width:9px; height:9px; margin:-4.5px 0 0 -4.5px; background:#fff; border:1.5px solid var(--info); border-radius:2px; }
-  .zn-guide { border-left:1.5px dashed var(--accent); }
-  .zn-guide.y { border-left:0; border-top:1.5px dashed var(--accent); }
-  .zn-gl { padding:0 7px; border-radius:5px; background:var(--accent); color:#fff; font:600 11px/19px var(--sans); white-space:nowrap; }
-  .zn-pop { pointer-events:auto !important; z-index:2; width:210px; padding:10px 12px; border-radius:12px; background:var(--surface); box-shadow:0 6px 22px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:8px; font-size:12.5px; line-height:1.45; }
-  .zn-pop .acts { display:flex; gap:6px; flex-wrap:wrap; }
   .zn-finger { width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:20px; background:rgba(60,60,60,.16); border:2px solid rgba(60,60,60,.38); }
 
   .zn-side { background:var(--surface); border-radius:16px; box-shadow:0 0 0 1px var(--line); overflow:auto; position:sticky; top:0; max-height:calc(100vh - 40px); }
@@ -72,25 +65,13 @@ export const ZONES_CSS = `
   .zn-crumb { display:flex; align-items:center; flex-wrap:wrap; gap:4px; font-size:13px; }
   .zn-crumb button { border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font-size:13px; }
   .zn-crumb i { font-style:normal; color:var(--faint); }
-  .zn-f { display:flex; flex-direction:column; gap:4px; min-width:0; }
-  .zn-f label, .zn-f .zn-lab { font-size:12px; color:var(--muted); }
-  .zn-f label small { color:var(--faint); }
-  .zn-f input, .zn-f select { width:100%; height:34px; border:0; border-radius:var(--r-ctl); background:var(--surface-2); box-shadow:0 0 0 1px var(--line); padding:0 10px; font-size:13.5px; min-width:0; }
-  .zn-f input:focus, .zn-f select:focus { outline:none; box-shadow:0 0 0 1.5px var(--accent-line); }
-  .zn-row2 { display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px; }
-  .zn-inl { display:flex; gap:6px; }
-  .zn-ids { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); }
-  .zn-ids .num { color:var(--ink); }
   .zn-reg { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; border:0; border-radius:10px; background:var(--surface-2); box-shadow:0 0 0 1px var(--line-soft); font-size:13px; text-align:left; cursor:pointer; }
   .zn-reg i { width:14px; height:10px; border:1.5px solid var(--accent); border-radius:2px; flex:none; }
   .zn-reg .num { margin-left:auto; font-size:11px; color:var(--muted); }
   .zn-reg .ok { color:var(--ok); }
   .zn-tr { display:flex; align-items:center; gap:7px; min-height:28px; padding:0 8px; border-radius:8px; font-size:13px; white-space:nowrap; cursor:pointer; user-select:none; }
-  .zn-tr:hover, .zn-tr.hov { background:var(--surface-2); }
+  .zn-tr:hover { background:var(--surface-2); }
   .zn-tr.on { background:var(--info-soft); font-weight:600; }
-  .zn-tr.into { box-shadow:inset 0 0 0 1.5px var(--info); background:var(--info-soft); }
-  .zn-tr.before { box-shadow:inset 0 2px 0 var(--info); }
-  .zn-tr.after { box-shadow:inset 0 -2px 0 var(--info); }
   .zn-tr span.l { overflow:hidden; text-overflow:ellipsis; }
   .zn-k { flex:none; width:36px; font-size:11px; color:var(--muted); text-align:center; background:var(--sunk); border-radius:5px; line-height:18px; font-weight:400; }
   .zn-tr .m { margin-left:auto; font:11.5px var(--mono); color:var(--faint); font-weight:400; }

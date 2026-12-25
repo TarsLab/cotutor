@@ -125,7 +125,7 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
   await evaluate('document.querySelector(' + JSON.stringify(hwTile) + ').click()');
   await wait(stage + '?.querySelector(".bk-blank [data-go=album]")');
   // 系统相册选中的文件进入孩子端原有的 file input，之后的编辑、上传、铺页和认图都走正式入口。
-  await evaluate('(async () => { const cv = document.createElement("canvas"); cv.width = 600; cv.height = 800; const g = cv.getContext("2d"); g.fillStyle="white"; g.fillRect(0,0,600,800); g.fillStyle="black"; g.font="24px sans-serif"; g.fillText("3.心理辅导室的东面有两间教室。",60,460); const b = await new Promise(r=>cv.toBlob(r,"image/jpeg")); const dt = new DataTransfer(); dt.items.add(new File([b],"作业.jpg",{type:"image/jpeg"})); const el = document.querySelector("#cam input"); el.files=dt.files; el.dispatchEvent(new Event("change")); })()');
+  await evaluate('(async () => { const cv = document.createElement("canvas"); cv.width = 600; cv.height = 800; const g = cv.getContext("2d"); g.fillStyle="white"; g.fillRect(0,0,600,800); g.fillStyle="black"; g.font="24px sans-serif"; g.fillText("3.心理辅导室的东面有两间教室。",60,460); const b = await new Promise(r=>cv.toBlob(r,"image/jpeg")); const dt = new DataTransfer(); dt.items.add(new File([b],"作业.jpg",{type:"image/jpeg"})); const el = document.querySelector("#sheet input[type=file]"); el.files=dt.files; el.dispatchEvent(new Event("change")); })()');
   await wait("document.querySelector('#ps.on') && !document.querySelector('#ps-go').disabled");
   await tap('#ps-t-pen');
   await wait('!document.querySelector("#ps-pen-bar").hidden');

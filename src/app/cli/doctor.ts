@@ -96,7 +96,7 @@ async function probeLive(ws: Workspace, push: (c: DoctorCheck) => number, env: N
   if (runtime && typeof runtime !== 'string') push({ name: `live.${runtimeName}`, ok: true, required: false, detail: `API 运行时(百炼 ${runtime.model}),不起老师;真跑一轮用 cotutor send` });
   const voiced = tutors.find((x) => x.voice);
   if (!voiced) {
-    push({ name: 'live.tts', ok: true, required: false, detail: '没有老师配 voice,不探配音(点读、单词卡没有声音)' });
+    push({ name: 'live.tts', ok: true, required: false, detail: '没有老师配 voice,不探配音(课本朗读、跟学、听写没有声音)' });
     return;
   }
   // 缓存放临时目录:真合成一次,不拿 workspace 里存着的那份充数
@@ -235,7 +235,7 @@ export async function doctorWorkspace(
       push({ name: `tutor.${name}.home`, ok: there, required: true, detail: there ? `agents/${name}/ 在(会话 cwd)` : `agents/${name}/ 不在`, fix: there ? undefined : 'cotutor init 补建', cmd: there ? undefined : initCmd() });
       // 音色:一老师一音色走 API 是正路;没配的孩子端只剩浏览器合成声(只该在测试里);hidden 的老师不对孩子说话,不用音色
       const tc = ws.config.tutors[name];
-      if (tc.enabled && !tc.hidden && !cardVoice(ws.config.tutors, name)) push({ name: `tutor.${name}.voice`, ok: false, required: false, detail: `${tc.display} 没配音色(cotutor.json tutors.${name}.voice),卡上的声音(点读卡、单词卡)配不了——只适合测试`, fix: '家长端「首页」点这位老师的「样子与声音」挑一个' });
+      if (tc.enabled && !tc.hidden && !cardVoice(ws.config.tutors, name)) push({ name: `tutor.${name}.voice`, ok: false, required: false, detail: `${tc.display} 没配音色(cotutor.json tutors.${name}.voice),课本朗读、跟学、听写没有声音——只适合测试`, fix: '家长端「首页」点这位老师的「样子与声音」挑一个' });
       // 头像是图片路径时(figshot 写的 avatars/<name>.png)查文件在不在、在不在根以内;emoji 不查
       if (tc.avatar && /\.(png|jpe?g|webp|gif|svg)$/i.test(tc.avatar)) {
         const file = resolve(root, tc.avatar);
@@ -457,7 +457,7 @@ export async function doctorWorkspace(
     }
     // 配音(听写念的词、课包):应用直连百炼合成,看 key 与业务空间齐不齐;--live 真合成一句(live.tts)
     const tt = ttsTarget(TTS_MODEL, env);
-    push({ name: 'tts', ok: !('error' in tt), required: false, detail: 'error' in tt ? `卡不配音(点读、单词卡没有声音):${tt.error}` : `卡的配音走${tt.plan ? ' Token Plan' : '百炼按量'};老师配了 voice 的,点读段、单词会配音`, fix: 'error' in tt ? '家长端「首页」里填百炼' : undefined });
+    push({ name: 'tts', ok: !('error' in tt), required: false, detail: 'error' in tt ? `不配音(课本朗读、跟学、听写没有声音):${tt.error}` : `配音走${tt.plan ? ' Token Plan' : '百炼按量'};老师配了 voice 的,课本朗读、跟学、听写会配音`, fix: 'error' in tt ? '家长端「首页」里填百炼' : undefined });
 
     // ---- 实时老师的嘴:音色写错了连接照样连得上,第一次开口才报错,孩子那边嘴一直不出声 ----
     const lv = ws.config.live;

@@ -109,6 +109,8 @@
   .bk-chess-notes { font-size:clamp(15px,3vw,22px); }
 }
 @media (max-width:540px) and (orientation:portrait) {
+  /* WebKit 的滚动条会接走最右落点的竖拖，给数轴两端各留 8px。 */
+  .bk-lesson-guide[data-model="tracks"] .bk-roll-current .bk-page-art > svg { width:calc(100% - 16px); }
   .bk-lesson-guide .bk-page-art.bk-chess { grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto; }
   .bk-lesson-guide .bk-chess-notes { align-items:center; gap:.14em; padding:0; font-size:17px; }
   .bk-chess-notes .bk-lesson-answer { flex-direction:row; gap:.7em; }

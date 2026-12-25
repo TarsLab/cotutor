@@ -151,6 +151,11 @@ try {
   for (const width of [375, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.waitForFunction(w => innerWidth === w, width);
+    // 跳到最右端的 18 后，沿虚线竖拖。等旧板书滚到位，检查滚动条有没有挡住指引。
+    const end = await show(['84-3', 28, 1]);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await drag(end.from, end.to);
+    await page.locator('.bk-page-guide[data-step="2"] .bk-touch-cue').waitFor();
     for (const move of [['42-1', 0, 1], ['42-1', 2, 0], ['98-1', 2, 0]]) {
       const { from, to } = await show(move);
       await page.touchscreen.tap(from.x, from.y);

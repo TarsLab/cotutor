@@ -2,9 +2,11 @@
  * 平均分和求商的作答安排。跟学、页面与批改共用这里的格序，题型不依赖页码。
  * 同一格能从多个讲解入口回看，原页留白和附卷的位置按孩子填写的顺序编号。
  */
+import type { ItemList } from './book-exercise-slots.ts';
 import type { AnswerKind } from './book-activity.ts';
 
 type Layout = {
+  list?: ItemList;
   groups: number[]; fields: number[][]; printed: number;
   operation?: 'check' | 'match';
 };
@@ -13,6 +15,7 @@ function written(groups: number[], fields?: number[][], printed?: number, operat
   const total = groups.reduce((a, b) => a + b, 0);
   return { groups, fields: fields ?? Array.from({ length: total }, (_, i) => [i]), printed: printed ?? total, operation };
 }
+const items = (list: ItemList): Layout => ({ ...written([]), list });
 const listen = (n: number) => written([], Array.from({ length: n }, () => []));
 const attached = (groups: number[], fields?: number[][]) => written(groups, fields, 0);
 
@@ -28,7 +31,7 @@ export const sharingLayouts = {
   draw: listen(2), sign: listen(2), monkeys: written([1, 1], [[0], [0], [0], [1]]),
   balloons: written([1], [[], [0]]), recall: listen(5), map: listen(5),
   fruit: written([1, 1], [[0], [1], [0], [1], [], []], 0, 'match'),
-  translate: attached([1, 1, 1]), operators: written([3, 3, 3]), covered: attached([3, 3]),
+  translate: attached([1, 1, 1]), operators: items({ key: 'rows' }), covered: items({ key: 'expressions', extra: true }),
   rabbits: attached([2], [[1], [0, 1]]), flowers: attached([2, 2, 2], [[0, 1], [2, 3], [4, 5]]),
   bones: written([1, 1, 1], [[0], [1], [2], [2], [0], [1]], 0, 'match'),
   stories: attached([2]), journal: listen(2),

@@ -2,13 +2,14 @@
  * 平均分与求商按题图条件核对。勾选与连线读取孩子留在卷上的选择，无需识图。
  * 开放分法和自选口诀保留多种解，只有必须互相对应的算式才一起批。
  */
+import { valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { SharingLessonPlan } from '../../schema/book-activity.ts';
 import { operatorFor, parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { coveredNumber, flowerEquations, isEqualShare, sharingBoard } from '../../schema/book-sharing-material.ts';
 import type { SharingData } from '../../schema/book-sharing-source.ts';
-import { readCheck } from '../../schema/book-sharing-tasks.ts';
+import { readCheck, sharingLayouts } from '../../schema/book-sharing-tasks.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { rowChecks, type RowResult } from './book-reasoning-grade.ts';
 
@@ -51,7 +52,8 @@ function samples({ task, material: m }: SharingData): (number | string)[] {
 }
 
 export function sharingAnswers(plan: SharingLessonPlan, writes: { at: string; text: string }[]) {
-  const expected = samples(plan).map(String), ids = plan.groups.flat(), printed = printedCells(plan);
+  const values = samples(plan).map(String), ids = plan.groups.flat(), printed = printedCells(plan);
+  const expected = sharingLayouts[plan.task].list ? valuesBySlot(plan, values) : values;
   if (expected.length !== ids.length || expected.includes('-1')) return;
   // 勾选题只在选中的图上示范画钩。桃子例题的两种讲法都写入同一个商。
   const left = new Map<string, number>(printed.map((id, i) => [id, expected[i] === '留白' ? 0 : plan.task === 'monkeys' && !i ? 2 : 1]));

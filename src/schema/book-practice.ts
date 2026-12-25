@@ -2,6 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
+import { itemLayout } from './book-exercise-slots.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
@@ -34,9 +35,8 @@ export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial
     return { sizes: Array<number>(n).fill(1), fields: oneAtATime(n), order: 'slots' as const };
   }
   if (task === 'symbols' || task === 'mixed') {
-    const n = task === 'symbols' && data && 'pairs' in data ? data.pairs.length
-      : task === 'mixed' && data && 'expressions' in data ? data.expressions.length : groups.flat().length;
-    return { sizes: groups.map(row => row.length), fields: oneAtATime(n), order: 'slots' as const };
+    const { groups: sizes, fields } = itemLayout({ key: task === 'symbols' ? 'pairs' : 'expressions' }, data, groups);
+    return { sizes, fields, order: 'slots' as const };
   }
   if (task === 'classify') {
     const n = data && 'cards' in data && data.words ? data.words.first.bins.length + 1 : (groups[0]?.length ?? 0) / 2;

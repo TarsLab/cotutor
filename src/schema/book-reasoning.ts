@@ -165,7 +165,10 @@ export function printedCells(p: GuideActivity) {
     const ids = p.groups.flat();
     return sortingLayouts[p.task].printed.map(i => ids[i]);
   }
-  if (p.layout === 'sharingLesson') return p.groups.flat().slice(0, sharingLayouts[p.task].printed);
+  if (p.layout === 'sharingLesson') {
+    const { list, printed } = sharingLayouts[p.task];
+    return list ? p.groups.flat() : p.groups.flat().slice(0, printed);
+  }
   if (p.layout === 'relations') {
     const ids = p.groups.flat();
     return relationLayout(p.model, p).printed.map(i => ids[i]);

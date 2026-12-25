@@ -2,6 +2,7 @@
  * 乘法单元的示范校对与独立批改。先从题面算出格值，再检查原稿写入位置。
  * 同一道题中，连加的方向、乘数和单位要对应。可以任选分法的题不拿示范当唯一答案。
  */
+import { valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { TimesLessonPlan } from '../../schema/book-activity.ts';
 import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
@@ -88,7 +89,8 @@ function expectedValues({ task, material: m }: TimesLessonPlan, answers: string[
 }
 
 export function timesAnswers(plan: TimesLessonPlan, writes: { at: string; text: string }[], answerUnits: string[] = []) {
-  const expected = expectedValues(plan, answerUnits).map(String);
+  const values = expectedValues(plan, answerUnits).map(String);
+  const expected = timesLayouts[plan.task].list ? valuesBySlot(plan, values) : values;
   const printed = printedCells(plan);
   if (expected.length !== plan.groups.flat().length || expected.includes('undefined')) return;
   const seen = new Set<string>();
@@ -201,12 +203,13 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
   const index = groups.flat().findIndex(id => page + '.' + id === cells[0]);
   if (index < 0) return { verdict: 'unavailable' };
   const row = groups.findIndex(g => g.some(id => page + '.' + id === cells[0]));
-  const kinds = timesLayouts[task].rows.flat();
+  const { single, rows } = timesLayouts[task];
+  const kinds = rows.flat();
   let possible = variants(plan, index, expected.map(clean));
   for (const [i, value] of raw.entries()) {
     if (value === undefined) continue;
     if (!value || value === '?') return fail(cells[i], 'unclear');
-    const kind = kinds[index + i];
+    const kind = single ?? kinds[index + i];
     let text = clean(value);
     if (kind === 'equation' || kind === 'digits') {
       const parts = /^([\d+×=()\-]+)(?:\((\p{L}+)\)|(\p{L}+))?$/u.exec(text);

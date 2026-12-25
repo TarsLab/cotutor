@@ -2,6 +2,7 @@
  * 平均分与求商的题面。制稿、装包和单题编译都先验证整除关系、画面容量和选项完备性。
  * 表内题保留原有格序与入口数。示范选用的一种分法不限制孩子自行列式。
  */
+import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import type { GuideActivity } from './book-activity-source.ts';
 import { parseArithmetic, uniqueOperator } from './book-arithmetic.ts';
@@ -99,8 +100,8 @@ const schemas = {
   fruit: z.strictObject({ pineapples: fruit, pomegranates: fruit, expressions: z.array(z.string().regex(/^[1-9]\d?÷[1-9]$/)).length(4) })
     .refine(m => distinct(m.expressions) && fruitExpressions(m).sort().join('|') === [...m.expressions].sort().join('|')),
   translate: z.strictObject({ rows: z.array(division).length(3), units: units(2) }),
-  operators: z.strictObject({ rows: z.array(operator).length(9) }),
-  covered: z.strictObject({ expressions: z.array(expression).length(6) }),
+  operators: z.strictObject({ rows: z.array(operator).min(1).max(exerciseLimit) }),
+  covered: z.strictObject({ expressions: z.array(expression).min(1).max(exerciseLimit) }),
   rabbits: z.strictObject({ total, each: count, units: units() }).refine(bySize),
   flowers: z.strictObject({ name, each: count, vases: count, total, parts: z.literal(2), first: digit, units: units() })
     .refine(m => byParts(m) && m.first < m.total && m.first * 2 !== m.total && m.total - m.first <= 9),

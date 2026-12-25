@@ -13,7 +13,8 @@ import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts
 import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
-import { entryForSlot, matchGroup } from '../../schema/book-practice-lines.ts';
+import { entryForSlot } from '../../schema/book-exercise-slots.ts';
+import { matchGroup } from '../../schema/book-practice-lines.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { factStart } from '../../schema/book-reasoning.ts';

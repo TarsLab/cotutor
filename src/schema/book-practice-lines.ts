@@ -10,7 +10,6 @@ type Match = PracticeMaterial['matchFacts'];
 type Entries = { fields: number[][] };
 
 export const matchGroup = (p: Entries, entry: number) => p.fields[entry][0] / 2;
-export const entryForSlot = (p: Entries, slot: number) => p.fields.findIndex(row => row.includes(slot));
 
 // 一步表内乘除，或先乘再加减。示范、手势和核对需要相同的中间数和口诀。
 export function parsePracticeFact(expression: string) {

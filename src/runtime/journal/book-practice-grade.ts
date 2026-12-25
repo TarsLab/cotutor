@@ -2,6 +2,7 @@
  * 复习练习的家庭端核对。混合算式和连线从印刷题重算，香包的乘数可以交换。
  * 房间与分类都有多解。住户要不重不漏，开放分类在 book-table-grade.ts 按孩子的分法核对。
  */
+import { orderValues, valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import { parsePracticeFact } from '../../schema/book-practice-lines.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
@@ -83,11 +84,10 @@ function examples({ task, material: m }: PracticePlan, measureUnits?: string[]):
 
 export function practiceAnswers(plan: PracticePlan, writes: { at: string; text: string }[], measureUnits?: string[]) {
   const values = examples(plan, measureUnits), ids = plan.groups.flat(), printed = printedCells(plan);
-  const expected = values.slice();
-  const order = plan.task === 'homes' || plan.task === 'cars' || plan.task === 'classify' ? practiceOrder(plan)
+  const expected = plan.task === 'homes' || plan.task === 'cars' || plan.task === 'classify'
+    ? orderValues(practiceOrder(plan), values)
     : plan.task === 'mixed' || plan.task === 'measure' || plan.task === 'symbols' || plan.task === 'matchFacts'
-      ? plan.fields.flat() : undefined;
-  order?.forEach((slot, i) => { expected[slot] = values[i]; });
+      ? valuesBySlot(plan, values) : values;
   if (ids.length !== expected.length || expected.some(s => !s || s === '-1' || s === 'undefined') ||
       writes.length !== printed.length || printed.some(id => writes.find(w => w.at === id)?.text !== expected[ids.indexOf(id)])) return;
   return expected;

@@ -33,6 +33,7 @@
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8em .3em;
   font:500 clamp(18px,2.8vw,34px)/1.25 -apple-system,sans-serif;
 }
+.bk-times-arithmetic + .bk-times-arithmetic { margin-top:.8em; }
 .bk-times-arithmetic[data-family=true] { row-gap:0; }
 .bk-times-arithmetic[data-family=true] > div { padding:.35em 0; background:#fff7df; }
 .bk-lesson-paper[data-task=repeated] .bk-times-arithmetic { grid-template-columns:repeat(2,minmax(0,1fr)); }

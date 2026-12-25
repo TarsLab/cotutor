@@ -1,8 +1,9 @@
 /**
- * 口算与口诀题换稿测试。截取原题的若干道小题，连同格名、逐问备课、主讲和跟学一起保留。
+ * 逐项练习换稿测试。截取原题的若干道小题，连同格名、逐问备课、主讲和跟学一起保留。
  * 只给临时副本用。列长不等时保留每列的开头，避免把第一列的末尾当作第二列的开头。
  */
 import assert from 'node:assert/strict';
+import { lessonLayout } from '../src/schema/book-activity-source.ts';
 import type { PackedZone } from '../src/schema/index.ts';
 
 export function shortenExercises(q: PackedZone, lengths: number[]) {
@@ -12,9 +13,16 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
   assert.equal(e.methods.length, 1);
   assert.ok(lengths.length && lengths.every(n => n > 0));
   const count = lengths.reduce((n, k) => n + k, 0);
-  assert.ok(count <= ids.length && ids.length === starts.length);
+  const list = lessonLayout(a)?.list;
+  const offset = list && list.intro ? 1 : 0;
+  assert.ok(count <= ids.length && ids.length + offset + (list && list.revisit ? 1 : 0) === starts.length);
   let indices = ids.map((_, i) => i).slice(0, count);
-  if (a.layout === 'machine') {
+  if (list && (a.layout === 'timesLesson' || a.layout === 'sharingLesson' || a.layout === 'lengthLesson')) {
+    const data = a.material![list.key];
+    assert.ok(Array.isArray(data));
+    data.length = count;
+    if (a.layout === 'lengthLesson' && a.distanceKey) a.distanceKey.length = count;
+  } else if (a.layout === 'machine') {
     let offset = 0;
     indices = [];
     a.machines = a.machines!.slice(0, lengths.length);
@@ -37,12 +45,22 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
     else if (a.task === 'mixed' && 'expressions' in a.material) a.material.expressions.length = count;
     else throw Error('只能取单格算式');
     a.sequence.length = count;
-  } else throw Error('只能从单格口算和口诀练习取题');
+  } else throw Error('只能从支持逐项换稿的练习取题');
   const selected = indices.map(i => ids[i]);
   const remaining = selected.slice();
-  a.groups = a.layout === 'arithmetic' || a.layout === 'practice' ? lengths.map(n => remaining.splice(0, n)) : [selected];
+  a.groups = list || a.layout === 'arithmetic' || a.layout === 'practice' ? lengths.map(n => remaining.splice(0, n)) : [selected];
   a.fields = indices.map((_, i) => [i]);
-  q.regions = q.regions!.filter(r => selected.includes(r.id));
+  if (list && 'sequence' in a) {
+    // 打乱组内的存档顺序，按题稿入口反查格子。保留观察和最后回看第一项的讲解。
+    a.groups.forEach(row => row.reverse());
+    const slots = a.groups.flat();
+    a.fields = selected.map(id => [slots.indexOf(id)]);
+    indices = indices.map(i => i + offset);
+    if (list.intro) { a.fields.unshift([]); indices.unshift(0); }
+    if (list.revisit) { a.fields.push([]); indices.push(starts.length - 1); }
+    a.sequence = indices.map((_, i) => i);
+  }
+  if (q.regions) q.regions = q.regions.filter(r => selected.includes(r.id));
   e.methods[0].steps = indices.flatMap(i => steps.slice(starts[i], starts[i + 1]));
   e.follow!.entries = indices.map(i => entries[i]);
   q.teacher!.teaching!.parts = indices.map(i => parts[i]);

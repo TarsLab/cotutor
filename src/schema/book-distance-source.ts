@@ -2,6 +2,7 @@
  * 厘米和米、身体上的尺子的随书材料。按本题的版式检查图尺范围和动作是否可达。
  * 个人记录只有示范材料。无法从纸上图形推算的文字选项和单位，在编译课页时剥掉。
  */
+import { exerciseLimit, itemCount } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import type { GuideActivity } from './book-activity-source.ts';
 import { unitNames } from './book-body-points.ts';
@@ -39,10 +40,10 @@ const polygon = z.strictObject({
   return points.every(([x, y], i) => points.slice(0, i).every(([u, v]) => Math.hypot(u - x, v - y) >= 40));
 });
 const shapes = z.strictObject({ ...crop, shapes: z.array(polygon).length(3) });
-const examples = (n: number) => z.strictObject({ examples: z.array(z.strictObject({
+const examples = z.strictObject({ examples: z.array(z.strictObject({
   icon: z.enum(['课桌', '篮球场', '爪印', '水瓶', '书厚', '大象', '操场', '课本', '灯管', '教室', '大树', '铅笔', '门', '黑板', '鞋']),
   width: size(40, 620), height: size(40, 272), vertical: z.boolean(), label: word(28),
-})).length(n) });
+})).min(1).max(exerciseLimit) });
 const object = z.enum(['课本', '铅笔', '筷子', '纸条', '橡皮', '黑板', '课桌', '蜡笔', '绳子', '门', '鞋', '平伸双臂', '小朋友', '水瓶', '教室']);
 const unit = z.enum(['米', '厘米']);
 const amount = size(1, 100);
@@ -78,7 +79,7 @@ const schemas = {
       const lengths = m.spans.map(([a, b]) => b - a);
       return lengths.filter(n => n === Math.max(...lengths)).length === 1;
     }),
-  compare: z.strictObject({ pairs: z.array(z.tuple([amount, unit, amount, unit])).length(3) }),
+  compare: z.strictObject({ pairs: z.array(z.tuple([amount, unit, amount, unit])).min(1).max(exerciseLimit) }),
   crayon: pairItems,
   rope: z.strictObject({ metres: size(1, 5) }),
   readings: z.strictObject({ ...crop, rows: z.array(row).length(3) }),
@@ -96,10 +97,10 @@ const schemas = {
   copy: line,
   flag: lengths(3).safeExtend({ markers: MarkerList }),
   pole: z.strictObject({ amount, parts: size(3, 15), questions: questions(2) }),
-  units: examples(3),
+  units: examples,
   edges: z.strictObject({ item: object, width: size(120, 580), height: size(80, 254) }),
   blocks: z.strictObject({ ...crop, names: names(2), solids: pair(z.tuple([size(100, 560), size(80, 210)])) }),
-  objects: examples(4),
+  objects: examples,
   crossing: z.strictObject({ straight: size(4, 10), turns: z.array(point).length(4),
     labels: pair(z.enum(['乌龟', '蚂蚁'])).refine(unique), foods: pair(z.enum(['小鱼', '苹果'])).refine(unique) })
     .refine(m => m.turns.every(([x, y], i) => y >= 75 && y <= 234 && x >= 96 && x <= 675 && (!i || x - m.turns[i - 1][0] >= 80))),
@@ -110,7 +111,7 @@ const schemas = {
   rectangle: z.strictObject({ width: size(2, 8), height: size(1, 6), side: size(1, 6) }).refine(m => m.width > m.height),
   practice: z.strictObject({ items: z.array(object).length(3) }),
   count: shapes,
-  chooseUnit: examples(6),
+  chooseUnit: examples,
   chain: z.strictObject({ items: pair(object), metres: size(1, 5) }),
   half: z.strictObject({ left: size(1, 25), object: word(4) }),
   golomb: z.strictObject({
@@ -139,7 +140,8 @@ export function validDistanceMaterial(task: DistanceTask, value: unknown, key?: 
   if (!schemas[task].safeParse(value).success) return false;
   const p = { task, material: value } as DistanceData;
   const values = distanceValues(p, key);
-  return !!values && values.length === distanceLayouts[task].groups.reduce((n, a) => n + a, 0);
+  const { list, groups } = distanceLayouts[task];
+  return !!values && values.length === (list ? itemCount(list, value) : groups.reduce((n, a) => n + a, 0));
 }
 
 export function publicDistance({ distanceKey, ...a }: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {

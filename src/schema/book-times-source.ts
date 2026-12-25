@@ -2,6 +2,7 @@
  * 表内乘法题稿的材料契约。每种答卷有固定的格序，材料可变，校验时既看单个数的范围，
  * 也看整题是否能按既定格序走完。单位填空的参考值只供家庭服务编译批改规则。
  */
+import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { uniqueOperator } from './book-arithmetic.ts';
 import type { GuideActivity } from './book-activity-source.ts';
@@ -78,7 +79,7 @@ const schemas = {
     .refine(m => distinct(m.sizes) && m.sizes.every(a => m.total % a === 0 && m.total / a >= 2 && m.total / a <= 9)),
   triangles: z.strictObject({ cols: small.min(3), rows: small.min(2).max(4), move: count.max(4), pictures: pictures(), units })
     .refine(m => m.move < m.cols),
-  repeated: z.strictObject({ rows: z.array(z.tuple([amount.min(2), amount.min(2)])).length(4) })
+  repeated: z.strictObject({ rows: z.array(z.tuple([amount.min(2), amount.min(2)])).min(1).max(exerciseLimit) })
     .refine(m => m.rows.every(p => p[0] * p[1] <= 99 && bySize(p)[1] <= 9)),
   change: z.strictObject({ rows: z.array(z.tuple([count, count.min(3).max(8)])).length(2), pictures: pictures(2) }),
   sign: z.strictObject({ example: row }),
@@ -105,8 +106,7 @@ const schemas = {
   sixFacts: z.strictObject({ rows: z.array(reversible).length(3), parts: z.array(z.tuple([amount, amount])).length(2) })
     .refine(m => m.rows.length === 3 && m.parts.every(([a, b]) => a + b === m.rows[0][0] * m.rows[0][1])),
   ants: z.strictObject({ legs: z.literal(6), counts: z.array(count).length(2), units }),
-  mixed: z.strictObject({ expressions: z.array(z.string()).length(12) })
-    .refine(m => m.expressions.every((s, i) => i < 9 ? /^[1-9]×[1-9]$/.test(s) : expression.safeParse(s).success)),
+  mixed: z.strictObject({ expressions: z.array(z.union([z.string().regex(/^[1-9]×[1-9]$/), expression])).min(1).max(exerciseLimit) }),
   trays: z.strictObject({ rows: rows(3), missing: digit, pictures: pictures(3) }).refine(m => m.rows.length === 3 && m.missing < m.rows[2][0]),
   families: z.strictObject({ each: count, counts: z.array(count.max(8)).length(3) }),
   compare: z.strictObject({ rows: z.array(z.tuple([count, count, digit])).length(2), pictures: pictures(2), units })
@@ -114,7 +114,7 @@ const schemas = {
   table: z.strictObject({ printed: z.array(coord).length(3), example: coord })
     .refine(m => distinct(m.printed.map(String)) && printedProduct(m.printed, ...m.example) &&
       m.printed.filter(([r]) => r === 1).length === 2 && m.printed.some(([r]) => r === 2)),
-  signs: z.strictObject({ rows: z.array(z.tuple([digit, digit, amount])).length(6) })
+  signs: z.strictObject({ rows: z.array(z.tuple([digit, digit, amount])).min(1).max(exerciseLimit) })
     .refine(m => m.rows.every(row => {
       const op = uniqueOperator(row);
       return op && op !== '÷';
@@ -141,7 +141,7 @@ const schemas = {
       const gaps = timesLayouts.rhymes.rows[i * (i + 1) / 2 + j]?.length;
       return gaps === 2 ? s === '_' + fact[1] + '_' : s === fact.slice(0, 2) + '_' || s === '_';
     }))),
-  chains: z.strictObject({ expressions: z.array(expression).length(6) }),
+  chains: z.strictObject({ expressions: z.array(expression).min(1).max(exerciseLimit) }),
   cars: z.strictObject({ perSet: count, price: digit, sets: count, units }).refine(m => m.price * m.perSet * m.sets <= 99),
   batteries: z.strictObject({ packs: row, boards: count, units }),
   cats: z.strictObject({ each: count, count, more: count, compare: amount }).refine(m => m.more > m.count && m.each * m.more !== m.compare),

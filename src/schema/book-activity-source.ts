@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { exerciseLimit, type ItemList, itemLayout, rowLimit as handwritingLimit, validItemFields } from './book-exercise-slots.ts';
 import { validDistanceMaterial } from './book-distance-source.ts';
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
 import { validCampusMaterial } from './book-campus-source.ts';
@@ -35,7 +36,6 @@ const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
 const count = z.int().min(1).max(9);
 const pair = z.tuple([count, count]);
 // 印刷格可并成整行算式。独立手写的一组最多九处，口算、缺数式和除法机器都按手写格计数。
-const handwritingLimit = 9;
 const cells = {
   groups: z.array(z.array(name).min(1).max(10)).min(1).max(160),
   fields: z.array(z.array(z.int().min(0).max(1439)).min(1).max(10)).min(1).max(160),
@@ -44,6 +44,10 @@ const cells = {
 };
 const headed = { ...cells, heading: name, badge: name };
 const sequenced = { ...headed, sequence: z.array(z.int().min(0).max(159)).min(1).max(160) };
+// 逐项练习不因单元不同而改上限。各题型的组合格、观察入口和附卷仍按相应布局核对。
+const itemGroups = z.array(z.array(name).min(1).max(handwritingLimit)).max(exerciseLimit);
+const itemFields = (width: number) => z.array(z.array(z.int().min(0).max(exerciseLimit - 1)).max(width))
+  .min(1).max(exerciseLimit + 2);
 const quantity = z.int().min(1).max(99);
 const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).min(1).max(48);
 // 观察不写格。同一张图可以连续推导两步，回到原卷求助时仍应落到正确的一步。
@@ -101,9 +105,9 @@ const illustration = z.discriminatedUnion('task', [
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
-    material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(7).optional(),
-    groups: z.array(z.array(name).min(1).max(7)).max(3), notes: z.array(name).min(1).max(10).optional(),
-    fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) })
+    material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(exerciseLimit).optional(),
+    groups: itemGroups, notes: z.array(name).min(1).max(10).optional(),
+    fields: itemFields(4) })
     .refine(a => a.material === undefined ? a.distanceKey === undefined : validDistanceMaterial(a.task, a.material, a.distanceKey),
       '长度题的题面条件或判题依据与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
@@ -119,20 +123,18 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     .refine(a => a.material === undefined || validSortingMaterial(a.task, a.material), '分类与整理的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
     material: z.record(z.string(), z.unknown()).optional(), answerUnits: z.array(z.string().regex(/^\p{Script=Han}{1,3}$/u)).min(1).max(3).optional(),
-    groups: z.array(z.array(name).min(1).max(8)).max(33),
-    fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) })
+    groups: itemGroups, fields: itemFields(8) })
     .refine(a => a.material === undefined || validTimesMaterial(a.task, a.material), '表内乘法的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('sharingLesson'), task: z.enum(sharingTasks),
     material: z.record(z.string(), z.unknown()).optional(),
-    groups: z.array(z.array(name).min(1).max(4)).max(3),
-    fields: z.array(z.array(z.int().min(0).max(10)).max(4)).min(1).max(9) })
+    groups: itemGroups, fields: itemFields(4) })
     .refine(a => a.material === undefined || validSharingMaterial(a.task, a.material), '平均分与求商的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('relations'), model: relationModel,
     groups: z.array(z.array(name).min(1).max(6)).max(4),
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).length(5).optional(),
-    fields: z.array(z.array(z.int().min(0).max(47)).max(5)).min(1).max(48) }),
+    fields: itemFields(5) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
     material: z.record(z.string(), z.unknown()).optional(),
@@ -181,18 +183,23 @@ export type GuideActivity = z.infer<typeof GuideActivitySchema>;
 type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
-export function lessonLayout(a?: GuideActivity) {
+type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
+export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   switch (a?.layout) {
-    case 'lengthLesson': return distanceLayouts[a.task];
+    case 'lengthLesson':
+    case 'sharingLesson': {
+      const shape = a.layout === 'lengthLesson' ? distanceLayouts[a.task] : sharingLayouts[a.task];
+      return shape.list ? itemLayout(shape.list, a.material, a.groups) : shape;
+    }
     case 'campus': return campusLayouts[a.task];
-    case 'sharingLesson': return sharingLayouts[a.task];
     case 'sorting': {
       const { groups, fields: steps, printed } = sortingLayouts[a.task];
       const fields = a.task === 'pairs' ? steps.map((row, i) => i === 2 ? pairFields(a) : row) : steps;
       return { groups, fields, printed: printed.length };
     }
     case 'timesLesson': {
-      const { rows, fields, extra } = timesLayouts[a.task];
+      const { rows, fields, extra, list } = timesLayouts[a.task];
+      if (list) return itemLayout(list, a.material, a.groups);
       return { groups: rows.map(row => row.length), fields, printed: extra ? 0 : rows.flat().length };
     }
     case 'relations': {
@@ -248,18 +255,18 @@ export function activityProblems(q: Item): string[] {
         errors.push('答格、入口或讲评与题型不符');
       // 自评每行可单独选择，题号只引入这一页，不逐行替孩子做选择。
       const main = a.layout === 'relations' && a.model.kind === 'reflection' ? 1 : fields.length;
-      if (a.fields.length !== fields.length || a.sequence.length !== main ||
-          fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
+      const valid = layout.list ? validItemFields(a, fields) : fields.every((row, i) => mapped(i, ...row));
+      if (a.fields.length !== fields.length || a.sequence.length !== main || !valid)
+        errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'practice') {
       const { fields, sizes, order } = practiceMapping(a.task, a.material, a.groups);
       const extra = a.task === 'factsLife' || a.task === 'poultry';
       if (!shape(sizes) || fields.flat().length !== ids.length || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
           a.whole || !q.teacher?.feedback || q.kind !== 'problem') errors.push('复习练习缺少对应的答格、入口或讲评');
       // 单格入口可任意换序。连线的得数和线头同进同出，必须属于同一道式子。
-      const wrong = fields.some((row, i) => {
+      const wrong = order === 'slots' ? !validItemFields(a, fields) : fields.some((row, i) => {
         const cells = a.fields[i];
         if (cells?.length !== row.length) return true;
-        if (order === 'slots') return false;
         if (order === 'pairs') return cells[0] % 2 !== 0 || cells[1] !== cells[0] + 1;
         if (order === 'groups') return row.some((j, k) => (j < sizes[0]) !== (cells[k] < sizes[0]));
         return !mapped(i, ...row);

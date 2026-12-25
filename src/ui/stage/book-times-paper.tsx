@@ -2,6 +2,7 @@
  * 1～6 的表内乘法独立答卷。实物按原图裁出，题面和交卷图共用同一组格位。
  * 连加、乘法、口诀和答数各自落笔，保留书上已经印好的数字与运算符。
  */
+import { itemRows } from '../../schema/book-exercise-slots.ts';
 import type { TimesLessonPlan } from '../../schema/book-activity.ts';
 import type { TimesMaterial } from '../../schema/book-times-source.ts';
 import { addition, familyExpressions, sequence } from '../../schema/book-times-material.ts';
@@ -198,12 +199,24 @@ export function TimesPaper(props: Props) {
       <div>1 只蚂蚁有 {m.legs} 条腿。</div>
       {m.counts.map((n, g) => <div key={g} className="bk-times-line">{n} 只蚂蚁有{gap(g)}条腿。</div>)}
     </>;
-    case 'repeated': case 'mixed': case 'families': case 'chains': {
-      const rows = task === 'families' ? familyExpressions(m) : task === 'repeated' ? m.rows.map(p => p.join('×')) : m.expressions;
-      return <div className="bk-times-arithmetic" data-family={task === 'families'}>
-        {rows.map((s, g) => <div key={g} className="bk-times-pair">{s}＝{field(g, 0)}</div>)}
-      </div>;
+    case 'repeated': case 'mixed': case 'chains': case 'signs': {
+      const rows = itemRows(plan);
+      // 原书每式独立成组时连续排。多格一组的练习按稿另起一行。
+      const lines = rows.every(row => row.length === 1) ? [rows.flat()] : rows;
+      return <>{lines.map(row => <div key={row[0].cell} className="bk-times-arithmetic">
+        {row.map(({ cell, item, group, column }) => {
+          if (task === 'signs') {
+            const [a, b, c] = m.rows[item];
+            return <div key={cell} className="bk-times-pair">{a}{sign(group, column)}{b} ＝ {c}</div>;
+          }
+          const text = task === 'repeated' ? m.rows[item].join('×') : m.expressions[item];
+          return <div key={cell} className="bk-times-pair">{text}＝{field(group, column)}</div>;
+        })}
+      </div>)}</>;
     }
+    case 'families': return <div className="bk-times-arithmetic" data-family="true">
+      {familyExpressions(m).map((s, g) => <div key={g} className="bk-times-pair">{s}＝{field(g, 0)}</div>)}
+    </div>;
     case 'trays': case 'cats': return <>
       {(task === 'cats' ? [0] : [0, 1, 2]).map(g => <div key={g} className="bk-times-stack">
         {task === 'cats' ? <div>每只小猫钓 {m.each} 条鱼，{m.count} 只小猫钓多少条鱼？</div> : illustrate(g)}
@@ -220,9 +233,6 @@ export function TimesPaper(props: Props) {
       </div>)}
     </div>;
     case 'table': return <ProductTable field={field} {...m}/>;
-    case 'signs': return <div className="bk-times-arithmetic">
-      {m.rows.map(([a, b, c], g) => <div key={g} className="bk-times-pair">{a}{sign(g, 0)}{b} ＝ {c}</div>)}
-    </div>;
     case 'frogs': return <>
       <div>1 只青蛙 {m.parts.map(([label, each]) => each + ' ' + label).join('，')}。</div>
       {m.counts.map((n, g) => <div key={g} className="bk-times-line">

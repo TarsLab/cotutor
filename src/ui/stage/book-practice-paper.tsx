@@ -4,7 +4,8 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
-import { entryForSlot, matchGroup, matchPaper } from '../../schema/book-practice-lines.ts';
+import { itemRows } from '../../schema/book-exercise-slots.ts';
+import { matchGroup, matchPaper } from '../../schema/book-practice-lines.ts';
 import { practiceOrder } from '../../schema/book-practice-tables.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { comparisonLabel, decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
@@ -158,11 +159,9 @@ export function PracticePaper(props: Props) {
     case 'matchFacts': return <MatchFacts {...props} plan={plan} key={String(pencil.erasing)}/>;
     case 'symbols':
     case 'mixed': {
-      const ids = groups.flat();
-      return <>{groups.map((row, g) => <div key={g} style={{ '--items': row.length } as React.CSSProperties}
+      return <>{itemRows(plan).map((row, g) => <div key={g} style={{ '--items': row.length } as React.CSSProperties}
         className={'bk-lesson-facts bk-practice-' + task}>
-        {row.map((id, j) => {
-          const i = entryForSlot(plan, ids.indexOf(id));
+        {row.map(({ cell: id, column: j, item: i }) => {
           if (task === 'mixed') return <div key={id}>
             <span>{m.expressions[i].replace('-', '−')} ＝</span>{field(g, j)}
           </div>;

@@ -153,7 +153,10 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   }
   if (p.layout === 'campus' && p.task === 'record') return 'character';
   if (p.layout === 'sorting') return sortingKind(p.task, index);
-  if (p.layout === 'timesLesson') return timesLayouts[p.task].rows.flat()[index];
+  if (p.layout === 'timesLesson') {
+    const { single, rows } = timesLayouts[p.task];
+    return single ?? rows.flat()[index];
+  }
   if (p.layout === 'sharingLesson') return sharingKind(p.task, index);
   if (p.layout === 'relations') return relationLayout(p.model).rows.flat()[index];
   if (p.layout === 'practice') {

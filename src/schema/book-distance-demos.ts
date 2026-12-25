@@ -7,6 +7,7 @@ import type { DistanceData } from './book-distance-source.ts';
 import { crossingMap } from './book-distance-board.ts';
 import { checkedLength, sailPairs, sparsePair, spanLength, unitSymbol } from './book-distance-material.ts';
 import { distanceLayoutSteps } from './book-distance-steps.ts';
+import { itemStarts } from './book-exercise-slots.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
 import { distanceValues } from './book-distance-values.ts';
 import { layoutProblem } from './book-lesson-layout.ts';
@@ -105,7 +106,10 @@ function countAt({ task, material: m }: DistanceData, entry: number, frame: numb
 
 export function distanceDemos(p: DistanceData, follow: BookFollow, key?: string[]) {
   const values = distanceValues(p, key);
-  return values && follow.entries.length === distanceLayouts[p.task].fields.length && follow.entries.every((entry, i) => {
+  if (!values) return false;
+  const { fields, list } = distanceLayouts[p.task];
+  const count = list ? itemStarts(list, values.length) : fields.length;
+  return follow.entries.length === count && follow.entries.every((entry, i) => {
     if (entry.kind !== 'lesson' || layoutProblem(distanceLayoutSteps(p, i), entry)) return false;
     const { task, material: m } = p;
     if ((task === 'tools' || task === 'ancient' || task === 'clothing') && i && entry.title !== m.questions[i - 1].ask) return false;

@@ -2,7 +2,8 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { entryForSlot, matchPosition } from '../../schema/book-practice-lines.ts';
+import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
+import { matchPosition } from '../../schema/book-practice-lines.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
 import { connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
@@ -34,7 +35,10 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
   const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
   const study = studyPlan(zone), connection = connectionPlan(zone), practice = practicePlan(zone);
   const times = timesLessonPlan(zone), length = lengthLessonPlan(zone), illustration = illustrationTask(zone);
-  const quantity = times ?? sharingLessonPlan(zone) ?? relationPlan(zone) ?? sortingPlan(zone);
+  const sharing = sharingLessonPlan(zone);
+  const quantity = times ?? sharing ?? relationPlan(zone) ?? sortingPlan(zone);
+  const sheet = times ?? sharing ?? length;
+  const items = sheet && itemIndexes(sheet);
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
   const rows: number[] = [];
@@ -52,6 +56,24 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     if (plan?.layout === 'quotient') {
       const n = plan.withResult ? 3 : 2;
       position = '第' + (1 + Math.floor(index / n)) + '组' + ['除法等号后', '口诀括号内', '“商是”后面'][index % n];
+    }
+    // 原笔按答卷顺序抄写。题面按讲解顺序取，跳过观察和回看入口，不带教师用的单位答案。
+    if (items) {
+      const item = items[index];
+      if (times?.task === 'mixed' || times?.task === 'chains') position += '，' + times.material.expressions[item] + '等号后';
+      if (times?.task === 'repeated') position += '，' + times.material.rows[item].join('×') + '等号后';
+      const sign = times?.task === 'signs' ? times : sharing?.task === 'operators' ? sharing : undefined;
+      if (sign) {
+        const [a, b, c] = sign.material.rows[item];
+        position += '，' + a + '○' + b + '=' + c + '的圆圈内';
+      }
+      if (sharing?.task === 'covered') position += '，' + sharing.material.expressions[item] + '的方框内';
+      if (length?.task === 'compare') {
+        const [a, u, b, v] = length.material.pairs[item];
+        position += '，' + a + u + '和' + b + v + '之间';
+      }
+      if (length?.task === 'units' || length?.task === 'objects' || length?.task === 'chooseUnit')
+        position += '，' + length.material.examples[item].label + '后面';
     }
     if (practice?.task === 'sachets') position = '第' + (1 + Math.floor(index / 5)) + '问的' +
       ['答句括号', '算式左数', '算式圆圈内', '算式右数', '等号后'][index % 5];

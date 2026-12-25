@@ -2,11 +2,12 @@
  * 平均分与求商的手写答卷。原图按纸面千分比裁出，每幅图旁的记号独立保存。
  * 同一个数在图、答句和等式里含义不同，原书留了两格就让孩子分别填写。
  */
-import type { SharingData } from '../../schema/book-sharing-source.ts';
+import { itemRows } from '../../schema/book-exercise-slots.ts';
+import type { SharingLessonPlan } from '../../schema/book-activity.ts';
 import './book-sharing-paper.css';
 
 type Props = {
-  plan: SharingData;
+  plan: SharingLessonPlan;
   field(group: number, index: number): React.ReactNode;
   illustrate(group: number): React.ReactNode;
 };
@@ -73,15 +74,15 @@ export function SharingPaper({ plan, field, illustrate }: Props) {
         : i === 1 ? '被除数是 ' + a + '，除数是 ' + b + '，商是几？' : a + ' 里面有几个 ' + b + '？'}
       {formula(i)}
     </div>)}</>;
-    case 'operators': return <div className="bk-division-matrix">
-      {m.rows.map(([a, b, c], i) => <div className="bk-reason-line" key={i}>{a}{field(Math.floor(i / 3), i % 3)}{b} ＝ {c}</div>)}
-    </div>;
-    case 'covered': return <div className="bk-division-matrix">
-      {m.expressions.map((s, i) => {
-        const [l, r] = s.split('□');
-        return <div className="bk-reason-line" key={i}>{l}{field(Math.floor(i / 3), i % 3)}{r}</div>;
-      })}
-    </div>;
+    case 'operators': case 'covered': return <>{itemRows(plan).map(row =>
+      <div className="bk-division-matrix" key={row[0].cell}>
+        {row.map(({ cell, item, group, column }) => {
+          const [left, right] = task === 'operators'
+            ? [m.rows[item][0], m.rows[item][1] + ' ＝ ' + m.rows[item][2]]
+            : m.expressions[item].split('□');
+          return <div className="bk-reason-line" key={cell}>{left}{field(group, column)}{right}</div>;
+        })}
+      </div>)}</>;
     case 'rabbits': return result('需要', 0, '个笼子');
     case 'flowers': return <>{[
       '每个花瓶插 ' + m.each + ' 枝' + m.name + '，' + m.vases + ' 个花瓶插多少枝？',

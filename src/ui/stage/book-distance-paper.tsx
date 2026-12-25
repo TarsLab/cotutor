@@ -2,7 +2,8 @@
  * 长度和身体尺的独立答卷。读尺时留出整把图尺，量纸书上的斜线和图形时另配同尺度的活动尺。
  * 记录自己物品的长度只在原书落笔，不在这里另设有标准答案的空。
  */
-import type { DistanceData } from '../../schema/book-distance-source.ts';
+import { itemRows } from '../../schema/book-exercise-slots.ts';
+import type { LengthLessonPlan } from '../../schema/book-activity.ts';
 import { distanceLayouts } from '../../schema/book-distance-tasks.ts';
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
 import { checkInk, readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -13,7 +14,7 @@ import { BodyMatches, HeadLengths } from './book-body-paper.tsx';
 import './book-distance-paper.css';
 
 export type DistanceProps = ChoiceProps & {
-  plan: DistanceData; groups: string[][];
+  plan: LengthLessonPlan; groups: string[][];
   field(g: number, i: number): React.ReactNode;
   illustrate(g: number): React.ReactNode;
 };
@@ -71,8 +72,8 @@ function Checks(props: DistanceProps) {
 
 function Written(props: DistanceProps) {
   const { plan: { task, material: m }, field, illustrate } = props;
-  const gap = (i: number, before: string, after: string) =>
-    <div key={i} className="bk-distance-fill"><span>{before}</span>{field(0, i)}<span>{after}</span></div>;
+  const gap = (i: number, before: string, after: string, group = 0) =>
+    <div key={group + '-' + i} className="bk-distance-fill"><span>{before}</span>{field(group, i)}<span>{after}</span></div>;
   const lines = (labels: string[], unit: string) =>
     <div className="bk-distance-row">{labels.map((word, i) => gap(i, word, unit))}</div>;
   switch (task) {
@@ -88,7 +89,10 @@ function Written(props: DistanceProps) {
     </>;
     case 'longest': return <>{illustrate(0)}{gap(0, '第', '号铅笔最长。')}</>;
     case 'compare': return <div className="bk-distance-compare">
-      {m.pairs.map(([a, u, b, v], i) => gap(i, a + u, b + v))}
+      {itemRows(props.plan).flat().map(({ group, column, item }) => {
+        const [a, u, b, v] = m.pairs[item];
+        return gap(column, a + u, b + v, group);
+      })}
     </div>;
     case 'crayon': return <>{illustrate(0)}{lines(m.items.map(o => o.name + '长'), '厘米')}</>;
     case 'cut': return <>
@@ -98,7 +102,7 @@ function Written(props: DistanceProps) {
     </>;
     case 'sides': case 'count': return <>{illustrate(0)}{lines(['左图', '中图', '右图'], '条')}</>;
     case 'units': case 'objects': case 'chooseUnit':
-      return <>{m.examples.map(({ label }, i) => gap(i, label, '。'))}</>;
+      return <>{itemRows(props.plan).flat().map(({ group, column, item }) => gap(column, m.examples[item].label, '。', group))}</>;
     case 'blocks': return <>{illustrate(0)}{lines(m.names.map(s => s + '有'), '条线段。')}</>;
     case 'crossing': return <><Crossing m={m}/>{gap(0, m.labels[0] + '要爬', '厘米才能吃到' + m.foods[0] + '。')}
       <div>你还能提出什么数学问题？试着说一说、解一解。</div></>;

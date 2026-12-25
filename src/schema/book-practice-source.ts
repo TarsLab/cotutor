@@ -2,6 +2,7 @@
  * 整册练习材料的制稿契约。核对题目给出的原图、数量和跟学示范，
  * 未知材料、非整除的分组、不能唯一确定的符号都在装包前拦截。单位答案只留在服务端。
  */
+import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { hasWords, words, type Described } from './book-exercise-words.ts';
 import type { GuideActivity } from './book-activity-source.ts';
@@ -73,11 +74,11 @@ const schemas = {
     links: z.strictObject({ x: grid(4), y: grid(1, 10), columns: z.tuple([grid(0, 10), grid(0, 10)]) }),
   }).refine(({ expressions, rhymes, links }) => distinct(rhymes) && rhymes.length === links.y.length &&
     links.columns.flat().length === expressions.length && expressions.every(expr => rhymes.includes(parsePracticeFact(expr)?.fact ?? ''))),
-  symbols: z.strictObject({ pairs: z.array(symbolPair).min(1).max(48), options }).refine(({ pairs, options }) => {
+  symbols: z.strictObject({ pairs: z.array(symbolPair).min(1).max(exerciseLimit), options }).refine(({ pairs, options }) => {
     const signs = [...options.operations, ...options.comparisons];
     return pairs.every(pair => signs.includes(practiceSymbol(pair)!));
   }),
-  mixed: z.strictObject({ expressions: z.array(mixed).min(1).max(48) }),
+  mixed: z.strictObject({ expressions: z.array(mixed).min(1).max(exerciseLimit) }),
   compareLengths: z.strictObject({ pencilCm: digit.max(8), knifeCm: digit, picture, words: words.compareLengths.optional() }).refine(m => m.pencilCm > m.knifeCm),
   measure: z.strictObject({ segments: z.array(z.int().min(1).max(10)).min(1).max(6), guides: z.array(guide).min(1).max(6) })
     .refine(({ segments, guides }) => segments.length === guides.length && distinct(guides.map(g => g.label)) &&

@@ -21,12 +21,18 @@ import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
+import { lessonLayout } from '../src/schema/book-activity-source.ts';
 import { shortenExercises } from '../tests/_book-short-exercises.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
 
 // 口算缩成三行，除法机器保留两列各自的开头。只改变临时副本，不改原题印好的格。
 function shortRows(a) {
+  const shape = lessonLayout(a);
+  if (shape?.list && a.groups.flat().length > 1) {
+    const n = Math.min(6, a.groups.flat().length - 1);
+    return n > 2 ? [1, n - 1] : [n];
+  }
   switch (a.layout) {
     case 'arithmetic': return a.expressions.length > 6 ? [1, 3, 2] : a.expressions.length > 1 ? [1] : undefined;
     case 'family': return a.facts.length > 1 ? [(a.facts.length - 1) * 3] : undefined;
@@ -582,7 +588,7 @@ try {
     if (activities[copy.id].groups.flat().length !== activities[original].groups.flat().length) resized++;
     if (lengths) {
       assert.notEqual(activities[copy.id].starts.length, activities[original].starts.length);
-      assert.equal(activities[copy.id].starts.length, copy.teacher.activity.groups.flat().length);
+      assert.equal(activities[copy.id].starts.length, copy.teacher.activity.fields.length);
     }
     for (const field of ['material', 'model', 'operation', 'numbers', 'relay', 'poster', 'fingers',
       'expressions', 'facts', 'equations', 'machines', 'total', 'item', 'parts', 'gaps', 'flowers', 'card', 'examples',

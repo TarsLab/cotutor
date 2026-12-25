@@ -48,7 +48,7 @@ export function distanceReveal(plan: LengthLessonPlan, i: number, step: number) 
       case 'draw': if (i !== 1) seen = [0]; break;
       case 'copy': seen = [0]; break;
       case 'pole': seen = i === 2 ? [0] : i === 4 ? [0, 1] : [1]; break;
-      case 'units': if (i === 4) seen = [0]; break;
+      case 'units': if (i === fields.length - 1) seen = fields[1]; break;
     }
   }
   const ids = plan.groups.flat();

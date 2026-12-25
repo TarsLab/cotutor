@@ -2,6 +2,7 @@
  * 长度与身体尺的家庭服务核对。量图用图上标出的刻度，画线看两端的距离，实物记录不核对。
  * 识图只抄原书格和附卷里的手写值。勾选、连点和尺上的操作由家庭服务从原笔直接还原。
  */
+import { valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { LengthLessonPlan } from '../../schema/book-activity.ts';
 import { decodeSpan, sailEdges, sailOrder } from '../../schema/book-distance-material.ts';
 import { distanceLayouts } from '../../schema/book-distance-tasks.ts';
@@ -13,11 +14,11 @@ import type { RowResult } from './book-reasoning-grade.ts';
 
 /** 两次示范可以回到同一格。核对格名、次数和内容，不能要求勾选题向空白处写字。 */
 export function distanceAnswers(plan: LengthLessonPlan, writes: { at: string; text: string }[], key?: string[]) {
-  const expected = distanceValues(plan, key);
-  if (!expected) return;
-  const ids = plan.groups.flat();
-  if (ids.length !== expected.length) return;
-  const printed = ids.slice(0, distanceLayouts[plan.task].printed);
+  const values = distanceValues(plan, key);
+  const ids = plan.groups.flat(), layout = distanceLayouts[plan.task];
+  if (!values || ids.length !== values.length) return;
+  const expected = layout.list ? valuesBySlot(plan, values) : values;
+  const printed = layout.list ? ids : ids.slice(0, layout.printed);
   const remaining = new Map(printed.map((id, i) => [id, expected[i] === '留白' ? 0 : plan.task === 'crossing' ? 2 : 1]));
   for (const { at, text } of writes) {
     const left = remaining.get(at);

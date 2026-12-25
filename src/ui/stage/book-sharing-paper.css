@@ -10,6 +10,7 @@
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(9em,100%),1fr));
   gap:1.2em .3em; font:500 clamp(19px,2.8vw,36px)/1.25 -apple-system,sans-serif;
 }
+.bk-division-matrix + .bk-division-matrix { margin-top:1.2em; }
 .bk-division-matrix .bk-reason-line { gap:.18em; }
 .bk-division-matrix .bk-blank-target { width:var(--blank); }
 .bk-lesson-paper[data-task=operators] .bk-division-matrix .bk-blank-target {

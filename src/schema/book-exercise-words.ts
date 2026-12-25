@@ -4,6 +4,7 @@
  * 源稿兼容没有整组用词的旧版，补齐后才可编成课堂使用的材料。
  */
 import { z } from 'zod';
+import { exerciseLimit, inlineGroups } from './book-exercise-slots.ts';
 
 const name = z.string().min(1).max(5).regex(/^\p{Script=Han}+$/u);
 const unit = name.max(1);
@@ -14,8 +15,8 @@ const counted = z.strictObject({ item: name.max(3), units });
 const exchange = z.strictObject({ source: counted, common: counted, target: counted, icon: z.enum(['balls', 'labels']) })
   .refine(w => new Set([w.source.item, w.common.item, w.target.item]).size === 3);
 const grouped = { item: name, unit, group: unit };
-const line = (slots: number) => z.string().min(1).max(36).regex(/^[\p{Script=Han}，。、《》_]+$/u)
-  .refine(s => s.split('_').length === slots + 1);
+const line = z.string().min(1).max(36).regex(/^[\p{Script=Han}，。、《》_]+$/u)
+  .refine(s => s.includes('_') && !s.includes('米'));
 
 // 用首个量词印题，其余写法只供核对。同一字不能同时指件数和排数。
 // 分两次时，第二次只处理第一张表的一列。值只描述可见属性，不能写一串答案编号。
@@ -63,9 +64,13 @@ export const words = {
   compareLengths: z.strictObject({ items: names, icon: z.enum(['stationery', 'bars']) }),
   // 首行从姓名之后接起。下划线依次放入五个量和写字格，不能在文案中另写数字或预填单位。
   lengthUnits: z.strictObject({
-    lines: z.tuple([line(3), line(1), line(1)]),
-    icons: z.tuple([z.enum(['child', 'line']), z.enum(['palm', 'line']), z.enum(['step', 'line']), z.enum(['pole', 'line'])]),
-  }).refine(w => w.lines.every(s => !s.includes('米'))),
+    lines: z.array(line).min(1).max(exerciseLimit),
+    icons: z.array(z.enum(['child', 'palm', 'step', 'pole', 'line'])).min(1).max(exerciseLimit),
+  }).refine(({ lines, icons }) => {
+    const sizes = inlineGroups(lines);
+    return sizes.length === icons.length && sizes.every((n, i) => n === 1 ||
+      n === 2 && (icons[i] === 'child' || icons[i] === 'line'));
+  }),
   poultry: z.strictObject({ animals: names, unit, icon: z.enum(['birds', 'labels']),
     groups: z.array(unit).max(6) }).refine(({ animals: [a, b], unit, groups }) =>
     !a.includes(b) && !b.includes(a) && new Set([unit, '种', '倍', ...groups]).size === groups.length + 3),

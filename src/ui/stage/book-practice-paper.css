@@ -44,7 +44,7 @@
   .bk-practice-facts > div + div > div { justify-content:center; width:50%; }
 }
 @media (max-width:480px) {
-  .bk-practice-facts:nth-child(3) > div + div > div { width:100%; }
+  .bk-practice-facts > div + div > div[data-wide="true"] { width:100%; }
 }
 .bk-match-facts {
   position:relative; margin:2vh auto; height:clamp(300px,64vh,60vw);

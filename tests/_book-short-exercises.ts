@@ -15,7 +15,10 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
   const count = lengths.reduce((n, k) => n + k, 0);
   const list = lessonLayout(a)?.list;
   const offset = list && list.intro ? 1 : 0;
-  assert.ok(count <= ids.length && ids.length + offset + (list && list.revisit ? 1 : 0) === starts.length);
+  // 末尾的自拟问题用一个入口同时收提问和答数。截短时只从前面的计算中取题。
+  const pose = a.layout === 'practice' && a.task === 'factsLife';
+  assert.ok(count <= ids.length - (pose ? 2 : 0));
+  assert.equal(ids.length + offset + (list?.revisit ? 1 : 0) - Number(pose), starts.length);
   let indices = ids.map((_, i) => i).slice(0, count);
   if (list && (a.layout === 'timesLesson' || a.layout === 'sharingLesson' || a.layout === 'lengthLesson')) {
     const data = a.material![list.key];
@@ -43,7 +46,21 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
   } else if (a.layout === 'practice' && a.material) {
     if (a.task === 'symbols' && 'pairs' in a.material) a.material.pairs.length = count;
     else if (a.task === 'mixed' && 'expressions' in a.material) a.material.expressions.length = count;
-    else throw Error('只能取单格算式');
+    else if (a.task === 'factsLife' && 'instructions' in a.material) {
+      const m = a.material;
+      m.expressions.length = count;
+      if (m.models) m.models.length = count;
+      m.instructions = [...m.instructions.slice(0, lengths.length), m.instructions.at(-1)!];
+    } else if (a.task === 'lengthUnits' && 'scenes' in a.material) {
+      const m = a.material;
+      m.scenes.length = count;
+      a.measureUnits!.length = count;
+      m.words!.icons.length = lengths.length;
+      const lines = m.words!.lines;
+      const last = lines.findIndex((_, i) => lines.slice(0, i + 1).join('').split('_').length === count + 1);
+      assert.ok(last >= 0, '在整句结束处截断');
+      lines.length = last + 1;
+    } else throw Error('只能取逐项练习');
     a.sequence.length = count;
   } else throw Error('只能从支持逐项换稿的练习取题');
   const selected = indices.map(i => ids[i]);
@@ -59,6 +76,12 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
     if (list.intro) { a.fields.unshift([]); indices.unshift(0); }
     if (list.revisit) { a.fields.push([]); indices.push(starts.length - 1); }
     a.sequence = indices.map((_, i) => i);
+  }
+  if (pose && a.layout === 'practice') {
+    a.groups.push(ids.slice(-2));
+    a.fields.push([count, count + 1]);
+    indices.push(starts.length - 1);
+    a.sequence.push(count);
   }
   if (q.regions) q.regions = q.regions.filter(r => selected.includes(r.id));
   e.methods[0].steps = indices.flatMap(i => steps.slice(starts[i], starts[i + 1]));

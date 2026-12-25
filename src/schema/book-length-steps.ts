@@ -3,6 +3,7 @@
  * 随平板旋转和缩放一起变化。估计时先藏住刻度，让孩子有时间自己想。
  */
 import type { PracticeMaterial } from './book-practice-source.ts';
+import { unitParts } from './book-practice.ts';
 import { drag, swipe, tap, type Action } from './book-lesson-story.ts';
 import type { layout } from './book-lesson-layout.ts';
 
@@ -11,10 +12,17 @@ export const rulerLine = 129;
 export const rulerHome = 246;
 
 // 短段用轻点标出，避免手指盖住两端。
-export const unitPaths: Action[] = [
-  swipe([350, 302], [350, 102]), tap(350, 72), swipe([133, 210], [319, 210]),
-  swipe([102, 245], [380, 245]), swipe([354, 303], [354, 30]),
-];
+export function unitIllustration(m: PracticeMaterial['lengthUnits'], index: number) {
+  const { icon, part, size } = unitParts(m.words)[index];
+  let action: Action;
+  if (part) action = tap(350, 72);
+  else if (size === 2) action = swipe([350, 302], [350, 102]);
+  else if (icon === 'step') action = swipe([102, 245], [380, 245]);
+  else if (icon === 'pole') action = swipe([354, 303], [354, 30]);
+  else if (icon === 'child') action = swipe([350, 302], [350, 42]);
+  else action = swipe([133, 210], [319, 210]);
+  return { icon, part, size, action };
+}
 
 type Board = ReturnType<typeof layout>;
 
@@ -35,8 +43,8 @@ function measure(index: number, { add, show }: Board, { segments: segmentCm }: P
   show();
 }
 
-function lengthUnits(index: number, { add, show }: Board) {
-  add('ready', unitPaths[index]);
+function lengthUnits(index: number, { add, show }: Board, material: PracticeMaterial['lengthUnits']) {
+  add('ready', unitIllustration(material, index).action);
   show();
 }
 

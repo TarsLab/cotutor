@@ -3,6 +3,7 @@
  * 每幅定格只取当前小问和已演示的步骤，卷面上孩子自己的答案不参加绘制。
  */
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { factModel } from '../../schema/book-practice-lines.ts';
 import { cardNumber } from '../../schema/book-practice-tables.ts';
 import { cardAt, cardBoard, dishX, dotX, factAt, matchLane, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
 import { LengthIllustration } from './book-length-picture.tsx';
@@ -17,7 +18,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * Math.max(t, 0);
 const progress = (step: number, fraction: number, i: number) => step > i ? 1 : step === i ? fraction : -1;
 
 function Dishes({ index, step, fraction, material }: Progress & { material: PracticeMaterial['factsLife'] }) {
-  const apples = index === material.expressions.length, share = index === 4;
+  const apples = index === material.expressions.length, share = !apples && factModel(material, index) === 'parts';
   const { first, b } = apples ? { first: material.example[1], b: material.example[0] } : factAt(material.expressions[index]);
   const n = share ? b : first, size = share ? first : b;
   const done = lit(progress(step, fraction, apples ? 1 : 0), n);
@@ -56,8 +57,9 @@ function Calculation({ index, step, fraction, material }: Progress & { material:
       <text x="688" y="261" fill={warm}>= {step > 1 ? value : '□'}</text>
     </>}
   </g>;
-  const rows = lit(progress(step, fraction, index === 0 ? 1 : 0), b);
-  const dots = !index ? lit(progress(step, fraction, 0), a) : 0;
+  const example = factModel(material, index) === 'countRows';
+  const rows = lit(progress(step, fraction, example ? 1 : 0), b);
+  const dots = example ? lit(progress(step, fraction, 0), a) : 0;
   return <>{range(b).map(r => <g key={r} transform={at(0, rowY(r, b))}>
     {r < rows && <>
       <rect x={dotX(0, a) - 29} y="-19" width={a * 55 + 3} height="38" rx="16" fill={r % 2 ? honey : mint}/>

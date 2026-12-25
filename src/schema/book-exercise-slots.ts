@@ -37,12 +37,20 @@ function permutation(slots: number[], n: number) {
     slots.every(i => Number.isInteger(i) && i >= 0 && i < n);
 }
 
-export function validItemFields(p: Sheet, expected: number[][]) {
+export function validItemFields(p: Sheet, expected: number[][], withinRow = false) {
   const n = p.groups.flat().length;
   const slots = p.fields.flat();
-  return n > 0 && n <= exerciseLimit && permutation(slots, n) &&
-    p.fields.length === expected.length && expected.every((row, i) => p.fields[i].length === row.length);
+  if (!n || n > exerciseLimit || !permutation(slots, n) || p.fields.length !== expected.length ||
+      expected.some((row, i) => p.fields[i].length !== row.length)) return false;
+  if (!withinRow) return true;
+  // 分段练习不能把一道式子排到另一段说明下。成对的提问与答数还须按原顺序保留。
+  const rows = p.groups.flatMap((row, group) => row.map(() => group));
+  return expected.every((row, i) => row.every((slot, j) =>
+    row.length > 1 ? slot === p.fields[i][j] : rows[slot] === rows[p.fields[i][j]]));
 }
+
+// 连在一起的空同读一个量，如 1 米 30 厘米。行内每一段对应一个图例和一组原笔。
+export const inlineGroups = (lines: string[]) => lines.flatMap(line => (line.match(/_+/g) ?? []).map(s => s.length));
 
 export const entryForSlot = (p: Entries, slot: number) => p.fields.findIndex(row => row.includes(slot));
 

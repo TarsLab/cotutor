@@ -105,7 +105,8 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
         const expr = parseArithmetic(m.expressions[i]);
         if (tool.mode === 'groups') return expr?.op === '×' && groups(expr.a, expr.b);
         if (tool.mode === 'share') return expr?.op === '÷' && tool.total === expr.a &&
-          ('parts' in tool ? tool.parts : tool.each) === expr.b;
+          ('parts' in tool ? tool.parts : tool.each) === expr.b &&
+          (!m.models || m.models[i] === ('parts' in tool ? 'parts' : 'each'));
         return true;
       }
       case 'sachets':

@@ -3,7 +3,7 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
-import { matchPosition, parsePracticeFact } from './book-practice-lines.ts';
+import { factModel, matchPosition, parsePracticeFact } from './book-practice-lines.ts';
 import { cardGroups } from './book-practice-tables.ts';
 import { practiceSymbol } from './book-practice.ts';
 import type { PracticeData, PracticeMaterial } from './book-practice-source.ts';
@@ -24,26 +24,27 @@ export const rowY = (i: number, rows: number) => 165 + (i - (rows - 1) / 2) * Ma
 export const dotX = (i: number, size: number) => 362 + (i - (size - 1) / 2) * 55;
 export const dishX = (i: number, n: number) => 400 + (i - (n - 1) / 2) * Math.min(146, 742 / n);
 
-function calculate(i: number, { add, show }: Board, { expressions: practiceExpressions, example }: PracticeMaterial['factsLife']) {
+function calculate(i: number, { add, show }: Board, material: PracticeMaterial['factsLife']) {
+  const { expressions, example } = material;
   const plates = example[1];
-  if (i === practiceExpressions.length) {
+  if (i === expressions.length) {
     add('count', tap(dishX(0, plates), 160));
     add('group', swipe([dishX(0, plates), 160], [dishX(plates - 1, plates), 160]));
     show(3);
     return;
   }
-  const { a, b, division, first, extra } = factAt(practiceExpressions[i]);
+  const { a, b, division, first, extra } = factAt(expressions[i]);
   if (extra) {
     add('multiply', swipe([194, 90], [364, 90]));
     add('result', drag([279, 90], [279, 241]));
   } else if (division) {
-    const share = i === 4, plates = share ? b : first;
+    const share = factModel(material, i) === 'parts', plates = share ? b : first;
     const y = share ? 112 : 160;
     add('group', swipe([dishX(0, plates), y], [dishX(plates - 1, plates), y]), share ? undefined : plates);
     if (share) add('count', swipe([dishX(0, plates), 112], [dishX(0, plates), 208]), first);
   } else {
     const top = rowY(0, b);
-    if (i === 0) add('count', swipe([dotX(0, a), top], [dotX(a - 1, a), top]), a);
+    if (factModel(material, i) === 'countRows') add('count', swipe([dotX(0, a), top], [dotX(a - 1, a), top]), a);
     add('group', swipe([362, top], [362, rowY(b - 1, b)]), b);
   }
   show();
@@ -188,7 +189,7 @@ export function practiceLayoutSteps(p: PracticePlan, index: number): LessonLayou
     case 'mixed': mixed(index, board, p.material); break;
     case 'compareLengths': lengthActions.compareLengths(index, board, p.material); break;
     case 'measure': lengthActions.measure(index, board, p.material); break;
-    case 'lengthUnits': lengthActions.lengthUnits(index, board); break;
+    case 'lengthUnits': lengthActions.lengthUnits(index, board, p.material); break;
     case 'homes': situationActions.homes(index, board, p.material); break;
     case 'cars': situationActions.cars(index, board, p.material); break;
     case 'poultry': situationActions.poultry(index, board, p.material); break;

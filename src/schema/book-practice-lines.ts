@@ -23,6 +23,28 @@ export function parsePracticeFact(expression: string) {
     fact: multiplicationFact(division ? first : a, b), value };
 }
 
+export const factModels = ['rows', 'countRows', 'each', 'parts', 'chain'] as const;
+type FactModel = typeof factModels[number];
+
+// 同一道除法可以平均分成几份，也可以每份放几个。明确给出画法时，换序保留本式的分法。
+export function validFactModel(expression: string, model?: FactModel) {
+  const f = parsePracticeFact(expression);
+  if (!f) return false;
+  if (f.extra) return !model || model === 'chain';
+  if (f.b < 2 || (f.division ? f.first : f.a) < 2) return false;
+  return !model || (f.division ? model === 'parts' || model === 'each' : model === 'rows' || model === 'countRows');
+}
+
+export function factModel({ expressions, models }: PracticeMaterial['factsLife'], i: number): FactModel {
+  if (models) return models[i];
+  // 沿用未分项指定画法的题稿。第一道纯乘法先数一行，第一道除法先分再数。
+  const s = expressions[i];
+  if (/[+-]/.test(s)) return 'chain';
+  const divide = s.includes('÷');
+  const first = expressions.findIndex(e => !/[+-]/.test(e) && e.includes('÷') === divide) === i;
+  return divide ? first ? 'parts' : 'each' : first ? 'countRows' : 'rows';
+}
+
 export function matchPosition({ links: { columns } }: Match, index: number) {
   const left = index < columns[0].length;
   const row = left ? index : index - columns[0].length;

@@ -72,12 +72,12 @@ function cubeProblem(m: Material['cube']): OpenProblem {
   };
 }
 
-// 同一题前三问有固定答案，第四问由孩子给出全部条件，不能借前面的口算卡补数。
+// 最后一问由孩子给出全部条件，不能借前面的口算卡补数。
 const life: OpenProblem = {
   format: 'number', life: true, stems: [],
   units: [['元', '块钱'], ['厘米', '公分'], ...Array.from('个张块本支枝根只朵盒箱袋包串盘篮颗粒枚件盏行排列棵人位名组班队桌把辆条双对套杯瓶碗筐份次页天周岁米斤角分层节幅头台间圈片桶栋架匹').map(x => [x]),
     ['分钟'], ['小时'], ['千克'], ['千米'], ['公斤'], ['小朋友']],
-  rules: '只看第4问生活题的自拟问题和手写答数，前面算式卡和结果不属于条件。' +
+  rules: '只看最后一问生活题的自拟问题和手写答数，前面算式卡和结果不属于条件。' +
     '必须是条件充分的生活问题，能用乘法或除法解决。只有算式、缺少条件或只需加减填retry。' +
     'boxes分别是问题和答数，答数可省单位。按问题真实所求给出单位。不要因为答数错误否决成立的问题。',
 };
@@ -103,7 +103,7 @@ function openProblem(zone: string) {
     // 生活题允许孩子另选物品，题稿用到的量词也要能在自拟问题里用。
     const { unit, group } = practice.material.words;
     const extra = [...new Set([unit, group])].filter(u => !life.units.some(list => list.includes(u)));
-    return { ...life, units: [...life.units, ...extra.map(u => [u])], stems: ['', '', '', practice.material.instructions[3]] };
+    return { ...life, units: [...life.units, ...extra.map(u => [u])], stems: practice.material.instructions.map((s, i, all) => i === all.length - 1 ? s : '') };
   }
   if (practice?.task === 'poultry') return poultryProblem(practice.material);
   const reasoning = reasoningPlan(zone);

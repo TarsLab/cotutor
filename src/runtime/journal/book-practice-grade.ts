@@ -86,8 +86,7 @@ export function practiceAnswers(plan: PracticePlan, writes: { at: string; text: 
   const values = examples(plan, measureUnits), ids = plan.groups.flat(), printed = printedCells(plan);
   const expected = plan.task === 'homes' || plan.task === 'cars' || plan.task === 'classify'
     ? orderValues(practiceOrder(plan), values)
-    : plan.task === 'mixed' || plan.task === 'measure' || plan.task === 'symbols' || plan.task === 'matchFacts'
-      ? valuesBySlot(plan, values) : values;
+    : valuesBySlot(plan, values);
   if (ids.length !== expected.length || expected.some(s => !s || s === '-1' || s === 'undefined') ||
       writes.length !== printed.length || printed.some(id => writes.find(w => w.at === id)?.text !== expected[ids.indexOf(id)])) return;
   return expected;

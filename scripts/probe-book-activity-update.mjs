@@ -553,6 +553,12 @@ try {
     for (const step of steps) if (step.tool) step.tool.board.layout.right = [...material.rhymes];
     assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '多了一句口诀，旧的连线不能接着用');
     for (const step of steps) for (const move of step.workMoves ?? []) if (move[0] === 0) move[2]++;
+    const life = practice('factsLife'), story = practice('lengthUnits');
+    shortenExercises(life, [4, 3]);
+    const models = life.teacher.activity.material.models = ['countRows', 'rows', 'rows', 'rows', 'each', 'each', 'each'];
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具|示范|跟学/, '第一道除法按份数分，不能改成按每份个数分');
+    models[4] = 'parts';
+    shortenExercises(story, [2, 1]);
     const circles = practice('symbols');
     shortenExercises(circles, [1, 3, 1]);
     const { options } = circles.teacher.activity.material;
@@ -566,11 +572,11 @@ try {
     guide.label = '乙';
     assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
     guide.label = label;
-    for (const q of [match, circles, sums, lengths]) {
+    for (const q of [match, circles, sums, lengths, life, story]) {
       const { groups, fields } = q.teacher.activity;
       const before = groups.flat();
       if (q === match || q === lengths) groups.reverse();
-      else groups.forEach(row => row.reverse());
+      else (q === life ? groups.slice(0, -1) : groups).forEach(row => row.reverse());
       const after = groups.flat();
       for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
     }

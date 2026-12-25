@@ -164,7 +164,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
     if (p.task === 'lengthUnits') return 'unit';
     if (p.task === 'homes' || (p.task === 'cars' || p.task === 'classify') && tableHeaders(p).includes(index)) return 'fact';
     if (p.task === 'poultry') return index === 4 ? 'question' : index % 2 ? 'digits' : 'equation';
-    if (p.task === 'factsLife' && index === 10) return 'question';
+    if (p.task === 'factsLife' && index === p.material.expressions.length) return 'question';
     if (p.task === 'sachets' && index % 5 === 2) return 'character';
   }
   if (p.layout === 'connections') return index < printedProductCount ? 'digits' : 'division';

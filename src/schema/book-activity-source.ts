@@ -133,7 +133,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: z.array(z.array(name).min(1).max(6)).max(4),
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
-    material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).length(5).optional(),
+    material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).min(1).max(exerciseLimit).optional(),
     fields: itemFields(5) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
@@ -264,7 +264,7 @@ export function activityProblems(q: Item): string[] {
       if (!shape(sizes) || fields.flat().length !== ids.length || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
           a.whole || !q.teacher?.feedback || q.kind !== 'problem') errors.push('复习练习缺少对应的答格、入口或讲评');
       // 单格入口可任意换序。连线的得数和线头同进同出，必须属于同一道式子。
-      const wrong = order === 'slots' ? !validItemFields(a, fields) : fields.some((row, i) => {
+      const wrong = order === 'slots' || order === 'sections' ? !validItemFields(a, fields, order === 'sections') : fields.some((row, i) => {
         const cells = a.fields[i];
         if (cells?.length !== row.length) return true;
         if (order === 'pairs') return cells[0] % 2 !== 0 || cells[1] !== cells[0] + 1;

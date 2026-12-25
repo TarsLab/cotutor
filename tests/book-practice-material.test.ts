@@ -85,7 +85,8 @@ for (const original of Object.values(bookActivities())) {
       p.material.scenes[4] = ['模型旗杆高', 40];
       const story = p.material.words;
       assert.equal(words.lengthUnits.safeParse({ ...story, lines: ['身高__，掌宽_。', '一步大约长_。', '旗杆高_米。'] }).success, false);
-      assert.equal(words.lengthUnits.safeParse({ ...story, lines: ['身高_，掌宽_。', '一步大约长_。', '旗杆高_。'] }).success, false);
+      const missing = { ...story, lines: ['身高_，掌宽_。', '一步大约长_。', '旗杆高_。'] };
+      assert.equal(publicPractice({ ...p, measureUnits: units, material: { ...p.material, words: missing } }, {}), undefined);
       assert.equal(publicPractice(p, {}), undefined);
       assert.equal(practiceAnswers(p, []), undefined);
       assert.deepEqual(demoUnits(['星星身高 1 米 32 厘米']), ['米', '厘米']);

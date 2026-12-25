@@ -2,17 +2,17 @@
  * 整册练习材料的制稿契约。核对题目给出的原图、数量和跟学示范，
  * 未知材料、非整除的分组、不能唯一确定的符号都在装包前拦截。单位答案只留在服务端。
  */
-import { exerciseLimit } from './book-exercise-slots.ts';
+import { exerciseLimit, inlineGroups } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { hasWords, words, type Described } from './book-exercise-words.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { box, picture, checkDemos, type Demonstration } from './book-exercise-material.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
-import { parsePracticeFact } from './book-practice-lines.ts';
+import { factModels, parsePracticeFact, validFactModel } from './book-practice-lines.ts';
 import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import { cardGroups, cardNumber, carTotals, homeRooms, residentName } from './book-practice-tables.ts';
-import { demoUnits, poultryCounts, practiceSymbol, type PracticeTask } from './book-practice.ts';
+import { demoUnits, unitParts, poultryCounts, practiceSymbol, type PracticeTask } from './book-practice.ts';
 
 const digit = z.int().min(2).max(9);
 const label = z.string().trim().min(1).max(12).regex(/^\p{Script=Han}+$/u);
@@ -51,11 +51,12 @@ const options = z.strictObject({
 const guide = z.strictObject({ label: label.max(6), reference: z.union([z.literal('unit'), z.int().nonnegative()]) });
 const schemas = {
   factsLife: z.strictObject({
-    expressions: z.array(z.string().max(6)).length(10), example: pair,
-    instructions: z.array(z.string().min(1).max(70)).length(4),
+    expressions: z.array(z.string().max(6)).min(1).max(exerciseLimit - 2), example: pair,
+    models: z.array(z.enum(factModels)).min(1).max(exerciseLimit - 2).optional(),
+    instructions: z.array(z.string().min(1).max(70)).min(2).max(exerciseLimit - 1),
     words: words.factsLife.optional(),
-  }).refine(({ expressions }) => expressions.every((s, i) => i >= 7 ? mixed.safeParse(s).success :
-    fact.safeParse(s).success && (i < 4 ? /^[2-9]×[2-9]$/.test(s) : s.includes('÷') && Number(s.at(-1)) >= 2 && parseArithmetic(s)!.result >= 2))),
+  }).refine(({ expressions, instructions, models }) => instructions.length <= expressions.length + 1 &&
+    (!models || models.length === expressions.length) && expressions.every((s, i) => validFactModel(s, models?.[i]))),
   classify: z.strictObject({ cards: z.array(card).min(3).max(20), picture, words: words.classify.optional() })
     .refine(({ cards, words }) => {
       if (!distinct(cards.map(cardNumber))) return false;
@@ -83,7 +84,10 @@ const schemas = {
   measure: z.strictObject({ segments: z.array(z.int().min(1).max(10)).min(1).max(6), guides: z.array(guide).min(1).max(6) })
     .refine(({ segments, guides }) => segments.length === guides.length && distinct(guides.map(g => g.label)) &&
       guides.every((g, i) => g.reference === 'unit' || g.reference < i)),
-  lengthUnits: z.strictObject({ scenes: z.array(z.tuple([label.max(5), amount])).length(5), student: label.max(4), words: words.lengthUnits.optional() }),
+  lengthUnits: z.strictObject({
+    scenes: z.array(z.tuple([label.max(5).refine(s => !s.includes('米')), amount])).min(1).max(exerciseLimit),
+    student: label.max(4), words: words.lengthUnits.optional(),
+  }).refine(m => !m.words || m.scenes.length === inlineGroups(m.words.lines).reduce((n, size) => n + size, 0)),
   homes: z.strictObject({ center: label.max(4), box, rooms: z.array(room).min(2).max(4),
     origin: z.tuple([percent, percent]).optional(), words: words.homes.optional() })
     .refine(m => {
@@ -119,6 +123,7 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
   if ((a.task === 'lengthUnits') !== !!measureUnits ||
       !schemas[a.task].safeParse(a.material).success || !hasWords(a.task, a.material)) return;
   const p = a as Omit<typeof a, 'task' | 'material'> & PracticeData;
+  if (p.task === 'lengthUnits' && measureUnits?.length !== p.material.scenes.length) return;
   if (!script.follow) return p;
   const { task, material: m } = p;
   let rows: (Demonstration | null)[];
@@ -155,13 +160,16 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
       break;
     }
     case 'measure': rows = m.segments.map((n, i) => [{ numbers: [n], terms: [m.guides[i].label, '厘米'] }]); break;
-    case 'lengthUnits':
+    case 'lengthUnits': {
+      const parts = unitParts(m.words);
       rows = m.scenes.map(([, amount], i) => [{
-        numbers: i === 1 ? [m.scenes[0][1], amount] : [amount], terms: i < 2 ? [m.student] : [],
+        numbers: parts[i].part ? [m.scenes[i - 1][1], amount] : [amount],
+        terms: parts[i].icon === 'child' || parts[i].size === 2 ? [m.student] : [],
       }]);
-      if (script.follow.entries.some((entry, i) => entry.kind !== 'lesson' ||
-          demoUnits(entry.frames.at(-1)?.demo).join() !== (i === 1 ? measureUnits!.slice(0, 2).join() : measureUnits![i]))) return;
+      if (script.follow.entries.some((entry, i) => entry.kind !== 'lesson' || !parts[i] ||
+          demoUnits(entry.frames.at(-1)?.demo).join() !== measureUnits!.slice(i - parts[i].part, i + 1).join())) return;
       break;
+    }
     case 'homes': {
       const center = m.center + m.words.suffix;
       rows = [[{ terms: [center], numbers: [] }], null, ...homeRooms(m).map(r =>

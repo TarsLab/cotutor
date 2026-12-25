@@ -2,7 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
-import { itemLayout } from './book-exercise-slots.ts';
+import { inlineGroups, itemLayout } from './book-exercise-slots.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
@@ -11,21 +11,32 @@ export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
 export type PracticeTask = typeof practiceTasks[number];
 
 const oneAtATime = (n: number) => Array.from({ length: n }, (_, i) => [i]);
-type FixedTask = Exclude<PracticeTask, 'classify' | 'homes' | 'cars' | 'matchFacts' | 'symbols' | 'mixed' | 'measure'>;
+type FixedTask = Exclude<PracticeTask, 'factsLife' | 'lengthUnits' | 'classify' | 'homes' | 'cars' | 'matchFacts' | 'symbols' | 'mixed' | 'measure'>;
 const practiceGroups: Record<FixedTask, number[]> = {
-  factsLife: [4, 3, 3, 2], sachets: [5, 5, 5], compareLengths: [1, 1], lengthUnits: [2, 1, 1, 1],
+  sachets: [5, 5, 5], compareLengths: [1, 1],
   poultry: [2, 2, 2],
 };
 const practiceFields: Record<FixedTask, number[][]> = {
-  factsLife: [...oneAtATime(10), [10, 11]],
   sachets: [0, 5, 10].map(i => [i, i + 1, i + 2, i + 3, i + 4]),
-  compareLengths: [[0], [1]], lengthUnits: oneAtATime(5),
+  compareLengths: [[0], [1]],
   poultry: [[], [0, 1], [], [2, 3], [4, 5]],
 };
 
 // 原稿可在组内调换存档位置。分组长度和每个起点所需的格数按图中材料复核。
 export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial | undefined, groups: string[][]) {
   const index = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => offset + i);
+  if (task === 'factsLife') {
+    const m = data && 'instructions' in data ? data : undefined;
+    const n = m?.expressions.length ?? Math.max(0, groups.flat().length - 2);
+    const sections = (m?.instructions.length ?? groups.length) - 1;
+    const sizes = index(sections).map(i => groups[i]?.length ?? 0);
+    return { sizes: [...sizes, 2], fields: [...oneAtATime(n), [n, n + 1]], order: 'sections' as const };
+  }
+  if (task === 'lengthUnits') {
+    const m = data && 'scenes' in data ? data : undefined;
+    const sizes = m?.words ? inlineGroups(m.words.lines) : groups.map(row => row.length);
+    return { sizes, fields: oneAtATime(m?.scenes.length ?? groups.flat().length), order: 'slots' as const };
+  }
   if (task === 'matchFacts') {
     const n = data && 'rhymes' in data ? data.expressions.length : groups.length;
     return { sizes: Array<number>(n).fill(2), fields: index(n).map(i => [2 * i, 2 * i + 1]), order: 'pairs' as const };
@@ -52,6 +63,13 @@ export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial
     return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], order: 'groups' as const };
   }
   return { sizes: practiceGroups[task], fields: practiceFields[task], order: 'fixed' as const };
+}
+
+// 每个连续量只用一个图例。读到第二段时还要展示第一段，示范和动作据此找相邻两格。
+export function unitParts({ lines, icons }: PracticeMaterial['lengthUnits']['words']) {
+  return inlineGroups(lines).flatMap((size, group) => Array.from({ length: size }, (_, part) => ({
+    icon: icons[group], part, size,
+  })));
 }
 
 // 单位只在跟学的本帧示范出现时才画，独立答卷无需读取标准答案。

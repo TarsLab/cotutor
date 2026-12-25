@@ -170,10 +170,10 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
         (index < practice.material.rooms.length ? practice.material.words.resident : '方向')
       : practice.task === 'cars' ? index < practice.material.kinds.length ? '第一张表第' +
         num(practiceOrder(practice).indexOf(index) + 1) + '种' + practice.material.words.item + '的' + practice.material.words.quantity : '第二张表'
-      : practice.task === 'lengthUnits' ? practice.material.scenes[index][0] + '的单位'
+      : practice.task === 'lengthUnits' ? practice.material.scenes[entryForSlot(practice, index)][0] + '的单位'
       : practice.task === 'measure' ? practice.material.guides[entryForSlot(practice, index)].label + '这条线段的长度'
       : practice.task === 'compareLengths' ? comparisonLabel(practice.material, index) + '多少的答数'
-      : practice.task === 'factsLife' && index >= 10 ? '生活题'
+      : practice.task === 'factsLife' && index >= practice.material.expressions.length ? '生活题'
       : '第' + num(index + 1) + '道算式的得数';
     return revisit(where);
   }

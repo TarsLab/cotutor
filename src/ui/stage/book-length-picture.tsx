@@ -2,7 +2,7 @@
  * 跟学用的图尺。量线段时零刻度随手指贴上左端，比较长短时两件文具与尺保持对齐。
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
-import { cmX, rulerHome, rulerLine, unitPaths } from '../../schema/book-length-steps.ts';
+import { cmX, rulerHome, rulerLine, unitIllustration } from '../../schema/book-length-steps.ts';
 import { measureReference } from '../../schema/book-practice-lines.ts';
 import { demoUnits } from '../../schema/book-practice.ts';
 import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
@@ -134,31 +134,32 @@ function Pole() {
   </g>;
 }
 
-function Units({ index, step, fraction, demo, material: { scenes: lengthScenes, words } }:
+function Units({ index, step, fraction, demo, material }:
   Progress & { material: PracticeMaterial['lengthUnits'] }) {
-  const t = progress(step, fraction, 0), [label, amount] = lengthScenes[index];
+  const t = progress(step, fraction, 0), [label, amount] = material.scenes[index];
   const units = demoUnits(demo), unit = units.at(-1);
-  const action = unitPaths[index], [x, y] = action.from;
+  const { icon, part, size, action } = unitIllustration(material, index), [x, y] = action.from;
   const [ex, ey] = action.gesture === 'tap' ? [350, 42] : action.to;
   return <>
-    {words.icons[Math.max(0, index - 1)] === 'line' ? <>
+    {icon === 'line' ? <>
       <path d={'M' + x + ' ' + y + 'L' + ex + ' ' + ey} stroke={green} strokeWidth="12" strokeLinecap="round"/>
       <circle cx={x} cy={y} r="11" fill={green}/><circle cx={ex} cy={ey} r="11" fill={green}/>
-    </> : index < 2 ? <>
+    </> : icon === 'child' ? <>
       <g transform="translate(220 300)"><Child/></g>
-      <path d="M85 302H391M220 42H385M295 102H385" stroke="#739499" strokeWidth="3" strokeDasharray="7 4"/>
-      {index === 1 && <>
+      <path d={size === 2 ? 'M85 302H391M220 42H385M295 102H385' : 'M85 302H391M220 42H385'}
+        stroke="#739499" strokeWidth="3" strokeDasharray="7 4"/>
+    </> : icon === 'palm' ? <Palm/> : icon === 'step' ? <Footsteps/> : <Pole/>}
+    {!!part && <>
         <path d="M350 302V102" stroke={green} strokeWidth="9"/>
         <path d="M350 102V42" stroke={warm} strokeWidth="9"/>
-        <text x="405" y="221" fill={green}>{lengthScenes[0][1]} {units[0] ?? '（ ）'}</text>
-      </>}
-    </> : index === 2 ? <Palm/> : index === 3 ? <Footsteps/> : <Pole/>}
+        <text x="405" y="221" fill={green}>{material.scenes[index - 1][1]} {units[0] ?? '（ ）'}</text>
+    </>}
     {action.gesture !== 'tap' && <>
       <path d={'M' + x + ' ' + y + 'L' + ex + ' ' + ey} stroke="#a4b9bf" strokeWidth="7" strokeLinecap="round"/>
       {t > 0 && <path d={'M' + x + ' ' + y + 'L' + (x + (ex - x) * t) + ' ' + (y + (ey - y) * t)}
         stroke={green} strokeWidth="10" strokeLinecap="round"/>}
     </>}
-    <g transform={'translate(' + (index === 3 ? 665 : 591) + ' 163)'}>
+    <g transform={'translate(' + (icon === 'step' ? 665 : 591) + ' 163)'}>
       <rect x="-119" y="-97" width="238" height="194" rx="29" fill={step ? mint : honey}/>
       <text fill={ink} y="-31" fontSize="36">{label}</text>
       <text y="52" fontSize="51" fill={step ? green : warm}>{amount} {step && unit ? unit : '（ ）'}</text>

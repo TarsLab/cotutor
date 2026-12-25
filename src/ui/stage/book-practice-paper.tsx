@@ -70,7 +70,14 @@ export function PracticePaper(props: Props) {
   const { plan, field, groups, blocked, illustrate, change, openAnswer, at, image, pencil } = props;
   const gap = (g: number, i = 0) => <span className="bk-lesson-gap">（{field(g, i)}）</span>;
   const { task, material: m } = plan;
-  const length = (index: number) => task === 'lengthUnits' && <span className="bk-length-unit">{m.scenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
+  const pose = (instruction: string, units: string[]) => {
+    const group = groups.length - 1;
+    return <div className="bk-practice-life bk-paper-row">
+      <div>（{group + 1}）{instruction}</div>
+      <Pose long ids={groups[group]} group={group} units={units} disabled={blocked} field={i => field(group, i)}
+        at={at} change={change} openAnswer={openAnswer}/>
+    </div>;
+  };
   switch (task) {
     case 'homes': {
       const { rooms, words: w } = m, n = rooms.length, slots = practiceOrder(plan), center = m.center + w.suffix;
@@ -118,24 +125,16 @@ export function PracticePaper(props: Props) {
         <div>（{g + 1}）{m.owner}家养了多少{m.words.unit}{animal}？</div>
         <div>{field(g, 0)}<span>答：{m.owner}家养了{field(g, 1)}{m.words.unit}{animal}。</span></div>
       </div>)}
-      <div className="bk-practice-life bk-paper-row">
-        <div>（3）请提出其他数学问题并解答。</div>
-        <Pose long ids={groups[2]} group={2} units={[m.words.unit, ...m.words.groups]} disabled={blocked} field={i => field(2, i)}
-          at={at} change={change} openAnswer={openAnswer}/>
-      </div>
+      {pose('请提出其他数学问题并解答。', [m.words.unit, ...m.words.groups])}
     </>;
     case 'factsLife': return <>
-      {m.instructions.slice(0, 3).map((text, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
-        <div>（{g + 1}）{text}</div>
-        <div>{groups[g].map((cell, i) => <div key={cell}>
-          <span>{m.expressions[[0, 4, 7][g] + i].replace('-', '−')} ＝</span>{field(g, i)}
+      {itemRows(plan).slice(0, -1).map((row, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
+        <div>（{g + 1}）{m.instructions[g]}</div>
+        <div>{row.map(({ cell, item, column }) => <div key={cell} data-wide={/[+-]/.test(m.expressions[item])}>
+          <span>{m.expressions[item].replace('-', '−')} ＝</span>{field(g, column)}
         </div>)}</div>
       </div>)}
-      <div className="bk-practice-life bk-paper-row">
-        <div>（4）{m.instructions[3]}</div>
-        <Pose long ids={groups[3]} group={3} units={[m.words.unit, m.words.group]} disabled={blocked} field={i => field(3, i)}
-          at={at} change={change} openAnswer={openAnswer}/>
-      </div>
+      {pose(m.instructions.at(-1)!, [m.words.unit, m.words.group])}
     </>;
     case 'classify': {
       const n = m.words.first.bins.length;
@@ -178,12 +177,20 @@ export function PracticePaper(props: Props) {
       </div>
     </div>;
     case 'measure': return <MeasurePaper material={m} blocked={blocked} field={i => field(plan.fields[i][0], 0)}/>;
-    case 'lengthUnits': return <div className="bk-length-story">
-      {m.words.lines.map((line, i) => <div key={i}>
-        {!i && m.student}{line.split('_').map((part, j) => <span key={j}>
-          {j > 0 && length([0, 3, 4][i] + j - 1)}{part}
-        </span>)}
-      </div>)}
-    </div>;
+    case 'lengthUnits': {
+      const slots = itemRows(plan).flat();
+      let item = 0;
+      const length = (i: number) => {
+        const { group, column } = slots[plan.fields[i][0]];
+        return <span className="bk-length-unit">{m.scenes[i][1]}{gap(group, column)}</span>;
+      };
+      return <div className="bk-length-story">
+        {m.words.lines.map((line, i) => <div key={i}>
+          {!i && m.student}{line.split('_').map((part, j) => <span key={j}>
+            {j > 0 && length(item++)}{part}
+          </span>)}
+        </div>)}
+      </div>;
+    }
   }
 }

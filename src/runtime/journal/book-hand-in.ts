@@ -82,7 +82,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       const { left, row } = matchPosition(practice.material, i);
       position = (left ? '左' : '右') + '列第' + (row + 1) + '行' + practice.material.expressions[i] + '等号后';
     }
-    if (practice?.task === 'factsLife') position = practice.material.expressions[index] + '等号后';
+    if (practice?.task === 'factsLife' && index < practice.material.expressions.length)
+      position = practice.material.expressions[entryForSlot(practice, index)] + '等号后';
     if (practice?.task === 'homes') position = roomField(practice, index).side + '方' + practice.material.words.place +
       '对应的' + (index < practice.material.rooms.length ? practice.material.words.resident + '名' : '方向');
     if (practice?.task === 'poultry' && index < 4) {
@@ -91,7 +92,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     if (practice?.task === 'symbols') position += '（' + practice.material.pairs[entryForSlot(practice, index)].join('○') + '）的圆圈内';
     if (practice?.task === 'mixed') position = practice.material.expressions[entryForSlot(practice, index)] + '等号后';
-    if (practice?.task === 'lengthUnits') position = practice.material.scenes[index].join(' ') + ' 后面的括号内';
+    if (practice?.task === 'lengthUnits') position = practice.material.scenes[entryForSlot(practice, index)].join(' ') + ' 后面的括号内';
     if (practice?.task === 'measure') position = practice.material.guides[entryForSlot(practice, index)].label + '线段右侧的括号内';
     if (practice?.task === 'compareLengths') position = '第' + (index + 1) + '问的括号内';
     if (illustration === 'petals') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';

@@ -101,12 +101,14 @@ function mentioned(items: Tag[], text: string, priceInText: RegExp, budget?: num
     if (matches.length !== 1) return;
     const tag = matches[0];
     if (budget !== undefined && prices.some(s => !questionNumbers(s)(tag.price))) return;
-    // 「5元一盒的水彩笔买两盒」里的「一盒」说明单价，不能算作购买数。
+    // 单件商品的数量可以在品名前后。「5元一盒」和「一盒水彩笔5元，买两盒」
+    // 都用一盒说明单价。多种商品仍只从各自前面的短语取数。
     const piece = '(?:' + alternatives(tag.units) + ')';
-    const part = before.replace(new RegExp(priceInText.source + '(?:[一1]' + piece + '的?)?', 'gu'), '');
-    const quantity = new RegExp('(' + numbers + ')' + piece);
-    const count = quantity.exec(part)?.[1] ?? (hits.length === 1
-      ? quantity.exec(text.slice(hit.index + hit[0].length).replace(priceInText, ''))?.[1] : undefined);
+    const part = (hits.length === 1 ? text : before)
+      .replace(new RegExp(priceInText.source + '(?:[一1]' + piece + '的?)?', 'gu'), '，');
+    const [first, second] = part.matchAll(new RegExp('(' + numbers + ')' + piece, 'gu'));
+    const count = second && hits.length === 1 && tagged(tag.price) && /^[一1]$/.test(first[1])
+      ? second[1] : first?.[1];
     return { tag, count: count && questionNumbers(count) };
   });
 }
@@ -207,8 +209,12 @@ export function shopProblem(m: ShopSheet, index: number): OpenProblem | undefine
     const hits = mentioned(tags, text, priceInText);
     if (hits.length === 1 && hits[0]) {
       const { tag, count } = hits[0];
-      if (prices.length === 1 && /几|多少/.test(text) && !count)
-        return m.questions.some(q => q.kind === 'quantity' && tags[q.item] === tag && questionNumbers(prices[0])(q.budget));
+      // 复述单价后再给预算，仍然可能是前面问过的那一问。
+      if (/几|多少/.test(text) && !asksCost.test(text) && (!count || count(1))) {
+        const amounts = prices.map(questionNumbers);
+        return m.questions.some(q => q.kind === 'quantity' && tags[q.item] === tag &&
+          amounts.some(has => has(q.budget)) && amounts.every(has => has(q.budget) || has(tag.price)));
+      }
       if (!count || !asksCost.test(text)) return false;
       return tag.name === exchange?.equivalent?.name && count(1) ||
         m.questions.some(q => q.kind === 'cost' && tags[q.item] === tag && count(q.count)) ||

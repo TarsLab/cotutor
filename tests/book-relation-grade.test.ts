@@ -157,6 +157,8 @@ async function division() {
   assert.deepEqual(offline.passed, shop.ids.slice(0, 4));
   assert.equal(offline.verdict, 'unavailable');
   const pair = shop.items.slice(-2);
+  const repeat = row(2, '一只茶杯4元，24元可以买几只？', '24÷4', '6', '只');
+  assert.deepEqual((await shop.submit(open(repeat), pair)).corrections, [pair[0].cell]);
   for (const patch of [{ expression: '3×6', written: '18' }, { expression: '20÷5', written: '4' },
     { question: '24元买几个茶杯', expression: '24÷4', written: '6', unit: '个' }]) {
     assert.equal((await shop.submit(open({ ...own, ...patch }), pair)).medal, false);

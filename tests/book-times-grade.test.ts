@@ -204,17 +204,34 @@ async function shopping() {
   assert.equal((await paint.submit(look('2×6', '12'), pair)).medal, true);
   assert.equal((await paint.status()).openAnswers?.[pair[1].cell]?.value, '12');
 
+  // 先说单价再提问题。识图即使把计价的一盒当成购买数，也不能给勋章。
+  const quoted = '一盒水彩笔4元，买3盒多少钱？';
+  pair[0].strokes = encodeOral(quoted);
+  await paint.save(pair);
+  const priced = (expression: string, written: string) => paint.submit(copied(JSON.stringify({
+    rows: [{ index: 1, question: quoted, expression, written, unit: '元', verdict: 'correct' }],
+  })), pair);
+  assert.equal((await priced('4×1', '4')).medal, false);
+  assert.deepEqual((await priced('4×3', '4')).corrections, [pair[1].cell]);
+  assert.equal((await priced('4×3', '12')).medal, true);
+
   const cases: ['paint' | 'food' | 'stationery', string, string, boolean][] = [
     ['paint', '买4盒5元一盒的水彩笔，一共多少元？', '5×4', false],
     ['paint', '6元的水彩笔买两盒多少钱？', '6×2', true],
     ['paint', '买6盒每盒4元的水彩笔多少钱？', '6×6', false],
+    ['paint', '水彩笔一盒4元，三盒多少钱？', '4×3', true],
+    ['paint', '一盒水彩笔5元，买4盒一共多少钱？', '5×4', false],
     ['stationery', '买4本日记本要多少钱？', '5×4', true],
+    ['stationery', '一支自动铅笔3元，买4支要多少钱？', '3×4', true],
+    ['stationery', '橡皮2元一块，买4块多少钱？', '2×4', true],
+    ['stationery', '橡皮2元一块，买4块多少钱？', '2×1', false],
     ['stationery', '买3个笔袋多少钱？', '6×3', false],
     ['stationery', '买四块橡皮多少钱？', '2×4', true],
     ['food', '一张鸡蛋饼比一杯粥贵多少？', '6+6', false],
     ['food', '一张鸡蛋饼比一杯小米粥贵多少？', '6-4', true],
     ['food', '买2张鸡蛋饼和一杯粥共多少元？', '2×6+4', true],
     ['food', '买2根玉米多少元？', '5×2', true],
+    ['food', '鸡蛋饼一张6元，买两张要多少钱？', '6×2', true],
     ['food', '买两张鸡蛋饼和一杯粥共多少钱？', '2×4+6', false],
     ['food', '我有十元，买一张鸡蛋饼后还剩多少钱？', '10-6', true],
     ['food', '我有十元，买一张鸡蛋饼后还剩多少钱？', '20-6', false],

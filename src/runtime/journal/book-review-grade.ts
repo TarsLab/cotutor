@@ -28,7 +28,10 @@ function examples(p: ReviewQuestion) {
       return [div(m.total, m.teams), String(n), div(n, m.people), String(n / m.people)];
     }
     case 'frame': return [div(m.connectors, 8), String(m.connectors / 8)];
-    case 'cube': return ['一个魔方共有多少个小正方形', String(m.faces * m.side ** 2)];
+    case 'cube': {
+      const { itemUnit, item, tileUnit, tile } = m.words;
+      return ['一' + itemUnit + item + '共有多少' + tileUnit + tile, String(m.faces * m.side ** 2)];
+    }
     case 'reverse': {
       const { original, quotient } = reversedDividend(m);
       return [mul(m.divisor, m.misread), String(original), div(original, m.divisor), String(quotient)];
@@ -77,20 +80,20 @@ export function checkReview(p: ReviewQuestion, index: number, cells: string[], r
     }
     case 'discs': {
       const { total } = discCount(m);
-      formula(0, total, '个|片|枚', s => discs(s, m), true);
+      formula(0, total, m.words.units.join('|'), s => discs(s, m), true);
       expect(1, total);
       break;
     }
     case 'books': {
       const { total, teams, people } = m, n = total / teams, first = total + '÷' + teams;
-      if (!index) pair(n, '本', [first]);
-      else pair(n / people, '本', [n + '÷' + people, first + '÷' + people, '(' + first + ')÷' + people,
+      if (!index) pair(n, m.words.units.join('|'), [first]);
+      else pair(n / people, m.words.units.join('|'), [n + '÷' + people, first + '÷' + people, '(' + first + ')÷' + people,
         total + '÷(' + teams + '×' + people + ')', total + '÷(' + people + '×' + teams + ')',
         total + '÷' + teams * people, total + '÷' + people + '÷' + teams]);
       break;
     }
     case 'frame':
-      pair(m.connectors / 8, '个', ['8', '(4+4)', '(2×4)', '(4×2)'].map(s => m.connectors + '÷' + s));
+      pair(m.connectors / 8, m.words.units.join('|'), ['8', '(4+4)', '(2×4)', '(4×2)'].map(s => m.connectors + '÷' + s));
       break;
     case 'reverse': {
       const { seen, original, quotient } = reversedDividend(m), { divisor, misread } = m;
@@ -101,12 +104,12 @@ export function checkReview(p: ReviewQuestion, index: number, cells: string[], r
     case 'balls': {
       const { football: a, footballs: b, basket: c } = m, total = a * b;
       const products = [a + '×' + b, b + '×' + a];
-      if (!index) pair(total, '个|只', [...products, Array(a).fill(b).join('+'), Array(b).fill(a).join('+')]);
+      if (!index) pair(total, m.words.common.units.join('|'), [...products, Array(a).fill(b).join('+'), Array(b).fill(a).join('+')]);
       else {
         const ways = [total + '÷' + c, ...products.flatMap(s => [s + '÷' + c, '(' + s + ')÷' + c])];
         for (const [n, k] of [[a, b], [b, a]]) if (n % c === 0)
           ways.push(n + '÷' + c + '×' + k, Array(k).fill(n + '÷' + c).join('+'));
-        pair(total / c, '个|只', ways);
+        pair(total / c, m.words.target.units.join('|'), ways);
       }
       break;
     }

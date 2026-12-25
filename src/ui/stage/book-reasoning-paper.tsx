@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
-import { cubeStem, type ReviewQuestion } from '../../schema/book-review.ts';
+import { cubeStem, cubeUnits, reviewPaper, type ReviewQuestion } from '../../schema/book-review.ts';
 import { factStart, posterConditions, reasoningWork } from '../../schema/book-reasoning.ts';
 import { fingerTip } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
@@ -26,7 +26,7 @@ type Props = {
 };
 
 export function onSheet(plan?: Props['plan']) {
-  if (plan?.layout === 'review') return !!responses[plan.task];
+  if (plan?.layout === 'review') return !!reviewPaper(plan);
   return plan?.layout === 'word' || plan?.task === 'compare' || plan?.task === 'transfer' || plan?.task === 'price';
 }
 
@@ -94,15 +94,6 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
   </div>;
 }
 
-// 同一问的算式、答数在讲稿中相邻。卷面保留先写算式再写答句的习惯。
-const responses: Partial<Record<ReviewQuestion['task'], { label: string; unit: string }[]>> = {
-  discs: [{ label: '一共有', unit: '个圆片' }],
-  books: [{ label: '每组分得', unit: '本' }, { label: '每人分得', unit: '本' }],
-  frame: [{ label: '可以搭', unit: '个框架' }],
-  reverse: [{ label: '原来的被除数是', unit: '' }, { label: '正确的商是', unit: '' }],
-  balls: [{ label: '可以买', unit: '个皮球' }, { label: '可以买', unit: '个篮球' }],
-};
-
 function ReviewTask(props: Props & { plan: ReviewQuestion }) {
   const { plan, illustrate, field } = props;
   switch (plan.task) {
@@ -111,24 +102,16 @@ function ReviewTask(props: Props & { plan: ReviewQuestion }) {
       {illustrate()}
     </div>;
     case 'discs': return illustrate();
-    case 'books': return <div className="bk-word-given">
-      把 {plan.material.total} 本书平均分给 {plan.material.teams} 个小组，每个小组有 {plan.material.people} 人。每个小组分得多少本？平均每人分得多少本？
-    </div>;
-    case 'frame': return <div className="bk-review-given">
-      <div>有 {plan.material.connectors} 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
+    case 'books': case 'reverse': return <div className="bk-word-given">{reviewPaper(plan)!.stem}</div>;
+    case 'frame': case 'balls': return <div className="bk-review-given">
+      <div>{reviewPaper(plan)!.stem}</div>{illustrate()}
     </div>;
     case 'cube': return <>
       <div className="bk-review-given">
         <div>{cubeStem(plan.material)}</div>{illustrate()}
       </div>
-      <Pose {...props}/>
+      <Pose {...props} units={cubeUnits(plan.material).flat()}/>
     </>;
-    case 'reverse': return <div className="bk-word-given">
-      一道除法题，除数是 {plan.material.divisor}。{plan.material.student}把被除数的十位数字和个位数字看颠倒了，结果除得的商是 {plan.material.misread}。被除数是多少？这道题正确的商是多少？
-    </div>;
-    case 'balls': return <div className="bk-review-given">
-      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 {plan.material.footballs} 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
-    </div>;
     default: return null;
   }
 }
@@ -196,7 +179,7 @@ function HandLine({ id, label, at, input, short, focus }: {
 export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'plan' | 'ids' | 'at'> & {
   input: Pen; correction?: string;
 }) {
-  const answers = plan.layout === 'review' ? responses[plan.task]!
+  const answers = plan.layout === 'review' ? reviewPaper(plan)!.answers
     : plan.layout === 'word' ? wordWork(plan)
     : plan.task === 'price' || plan.task === 'transfer' || plan.task === 'compare' ? reasoningWork(plan).answers : [];
   const one = answers.length === 1;

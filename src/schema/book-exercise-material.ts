@@ -38,17 +38,17 @@ function canExchange({ footballs, football, basket }: { footballs: number; footb
 }
 const materials = {
   facts: z.strictObject({ rows: digit, cols: digit, picture }).refine(m => m.rows !== m.cols),
-  discs: z.strictObject({ layers: z.array(z.int().min(1).max(2)).length(3), sets: digit.min(3), extra: z.int().min(1).max(2), picture }),
-  books: z.strictObject({ total: z.int().positive().max(81), teams: digit, people: digit })
+  discs: z.strictObject({ layers: z.array(z.int().min(1).max(2)).length(3), sets: digit.min(3), extra: z.int().min(1).max(2), picture, words: words.discs.optional() }),
+  books: z.strictObject({ total: z.int().positive().max(81), teams: digit, people: digit, words: words.books.optional() })
     .refine(m => m.total / m.teams <= 9 && m.total % (m.teams * m.people) === 0),
-  frame: z.strictObject({ connectors: z.int().min(16).max(72).multipleOf(8), picture }),
-  cube: z.strictObject({ faces: z.literal(6), side: digit.max(4), price: z.int().min(1).max(9), buy: digit.max(4), picture }),
+  frame: z.strictObject({ connectors: z.int().min(16).max(72).multipleOf(8), picture, words: words.frame.optional() }),
+  cube: z.strictObject({ faces: z.literal(6), side: digit.max(4), price: z.int().min(1).max(9), buy: digit.max(4), picture, words: words.cube.optional() }),
   reverse: z.strictObject({ divisor: digit, misread: digit, student: short.max(4) }).refine(m => {
     const n = m.divisor * m.misread, original = n % 10 * 10 + Math.floor(n / 10);
     return n >= 10 && original >= 10 && original !== n && original % m.divisor === 0 && original / m.divisor <= 9;
   }),
-  balls: z.strictObject({ ...balls, picture }).refine(canExchange),
-  reflection: z.strictObject({ ...balls, prompts: z.tuple([short, short]) }).refine(canExchange),
+  balls: z.strictObject({ ...balls, picture, words: words.balls.optional() }).refine(canExchange),
+  reflection: z.strictObject({ ...balls, prompts: z.tuple([short, short]), words: words.reflection.optional() }).refine(canExchange),
   pairs: z.strictObject({ factor: digit, factors: z.array(digit).length(8) })
     .refine(m => m.factors.every(n => n * m.factor >= 10)),
   intervals: z.strictObject({ trees: z.int().min(4).max(10), gap: digit, picture, words: words.intervals.optional() }),

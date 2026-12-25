@@ -1,5 +1,5 @@
 /**
- * 独立练习、总复习的题面用词。题稿、教具、答卷和家庭端批改共用。
+ * 单元练习、独立练习和总复习的题面用词。题稿、教具、答卷和家庭端批改共用。
  * 每组只接受本题型的名词、量词与图例，避免把示范答案或任意表达式带到孩子端。
  * 源稿兼容没有整组用词的旧版，补齐后才可编成课堂使用的材料。
  */
@@ -10,12 +10,25 @@ const unit = name.max(1);
 const names = z.tuple([name, name]).refine(([a, b]) => a !== b);
 const units = z.array(unit).min(1).max(5).refine(a => new Set(a).size === a.length);
 const icon = <I extends string>(shape: I) => z.enum([shape, 'dots']);
+const counted = z.strictObject({ item: name.max(3), units });
+const exchange = z.strictObject({ source: counted, common: counted, target: counted, icon: z.enum(['balls', 'labels']) })
+  .refine(w => new Set([w.source.item, w.common.item, w.target.item]).size === 3);
 const grouped = { item: name, unit, group: unit };
 const line = (slots: number) => z.string().min(1).max(36).regex(/^[\p{Script=Han}，。、《》_]+$/u)
   .refine(s => s.split('_').length === slots + 1);
 
 // 用首个量词印题，其余写法只供核对。同一字不能同时指件数和排数。
 export const words = {
+  discs: z.strictObject({ item: name, units }),
+  books: z.strictObject({ item: name, units, team: name, teamUnit: unit, group: unit, member: unit, icon: icon('books') })
+    .refine(w => w.group !== w.member),
+  frame: z.strictObject({ joint: name, jointUnit: unit, rod: name, rodUnit: unit, item: name, units })
+    .refine(w => w.joint !== w.rod),
+  cube: z.strictObject({ item: name, itemUnit: unit, tile: name, tileUnit: unit, money: z.array(name.max(3)).min(1).max(4) })
+    .refine(w => w.item !== w.tile && new Set([w.itemUnit, w.tileUnit, '面', ...w.money]).size ===
+      new Set([w.itemUnit, w.tileUnit]).size + 1 + w.money.length),
+  balls: exchange,
+  reflection: exchange,
   intervals: z.strictObject({ unit: z.enum(['米', '厘米']), icon: icon('trees') }),
   pose: z.strictObject({ item: name, action: unit, mark: unit, units, rows: units })
     .refine(w => !w.rows.some(u => w.units.includes(u))),

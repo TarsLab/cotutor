@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "ebfa9aaa43ab388d08eab195b5d373b5108d40cfcb3ccb91739a2adeb5b2eb6e",
+  "sha256": "4386a151ec264709f094e0c2d52103924e7617f37d2d547513d24cd24e8490e0",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 52,
+    "revision": 53,
     "layout": "math",
     "toc": [
       5

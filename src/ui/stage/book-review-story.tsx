@@ -14,24 +14,26 @@ type Progress = { index: number; step: number; fraction: number };
 const lit = (n: number, fraction: number) => fraction < 0 ? 0 : 1 + Math.round(fraction * (n - 1));
 
 function Books({ index, step, fraction, material }: Progress & { material: Material['books'] }) {
-  const { total, teams, people } = material;
+  const { total, teams, people, words: w } = material;
   const groups = index ? people : teams, per = index ? total / teams / people : total / teams;
   const width = Math.min(208, 640 / groups - 6), cols = Math.min(4, per), rows = Math.ceil(per / cols);
   const scale = Math.min(1, width / (cols * 48), 152 / (rows * 65));
   const n = step ? groups : lit(groups, fraction);
   return <>
-    <text x="400" y="43" fill={ink} fontSize="36">{index ? '这一组的 ' + total / teams + ' 本书' : '一共 ' + total + ' 本书'}</text>
+    <text x="400" y="43" fill={ink} fontSize="36">{index ? '这一' + w.group + '的 ' + total / teams : '一共 ' + total} {w.units[0]}{w.item}</text>
     {range(groups).map(i => <g key={i} transform={at(bookX(groups, i), 157)}>
       <rect x={-width / 2} y="-81" width={width} height="162" rx="18" strokeWidth="3"
         stroke={i < n ? green : '#c4d4d3'} fill={i < n ? i === 0 && step > 0 ? honey : mint : 'transparent'}/>
       {range(per).map(j => <g key={j} transform={at((j % cols - (cols - 1) / 2) * 46 * scale,
         (Math.floor(j / cols) - (rows - 1) / 2) * 65 * scale) + ' scale(' + scale + ')'}>
-        <rect x="-18" y="-26" width="36" height="54" rx="5" fill="white" stroke={green} strokeWidth="2"/>
-        <rect x="-18" y="-27" width="36" height="49" rx="4" fill="#37979e"/>
-        <path d="M-11 -25V21" stroke="#196975" strokeWidth="2"/>
-        <path d="M-6 -15H12" stroke="white" strokeWidth="4"/>
+        {w.icon === 'dots' ? <circle r="18" fill={green}/> : <>
+          <rect x="-18" y="-26" width="36" height="54" rx="5" fill="white" stroke={green} strokeWidth="2"/>
+          <rect x="-18" y="-27" width="36" height="49" rx="4" fill="#37979e"/>
+          <path d="M-11 -25V21" stroke="#196975" strokeWidth="2"/>
+          <path d="M-6 -15H12" stroke="white" strokeWidth="4"/>
+        </>}
       </g>)}
-      <text y="126" fontSize="30" fill={ink}>第 {i + 1} {index ? '人' : '组'}</text>
+      <text y="126" fontSize={Math.min(30, width / 3)} fill={ink}>第 {i + 1} {index ? w.member : w.group}</text>
     </g>)}
   </>;
 }
@@ -60,8 +62,8 @@ function Frame({ index, step, fraction, material }: Progress & { material: Mater
       </g>;
     })))}
     {index < 2 ? <g fill={ink} fontSize="35">
-      <text x="594" y="145">上面　{index || step > 1 ? '4' : '□'} 个</text>
-      {index === 1 && <text x="594" y="217">下面　{step > 1 ? '4' : '□'} 个</text>}
+      <text x="594" y="145">上面　{index || step > 1 ? '4' : '□'} {material.words.jointUnit}</text>
+      {index === 1 && <text x="594" y="217">下面　{step > 1 ? '4' : '□'} {material.words.jointUnit}</text>}
     </g> : range(count).map(i => <g key={i} transform={at(496, 45 + i * pitch) + ' scale(1 ' + Math.min(1, pitch / 54) + ')'}>
       {i < groups && <rect x="-22" y="-25" width="275" height="50" rx="20" fill={mint}/>}
       {range(8).map(j => {
@@ -87,13 +89,13 @@ function CubeModel({ side }: { side: number }) {
 }
 function Cube({ index, step, fraction, material }: Progress & { material: Material['cube'] }) {
   const t = step ? 1 : Math.max(0, fraction);
-  const { side, price, faces, buy } = material;
+  const { side, price, faces, buy, words: w } = material;
   const second = step > 1 ? 1 : step === 1 ? Math.max(0, fraction) : 0;
   return <>
     <g transform={at(209, 170)}><CubeModel side={side}/></g>
-    {index === 0 && [faces + ' 个面', '每面 ' + side ** 2 + ' 个小正方形', '一个魔方 ' + price + ' 元'].map((label, i) => <g key={i} transform={at(452, 68 + i * 100)}>
+    {index === 0 && [faces + ' 个面', '每面 ' + side ** 2 + ' ' + w.tileUnit + w.tile, '一' + w.itemUnit + w.item + ' ' + price + ' ' + w.money[0]].map((label, i) => <g key={i} transform={at(452, 68 + i * 100)}>
       <rect x="-32" y="-37" width="357" height="74" rx="18" fill={i < 2 && (step || t > 0) ? mint : '#f1f3f4'}/>
-      <text y="11" fill={ink} textAnchor="start" fontSize="33">{label}</text>
+      <text y="11" fill={ink} textAnchor="start" fontSize={Math.min(33, 333 / label.length)}>{label}</text>
     </g>)}
     {index === 1 && colors.map((color, i) => {
       const x = 452 + i % 3 * 126, y = i < 3 ? 89 : 248;
@@ -104,14 +106,14 @@ function Cube({ index, step, fraction, material }: Progress & { material: Materi
       </g>;
     })}
     {index === 2 && <>
-      <text x="209" y="330" fill={green} fontSize="31">{price} 元</text>
+      <text x="209" y="330" fill={green} fontSize="31">{price} {w.money[0]}</text>
       {step === 0 ? <g transform={at(583, 170)}>
         <rect x="-122" y="-45" width="244" height="90" rx="21" fill={honey}/>
-        <text y="12" fontSize="38" fill={warm}>每个 {price} 元</text>
+        <text y="12" fontSize="38" fill={warm}>每{w.itemUnit} {price} {w.money[0]}</text>
       </g> : <>
         {range(buy - 1).map(i => <g key={i} transform={at(209 + 374 * second, 170 + (i - (buy - 2) / 2) * 285 / (buy - 1)) +
           ' scale(' + 1 / (buy - 1) + ')'}><CubeModel side={side}/></g>)}
-        {second === 1 && <text x="583" y="330" fill={green} fontSize="31">{price * (buy - 1)} 元</text>}
+        {second === 1 && <text x="583" y="330" fill={green} fontSize="31">{price * (buy - 1)} {w.money[0]}</text>}
       </>}
     </>}
   </>;
@@ -141,9 +143,17 @@ function Reverse({ index, step, fraction, material }: Progress & { material: Mat
   </g>;
 }
 
-type BallKind = 'football' | 'beach' | 'basket';
-function Ball({ kind }: { kind: BallKind }) {
-  const football = kind === 'football', beach = kind === 'beach';
+type ExchangeWords = Material['balls']['words'];
+type Goods = 'source' | 'common' | 'target';
+function GoodsIcon({ kind, words }: { kind: Goods; words: ExchangeWords }) {
+  if (words.icon === 'labels') {
+    const { item } = words[kind];
+    return <g>
+      <rect x="-24" y="-21" width="48" height="42" rx="9" fill={kind === 'source' ? honey : kind === 'common' ? mint : '#e4ebfa'}/>
+      <text y="6" fill={ink} fontSize={item.length > 2 ? 15 : 21}>{item}</text>
+    </g>;
+  }
+  const football = kind === 'source', beach = kind === 'common';
   return <g stroke={ink} strokeWidth="1.6" strokeLinejoin="round">
     <circle r="24" fill={football ? 'white' : beach ? '#fff8d9' : '#ff9e49'}/>
     {football ? <g fill={ink}>
@@ -162,20 +172,20 @@ function Balls({ index, step, fraction, material }: Progress & { material: Mater
   const scale = Math.min(1, 5 / n);
   if (index === 0 || index === 2) return <>
     <text x="400" y="54" fill={ink} fontSize="33">价钱相同</text>
-    <g transform="translate(128 169) scale(2.4)"><Ball kind={index ? 'basket' : 'football'}/></g>
+    <g transform="translate(128 169) scale(2.4)"><GoodsIcon words={material.words} kind={index ? 'target' : 'source'}/></g>
     <text x="252" y="193" fill={ink} fontSize="72">=</text>
     {range(n).map(i => <g key={i} transform={at(ballX(n, i), 169)}>
-      <g transform={'scale(' + 1.7 * scale + ')'}><Ball kind="beach"/></g>
+      <g transform={'scale(' + 1.7 * scale + ')'}><GoodsIcon words={material.words} kind="common"/></g>
       {(step > 0 || i < lit(n, fraction)) && <text y="93" fill={green} fontSize="37">{i + 1}</text>}
     </g>)}
   </>;
   if (index === 1) return <>{range(footballs).map(i => {
     const active = step === 2 || i === 0 || step === 1 && i < lit(footballs, fraction);
     return <g key={i} transform={at(92 + i * 616 / (footballs - 1), 64)}>
-      <g transform="scale(1.25)"><Ball kind="football"/></g>
+      <g transform="scale(1.25)"><GoodsIcon words={material.words} kind="source"/></g>
       <rect x="-36" y="39" width="72" height="192" rx="20" fill={active ? mint : '#f0f2f1'}/>
       {range(football).map(j => <g key={j} transform={at(0, 72 + 126 * j / (football - 1)) + ' scale(' + Math.min(1, 2.5 / (football - 1)) + ')'} opacity={active && (step || j < lit(football, fraction)) ? 1 : .17}>
-        <Ball kind="beach"/>
+        <GoodsIcon words={material.words} kind="common"/>
       </g>)}
     </g>;
   })}</>;
@@ -183,10 +193,10 @@ function Balls({ index, step, fraction, material }: Progress & { material: Mater
   return <>{range(total).map(i => <g key={i} transform={at(0, 40 + 260 * i / (total - 1)) + ' scale(1 ' + Math.min(1, 5 / (total - 1)) + ')'}>
     {(i < groups || !i && (step > 0 || fraction >= 0)) &&
       <rect x="18" y="-24" width="336" height="48" rx="21" fill={mint}/>}
-    {range(basket).map(j => <g key={j} transform={at(52 + j * 264 / (basket - 1), 0) + ' scale(.84)'}><Ball kind="beach"/></g>)}
+    {range(basket).map(j => <g key={j} transform={at(52 + j * 264 / (basket - 1), 0) + ' scale(.84)'}><GoodsIcon words={material.words} kind="common"/></g>)}
     {i < groups && <>
       <text x="444" y="12" fill={ink} fontSize="36">=</text>
-      <g transform={at(566, 0)}><Ball kind="basket"/></g>
+      <g transform={at(566, 0)}><GoodsIcon words={material.words} kind="target"/></g>
       <text x="656" y="11" fill={green} fontSize="31">{i + 1}</text>
     </>}
   </g>)}</>;
@@ -206,10 +216,10 @@ function Reflection({ index, step, fraction, material }: Progress & { material: 
     <text x="400" y="264">{step ? total + ' ÷ ' + football + ' = ' + footballs : '□ ÷ ' + football + ' = □'}</text>
     {t > 0 && t < 1 && <text x={487 - 174 * t} y={108 + 156 * t} fill={warm}>{total}</text>}
   </g>;
-  const kinds: BallKind[] = ['football', 'beach', 'basket'];
+  const kinds: Goods[] = ['source', 'common', 'target'];
   return <>{kinds.map((kind, i) => <g key={i} transform={at(145 + i * 255, 168)}>
-    <g transform="scale(2.5)"><Ball kind={kind}/></g>
-    <text y="128" fontSize="36" fill={green}>{i <= step ? [footballs, total, total / basket][i] : '□'} 个</text>
+    <g transform="scale(2.5)"><GoodsIcon words={material.words} kind={kind}/></g>
+    <text y="128" fontSize="36" fill={green}>{i <= step ? [footballs, total, total / basket][i] : '□'} {material.words[kind].units[0]}</text>
   </g>)}</>;
 }
 

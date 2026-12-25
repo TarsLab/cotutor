@@ -132,4 +132,9 @@ assert.equal((await open('买三个魔方要多少元', '3×7', '28', '元')).ve
 assert.equal((await open('买三个魔方要多少元', '3×7', '21个', '元')).verdict, 'unit');
 assert.equal((await open('买几个魔方', '', '3', '个', 'retry')).verdict, 'retry');
 assert.equal((await open('三个魔方有多少面', '4×6', '24', '面')).verdict, 'unavailable');
+assert.equal((await open('买三个魔方要多少元', '3×6', '18', '元')).verdict, 'unavailable');
+assert.equal((await open('买三个魔方要多少元', '6+7+7+1', '21', '元')).verdict, 'unavailable');
+assert.equal((await open('三个魔方有多少面', '3×7', '21', '面')).verdict, 'unavailable');
+assert.equal((await open('一个魔方一共有几个小正方形', '7×6', '42', '个')).verdict, 'unavailable');
+assert.equal((await open('两个魔方一共有几个小正方形', '9×6×2', '108', '个')).verdict, 'correct');
 console.log('等分穷举、排卡、改笔撤章、算式多解和魔方自拟问题通过');

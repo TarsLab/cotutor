@@ -10,7 +10,7 @@ import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustrati
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { poultryCounts, poultryStem } from '../../schema/book-practice.ts';
 import type { Material } from '../../schema/book-exercise-material.ts';
-import { cubeStem, reviewPlan } from '../../schema/book-review.ts';
+import { cubeStem, cubeUnits, reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions, type Poster } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -23,6 +23,7 @@ export type OpenProblem = {
   format: 'product' | 'number' | 'question';
   life?: true;
   poultry?: PracticeMaterial['poultry'];
+  cube?: Material['cube'];
   cake?: Cake;
   poster?: Poster;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
@@ -60,15 +61,17 @@ function cakeProblem(cake: Cake): OpenProblem {
 }
 
 function cubeProblem(m: Material['cube']): OpenProblem {
+  const { item, itemUnit, tile, money } = m.words, units = cubeUnits(m);
   return {
-    format: 'number', stems: [cubeStem(m).replaceAll(' ', '') + '请提出数学问题并解答。'],
-    units: [['个'], ['面'], ['元', '块', '块钱']], quantities: ['个数', '面数', '钱数'],
+    format: 'number', cube: m, stems: [cubeStem(m).replaceAll(' ', '') + '请提出数学问题并解答。'],
+    units, quantities: units.map(([u]) => u === money[0] ? '钱数' : u + '数'),
     given: [[m.faces, m.side ** 2, m.price]],
-    rules: 'boxes分别是孩子的问题和手写答数。可以问面数、小正方形数、魔方个数或价钱。可在问句中补充个数、面数或钱数。' +
-      '不要把面数看成魔方个数，外表的小正方形不是内部的小方块。没有给出买几个时不能猜总价。' +
-      '只需写答数，单位可省，钱的单位优先用元。expression从原题数量和问句补充条件列式，保留中间计算。',
+    rules: 'boxes分别是孩子的问题和手写答数。可以问面数、' + tile + '数、' + item + '数量或价钱。可在问句中补充数量、面数或钱数。' +
+      '区分面数、' + item + '数量、外表的' + tile + '数和内部的小方块数。没有给出买几' + itemUnit + '时不能猜总价。' +
+      '只需写答数，单位可省，钱的单位优先用' + money[0] + '。expression从原题数量和问句补充条件列式，保留中间计算。',
   };
 }
+
 // 同一题前三问有固定答案，第四问由孩子给出全部条件，不能借前面的口算卡补数。
 const life: OpenProblem = {
   format: 'number', life: true, stems: [],
@@ -172,6 +175,27 @@ function grounded(given: number[], question: string, expr: string) {
     numbers.every(n => given.includes(n) || (given.length > 0 && n === 1) || supplied(n));
 }
 
+// 直接问若干件的总价、面数或表面格数时，核对这一问能用的量。另加条件仍走开放题核对。
+// 数量只从孩子的问句取，不能把跟学示范中买的件数借给孩子。
+function cubeMatches(m: Material['cube'], question: string, unit: string, expr: string, result: number) {
+  const { itemUnit, item, tileUnit, tile, money } = m.words;
+  const text = wording(question);
+  const amount = '([0-9一二两三四五六七八九十]+)';
+  const match = new RegExp('^(?:买了?|有)?' + amount + itemUnit + item + '(?:一共|总共|共)?(?:有|要|需要|值|卖|是|花)?(?:多少|几)(.*)$').exec(text);
+  if (!match) return true;
+  const [, quantity, asked] = match;
+  const supplied = questionNumbers(quantity);
+  function matches(each: number, ...given: number[]) {
+    const n = result / each;
+    return n > 0 && Number.isInteger(n) && supplied(n) && grounded(given, quantity, expr);
+  }
+  if (asked === '钱' || money.includes(asked)) return money.includes(unit) && matches(m.price, m.price);
+  if (asked === '面' || asked === '个面') return unit === '面' && matches(m.faces, m.faces);
+  if (asked === tileUnit + tile || asked === tile)
+    return unit === tileUnit && matches(m.faces * m.side ** 2, m.faces, m.side ** 2);
+  return true;
+}
+
 // 用互不重叠的名称标注两群。先去掉户主名，避免把人名中的动物名误当成题目条件。
 function flockQuestion({ words: { animals: [a, b], unit }, owner }: PracticeMaterial['poultry'], question: string) {
   return wording(question).replace(owner, '').replace(/^家/, '').replaceAll(a, '①').replaceAll(b, '②').replaceAll(unit, '③');
@@ -272,6 +296,7 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   if (problem.matches) {
     if (!problem.matches(question, expr, unit, group.index)) return unavailable();
   } else if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
+  if (problem.cube && !cubeMatches(problem.cube, question, unit, expr, result)) return unavailable();
   if (problem.poultry && !poultryMatches(problem.poultry, question, unit, expr, result)) return unavailable();
   const what = problem.quantities?.[kind] ?? unit + '数';
   if (count && problem.cake) {

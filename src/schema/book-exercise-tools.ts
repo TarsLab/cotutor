@@ -5,10 +5,12 @@
 import type { BookExplanation } from './book-explanation.ts';
 import { practiceTool } from './book-math.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
+import { discCount } from './book-review.ts';
+import type { publicReview } from './book-review-source.ts';
 import type { publicPractice } from './book-practice-source.ts';
 import type { publicReasoning } from './book-reasoning.ts';
 
-type Plan = NonNullable<ReturnType<typeof publicPractice> | ReturnType<typeof publicReasoning>>;
+type Plan = NonNullable<ReturnType<typeof publicPractice> | ReturnType<typeof publicReview> | ReturnType<typeof publicReasoning>>;
 
 export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
   const steps = script.methods[0].steps;
@@ -28,6 +30,13 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
     };
     const { task, material: m } = plan;
     switch (task) {
+      case 'facts': return tool.mode !== 'array' || tool.height === m.rows && tool.width === m.cols;
+      case 'discs': return tool.mode !== 'groups' || groups(discCount(m).each, m.sets);
+      case 'books': return tool.mode !== 'share' || 'parts' in tool &&
+        (i ? tool.total === m.total / m.teams && tool.parts === m.people : tool.total === m.total && tool.parts === m.teams);
+      case 'cube': return tool.mode !== 'groups' || (i === 2 ? groups(m.price, m.buy) : groups(m.side ** 2, m.faces));
+      case 'balls': return tool.mode !== 'groups' || (i < 2 ? groups(m.football, i ? m.footballs : 1) :
+        groups(m.basket, i === 2 ? 1 : m.football * m.footballs / m.basket));
       case 'intervals': return tool.mode !== 'mark' || tool.subject !== 'road' || tool.items.length === m.trees - 1;
       case 'compare': return tool.mode !== 'groups' || groups(m.each, m.students);
       case 'price': return tool.mode !== 'share' || tool.total === m.cups &&

@@ -75,6 +75,8 @@ export function publicReview(a: Source, script: Script) {
   const plan = withMaterial(a, a.task);
   if (!plan) return;
   const { task, material: m } = plan;
+  const measure = (unit: string) => '（' + unit + '）';
+  const answer = (n: number, ...terms: string[]) => ({ numbers: [n], terms });
   let rows: (Demonstration | null)[];
   switch (task) {
     case 'facts': {
@@ -85,22 +87,30 @@ export function publicReview(a: Source, script: Script) {
     case 'discs': {
       const { each, total } = discCount(m);
       const layer = m.layers.join('+') + '=' + each;
-      rows = [[layer], [layer], [product(each, m.sets)], [each + '×' + m.sets + '+' + m.extra + '=' + total + '（个）', [total]]];
+      const { item, units: [unit] } = m.words;
+      rows = [[layer], [layer], [product(each, m.sets)],
+        [each + '×' + m.sets + '+' + m.extra + '=' + total + measure(unit), answer(total, unit + item)]];
       break;
     }
     case 'books': {
       const n = m.total / m.teams;
-      rows = [[quotient(m.total, m.teams) + '（本）', [n]], [quotient(n, m.people) + '（本）', [n / m.people]]];
+      const { units: [unit], group, member } = m.words;
+      rows = [[quotient(m.total, m.teams) + measure(unit), answer(n, group, unit)],
+        [quotient(n, m.people) + measure(unit), answer(n / m.people, member, unit)]];
       break;
     }
-    case 'frame':
-      // 正方体每层四个顶点，两层共八个。
-      rows = [['2+2=4（个）'], ['4+4=8（个）'], [quotient(m.connectors, 8) + '（个）', [m.connectors / 8]]];
+    case 'frame': {
+      // 正方体每层四个顶点，两层共八个。顶点与搭出的实物可用不同的量词。
+      const { jointUnit, units: [unit], item } = m.words;
+      rows = [['2+2=4' + measure(jointUnit)], ['4+4=8' + measure(jointUnit)],
+        [quotient(m.connectors, 8) + measure(unit), answer(m.connectors / 8, unit + item)]];
       break;
+    }
     case 'cube': {
-      const per = m.side ** 2;
-      rows = [[[m.faces, per]], [product(per, m.faces) + '（个）', [per * m.faces]],
-        [product(m.price, m.buy) + '（元）', [m.price * m.buy]]];
+      const per = m.side ** 2, { tileUnit, tile, money: [unit] } = m.words;
+      rows = [[{ numbers: [m.faces, per], terms: ['面', tileUnit] }],
+        [product(per, m.faces) + measure(tileUnit), answer(per * m.faces, tileUnit + tile)],
+        [product(m.price, m.buy) + measure(unit), answer(m.price * m.buy, unit)]];
       break;
     }
     case 'reverse': {
@@ -110,8 +120,12 @@ export function publicReview(a: Source, script: Script) {
     }
     case 'balls': {
       const total = m.football * m.footballs;
-      rows = [[[1, m.football]], [product(m.football, m.footballs) + '（个）', [total]],
-        [[1, m.basket]], [quotient(total, m.basket) + '（个）', [total / m.basket]]];
+      const { source, common, target } = m.words;
+      const label = (w: typeof source) => w.units[0] + w.item;
+      rows = [[{ numbers: [1, m.football], terms: [label(source), label(common)] }],
+        [product(m.football, m.footballs) + measure(common.units[0]), answer(total, label(common))],
+        [{ numbers: [1, m.basket], terms: [label(target), label(common)] }],
+        [quotient(total, m.basket) + measure(target.units[0]), answer(total / m.basket, label(target))]];
       break;
     }
     case 'reflection':

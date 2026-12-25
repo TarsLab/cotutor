@@ -65,7 +65,7 @@ function Discs({ index, step, fraction, material }: Progress & { material: Mater
       </g>;
     })}
     {index < 2 && layer > 0 && <text x="394" y="311" fontSize="38" fill={green}>
-      {layers.slice(0, layer).map((n, i) => ['上面', '中间', '下面'][i] + ' ' + n + ' 个').join('，')}
+      {layers.slice(0, layer).map((n, i) => ['上面', '中间', '下面'][i] + ' ' + n + ' ' + material.words.units[0]).join('，')}
     </text>}
     {index >= 2 && groups === sets && <text x="394" y="311" fontSize="40" fill={ink}>
       {each} × {sets} = {each * sets}{index === 3 && <tspan fill={warm}>，{each * sets} + {step ? extra + ' = ' + total : '□'}</tspan>}

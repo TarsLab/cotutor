@@ -108,6 +108,17 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 53) {
+    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
+    for (const task of ['discs', 'books', 'frame', 'cube', 'balls', 'reflection']) {
+      const { material } = activities.find(a => a?.layout === 'review' && a.task === task);
+      const { words } = material;
+      delete material.words;
+      assert.throws(() => checkGuideRelease({ content }), /第 53 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 52 } }), '0.6.4');
+      material.words = words;
+    }
+  }
   if (content.revision >= 52) {
     const all = content.pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
     for (const task of ['pose', 'poultry']) {
@@ -387,7 +398,7 @@ try {
   const renamed = new Set();
   function replaceWords(task, terms, extra) {
     const item = added.find(({ copy: { teacher: { activity: a } } }) =>
-      (a.layout === 'reasoning' || a.layout === 'practice') && a.task === task);
+      (a.layout === 'reasoning' || a.layout === 'practice' || a.layout === 'review') && a.task === task);
     if (!item) return;
     const { copy } = item;
     // targets 的键、触点名、讲词会引用同一段文字，样例中的替换要同时覆盖键和值。
@@ -425,6 +436,20 @@ try {
     step.groups.to++;
     assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '分物题主讲组数也要与原题一致');
     step.groups.to--;
+  }
+  if (content.revision >= 53) {
+    replaceWords('discs', [['圆片', '纽扣'], ['个', '颗']], { units: ['颗', '枚'] });
+    replaceWords('books', [['本', '支'], ['书', '铅笔'], ['组', '队']], { icon: 'dots' });
+    replaceWords('frame', [['框架', '模型'], ['连接头', '接头'], ['小棒', '木条']], {});
+    replaceWords('cube', [['魔方', '方盒'], ['小正方形', '贴纸'], ['元', '角']], { money: ['角'] });
+    for (const task of ['balls', 'reflection'])
+      replaceWords(task, [['足球', '文具盒'], ['皮球', '橡皮'], ['篮球', '笔筒']], { icon: 'labels' });
+    assert.equal(renamed.size, 17);
+    const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'cube');
+    const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
+    step.groups.to--;
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '展开图的面数要与题稿一致');
+    step.groups.to++;
   }
   const fresh = await install('0.6.4');
   const pages = new Map();

@@ -43,7 +43,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 
 async function render(lesson, visit) {
   const { zone, start, script } = lesson;
-  const { frames } = lessonDrawing(zone, start);
+  const { picture, frames } = lessonDrawing(zone, start);
   const expected = script.entries[PAGE_STARTS[zone].indexOf(start)].frames.at(-1).demo;
   let closed = false;
   flushSync(() => root.render(createElement(LessonGuide, {
@@ -92,6 +92,15 @@ async function render(lesson, visit) {
   const demo = guide.querySelector('.bk-roll-current [aria-label="老师示范"]');
   if (!demo || !demo.getClientRects().length || demo.textContent !== expected.join('') ||
     guide.querySelector('.bk-page-action, .bk-touch-cue')) throw Error(where + ' 末步应保留完整示范');
+  if (picture.kind === 'timesLesson' && picture.display === 'frogs') {
+    const bounds = guide.querySelector('.bk-roll-current').getBoundingClientRect();
+    let bottom = bounds.top;
+    for (const line of demo.children) {
+      const box = line.getBoundingClientRect();
+      if (box.top < bottom - 1 || box.bottom > bounds.bottom + 1) throw Error(where + ' 青蛙接说应逐行完整显示');
+      bottom = box.bottom;
+    }
+  }
   exit.click();
   if (!closed) throw Error(where + ' 收起未生效');
 }

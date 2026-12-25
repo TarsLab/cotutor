@@ -157,7 +157,7 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
-    data-task={'task' in picture ? picture.task : undefined}
+    data-task={'task' in picture ? picture.task : picture.kind === 'timesLesson' ? picture.display : undefined}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>

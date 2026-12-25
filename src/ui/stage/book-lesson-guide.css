@@ -33,6 +33,11 @@
 .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer {
   width:min(100%, 113vh); grid-template-columns:repeat(2, 1fr); column-gap:0;
 }
+/* 青蛙接说的三句各有嘴、眼、腿三项。预留三整行，让题图先让出高度。 */
+.bk-lesson-guide[data-task="frogs"][data-demo-lines="3"] .bk-roll-current .bk-lesson-answer {
+  display:flex; flex:none; min-height:3.9em; line-height:1.3; margin-bottom:.4em;
+  font-size:min(.9em,calc((100vw - 96px) / 16));
+}
 /* 两步应用题先写两道算式，完整答句独占末行。 */
 .bk-lesson-guide:is([data-model="reasoning"],[data-model="word"])[data-demo-lines="3"] .bk-lesson-answer > span:first-child {
   grid-column:auto;

@@ -156,7 +156,7 @@ try {
   const yellow = () => stageEval(`(d) => d.querySelectorAll('.bk-look rect').length`);
   const mode = "document.querySelector('#cv-hold').dataset.reader";
   const reading = mode + " === '朗读中'";
-  const topBar = () => evaluate(`(() => { const q = (x) => document.querySelector(x), shown = (x) => !!q(x)?.offsetWidth; return { extra: [...document.querySelectorAll('#stage .top button')].filter(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc','st-mark'].includes(b.id)).map(b => b.id), nav: shown('#st-ttl'), hold: getComputedStyle(q('#cv-hold')).display }; })()`);
+  const topBar = () => evaluate(`(() => { const q = (x) => document.querySelector(x), shown = (x) => !!q(x)?.offsetWidth; return { extra: [...document.querySelectorAll('#stage .top button')].filter(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc'].includes(b.id)).map(b => b.id), nav: shown('#st-ttl'), hold: getComputedStyle(q('#cv-hold')).display }; })()`);
 
   // 麦克风:记每回 getUserMedia 要的什么、开到的轨道
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const md = navigator.mediaDevices; if (!md) return; const orig = md.getUserMedia.bind(md); window.__gum = { calls: [], tracks: [] }; md.getUserMedia = async (c) => { window.__gum.calls.push(JSON.stringify(c)); const st = await orig(c); window.__gum.tracks.push(...st.getTracks()); return st; }; })()` });

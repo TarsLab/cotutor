@@ -105,7 +105,7 @@ try {
   await sleep(1200);
   ok('刷新后不再弹(孩子收了记进这节课)', !(await evaluate(teacherCard)));
 
-  // 同一课在学校书签以内的「泡泡」带小鱼插图。取图比写字慢，补图后也要贴着原来的位置。
+  // 同一课在线以上的「泡泡」带小鱼插图。取图比写字慢，补图后也要贴着原来的位置。
   await say('写泡泡');
   ok('写「泡泡」配上课文插图', await until(`${teacherCard} && ${card}.querySelector('.tc-art')?.naturalWidth > 0`, 100));
   await settled();
@@ -156,7 +156,7 @@ try {
   await touch(400, 87);
   ok('点题名同行的空白处显示「从头读」，课文不自动读', await until(`!${controls}.hidden && ${sign}.dataset.reader === '朗读' && ${playLabel} === '从头读'`, 12));
   await tap('#reader-play');
-  ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && ![...document.querySelectorAll('#stage .top button')].some(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc','st-mark'].includes(b.id))`, 20));
+  ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && ![...document.querySelectorAll('#stage .top button')].some(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc'].includes(b.id))`, 20));
   await tap('#cv-hold');
   ok('轻点头像打开播放控制', await until(`!${controls}.hidden && ${playLabel} === '停一下'`, 8));
   await tap('#reader-play');

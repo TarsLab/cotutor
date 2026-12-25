@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 用临时家庭验「学到这儿」:方砖三种样子，点题、拖小旗、翻课、就到这儿、返回不改、存不上、两种尺寸转屏。不连外网。先 pnpm run build:stage。
+ * 用临时家庭验「学到这儿」:方砖三种样子，点题、拖小旗、翻课、就到这儿、返回不改、存不上、转屏，和平时看课本时的那条线。不连外网。先 pnpm run build:stage。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-learned.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--shots 目录]
  */
 import assert from 'node:assert/strict';
@@ -190,10 +190,37 @@ try {
   assert.equal(await page.locator('#toast.on').count(), 0);
   assert.deepEqual(await line(), saved);
 
+  // 改线从头到尾没开话题。平时看课本:线在第 76 页那道题下面，别的页没有，点不着，顶栏没有它的按钮
   assert.deepEqual([...new Set(calls.filter(c => !/log|cover/.test(c)))], ['PUT /api/kid/learned'], '改线不开话题');
   assert.deepEqual(await lastSpot(ws, book.file), before, '不改上次翻到哪');
+  const frame = page.frameLocator('#st-frame'), inBook = frame.locator('.bk-learned');
+  for (const [name, size] of [['横屏', wide], ['手机', phone]]) {
+    await page.setViewportSize(size);
+    await home();
+    await page.locator('.pc.front [data-tile="textbook"]').tap();
+    await inBook.waitFor();
+    await page.waitForTimeout(1200);
+    const got = await inBook.evaluate(el => {
+      const r = el.getBoundingClientRect(), flag = el.querySelector('span'), style = getComputedStyle(el);
+      return { left: r.left, right: r.right, top: r.top, width: innerWidth, touch: style.pointerEvents, words: parseFloat(getComputedStyle(flag).fontSize), flag: flag.getBoundingClientRect().height, n: document.querySelectorAll('.bk-learned').length };
+    });
+    assert.ok(got.n === 1 && got.touch === 'none' && Math.abs(got.right - got.width) < 2 && got.left > 0 && got.left < got.width * .1, JSON.stringify(got));
+    assert.equal(got.words > 0, size !== phone);
+    assert.ok(Math.abs(got.flag - (size === phone ? 18 : 32)) < 1, '小旗照屏幕大小 ' + got.flag);
+    assert.equal((await page.locator('#stage .top').textContent()).includes('学到这儿'), false);
+    await shot('10-课本' + name);
+    if (size === wide) {
+      await page.locator('#st-next').tap();
+      await inBook.waitFor({ state: 'detached' });
+      await page.waitForTimeout(600);
+      await page.locator('#st-prev').tap();
+      await inBook.waitFor();
+    }
+    await page.locator('#st-x').tap();
+    await page.locator('#st-frame').waitFor({ state: 'hidden' });
+  }
   assert.deepEqual(errors, []);
-  console.log(engine + ' 方砖、点题、拖小旗、目录、就到这儿、返回、存不上和转屏全过');
+  console.log(engine + ' 方砖、点题、拖小旗、目录、就到这儿、返回、存不上、转屏和课本里的线全过');
 } finally {
   await browser?.close();
   await service.close();

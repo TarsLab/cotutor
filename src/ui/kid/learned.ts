@@ -25,7 +25,8 @@ export const LEARNED_CSS = String.raw`
   .ln-veil{position:absolute;left:0;right:0;bottom:0;background:#f1ebdd70;pointer-events:none}
   .ln-old{position:absolute;left:6%;right:0;margin-top:-1px;border-top:3px dashed #eaa59d;pointer-events:none}
   .ln-line{position:absolute;left:6%;right:0;height:4px;margin-top:-2px;border-radius:2px 0 0 2px;background:#d8453b;pointer-events:none}
-  .ln-line,.ln-veil{transition:top .18s ease-out}.ln-book.drag :is(.ln-line,.ln-veil){transition:none}
+  /* 只在点了一道题、松开小旗时滑过去。拖着和转屏时跟手、跟页 */
+  .ln-book.slide :is(.ln-line,.ln-veil){transition:top .18s ease-out}
   #ln .ln-flag{position:absolute;right:0;top:-21px;height:46px;padding:0 10px 0 13px;display:flex;align-items:center;gap:8px;border-radius:14px 0 0 14px;background:#d8453b;color:#fff;font-size:14px;font-weight:650;white-space:nowrap;pointer-events:auto;touch-action:none;cursor:grab}
   /* 手指按得准一些，看得见的旗子不变大 */
   .ln-flag:before{content:'';position:absolute;inset:-8px 0 -8px -14px}
@@ -48,7 +49,7 @@ export const LEARNED_CSS = String.raw`
     .ln-why{position:absolute;left:var(--back-left);top:calc(var(--back-top) + 54px)}
     #ln .ln-done{height:44px;padding:0 16px 0 13px;font-size:16px}
   }
-  @media (prefers-reduced-motion:reduce){.ln-line,.ln-veil{transition:none}#ln .ln-top button:active{transform:none}}
+  @media (prefers-reduced-motion:reduce){.ln-book.slide :is(.ln-line,.ln-veil){transition:none}#ln .ln-top button:active{transform:none}}
 `;
 
 export const LEARNED_JS = String.raw`
@@ -92,6 +93,21 @@ export const LEARNED_JS = String.raw`
     return el;
   };
   const lnEntry = (t, learned) => ({ id: 'extra/learned', tier: '中', shape: '长横', stamp: JSON.stringify([learned, t.color]), make: () => lnTile(t, learned) });
+
+  // ---- 平时看课本:线停在哪，交给舞台画。只在在学的那一册上，录像和预览里没有 ----
+  const LB = { key: '', file: null, line: null };
+  /** 翻到一课问一次，刚得的勋章下回翻页就算上 */
+  const lnBook = p => {
+    if (REEL || PREVIEW || !S.tutor || p?.kind !== 'book') { LB.key = ''; return; }
+    const key = S.tutor.name + '/' + p.id;
+    if (LB.key === key) return;
+    LB.key = key;
+    api('GET', '/api/kid/learned?line=1&tutor=' + encodeURIComponent(S.tutor.name)).then(j => {
+      if (LB.key !== key) return;
+      LB.file = j.file; LB.line = j.line; lsShow();
+    }, () => {});
+  };
+  const lnStage = p => LB.key && LB.line && p?.kind === 'book' && p.src === LB.file ? { page: LB.line.page, y: LB.line.y } : null;
 
   // ---- 改线的那一页 ----
   /** book = 服务端给的一册(每页的 top、h 按页宽 1000)；at = 线现在停在哪 {page,y,zone,label}，old = 打开时的；sheets = 每页的盒子和画布 */
@@ -172,6 +188,7 @@ export const LEARNED_JS = String.raw`
     if (!width) return;
     const turned = LN.width && LN.width !== width;
     LN.k = width / 1000; LN.width = width;
+    lnPaper.classList.remove('slide');
     const last = LN.book.pages.at(-1);
     lnPaper.style.height = (last.top + last.h) * LN.k + 'px';
     for (const p of LN.book.pages) Object.assign(LN.sheets.get(p.n).box.style, { top: p.top * LN.k + 'px', height: p.h * LN.k + 'px' });
@@ -205,6 +222,7 @@ export const LEARNED_JS = String.raw`
   const lnMove = stop => {
     if (LN.saving) return;
     LN.at = lnSame(stop, LN.old) ? LN.old : stop;
+    lnPaper.classList.add('slide');
     lnRender();
     // 一道题很高，线落到屏幕外面时跟过去
     const y = lnY(LN.at) * LN.k - lnScroll.scrollTop;
@@ -240,7 +258,7 @@ export const LEARNED_JS = String.raw`
     const top = lnScroll.scrollTop, y = Math.max(top + 76, Math.min(top + lnScroll.clientHeight - 24, lnDrag.line + e.clientY - lnDrag.from)) / LN.k;
     const stop = lnNear(y);
     if (!stop) return;
-    lnDrag.stop = stop; lnPaper.classList.add('drag');
+    lnDrag.stop = stop; lnPaper.classList.remove('slide'); lnPaper.classList.add('drag');
     lnTip.hidden = false; lnTip.textContent = stop.label;
     lnRender(y);
   });

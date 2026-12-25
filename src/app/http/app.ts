@@ -94,10 +94,8 @@ import { dictationRoute } from '../dictation/route.ts';
 import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
-import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import { learnedRoute } from './learned.ts';
-import { schoolPages, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId } from '../../memory/textbook-disk.ts';
@@ -966,15 +964,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
       return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
     }
-    // 目录预览可取在学册，读写书签和查学过的课文须绑定孩子打开的课本。pages = 能夹的页(印着页码的)。
-    if (p === '/api/kid/learned') return await learnedRoute(ws, method, url.searchParams.get('tutor') ?? '', body, ctx.now());
-    const progress = p === '/api/kid/textbook/progress';
+    if (p === '/api/kid/learned') return await learnedRoute(ws, method, url.searchParams, body, ctx.now());
+    // 目录预览可取在学册，查学过的课文须绑定孩子打开的课本。
     const recall = p === '/api/kid/textbook/recall' && method === 'GET';
-    if (recall || (p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
+    if (recall || (p === '/api/kid/textbook/base' && method === 'GET')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
       let name: string | null;
-      if (progress || recall || q.has('thread') || q.has('date')) {
+      if (recall || q.has('thread') || q.has('date')) {
         const thread = q.get('thread') ?? '', date = q.get('date') ?? '';
         if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
         const lesson = await readLesson(ws, tutor, date, thread);
@@ -986,16 +983,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           return { status: 200, json: { lessons }, cacheControl: 'no-store' };
         }
       } else name = (await tutorBooks(ws, tutor, ctx.now())).active;
-      if (progress) {
-        const index = name && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), name);
-        if (!index || !index.sha256) return { status: 404, json: { error: 'not_found' } };
-        if (method === 'PUT') {
-          const change = SchoolChangeSchema.safeParse(body);
-          return change.success ? await changeSchoolProgress(ws.root, index, change.data, localDate(ctx.now())) : { status: 400, json: { error: 'bad_request' } };
-        }
-        return { status: 200, json: { source: index.sha256, pages: schoolPages(index),
-          state: schoolView(index, await readSchoolProgress(ws.root, index.sha256)) } };
-      }
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
     }

@@ -80,7 +80,7 @@ import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseCell, type ProseOpen, type ProsePlace } from './book-prose.tsx';
 import { useProseStore, type ProseStore } from './book-prose-progress.ts';
-import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
+import type { EnglishTarget, GridSession, StageLearned, StagePreview, StageRead, StageRing } from './protocol.ts';
 import type { BookInkEdit } from '../../schema/index.ts';
 import { CellDesk } from './cell-desk.tsx';
 import { WRITE_INK, WRITE_WIDTH } from './paper-pen.ts';
@@ -93,8 +93,6 @@ export interface BookStageHandle {
   peek(): void;
   /** 页面把点字的卡收了:不再跟着那个字、不再标着它 */
   unpick(): void;
-  /** 孩子在书签那一页又按了「学到这儿」:书签旁出一句夹在哪、哪天夹的 */
-  bookmarkTip(): void;
 }
 
 export interface BookStageProps {
@@ -118,12 +116,10 @@ export interface BookStageProps {
   onSubmit(image?: string): void;
   paper?: { job: string; page: string };
   onPaper?(job: string, page: string, image: string): void;
-  /** 课本的目录上能点的那几项(场景坐标)和按下去铺的颜色，录像照样铺;mark = 书签落在的那一行(右端挂一截短书签) */
-  toc?: { color: string; entries: { title: string; box: Box }[]; mark?: { title: string; page: number; printed: number } } | null;
-  /** 这一册的书签(学校进度):落在这一课的页上就沿页的右边距画一条红丝带;n 变了 = 孩子刚夹下 */
-  bookmark?: StageBookmark | null;
-  /** 刚夹下的书签旁按了「放错了」 */
-  onBookmarkUndo?(): void;
+  /** 课本的目录上能点的那几项(场景坐标)和按下去铺的颜色，录像照样铺 */
+  toc?: { color: string; entries: { title: string; box: Box }[] } | null;
+  /** 「学到这儿」的线停在哪:落在这一课的页上就在那道题下面画一条红线。只看，不接手指 */
+  learned?: StageLearned | null;
   /** 这一课后面还有一课(页面照目录算的):最后一页下面摆一行「下一课」 */
   next?: { title: string; k?: string } | null;
   /** 作业本:滚到那一天(目录上点的);n 变了才滚 */
@@ -239,8 +235,6 @@ const STRIP_SHOW = 0.45;
 const LOOK_TOP_PX = 64;
 /** 照片上新圈的字和新写的末行要在底部字幕上方。 */
 const LOOK_BOTTOM_PX = 86;
-/** 书签顶上压着的那一截深红折边(屏幕像素):「学到这儿」不盖住它 */
-const RIBBON_FOLD_PX = 14;
 /** 「看」刷荧光:窗滚过去以后开始(ms);一行刷多久;下一行晚多少;行多了所有行刷完也不超过多久;刷完停多久;淡掉多久;
  *  字行等多久还没来就整块铺(ms);字行往外宽出多少(场景单位:左右、上下) */
 const LOOK_DELAY_MS = 250, LOOK_SWEEP_MS = 320, LOOK_STEP_MS = 140, LOOK_SPAN_MS = 1200, LOOK_HOLD_MS = 1900, LOOK_FADE_MS = 700, LOOK_WAIT_MS = 2000;
@@ -452,12 +446,6 @@ function dotSpots(box: Box, text: string): { cx: number; cy: number; r: number }
 }
 
 /** 目录上每一项能点的范围:那一行左右各宽一点,上下撑到和上下邻行(左右叠着的)之间的中线,最多再撑 TOC_GROW 行高 */
-/** 书签旁那一句的第二行:「第 74 页 · 12 月 12 日夹的」;旧标记没有日子、没印页码的页只说有的那一半 */
-function ribbonText(b: StageBookmark): string {
-  const m = b.on ? /^\d{4}-(\d{2})-(\d{2})$/.exec(b.on) : null;
-  return [b.printed ? `第 ${b.printed} 页` : '', m ? `${Number(m[1])} 月 ${Number(m[2])} 日夹的` : ''].filter(Boolean).join(' · ') || '书签夹在这一页';
-}
-
 function tocAreas(entries: readonly { title: string; box: Box }[]): { title: string; box: Box; hit: Box }[] {
   return entries.map((e) => {
     const [x1, y1, x2, y2] = e.box;
@@ -477,7 +465,7 @@ const overlaps = ({ top, sy, box: [l, t, r, b] }: ProseCell, cell: Box) => {
   return x >= l && x <= r && y >= top + sy * t && y <= top + sy * b;
 };
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onReader, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onReader, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -559,73 +547,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
   latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
 
-  // ---- 书签(学校进度):夹着的那一页右边距上一条红丝带,「学到这儿」贴着窗顶走;只有页面顶栏的按钮挪它 ----
-  /** 书签落在这一课的哪一张;不在这一课、目录、没铺好 = undefined */
-  const ribbonSheet = !readonly && bookmark && page?.kind === 'book' && page.title !== BOOK_TOC && phase === 'ready' && geo.current?.key === geoKey
-    ? geo.current.sheets.find((sh) => sh.n === bookmark.page) : undefined;
-  const ribbonNow = useRef<BookSheet | undefined>(undefined);
-  ribbonNow.current = ribbonSheet;
-  const ribbonEl = useRef<HTMLDivElement>(null);
-  const ribbonLabel = useRef<HTMLElement>(null);
-  const tocRibbon = useRef<HTMLDivElement>(null);
-  const tipEl = useRef<HTMLDivElement>(null);
-  const undoEl = useRef<HTMLButtonElement>(null);
-  /** 书签旁那一句(夹在哪、哪天夹的):点书签、在书签那一页按「学到这儿」出;点别处收 */
-  const [tip, setTip] = useState(false);
-  /** 刚夹下:丝带落下来(drop)、左边「放错了」五秒后淡掉(undo:1 在、2 在淡) */
-  const [drop, setDrop] = useState(false);
-  const [undo, setUndo] = useState<0 | 1 | 2>(0);
-  const bmN = bookmark?.n ?? 0, bmPage = bookmark?.page ?? 0;
-  /** 舞台装上时已经在的 n 不算刚夹(舞台重装不重放) */
-  const seenN = useRef(bmN);
-  const freshPage = useRef(0);
-  const undoTimers = useRef<number[]>([]);
-  const undoStop = (): void => { undoTimers.current.forEach(clearTimeout); undoTimers.current = []; };
-  useLayoutEffect(() => {
-    if (!bmN || bmN === seenN.current) return;
-    seenN.current = bmN; freshPage.current = bmPage;
-    undoStop();
-    setTip(false); setDrop(true); setUndo(1);
-    undoTimers.current = [window.setTimeout(() => setDrop(false), 450), window.setTimeout(() => setUndo(2), 5000), window.setTimeout(() => setUndo(0), 5300)];
-  }, [bmN]);
-  // 书签挪回去了(放错了、没存上)或拿掉了:那一句和「放错了」都收,丝带滑回去
-  useEffect(() => {
-    setTip(false);
-    if (bmPage !== freshPage.current) { undoStop(); setUndo(0); setDrop(false); }
-  }, [bmPage]);
-  useEffect(() => undoStop, []);
-  /** 「学到这儿」贴着窗顶(让过页面的顶栏),不出这一页;「放错了」、那一句跟着它 */
-  const placeRibbon = (): void => {
-    const sh = ribbonNow.current, lb = ribbonLabel.current, board = view.current;
-    if (!sh || !lb || !board) return;
-    const c = cam.current, [, vh] = vsize();
-    const viewTop = c.cy - vh / 2 / c.s + LOOK_TOP_PX / c.s;
-    const y = Math.max(RIBBON_FOLD_PX / c.s, Math.min(viewTop - sh.top + 10 / c.s, sh.height - lb.offsetHeight - 12 / c.s));
-    lb.style.transform = `translateY(${y}px)`;
-    const b = board.getBoundingClientRect(), r = lb.getBoundingClientRect();
-    const seen = r.bottom > b.top + LOOK_TOP_PX && r.top < b.bottom;
-    const u = undoEl.current;
-    if (u) { u.style.right = `${b.right - r.left + 10}px`; u.style.top = `${r.top - b.top + r.height / 2}px`; u.style.visibility = seen ? '' : 'hidden'; }
-    const t = tipEl.current;
-    if (t) { t.style.right = `${b.right - r.left + 8}px`; t.style.top = `${r.top - b.top + 6}px`; t.style.visibility = seen ? '' : 'hidden'; }
-  };
-  useLayoutEffect(placeRibbon);
-  /** 轻点落在书签上:出那一句;落在目录那一行的短书签上:翻到那一课、停在书签那一页 */
-  const wantPage = useRef<{ n: number; t: number } | null>(null);
-  const ribbonHit = (x: number, y: number): boolean => {
-    const near = (el: Element | null, pad: number): boolean => {
-      const r = el?.getBoundingClientRect();
-      return Boolean(r && r.width && x >= r.left - pad && x <= r.right + pad && y >= r.top && y <= r.bottom);
-    };
-    const m = tocNow.current.on ? toc?.mark : undefined;
-    if (m && near(tocRibbon.current, 8)) {
-      wantPage.current = { n: m.page, t: performance.now() };
-      onOpen?.(m.title);
-      return true;
-    }
-    if (ribbonNow.current && near(ribbonEl.current, 10)) { setTip(true); return true; }
-    return false;
-  };
+  // 「学到这儿」的线:只在它停着的那一页，在那道题下面。改它要从学科页的方砖进(src/ui/kid/learned.ts)
+  const learnedSheet = !readonly && learned && page?.kind === 'book' && page.title !== BOOK_TOC && phase === 'ready' && geo.current?.key === geoKey
+    ? geo.current.sheets.find((sh) => sh.n === learned.page) : undefined;
+  const learnedTop = learnedSheet && page?.kind === 'book'
+    ? learnedSheet.top + Math.min(learnedSheet.height, learned!.y / 1000 * (learnedSheet.height + (page.cut ?? 0))) : 0;
   const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
     const open = lessonStrip(latest.current), layout = latestStrip.current;
     return open && layout ? photoStripSpace(paper.boxes, open.box, layout.lay.rect[3]) : null;
@@ -685,7 +611,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     // 点中的那个字跟着窗:卡贴着它走,出了窗就收
     if (picked.current) { const at = screenOf(picked.current); if (at) pickAtRef.current?.(at); else unpickHere(true); }
     hanziTell();
-    placeRibbon();
   };
   /** 老师写的田字格贴着的那一处此刻在屏幕上哪:变了才告诉页面 */
   const hanziTell = (): void => {
@@ -1433,11 +1358,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const keepCam = sameBook && (preceding || !!L?.card);
       if (!keepCam) zoom.current = hw && saved && saved[2] - saved[0] <= BOOK_W * 0.55 ? 2 : 1;
       lookedN.current = L?.n ?? -1;
-      // 目录上点了书签那一截:翻过去以后停在书签那一页的页顶
-      const want = wantPage.current && p.kind === 'book' && performance.now() - wantPage.current.t < 4000 ? sheets.find((sh) => sh.n === wantPage.current!.n) : undefined;
-      if (want) wantPage.current = null;
-      if (want) cam.current = pageTop(want.top);
-      else if (saved && (readonly || p.kind === 'courseware' || (hw && !sameBook))) {
+      if (saved && (readonly || p.kind === 'courseware' || (hw && !sameBook))) {
         cam.current = camFor(saved);
         // 带着白纸条回到这节课，只重画它；孩子上次可能已经滚到了下一张。
         if (hw && latestStrip.current) stripKeyRef.current = latestStrip.current.key + '|';
@@ -2390,7 +2311,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const down = (e: React.PointerEvent): void => {
     if (readonly || phase !== 'ready' || focusArea) return;
     cancelAnimationFrame(glide.current);
-    if (tip) setTip(false);
     lastHand.current = performance.now();
     // 气泡外落手先收起。轻点不跳读，拖动、长按查字和落笔仍交给这次手势。
     const r = readNow.current.read;
@@ -2534,7 +2454,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const distance = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
       const tiny = exercise ? distance < INK_STEP_PX && p.pts.length === 1 : distance < TAP_PX && p.pts.length < 6;
       if (tiny || !p.ok) {
-        if (tiny && e.type === 'pointerup' && !p.dismiss && !ribbonHit(e.clientX, e.clientY)) {
+        if (tiny && e.type === 'pointerup' && !p.dismiss) {
           tap(exercise ? p.x0 : e.clientX, exercise ? p.y0 : e.clientY, e.pointerType === 'pen');
         }
         settled(); return;
@@ -2579,7 +2499,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (long) { /* 长按了一个字 */ }
     else if (g?.kind === 'tap' && g.dismiss) { /* 只收起气泡，不跳读 */ }
     else if (g?.kind === 'tap' && e.type === 'pointerup' && nextHit(e.clientX, e.clientY)) { /* 翻到下一课 */ }
-    else if (g?.kind === 'tap' && e.type === 'pointerup' && ribbonHit(e.clientX, e.clientY)) { /* 书签 */ }
     // 目录不等双击:点一下就是点一项;别的等一下看是不是双击
     else if (g?.kind === 'tap' && e.type === 'pointerup') { if (tocNow.current.on) tocTap(e.clientX, e.clientY); else fingerTap(e.clientX, e.clientY); }
     else if (tocNow.current.on && !tocGoing.current) { window.clearTimeout(tocPressTimer.current); tocShow(null, 'press'); }
@@ -2879,7 +2798,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     },
     peek,
     unpick() { unpickHere(false); },
-    bookmarkTip() { if (ribbonNow.current) setTip(true); },
   }));
 
   const previewK = read?.reader?.preview;
@@ -2990,19 +2908,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                 <span className="k">{next!.k ?? '下一课'}</span><span className="t">{next!.title}</span>{icon('<path d="M9 5l7 7-7 7"></path>')}
               </div>
             ) : null}
-            {ribbonSheet ? (
-              <div className={`bk-ribbon${drop ? ' drop' : ''}`} key={'rb' + bmN} ref={ribbonEl} style={{ top: `${ribbonSheet.top}px`, height: `${ribbonSheet.height}px` }} aria-label={ribbonText(bookmark!)}>
-                <i className="fold" /><b className="lb" ref={ribbonLabel}>学到这儿</b><i className="tail" />
-              </div>
-            ) : null}
-            {tocOn && phase === 'ready' && toc?.mark ? (() => {
-              const a = tocNow.current.areas.find((x) => x.title === toc.mark!.title);
-              return a ? (
-                <div className="bk-toc-ribbon" ref={tocRibbon} style={{ left: `min(${a.hit[2] + 6}px, calc(${BOOK_W}px - 40px * var(--inv, 1)))`, top: `${a.box[1] - 8}px`, ['--row' as string]: `${a.box[3] - a.box[1] + 16}px` }} aria-label={'书签在第 ' + toc.mark.printed + ' 页'}>
-                  <b>{toc.mark.printed}</b><i className="tail" />
-                </div>
-              ) : null;
-            })() : null}
+            {learnedSheet ? <div className="bk-learned" style={{ top: `${learnedTop}px` }} aria-hidden="true"><span>学到这儿</span></div> : null}
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
@@ -3036,8 +2942,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               {!!stripInk?.length && <button type="button" onClick={wipe}>擦白纸</button>}
             </div> : null}
         </> : !canMark || !marks || phase !== 'ready' || readonly ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
-        {ribbonSheet && undo ? <button type="button" ref={undoEl} className={`bk-rb-undo${undo === 2 ? ' out' : ''}`} onClick={() => { undoStop(); setUndo(0); onBookmarkUndo?.(); }}>{icon('<path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>')}放错了</button> : null}
-        {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
         {pad && selected && pageTool(selected.zone) === 'keys' && paperCells ? <PianoPad zone={selected.zone} key={pad.id} ref={groupEl} voice={voice}
           start={pad.id} written={page?.kid.cells} grade={grades[selected.zone]} place={paperPlace} onGuide={place => learnNumber(selected.zone, place)}

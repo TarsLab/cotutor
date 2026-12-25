@@ -60,10 +60,6 @@ body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5
 .home-panels .has-page .book-page { display:block; left:11%; }
 .home-panels .has-page .cv { transform-origin:left center; transform:scaleX(.10) skewY(-3deg); }
 .home-panels .has-page .home-ribbon { left:2%; width:6%; max-width:12px; }
-/* 夹着书签(学校进度)的课本:封面下沿右边露一截红尾巴。不闪、不动，不提示能点 */
-/* 封面上的图常常很花：描一圈细白边、落一点影子，才看得出是压在封面上的一根书签 */
-.home-school { position:absolute; z-index:1; bottom:0; right:14%; width:clamp(10px,6cqw,18px); height:clamp(26px,16cqw,46px); filter:drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff) drop-shadow(0 1px 2px #0007); }
-.home-school::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#b9352c,#e0594e 45%,#d8453b 70%,#a9302a); clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%); }
 .home-panels .has-page .ta { visibility:hidden; }
 .home-panels .ta, .home-panels .lp, .home-panels .word-lines { position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden; background:color-mix(in srgb,var(--sc) 12%,#f6edda); color:var(--sc); }
 .home-panels .ta svg { height:95%; width:95%; }

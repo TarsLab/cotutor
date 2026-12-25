@@ -43,7 +43,6 @@ export * from './activity.ts';
 export * from './board-log.ts';
 export * from './textbook.ts';
 export * from './grade-audio.ts';
-export * from './school-progress.ts';
 export * from './learned.ts';
 export * from './editions.ts';
 export * from './member.ts';

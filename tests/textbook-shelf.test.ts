@@ -16,7 +16,7 @@ import { lessonPage } from '../src/board/lesson.ts';
 import { readLesson, updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { packDryRun } from '../src/runtime/runner.ts';
 import { setLearned } from '../src/memory/learned.ts';
-import { schoolView, type SchoolProgress } from '../src/schema/school-progress.ts';
+import { bookIndex } from '../src/memory/textbook-pdf.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'cotutor-shelf-'));
 process.env.HOME = home;
@@ -164,51 +164,10 @@ try {
   const q = new URLSearchParams({ tutor, date, thread:a.thread });
   const base = async () => (await route('GET', '/api/kid/textbook/base?' + q, ctx)).json as { toc: {page: { src:string }} };
   assert.equal((await base()).toc.page.src, old);
-  const progressUrl = '/api/kid/textbook/progress?' + q;
-  const getProgress = async (url = progressUrl) => (await route('GET', url, ctx)).json as {
-    source: string; state: SchoolProgress; pages: { page: number; printed: number }[] };
-  const progress = await getProgress();
-  assert.deepEqual(progress.state, { revision: 0, current: null });
-  // 只有印着页码的页能夹书签；回信不再带目录。
-  assert.ok(progress.pages.length > 0 && progress.pages.every(p => p.printed > 0));
-  assert.equal('entries' in progress, false);
-  const fishLesson = bookIndexOf().lessons.find(l => l.title === '小鱼吹泡泡')!;
-  const fishPage = progress.pages.find(p => p.page === fishLesson.pages[0])!;
-  const mark = { page: fishPage.page };
-  const shown = { ...mark, on: date, entry: '小鱼吹泡泡@' + fishPage.page, title: '小鱼吹泡泡', printed: fishPage.printed };
-  const edit = (change: object) => route('PUT', progressUrl, ctx, { source: progress.source, revision: 0, ...change });
-  assert.equal((await edit({ mark: { ...mark, page: 9999 } })).status, 400);
-  // 日子由服务端记，孩子端带来的不收。
-  assert.equal((await edit({ mark: { ...mark, on: '2020-01-01' } })).status, 400);
-  assert.equal((await edit({ mark, source: 'f'.repeat(64) })).status, 409);
-  assert.deepEqual((await Promise.all([edit({ mark }), edit({ mark })])).map(r => r.status).sort(), [200, 409]);
-  assert.equal((await edit({ revision: 1, mark })).status, 200);
-  assert.deepEqual((await getProgress()).state, { revision: 1, current: shown, previous: null });
-  const progressFile = join(root, 'school-progress', progress.source + '.json');
-  const diskMark = { page: mark.page, on: date };
-  assert.deepEqual(JSON.parse(readFileSync(progressFile, 'utf8')), { revision: 1, current: diskMark, previous: null });
-  // 旧设备留下的目录名即使改掉，进度仍定位在同一页。
-  writeFileSync(progressFile, JSON.stringify({ revision: 1, current: { ...diskMark, entry: '旧课名@99' }, previous: null }));
-  assert.deepEqual((await getProgress()).state.current, shown);
-  // 2026-12-12 以前夹的书签没有日子，照样读得出来。
-  writeFileSync(progressFile, JSON.stringify({ revision: 1, current: { page: mark.page }, previous: null }));
-  const { on: _on, ...undated } = shown;
-  assert.deepEqual((await getProgress()).state.current, undated);
-  writeFileSync(progressFile, JSON.stringify({ revision: 1, current: diskMark, previous: null }));
-  const reindexed = bookIndexOf();
-  const leaf = reindexed.lessons.find(l => l.title === fishLesson.title)!;
-  leaf.title = '新课名';
-  reindexed.lessons.unshift({ ...leaf, title: '整个单元', pages: [1, 9] });
-  assert.deepEqual(schoolView(reindexed, { revision: 1, current: diskMark }).current, { ...diskMark, entry: '新课名@' + leaf.pages[0], title: '新课名', printed: 1 });
-  reindexed.lessons = [];
-  assert.deepEqual(schoolView(reindexed, { revision: 1, current: diskMark }).current, { ...diskMark, printed: 1 });
-  reindexed.pages.find(p => p.n === mark.page)!.printed = null;
-  assert.deepEqual(schoolView(reindexed, { revision: 1, current: diskMark }).current, { ...diskMark, printed: null });
   const page = async () => lessonPage(await readLesson(ctx.ws, tutor, date, a.thread))!;
   const initial = await page();
   const prompt = await say(a.thread, '小鱼吹泡泡怎么读，记住它');
   assert.ok(prompt.includes('《' + bookTitle(old) + '》是以前的册，整册学过。'));
-  assert.deepEqual((await getProgress()).state.current, shown);
   assert.match(prompt, /孩子现在读二年级上，这是以前学期的课本/);
   assert.ok(prompt.includes('讲法来自' + bookTitle(old)));
   assert.ok(!prompt.includes('讲法来自' + bookTitle(current)));
@@ -216,15 +175,12 @@ try {
   assert.notEqual(a.thread, b.thread);
   const other = await say(b.thread);
   assert.ok(other.includes('《' + bookTitle(current) + '》还没有线，学到哪还不知道。'));
-  const currentUrl = '/api/kid/textbook/progress?' + new URLSearchParams({ tutor, date, thread: b.thread });
-  const otherSource = (await getProgress(currentUrl)).source;
   const homeworkContext = () => packDryRun(ctx.ws, tutor, {
     from: 'kid', at: now, text: '这个字怎么写', activity: { name: '检查作业', params: {} },
   });
   const { pack: unmarked } = await homeworkContext();
   assert.equal(unmarked.learned, `《${bookTitle(current)}》还没有线，学到哪还不知道。`);
-  await setLearned(root, otherSource, { page: mark.page, y: 300, label: '课后第 1 题' }, date, now);
-  assert.equal((await route('PUT', currentUrl, ctx, { source: otherSource, revision: 0, mark })).status, 200);
+  await setLearned(root, (await bookIndex(dir, cache, current))!.sha256!, { page: 2, y: 300, label: '课后第 1 题' }, date, now);
   const { pack: marked } = await homeworkContext();
   assert.deepEqual(marked, { ...unmarked, learned: `《${bookTitle(current)}》学到〈小鱼吹泡泡〉第1页课后第 1 题（12月7日手动改的）。` });
   const homework = await ctx.runner.send(tutor, { from: 'kid', newThread: true, activity: { name: '检查作业', params: {} }, text: '这个字怎么写' });
@@ -236,16 +192,6 @@ try {
   const storyRun = await ctx.runner.send(tutor, { from: 'kid', newThread: true, activity: story, text: '我们一起看图' });
   await storyRun.done;
   assert.ok(!(await readRunFile(ctx.ws, tutor, date, storyRun.job))!.prompt.includes('\n  learned:'));
-  assert.equal((await edit({ revision: 1, undo: true })).status, 200);
-  assert.deepEqual((await getProgress()).state, { revision: 2, current: null });
-  assert.deepEqual((await getProgress(currentUrl)).state.current, shown);
-  const lastPage = progress.pages.find(p => p.page === fishLesson.pages[1])!;
-  const later = { page: lastPage.page };
-  assert.notDeepEqual(later, mark);
-  await route('PUT', currentUrl, ctx, { source: otherSource, revision: 1, mark: later });
-  assert.deepEqual((await getProgress(currentUrl)).state.current, { ...shown, ...lastPage });
-  await route('PUT', currentUrl, ctx, { source: otherSource, revision: 2, undo: true });
-  assert.deepEqual((await getProgress(currentUrl)).state.current, shown);
   assert.ok(!other.includes('讲角用手指比划他马上懂'));
   assert.ok(other.includes('讲法来自' + bookTitle(current)));
   assert.equal((await say((await enter(next)).thread)).includes('这是以后学期的课本'), true);
@@ -314,11 +260,9 @@ try {
   const revisedBytes = '%PDF-同名改印版', revisedSha = createHash('sha1').update(revisedBytes).digest('hex').slice(0,16);
   writeFileSync(join(cache, revisedSha + '.json'), JSON.stringify({ ...bookIndexOf(), sha:revisedSha }));
   writeFileSync(join(dir, current), revisedBytes);
-  const replacement = await getProgress(currentUrl);
-  assert.notEqual(replacement.source, otherSource);
-  assert.deepEqual(replacement.state, { revision:0, current:null });
-  assert.equal((await route('PUT', currentUrl, ctx, { source:otherSource, revision:3, mark })).status, 409);
-  console.log('按册选书、学校进度、同名换版、跨册取材和记账通过');
+  // 线按 PDF 全文认册，同名换版从头来
+  assert.equal((await homeworkContext()).pack.learned, `《${bookTitle(current)}》还没有线，学到哪还不知道。`);
+  console.log('按册选书、学到哪、同名换版、跨册取材和记账通过');
 } finally {
   await ctx.runner.flush();
   await fake.close();

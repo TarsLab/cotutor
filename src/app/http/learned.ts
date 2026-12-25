@@ -1,11 +1,12 @@
 /**
  * 孩子端改「学到这儿」的那一页用的接口。规则在 src/schema/learned.ts，页面在 src/ui/kid/learned.ts。
  * GET /api/kid/learned?tutor= 回这位老师在学那册的每页尺寸、课名、目录、能停线的题和现在的线。只读，不开话题，也不改上次翻到哪。
+ * 加 line=1 只回 {file,line}，平时看课本画线用。家长关了方砖，课本里也不画。
  * PUT 同一地址，body {source,page,zone?} 把线改到这道题下面，没有 zone 就是这一页的页底，回 {line}。
  * 打开以后换了册回 409，封面、目录这些没印页码的页回 400。两台设备先后改，后按的算。
  */
 import type { Workspace } from '../../schema/index.ts';
-import { LearnedChangeSchema, learnedCourses, learnedView, learnedWhy, lessonEnd, spotPlace, type BookIndex, type Learned, type LearnedPlace } from '../../schema/index.ts';
+import { LearnedChangeSchema, learnedCourses, learnedView, learnedWhy, lessonEnd, spotPlace, tutorTiles, type BookIndex, type Learned, type LearnedPlace } from '../../schema/index.ts';
 import { bookPageAt, bookSheets, bookCut } from '../../chalk/index.ts';
 import { readLearned, setLearned } from '../../memory/learned.ts';
 import { learnedBook, spotsOn } from '../../runtime/learned.ts';
@@ -29,7 +30,8 @@ async function lastPage(ws: Workspace, file: string, index: BookIndex, toc: numb
   return last.view ? bookPageAt(bookSheets(pages, undefined, bookCut(index.pages)), (last.view[1] + last.view[3]) / 2) ?? lesson.pages[0] : lesson.pages[0];
 }
 
-export async function learnedRoute(ws: Workspace, method: string, tutor: string, body: unknown, now: Date): Promise<RouteResult> {
+export async function learnedRoute(ws: Workspace, method: string, q: URLSearchParams, body: unknown, now: Date): Promise<RouteResult> {
+  const tutor = q.get('tutor') ?? '';
   if (method !== 'GET' && method !== 'PUT') return { status: 405, json: { error: 'method_not_allowed' } };
   const book = ws.config.tutors[tutor] ? await learnedBook(ws, tutor, now) : null;
   if (!book) return { status: 404, json: { error: 'not_found' } };
@@ -52,6 +54,8 @@ export async function learnedRoute(ws: Workspace, method: string, tutor: string,
     }
     return { status: 200, json: { line: kidLine(index, await setLearned(ws.root, source, place, localDate(now), now)) } };
   }
+  const line = kidLine(index, await readLearned(ws.root, source));
+  if (q.has('line')) return { status: 200, cacheControl: 'no-store', json: { file, line: tutorTiles(ws.config.tutors[tutor]).includes('learned') ? line : null } };
   const cut = bookCut(index.pages), full = bookSheets(index.pages), seen = bookSheets(index.pages, undefined, cut);
   const courses = learnedCourses(index);
   return { status: 200, cacheControl: 'no-store', json: {
@@ -66,6 +70,6 @@ export async function learnedRoute(ws: Workspace, method: string, tutor: string,
     }),
     open: await lastPage(ws, file, index, index.lessons.find(l => l.toc)?.toc!.n ?? courses[0].pages[0]),
     spots: (await spotsOn(ws, index, index.pages.map(p => p.n))).map(({ page, zone, label, top, bottom, y }) => ({ page, zone, label, top, bottom, y })),
-    line: kidLine(index, await readLearned(ws.root, source)),
+    line,
   } };
 }

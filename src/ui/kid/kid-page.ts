@@ -47,7 +47,6 @@ import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
 import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
-import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_JS } from './school-progress.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
 import { BOARD_MARK_JS } from './board-mark.ts';
@@ -291,7 +290,7 @@ ${faviconLinks()}
   #stage.cv.bp.bk.lcp #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 132px); }
   #stage.bp #st-go.holding { background:#3d7fd9; }
   /* 答卷沿用课本页边中线，老师签始终浮在舞台上。笔尖从白纸滑过签下时临时让出视线。 */
-  #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-mark, #st-act, #cv-type) { display:none !important; }
+  #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-act, #cv-type) { display:none !important; }
   body.live #stage.cv.bp.bk.book-squares #cv-hold { z-index:4; }
   /* 短横屏保留头像大小，缩短按钮上下的透明热区，给下方交卷键让出触摸空间。 */
   @media (max-height:345px) {
@@ -467,7 +466,6 @@ __VOICE_CSS__
 ${READER_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
-${SCHOOL_CSS}
 ${LEARNED_CSS}
 ${SIDE_ART_CSS}${MINE_CSS}</style>
 <div id="home">
@@ -484,7 +482,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -677,13 +675,7 @@ ${HOME_TILES_JS}
     return img;
   };
   // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。照片册不翻开(服务端也不给续页的图)，续着只挂书签。
-  // 夹着书签(学校进度)的课本:封面下沿露一截红尾巴，只表示里面夹着书签
   const entryFace = (t, b, art) => {
-    const face = bookFace(t, b, art);
-    if (b.cover?.kind === 'book' && b.cover.school) face.append(h('i', { class: 'home-school' }));
-    return face;
-  };
-  const bookFace = (t, b, art) => {
     const cover = art || coverArt(t, b.cover);
     // 其他学期靠整张封面认书，续到哪一课只写在角签上。
     if (b.kind === 'start' && b.cover?.kind === 'book') return homeFace(cover);
@@ -733,7 +725,6 @@ ${HOME_TILES_JS}
   };
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
 ${COURSE_JS}
-${SCHOOL_JS}
 ${LEARNED_JS}
   const homeEntries = (t, { tiles, buttons, album, learned }) => {
     const books = [], other = [], shelf = [], lectures = [];
@@ -1390,7 +1381,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
     $('#st-toc').hidden = !d.toc;
-    bmLoad(p); bmButton(p);
+    lnBook(p);
     $('#st-nav').classList.toggle('on', d.toc);
     $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
     if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
@@ -1413,13 +1404,13 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       const face = $('#cv-hold .vb-av').getBoundingClientRect(), frame = $('#st-frame').getBoundingClientRect();
       if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
     }
-    const bm = bmStage(p);
+    const learned = lnStage(p);
     const gridSession = !REEL && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
       ? { tutor: S.tutor.name, date: S.date, thread: S.thread } : undefined;
-    const key = JSON.stringify([LS.l, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, bm]);
+    const key = JSON.stringify([LS.l, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, learned]);
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, gridSession, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries, ...(bm.tocMark ? { mark: bm.tocMark } : {}) } } : {}), ...(bm.bookmark ? { bookmark: bm.bookmark } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, gridSession, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(learned ? { learned } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
 
   };
   /** 页铺满:舞台开一次,之后只换状态 */
@@ -1537,7 +1528,6 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'error' && S.lecture && !S.lecture.watch && !REEL) { closeTutor(); return; }
     if (m.type === 'peek') {
       if (LS.l?.at === m.page) {
-        if (m.pdfPage) bmCenter(m.pdfPage);
         previewGot(m);
       }
       return;
@@ -1577,7 +1567,6 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     if (m.type === 'capture') { bpPick(m.camera === true); return; }
     // 目录上点了一项:自己先翻过去,再报给服务端(它照样翻、记下,不叫老师);还没进门(话题还没有)的不翻
-    if (m.type === 'bookmark') { if (m.action === 'undo') bmUndo(); return; }
     if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) bpGo(e); return; }
     if (m.type === 'reader') {
       if (LS.l?.at !== m.page || REEL) return;
@@ -2097,7 +2086,7 @@ __PHONICS_JS__
     lsStageMsg(m);
   });
   const closeStage = () => {
-    S.stage = null; bmReset(); $('#st-mark').hidden = true; pickHide(true);
+    S.stage = null; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();
     $('#stage').classList.remove('on', 'hw', 'lcp');

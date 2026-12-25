@@ -25,8 +25,7 @@ export type KidHomeButton =
  * homework = 作业本,生成的(学科色 +「作业本」+ 最近一张照片和那天,一张都没有就只有字);workbook = 练习册,第一页的图
  */
 export type KidCover =
-  /** school = 这一册夹着书签(学校进度):封面下沿露一截红尾巴 */
-  | { kind: 'book'; book: string; title: string; sub: string; image?: string; school?: true }
+  | { kind: 'book'; book: string; title: string; sub: string; image?: string }
   | { kind: 'homework'; title: string; subject: string; image?: string; day?: string }
   | { kind: 'workbook'; image: string }
   | { kind: 'courseware'; image: string };

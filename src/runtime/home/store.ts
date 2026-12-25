@@ -15,7 +15,6 @@ import { readIndex } from '../journal/store.ts';
 import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
-import { hasSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
 import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
@@ -44,17 +43,8 @@ export async function bookReady(ws: Workspace, tutor: string, now: Date): Promis
 /** 首页先给册名和已存封面，没画过的由孩子端空闲时画 PDF 第一页。 */
 async function bookCover(ws: Workspace, tutor: string, book: string): Promise<KidCover> {
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  const [got, school] = await Promise.all([readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book), bookMarked(ws, book)]);
-  return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}), ...(school ? { school: true as const } : {}) };
-}
-
-/** 这一册夹着书签(学校进度)。没人夹过书签的家庭不读索引；读不到就当没夹。 */
-async function bookMarked(ws: Workspace, book: string): Promise<boolean> {
-  try {
-    if (!await hasSchoolProgress(ws.root)) return false;
-    const ix = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), book);
-    return Boolean(ix?.sha256 && (await readSchoolProgress(ws.root, ix.sha256)).current);
-  } catch { return false; }
+  const got = await readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book);
+  return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}) };
 }
 
 /** 这位老师可用的照片册；多个 activity 同名的册只列一次。 */

@@ -26,8 +26,8 @@ import { bookTitle as titleOf } from '../../memory/textbook-shelf.ts';
 import { readCover } from '../../memory/textbook-cover.ts';
 import { bookPageNames } from '../../memory/textbook-page-names.ts';
 import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../memory/textbook-zones.ts';
-import { schoolDay, schoolLocation, type BookIndex, type Workspace } from '../../schema/index.ts';
-import { readSchoolProgress } from '../../memory/school-progress.ts';
+import { canLearn, learnedView, learnedWhy, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { readLearned } from '../../memory/learned.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
 import { bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
 import { previewLessons } from '../textbook-editor.ts';
@@ -120,11 +120,11 @@ function familyProblem(s: string) {
   return s;
 }
 
-/** 孩子在课本里夹的书签(学校进度),家长只看:「学校学到第 74 页 · 12月12日」;没夹、读不到 = null */
-async function schoolLine(ws: Workspace, index: BookIndex): Promise<string | null> {
-  const at = index.sha256 ? schoolLocation(index, (await readSchoolProgress(ws.root, index.sha256).catch(() => null))?.current ?? null) : null;
+/** 这一册学到哪，家长只看:「学到〈称赞〉课后第 2 题，第 97 页 · 看12月18日的作业」。还没有线、读不到 = null */
+async function learnedNote(ws: Workspace, index: BookIndex): Promise<string | null> {
+  const at = canLearn(index) ? learnedView(index, await readLearned(ws.root, index.sha256!).catch(() => ({ line: null }))) : null;
   if (!at) return null;
-  return '学校学到' + (at.printed ? '第 ' + at.printed : 'PDF 第 ' + at.page) + ' 页' + (at.on ? ' · ' + schoolDay(at.on) : '');
+  return `学到${at.title ? `〈${at.title}〉` : ''}${at.what ?? ''}，${at.printed ? '第 ' + at.printed : 'PDF 第 ' + at.page} 页 · ${learnedWhy(at, '孩子')}`;
 }
 
 async function result(ws: Workspace, file: string, now: Date, withReport = true) {
@@ -133,11 +133,11 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const dir = indexGeneration.get(index) ?? vaultZonesDir(ws.paths.textbooks, index.sha);
   const work = join(ws.root, '.cotutor', 'zones-work', titleOf(file));
   const prepFile = join(work, 'prep.json');
-  const [meta, prep, cover, school] = await Promise.all([
+  const [meta, prep, cover, learned] = await Promise.all([
     readZoneBook(dir),
     readJson<{ sha: string }>(prepFile),
     coverOf(ws, file),
-    schoolLine(ws, index)
+    learnedNote(ws, index)
   ]);
   const zones = meta?.pack ? null : await readZoneDir(dir);
   const working = prep?.sha === index.sha;
@@ -203,7 +203,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     last,
     report,
     reportHtml: report ? renderMarkdown(report) : null,
-    school,
+    learned,
     cover: cover ? '/api/kid/textbook/cover?b=' + encodeURIComponent(file) + '&v=' + cover.key : null
   };
 }
@@ -232,7 +232,7 @@ async function shelf(ws: Workspace, now: Date) {
           total: b.total,
           done: b.done,
           state: b.state,
-          school: b.school
+          learned: b.learned
         });
     } catch {
       books.push({ file, problem: '这份 PDF 读不出来，请核对原件或交给助手。' });

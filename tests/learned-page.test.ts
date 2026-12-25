@@ -81,6 +81,9 @@ try {
     assert.equal((await put(body)).status, status, JSON.stringify(body));
   assert.equal((await api('POST', {})).status, 405);
   assert.deepEqual(await readLearned(root, source), kept);
+  const inBook = async () => (await route('GET', '/api/kid/learned?line=1&tutor=' + tutor, ctx)).json as { file: string; line: { page: number; y: number } | null };
+  const drawn = await inBook();
+  assert.deepEqual([drawn.file, drawn.line?.page, drawn.line?.y], [index.file, 2, 820]);
   check('封面、自然段、旧的一册都改不了', true);
 
   // 家长能关掉方砖，线和线索照旧
@@ -90,6 +93,7 @@ try {
   ws = loadWorkspace(root); ctx = createContext(ws, { now: () => now });
   assert.equal(await tile(), undefined);
   assert.equal((await rows()).find(t => t.name === tutor)!.tiles.find(x => x.id === 'learned')!.on, false);
+  assert.deepEqual(await inBook(), { file: index.file, line: null }); // 课本里也不画
   assert.deepEqual(await readLearned(root, source), kept);
   check('家长能像别的方砖一样关掉', true);
 } finally { await rm(home, { recursive: true, force: true }); }

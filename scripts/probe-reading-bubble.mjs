@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 在临时家庭中验语文附表的朗读、认字选择、学校书签和科学课本的两种麦克风模式。默认都走本机替身。
+ * 在临时家庭中验语文附表的朗读、认字选择、学到哪和科学课本的两种麦克风模式。默认都走本机替身。
  * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<模块所在目录> node scripts/probe-reading-bubble.mjs
  * --pdf <统编语文二上原件> --zones <匹配的分块包> [--science-pdf <广东版科学二上>] [--browser webkit|chromium] [--out <截图库>] [--choice-only]
  * --live-brain --out <空目录> 验语文问字、回顾和追问。用本机千问凭证发送教材上下文和模拟问答，最多五轮，可能按量计费。
@@ -16,6 +16,10 @@ import { parseArgs } from 'node:util';
 import { loadWorkspace } from '../src/app/workspace.ts';
 import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { readIndex } from '../src/runtime/journal/store.ts';
+import { bookIndex } from '../src/memory/textbook-pdf.ts';
+import { setLearned } from '../src/memory/learned.ts';
+import { lessonEnd } from '../src/schema/index.ts';
+import { localDate } from '../src/shared/time.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -78,9 +82,9 @@ async function leave() {
   await page.close();
 }
 
-/** 顶栏上除了返回、换课、目录和书签，还露着哪些按钮 */
+/** 顶栏上除了返回、换课和目录，还露着哪些按钮 */
 const extraTop = () => page.locator('#stage .top button:visible').evaluateAll(all =>
-  all.map(b => b.id).filter(id => !['st-x','st-prev','st-next','st-toc','st-mark'].includes(id)));
+  all.map(b => b.id).filter(id => !['st-x','st-prev','st-next','st-toc'].includes(id)));
 
 async function enter(title, base = service.base, openMic = false) {
   if (base === service.base) await rememberBook({ root }, basename(file), title, new Date());
@@ -386,12 +390,12 @@ async function askByTyping(text) {
   await page.locator('#go').tap();
 }
 
-async function mark() {
-  const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/textbook/progress?'));
-  await page.locator('#st-mark').tap();
-  const progress = await saved;
-  assert.equal(progress.status(), 200);
-  return new URL(progress.url()).searchParams;
+/** 线画到这一课的最后，回这一轮的老师和日期。孩子怎么改线由 probe-learned.mjs 验 */
+async function learn(title) {
+  const ws = loadWorkspace(root), now = new Date(), date = localDate(now);
+  const index = await bookIndex(ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), basename(file));
+  await setLearned(root, index.sha256, lessonEnd(index.lessons.find(l => l.title === title)), date, now);
+  return { tutor: 'chinese-tutor', date };
 }
 
 async function recognize() {
@@ -415,17 +419,17 @@ async function recognize() {
   assert.equal(await say.textContent(), '一起认认这个字！');
   assert.equal(await choice.locator('.bubble-say.system').count(), 0);
   assert.deepEqual(await actions.allTextContents(), ['听读音', '看笔顺']);
-  await shot('认字-未夹书签');
+  await shot('认字-还没有线');
   await paper();
   await hidden(choice);
-  const q = await mark();
+  const { tutor, date } = await learn(title);
   const lessons = await ask(transcript[1]);
   assert.ok(lessons.some(l => l.title === title));
   assert.equal(await say.textContent(), '一起认认井字！');
   assert.equal(await choice.locator('.bubble-say.system').count(), 1);
   assert.deepEqual(await actions.allTextContents(), ['听读音', '看笔顺', '学过的课文']);
   assert.equal(await choice.locator('.primary').count(), 1);
-  await shot('认字-有书签');
+  await shot('认字-学过');
 
   const audio = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/say');
   await choice.getByRole('button', { name: '听读音' }).tap();
@@ -449,7 +453,7 @@ async function recognize() {
   const ws = loadWorkspace(root);
   let sent;
   for (let i = 0; i < 100; i++) {
-    const index = await readIndex(ws, q.get('tutor'), q.get('date'));
+    const index = await readIndex(ws, tutor, date);
     sent = index.messages.find(m => m.from === 'kid' && m.text.includes('《坐井观天》') && m.text.includes('“井”') && m.result === 'ok');
     if (sent) break;
     await page.waitForTimeout(100);
@@ -460,14 +464,14 @@ async function recognize() {
   await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
   assert.equal(await page.locator('#st-ttl').textContent(), title);
   await leave();
-  console.log(engine, '学校书签筛课、认字按钮、字体、听读音、笔顺和原页回顾通过');
+  console.log(engine, '按学到哪筛课、认字按钮、字体、听读音、笔顺和原页回顾通过');
 }
 
 async function liveRecognition() {
   // 换词时留在原课。回顾时故意开在下一课，才验得出老师有没有翻到《坐井观天》。
   const title = transfer ? '坐井观天' : '寒号鸟';
   await enter(title);
-  const q = await mark(), tutor = q.get('tutor'), date = q.get('date'), ws = loadWorkspace(root);
+  const { tutor, date } = await learn(title), ws = loadWorkspace(root);
   const stem = join(root, 'conversations', tutor, date);
   const choice = page.locator('#st-choice'), results = [];
   const paper = () => stage.locator('.bk-paper').evaluate(el => el.style.transform);
@@ -499,7 +503,7 @@ async function liveRecognition() {
     assert.ok(ok && model && model !== 'fake-stream');
     assert.equal(user.text.split('\n---\n').at(-1).trim(), message.text);
     // 以真正送到模型的这一轮为准。只留教材检索行，不把整包上下文抄进验收结果。
-    const lookup = user.text.split('\n').find(line => line.includes('按学校进度查「'))?.trim();
+    const lookup = user.text.split('\n').find(line => line.includes('」在学过的课里'))?.trim();
     if (id === 'pronunciation') assert.ok(user.text.includes('眼前是《寒号鸟》，本课文字里没有「井」'));
     const final = rows(stem + '.' + message.job + '.log').find(e => e.kind === 'result')?.final;
     assert.ok(final?.ok);
@@ -574,7 +578,7 @@ async function liveRecognition() {
   await turn('corrected', transcript[3]);
   await leave();
   // 先留全同一话题五轮的证据。错误的字卡指令即使被应用拦住，也得报告给验收人。
-  assert.match(results.find(r => r.id === 'recall').lookup ?? '', /《坐井观天》.*青蛙坐在井里/, '回顾时须附上书签以内的原文片段');
+  assert.match(results.find(r => r.id === 'recall').lookup ?? '', /《坐井观天》.*青蛙坐在井里/, '回顾时须附上学过的原文片段');
   assert.deepEqual(results.flatMap(r => (r.warnings ?? []).map(w => r.id + ' ' + w)), [], '老师的动作或讲稿有警告');
   console.log(engine, '真实脑同话题问字、点选回顾、原页续问完成，教学内容见 results.json');
 }

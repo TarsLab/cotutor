@@ -52,6 +52,7 @@ try {
       else if (e.cover) books.push({ id, shape: type === 'button' && e.cover.kind === 'homework' ? '常横' : '常竖', tier: e.cover.kind === 'book' || (type === 'tile' && e.cover.kind === 'homework') ? '大' : '中' });
       else actions.push({ id, shape: '方', tier: '小' });
     }
+    if (page.learned) books.push({ id: 'extra/learned', shape: '长横', tier: '中' });
     if (tutor.extras.includes('dictation')) actions.push({ id: 'extra/dictation', shape: '常横', tier: '中' });
     const full = page.buttons.some(b => b.courseware);
     const folder = full || page.album ? [{ id: 'extra/courseware', shape: '常横', tier: full ? '中' : '小' }] : [];

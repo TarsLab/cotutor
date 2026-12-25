@@ -175,7 +175,7 @@ export interface BookIndex {
   file: string;
   /** 文件内容的指纹(sha1 前 16 位):换了文件旧缓存不用 */
   sha: string;
-  /** 已打开的 PDF 全文指纹，家庭按它区分各版本的学校进度。 */
+  /** 已打开的 PDF 全文指纹，家庭按它区分各版本学到哪。 */
   sha256?: string;
   /** 册名:文件名去掉扩展名 */
   title: string;

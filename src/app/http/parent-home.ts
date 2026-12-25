@@ -10,12 +10,13 @@
 import type { DictationLang } from '../../schema/dictation.ts';
 import { existsSync } from 'node:fs';
 import { localDate } from '../../shared/time.ts';
-import { listTutors, AGENT_NAME_RE, HOME_TILES, HOME_TILE_IDS, TUTOR_EXTRAS, cardVoice, mouthVoice, subjectLang, tutorExtras, tutorTiles, type CotutorConfig, type HomeTileId } from '../../schema/index.ts';
+import { listTutors, AGENT_NAME_RE, HOME_TILES, HOME_TILE_IDS, TUTOR_EXTRAS, cardVoice, mouthVoice, subjectLang, tutorExtras, tutorTiles, type CotutorConfig, type HomeSwitchId } from '../../schema/index.ts';
 import { activityFile } from '../../runtime/activities.ts';
 import { REALTIME_VOICES } from '../../realtime/voices.ts';
 import { TTS_VOICES } from '../../media/tts.ts';
 import type { AppContext, RouteResult } from './app.ts';
 import { bookNeeds } from '../cli/textbook-inbox.ts';
+import { learnedBook } from '../../runtime/learned.ts';
 import { parentLectureChoices, tutorOrder, photoBookNames, noBookNote, usableActivity } from '../../runtime/home/store.ts';
 import { patchConfig } from '../workspace.ts';
 import { homeworkDaysOf, photoBook } from '../../runtime/homework.ts';
@@ -46,7 +47,7 @@ export interface ParentHomeTutor {
    * 常驻的方砖(HOME_TILES 的先后):家里有那个 activity 文件的才列;on = 没关掉,usable = 文件检查过得去(写坏了孩子端不出);
    * noBook = 铺课本的那块 vault 里还没有这一科的课本 PDF(孩子端不出),提醒家长传当期课本；usingBook 是孩子实际在用的那本
    */
-  tiles: { id: HomeTileId; label: string; on: boolean; usable: boolean; noBook?: string; usingBook?: string }[];
+  tiles: { id: HomeSwitchId; label: string; on: boolean; usable: boolean; noBook?: string; usingBook?: string }[];
   /** 每本照片册有哪几天、每天几张，供家长选择日期导出 PDF。 */
   books: { title: string; days: { day: string; n: number; title: string }[] }[];
   /** 他的听写是哪种:学科是英语(含别名)= en(英文单词),别的 zh */
@@ -81,6 +82,7 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
       if (need?.optionalBook && !need.all.length) noBook = '放好英语 PDF 后，孩子就能从这里翻书。';
       out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}), ...(need?.active ? { usingBook: need.active.replace(/\.pdf$/i, '') } : {}) });
     }
+    if (await learnedBook(ctx.ws, name, ctx.now())) out.push({ id: 'learned', label: '学到这儿', on: on.includes('learned'), usable: true });
     return out;
   };
   const tiles = new Map<string, ParentHomeTutor['tiles']>();
@@ -195,7 +197,7 @@ export async function parentHomeRoute(method: string, p: string, ctx: AppContext
           const off = { ...(ctx.ws.config.tutors[name].tiles ?? {}), ...Object.fromEntries(Object.entries(v.tiles).map(([k, x]) => [k, x ? undefined : false])) };
           const left = Object.entries(off).filter(([, x]) => x === false);
           // 全开着 = 整个 tiles 删掉(null);不然只留关掉的那几项(开了的写 null 删掉)
-          one.tiles = left.length ? Object.fromEntries(Object.keys(off).map((k) => [k, off[k as HomeTileId] === false ? false : null])) : null;
+          one.tiles = left.length ? Object.fromEntries(Object.keys(off).map((k) => [k, off[k as HomeSwitchId] === false ? false : null])) : null;
         }
         tp[name] = one;
       }

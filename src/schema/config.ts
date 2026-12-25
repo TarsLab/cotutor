@@ -73,7 +73,9 @@ export const HOME_TILES = [
   { id: 'talk', activity: '口语课' },
 ] as const;
 export type HomeTileId = (typeof HOME_TILES)[number]['id'];
-export const HOME_TILE_IDS = HOME_TILES.map((t) => t.id) as [HomeTileId, ...HomeTileId[]];
+/** 家长能一块块关掉的方砖:上面几块，加上「学到这儿」。它没有 activity，点开不上课(src/ui/kid/learned.ts) */
+export type HomeSwitchId = HomeTileId | 'learned';
+export const HOME_TILE_IDS = [...HOME_TILES.map((t): HomeSwitchId => t.id), 'learned'] as unknown as [HomeSwitchId, ...HomeSwitchId[]];
 
 export const TutorSchema = z.object({
   /** 显示名(孩子端头像下的字、计划文件的 H2 标题) */
@@ -100,7 +102,7 @@ export const TutorSchema = z.object({
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
   extras: z.array(z.enum(TUTOR_EXTRAS)).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
-  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、englishTextbook 英语课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
+  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeSwitchId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、englishTextbook 英语课本、check 检查作业、talk 口语课、learned 学到这儿;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
 });
 export type Tutor = z.infer<typeof TutorSchema>;
 
@@ -131,7 +133,7 @@ export function tutorExtras(t: Pick<Tutor, 'extras' | 'subject'>): TutorExtra[] 
 }
 
 /** 这位老师开着的方砖(牌上的先后);家里有没有那个 activity 文件不在这里管 */
-export function tutorTiles(t: Pick<Tutor, 'tiles'>): HomeTileId[] {
+export function tutorTiles(t: Pick<Tutor, 'tiles'>): HomeSwitchId[] {
   return HOME_TILE_IDS.filter((id) => t.tiles?.[id] !== false);
 }
 
@@ -333,7 +335,7 @@ export interface TutorView {
   /** 老师卡上的常驻入口(已按学科补缺省) */
   extras: TutorExtra[];
   /** 开着的方砖(没管家里有没有那个文件) */
-  tiles: HomeTileId[];
+  tiles: HomeSwitchId[];
 }
 
 /** 老师列表(带有效政策);kidOnly = 只要孩子端能看到的(enabled 且不 hidden) */

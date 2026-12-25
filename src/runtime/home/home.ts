@@ -31,6 +31,9 @@ export type KidCover =
   | { kind: 'workbook'; image: string }
   | { kind: 'courseware'; image: string };
 
+/** 「学到这儿」方砖:在学那一册的线停在哪。line = null 还没有线索。点开是改线的那一页，不开话题 */
+export interface KidHomeLearned { line: { title: string | null; what: string | null; printed: number | null; why: string } | null }
+
 /** 孩子端老师卡上常驻的一块方砖(HOME_TILES):label = activity 的名字 */
 export interface KidHomeTile {
   id: HomeTileId;

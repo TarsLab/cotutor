@@ -46,6 +46,7 @@ import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
+import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
 import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_JS } from './school-progress.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
@@ -321,7 +322,7 @@ ${faviconLinks()}
   /* 写字的白板占着窗底(书上、语文答卷):字幕挪到上面,老师签照平常停在中间 */
   #stage.cv.bp.bk.book-cell #cv-cap { top:calc(env(safe-area-inset-top) + 68px); bottom:auto; }
   #stage.bp.bk.book-cell #cv-type { display:none !important; }
-${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back)')}
+${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back, #ln-back)')}
   /* 作业本的目录:一张纸,一周一排(老的在上),周的那一行写日子;一天一张竖的小卡(那天第一张的缩图,多张的叠一张),卡下写星期几;窗停在的那一天描学科色 */
   #hwk { position:fixed; inset:0; z-index:40; background:#fffdf8; display:none; flex-direction:column; }
   #hwk.on { display:flex; }
@@ -467,6 +468,7 @@ ${READER_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${SCHOOL_CSS}
+${LEARNED_CSS}
 ${SIDE_ART_CSS}${MINE_CSS}</style>
 <div id="home">
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
@@ -732,7 +734,8 @@ ${HOME_TILES_JS}
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
 ${COURSE_JS}
 ${SCHOOL_JS}
-  const homeEntries = (t, tiles, buttons, album) => {
+${LEARNED_JS}
+  const homeEntries = (t, { tiles, buttons, album, learned }) => {
     const books = [], other = [], shelf = [], lectures = [];
     const add = (b, tile) => {
       const cover = b.cover?.kind;
@@ -758,6 +761,7 @@ ${SCHOOL_JS}
       stamp: t.lang, make: () => photoBtn(t) });
     // 空夹子里只有「从相册加」，排在这一页最后，不把小课堂挤到下一屏
     const folder = courses.length || album ? [cwEntry(t, courses, album)] : [];
+    if (learned) books.push(lnEntry(t, learned));
     return courses.length ? [...books, ...other, ...folder, ...shelf, ...lectures] : [...books, ...other, ...shelf, ...lectures, ...folder];
   };
 
@@ -846,10 +850,10 @@ ${SCHOOL_JS}
         dot = h('i');
         K.papers.set(n, paper); K.tabs.set(n, tab); K.dots.set(n, dot);
       }
-      const el = paper.page, { buttons, tiles } = page;
-      const sig = JSON.stringify([t.mark, t.lang, buttons, tiles, t.extras, page.album]);
+      const el = paper.page;
+      const sig = JSON.stringify([t.mark, t.lang, page, t.extras]);
       if (paper.signature !== sig) {
-        paper.set(homeEntries(t, tiles, buttons, page.album));
+        paper.set(homeEntries(t, page));
         paper.signature = sig;
       }
       el.style.setProperty('--sc', colorOf(t));

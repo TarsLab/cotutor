@@ -109,9 +109,9 @@ export function learnedWhy({ by, on }: Pick<LearnedLine, 'by' | 'on'>, child = '
   return by === 'hand' ? d + '手动改的' : by === 'said' ? `听${child}${d}说的` : `看${d}的${NAMES[by]}`;
 }
 
-/** 认得出目录和印刷页码的课本才画得了线 */
+/** 认得出目录和印刷页码的课本才画得了线。只认出一小截的(按级别学的英语书)不算 */
 export const canLearn = (index: Pick<BookIndex, 'lessons' | 'pages' | 'layout' | 'sha256'>): boolean =>
-  Boolean(index.sha256) && learnedCourses(index).length > 0 && index.pages.some(p => (p.printed ?? 0) > 0);
+  Boolean(index.sha256) && learnedCourses(index).length > 0 && index.pages.filter(p => (p.printed ?? 0) > 0).length * 2 > index.pages.length;
 
 /** 线能停在下面的一道题。ids = 这道题和它里面各小块的 id，得勋章的可能是其中一块 */
 export interface LearnedSpot { page: number; zone: string; ids: string[]; label: string; top: number; bottom: number; y: number }

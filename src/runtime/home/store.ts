@@ -1,7 +1,7 @@
 /** 按老师、activity 和材料列出孩子能打开的册和小课堂。进门时重新校验归属和可用性。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BUNDLE_ID_RE, HOME_TILES, canonicalSubject, tutorTiles, type Workspace, type Activity, type ActivityRun, type HomeVia, type MessageVia } from '../../schema/index.ts';
+import { BUNDLE_ID_RE, HOME_TILES, canonicalSubject, learnedView, learnedWhy, tutorTiles, type Workspace, type Activity, type ActivityRun, type HomeVia, type MessageVia } from '../../schema/index.ts';
 import { activityKey, canResume, resumableThreads } from '../resume.ts';
 import { previewOf } from '../journal/preview.ts';
 import { readLesson } from '../journal/lesson-store.ts';
@@ -10,7 +10,7 @@ import { BOOK_TOC, bookPageAt, bookSheets } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { activityFile, lectureActivity, listActivities } from '../activities.ts';
 import { lintActivity, resolveParams } from '../activity.ts';
-import { activityLook, type KidCover, type KidHomeButton, type KidHomeTile, type KidHomeLive } from './home.ts';
+import { activityLook, type KidCover, type KidHomeButton, type KidHomeTile, type KidHomeLearned, type KidHomeLive } from './home.ts';
 import { readIndex } from '../journal/store.ts';
 import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
@@ -20,6 +20,8 @@ import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
+import { learnedBook } from '../learned.ts';
+import { readLearned } from '../../memory/learned.ts';
 import { recentCourses } from '../../memory/courseware.ts';
 import { courseAt } from '../courseware.ts';
 import { photoCoverKey } from './photo-cover.ts';
@@ -86,6 +88,18 @@ export function noBookNote(subject: string | null | undefined): string {
 async function openableActivity(ws: Workspace, tutor: string, name: string, now: Date): Promise<Activity | null> {
   const act = await usableActivity(ws, tutor, name);
   return act && (act.base !== 'textbook' || (await bookReady(ws, tutor, now))) ? act : null;
+}
+
+/** 新放的一册头一回要拆整册 PDF，首页不等它，拆完的下一轮再出方砖 */
+const LEARNED_WAIT = 400;
+async function learnedTile(ws: Workspace, tutor: string, now: Date): Promise<KidHomeLearned | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>(done => { timer = setTimeout(done, LEARNED_WAIT, null); });
+  const book = await Promise.race([learnedBook(ws, tutor, now), late]);
+  clearTimeout(timer);
+  if (!book) return null;
+  const at = learnedView(book.index, await readLearned(ws.root, book.index.sha256!).catch(() => ({ line: null })));
+  return { line: at && { title: at.title, what: at.what, printed: at.printed, why: learnedWhy(at) } };
 }
 
 type HomeEntry = Extract<KidHomeButton, { kind: 'start' }> | KidHomeTile;
@@ -293,7 +307,8 @@ export async function kidHomeView(ws: Workspace, now: Date, preview = true) {
     const t = ws.config.tutors[tutor];
     if (!t.enabled || t.hidden) continue;
     const { buttons, tiles, album } = await tutorEntries(ws, tutor, now, books, lessons, preview, shelf(tutor));
-    pages.push({ tutor, buttons, tiles, ...(album ? { album } : {}) });
+    const learned = preview && tutorTiles(t).includes('learned') ? await learnedTile(ws, tutor, now) : null;
+    pages.push({ tutor, buttons, tiles, ...(album ? { album } : {}), ...(learned ? { learned } : {}) });
   }
   return pages;
 }

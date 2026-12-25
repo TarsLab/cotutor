@@ -71,6 +71,34 @@ export function bookCover(book: string, side = COVER_SIDE): Promise<string | nul
   return renderPage(book, 1, side, true);
 }
 
+/** 一张画布最多这么多像素。平板转成横的，一页就有 2360 像素宽 */
+const PAINT_PIXELS = 6_000_000;
+/**
+ * 整册开着，一页一页画(改「学到这儿」的那一页，src/ui/kid/learned.ts)。
+ * paint 当场回一张画布，done 是画完没有，cancel 停下画了一半的；close 关掉这一册。
+ */
+export async function bookPainter(book: string, cut: number) {
+  const task = await pdfTask(bookPdfUrl(book));
+  const doc = await task.promise;
+  const paint = (n: number, width: number) => {
+    const canvas = document.createElement('canvas');
+    let stop = false, work: Pdfjs.RenderTask | null = null;
+    const done = (async () => {
+      const page = await doc.getPage(n), vp0 = page.getViewport({ scale: 1 });
+      const h0 = bookPageHeight(vp0.width, vp0.height, cut);
+      const scale = Math.min(width / vp0.width, Math.sqrt(PAINT_PIXELS / (vp0.width * h0)));
+      if (stop) return false;
+      canvas.width = Math.round(vp0.width * scale);
+      canvas.height = Math.round(h0 * scale);
+      work = page.render({ canvas, viewport: page.getViewport({ scale }), background: '#ffffff', annotationMode: 0 });
+      await work.promise;
+      return true;
+    })().catch(() => false);
+    return { canvas, done, cancel: () => { stop = true; work?.cancel(); } };
+  };
+  return { paint, close: () => { void task.destroy().catch(() => {}); } };
+}
+
 /** 首页最大的书卡高 325 CSS 像素。整页按长边 1024 像素画，保留三倍屏上的小字。 */
 const pages = new Map<string, Promise<string | null>>();
 export function bookPage(book: string, n: number, revision: string, cut = 0): Promise<string | null> {

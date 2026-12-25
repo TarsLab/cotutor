@@ -96,6 +96,7 @@ import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
 import { noteMedal } from '../../runtime/learned.ts';
+import { learnedRoute } from './learned.ts';
 import { schoolPages, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
@@ -966,6 +967,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
     }
     // 目录预览可取在学册，读写书签和查学过的课文须绑定孩子打开的课本。pages = 能夹的页(印着页码的)。
+    if (p === '/api/kid/learned') return await learnedRoute(ws, method, url.searchParams.get('tutor') ?? '', body, ctx.now());
     const progress = p === '/api/kid/textbook/progress';
     const recall = p === '/api/kid/textbook/recall' && method === 'GET';
     if (recall || (p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {

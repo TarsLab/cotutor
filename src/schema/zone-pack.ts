@@ -19,7 +19,8 @@ export type PackedZone = Omit<Zone, 'label' | 'say' | 'children'> & { label: Pac
 const zone: z.ZodType<PackedZone> = z.lazy(() => ZoneFieldsSchema.extend({ label: text, say: text.optional(), children: z.array(zone).optional() }));
 const line = z.object({
   text, x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), f: z.string(), z: z.number(), pinyin: z.literal(true).optional(),
-  chars: z.array(z.object({ x1: z.number(), x2: z.number(), py: z.string().optional(), sp: z.literal(true).optional(), dot: z.literal(true).optional() })),
+  // say = 纸上没印拼音、制作时核定的读音。和 py 分开放，高亮框和课文文字才不会当成头上印了拼音
+  chars: z.array(z.object({ x1: z.number(), x2: z.number(), py: z.string().optional(), say: z.string().optional(), sp: z.literal(true).optional(), dot: z.literal(true).optional() })),
 });
 const lesson = z.object({
   title: z.string().min(1), unit: z.string().nullable(), no: z.string().nullable(), kind: z.enum(['lesson', 'garden', 'other']), parent: z.string().optional(),

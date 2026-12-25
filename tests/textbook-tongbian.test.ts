@@ -160,6 +160,13 @@ try {
   const writing = { ...marked, role: 'writing' as const, label: '阅读第2课' };
   const lent = bookReadTexts(lendSounds(bare, [writing], sounds, null), [writing]);
   assert.deepEqual([lent[0].sents, lent[0].readings], [['教'], ['jiào']]);
+  // 分块包里核定过的读音(say)先用:识字表那组没有的字也念,同一个字以核定的为准
+  const verified = bare.map((p) => ({ ...p, lines: p.lines.map((l) => ({ ...l, chars: l.chars.map((c) => {
+    const say = { 花: 'huā', 教: 'jiāo' }[c.c];
+    return say ? { ...c, say } : c;
+  }) })) }));
+  const own = bookReadTexts(lendSounds(verified, [writing], sounds, null), [writing]);
+  assert.deepEqual([own[0].sents, own[0].readings], [['教', '花'], ['jiāo', 'huā']]);
   assert.equal(listReadingHint(lent[0].list), charHint);
   assert.deepEqual(partPages(wordPage.pages, wordPage.sheets, wordParts[0]), ['6', '6', '7']);
   assert.ok(wordParts.every(p => p.info.list === '词语表' && p.says.every(box => box.length === 1)));

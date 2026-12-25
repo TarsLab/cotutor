@@ -15,7 +15,7 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { basename, resolve } from 'node:path';
-import { bookPageOf, pageText, tocEntries } from '../src/board/lesson-fit.ts';
+import { bookPageOf, lentPages, pageText, tocEntries } from '../src/board/lesson-fit.ts';
 import { BOOK_MAX_PAGES, bookReadParts, bookReadTexts, lessonName, numberedPinyin, readLessonText, readTimes, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { bookIndex } from '../src/memory/textbook-pdf.ts';
 import { partPages } from '../tests/_read-pages.ts';
@@ -151,6 +151,14 @@ for (const book of selected) {
         for (const [id, kinds] of [['34-12', 'figure,figure'], ['64-2', 'table'], ['89-9', 'figure'], ['102-12', 'table'], ['105-14', 'table']])
           assert.equal(tasks[id].children.map(z => z.kind).join(), kinds, id + ' 的材料没归到题里');
         assert.equal(tasks['79-3'].children[0].regions.length, 12, '第 79 页写字题应有 12 格');
+        // 配音前定稿的朗读稿。日记日期、色卡、同偏旁的字各自停顿，连着印的词不拆开。
+        const garden = name => lesson(name).join('\n');
+        assert.match(garden('语文园地二'), /1960年8月20日。望花区.*1961年10月15日。今天是星期日/s);
+        assert.match(garden('语文园地四'), /像一片柔软的绿毯。天上的云、.*好像一群小绵羊。大树、/);
+        assert.match(garden('语文园地四'), /狗，汪汪汪，狗咬猫/);
+        assert.match(garden('语文园地五'), /《弟子规》/);
+        assert.match(garden('语文园地七'), /一位裁缝师傅做件衣裳/);
+        assert.match(garden('语文园地八'), /铲（铲子）。橙（橙子）、木、柿（柿子）。/);
       }
     }
     if (expected.grade === '三上') {
@@ -215,9 +223,18 @@ for (const book of selected) {
   }
   const writing = read(index.lessons.find(e => e.title === '写字表'));
   const writingParts = bookReadTexts(writing.pages, writing.blocks);
-  const marked = writing.pages.flatMap(p => p.lines.flatMap(l => l.chars.filter(c => c.py && /^\p{Script=Han}$/u.test(c.c))));
+  const marked = writing.pages.flatMap(p => p.lines.flatMap(l => l.chars.filter(c => (c.py ?? c.say) && /^\p{Script=Han}$/u.test(c.c))));
   assert.equal(writingParts.flatMap(p => p.readings ?? []).length, marked.length, file + '写字表注音');
   assert.ok(writingParts.every(p => p.readings?.length === p.sents.length), file);
+  // 二下写字表只印汉字，识字表里没有的字由分块包补读音，250 个字都要念得出来。
+  if (index.sha === 'e250d5c2a0ee6171') {
+    const entry = index.lessons.find(e => e.title === '写字表');
+    const lent = bookReadTexts(lentPages(material, writing.pages, writing.pages.map(p => rules[p.n]), entry), writing.blocks);
+    const said = new Map(lent.map(p => [p.label, Object.fromEntries(p.sents.map((c, i) => [c, p.readings[i]]))]));
+    assert.equal(lent.flatMap(p => p.sents).length, 250, file + '写字表应有 250 个字');
+    for (const [label, c, py] of [['阅读第2课', '冲', 'chōng'], ['阅读第5课', '背', 'bēi'], ['识字第3课', '觉', 'jué'],
+      ['阅读第8课', '结', 'jiē'], ['阅读第10课', '教', 'jiāo'], ['阅读第20课', '倒', 'dào']]) assert.equal(said.get(label)?.[c], py, label + c);
+  }
   const vocabulary = index.lessons.find(e => e.title === '词语表');
   if (vocabulary) {
     const t = read(vocabulary), parts = bookReadParts(t.pages, t.sheets, t.blocks);

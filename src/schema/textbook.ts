@@ -81,8 +81,9 @@ export interface BookChar {
   y1?: number;
   y2?: number;
   py?: string;
-  /** 没印拼音时借来的读音(带调的):写字表、词语表的字取识字表同一组印的,课文里没注音的字取这一课识字表那组的、这一课别处印的。
-   *  应用给孩子端铺课本时现填(src/chalk/kit/book.ts 的 lendSounds),不进索引;田字格的拼音、点读的读音照它 */
+  /** 没印拼音时的读音(带调的)。分块包里核定过的先用;没有的由应用铺课本时现借(src/chalk/kit/book.ts 的 lendSounds):
+   *  写字表、词语表的字取识字表同一组印的,课文里没注音的字取这一课识字表那组的、这一课别处印的。
+   *  借来的不进索引;田字格的拼音、点读的读音照它 */
   say?: string;
   dot?: true;
   sp?: true;

@@ -534,7 +534,7 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       return l && !/^语文园地/.test(l.text) && (b.role === 'vocabulary' || b.role === 'writing' || l.chars.some(c => c.py));
     });
     const list = b.role === 'vocabulary' ? '词语表' : b.role === 'writing' ? '写字表' : '识字表';
-    // 写字表常只印汉字。孤立的多音字需要本课的读音:没印的借识字表同一组印的(say,lendSounds 填),借不到的字不念
+    // 写字表常只印汉字。孤立的多音字需要本课的读音:没印的用分块包核定的或借识字表同一组印的(say,lendSounds 填),都没有的字不念
     const all = rows.flatMap(r => lineOf(r)!.chars.filter(c => /^\p{Script=Han}$/u.test(c.c)));
     const chars = b.role === 'writing' ? all.filter(c => c.py ?? c.say) : all;
     const readings = b.role === 'writing' ? chars.map(c => (c.py ?? c.say)!) : b.role !== 'vocabulary' && chars.every(c => c.py) ? chars.map(c => c.py!) : undefined;
@@ -769,7 +769,7 @@ export function literacyLabel(list: Readonly<Record<string, unknown>>, lesson: {
 }
 
 /**
- * 没印拼音的字借读音(填 BookChar 的 say,回新的页,传进来的不改):写字表、词语表的一组取识字表同一叫法那组印的;
+ * 没印拼音的字借读音(填 BookChar 的 say,回新的页,传进来的不改):分块包里核定过读音的字不再借;写字表、词语表的一组取识字表同一叫法那组印的;
  * 别的字先取这一课在识字表那一组(own)印的,再取这一课几页里别处印的同一个字。借不到的不填(田字格不写拼音,念的时候照合成的)
  */
 export function lendSounds(pages: readonly BookPage[], blocks: readonly BookBlock[], list: Readonly<Record<string, Record<string, string>>>, own: string | null): BookPage[] {
@@ -785,7 +785,7 @@ export function lendSounds(pages: readonly BookPage[], blocks: readonly BookBloc
     const group = byLine.get(`${p.n}.${i}`);
     if (!l.chars.some((c) => !c.py && /^\p{Script=Han}$/u.test(c.c))) return l;
     return { ...l, chars: l.chars.map((c) => {
-      if (c.py || !/^\p{Script=Han}$/u.test(c.c)) return c;
+      if (c.py || c.say || !/^\p{Script=Han}$/u.test(c.c)) return c;
       const say = group ? group[c.c] : mine[c.c] ?? printed[c.c];
       return say ? { ...c, say } : c;
     }) };

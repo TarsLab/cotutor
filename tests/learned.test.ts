@@ -96,8 +96,9 @@ assert.equal(learnedWhy({ by: 'said', on: '2026-12-04' }, '孩子'), '听孩子1
 const root = await mkdtemp(join(tmpdir(), 'cotutor-learned-'));
 try {
   assert.deepEqual(await readLearned(root, sha256), NO_LINE);
-  await Promise.all([noteClue(root, cn, clue(garden, '2026-12-14')), noteClue(root, cn, clue(snow, '2026-12-14')), noteClue(root, cn, clue(praise, '2026-12-14', 'dictation'))]);
-  assert.equal(at(await readLearned(root, sha256)), '称赞');
+  // 谁先拿到锁不一定。相邻的两课怎么排都停在后一课，写丢一条才会停在前一课
+  await Promise.all([noteClue(root, cn, clue(garden, '2026-12-14')), noteClue(root, cn, clue(snow, '2026-12-14')), noteClue(root, cn, clue(snow, '2026-12-14', 'dictation'))]);
+  assert.equal(at(await readLearned(root, sha256)), '语文园地七');
   const spot = spotPlace({ page: 14, zone: '10-1', ids: ['10-1'], label: '课后第 1 题', top: 100, bottom: 200, y: 210 });
   await setLearned(root, sha256, spot, '2026-12-15', new Date('2026-12-15T01:00:00.000Z'));
   await noteClue(root, cn, clue(praise, '2026-12-14'));

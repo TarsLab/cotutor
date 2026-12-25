@@ -20,14 +20,9 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 随书教具:连线、染花按题共用一张图，其余按小问记。
- * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
+ * 内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import { petalMask, validPaint } from '../schema/book-petals.ts';
-import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
-import { legacyGrid } from '../schema/book-grid-legacy.ts';
-import { isWork, workMove, sameWork, workValid } from '../schema/book-work-moves.ts';
-import { cutLimits, gridChallenge, gridMode, gridStart, markStroke, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
+import type { Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -50,7 +45,6 @@ const LS_FRESH_LINES = 2;
 /** 田字格(同 src/schema/lesson.ts 的 LESSON_CELLS_MAX、LESSON_CELL_STROKES) */
 const LS_CELLS_MAX = 120;
 const LS_CELL_STROKES = LS_INK_MAX;
-const LS_CUT_MAX = 20;
 /** 田字格浮层(同 src/schema/lesson.ts 的 HANZI_MAX、HANZI_ROW、HANZI_ROWS) */
 const LS_HANZI_MAX = 8;
 const LS_HANZI_ROW = 5;
@@ -278,12 +272,12 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       if (had?.kind === 'book' && a.page.kind === 'book' && a.page.notebook) {
         if (had.notebook?.source !== a.page.notebook.source) pages = pages.map(p => p === had ? fresh : p);
         else if (l.at !== had.id) pages = pages.map(p => p === had ? { ...had, ...a.page, kid: { ...had.kid,
-          ink: [], inkRingIds: undefined, rings: [], cells: {}, drafts: {}, draftStarts: {}, noted: undefined, erased: undefined } } : p);
+          ink: [], inkRingIds: undefined, rings: [], cells: {}, noted: undefined, erased: undefined } } : p);
       }
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
       const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
-      return { ...l, pages: left, at: a.page.id, look: null, practice: undefined, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white, hanzi: null };
+      return { ...l, pages: left, at: a.page.id, look: null, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white, hanzi: null };
     }
     case '看': {
       const p = lessonPage(l);
@@ -291,9 +285,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       const base = l.look && l.look.label !== a.label ? onLessonPage(l, dropLineMarks) : l;
       // 看的是别处:老师写的田字格收起来(还看着那一处的留着)
       const hanzi = l.look?.label === a.label ? l.hanzi : null;
-      const q = l.practice;
-      const same = q && !strip && a.box[3] >= q.box[1] && a.box[1] <= q.box[3];
-      return { ...base, practice: same ? q : undefined, hanzi, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
+      return { ...base, hanzi, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
     }
     case '圈':
     case '划':
@@ -327,7 +319,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
         const strip: Strip = had ? { ...had, items: [...had.items, item].slice(-LS_STRIP_MAX) } : { key: look.label, box: look.box, items: [item] };
         return { ...p, teacher: { ...p.teacher, strips: had ? p.teacher.strips.map((s) => (s === had ? strip : s)) : [...p.teacher.strips, strip] } };
       });
-      return { ...next, practice: undefined, strip: look.label };
+      return { ...next, strip: look.label };
     }
     case '擦': {
       // 田字格开着:擦先收它;擦 全部 连白纸条(或老师的记号)一起
@@ -354,272 +346,6 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
   }
 }
 
-/** 草稿按整道题共用，教具按点中的小问区分。 */
-export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q.page}.${q.zone}`;
-export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
-
-function sharedCut(tool?: BookMathTool): tool is Extract<BookMathTool, { mode: 'links' | 'petals' }> {
-  return tool?.mode === 'links' || tool?.mode === 'petals';
-}
-
-/** 教材摘要和已存摆法都只存一次共用原图。请求仍用当前小问的 practiceKey。 */
-export function cutToolKey(q: BookPractice, first?: BookMathTool): string {
-  return practiceKey(sharedCut(first) && first.starts.includes(q.start) ? { ...q, start: 0 } : q);
-}
-
-export function cutStateKey(kid: LessonPage['kid'], q: BookPractice): string {
-  return cutToolKey(q, kid.cuts?.[practiceKey({ ...q, start: 0 })]?.tool);
-}
-
-function sameGridPose(a: BookGridPose, b: BookGridPose) {
-  const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
-  if ('work' in a) return 'work' in b && a.work === b.work && sameWork(a.values, b.values);
-  if ('marks' in a) return 'marks' in b && same(a.marks, b.marks);
-  if ('lines' in a) return 'lines' in b && same(a.lines, b.lines);
-  if ('paint' in a) return 'paint' in b && same(a.paint, b.paint);
-  if ('groups' in a) return 'groups' in b && a.groups === b.groups;
-  if ('bands' in a) return 'bands' in b && a.axis === b.axis && same(a.bands, b.bands);
-  if ('jumps' in a) return 'jumps' in b && same(a.jumps, b.jumps);
-  if ('piles' in a) return 'piles' in b && same(a.piles, b.piles);
-  if ('cars' in a) return 'cars' in b && a.gathered === b.gathered && a.cars.length === b.cars.length
-    && a.cars.every((car, i) => same(car, b.cars[i]));
-  if ('rows' in a) return 'rows' in b && same(a.rows, b.rows);
-  if ('shift' in a) return 'shift' in b && a.shift === b.shift && a.point === b.point && a.compare === b.compare && a.pick === b.pick;
-  return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
-}
-
-/** 分物允许不平均，盘里不能为负，也不能超出总数。长条转动时变宽或变高就贴边放回。 */
-function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
-  if ('work' in pose) return isWork(tool) && tool.mode === pose.work && workValid(tool, pose.values) ? pose : undefined;
-  if ('marks' in pose) {
-    if (tool.mode !== 'mark' || tool.items.length < 2 || tool.items.length > 12) return;
-    const n = tool.items.length, trees = tool.trees?.length;
-    if (tool.subject === 'road' ? trees !== n + 1 : trees !== undefined) return;
-    if (tool.subject === 'week' ? tool.days?.length !== n : tool.days !== undefined) return;
-    return new Set(pose.marks).size === pose.marks.length && pose.marks.every(i =>
-      Number.isInteger(i) && i >= 0 && i < n + (trees ?? 0)) ? pose : undefined;
-  }
-  if ('lines' in pose) {
-    if (tool.mode !== 'links' || pose.lines.length !== tool.leaves.length || tool.leaves.length < tool.flowers.length
-      || tool.flowers.length < 2 || tool.flowers.length > 10 || pose.lines.length > 12) return;
-    return pose.lines.every(i => Number.isInteger(i) && i >= -1 && i < tool.flowers.length) ? pose : undefined;
-  }
-  if ('paint' in pose) {
-    if (tool.mode !== 'petals' || pose.paint.length !== tool.flowers.length || pose.paint.length < 2 || pose.paint.length > 9
-      || tool.flowers.some(f => f.length < 3 || f.length > 9 || f.length !== tool.flowers[0].length)
-      || !Number.isInteger(tool.printed) || tool.printed < 0 || tool.printed >= pose.paint.length) return;
-    return validPaint(tool, pose.paint) ? pose : undefined;
-  }
-  if ('groups' in pose) return tool.mode === 'groups' && Number.isInteger(pose.groups) && pose.groups >= 0 && pose.groups <= 12
-    ? pose : undefined;
-  if ('bands' in pose) {
-    if (tool.mode !== 'array' || ![tool.height, tool.width].every(n => Number.isInteger(n) && n >= 2 && n <= 10)) return;
-    if (tool.each !== undefined && tool.each !== tool.height && tool.each !== tool.width) return;
-    const { axis, bands } = pose;
-    if (!bands.length) return axis === null ? pose : undefined;
-    const limit = axis === 'row' ? tool.height : axis === 'column' ? tool.width : 0;
-    return new Set(bands).size === bands.length && bands.every(i => Number.isInteger(i) && i >= 0 && i < limit) ? pose : undefined;
-  }
-  if ('jumps' in pose) {
-    if (tool.mode !== 'jump' || pose.jumps.length > 20) return;
-    return pose.jumps.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 100
-      && Math.abs(n - (pose.jumps[i - 1] ?? tool.start)) === tool.stride) ? pose : undefined;
-  }
-  if ('piles' in pose) {
-    const { piles } = pose;
-    if (tool.mode !== 'share' || !piles.length || piles.length > 10 || ('parts' in tool && piles.length !== tool.parts)) return;
-    return piles.every(n => Number.isInteger(n) && n >= 0) && piles.reduce((a, b) => a + b, 0) <= tool.total ? pose : undefined;
-  }
-  if ('cars' in pose) {
-    if (tool.mode !== 'ride' || !pose.cars.length || pose.cars.length > 10 || pose.cars.some(car =>
-      car.length > tool.seats || car.some(i => !Number.isInteger(i) || i < 0 || i >= tool.cabins))) return;
-    return rideLeft(tool, pose).every(n => n >= 0) ? pose : undefined;
-  }
-  if ('rows' in pose) return tool.mode === 'rows' && pose.rows.every(i => Number.isInteger(i) && i >= 0 && i < tool.rows.length)
-    ? pose : undefined;
-  if ('shift' in pose) {
-    if (tool.mode !== 'slide') return;
-    const { min, max } = slideLimits(tool);
-    if (pose.point !== undefined && (!gridChallenge(tool, pose) || !Number.isInteger(pose.point) ||
-      pose.point < 0 || pose.point >= tool.rows.length)) return;
-    if (pose.compare && pose.point === undefined) return;
-    if (pose.pick !== undefined && (!pose.compare || !Number.isInteger(pose.pick) || pose.pick < 0 || pose.pick >= tool.rows.length)) return;
-    return Number.isInteger(pose.shift) && pose.shift >= min && pose.shift <= max ? pose : undefined;
-  }
-  if (tool.mode !== 'stair' || !Number.isInteger(pose.x) || !Number.isInteger(pose.y)
-      || !Number.isInteger(pose.turns) || pose.turns < 0 || pose.turns > 3) return;
-  const { minX, maxX, minY, maxY } = cutLimits(pose, tool);
-  if (turning) return { ...pose, x: Math.max(minX, Math.min(maxX, pose.x)), y: Math.max(minY, Math.min(maxY, pose.y)) };
-  if (pose.x >= minX && pose.x <= maxX && pose.y >= minY && pose.y <= maxY) return pose;
-}
-
-/** 只有最早的三幅方格图可以不带工具配置。 */
-const oldGridTool = (mode: BookMathTool['mode']) => mode === 'rows' || mode === 'slide' || mode === 'stair' ? legacyGrid(mode) : undefined;
-
-const toggleGridBand = (selected: number[], index: number) =>
-  selected.includes(index) ? selected.filter(i => i !== index) : [...selected, index];
-
-/** 从同页同版、预印格相同的表取孩子填的卡。不复制遮盖、十字或操作记录。 */
-function tableSeed(kid: LessonPage['kid'], page: number, revision: string, tool: BookMathTool) {
-  if (tool.mode !== 'cards' || tool.layout.kind !== 'table' || !tool.layout.carry) return;
-  const table = tool.layout, n = (table.size ?? 9) ** 2;
-  for (const [key, cut] of Object.entries(kid.cuts ?? {})) {
-    if (!key.startsWith(page + '.') || cut.revision !== revision || cut.tool?.mode !== 'cards' ||
-        !('work' in cut.pose) || cut.pose.work !== 'cards') continue;
-    const prev = cut.tool.layout;
-    if (prev.kind !== 'table' || prev.carry || prev.form !== table.form || prev.size !== table.size ||
-        prev.fixed.length !== table.fixed.length || !prev.fixed.every(([i,v])=>table.fixed.some(([j,w])=>j===i && w===v))) continue;
-    const values = [...cut.pose.values.slice(0, n), ...Array(n + 1).fill(0)];
-    if (workValid(tool, values)) return { work: tool.mode, values };
-  }
-}
-
-/** 一题可以有几幅图。只更新当前小问可操作的图，收起再开沿用原摆法，换版后必须重新打开。 */
-function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
-  const p = lessonPage(l), q = l.practice;
-  if (p?.kind !== 'book' || p.layout !== 'math' || !p.notebook || !q || !p.pages.includes(q.page) || practiceKey(q) !== key) return l;
-  const { op } = action;
-  const kid = p.kid, current = cutStateKey(kid, q), incoming = op === 'open' ? action.tool : undefined;
-  if (sharedCut(incoming)) {
-    const { starts } = incoming, entries = incoming.mode === 'links' ? incoming.leaves : incoming.flowers;
-    if (starts.length !== entries.length || starts[0] !== 0 || !starts.includes(q.start)
-      || starts.some((n, i) => !Number.isInteger(n) || n > 159 || (i > 0 && n <= starts[i - 1]))) return l;
-  }
-  const target = !incoming ? current : sharedCut(incoming) ? practiceKey({ ...q, start: 0 }) : key;
-  const old = kid.cuts?.[target];
-  if (current !== target && kid.cuts?.[current]?.revision === revision) return l;
-  if (old?.revision === revision && sharedCut(old.tool) && !old.tool.starts.includes(q.start)) return l;
-  const save = (cut: BookCutState) => onLessonPage(l, page => {
-    const cuts = { ...kid.cuts, [target]: cut };
-    // 换版时同一入口可能从共用图改为独立图。旧图不能盖住刚开的新图。
-    if (current !== target) delete cuts[current];
-    return { ...page, kid: { ...kid, cuts } };
-  });
-  if (op === 'open') {
-    const mode = action.mode ?? action.tool?.mode ?? 'stair';
-    if (action.tool && action.tool.mode !== mode) return l;
-    if (old?.revision === revision) {
-      if (old.open || gridMode(old.pose) !== mode) return l;
-      const tool = old.tool ?? action.tool ?? oldGridTool(mode);
-      return tool && fitGridPose(tool, old.pose) ? save({ ...old, tool, open: true }) : l;
-    }
-    const tool = action.tool ?? oldGridTool(mode);
-    if (!tool) return l;
-    const seed = tableSeed(kid, q.page, revision, tool);
-    const pose = fitGridPose(tool, seed ?? gridStart(tool));
-    return pose ? save({ revision, open: true, tool, ...(seed && { seed }), pose, moves: 0, history: [], actions: [] }) : l;
-  }
-  if (!old?.open || old.revision !== revision) return l;
-  if (op === 'close') return save({ ...old, open: false });
-  const before = old.pose, tool = old.tool ?? oldGridTool(gridMode(before));
-  if (!tool || ('delta' in action && action.delta !== 1 && action.delta !== -1)) return l;
-  let pose: BookGridPose | undefined;
-  switch (op) {
-    case 'work': {
-      if (!isWork(tool) || !('work' in before) || tool.mode !== before.work) return l;
-      const values = workMove(tool, before.values, action.input);
-      if (values) pose = { work: tool.mode, values };
-      break;
-    }
-    case 'mark': {
-      if (tool.mode !== 'mark' || !('marks' in before)) return l;
-      const { indices } = action, n = tool.items.length, limit = n + (tool.trees?.length ?? 0);
-      if (!Array.isArray(indices) || !indices.length || indices.length > n + 1 || new Set(indices).size !== indices.length ||
-          indices.some(i => !Number.isInteger(i) || i < 0 || i >= limit || (i < n) !== (indices[0] < n))) return l;
-      pose = { marks: markStroke(before.marks, indices) };
-      break;
-    }
-    case 'link': {
-      if (tool.mode !== 'links' || !('lines' in before)) return l;
-      const { leaf, flower } = action;
-      if ((action.reverse !== undefined && action.reverse !== true) || !Number.isInteger(leaf) || leaf < 0 || leaf >= before.lines.length
-        || !Number.isInteger(flower) || flower < 0 || flower >= tool.flowers.length) return l;
-      const lines = before.lines.slice();
-      lines[leaf] = lines[leaf] === flower ? -1 : flower;
-      pose = { lines };
-      break;
-    }
-    case 'petal': case 'bloom': {
-      const { flower } = action;
-      if (tool.mode !== 'petals' || !('paint' in before) || !Number.isInteger(flower)
-        || flower < tool.printed || flower >= before.paint.length) return l;
-      const paint = before.paint.slice();
-      if (op === 'petal') {
-        if (!Number.isInteger(action.petal) || action.petal < 0 || action.petal >= tool.flowers[flower].length) return l;
-        paint[flower] ^= 1 << action.petal;
-      } else {
-        const full = petalMask(tool.flowers[flower].length);
-        paint[flower] = paint[flower] === full ? 0 : full;
-      }
-      pose = { paint };
-      break;
-    }
-    case 'group': if ('groups' in before) pose = { groups: before.groups + action.delta }; break;
-    case 'jump': {
-      if (tool.mode !== 'jump' || !('jumps' in before)) return l;
-      const from = before.jumps.at(-1) ?? tool.start;
-      pose = { jumps: [...before.jumps, from + tool.stride * action.delta] };
-      break;
-    }
-    case 'deal': {
-      if (!('piles' in before) || !Number.isInteger(action.pile) || action.pile < 0 || action.pile >= before.piles.length) return l;
-      const piles = before.piles.slice();
-      piles[action.pile] += action.delta;
-      pose = { piles };
-      break;
-    }
-    case 'plate':
-      if (tool.mode === 'share' && 'each' in tool && 'piles' in before) pose = { piles: [...before.piles, 0] };
-      break;
-    case 'gather':
-      if (tool.mode === 'ride' && 'cars' in before && !before.gathered && rideLeft(tool, before).some(n => n > 0))
-        pose = { ...before, gathered: true };
-      break;
-    case 'car':
-      if ('cars' in before) pose = { ...before, cars: [...before.cars, []] };
-      break;
-    case 'ride':
-      if (!('cars' in before) || !Number.isInteger(action.car) || action.car < 0 || action.car >= before.cars.length) return l;
-      pose = { ...before, cars: before.cars.map((car, i) => i === action.car ? [...car, action.cabin] : car) };
-      break;
-    case 'row': if ('rows' in before) pose = { rows: toggleGridBand(before.rows, action.row) }; break;
-    case 'band': {
-      if (!('bands' in before)) return l;
-      const { axis, index } = action;
-      const bands = before.axis === axis ? toggleGridBand(before.bands, index) : [index];
-      pose = { axis: bands.length ? axis : null, bands };
-      break;
-    }
-    case 'slide':
-      if ('shift' in before && !before.compare && before.shift !== action.shift) pose = { shift: action.shift };
-      break;
-    case 'point': case 'pick':
-      if ('shift' in before && !!before.compare === (op === 'pick') && Number.isInteger(action.row))
-        pose = { ...before, [op]: action.row };
-      break;
-    case 'compare':
-      if ('shift' in before && before.point !== undefined) pose = { ...before, compare: true };
-      break;
-    case 'turn': if ('turns' in before) pose = { ...before, turns: (before.turns + 1) % 4 }; break;
-    case 'move': if ('turns' in before) pose = { ...before, x: action.x, y: action.y }; break;
-    case 'undo': pose = old.history.at(-1); break;
-    case 'reset': pose = old.seed ?? gridStart(tool); break;
-  }
-  if (pose) pose = fitGridPose(tool, pose, op === 'turn');
-  if (!pose || sameGridPose(pose, before)) return l;
-  const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
-  const step = { op, pose, ...('row' in action && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
-    ...(sharedCut(tool) && { start: q.start }),
-    ...(op === 'link' && { leaf: action.leaf, ...(action.reverse && { reverse: action.reverse }) }),
-    ...('flower' in action && { flower: action.flower }), ...(op === 'petal' && { petal: action.petal }),
-    ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
-    ...(op === 'band' && { axis: action.axis, index: action.index }),
-    ...(op === 'work' && { input: action.input.slice() }),
-    ...(op === 'mark' && { indices: action.indices.slice() }),
-    ...('delta' in action && { delta: action.delta }) };
-  return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
-}
-
 /** 一课连着几张原页。按起笔点把整笔归到同一张原页。 */
 export function inkSheet(p: Extract<LessonPage, { kind: 'book' }>, y: number): number {
   const tops = p.notebook?.tops;
@@ -632,16 +358,16 @@ function editBookInk(l: Lesson, ev: Extract<LessonEvent, { t: 'editInk' }>): Les
   const { target, op } = ev;
   return onLessonPage(l, p => {
     if (p.kind !== 'book' || !p.notebook) return p;
-    const kid = p.kid, draft = l.practice && target === draftKey(l.practice);
-    if (!draft && !p.pages.some(n => target === String(n))) return p;
-    const strokes = draft ? kid.drafts?.[target] ?? [] : kid.ink;
-    const indices = strokes.flatMap((s, i) => draft || String(inkSheet(p, s[0][1])) === target ? [i] : []);
+    const kid = p.kid;
+    if (!p.pages.some(n => target === String(n))) return p;
+    const strokes = kid.ink;
+    const indices = strokes.flatMap((s, i) => String(inkSheet(p, s[0][1])) === target ? [i] : []);
     const restore = op === 'restore' && kid.erased?.target === target ? kid.erased.strokes : [];
     if (op === 'restore' ? !restore.length : !indices.length) return p;
     // 一次抬笔是一组可恢复的删除。只在目标页按原笔和次数匹配；有一笔对不上就丢弃迟到的整组。
     const remove = new Set<number>();
     if (op === 'erase') {
-      if (draft || !Array.isArray(ev.strokes) || !ev.strokes.length || ev.strokes.length > indices.length) return p;
+      if (!Array.isArray(ev.strokes) || !ev.strokes.length || ev.strokes.length > indices.length) return p;
       const hits = new Map<string, number>();
       for (const line of ev.strokes) {
         const key = JSON.stringify(line);
@@ -661,12 +387,6 @@ function editBookInk(l: Lesson, ev: Extract<LessonEvent, { t: 'editInk' }>): Les
     else if (op !== 'restore') return p;
     const kept = strokes.filter((_, i) => !remove.has(i)).concat(restore);
     const erased = remove.size ? { target, strokes: [...remove].map(i => strokes[i]) } : undefined;
-    if (draft) {
-      const drafts = { ...kid.drafts };
-      if (kept.length) drafts[target] = kept;
-      else delete drafts[target];
-      return { ...p, kid: { ...kid, drafts, erased } };
-    }
     // 恢复时不把旧笔重新当作指给老师的圈。
     const ids = inkRingIds(kid).filter((_, i) => !remove.has(i)).concat(restore.map(() => null));
     return { ...p, kid: { ...kid, ink: kept, erased, inkRingIds: ids, rings: kid.rings?.filter(r => ids.includes(r.id)) } };
@@ -677,26 +397,11 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
   switch (ev.t) {
     case 'act':
       return lessonAct(l, ev.act);
-    case 'practice': {
-      const p = lessonPage(l), q = ev.question;
-      if (p?.kind !== 'book' || !p.notebook || (q && !p.pages.includes(q.page))) return l;
-      return { ...l, practice: q, strip: null, look: null, hanzi: null };
-    }
-    case 'cut':
-      return cutStep(l, ev);
     case 'editInk':
       return editBookInk(l, ev);
     case 'stroke': {
       if (!ev.pts.length) return l;
       const pts = ev.pts.slice(0, LS_INK_POINTS);
-      // 草稿是孩子自己的纸，坐标已经从题下换成纸内坐标。过期的笔不能落到下一题。
-      if (ev.strip?.startsWith('@') && ev.strip !== l.strip) {
-        if (!l.practice || ev.strip !== '@' + draftKey(l.practice)) return l;
-        const key = draftKey(l.practice), start = l.practice.start;
-        return onLessonPage(l, p => ({ ...p, kid: { ...p.kid, erased: undefined,
-          draftStarts: { ...p.kid.draftStarts, [key]: start },
-          drafts: { ...p.kid.drafts, [key]: [...(p.kid.drafts?.[key] ?? []), pts] } } }));
-      }
       // 落在白纸条上的(那一条开着才算):跟着白纸条,收起来就看不见
       const strip = ev.strip && ev.strip === l.strip && lessonStrip(l) ? ev.strip : null;
       if (strip) return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, stripInk: { ...p.kid.stripInk, [strip]: [...(p.kid.stripInk[strip] ?? []), pts].slice(-LS_INK_MAX) } } }));

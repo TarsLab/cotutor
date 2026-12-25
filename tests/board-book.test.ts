@@ -4,7 +4,6 @@
  * 全流程:还没放课本时不出方砖 → 放了以后点「课本」方砖(不拍照)→ 底是目录 → 老师翻到一课、看第 1 段再看第 2 段 → 孩子挪窗、点字记进日志 → 下一轮老师看到他在看哪里。
  * 书用 tests/_book.ts 造的那本;PDF 是个假文件,它的指纹对上一份事先写好的索引缓存(读 PDF 的那一层走 scripts/probe-book.mjs)。
  */
-import type { BookGridTool } from '../src/schema/index.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +32,7 @@ const { threadDigest } = await import('../src/runtime/context/thread-digest.ts')
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { draftKey, lessonInit, lessonPage } = await import('../src/board/lesson.ts');
+const { lessonInit, lessonPage } = await import('../src/board/lesson.ts');
 const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
 const { vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
 type Lesson = import('../src/schema/index.ts').Lesson;
@@ -526,154 +525,41 @@ const ix = bookIndexOf();
   const mp6 = mPrompt(String(mt6.json.job));
   check('下一轮:你画的照这节课的状态(看哪里、盖了什么;课在底里,不写应用填的书、页),孩子做的里有揭开了盖住的', mp6.includes('你画的: "看 例2;盖 5×1=5"') && mp6.includes('揭开了盖住的:5×1=5') && !mp6.includes('书 数学'), mp6.slice(mp6.indexOf('你画的'), mp6.indexOf('你画的') + 160));
 
-  // 给例 2 配两道口算和三幅可动手的图。每次交题前都先送一张普通窗图，确认它不能顶替本轮的题图。
+  // 给例 2 配上讲解。题图和停在哪一问只认跟学和答卷，别的位置报上来都不附图、不接备课。
   const book = { ...mathIndexOf(), sha: msha };
   const page = ruleZones(book).find(p => p.page === 6)!;
   const exercise = page.zones.find(z => z.kind === 'example')!;
-  const numbers = (first: number, n: number) => Array.from({ length: n }, (_, i) => first + i);
   exercise.explanation = {
-    targets: { 左式: [[150, 260, 340, 360]], 右式: [[420, 260, 650, 360]], 楼梯: [[680, 260, 870, 360]],
-      整排: [[150, 375, 340, 450]], 错排: [[420, 375, 650, 450]] },
-    grids: {
-      楼梯: {
-        box: [680, 260, 870, 360], rows: [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]],
-        cut: { line: [[4, 1], [4, 5]], cells: [1, 4, 5, 9, 10, 11, 16, 17, 18, 19], pivot: [2, 3], to: [7, 2], quarters: -1 },
-      },
-      整排: { box: [150, 375, 340, 450], rows: [[0, 5], [0, 5], [0, 5], [0, 5], [0, 5], [0, 5]] },
-      错排: { box: [420, 375, 650, 450], rows: [[2, 4], [0, 4], [0, 4]] },
-    },
+    targets: { 左式: [[150, 260, 340, 360]], 楼梯: [[680, 260, 870, 360]] },
+    grids: { 楼梯: { box: [680, 260, 870, 360], rows: [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]],
+      cut: { line: [[4, 1], [4, 5]], cells: [1, 4, 5, 9, 10, 11, 16, 17, 18, 19], pivot: [2, 3], to: [7, 2], quarters: -1 } } },
     methods: [{ id: '口诀', name: '想口诀', steps: [
       { hit: '左式', say: '一五得几？', hintSteps: 1, partSteps: 2 },
       { say: '一五得五。', paper: '左式 5 × 1 = 5' },
-      { hit: '右式', say: '二五一十。', paper: '右式 5 × 2 = 10', partSteps: 1 },
       { hit: '楼梯', say: '切下左边的一块。', grid: { id: '楼梯', tool: 'cut', cut: 'line' }, peekSteps: 1, hintSteps: 2, partSteps: 3 },
       { say: '转一转，拼到右上角。', grid: { id: '楼梯', cut: 'move' } },
       { say: '一共有几排？', grid: { id: '楼梯', cut: 'joined' } },
-      { hit: '整排', say: '数一排。', grid: { id: '整排', tool: 'rows', lit: numbers(0, 5) }, partSteps: 2 },
-      { say: '有几排？', grid: { id: '整排', lit: numbers(0, 30) } },
-      { hit: '错排', say: '第一排能怎么挪？', grid: { id: '错排', tool: 'slide', lit: numbers(0, 4) }, hintSteps: 1, partSteps: 2 },
-      { say: '再看看。', grid: { id: '错排', moves: numbers(0, 4).map(i => [i, -2, 0]) } },
     ] }],
   };
   await writeZonePages(vaultZonesDir(ws.paths.textbooks, msha), book, [page], 'agent');
-  const { revision, gridTools } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string; gridTools: Record<string, BookGridTool> };
+  const material = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string };
+  check('课页摘要不再带题下的教具', !('gridTools' in material), Object.keys(material).join());
+  const practice = { base: mbase, key: page.page + '.' + exercise.id + '/0', revision: material.revision };
   const onPage = { thread: mth, base: mbase };
-  const question = { page: page.page, zone: exercise.id, box: ml2.lesson!.look!.box, start: 0 };
-  const draft = draftKey(question);
-  const practice = { base: mbase, key: draft + '/0', revision };
-  const answer = Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex');
-  const submit = async (position: typeof practice & { cut?: { moves: number; open: boolean } },
-    image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '', opts?: Parameters<typeof kidSend>[3]) => {
+  for (const old of [{ k: 'practice', question: { page: page.page, zone: exercise.id, box: ml2.lesson!.look!.box, start: 0 } },
+    { k: 'cut', ...practice, key: page.page + '.' + exercise.id + '/2', action: { op: 'open' } }])
+    check('旧页面选题、开教具都不收 ' + old.k, await ctx.runner.boardEvent(M, date, { ...onPage, ...old }) === null);
+  const ask = async (image: string) => {
     now = new Date(now.getTime() + 60000);
-    const window = await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: question.box, image: JPG });
-    check('交题前另有一张窗图', window?.shot);
-    const sent = await kidSend(ctx, M, { ...(!text ? { action: 'submit' } : {}), text, thread: mth, practice: position, image }, opts);
+    await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: ml2.lesson!.look!.box, image: JPG });
+    const sent = await kidSend(ctx, M, { text: '我不会。', thread: mth, practice, image });
     await mwait();
     return mRun(String(sent.json.job));
   };
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question });
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'stroke', strip: '@' + draft, pts: [[10, 30], [50, 35]] });
-  const sent = await submit(practice);
-  check('交题只附整题与草稿，备课跟着当前小问', sent.boards?.length === 1 && readFileSync(join(root, sent.boards[0])).equals(answer)
-    && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
-  const solo = await submit(practice, undefined, '这题先让我自己试。');
-  check('孩子要自己试，老师答一句就停', solo.boards?.length === 1 && solo.prompt.includes('孩子想自己试'));
-  const oral = await submit(practice, undefined, '这道口头题，三排书从上到下有2、8、7本，给点提示吧。');
-  check('口头题只带自己的条件，不带书上这题的备课', !oral.prompt.includes('孩子想自己试')
-    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5'));
-  const backToBook = await submit(practice, undefined, '回到课本，给点提示吧。');
-  check('再问书上的题，备课又跟上', backToBook.prompt.includes('左式 5 × 1 = 5') && !backToBook.prompt.includes('第3排（最后）有7'));
-  for (const stale of [{ ...practice, key: draft + '/2' }, { ...practice, revision: '0'.repeat(16) }]) {
-    const skipped = await submit(stale, undefined, '我不会。');
-    check('小问或教材版本不同就不交图', !skipped.boards?.length && skipped.prompt.includes('未附题图'), JSON.stringify(stale));
-  }
-  const broken = await submit(practice, 'data:image/jpeg;base64,YmFk', '我不会。');
-  check('题图损坏就明说看不到，不拿窗图顶替，也不把旧笔迹当成本轮新写', !broken.boards?.length
-    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔'));
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
-  const right = { ...practice, key: draft + '/2' };
-  const other = await submit(right, undefined, '我不会。');
-  check('换到另一个小问，备课跟着换', other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('左式 5 × 1 = 5'));
-  const stairs = { ...practice, key: draft + '/3' }, stale = { ...stairs, revision: '0'.repeat(16) };
-  const cut = (action: unknown, position = stairs) => ctx.runner.boardEvent(M, date, { ...onPage, k: 'cut', ...position, action });
-  const aligned = { ...practice, key: draft + '/6' }, staggered = { ...practice, key: draft + '/8' };
-  check('三幅图各有入口，口算不能开拼图', Object.keys(gridTools).length === 3 && gridTools[stairs.key].mode === 'stair'
-    && gridTools[aligned.key].mode === 'rows' && gridTools[staggered.key].mode === 'slide' && await cut({ op: 'open' }, right) === null);
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 3 } });
-  check('孩子只拿到原图和可动格，不能冒充讲稿指定拼块', !/"(pivot|to|quarters|moves|target)"/.test(JSON.stringify(gridTools))
-    && await cut({ op: 'open', tool: gridTools[stairs.key] }) === null);
-  check('拼图未开或版本不符时不接动作', await cut({ op: 'open' }, stale) === null && await cut({ op: 'turn' }) === null);
-  check('选中楼梯图才能开拼图，动手不叫老师', (await cut({ op: 'open' }))?.say === null && (await cut({ op: 'turn' }))?.say === null);
-  check('不收越界、过期或夹带结果的动作', await cut({ op: 'move', x: 7, y: 0 }) === null
-    && await cut({ op: 'reset' }, stale) === null && await cut({ op: 'move', x: 5, y: 0, square: true }) === null);
-  await cut({ op: 'move', x: 5, y: 0 });
-  const saved = lessonPage(await readLesson(ws, M, date, mth))?.kid.cuts?.[stairs.key];
-  check('随课保存先转后移的两步', saved?.actions.map(a => a.op).join() === 'turn,move'
-    && 'turns' in saved.pose && saved.pose.turns === 1 && saved.pose.x === 5 && saved.pose.y === 0, JSON.stringify(saved));
-  const frozen = { ...stairs, cut: { moves: 1, open: true } };
-  const beforeMove = await submit(frozen, undefined, '我转到这儿了。');
-  check('按住说话后挪过去的那一步留给下一轮，转动的对照只进备课', /方格切拼.*孩子最近1步.*逆时针转了四分之一圈/u.test(beforeMove.prompt)
-    && /给老师的:[^]*动手对照.*转动/u.test(beforeMove.prompt) && !beforeMove.prompt.includes('拼成5行5列'));
-  const movedPuzzle = { ...stairs, cut: { moves: 2, open: true } };
-  const puzzle = await submit(movedPuzzle);
-  check('交给老师的有本小问动手先后和拼成的形状', puzzle.boards?.length === 1 &&
-    /方格切拼.*逆时针转了四分之一圈.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt)
-    && /动手对照.*移动/u.test(puzzle.prompt),
-    puzzle.prompt.slice(puzzle.prompt.indexOf('孩子做的'), puzzle.prompt.indexOf('孩子做的') + 800));
-  const explained = await submit(movedPuzzle, undefined, '每一排都有五格。');
-  check('说出做法时保留图和过程，同一步不再单列', explained.prompt.includes('拼成5行5列') && !explained.prompt.includes('动手对照'));
-  check('过期交题不再带出切拼过程', !/方格切拼|动手对照/u.test((await submit({ ...stale, cut: frozen.cut })).prompt));
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
-  const switched = await submit(right);
-  check('换回口算不接上一幅图的动作，也不带切拼过程', await cut({ op: 'reset' }) === null &&
-    switched.prompt.includes('右式 5 × 2 = 10') && !switched.prompt.includes('方格切拼'));
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
-  check('整排图不让孩子自行指定其他工具', await cut({ op: 'open' }, aligned) === null && await cut({ op: 'open', mode: 'slide' }, aligned) === null
-    && (await cut({ op: 'open', mode: 'rows' }, aligned))?.say === null && await cut({ op: 'turn' }, aligned) === null);
-  check('六排的教具能点末排，越界的第七排不收', (await cut({ op: 'row', row: 5 }, aligned))?.say === null
-    && await cut({ op: 'row', row: 6 }, aligned) === null);
-  await cut({ op: 'row', row: 0 }, aligned);
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 8 } });
-  check('错排图拒绝上一问迟到的动作和跨工具操作', await cut({ op: 'row', row: 1 }, aligned) === null
-    && (await cut({ op: 'open', mode: 'slide' }, staggered))?.say === null && await cut({ op: 'row', row: 1 }, staggered) === null);
-  check('从错开的原排出发，只能移到纸边', await cut({ op: 'slide', shift: 2 }, staggered) === null
-    && (await cut({ op: 'slide', shift: -2 }, staggered))?.say === null);
-  const held = { ...staggered, cut: { moves: 1, open: true } };
-  for (const text of ['先让我自己试试。', '换一道口头题，三排书从上到下有2、8、7本。']) {
-    const reply = await submit(held, undefined, text);
-    check('要自己来或换口头题时不推着追问 ' + text, !reply.prompt.includes('动手对照'));
-  }
-  const moved = await submit(held);
-  check('新图只移动第一排，交题只讲本问', /平移方格.*第1排向左移2格.*3排已对齐，每排4格/u.test(moved.prompt)
-    && /动手对照.*靠右2格.*对齐/u.test(moved.prompt) && !/方格切拼|逐排数方格/u.test(moved.prompt));
-  const stuck = await submit(held, undefined, '挪完了，我还是不会。');
-  check('回答只接上轮讲稿里的问句，留给老师口头提示，不把家长段带进来',
-    /上一轮你问.*挪完以后，方格总数会变吗？/u.test(stuck.prompt) && !/移动前后的区别|动手对照/u.test(stuck.prompt));
-  await submit(held);
-  check('重复交图没有口头回答', !(await submit(held)).prompt.includes('上一轮你问'));
-  const interrupted = await submit(held, undefined, '我还没说完。', { live: { cut: 0 } });
-  check('追问一句也没念到，不把孩子的话接成回答', interrupted.prompt.includes('cut: 0') && !interrupted.prompt.includes('上一轮你问'));
-  await submit(held);
-  const another = '格子没多没少，我想再试一道。';
-  await submit(held, undefined, another);
-  const total = await submit(held, undefined, '我数了六格。');
-  const method = await submit(held, undefined, '三格加三格，挪一下也没有变。');
-  for (const reply of [total, method]) {
-    check('只报得数、接着讲做法，口头题条件都还在，原题备课不跟来',
-      /刚出的口头题.*两排方格，每排三格。上面一排向右挪一格，现在一共几格？/u.test(reply.prompt)
-      && !/平移方格|第一排能怎么挪|动手对照/u.test(reply.prompt));
-  }
-  check('用新题继续追问做法，保留老师实际问过的话', method.prompt.includes('你是怎么想到六格的？'));
-  await submit(held, undefined, another);
-  const paperAgain = await submit(held, undefined, '回到书上，给点提示。');
-  check('老师刚出口头题，孩子点名回书上，恢复原图', !paperAgain.prompt.includes('刚出的口头题')
-    && paperAgain.prompt.includes('平移方格'));
-  await submit(held);
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
-  const counted = await submit({ ...aligned, cut: { moves: 2, open: false } }, undefined, '给点提示。');
-  check('同题另一个小问不带上幅图的追问', !counted.prompt.includes('上一轮你问'));
-  check('点排时有本问的动手对照，不带其他两幅图', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
-    && /动手对照.*第1排亮了/u.test(counted.prompt) && !/平移方格|方格切拼/u.test(counted.prompt));
+  const plain = await ask('data:image/jpeg;base64,' + Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex').toString('base64'));
+  check('没有跟学的题报上来也不附图', !plain.boards?.length && plain.prompt.includes('未附题图'));
+  const broken = await ask('data:image/jpeg;base64,YmFk');
+  check('题图损坏就明说看不到，不拿窗图顶替', !broken.boards?.length && broken.prompt.includes('手写内容看不到'));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));
   await teacher.close();

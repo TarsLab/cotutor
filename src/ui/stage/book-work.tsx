@@ -1,32 +1,15 @@
 /**
- * 随书题下操作区和交图、示范共用画法。只把操作交给课状态，不把演示进度写回孩子的图。
+ * 随书教具的示范图。例题动画和审稿页按念到的那一步画出摆法，不能操作。
  * 课本里的图卡取原页画布，作业局部裁图没有整页坐标时用教具自己的文字或几何示意。
  */
 import { useMemo } from 'react';
 import type { WorkTool } from '../../schema/book-work.ts';
-import { SortCanvas, drawSort } from './book-sort.tsx';
-import { RulerCanvas, drawRuler } from './book-ruler.tsx';
-import { RouteCanvas, drawRoute } from './book-route.tsx';
-import { CardsCanvas, drawCards } from './book-cards.tsx';
+import { drawSort } from './book-sort.tsx';
+import { drawRuler } from './book-ruler.tsx';
+import { drawRoute } from './book-route.tsx';
+import { drawCards } from './book-cards.tsx';
 
-interface Props {
-  tool: WorkTool;
-  values: number[];
-  readonly?: boolean;
-  paper?: HTMLCanvasElement;
-  pageRatio?: number;
-  send(input: number[]): void;
-}
-export function WorkCanvas({ tool, ...props }: Props) {
-  switch (tool.mode) {
-    case 'sort': return <SortCanvas tool={tool} {...props} />;
-    case 'ruler': return <RulerCanvas tool={tool} {...props} />;
-    case 'route': return <RouteCanvas tool={tool} {...props} />;
-    case 'cards': return <CardsCanvas tool={tool} {...props} />;
-  }
-}
-
-export function drawWork(ctx: CanvasRenderingContext2D, tool: WorkTool, values: number[], x: number, y: number,
+function drawWork(ctx: CanvasRenderingContext2D, tool: WorkTool, values: number[], x: number, y: number,
   width: number, paper?: HTMLCanvasElement, ratio?: number) {
   ctx.save();
   ctx.beginPath();
@@ -34,8 +17,8 @@ export function drawWork(ctx: CanvasRenderingContext2D, tool: WorkTool, values: 
   ctx.clip();
   switch (tool.mode) {
     case 'sort': drawSort(ctx, tool, values, x, y, width, paper, ratio); break;
-    case 'ruler': drawRuler(ctx, tool, values, x, y, width, paper, ratio); break;
-    case 'route': drawRoute(ctx, tool, values, x, y, width, paper, ratio); break;
+    case 'ruler': drawRuler(ctx, tool, values, x, y, width); break;
+    case 'route': drawRoute(ctx, tool, values, x, y, width, paper); break;
     case 'cards': drawCards(ctx, tool, values, x, y, width, paper, ratio); break;
   }
   ctx.restore();
@@ -44,7 +27,9 @@ export function drawWork(ctx: CanvasRenderingContext2D, tool: WorkTool, values: 
 export const workHeight = 420;
 
 /** 每个摆法只生成一张示范图，同一句的配音进度更新不重新编码。 */
-export function WorkDemo({ tool, values, paper, pageRatio, top }: Pick<Props, 'tool' | 'values' | 'paper' | 'pageRatio'> & { top: number }) {
+export function WorkDemo({ tool, values, paper, pageRatio, top }: {
+  tool: WorkTool; values: number[]; paper?: HTMLCanvasElement; pageRatio?: number; top: number;
+}) {
   const key = values.join(',');
   const src = useMemo(() => {
     const canvas = document.createElement('canvas');

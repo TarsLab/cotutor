@@ -136,6 +136,9 @@ try {
   assert.equal(figure.kind, 'guide');
   assert.equal(figure.selected, '1-1.1', '课中小题优先于外层题区');
   assert.deepEqual(figure.guide, { method: 'cut', step: 2 });
+  assert.match(figure.detail, /没有跟学，轻点听题/);
+  guided.zones[0].children![0].explanation!.follow = { v: 1, entries: [{ kind: 'grid', hit: '右图', cues: ['数一数。'] }] };
+  assert.match(previewTap(p, guided, 900, 900, 'math', true).detail, /点题号跟着学/);
   assert.deepEqual(previewTap(p, guided, 10, 10, 'math', false).guide, { method: 'cut', step: 1 }, '从题干可看无声字幕与动作');
   assert.equal(previewTap(p, guided, x, y, 'math', true).kind, 'write', '可写格仍优先打开白板');
   assert.equal(previewTap(p, unfilled, x, y, 'prose', false).kind, 'none', '没有点读声时不声称会念');

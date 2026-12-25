@@ -14,10 +14,6 @@ export const WorkToolSchema = z.union([SortToolSchema, RulerToolSchema, RouteToo
 export type WorkTool = z.infer<typeof WorkToolSchema>;
 const number = z.int().min(-100000).max(100000);
 export const WorkInputSchema = z.array(number).min(1).max(8);
-export const WorkPoseSchema = z.strictObject({
-  work: z.enum(['sort', 'ruler', 'route', 'cards']), values: z.array(number).max(384),
-});
-
 type Steps = BookExplanation['methods'][number]['steps'];
 export function workEntry(steps: Steps, from: number, step: number) {
   for (let i = step; i >= from; i--) {

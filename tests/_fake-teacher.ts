@@ -56,12 +56,6 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('再认一次井字')) return { text: '井水的井。[[气泡 一起认认井字！ 听读音、看笔顺、学过的课文 井 jǐng]]' };
   // 数学课本做底(tests/board-book.test.ts):讲稿里写动作——翻到课题、看例 2(没请:数学不开点字)
   // 真数学课本的页面探针(人教版数学二年级上册):6的乘法口诀从例 4 起
-  // 错排图交图后核对孩子的解释。家长段故意也写问句，不能借作老师对孩子的追问。
-  if (prompt.includes('3排已对齐，每排4格') && msg.includes('给老师看')) return { text: '挪完以后，方格总数会变吗？\n\n## 家长\n他能说清移动前后的区别吗？' };
-  if (msg.includes('挪完了，我还是不会')) return { text: '先看看刚挪的第一排。这一排现在有几格？' };
-  if (msg.includes('格子没多没少，我想再试一道')) return { text: '换一道口头题。两排方格，每排三格。上面一排向右挪一格，现在一共几格？' };
-  if (msg.includes('我数了六格')) return { text: '你是怎么想到六格的？' };
-  if (msg.includes('三格加三格，挪一下也没有变')) return { text: '好，你接着来。' };
   if (msg.includes('预习6的乘法口诀')) parts.push('[[翻 6的乘法口诀]]\n我们先看例 4 的图。[[看 例 4]]\n你看到了什么?');
   // 数学课本上动手:例 4 下面摆一个点阵,请他圈;再回到课本上(盖住表里的 12,孩子点开)
   if (msg.includes('摆一摆')) parts.push('这里有 6 串糖葫芦的山楂,我们摆出来。[[看 例 4]] [[摆 点阵 6 行 6 个]]\n你把 6 个圈成一串。[[请 圈]]');

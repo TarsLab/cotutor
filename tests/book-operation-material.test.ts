@@ -13,7 +13,7 @@ import { cardInk, cutInk, readCard, readCuts, type Cut } from '../src/schema/boo
 import { publicActivity } from '../src/schema/book-illustration-source.ts';
 import { reviewPlan } from '../src/schema/book-review.ts';
 import { reviewLayoutSteps, orderLayout, partitionLayout } from '../src/schema/book-review-steps.ts';
-import { routeMove, routePiece, routeStart, routeValid, routeWords } from '../src/schema/book-route-moves.ts';
+import { routeMove, routePiece, routeStart, routeValid } from '../src/schema/book-route-moves.ts';
 import { RouteToolSchema } from '../src/schema/book-route.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
 
@@ -46,7 +46,6 @@ const split = RouteToolSchema.parse({ mode: 'route', instruction: '试一试', m
 let state = routeStart(split);
 for (const i of [1, 3, 5, 6]) state = routeMove(split, state, [i])!;
 assert.deepEqual(routePiece(state.slice(3), 17, grid), { x: 4, y: 2, w: 2, h: 1 });
-assert.match(routeWords(split, state), /上起第2条横线/);
 assert.ok(routeValid(split, routeMove(split, state, [17, 0, 1])!));
 assert.equal(routeMove(split, state, [17, 5, 2]), undefined);
 assert.equal(routeMove(split, state, [7]), undefined);

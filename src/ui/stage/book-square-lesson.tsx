@@ -1,12 +1,12 @@
 /**
  * 方格三图跟学。点括号后老师从摆法讲到得数，拼成的图和示范留在纸上供回看。
- * 演示和填空分两次挂载，只通知课本切换，不把示范笔迹或数字交给孩子的写字格。
+ * 演示和填空分两次挂载，不把示范笔迹或数字交给孩子的写字格。
  */
 import { gridWidth } from '../../schema/book-grid-series.ts';
 import { questionName } from '../../schema/book-division.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
+import type { BookGridTool } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { questionAnchor, type SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -26,7 +26,6 @@ interface Props {
   index: number; tools: BookGridTool[];
   onNext(index: number): void;
   onReview(index?: number): void;
-  onAction(action: BookCutAction): void;
   onProgress(progress: SquareProgress): void;
   onClose(): void;
 }
@@ -55,7 +54,7 @@ function Figure({ tool, live, children }: {
   </div>;
 }
 
-export function SquareLesson({ zone, start, tool, voice, script, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
+export function SquareLesson({ zone, start, tool, voice, script, index, tools, onNext, onReview, onProgress, onClose }: Props) {
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
   const past = tools.slice(first, index).map((item, i) => ({
@@ -71,9 +70,6 @@ export function SquareLesson({ zone, start, tool, voice, script, index, tools, o
   const step = current ? 'sum' : at === -1 ? 'blank' : 'move';
   useEffect(() => {
     voice.prepare(zone, start, 0, script);
-    onAction({ op: 'open', mode: tool.mode, tool });
-    // 再听一遍时从印刷原图开始。服务端对尚未移动过的原图忽略此动作。
-    onAction({ op: 'reset' });
     return () => voice.stop();
   }, [zone, start, tool, voice, script]);
 
@@ -96,7 +92,7 @@ export function SquareLesson({ zone, start, tool, voice, script, index, tools, o
     <button type="button" className="bk-square-exit bk-page-close" onClick={onClose}>收起</button>
     <GuideRoll voice={voice} current={index} past={past} onReview={onReview} ready={finished}
       onNext={index + 1 < tools.length ? () => onNext(index + 1) : undefined}>
-      <Figure key={index} tool={tool} live={<GridGuide tool={tool} onAction={onAction}
+      <Figure key={index} tool={tool} live={<GridGuide tool={tool}
         onReady={() => setReview({ index, at: -1 })} script={script} speak={text => voice.speak(text)}
         onProgress={onProgress} counted={current?.progress.row} paused={paused} />}>
         {current ? <Formula frame={current}/> :

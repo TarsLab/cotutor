@@ -2,7 +2,6 @@
  * 随书动手题。装包、课本摘要和老师共用同一套编译规则，按小问从示范取原料。
  * 给孩子的起手图只含题设，添减后的组数、跳到哪里、最后摆几盘都留在讲解里。
  */
-import { petalMask } from './book-petals.ts';
 import { WorkToolSchema, workProblem } from './book-work.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -115,11 +114,11 @@ export function petalsAt(script: BookExplanation, method: BookExplanation['metho
   if (cue?.kind !== 'petals' || method.id !== script.methods[0].id || !frame?.tint || step < from) return;
   const size = script.targets?.[cue.flowers[0]]?.length;
   if (!size) return;
-  const full = petalMask(size);
+  const mask = (count: number) => (1 << count) - 1, full = mask(size);
   const n = Math.floor(size * Math.max(0, Math.min(1, fraction / .88)));
   const count = frame.tint.length;
   const paint = cue.flowers.map((_, i) => i < cue.printed ? full : i >= count ? 0 :
-    frame.hit && i === count - 1 ? petalMask(n) : full);
+    frame.hit && i === count - 1 ? mask(n) : full);
   return { printed: cue.printed, paint, size };
 }
 
@@ -339,13 +338,13 @@ export function mathToolProblem(e: BookExplanation, start: number, area?: readon
   if (typeof result === 'string') return result;
   if (area && result?.mode === 'mark') {
     const [l, t, r, b] = result.box;
-    if (l < area[0] || t < area[1] || r > area[2] || b > area[3]) return '圈数原图须在交给老师看的题区内';
+    if (l < area[0] || t < area[1] || r > area[2] || b > area[3]) return '圈数原图须在题区内';
   }
-  // 动手面板能放大到框外，但交图按原题裁切，整幅图必须装得下。
+  // 作业里的例题按原题裁切，整幅图必须装得下。
   if (area && (result?.mode === 'links' || result?.mode === 'petals')) {
     const boxes = result.mode === 'links' ? [...result.leaves, ...result.flowers].map(p => p.box) : result.flowers.flat();
     if (boxes.some(([l, t, r, b]) => l < area[0] || t < area[1] || r > area[2] || b > area[3]))
-      return '连线端点和梅花花瓣须在交给老师看的题区内';
+      return '连线端点和梅花花瓣须在题区内';
   }
 }
 

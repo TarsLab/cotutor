@@ -5,7 +5,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { gridWidth } from '../../schema/book-grid-series.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
-import { cutTiles } from '../../chalk/kit/book-cut.ts';
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridSteps, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
@@ -57,8 +56,14 @@ function Strips({ tool, frame, counted }: {
   </>;
 }
 
+/** 沿阶梯切下的橙块，和留在原处的蓝块。 */
+function stairTiles({ rows, cells }: Extract<BookGridTool, { mode: 'stair' }>) {
+  const all = rows.flatMap(([x, n], y) => Array.from({ length: n }, (_, i) => [x + i, y] as const));
+  return { fixed: all.filter((_, i) => !cells.includes(i)), moving: all.filter((_, i) => cells.includes(i)) };
+}
+
 function Stair({ tool, frame }: { tool: Extract<BookGridTool, { mode: 'stair' }>; frame: GridFrame }) {
-  const { fixed, moving } = cutTiles({ x: 0, y: 1, turns: 0 }, tool);
+  const { fixed, moving } = stairTiles(tool);
   const { step, dx, dy } = frame;
   const turn = step === 'turn', side = tool.rows.length;
   const cut = (side - 1) * 100, base = side * 100;
@@ -123,7 +128,6 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
   useLayoutEffect(() => {
     setFrame(firstGridFrame(tool.mode));
     const run = gridSteps({ tool,
-      onAction: a => host.current.onAction(a),
       onReady: () => host.current.onReady(),
       script: props.script,
       speak: text => host.current.speak(text),

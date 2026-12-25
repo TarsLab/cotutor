@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { oralPractice, oralRowNote, practiceContext, wantsSolo } from '../src/runtime/context/book-explanation.ts';
+import { oralPractice } from '../src/runtime/context/book-explanation.ts';
 import { BookExplanationSchema, explanationProblems, guideEnd, guideLinks, guidePracticeRows, teachingProblems, zonesKidPage, type PackedZone, type Zone } from '../src/schema/index.ts';
 import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { check, done } from './_check.ts';
@@ -96,7 +96,6 @@ assert.ok(!JSON.stringify(projected).includes('老师私用答案'));
 check('重叠和失效触点会报出，给老师的答案保留在服务端', true);
 
 const pages = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
-const zones = [{ page: 81, zones: [privateExercise] }];
 assert.equal(guideEnd(shapes, cutAt, 'hint'), cutAt + 2);
 assert.equal(guideEnd(shapes, cutAt, 'part'), shapes.length);
 assert.equal(guideEnd(shapes, cutAt + 1, 'hint'), undefined);
@@ -105,59 +104,22 @@ invalid.methods[0].steps[0].hintSteps = 2;
 invalid.methods[0].steps[22].partSteps = 3;
 const errors = explanationProblems(invalid, questions[0].regions!);
 for (const why of ['提示后要留一步', '提示不能写入示范答案', '小问超过讲稿末尾']) assert.ok(errors.some(s => s.includes(why)));
-const focused = practiceContext({ zone: q.id, page: 81, box: q.box, start: cutAt }, [{ page: 81, zones: [{ ...privateExercise, teacher: q.teacher }] }], 3)!;
-assert.match(focused.where, /右图.*草稿纸上有3笔.*以前的笔迹/u);
-assert.match(focused.prep.join(''), /切拼.*配十/u);
-assert.match(focused.prep.join(''), /逐排相加/u);
-assert.doesNotMatch(focused.where, /独立|对|错|掌握/u);
-assert.match(focused.reference, /备课核对.*第3格填25/u);
-assert.match(focused.reference, /原图从上到下每排格数依次为1、3、5、7、9/u);
-assert.doesNotMatch(focused.where, /1、3、5、7、9/u);
-assert.doesNotMatch(focused.reference + focused.prep.join(''), /左图|中图|32/u);
-assert.doesNotMatch(focused.where, /25|二十五/u);
-check('提示和小问按起点截断，选题只给老师这道题的备课', true);
+check('提示和小问按起点截断', true);
 
-const selection = { zone: q.id, page: 81, box: q.box, start: 0 };
-const selected = (start: number, zone = privateExercise) =>
-  practiceContext({ ...selection, start }, [{ page: 81, zones: [zone] }], 0);
-const left = selected(0)!;
-assert.match(left.reference, /老师私用答案/u);
-assert.doesNotMatch(left.where, /老师私用答案/u);
-const legacyPrep = selected(0, { ...privateExercise, teacher: { prep: q.teacher!.prep } })!;
-assert.match(legacyPrep.prep.join(''), /先看原图每排是否一样多/u);
-assert.doesNotMatch(selected(0, { ...privateExercise, teacher: q.teacher })!.prep.join(''), /配十|右图|25/u);
-assert.doesNotMatch(selected(2, { ...privateExercise, teacher: q.teacher })!.prep.join(''), /配十|左图|右图|25/u);
-const middle = selected(2)!.reference;
-assert.match(middle, /第2格填32/u);
-assert.match(middle, /每排格数依次为8、8、8、8/u);
-assert.doesNotMatch(middle, /老师私用答案|左图|右图|第1格|第3格/u);
-assert.equal(selected(1), undefined);
-assert.equal(selected(100), undefined);
-assert.equal(practiceContext({ ...selection, page: 82 }, zones, 0), undefined);
-assert.equal(practiceContext(selection, [{ page: 81, zones: [privateExercise, privateExercise] }], 0), undefined);
-
-// 孩子要自己试、说了先别帮，这一轮就等着。试过还不会、只拒绝听答案，都还在求助。
-for (const words of [
-  '先别讲，我想自己试。', '我不要提示。', '今天先到这儿。', '这一题我自己来。', '我想自己试一试。', '我想自己先想一想。',
-  '这一小题我想自己试试，你先等等。', '我不会做，让我自己来。', '不想听了，别给我讲答案。', '我刚才想看，现在不用给我提示。',
-]) assert.equal(wantsSolo(words), true, words);
-for (const words of [
-  '', '我不知道从哪儿开始。', '老师，帮帮我！', '我自己试了，还是不会。', '我自己算不出来。', '我想自己试，给点提示吧', '我自己试了，不会做。',
-  '我自己想了半天，不知道从哪儿开始。', '我刚才不要提示，现在还是不会。', '我不想自己做。', '想看看这段的提示，先别讲完。',
-  '只看第一步，别告诉我答案。', '只听前面，别给我说出结果。', '会不会是二十五？', '我来讲一讲我的做法。',
-]) assert.equal(wantsSolo(words), false, words);
 for (const words of ['刚看过书上那道，这道口头题，给点提示吧。', '口头那道题，讲一讲。', '换道口头题，我卡住了。']) assert.ok(oralPractice(words), words);
-for (const words of ['口头题我想通了，回到书上，给点提示吧。', '口算题，给点提示。']) assert.equal(oralPractice(words, words.includes('回到') ? { job: '上一轮' } : undefined), undefined, words);
-assert.match(oralRowNote('五排从上到下分别有4、2、8、6、7朵花。')!, /第3排（中间）有8.*第5排（最后）有7/u);
-assert.match(oralRowNote('三排书，从上到下有十、十二、十八本')!, /第2排（中间）有十二/u);
-assert.doesNotMatch(oralRowNote('４排小树从上到下有２，２，５，６棵。')!, /中间/u);
+for (const words of ['口头题我想通了，回到书上，给点提示吧。', '口算题，给点提示。']) assert.equal(oralPractice(words), undefined, words);
+// 只整理口头题里报得清楚的几排。
+const oralRows = (text: string) => oralPractice('口头题。' + text)!.notes[1];
+assert.match(oralRows('五排从上到下分别有4、2、8、6、7朵花。'), /第3排（中间）有8.*第5排（最后）有7/u);
+assert.match(oralRows('三排书，从上到下有十、十二、十八本'), /第2排（中间）有十二/u);
+assert.doesNotMatch(oralRows('４排小树从上到下有２，２，５，６棵。'), /中间/u);
 for (const text of [
   '五排小旗从上到下有一、二、三面', '三排从下到上有1、2、3个', '十三排从上到下有1、2、3个', '第三排从上到下有一、二、三',
   '三排从上到下有1、2、3个。三排从上到下有4、5、6个。', '三排从上到下有1、2、3.5米', '三排从上到下有一、二、三百本',
 ]) {
-  assert.equal(oralRowNote(text), undefined, text);
+  assert.equal(oralRows(text), undefined, text);
 }
-check('只取当前小问的私用答案和对应讲法，跳过无效触点和重号题区', true);
+check('口头题按最后点名的认，排数、方向或列表对不上时不猜', true);
 const guided = new Map<string, NonNullable<PackedZone['explanation']>>();
 const counts = content.pages.map(p => {
   let count = 0;
@@ -204,17 +166,7 @@ assert.equal(plum.methods[0].steps.filter(s => s.tint).at(-1)?.tint!.flatMap(k =
 const tree = guided.get('80-1.1')!.methods[0].steps.at(-1)!;
 assert.equal(tree.light?.length, 9);
 assert.deepEqual(answers([tree]), ['5','9','45','米']);
-const water: Zone = { ...privateExercise, teacher: undefined, regions: undefined, explanation: guided.get('80-1.3') };
-const firstGroup = selected(0, water)!, secondGroup = selected(2, water)!;
-assert.match(firstGroup.reference, /9 × 7 ＝ 63/u);
-assert.doesNotMatch(firstGroup.reference, /70|第二组/u);
-assert.match(secondGroup.reference, /70/u);
-assert.doesNotMatch(secondGroup.reference, /9 × 7/u);
-const legacy = structuredClone(scripts[1]);
-for (const s of legacy.methods[0].steps) { delete s.hintSteps; delete s.partSteps; delete s.peekSteps; }
-const keys = selected(0, { ...water, explanation: legacy })!;
-assert.match(keys.reference, /白键.*49.*黑键.*35/u);
-check('未标小问长度的题在下一触点前截断，整题只摘题下算式', true);
+check('连线、染色和整题的示范各按小问取，讲法不串到下一问', true);
 const wheel = guided.get('83-1')!;
 const poses = wheel.methods[0].steps.map(s => s.light ?? []);
 assert.ok(poses.some(l => l.filter(k => k.startsWith('轿厢')).length === 3));
@@ -223,9 +175,8 @@ assert.ok(wheel.methods[0].steps.some(s => s.say.includes('十二人里有几组
 const onlyFigure: Zone = { id: '游戏', label: '数学游戏', kind: 'column', box: [100,200,900,800], explanation: wheel };
 const figureZones = [{page: 81, zones: [onlyFigure]}];
 const figureParts = bookReadParts(pages, bookSheets(pages), zoneBlocks(pages, figureZones, 'math'), 'math');
-assert.equal(figureParts[0].info.guide?.id, '游戏');
-assert.equal(figureParts[0].info.guide?.page, 81);
-assert.equal(figureParts[0].info.box?.[3], 520.8);
+assert.equal(figureParts.length, 1);
+assert.deepEqual(figureParts[0].info.box, [100, 280, 900, 1120]);
 assert.ok(explanationProblems(wheel, [], [100, 400, 900, 800]).some(s => s.includes('下沿')));
 assert.equal(scripts[2].methods[1].forHit, '右图');
 const methods = [...guided.values()].flatMap(g => g.methods);

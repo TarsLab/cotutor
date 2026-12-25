@@ -129,7 +129,7 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
   return starts;
 }
 
-/** 题下试写交给老师时，按纸面版本和小问键核对。按住说话时记下当时拼到第几步，摆法由服务端还原。 */
+/** 跟学、答卷里提问时停在哪一问，按纸面版本和小问键核对。 */
 export const BookPracticePositionSchema = z.object({
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
   key: z.string().min(1).max(160),
@@ -138,7 +138,6 @@ export const BookPracticePositionSchema = z.object({
     row: z.int().min(1).max(5).optional(), lit: z.int().min(0).max(9).optional(), spoken: z.int().min(0).max(9).optional(),
     reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),
-  cut: z.strictObject({ moves: z.int().nonnegative(), open: z.boolean() }).optional(),
   prose: ProsePositionSchema.optional(),
 });
 export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;

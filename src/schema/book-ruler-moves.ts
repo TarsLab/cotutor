@@ -1,5 +1,5 @@
 /**
- * 量长操作。课状态、孩子端与示范共用同一个变换。input 是孩子点的记号，values 只存摆法。
+ * 量长每一步怎么变，装包核对和示范动画共用。input 是这一步点的记号，values 只存摆法。
  * scale 用刻度下标，-1 是还未选，-2 是尺边；align 用半格和平转五度为一步。
  * pencils 存圈过的格号，flags 按图案顺序记位置，rope 从左边剪，wire 记有几段等长铁丝。
  * estimate 存每次摆一厘米的左端（十分之一厘米为一步），body 存两次用的单位、次数和一单位的厘米数。
@@ -94,57 +94,4 @@ export function rulerMove(tool: RulerTool, values: number[], input: number[]): n
       break;
   }
   return rulerValid(tool, next) && (next.length !== values.length || next.some((v, i) => v !== values[i])) ? next : undefined;
-}
-
-export function rulerTrial(tool: RulerTool): number[] {
-  const s = tool.scene;
-  switch (s.kind) {
-    case 'align': return [0, s.offset === 0 ? 1 : 0];
-    case 'flags': return [0, 1];
-    case 'rope': case 'wire': return [1];
-    case 'body': return [0, 0];
-    default: return [0];
-  }
-}
-
-export function rulerWords(tool: RulerTool, values: number[], input?: number[]): string {
-  const s = tool.scene, [a, b, c] = values;
-  switch (s.kind) {
-    case 'scale': {
-      const at = (i: number) => i === -2 ? '尺边' : '刻度' + s.ticks[i];
-      const ends = a === -1 ? '还没点刻度' : b === -1 ? '起点在' + at(a) :
-        (s.use === 'draw' ? '沿尺画线' : '选两端') + '，从' + at(a) + '到' + at(b);
-      return (s.object?.name ?? (s.use === 'sparse' ? '哥隆尺' : '直尺')) + '，' + ends + (c ? '，选了“' + (c === 1 ? '正好' : '大约') + '”' : '');
-    }
-    case 'align':
-      return (input ? (input[0] === 2 ? '查看零刻度，' : input[0] ? '转动尺子，' : '平移尺子，') : '') + (a ? '零刻度比纸边偏' + (a > 0 ? '右' : '左') + Math.abs(a) / 2 + '大格' : '零刻度对着纸边')
-        + (b ? '，尺身向' + (b > 0 ? '下' : '上') + '斜' + Math.abs(b) * 5 + '度' : '，沿纸的长边放平');
-    case 'pencils': {
-      const mark = input?.[0];
-      const end = input?.[1];
-      const span = end !== undefined && end !== mark ? '到第' + (end % 10 + 1) : '';
-      const change = mark === undefined ? '' : (values.includes(mark) ? '圈了' : '擦去') + (1 + Math.floor(mark / 10)) + '号笔第' + (mark % 10 + 1) + span + '格，';
-      return change + [0, 1, 2].map(i => (i + 1) + '号圈了' + values.filter(n => Math.floor(n / 10) === i).length + '格').join('、');
-    }
-    case 'flags': {
-      const names = s.markers ?? flagMarkers;
-      return (input ? '摆' + names[input[0]] + '，' : '') + (values.flatMap((n, i) => n < 0 ? [] : [names[i] + '距旗杆' + n + '厘米']).join('，') || '旗杆旁还没摆标记');
-    }
-    case 'rope': {
-      const step = s.step ?? 10;
-      return '一米绳从左数剪下' + a + '段，剩' + (100 / step - a) + '段，每段' + step + '厘米';
-    }
-    case 'wire': return (input ? input[0] === 1 ? '接回等长的一半，' : '留下其中一半，' : '') + '现有' + a + '段' + s.piece + '米长的' + (s.name ?? '铁丝');
-    case 'estimate': {
-      const n = values.length, gap = values[n - 1] - values[n - 2];
-      return s.name + '下方放了' + n + '个1厘米' + (!n ? '' : n === 1 ? (values[0] === 0 ? '，从左端开始' : '，起点在物体左端的右边') :
-        gap === 10 ? '，最近两段首尾相接' : gap > 10 ? '，最近两段之间留了空' : gap <= -10 ? '，这次摆在上一段左边' : '，最近两段有重叠');
-    }
-    case 'body': return [0, 3].map((i, j) => {
-      if (values[i] === -1) return '第' + (j + 1) + '次还没选身体尺';
-      const unit = ['拃', '步', '庹'][values[i]];
-      return '第' + (j + 1) + '次用' + unit + '量' + (values[i + 1] ? '，记了' + values[i + 1] + unit : '，还没记次数')
-        + (values[i + 2] ? '，一' + unit + '约' + values[i + 2] + '厘米' : '，还没记一' + unit + '的长度');
-    }).join('。');
-  }
 }

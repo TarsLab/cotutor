@@ -279,12 +279,7 @@ async function probe() {
   await stage.locator('.bk-board[data-phase="ready"]').waitFor();
 
   // 用 PDF 整页的长宽投点，舞台的底图已裁掉页脚；纸张顺序按书上的位置。
-  async function fold() {
-    const fold = stage.locator('.bk-fold');
-    if (await fold.isVisible()) { await fold.tap(); await fold.waitFor({ state: 'detached' }); }
-  }
   async function bookPoint(box) {
-    await fold();
     const point = () => page.evaluate(({ index, aspect, box }) => {
       const frame = document.querySelector('#st-frame'), offset = frame.getBoundingClientRect();
       const sheets = [...frame.contentDocument.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
@@ -343,6 +338,15 @@ async function probe() {
     await tapBox(cellBox);
     allowMaterial.resolve();
     const stroke = await writeAnswer();
+    if (!inkHttp) {
+      // 有讲解却没有跟学入口的题，点题干只读这一题，不弹纸也不开跟学。
+      await closeDesk(page, stage);
+      const [l, t, r] = questions[2].box;
+      await tapBox([l, t, r, t + 30]);
+      await stage.locator('.bk-say rect').first().waitFor({ state: 'attached', timeout: 9000 });
+      assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-page-pad, .bk-cell-desk, .bk-strip-bg').count(), 0);
+      await shot('没有跟学的题只听');
+    }
     assert.ok(stroke);
     await page.locator('#st-x').tap();
     await page.locator('#stage.on').waitFor({ state: 'hidden' });

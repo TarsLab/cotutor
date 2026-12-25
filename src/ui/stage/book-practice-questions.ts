@@ -1,48 +1,26 @@
 /**
- * 舞台按当前课的题区、跟学起点、答题格和教具组装入口。未配齐的题沿用普通讲解，
+ * 舞台按当前课的题区、跟学起点、答题格和教具组装入口。未配齐的题没有跟学入口，轻点只听题，
  * 同一课的多组三图、琴键和数列分别定位，回看时只给老师截当前题或当前行。
  */
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import type { BookMathTool, BookPractice, Box } from '../../schema/index.ts';
+import type { Box } from '../../schema/index.ts';
 import { bookPlan, activityPlan, usesFullPaper } from '../../schema/book-activity.ts';
-import { readGridSeries, type GridSeries } from '../../schema/book-grid-series.ts';
+import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion, pageCellNames } from '../../schema/book-reasoning.ts';
 import { pageParts, pageGroups, type PagePart } from '../../schema/book-squares.ts';
 
-/** 只对同一道题中可直接比较的三图启用，单独的数排或切拼仍走普通面板。 */
-export function gridSeriesKeys(tools: Record<string, BookMathTool> = {}) {
-  const byQuestion = new Map<string, string[]>(), keys: string[] = [];
-  for (const key of Object.keys(tools)) {
-    const question = key.slice(0, key.lastIndexOf('/'));
-    if (!byQuestion.has(question)) byQuestion.set(question, []);
-    byQuestion.get(question)!.push(key);
-  }
-  for (const group of byQuestion.values()) {
-    if (group.length !== 3) continue;
-    group.sort((a, b) => Number(a.split('/').at(-1)) - Number(b.split('/').at(-1)));
-    // 自由试做允许其他切法和排长。跟学还要在 squareLesson 核对本题的确切尺寸与切线。
-    const [left, middle, right] = group.map(k => tools[k]);
-    if (left.mode === 'rows' && middle.mode === 'slide' && right.mode === 'stair' && right.shape === 'square' &&
-        left.rows.length >= 3 && middle.rows.length === left.rows.length &&
-        left.rows.every(([x, n], i) => x === left.rows[0][0] && n >= 2 && n === middle.rows[i][1])) keys.push(...group);
-  }
-  return keys;
-}
-
-/** 同样会切拼的其他课本仍按各自讲稿走。按实际作答区绑定，缺一幅图或换了题形就不开。 */
-function squareLesson(area: BookGuideArea, parts: PagePart[], size: GridSeries, tools?: Record<string, BookMathTool>) {
-  if (!tools) return;
+/** 三幅图照题目配置里核对过的尺寸摆。按实际作答区绑定，缺一个空或换了题形就不开。 */
+function squareLesson(area: BookGuideArea, parts: PagePart[], size: GridSeries) {
   const regions = area.regions.filter(r => r.kind === 'write' && r.cell === 'blank').sort((a, b) => a.box[0] - b.box[0]);
-  const keys = parts.map(p => p.key);
-  const actual = readGridSeries(keys.map(key => tools[key]));
-  if (!actual || actual.rows !== size.rows || actual.cols !== size.cols || actual.side !== size.side ||
-      regions.length !== parts.length || regions.some((r, i) => area.page + '.' + r.id !== parts[i].cells[0])) return;
-  return { area, parts, keys, cells: parts.map(p => p.cells[0]) };
+  if (parts.length !== gridModes.length || regions.length !== parts.length ||
+      regions.some((r, i) => area.page + '.' + r.id !== parts[i].cells[0])) return;
+  return { area, parts, keys: parts.map(p => p.key), cells: parts.map(p => p.cells[0]),
+    tools: gridModes.map(mode => seriesTool(mode, size)) };
 }
 
-export function practicePage(guides: BookGuideArea[], tools?: Record<string, BookMathTool>) {
+export function practicePage(guides: BookGuideArea[]) {
   return guides.flatMap(area => {
     const { id: zone, page } = area;
     const plan = bookPlan(zone);
@@ -55,17 +33,16 @@ export function practicePage(guides: BookGuideArea[], tools?: Record<string, Boo
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
     if (starts.length !== parts.length || parts.some((p, i) => starts[i] !== p.start)) return [];
     const needsGrid = plan.layout === 'illustration' && plan.task === 'grid';
-    const grid = needsGrid ? squareLesson(area, parts, plan.diagram, tools) : undefined;
+    const grid = needsGrid ? squareLesson(area, parts, plan.diagram) : undefined;
     if (needsGrid && !grid) return [];
     const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
     return [{ zone, area, parts, groups, grid }];
   });
 }
 
-// 跟学按题号、答卷按手写格选组。即使上一题的切拼面板尚未退出，落笔也以新格为准。
-export function currentSquares(questions: Question[], practice?: BookPractice, pad?: string) {
-  return questions.find(q => q.grid && (pad ? q.grid.cells.includes(pad) :
-    q.zone === practice?.zone && q.area.page === practice.page))?.grid;
+/** 答卷按手写格、跟学按正在讲的小问认出是哪道三图题。 */
+export function currentSquares(questions: Question[], pad?: string, key?: string) {
+  return questions.find(q => q.grid && (pad ? q.grid.cells.includes(pad) : q.grid.keys.some(k => k === key)))?.grid;
 }
 
 export function pianoCells(zone: string) {

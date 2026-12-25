@@ -16,7 +16,7 @@ function fixture({ layout = 'prose', strokes = true, lessons = ['大桥'], voice
     const api = async () => ({ lessons: lessons.map(title => ({ title })) });
     const pickSay = (char, py) => calls.push(['认字', char, py]), pickShow = char => calls.push(['笔顺', char]);
     const send = (text, opts) => calls.push([text, opts.action]);
-    const practiceKey = q => JSON.stringify(q), lsActs = a => a || [], lsShow = noop, cvGhost = noop, clearVoiceHint = noop;
+    const lsActs = a => a || [], lsShow = noop, cvGhost = noop, clearVoiceHint = noop;
     const $ = () => ({ hidden:true, addEventListener: (_, cb) => { click = cb; } }), document = { addEventListener:noop };
     const calls = [];
     ${CHOICES_JS}

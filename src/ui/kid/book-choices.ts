@@ -4,10 +4,9 @@
  */
 
 export const CHOICES_JS = String.raw`
-  // key 限定所在页、教材版本和小问。动笔、换题、再开口，上一轮的异步查询也要作废。
+  // key 限定所在页和教材版本。动笔、换题、再开口，上一轮的异步查询也要作废。
   const choices = { turn:null, card:null, open:false };
-  const choiceKey = () => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.page, LS.material?.revision, LS.material?.generation,
-    LS.l.practice && practiceKey(LS.l.practice)]);
+  const choiceKey = () => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.page, LS.material?.revision, LS.material?.generation]);
   const choiceClear = () => { choices.turn = choices.card = null; choices.open = false; };
   const choiceClose = () => { choices.open = false; lsShow(); };
   const choiceAvailable = () => !REEL && LV.on && !S.gated && !LV.model.open && LV.model.status === 'quiet'

@@ -1,5 +1,5 @@
 /**
- * 分类盘的课状态、讲稿回放及老师复盘共用。每件实物在每个标准下只占一格，换标准可找回之前的分法。
+ * 分类盘每一步怎么变，装包核对和示范动画共用。每件实物在每个标准下只占一格，换标准可找回之前的分法。
  * values = 当前标准、盒数、各标准的筛选列、各标准下每件的去向、可旋转卡的八分之一圈数。-1 表示未选。
  * input = [0,卡号,列号]、[1,标准]、[2,卡号] 转卡、[3,盒数] 或 [4,标准,列号] 只看一组。均从零编号。
  */
@@ -71,28 +71,4 @@ export function sortMove(t: SortTool, v: number[], input: number[]): number[] | 
   }
   if (!sortValid(t, next) || next.every((x, j) => x === v[j])) return;
   return next;
-}
-
-export function sortTrial(_t: SortTool): number[] {
-  return [0, 0, 0];
-}
-
-export function sortWords(t: SortTool, v: number[], input?: number[]): string {
-  const { rule, bins, groups, visible } = sortView(t, v);
-  const filters = t.rules.flatMap((r, i) => v[i + 2] < 0 ? [] : [r.bins[v[i + 2]]]);
-  const scope = filters.length ? '只看' + filters.join('且') + '，' : '';
-  const summary = t.rules[rule].name + '，' + scope + groups.map((g, i) => bins[i] + ' ' + g.length).join('、');
-  const rest = visible.filter(Boolean).length - groups.flat().length;
-  if (!input) return summary + (t.style === 'chart' || t.style === 'circle' ? '' : '，未放 ' + rest + ' 件');
-  const [op, i, b] = input;
-  if (op === 1) return '切到「' + t.rules[rule].name + '」';
-  if (op === 3) return '改为' + v[1] + '个盒子';
-  if (op === 4) return b < 0 ? '取消「' + t.rules[i].name + '」的筛选' : '只看「' + t.rules[i].bins[b] + '」';
-  const token = '第' + (i + 1) + '张「' + t.tokens[i].name + '」';
-  if (op === 2) return token + '转了四十五度';
-  if (t.style === 'chart' || t.style === 'circle') {
-    const name = t.style === 'chart' ? bins[i % bins.length] + '列从上第' + (Math.floor(i / bins.length) + 1) + '个圈' : token;
-    return (b < 0 ? '取消圈选' : '圈选') + name;
-  }
-  return scope + token + (b < 0 ? '收回' : '放入「' + bins[b] + '」，该栏现有' + groups[b].length + '件');
 }

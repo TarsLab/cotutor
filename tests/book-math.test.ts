@@ -17,7 +17,7 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   if (!s.tool) return [];
   const tool = practiceTool(z.explanation, i);
   assert.ok(tool && BookMathToolSchema.safeParse(tool).success);
-  assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
+  assert.ok(stepWords(s).some(w => w.startsWith('教具「')));
   return [tool.mode];
 }) ?? []);
 assert.deepEqual(all, ['groups', 'groups', 'groups', 'groups', 'groups', 'groups',
@@ -185,7 +185,7 @@ check('从七个九点入只逐瓣染第七朵，换凑十、看积的规律不�
 const wheel = script('83-1'), [together, separate] = wheel.methods;
 assert.deepEqual(practiceTool(wheel, 0), { mode: 'ride', cabins: 3, each: 4, seats: 2 });
 assert.equal(practiceTool(wheel, 3), undefined);
-assert.match(stepWords(together.steps[0]).join(''), /动手「换一换」3 舱，每舱 4 人，每车 2 人/);
+assert.match(stepWords(together.steps[0]).join(''), /教具「换一换」3 舱，每舱 4 人，每车 2 人/);
 for (const method of wheel.methods) {
   assert.deepEqual(rideAt(wheel, method, 0, 1)?.pose, { gathered: false, cars: [[]] });
   assert.deepEqual(rideAt(wheel, method, method.steps.length - 1, 1)?.pose.cars,
@@ -217,7 +217,7 @@ assert.deepEqual(practiceTool(a, 4), { ...original, each: 7 });
 assert.equal(practiceTool(a, 3), undefined);
 for (const start of [0, 1, 3])
   assert.deepEqual(practiceTool(b, start), { mode: 'array', height: 6, width: 9, each: start === 3 ? 6 : 9 });
-assert.ok(stepWords(direct.steps[4]).includes('动手「圈一圈」每 7 格一组'));
+assert.ok(stepWords(direct.steps[4]).includes('教具「圈一圈」每 7 格一组'));
 assert.deepEqual(arrayAt(a, direct, 2, 2, 1), { axis: 'column', bands: [0] });
 assert.deepEqual(arrayAt(a, direct, 2, 3, .44), { axis: 'column', bands: [0, 1, 2, 3] });
 assert.deepEqual(arrayAt(a, direct, 4, 5, 1), { axis: 'row', bands: [0, 1, 2, 3, 4, 5, 6, 7] });

@@ -29,8 +29,7 @@ async function restoreBookTail(ws: Workspace, l: Lesson): Promise<Lesson> {
   const tail = await readBookInk(ws.root, { ...full, pages: full.pages.slice(n),
     notebook: { source: full.notebook.source, tops: full.notebook.tops.slice(n) } });
   const kid = { ...p.kid, ink: [...p.kid.ink, ...tail.ink], inkRingIds: [...inkRingIds(p.kid), ...tail.ink.map(() => null)],
-    cells: { ...p.kid.cells, ...tail.cells }, drafts: { ...p.kid.drafts, ...tail.drafts },
-    draftStarts: { ...p.kid.draftStarts, ...tail.draftStarts } };
+    cells: { ...p.kid.cells, ...tail.cells } };
   return { ...l, pages: l.pages.map(x => x === p ? { ...p, pages: full.pages, notebook: full.notebook, kid } : x) };
 }
 

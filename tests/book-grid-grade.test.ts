@@ -113,7 +113,7 @@ try {
   const count = calls.length;
   assert.deepEqual(await open('a', [80, 81]).status(), { passed: cells, medal: true });
   assert.deepEqual(await book.ink(), {
-    ink: [], draftStarts: {}, drafts: {}, cells: { [cells[0]]: pen, [cells[1]]: pen, [cells[2]]: last },
+    ink: [], cells: { [cells[0]]: pen, [cells[1]]: pen, [cells[2]]: last },
   }, '原页只下发笔迹，不带批改凭据');
   const other = open('b');
   await other.write(0, pen);
@@ -155,7 +155,7 @@ try {
   answer('25');
   assert.equal((await pilot.submit(2, last)).medal, true);
   assert.deepEqual(await squareHistory(root, cells[2]), { accepted: 'shown', help: 'shown' });
-  assert.deepEqual(Object.keys(await pilot.ink()).sort(), ['cells', 'draftStarts', 'drafts', 'ink']);
+  assert.deepEqual(Object.keys(await pilot.ink()).sort(), ['cells', 'ink']);
   await pilot.write(2, []);
   assert.deepEqual(await squareHistory(root, cells[2]), { help: 'shown' });
   check('三种帮助程度同一枚勋章，重听不改已有记录，擦改只撤回对应凭据', true);

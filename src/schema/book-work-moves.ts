@@ -1,17 +1,9 @@
-/**
- * 随书教具的纯操作。课状态与孩子端内联脚本共用，装包也逐步执行同一份示范。
- * 输入只描述这一步，摆法由先前的状态推算，不能把孩子报来的数组直接当作最后的图。
- */
+/** 随书教具每一步怎么变。装包核对和例题动画逐步执行讲稿里的同一份示范，摆法由前一步推算。 */
 import type { WorkTool } from './book-work.ts';
-import type { BookMathTool } from './book-math.ts';
-import { sortMove, sortStart, sortValid, sortWords, sortTrial } from './book-sort-moves.ts';
-import { rulerMove, rulerStart, rulerValid, rulerWords, rulerTrial } from './book-ruler-moves.ts';
-import { routeMove, routeStart, routeValid, routeWords, routeTrial } from './book-route-moves.ts';
-import { cardsMove, cardsStart, cardsValid, cardsWords, cardsTrial } from './book-cards-moves.ts';
-
-export function isWork(tool: BookMathTool): tool is WorkTool {
-  return tool.mode === 'sort' || tool.mode === 'ruler' || tool.mode === 'route' || tool.mode === 'cards';
-}
+import { sortMove, sortStart, sortValid } from './book-sort-moves.ts';
+import { rulerMove, rulerStart, rulerValid } from './book-ruler-moves.ts';
+import { routeMove, routeStart, routeValid } from './book-route-moves.ts';
+import { cardsMove, cardsStart, cardsValid } from './book-cards-moves.ts';
 
 function workInts(a: number[], max: number) {
   return Array.isArray(a) && a.length <= max && a.every(n => Number.isInteger(n) && Math.abs(n) <= 100000);
@@ -47,23 +39,5 @@ export function workMove(tool: WorkTool, values: number[], input: number[]): num
     case 'ruler': return rulerMove(tool, values, input);
     case 'route': return routeMove(tool, values, input);
     case 'cards': return cardsMove(tool, values, input);
-  }
-}
-
-export function workWords(tool: WorkTool, values: number[], input?: number[]): string {
-  switch (tool.mode) {
-    case 'sort': return sortWords(tool, values, input);
-    case 'ruler': return rulerWords(tool, values, input);
-    case 'route': return routeWords(tool, values, input);
-    case 'cards': return cardsWords(tool, values, input);
-  }
-}
-
-export function workTrial(tool: WorkTool): number[] {
-  switch (tool.mode) {
-    case 'sort': return sortTrial(tool);
-    case 'ruler': return rulerTrial(tool);
-    case 'route': return routeTrial(tool);
-    case 'cards': return cardsTrial(tool);
   }
 }

@@ -166,9 +166,3 @@ export function practiceGrid(e: BookExplanation | undefined, start: number) {
   const result = compileGrid(e, start);
   if (typeof result !== 'string') return result;
 }
-
-export function gridTarget(e: BookExplanation, start: number) {
-  const cue = e.methods[0].steps[start]?.grid;
-  const g = cue?.cut === 'line' && e.grids?.[cue.id];
-  if (g && g.cut) return joined(g);
-}

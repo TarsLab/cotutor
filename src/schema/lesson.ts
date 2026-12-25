@@ -4,17 +4,12 @@
  * 一节课的状态落在 conversations/<老师>/<date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts),旁边还是板的日志(board-log)。
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
-import { petalMask, validPaint } from './book-petals.ts';
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
 import { timesLayouts } from './book-times-tasks.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { z } from 'zod';
-import { legacyGrid } from './book-grid-legacy.ts';
-import { WorkInputSchema, WorkPoseSchema } from './book-work.ts';
-import { isWork, workValid, workMove, workStart, sameWork } from './book-work-moves.ts';
-import { BookMathToolSchema, type BookMathTool } from './book-math.ts';
 import type { BookLayout } from './textbook.ts';
 
 /**
@@ -26,180 +21,6 @@ export type ActName = (typeof ACT_NAMES)[number];
 
 /** 认字气泡上的按钮，老师从里面选。顺序、样式和此刻能不能点由孩子端决定。 */
 const HANZI_ACTIONS = ['听读音', '看笔顺', '学过的课文'] as const;
-
-/** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
-const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
-export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals', 'mark', 'sort', 'ruler', 'route', 'cards']);
-const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
-const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
-const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
-const bandAxis = z.enum(['row', 'column']), bandIndex = z.int().min(0).max(9);
-const leafIndex = z.int().min(0).max(11), flowerIndex = z.int().min(0).max(9), plumIndex = z.int().min(0).max(8);
-// 一幅原图最多 12 段路和 13 棵树。先编路段，再编树，同一笔只能划过其中一种。
-const markIndex = z.int().min(0).max(24);
-const markIndices = z.array(markIndex).min(1).max(13).refine(a => new Set(a).size === a.length);
-const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
-const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
-export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
-const BookGridPoseSchema = z.union([
-  WorkPoseSchema, BookCutPoseSchema,
-  z.strictObject({ rows: z.array(gridRow).max(32).refine(rows => new Set(rows).size === rows.length) }),
-  // 原图对齐后指一排。换图只记录孩子指到的排，新图由原图推导。
-  z.strictObject({ shift: gridShift, point: gridRow.optional(), compare: z.literal(true).optional(), pick: gridRow.optional() })
-    .refine(p => (!p.compare || p.point !== undefined) && (p.pick === undefined || p.compare)),
-  z.strictObject({ groups: z.int().min(0).max(12) }),
-  /** 只记每次跳完的落点，第一次从讲稿给的起点出发。 */
-  z.strictObject({ jumps: z.array(z.int().min(0).max(100)).max(20) }),
-  /** 从左到右各盘有几个，剩余数量由总数减去各盘数量求出。 */
-  z.strictObject({ piles: z.array(z.int().min(0).max(36)).min(1).max(10) }),
-  /** 每辆车从左到右记乘客原来的舱号，从 0 起。集中候车后仍保留各舱来源。 */
-  z.strictObject({ gathered: z.boolean(), cars: z.array(z.array(cabinIndex).max(4)).min(1).max(10) }),
-  /** 一次只圈同方向的整行或整列，按圈选的先后记录编号。去掉最后一个圈就不再指定方向。 */
-  z.strictObject({ axis: bandAxis.nullable(), bands: z.array(bandIndex).max(10) })
-    .refine(p => (p.axis === null) === (p.bands.length === 0) && new Set(p.bands).size === p.bands.length),
-  /** 每片荷叶只记一个莲花编号，未连记 -1。不同荷叶可以连到同一朵花。 */
-  z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(12) }),
-  /** 每朵花从最低位起记录，最多九瓣。按原图的瓣数和预印位置再校验。 */
-  z.strictObject({ paint: z.array(z.int().min(0).max(511)).min(2).max(9) }),
-  /** 已圈的原图编号按圈选先后记录，保留跨笔交替圈树和路段的次序。 */
-  z.strictObject({ marks: z.array(markIndex).max(25).refine(a => new Set(a).size === a.length) }),
-]);
-export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
-/** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
-export const BookCutActionSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('open'), mode: BookMathModeSchema.optional() }),
-  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset', 'plate', 'gather', 'car']) }),
-  z.strictObject({ op: z.literal('row'), row: gridRow }),
-  z.strictObject({ op: z.literal('slide'), shift: gridShift }),
-  z.strictObject({ op: z.enum(['point', 'pick']), row: gridRow }),
-  z.strictObject({ op: z.literal('compare') }),
-  z.strictObject({ op: z.literal('move'), ...cutPosition }),
-  z.strictObject({ op: z.enum(['group', 'jump']), delta }),
-  z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
-  z.strictObject({ op: z.literal('ride'), cabin: cabinIndex, car: carIndex }),
-  z.strictObject({ op: z.literal('band'), axis: bandAxis, index: bandIndex }),
-  z.strictObject({ op: z.literal('link'), leaf: leafIndex, flower: flowerIndex, reverse: z.literal(true).optional() }),
-  z.strictObject({ op: z.literal('petal'), flower: plumIndex, petal: plumIndex }),
-  z.strictObject({ op: z.literal('bloom'), flower: plumIndex }),
-  z.strictObject({ op: z.literal('work'), input: WorkInputSchema }),
-  z.strictObject({ op: z.literal('mark'), indices: markIndices }),
-]);
-/** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
-type CutInput = z.infer<typeof BookCutActionSchema>;
-export type BookCutAction = Exclude<CutInput, { op: 'open' }> | (Extract<CutInput, { op: 'open' }> & { tool?: BookMathTool });
-const BookCutStateSchema = z.strictObject({
-  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), tool: BookMathToolSchema.optional(), pose: BookGridPoseSchema,
-  /** 遮格游戏从同页已填的除法表开始。此快照不随原题后续修改。 */
-  seed: WorkPoseSchema.optional(),
-  moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
-  /** 旧记录的每一步还带着当时播过哪段讲解，读进来就丢掉。 */
-  actions: z.array(z.object({
-    op: z.enum(['row', 'slide', 'point', 'compare', 'pick', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
-      'link', 'petal', 'bloom', 'mark', 'work', 'undo', 'reset']), input: WorkInputSchema.optional(), pose: BookGridPoseSchema,
-    row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
-    cabin: cabinIndex.optional(), car: carIndex.optional(),
-    axis: bandAxis.optional(), index: bandIndex.optional(), indices: markIndices.optional(),
-    /** 共用一张图时，每一步仍记当时点中的小问，包括撤回和重来。 */
-    start: z.int().min(0).max(159).optional(), leaf: leafIndex.optional(), flower: flowerIndex.optional(),
-    reverse: z.literal(true).optional(), petal: plumIndex.optional(),
-  })).max(20),
-}).refine(({ tool, pose, seed, history, actions, moves }) => {
-  // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一件教具的动作。
-  const source = tool ?? legacyGrid('rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair');
-  const same = (p: BookGridPose) => {
-    if (isWork(source)) return 'work' in p && p.work === source.mode && workValid(source, p.values);
-    switch (source.mode) {
-      case 'rows': return 'rows' in p && p.rows.every(i => i < source.rows.length);
-      case 'slide': return 'shift' in p && (p.point === undefined || p.point < source.rows.length)
-        && (p.pick === undefined || p.pick < source.rows.length);
-      case 'stair': return 'turns' in p;
-      case 'groups': return 'groups' in p;
-      case 'array': return 'bands' in p && p.bands.every(i => i < (p.axis === 'row' ? source.height : source.width));
-      case 'mark': return 'marks' in p && p.marks.every(i => i < source.items.length + (source.trees?.length ?? 0));
-      case 'links': return 'lines' in p && p.lines.length === source.leaves.length && p.lines.every(i => i < source.flowers.length);
-      case 'petals': return 'paint' in p && validPaint(source, p.paint);
-      case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
-      case 'share': return 'piles' in p && (!('parts' in source) || p.piles.length === source.parts)
-        && p.piles.reduce((a, b) => a + b, 0) <= source.total;
-      case 'ride': {
-        if (!('cars' in p) || p.cars.some(car => car.length > source.seats)) return false;
-        const seated = p.cars.flat();
-        return [...new Set(seated)].every(cabin => cabin < source.cabins && seated.filter(i => i === cabin).length <= source.each);
-      }
-    }
-  };
-  if (seed && (source.mode !== 'cards' || source.layout.kind !== 'table' || !source.layout.carry ||
-      !same(seed) || seed.values.slice((source.layout.size ?? 9) ** 2).some(Boolean))) return false;
-  if (isWork(source)) {
-    const initial = seed?.values ?? workStart(source), last = actions.at(-1)?.pose;
-    if (!('work' in pose) || actions.length !== Math.min(20, moves) || history.length > moves ||
-        !sameWork(pose.values, last && 'work' in last ? last.values : initial)) return false;
-    if (actions.some(a => a.op === 'reset' && (!('work' in a.pose) || !sameWork(a.pose.values, initial)))) return false;
-  }
-  return same(pose) && history.every(same) && actions.every((a, i) => {
-    if ((a.op === 'work') !== (a.input !== undefined)) return false;
-    if (!same(a.pose) || (!['row', 'point', 'pick'].includes(a.op) && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
-    if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
-    if (a.op !== 'band' && (a.axis !== undefined || a.index !== undefined)) return false;
-    if ((a.op === 'mark') !== (a.indices !== undefined)) return false;
-    if (source.mode === 'links' || source.mode === 'petals') {
-      if (a.start === undefined || !source.starts.includes(a.start)) return false;
-    } else if (a.start !== undefined) return false;
-    if (a.op !== 'link' && (a.leaf !== undefined || a.reverse !== undefined)) return false;
-    if ((a.op === 'link' || a.op === 'petal' || a.op === 'bloom') !== (a.flower !== undefined)) return false;
-    if ((a.op === 'petal') !== (a.petal !== undefined)) return false;
-    const directed = a.op === 'group' || a.op === 'jump' || a.op === 'deal';
-    if (directed !== (a.delta !== undefined)) return false;
-    switch (a.op) {
-      case 'work': {
-        if (!isWork(source) || !('work' in a.pose) || !a.input) return false;
-        // 超过记录上限时首步的前态已被丢弃，其余操作仍须能从前一帧得到。
-        const prev = actions[i - 1]?.pose;
-        if (!prev && moves > actions.length) return true;
-        const prior = prev && 'work' in prev ? prev.values : seed?.values ?? workStart(source);
-        const next = workMove(source, prior, a.input);
-        return !!next && sameWork(next, a.pose.values);
-      }
-      case 'row': return source.mode === 'rows' && a.row !== undefined && a.row < source.rows.length;
-      case 'slide': return source.mode === 'slide' && 'shift' in a.pose && a.pose.point === undefined;
-      case 'compare': return 'shift' in a.pose && a.pose.compare && a.pose.pick === undefined;
-      case 'point': case 'pick':
-        return 'shift' in a.pose && a.row !== undefined && a.pose[a.op] === a.row && !!a.pose.compare === (a.op === 'pick');
-      case 'move': case 'turn': return source.mode === 'stair';
-      case 'group': return source.mode === 'groups';
-      case 'mark': {
-        if (source.mode !== 'mark' || !('marks' in a.pose) || !a.indices) return false;
-        const n = source.items.length, limit = n + (source.trees?.length ?? 0);
-        const { marks } = a.pose, first = a.indices[0];
-        if (a.indices.some(i => i >= limit || (i < n) !== (first < n))) return false;
-        // 擦圈后划过的地方全空。添圈时从起点往后恰好是这一笔新增的圈，路过的旧圈留在原位。
-        const start = marks.indexOf(first);
-        if (start < 0) return a.indices.every(i => !marks.includes(i));
-        const earlier = marks.slice(0, start), added = a.indices.filter(i => !earlier.includes(i));
-        return start + added.length === marks.length && added.every((v, i) => marks[start + i] === v);
-      }
-      case 'link': return source.mode === 'links' && 'lines' in a.pose && a.leaf !== undefined && a.leaf < source.leaves.length
-        && a.flower !== undefined && a.flower < source.flowers.length && (a.pose.lines[a.leaf] === -1 || a.pose.lines[a.leaf] === a.flower);
-      case 'petal': case 'bloom': return source.mode === 'petals' && 'paint' in a.pose && a.flower !== undefined
-        && a.flower >= source.printed && a.flower < source.flowers.length
-        && (a.op === 'petal' ? a.petal! < source.flowers[a.flower].length
-          : a.pose.paint[a.flower] === 0 || a.pose.paint[a.flower] === petalMask(source.flowers[a.flower].length));
-      case 'band': return source.mode === 'array' && 'bands' in a.pose && a.axis !== undefined && a.index !== undefined
-        && a.index < (a.axis === 'row' ? source.height : source.width) && (a.pose.axis === null || a.pose.axis === a.axis)
-        && (!a.pose.bands.includes(a.index) || a.pose.bands.at(-1) === a.index);
-      case 'jump': return source.mode === 'jump';
-      case 'deal': return 'piles' in a.pose && a.pile !== undefined && a.pile < a.pose.piles.length;
-      case 'plate': return source.mode === 'share' && 'each' in source;
-      case 'gather': return source.mode === 'ride' && 'cars' in a.pose && a.pose.gathered
-        && a.pose.cars.flat().length < source.cabins * source.each;
-      case 'car': return 'cars' in a.pose && a.pose.cars.length > 1 && a.pose.cars.at(-1)?.length === 0;
-      case 'ride': return 'cars' in a.pose && a.car !== undefined && a.cabin !== undefined && a.pose.cars[a.car]?.at(-1) === a.cabin;
-      case 'undo': case 'reset': return true;
-    }
-  });
-});
-export type BookCutState = z.infer<typeof BookCutStateSchema>;
 
 export const BubbleActSchema = z.strictObject({
   k: z.literal('气泡'),
@@ -381,14 +202,8 @@ export type LessonPage = PageSource & {
   kid: {
     ink: [number, number][][]; inkRingIds?: (string | null)[]; rings?: KidRing[];
     stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]>;
-    /** 草稿坐标从纸顶算，键是 PDF 页序号和题区。撤销只留最近一次移除的笔。 */
-    drafts?: Record<string, [number, number][][]>;
-    /** 从题旁重开草稿时回到上次动笔的小问。 */
-    draftStarts?: Record<string, number>;
     erased?: { target: string; strokes: [number, number][][] };
     noted?: boolean;
-    /** 只随这节课保存。连线和染花共用起点 0 的图，其他教具按小问的 practiceKey 区分。 */
-    cuts?: Record<string, BookCutState>;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
@@ -412,8 +227,6 @@ export interface Lesson {
   pdfPage?: number;
   /** 开着的白纸条(Strip.key);没开 = null */
   strip: string | null;
-  /** 手指选中的数学题。start 记点中小问的讲稿起点，选题不播放。 */
-  practice?: BookPractice;
   /** 落进来过的那几轮(老师那一节的 job,最近的 LESSON_JOBS_MAX 个):孩子端回到这节课时照它知道哪几节已经在里面,不再落一遍 */
   jobs: string[];
   /** 老师念完了几句(带动作的那几轮里的句子;一句念完、它的动作落完加一):指着字的记号照它变旧。没有 = 0 */
@@ -452,8 +265,6 @@ export type LessonAct =
 /** 改一节课的事:老师的动作,或孩子在页上做的(实时那条连接报来的) */
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
-  | { t: 'practice'; question?: BookPractice }
-  | { t: 'cut'; key: string; revision: string; action: BookCutAction }
   | ({ t: 'editInk' } & BookInkEdit)
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
@@ -534,15 +345,9 @@ export const BookInkEditSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('erase'), target: z.string().regex(/^[1-9]\d*$/), strokes: z.array(StrokeSchema).min(1) }),
 ]);
 export type BookInkEdit = z.infer<typeof BookInkEditSchema>;
-export const BookPracticeSchema = z.object({
-  page: z.int().positive(), zone: z.string().min(1).max(128), box: BoxSchema, start: z.int().min(0).max(159),
-});
-export type BookPractice = z.infer<typeof BookPracticeSchema>;
-/** 原页、草稿、写字格分别保存，老师的示范和指给老师的圈选状态不入册。 */
+/** 原页和写字格分别保存，老师的示范和指给老师的圈选状态不入册。 */
 export const BookInkSchema = z.object({
   ink: z.array(StrokeSchema),
-  drafts: z.record(z.string(), z.array(StrokeSchema)),
-  draftStarts: z.record(z.string(), z.int().min(0).max(159)).default({}),
   cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
 });
 export type BookInk = z.infer<typeof BookInkSchema>;
@@ -577,7 +382,8 @@ export const SquareGradeSchema = z.union([
     submissions.length <= riverChoices && submissions.every(s => decodeMatch(s.strokes, riverChoices) >= 0) ||
     submissions.length <= sortingLayouts.buttons.groups[0] && submissions.every(s => decodeMatch(s.strokes, 4) >= 0)),
 ]);
-/** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */
+/** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。
+ * 旧文件里还有孩子写在题下草稿纸上的笔迹，草稿纸已经没有了，这份笔迹原样留在盘上，不下发也不抹掉。 */
 export const StoredBookInkSchema = BookInkSchema.extend({
   // 当时的帮助和后来重听分开记。旧凭据没有记录，不能推断孩子是直接作答。
   squareHelp: z.record(z.string(), z.enum(SQUARE_HELP)).optional(),
@@ -587,7 +393,7 @@ export const StoredBookInkSchema = BookInkSchema.extend({
   openAnswers: z.record(z.string(), z.object({
     unit: z.string().regex(/^[\p{Script=Han}]{1,4}$/u), value: z.string().regex(/^\d{1,4}$/), handwrittenUnit: z.boolean().optional(),
   })).optional(),
-});
+}).loose();
 export type StoredBookInk = z.infer<typeof StoredBookInkSchema>;
 export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 export const RingOutlineSchema = z.union([
@@ -617,12 +423,8 @@ const Layers = {
 const BookLayers = { ...Layers, kid: Layers.kid.extend({
   ink: BookInkSchema.shape.ink,
   inkRingIds: z.array(RingIdSchema.nullable()).optional(),
-  drafts: BookInkSchema.shape.drafts.optional(),
-  draftStarts: BookInkSchema.shape.draftStarts.optional(),
   erased: z.object({ target: z.string(), strokes: BookInkSchema.shape.ink }).optional(),
   noted: z.boolean().optional(),
-  cuts: z.record(z.string().min(1).max(160), BookCutStateSchema).refine(cuts => Object.entries(cuts).every(([key, cut]) =>
-    (cut.tool?.mode !== 'links' && cut.tool?.mode !== 'petals') || key.endsWith('/0'))).optional(),
 }) };
 export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({
@@ -635,7 +437,6 @@ export const LessonSchema = z.object({
   courseInk: z.record(z.string(), z.array(StrokeSchema).max(LESSON_INK_MAX)).optional(),
   pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
-  practice: BookPracticeSchema.optional(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),
   hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),

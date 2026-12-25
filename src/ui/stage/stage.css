@@ -12,34 +12,26 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 /* 课本只用纸面的变换做滚动。聚焦页外的按钮不能再让外窗暗中滚动，把笔尖和书页错开。 */
 .bk-view { position: absolute; inset: 0; overflow: hidden; overflow: clip; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bk-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.bk-practice, .bk-ink-tools, .bk-noted {
+.bk-ink-tools {
   position: absolute; display: flex; align-items: center; gap: 4px; padding: 5px;
   background: #fff; border: 1px solid #dae4df; border-radius: 26px;
   box-shadow: 0 4px 18px #304a3921, 0 1px 3px #304a390d; color: #22483f;
 }
-.bk-practice { bottom: calc(18px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; width: max-content; }
 .bk-ink-tools { top: calc(50% + 74px); left: env(safe-area-inset-left); flex-direction: column; border-radius: 0 20px 20px 0; }
-.bk-ink-tools > span { color: #5a736a; font: 600 13px/1.4 -apple-system, sans-serif; padding-top: 4px; }
 .kt-hand-left .bk-ink-tools { right: env(safe-area-inset-right); left: auto; border-radius: 20px 0 0 20px; }
-.bk-practice button, .bk-ink-tools button, .bk-noted {
+.bk-ink-tools button {
+  color: inherit; border: 0; background: transparent; border-radius: 22px; padding: 0 12px;
   min-width: 44px; min-height: 44px; font: 600 16px/1 -apple-system, sans-serif; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-.bk-practice button, .bk-ink-tools button { color: inherit; border: 0; background: transparent; border-radius: 22px; padding: 0 12px; }
-.bk-practice .bk-cut-open { color: #86440b; background: #ffedcc; }
-.bk-practice button:active, .bk-ink-tools button:active, .bk-noted:active { filter: brightness(.92); }
-.bk-fold, .bk-noted { display: grid; place-items: center; }
-.bk-fold svg, .bk-noted svg { width: 20px; height: 20px; }
-.bk-noted { transform: translateX(-50%) scale(var(--inv,1)); transform-origin: center top; background: #ffefb0; color: #81531e; }
-.bk-practice[data-writing=true], .bk-ink-tools[data-writing=true] { pointer-events: none; opacity: .25; }
+.bk-ink-tools button:active { filter: brightness(.92); }
+.bk-ink-tools[data-writing=true] { pointer-events: none; opacity: .25; }
 @media (max-width: 600px) {
-  .bk-practice, .bk-ink-tools { gap: 0; padding: 3px; }
-  .bk-practice button, .bk-ink-tools button { font-size: 14px; padding: 0 6px; }
+  .bk-ink-tools { gap: 0; padding: 3px; }
+  .bk-ink-tools button { font-size: 14px; padding: 0 6px; }
 }
 @media (max-height: 550px) {
   .bk-ink-tools { top: auto; bottom: 8px; flex-direction: row; }
-  .bk-practice { bottom: 8px; }
-  .bk-ink-tools:has(> span) { bottom: 68px; }
 }
 .bk-page { position: absolute; display: block; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); }
 /* 「擦掉」在老师签正下方(签高 124,隔 12 点);「给老师看」在签上方,页面摆(kid-page 的 #st-act),两颗同一个样子 */

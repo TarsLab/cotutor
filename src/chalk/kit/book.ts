@@ -9,7 +9,7 @@
  * 老师的动作落到页上在 src/board/lesson-fit.ts;这里只有课本的几何。
  */
 
-import { bodySize, bookChrome, guidePracticeRows, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
+import { bodySize, bookChrome, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
 import { boundsOfPoints, insidePolygon } from '../geometry.ts';
 import { PHOTO_ITEM } from './photo.ts';
 import { BOOK_W, bookPageHeight } from './book-size.ts';
@@ -411,7 +411,6 @@ const titleSay = (t: string): string => t.replace(/^[\s*＊]*(?:第\s*\d{1,2}\s*
  * 服务端照它整篇合成(/api/kid/textbook/read,readLessonText、readTimes),舞台照它认孩子点中哪一截、铺正在读的那一截(bookReadParts),两边拿同一份行,所以块和截对得上。
  */
 export interface ReadText {
-  guide?: BookBlock['guide'];
   area?: BookBlock['area'];
   no: number;
   sents: string[];
@@ -708,7 +707,7 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
     // 原图独占的一题或数学游戏也能点播。图中没有可朗读的字时，仍用真实页框定位。
     if (!sents.length && b.guide) sents.push(b.label ?? b.guide.script.methods[0].name);
     const line = rows[0] ?? b.refs[0] ?? (b.guide && b.area ? { n: b.area.n, i: -1 } : undefined);
-    if (sents.length && line) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line, ...(sentenceRows.length === sents.length ? { sentenceRows } : {}), ...(b.guide ? { guide: b.guide, area: b.area } : {}) });
+    if (sents.length && line) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line, ...(sentenceRows.length === sents.length ? { sentenceRows } : {}), ...(b.guide ? { area: b.area } : {}) });
   });
   return out;
 }
@@ -917,17 +916,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
 export interface ReadPartInfo {
-  guide?: {
-    id: string; page: number;
-    /** 按主讲法的起步号查独立题面。没标的各用默认框，不跟着第一问走。 */
-    practiceBoxes?: Record<number, Box>;
-  };
   label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box;
-}
-
-/** 点题、重开上次写过的小问和交题核对都用同一个场景框。 */
-export function bookPracticeBox(info: ReadPartInfo | undefined, start: number): Box | undefined {
-  return info?.guide?.practiceBoxes?.[start] ?? info?.box;
 }
 
 /**
@@ -944,27 +933,7 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const says = readSays(pages, sheets, x);
     const sheet = x.area && sheetOf(sheets, x.area.n);
     const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
-    const script = x.guide?.script;
-    let practiceBoxes: Record<number, Box> | undefined;
-    if (script && (script.practiceBottom !== undefined || script.practiceRows) && box && sheet) {
-      const p = pages.find(p => p.n === sheet.n);
-      if (p) {
-        // 千分比依完整 PDF 页高换算，不能用已裁掉页脚的 sheet.height。
-        const y = (row: number) => r1(sheet.top + row * p.h * sheet.s / 1000);
-        if (script.practiceRows) {
-          const main = script.methods[0];
-          practiceBoxes = {};
-          for (const [start] of main.steps.entries()) {
-            const rows = guidePracticeRows(script, main, start);
-            if (rows) practiceBoxes[start] = [box[0], y(rows[0]), box[2], y(rows[1])];
-          }
-        }
-        const bottom = script.practiceBottom !== undefined ? y(script.practiceBottom) : undefined;
-        if (bottom !== undefined && bottom > box[1] && bottom < box[3]) box[3] = bottom;
-      }
-    }
-    const guide = x.guide && { id: x.guide.id, page: x.line.n, ...(practiceBoxes ? { practiceBoxes } : {}) };
-    return { no: x.no, sents: x.sents, says, info: { ...(guide ? { guide } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
+    return { no: x.no, sents: x.sents, says, info: { ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 

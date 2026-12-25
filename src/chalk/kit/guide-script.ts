@@ -1,7 +1,13 @@
 /** 讲稿预览的剧本视图：把一步写成中文短语、估时、体检提示、两版对照和待复核。审稿页与家长试听共用，测试直接调。
  *  体检区分连续播放和孩子可以停下来尝试的片段。提示只供审稿人检查，不直接判定教学效果。 */
-import { gridLabels } from './book-cut.ts';
-import { guidePracticeRows, type BookExplanation, type Zone } from '../../schema/index.ts';
+import { guidePracticeRows, type BookExplanation, type BookMathTool, type Zone } from '../../schema/index.ts';
+
+const toolLabels: Record<BookMathTool['mode'], string> = {
+  rows: '数一数', slide: '移一移', stair: '拼一拼', array: '圈一圈',
+  groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
+  sort: '分一分', ruler: '量一量', route: '试一试', cards: '摆一摆',
+  links: '连一连', petals: '染一染', mark: '圈一圈',
+};
 
 export type GuideMethod = BookExplanation['methods'][number];
 export type GuideStep = GuideMethod['steps'][number];
@@ -96,14 +102,14 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
       t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
       t.kind === 'ride' ? t.cabins + ' 舱，每舱 ' + t.each + ' 人，每车 ' + t.seats + ' 人' :
       ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');
-    out.push('动手「' + gridLabels[t.kind === 'work' ? t.board.mode : t.kind] + '」' + setup);
+    out.push('教具「' + toolLabels[t.kind === 'work' ? t.board.mode : t.kind] + '」' + setup);
   }
-  if (s.workMoves) out.push('动手示范 ' + s.workMoves.length + ' 步');
+  if (s.workMoves) out.push('教具示范 ' + s.workMoves.length + ' 步');
   if (s.ride) out.push((s.ride.gathered ? '集中候车' : '从各舱换车') + '，已上车 ' + s.ride.boarded + ' 人');
   if (s.share) out.push('分 ' + s.share.total + ' 个' + (s.share.item === 'cup' ? '杯子' : '圆片') + '，各盘 ' + s.share.piles.join('、') + ' 个');
   if (s.grid) {
     const g = s.grid;
-    if (g.tool) out.push('动手「' + gridLabels[g.tool === 'cut' ? 'stair' : g.tool] + '」');
+    if (g.tool) out.push('教具「' + toolLabels[g.tool === 'cut' ? 'stair' : g.tool] + '」');
     if (g.cut === 'line') out.push(g.id + '画切线');
     else if (g.cut === 'move') out.push((grids?.[g.id]?.cut?.quarters === 0 ? '移动' : '转动') + g.id + '切下的一块');
     else if (g.cut === 'joined') out.push(g.id + '拼好');

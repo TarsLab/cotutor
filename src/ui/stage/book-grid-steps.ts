@@ -1,8 +1,8 @@
 /**
  * 方格三图跟学的手势和配音节奏。坐标以一格为单位，手指滑过多少和老师念到哪里分别记录，
- * 快划时不会跳数，停手可以从已亮的格子接着划。只把完成的数学动作交给课状态。
+ * 快划时不会跳数，停手可以从已亮的格子接着划。
  */
-import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
+import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { gridLines } from '../../schema/book-grid-voice.ts';
@@ -11,7 +11,6 @@ import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
 
 export type GridGuideProps = {
   tool: BookGridTool;
-  onAction: (action: BookCutAction) => void;
   script?: BookFollow;
   speak: (text: string) => Promise<void>;
   onReady: () => void;
@@ -111,8 +110,8 @@ export function gridReview(tool: BookGridTool, script?: BookFollow): GridReviewS
   ];
 }
 
-/** 起手区、临时位移和最终保存的动作使用同一件教具。 */
-export function gridSteps({ tool, onAction, speak, onReady, script }: GridGuideProps, update: (next: GridFrame) => void) {
+/** 起手区、临时位移和收尾使用同一件教具。 */
+export function gridSteps({ tool, speak, onReady, script }: GridGuideProps, update: (next: GridFrame) => void) {
   const { mode, rows } = tool, cols = rows[0][1], lines = gridLines(tool, script);
   let frame = firstGridFrame(mode);
   let finger: { x: number; y: number; from: number; read: ReturnType<typeof guideMotion>; cell: number } | undefined;
@@ -150,7 +149,6 @@ export function gridSteps({ tool, onAction, speak, onReady, script }: GridGuideP
     paint({ lit: n });
     if (n === cols) {
       finger = undefined;
-      onAction({ op: 'row', row: frame.row - 1 });
     }
     if (frame.row === 1) void count();
     else if (n === cols) nextRow();
@@ -161,16 +159,13 @@ export function gridSteps({ tool, onAction, speak, onReady, script }: GridGuideP
     switch (frame.step) {
       case 'swipe': light(cols); break;
       case 'slide':
-        onAction({ op: 'slide', shift: 1 });
         void finish(lines.moves[0]);
         break;
       case 'turn':
         paint({ step: 'move' });
-        onAction({ op: 'turn' });
         void speak(lines.moves[0]);
         break;
       case 'move':
-        onAction({ op: 'move', x: rows.length, y: 0 });
         void finish(lines.moves[1]);
         break;
     }

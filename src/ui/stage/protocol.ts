@@ -6,7 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookCutAction, BookInkEdit, BookPractice, ProsePosition } from '../../schema/index.ts';
+import type { BookInkEdit, ProsePosition } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -125,9 +125,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'day'; day: string; visible: string[]; older?: string }
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
-  /** 手指选题或收纸、撤回或恢复自己的笔迹。只改页，不开教学轮次。 */
-  | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
-  | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
+  /** 撤回、清空或恢复自己的笔迹。只改页，不开教学轮次。 */
   | ({ source: typeof STAGE_SOURCE; type: 'editInk'; page: string } & BookInkEdit)
   | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
   /** 语文跟学停在哪一步，孩子按住老师说话时带上。key 是 <PDF 页>.<题> */
@@ -139,7 +137,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'paperTrace'; active: boolean }
   /** 跟学收尾和交卷讲评点亮外层老师签，只有批改中才转动外环。 */
   | { source: typeof STAGE_SOURCE; type: 'paperFeedback'; active: boolean; checking: boolean; guideFinished: boolean }
-  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string; series?: string[] }
+  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }
   /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }

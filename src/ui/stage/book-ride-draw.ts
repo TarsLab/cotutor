@@ -1,19 +1,16 @@
 /**
- * 随书换乘教具。轿厢、等候区和车上始终是同一批小朋友，帽子和衣服保留原来的舱色。
- * 讲解、孩子操作和给老师的题图共用坐标与画法。离线讲解也要直接取用，绘制层不引入页面组件。
+ * 随书换乘教具的画法，供例题动画和审稿页用。轿厢、等候区和车上始终是同一批小朋友，帽子和衣服保留原来的舱色。
  */
-import { rideLeft } from '../../chalk/kit/book-cut.ts';
-import type { BookGridPose, BookMathTool } from '../../schema/index.ts';
+import type { rideAt } from '../../schema/book-math.ts';
 
-export type Tool = Extract<BookMathTool, { mode: 'ride' }>;
-export type Pose = Extract<BookGridPose, { cars: number[][] }>;
+type Frame = NonNullable<ReturnType<typeof rideAt>>;
+type Tool = Frame['tool'];
+type Pose = Frame['pose'];
 type Ctx = CanvasRenderingContext2D;
-export type Box = { x: number; y: number; w: number; h: number };
-type Point = { x: number; y: number };
+type Box = { x: number; y: number; w: number; h: number };
 
 export const W = 1100, H = 700;
 const colors = ['#ec6257', '#418bde', '#22a288', '#9668ce', '#e89524'];
-export const waiting = { x: 16, y: 10, w: W - 32, h: 294 };
 const dark = '#354d66';
 
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, radius: number, color: string) {
@@ -57,7 +54,7 @@ function child(ctx: Ctx, cabin: number, x: number, y: number, size: number) {
   ctx.restore();
 }
 
-export function cabins(n: number) {
+function cabins(n: number) {
   const gap = (W - 22) / n, w = Math.min(354, gap - 14);
   return Array.from({ length: n }, (_, i) => ({
     x: 11 + gap * (i + .5) - w / 2, y: 50, w, h: 235,
@@ -82,8 +79,8 @@ function cabin(ctx: Ctx, b: Box, index: number, left: number, each: number) {
   }
 }
 
-/** 等候区按舱号依次排队，不另分栏。拖动时从手指落下的那位取原舱号。 */
-export function queue(left: number[]) {
+/** 等候区按舱号依次排队，不另分栏。 */
+function queue(left: number[]) {
   const people = left.flatMap((n, i) => Array<number>(n).fill(i));
   const rows = Math.max(1, Math.ceil(people.length / 12)), cols = Math.ceil(people.length / rows);
   const size = Math.min(108, 1010 / Math.max(1, cols), 218 / rows);
@@ -93,7 +90,7 @@ export function queue(left: number[]) {
   });
 }
 
-export function cars(n: number): Box[] {
+function cars(n: number): Box[] {
   const cols = n < 4 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols);
   const w = Math.min(373, (W - 16) / cols), h = 376 / rows;
   return Array.from({ length: n }, (_, i) => {
@@ -129,9 +126,10 @@ function bumper(ctx: Ctx, b: Box, passengers: number[], seats: number) {
   rect(ctx, x + w * .18, y + h * .84, w * .64, h * .03, h * .015, '#758fa2');
 }
 
-function scene(ctx: Ctx, tool: Tool, pose: Pose, preview?: Point & { source: number }) {
-  const left = rideLeft(tool, pose);
-  if (preview) left[preview.source]--;
+function scene(ctx: Ctx, tool: Tool, pose: Pose) {
+  // 只从已上车的座次反推各舱还有几人。一起下车只是换了等候的位置。
+  const left = Array<number>(tool.cabins).fill(tool.each);
+  for (const car of pose.cars) for (const i of car) left[i]--;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
   rect(ctx, 6, 6, W - 12, 300, 40, '#edf7ff');
@@ -147,16 +145,15 @@ function scene(ctx: Ctx, tool: Tool, pose: Pose, preview?: Point & { source: num
     cabins(tool.cabins).forEach((b, i) => cabin(ctx, b, i, left[i], tool.each));
   }
   cars(pose.cars.length).forEach((b, i) => bumper(ctx, b, pose.cars[i], tool.seats));
-  if (preview) child(ctx, preview.source, preview.x, preview.y, 105);
 }
 
-export function drawRide(ctx: Ctx, tool: Tool, pose: Pose, x: number, y: number, width: number, preview?: Point & { source: number }) {
+export function drawRide(ctx: Ctx, tool: Tool, pose: Pose, x: number, y: number, width: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(width / W, width / W);
   ctx.lineCap = 'round';
   ctx.textBaseline = 'alphabetic';
   ctx.setLineDash([]);
-  scene(ctx, tool, pose, preview);
+  scene(ctx, tool, pose);
   ctx.restore();
 }

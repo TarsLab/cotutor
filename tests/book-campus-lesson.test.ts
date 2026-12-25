@@ -11,7 +11,6 @@ import { campusTasks } from '../src/schema/book-campus-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { drag, swipe, tap } from '../src/schema/book-lesson-story.ts';
-import { routeTurnDelta } from '../src/schema/book-route-moves.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const zones = [54, 55, 56, 57, 58, 59].flatMap(pageZones).filter(z => campusPlan(z));
@@ -68,11 +67,8 @@ for (const zone of zones) {
 for (const [i, turn, hand] of [[2, 1, 0], [3, -1, 1]]) {
   const p = picture('49-1', i);
   assert.ok(p.view === 'turn' && p.hand === hand);
-  const delta = routeTurnDelta({ mode: 'route', instruction: '转身', map: {
-    kind: 'face', places: ['教学楼', '图书馆', '大门', '体育馆'],
-  } }, turn);
-  assert.deepEqual(p.turns, [0, delta]);
-  assert.equal(directionAt((delta + 4) % 4, hand ? 1 : 3), '北');
+  assert.deepEqual(p.turns, [0, turn]);
+  assert.equal(directionAt((turn + 4) % 4, hand ? 1 : 3), '北');
   assert.deepEqual(frames('49-1', i)[1].action, tap(...crossAt(0, 65)));
   assert.deepEqual(shown('49-1', i, 1), []);
 }
@@ -89,8 +85,8 @@ assert.deepEqual(shown('50-2', 5), [5, 6]);
 for (const [zone, i, expected] of [['50-3', 2, '东'], ['51-1', 6, '南'], ['51-2', 2, '北']] as const) {
   const p = picture(zone, i);
   assert.ok(p.view === 'card' && p.spin === -1);
-  const delta = routeTurnDelta({ mode: 'route', instruction: '转牌', map: { kind: 'compass', top: p.tops[0] } }, p.spin);
-  assert.equal(directionAt(p.tops[0], delta), expected);
+  // 牌左转时，原来右边的字转到上边。
+  assert.equal(directionAt(p.tops[0], -p.spin), expected);
   assert.deepEqual(frames(zone, i).at(-2)!.action, drag(cardAt(1), cardAt(0)));
 }
 for (const [i, side] of [1, 0, 3, 2].entries()) {

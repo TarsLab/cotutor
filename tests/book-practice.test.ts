@@ -1,10 +1,13 @@
-/** 数学课本在几次进门之间保留原页和题下笔迹。用相邻两课共用的一页核对坐标、撤回、恢复和分册。 */
+/**
+ * 数学课本在几次进门之间保留原页笔迹和写字格。用相邻两课共用的一页核对坐标、撤回、恢复和分册，
+ * 旧文件里草稿纸上的笔迹不再取出，也不被新笔抹掉。
+ */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { draftKey, lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { LessonSchema, type BookPractice, type Lesson, type LessonEvent, type PageSource } from '../src/schema/index.ts';
+import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
+import { LessonSchema, type Box, type Lesson, type LessonEvent, type PageSource } from '../src/schema/index.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
 import { check, done } from './_check.ts';
 
@@ -14,45 +17,26 @@ const sheet = (pages: number[], source = 'a'): Extract<PageSource, { kind: 'book
   notebook: { source: source.repeat(64), tops: pages.map((_, i) => i * 1200) },
 });
 const spread = sheet([80, 81]), single = sheet([81]);
-const q: BookPractice = { page: 81, zone: '76-1.3', box: [30, 1390, 960, 1750], start: 5 };
-const key = draftKey(q);
+const ringed: Box = [30, 1390, 960, 1750];
 const go = (page: PageSource): LessonEvent => ({ t: 'act', act: { k: '翻', page } });
 const change = async (before: Lesson, ev: LessonEvent) =>
   LessonSchema.parse(await syncBookInk(root, before, lessonStep(before, ev)));
-const pen = (x: number, y: number, strip?: string): LessonEvent => ({ t: 'stroke', pts: [[x,y],[x+10,y+10]], strip });
+const pen = (x: number, y: number): LessonEvent => ({ t: 'stroke', pts: [[x,y],[x+10,y+10]] });
 const kid = (l: Lesson) => lessonPage(l)!.kid;
 
 try {
   let a = await change(lessonInit(), go(spread));
   a = await change(a, pen(30, 50));
-  a = await change(a, { t: 'stroke', pts: [[110, 1250]], ring: { id: 'a'.repeat(32), outline: { boxes: [q.box] } } });
+  a = await change(a, { t: 'stroke', pts: [[110, 1250]], ring: { id: 'a'.repeat(32), outline: { boxes: [ringed] } } });
   a = await change(a, { t: 'cell', id: '81.76-格20', strokes: [[[2, 4]]] });
-  a = await change(a, { t: 'practice', question: q });
-  a = await change(a, pen(50, 100, '@' + key));
-  a = await change(a, pen(75, 100, '@' + key));
   assert.equal(kid(a).ink.length, 2);
-  assert.equal(kid(a).drafts![key].length, 2);
   const b = await change(lessonInit(), go(single));
-  assert.equal(kid(b).draftStarts![key], 5);
   assert.deepEqual(kid(b).ink, [[[110, 50]]]);
-  assert.deepEqual(kid(b).drafts, kid(a).drafts);
   assert.deepEqual(kid(b).cells, kid(a).cells);
   assert.deepEqual(kid(b).rings, []);
-  assert.equal(b.practice, undefined);
-  assert.deepEqual(await readBookInk(root, sheet([81], 'b')), { ink: [], drafts: {}, draftStarts: {}, cells: {} });
-  check('原页按物理页换坐标，格子和草稿不移位，不带走待交的圈，同名换书不串笔', true);
+  assert.deepEqual(await readBookInk(root, sheet([81], 'b')), { ink: [], cells: {} });
+  check('原页按物理页换坐标，格子不移位，不带走待交的圈，同名换书不串笔', true);
 
-  a = await change(a, { t: 'editInk', target: key, op: 'undo' });
-  assert.equal(kid(a).drafts![key].length, 1);
-  a = await change(a, { t: 'editInk', target: key, op: 'restore' });
-  assert.deepEqual(kid(a).drafts, kid(b).drafts);
-  a = await change(a, { t: 'editInk', target: key, op: 'clear' });
-  assert.deepEqual((await readBookInk(root, single)).drafts, {});
-  a = await change(a, { t: 'editInk', target: key, op: 'restore' });
-  a = await change(a, { t: 'practice', question: { ...q, zone: '别题' } });
-  assert.equal(lessonStep(a, pen(1, 2, '@' + key)), a);
-  a = await change(a, { t: 'editInk', target: key, op: 'clear' });
-  assert.deepEqual(kid(a).drafts, kid(b).drafts);
   a = await change(a, { t: 'editInk', target: '81', op: 'clear' });
   assert.deepEqual(kid(a).rings, []);
   assert.deepEqual(kid(a).ink, [[[30,50],[40,60]]]);
@@ -60,17 +44,14 @@ try {
   a = await change(a, { t: 'editInk', target: '81', op: 'restore' });
   assert.deepEqual(kid(a).inkRingIds, [null, null]);
   assert.deepEqual(kid(a).cells, kid(b).cells);
-  assert.deepEqual(kid(a).drafts, kid(b).drafts);
-  check('撤回与清空只改指定的纸，过期事件不改别题，恢复后不多交一个圈', true);
+  check('撤回与清空只改指定的纸，恢复后不多交一个圈', true);
 
   await Promise.all([change(a, pen(15, 1210)), change(b, pen(16, 15))]);
   const saved = await readBookInk(root, single);
   assert.deepEqual(saved.ink.map(s => s[0][0]).sort((x, y) => x - y), [15,16,110]);
   a = await change(a, go(single));
-  assert.equal(a.practice, undefined);
   a = await change(a, go(spread));
   assert.equal(kid(a).ink.length, 4);
-  assert.equal(kid(a).drafts![key].length, 2);
   const long = Array.from({ length: 161 }, (_, i) => pen(i, 82)).reduce(lessonStep, a);
   await syncBookInk(root, a, long);
   assert.equal(kid(await change(lessonInit(), go(spread))).ink.length, 165);
@@ -101,6 +82,22 @@ try {
   await change(restored, { ...hits, strokes: [two] });
   assert.deepEqual((await readBookInk(root, second)).ink.map(s => s[0][0]), [40, 10, 90]);
   check('擦中间一笔不复活另一课删掉的后续笔，也不动另一课刚添的笔', true);
+
+  // 早先的文件和课状态里有题下草稿、教具摆法。读进来就丢，盘上的草稿原样留着。
+  const old = sheet([90], 'd'), file = join(root, 'book-ink', 'd'.repeat(64), '90.json');
+  const drafts = { '90.旧题': [[[1, 2], [3, 4]]] }, draftStarts = { '90.旧题': 2 };
+  await mkdir(join(file, '..'), { recursive: true });
+  await writeFile(file, JSON.stringify({ ink: [[[5, 6]]], drafts, draftStarts, cells: {} }));
+  assert.deepEqual(await readBookInk(root, old), { ink: [[[5, 6]]], cells: {} });
+  const again = await change(await change(lessonInit(), go(old)), pen(20, 30));
+  assert.deepEqual(kid(again).ink, [[[5, 6]], [[20, 30], [30, 40]]]);
+  const kept = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual([kept.drafts, kept.draftStarts, kept.ink.length], [drafts, draftStarts, 2]);
+  const before = structuredClone(again) as any;
+  before.practice = { page: 90, zone: '旧题', start: 0, box: ringed };
+  Object.assign(before.pages[0].kid, { drafts, draftStarts, cuts: { '90.旧题/0': { revision: '0'.repeat(16), open: true, pose: { rows: [0] } } } });
+  assert.deepEqual(LessonSchema.parse(before), LessonSchema.parse(again));
+  check('旧草稿不再下发也不抹掉，旧课带着选题和教具照样打得开', true);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

@@ -8,10 +8,9 @@ import { illustrationInk, illustrationPlan } from '../src/schema/book-illustrati
 import { isBookCellId } from '../src/schema/regions.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { pageParts, PAGE_STARTS } from '../src/schema/book-squares.ts';
-import { practiceTool, type BookMathTool } from '../src/schema/index.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
 import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
-import { currentSquares, firstUnpassed, gridSeriesKeys, pageQuestionBox, pianoCells, practicePage } from '../src/ui/stage/book-practice-questions.ts';
+import { currentSquares, firstUnpassed, pageQuestionBox, pianoCells, practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
 
@@ -45,31 +44,23 @@ const first = copy('76-1.3', '121-1.3'), second = copy('76-1.3', '121-2.3');
 const keys = copy('76-1.2', '121-2.6'), otherKeys = copy('76-1.2', '121-3.6');
 const cake = copy('79-1.3', '121-4'), cards = copy('74-2', '121-5');
 const jump = copy('76-1.5', '121-6'), fact = copy('76-1.1', '121-7');
-const tools: Record<string, BookMathTool> = {};
-for (const a of guides) for (const p of pageParts(a.id)) {
-  const tool = practiceTool(a.script, p.start);
-  if (tool) tools[p.key] = tool;
-}
 const varied = illustrationPlan(second.id)!;
 assert.ok(varied.task === 'grid');
 varied.diagram = { rows: 5, cols: 9, side: 3 };
-for (const [i, part] of pageParts(second.id).entries()) tools[part.key] = seriesTool(gridModes[i], varied.diagram);
-const questions = practicePage(guides, tools);
+const questions = practicePage(guides);
 assert.deepEqual(questions.map(q => q.zone), guides.map(a => a.id));
-assert.deepEqual(gridSeriesKeys(tools).sort(), questions.flatMap(q => q.grid?.keys ?? []).sort());
 const left = pageParts(first.id), right = pageParts(second.id);
-const practice = { page: second.page, zone: second.id, start: right[1].start, box: second.box };
-assert.deepEqual(currentSquares(questions, practice)?.keys, right.map(p => p.key));
-assert.deepEqual(currentSquares(questions, practice, left[1].cells[0])?.keys, left.map(p => p.key));
-assert.equal(currentSquares(questions, practice, pianoCells(keys.id).cells[0]), undefined);
+const grid = currentSquares(questions, undefined, right[1].key)!;
+assert.deepEqual(grid.keys, right.map(p => p.key));
+assert.deepEqual(grid.tools, gridModes.map(mode => seriesTool(mode, { rows: 5, cols: 9, side: 3 })));
+// 答卷开着某一格时以那一格为准。
+assert.deepEqual(currentSquares(questions, left[1].cells[0], right[1].key)?.keys, left.map(p => p.key));
+assert.equal(currentSquares(questions, pianoCells(keys.id).cells[0]), undefined);
+assert.equal(currentSquares(questions), undefined);
 assert.equal(firstUnpassed(right, right[0].cells), right[1]);
-const missing = { ...tools };
-delete missing[left[1].key];
-assert.deepEqual(practicePage([first, second], missing).map(q => q.zone), [second.id]);
-// 混入另一道题的右图时，单幅图仍是合法的阶梯，尺寸与本题不符应拒绝。
-const swapped = { ...tools, [right[2].key]: tools[left[2].key] };
-assert.deepEqual(practicePage([first, second], swapped).map(q => q.zone), [first.id]);
-check('同课三组不同尺寸的方格图各用自己的教具和求助起点，缺图或错图只关闭受影响的一题', true);
+const missing = { ...first, regions: first.regions.slice(1) };
+assert.deepEqual(practicePage([missing, second]).map(q => q.zone), [second.id]);
+check('同课三组不同尺寸的方格图各用自己的教具和求助起点，缺一个空只关闭受影响的一题', true);
 
 const grades = pageGrades('', questions, () => {}).snapshot();
 assert.notEqual(grades[first.id].remember, grades[second.id].remember);

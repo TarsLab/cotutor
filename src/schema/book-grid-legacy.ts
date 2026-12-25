@@ -1,11 +1,7 @@
-/**
- * 没有 tool 字段的首批方格讲稿和课状态只记得工具名。读旧包和继续旧课共用这三幅原图。
- * 只含孩子可以看到的起始摆法，随课状态内联进孩子端。
- */
-import type { BookGridMode } from './lesson.ts';
+/** 没有 tool 字段的首批方格讲稿只记得工具名，读旧包时用这三幅原图。 */
 import type { BookGridTool } from './book-grid.ts';
 
-export function legacyGrid(mode: BookGridMode): BookGridTool {
+export function legacyGrid(mode: BookGridTool['mode']): BookGridTool {
   switch (mode) {
     case 'rows': return { mode, rows: [[0, 8], [0, 8], [0, 8], [0, 8]] };
     case 'slide': return { mode, rows: [[1, 8], [0, 8], [0, 8], [1, 8]], moving: [1, 2] };

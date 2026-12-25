@@ -256,7 +256,7 @@ export async function breakGesture(page, engine, action, from, dx) {
 export async function checkBodyTap(page, stage, zone) {
   await stage.locator('.bk-page-number[data-zone="' + zone + '"]').waitFor({ state: 'attached', timeout: 8000 });
   await page.waitForTimeout(400);
-  assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad, .bk-cell-desk, .bk-explain, .bk-strip-bg').count(),
+  assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-guide, .bk-page-pad, .bk-cell-desk, .bk-explain, .bk-strip-bg').count(),
     0, zone + ' 点原题正文应留在课本上');
 }
 
@@ -462,7 +462,6 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     throw new Error(failures.join(' ') + ' ' + e);
   });
   assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);
-  assert.equal(await stage.locator('.bk-practice, .bk-cut-panel').count(), 0);
   await shot('左图向右滑');
   await follow('swipe', .5, .5, 7.5, .5, .36);
   await page.setViewportSize({ width: 768, height: 1024 });

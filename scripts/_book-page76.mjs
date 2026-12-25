@@ -208,7 +208,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const [x, y] = questionAnchor(zone(n), questions[n - 1].box);
     await tapBox([x, y, x, y]);
     await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"]').waitFor({ timeout: 9000 });
-    assert.equal(await stage.locator('.bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad').count(), 0);
+    assert.equal(await stage.locator('.bk-guide, .bk-page-pad').count(), 0);
     // 舞台先画出题目，外层收到跨帧消息后才收起课本导航。
     await page.locator('#stage.book-squares').waitFor({ state: 'attached', timeout: 1500 });
     assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);

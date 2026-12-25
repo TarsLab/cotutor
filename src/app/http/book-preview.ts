@@ -136,9 +136,11 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
   const writable = bookCellsOf(pages, sheets, zones).find((c) => c.kind !== 'model' && contains(c.box, sx, sy));
   const hit = !writable && guideHit(bookGuideAreas(zp), x, y);
   if (hit && layout === 'math') {
+    let follow = false;
+    walkZones(zp.zones, z => { if (z.id === hit.id) follow = !!z.explanation?.follow; });
     return {
       kind: 'guide', selected: hit.id, label: hit.label,
-      detail: '点题号跟着学，点题旁的铅笔自己做。',
+      detail: follow ? '点题号跟着学，点题旁的铅笔自己做。' : hear ? '这道题没有跟学，轻点听题。' : '这道题没有跟学，孩子轻点没有回应。',
       guide: { method: hit.method, step: hit.start + 1 },
     };
   }

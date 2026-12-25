@@ -1,5 +1,5 @@
 /**
- * 数学课本的原页笔迹、写字格、题下草稿。孩子没叫过老师也要能找回，独立于话题存入 book-ink/<原件指纹>/<PDF 页>.json。
+ * 数学课本的原页笔迹、写字格。孩子没叫过老师也要能找回，独立于话题存入 book-ink/<原件指纹>/<PDF 页>.json。
  * 课里坐标是几张纸连起来的，落盘时减掉页顶。只写动过的纸和格，几节课同时写同一页时保留另一节课追加的笔。
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -13,7 +13,7 @@ import { receiptCells } from './book-grade-rules.ts';
 type Book = Extract<PageSource, { kind: 'book' }>;
 type Paper = Extract<LessonPage, { kind: 'book' }>;
 const pending = new Map<string, Promise<void>>();
-const empty = (): BookInk => ({ ink: [], drafts: {}, draftStarts: {}, cells: {} });
+const empty = (): BookInk => ({ ink: [], cells: {} });
 const shift = (ink: BookInk['ink'], dy: number) => ink.map(s => s.map(([x, y]): [number, number] => [x, y + dy]));
 function pathOf(root: string, source: string, n: number) {
   if (!/^[a-f0-9]{64}$/.test(source) || !Number.isSafeInteger(n) || n < 1) throw new Error('课本页无效');
@@ -42,8 +42,6 @@ export async function readBookInk(root: string, page: Book): Promise<BookInk> {
   sheets.forEach((sheet, i) => {
     out.ink.push(...shift(sheet.ink, book.tops[i]));
     Object.assign(out.cells, sheet.cells);
-    Object.assign(out.drafts, sheet.drafts);
-    Object.assign(out.draftStarts, sheet.draftStarts);
   });
   return out;
 }
@@ -77,14 +75,13 @@ function revise(stored: BookInk['ink'], before: BookInk['ink'], after: BookInk['
 
 async function writeChanges(root: string, old: Paper, page: Paper) {
   const book = page.notebook!, a = old.kid, b = page.kid;
-  if (a.ink === b.ink && a.cells === b.cells && a.drafts === b.drafts) return;
+  if (a.ink === b.ink && a.cells === b.cells) return;
   await Promise.all(page.pages.map(async (n, i) => {
-    const keys = (k: 'cells' | 'drafts') => Object.keys({ ...a[k], ...b[k] })
-      .filter(id => id.startsWith(n + '.') && a[k]?.[id] !== b[k]?.[id]);
-    const cells = keys('cells'), drafts = keys('drafts');
+    const cells = Object.keys({ ...a.cells, ...b.cells })
+      .filter(id => id.startsWith(n + '.') && a.cells?.[id] !== b.cells?.[id]);
     const here = (s: BookInk['ink'][number]) => inkSheet(page, s[0][1]) === n;
     const before = a.ink.filter(here), after = b.ink.filter(here);
-    if (!cells.length && !drafts.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
+    if (!cells.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
     const save = () => updateSheet(root, book.source, n, stored => {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
@@ -99,16 +96,6 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
         }
         if (value) stored.cells[key] = value;
         else delete stored.cells[key];
-      }
-      for (const key of drafts) {
-        const next = revise(stored.drafts[key] ?? [], a.drafts?.[key] ?? [], b.drafts?.[key] ?? []);
-        if (next.length) {
-          stored.drafts[key] = next;
-          stored.draftStarts[key] = b.draftStarts?.[key] ?? 0;
-        } else {
-          delete stored.drafts[key];
-          delete stored.draftStarts[key];
-        }
       }
       return true;
     });

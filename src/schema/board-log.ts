@@ -16,16 +16,7 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   /** 孩子点开了一处盖住的拼音(老师写的「遮」);base 同上 */
   z.object({ at: z.string().min(1), k: z.literal('reveal'), text: z.string().min(1).max(BOARD_PICK_CHARS), base: z.string().min(1) }),
   /** 应用把页交给老师的那一轮(上下文包里有 board: 的那条);told = 这一轮把哪几页印的字给了老师(页的笔记的 id) */
-  z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional(),
-    /** 只记这轮单列给老师的教具步号。摆法仍归课状态，旧话题没有这一项。 */
-    compared: z.object({ base: z.string(), key: z.string(), revision: z.string(), moves: z.int().positive() }).optional(),
-    /** 这一轮交来的小问。连线、染色共用教具，问答仍分小问。oralJob 指向老师或孩子提出口头题的那一轮。 */
-    practice: z.object({
-      base: z.string(), key: z.string(), revision: z.string(), generation: z.string().optional(),
-      moves: z.int().nonnegative().optional(), oralJob: z.string().optional(),
-      /** 同一小问换图后仍用原来的 key。只在孩子正看着新图时接新图上的追问。 */
-      compare: z.literal(true).optional(),
-    }).optional() }),
+  z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional() }),
   /** 课本做底:孩子自己挪了、放大了窗,停下来的地方(应用照课本说成一句:「第 55 页:第 7 段」);base = 「册子#课」 */
   z.object({ at: z.string().min(1), k: z.literal('view'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /**
@@ -35,8 +26,10 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   z.object({ at: z.string().min(1), k: z.literal('shot'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /** 一节课(课本):孩子落了一笔;text 是圈住的块、字或图的叫法;wipe = 擦掉了自己画的(笔画本身在一节课的状态里,这里只记几时、在哪一页) */
   z.object({ at: z.string().min(1), k: z.literal('ink'), base: z.string().min(1), text: z.string().optional(), wipe: z.literal(true).optional(),
-    /** 数学题下按题区记落笔。原页一次擦除只记动作，不把原笔重复写进日志。 */
-    draft: z.string().optional(), edit: z.enum(['undo', 'clear', 'restore', 'erase']).optional() }),
+    /** 数学课本原页一次擦除只记动作，不把原笔重复写进日志。 */
+    edit: z.enum(['undo', 'clear', 'restore', 'erase']).optional(),
+    /** 旧日志里写在题下草稿纸上的一笔。草稿纸已经没有了，整条读不进来，不算写在原页上。 */
+    draft: z.never().optional() }),
   /** 课本做底:孩子在一个田字格里写了一笔、擦掉了,写一笔记一条;id = 哪一格(<PDF 页>.<作答区 id>;以前的记录没有);text = 照着写的那个字(格前面没有范字的没有);blank = 写的是填空(算式里的□、括号);clear = 把那一格擦干净了(笔画在一节课的状态里) */
   z.object({ at: z.string().min(1), k: z.literal('cell'), base: z.string().min(1), id: z.string().min(1).max(60).optional(), text: z.string().min(1).max(4).optional(), blank: z.literal(true).optional(), clear: z.literal(true).optional() }),
   /** 课本做底:孩子自己翻了页——在目录上点了一课,或在一课里按「目录」回去;text 是翻到的那一页(课名或「目录」),base = 翻到的那一页 */

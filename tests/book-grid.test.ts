@@ -1,12 +1,11 @@
-/** 随书讲稿只声明入口，试做跟随同一问的原图和示范。制作样例与旧包都走装包时的校验和课堂取图逻辑。 */
+/** 随书讲稿只声明入口，教具跟随同一问的原图和示范。制作样例与旧包都走装包时的校验。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cutTiles, gridStart } from '../src/chalk/kit/book-cut.ts';
 import { stepChange, stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import {
-  BookExplanationSchema, BookGridToolSchema, explanationProblems, gridCells, gridTarget, practiceGrid, type BookExplanation,
+  BookExplanationSchema, BookGridToolSchema, explanationProblems, practiceGrid, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -32,16 +31,11 @@ const strip = practiceGrid(sample, 4)!;
 assert.deepEqual(strip, { mode: 'stair', shape: 'rectangle', rows: [[0, 6], [2, 4]], cells: [0, 1], line: [[2, 0], [2, 1]] });
 assert.ok(strip.mode === 'stair');
 const g = sample.grids!.地砖;
-assert.deepEqual(gridTarget(sample, 4), { x: 1, y: 0, width: 5, height: 2 });
-assert.deepEqual(gridStart(strip), { x: 0, y: 0, turns: 0 });
-const joined = cutTiles({ x: 1, y: 0, turns: 1 }, strip);
-assert.deepEqual(joined.overlap, []);
-assert.deepEqual([...joined.moving, ...joined.fixed], gridCells(g, g.cut));
-check('切拼只下发起始图和形状名称。横条竖放后，活动格逐个对应示范落点', true);
+check('切拼只取起始图和形状名称，不带示范的落点', true);
 
 for (const [i, name] of ['数一数', '移一移', '拼一拼'].entries()) {
   const step = sample.methods[0].steps[i * 2];
-  assert.ok(stepWords(step, sample.grids).includes('动手「' + name + '」'));
+  assert.ok(stepWords(step, sample.grids).includes('教具「' + name + '」'));
   assert.equal(stepChange(plain.methods[0].steps[i * 2], step).action, true);
 }
 const shift = structuredClone(sample);

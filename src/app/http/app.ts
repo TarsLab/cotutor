@@ -37,7 +37,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, pickBookZones, walkZones, zonesKidPage, TextbookWordSchema, practiceTool, type BookMathTool, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -109,7 +109,7 @@ import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-i
 import { practiceSummary, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
-import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
+import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
@@ -1156,25 +1156,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!book) return { status: 404, json: { error: 'not_found' } };
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       const generation = generationId(book.index);
-      // 先认出每个小问能用的工具，再把目录式讲解缩成摘要。动手时无需取回整份演示稿。
-      const tools: Record<string, BookMathTool> = Object.create(null);
       const followZones: string[] = [];
       const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
-      for (const pg of material.zones) walkZones(pg.zones, z => {
+      if (summary) for (const pg of material.zones) walkZones(pg.zones, z => {
         const script = z.explanation;
         if (!script) return;
-        // 共用原图的入口写在 starts，一枝梅花的 81 个框只传一次。
-        for (const [start] of script.methods[0].steps.entries()) {
-          const tool = practiceTool(script, start);
-          if (tool) tools[practiceKey({ page: pg.page, zone: z.id, start })] = tool;
-          if (tool?.mode === 'links' || tool?.mode === 'petals') break;
-        }
-        if (!summary) return;
         if (script.follow) followZones.push(z.id);
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         z.explanation = {
-          ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
-          ...(script.practiceRows ? { practiceRows: script.practiceRows } : {}),
           targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
           methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
             say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
@@ -1183,8 +1172,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       });
       const practice = book.index.sha256 === SQUARES_SOURCE ? practiceSummary(book.zones) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
-        ...(followZones.length ? { followZones } : {}),
-        ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
+        ...(followZones.length ? { followZones } : {}) } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');

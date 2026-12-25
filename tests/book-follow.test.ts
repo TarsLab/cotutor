@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { BookFollowSchema, type BookExplanation } from '../src/schema/book-explanation.ts';
 import { followFrames, followPage, followProblems, initialFollow } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { lessonDrawing, lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { drawingFollow } from './_book-layout.ts';
 import { PAGE_STARTS } from '../src/schema/book-squares.ts';
@@ -27,6 +27,11 @@ for (const [id, starts] of Object.entries(PAGE_STARTS)) {
     const s = starts[i];
     if (entry.kind === 'lesson') {
       const frames = followFrames(id, s, current.follow);
+      for (const [j, f] of lessonDrawing(id, s)!.frames.entries()) {
+        if (!f.actionFor) continue;
+        const [x, y] = frames[j].action!.from;
+        assert.ok(x >= 0 && x <= 800 && y >= 0 && y <= 340, id + ' 的示范没有落在教具内');
+      }
       assert.deepEqual(frames.map(f => [f.title, f.caption, f.speech, f.demo, f.counts, f.ms]),
         entry.frames.map(f => [entry.title, f.caption, f.speech, f.demo, f.counts, f.ms]), id);
     } else if (entry.kind === 'page') {

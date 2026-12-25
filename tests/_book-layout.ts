@@ -9,8 +9,15 @@ import { bookPlan, type CompiledActivity } from '../src/schema/book-activity.ts'
 import { lessonDrawing, lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 
+// 这类手势按示范文字找选项。用题面上能点到的字覆盖各个位置，手势探针不推断正确答案。
+function touchExample(p: CompiledActivity, i: number) {
+  if (p.layout !== 'lengthLesson') return;
+  if (p.task === 'board') return [p.material.questions.at(-1)!.options.at(-1)!];
+  if (p.task === 'tools') return [p.material.tools[i - 1]];
+}
+
 export function drawingFollow(zone: string, hits: string[], examples?: string[][]): BookFollow {
-  const starts = bookPlan(zone)!.starts;
+  const activity = bookPlan(zone)!, { starts } = activity;
   if (starts.length !== hits.length) throw Error(zone + ' 测试稿入口数不符');
   const entries = starts.map((start, i): BookFollow['entries'][number] => {
     const hit = hits[i], title = '第' + (i + 1) + '问';
@@ -21,11 +28,12 @@ export function drawingFollow(zone: string, hits: string[], examples?: string[][
       'direction' in f ? [] : [{ phase: f.phase, speech: title + '第' + (j + 1) + '步', ms: 1000 }]) };
     const plan = lessonDrawing(zone, start);
     if (!plan) throw Error(zone + '/' + start + ' 缺少跟学布局');
+    const example = examples?.[i] ?? (plan.frames.some(frame => frame.actionFor) ? touchExample(activity, i) : undefined);
     return { kind: 'lesson', hit, title, frames: plan.frames.map(({ phase, action, counts, demo }, j) => ({
       phase, caption: '第' + (j + 1) + '步', speech: title + '第' + (j + 1) + '步', ms: action ? 0 : 1000,
       ...(action && { gesture: action.gesture }),
       ...(counts && { counts: Array.from({ length: counts }, (_, n) => '数到' + (n + 1)) }),
-      ...(demo && { demo: examples?.[i] ?? Array.from({ length: demo }, (_, n) => title + '示范' + (n + 1)) }),
+      ...(demo && { demo: example ?? Array.from({ length: demo }, (_, n) => title + '示范' + (n + 1)) }),
     })) };
   });
   return { v: 1, entries };

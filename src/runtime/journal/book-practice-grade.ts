@@ -5,9 +5,10 @@
 import { orderValues, valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import { parsePracticeFact } from '../../schema/book-practice-lines.ts';
-import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { questionEquation } from '../../schema/book-practice-equations.ts';
+import { isQuestionPlan, questionField, questionRoles, questions, type QuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { cardGroups, carTotals, homeRooms, practiceOrder, residentName } from '../../schema/book-practice-tables.ts';
-import { poultryCounts, practiceSymbol } from '../../schema/book-practice.ts';
+import { practiceSymbol } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { rowChecks, type RowResult } from './book-reasoning-grade.ts';
@@ -48,32 +49,33 @@ export function readPracticeSign(text: string, ink: BookInk['ink']) {
   return shape && shape !== sign ? '?' : sign;
 }
 
-function examples({ task, material: m }: PracticePlan, measureUnits?: string[]): string[] {
+// 原笔按用途取值。分格算式的标准写法与交换乘数的写法只在左右两个位置不同。
+function answersFor(e: ReturnType<typeof questionEquation>, swap = false) {
+  return { answer: String(e.result), equation: e.text, operator: e.op, result: String(e.result),
+    left: String(swap ? e.right : e.left), right: String(swap ? e.left : e.right) };
+}
+
+function examples(plan: PracticePlan, measureUnits?: string[]): string[] {
+  if (isQuestionPlan(plan)) return questions(plan).flatMap(q => {
+    if (q.kind === 'pose') return ['自拟问题', '相应答数'];
+    const values = answersFor(questionEquation(plan, q));
+    return questionRoles(q).map(role => values[role]);
+  });
+  const { task, material: m } = plan;
   switch (task) {
     case 'homes': return [...m.rooms.map(r => r.name), ...homeRooms(m).map(r => r.direction)];
     case 'cars': {
       const { counts, split } = carTotals(m);
       return [...counts.map(String), ...m.headings, ...split.map(String)];
     }
-    case 'poultry': {
-      const { chickens, ducks } = poultryCounts(m);
-      return [m.chickens.join('+') + '=' + chickens, String(chickens), m.duckKinds + '×' + m.each + '=' + ducks,
-        String(ducks), '自拟问题', '相应答数'];
-    }
     case 'symbols': return m.pairs.map(pair => writtenSign[practiceSymbol(pair)!]);
     case 'mixed': return m.expressions.map(expr => String(parsePracticeFact(expr)!.value));
-    case 'compareLengths': return Array(2).fill(String(m.pencilCm - m.knifeCm));
     case 'measure': return m.segments.map(String);
     case 'lengthUnits': return measureUnits ?? [];
     case 'factsLife': return [...m.expressions.map(expr => String(parsePracticeFact(expr)!.value)), '自拟乘除问题', '相应答数'];
     case 'classify': {
       const { first } = cardGroups(m);
       return [m.words.category, ...first.map(b => b.label), m.words.quantity, ...first.map(b => String(b.ids.length))];
-    }
-    case 'sachets': {
-      const n = m.cols * m.rows;
-      const divide = (by: number) => [n / by, n, '÷', by, n / by];
-      return [n, m.cols, '×', m.rows, n, ...divide(m.strings), ...divide(m.perString)].map(String);
     }
     case 'matchFacts': return m.expressions.flatMap(expr => {
       const { fact, value } = parsePracticeFact(expr)!;
@@ -92,11 +94,32 @@ export function practiceAnswers(plan: PracticePlan, writes: { at: string; text: 
   return expected;
 }
 
-export function checkSachets(group: string[], read: (string | undefined)[], expected: string[]): RowResult {
-  const options = [expected];
-  if (expected[2] === '×') options.push([expected[0], expected[3], '×', expected[1], expected[4]]);
-  const differences = options.map(values => group.filter((_, i) => read[i] !== undefined && read[i] !== values[i]));
-  const corrections = differences.sort((a, b) => a.length - b.length)[0];
+// 算式与答句可以各自重交。分格算式保留同一问所有已写的笔迹，交换因数时按整式选取要重看的格。
+export function checkQuestionGroup(plan: QuestionPlan, group: string[], read: (string | undefined)[]): RowResult {
+  const ids = plan.groups.flat().map(id => plan.page + '.' + id);
+  const { question: q, cells, role } = questionField(plan, ids.indexOf(group[0]));
+  if (q.kind === 'pose') throw Error('自拟问题要连同答数交给开放题批改');
+  const e = questionEquation(plan, q);
+  if (q.form !== 'split') {
+    const { formula, expect, finish } = rowChecks(group, read);
+    if (role === 'equation') formula(0, e.result, e.unit, expr => e.expressions.includes(expr), e.op === '-');
+    else expect(0, e.result);
+    return finish();
+  }
+  const unclear = group.filter((_, i) => read[i] === '?');
+  if (unclear.length) return { verdict: 'unclear', corrections: unclear };
+  const differences = (swap: boolean) => {
+    const values = answersFor(e, swap);
+    return cells.flatMap(({ slot, role }) => {
+      const id = ids[slot], value = read[group.indexOf(id)];
+      return value !== undefined && role !== 'question' && value !== values[role] ? [id] : [];
+    });
+  };
+  let corrections = differences(false);
+  if (e.op === '×') {
+    const swapped = differences(true);
+    if (swapped.length < corrections.length) corrections = swapped;
+  }
   return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };
 }
 
@@ -118,16 +141,4 @@ export function checkHomes(group: string[], read: (string | undefined)[], expect
     return false;
   });
   return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };
-}
-
-// 第一问相加，第二问每种同样多。结果相同也要区分列式所用的条件。
-export function checkPoultry(m: PracticeMaterial['poultry'], index: number, id: string, text: string): RowResult {
-  const { formula, expect, finish } = rowChecks([id], [text]);
-  const { chickens, ducks } = poultryCounts(m);
-  const [a, b] = m.chickens;
-  if (index === 0) formula(0, chickens, m.words.unit, expr => [a + '+' + b, b + '+' + a].includes(expr));
-  else if (index === 2) formula(0, ducks, m.words.unit, expr =>
-    [m.duckKinds + '×' + m.each, m.each + '×' + m.duckKinds, Array(m.duckKinds).fill(m.each).join('+')].includes(expr));
-  else expect(0, index === 1 ? chickens : ducks);
-  return finish();
 }

@@ -2,6 +2,7 @@
  * 复习情境图随手势展开，给跟学和回看共用。地图保留上一步已入住的伙伴，
  * 分类始终使用同一批车。养殖图用一行表示一种，避免把三种鸭画成三只鸭。
  */
+import { animalEntries } from '../../schema/book-practice-combinations.ts';
 import { carColumnOf, carSteps, carTotals } from '../../schema/book-practice-tables.ts';
 import { poultryCounts } from '../../schema/book-practice.ts';
 import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
@@ -179,22 +180,26 @@ function Poultry(p: Progress & { material: PracticeMaterial['poultry'] }) {
     <g><rect x="-35" y="-26" width="70" height="52" rx="10" fill={duck ? green : ink}/>
       <text y="8" fill="#fff" fontSize={Math.min(25, 62 / animals[+duck].length)}>{animals[+duck]}</text>
     </g>;
-  const { index } = p, a = progress(p), b = progress(p, 1);
-  if (index === 4) return <>
-    {pens.map((place, j) => <g key={j} transform={at(place)}>
-      <rect x="-162" y="-139" width="324" height="278" rx="29" fill={j ? mint : honey}/>
-      {flock(p.material, !!j).rows.map((n, row, group) => <g key={row} transform={at([0, (row - (group.length - 1) / 2) * (186 / group.length) - 18])}>
-        {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * Math.min(49, 294 / n), 0]) + ' scale(' + Math.min(.66, 4 / n) + ')'}>
-          {draw(!!j, row)}
+  const { question, observe } = animalEntries(p.material)[p.index], a = progress(p), b = progress(p, 1);
+  if (question.kind === 'pose') {
+    const difference = question.example === 'difference';
+    const order = difference && ducks > chickens ? [1, 0] : [0, 1];
+    return <>
+      {order.map((j, i) => <g key={j} transform={at(pens[i])}>
+        <rect x="-162" y="-139" width="324" height="278" rx="29" fill={j ? mint : honey}/>
+        {flock(p.material, !!j).rows.map((n, row, group) => <g key={row} transform={at([0, (row - (group.length - 1) / 2) * (186 / group.length) - 18])}>
+          {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * Math.min(49, 294 / n), 0]) + ' scale(' + Math.min(.66, 4 / n) + ')'}>
+            {draw(!!j, row)}
+          </g>)}
         </g>)}
+        <text y="116" fontSize="35" fill={ink}>{totals[j]} {unit}{animals[j]}</text>
       </g>)}
-      <text y="116" fontSize="35" fill={ink}>{totals[j]} {unit}{animals[j]}</text>
-    </g>)}
-    {b >= 0 && <g transform="translate(400 167)">
-      <circle r={30 * b} fill="#fff"/>{b === 1 && <text y="17" fill={green} fontSize="47">+</text>}
-    </g>}
-  </>;
-  const duck = index >= 2, adding = index === 1 || index === 3;
+      {b >= 0 && <g transform="translate(400 167)">
+        <circle r={30 * b} fill="#fff"/>{b === 1 && <text y="17" fill={green} fontSize="47">{difference ? '−' : '+'}</text>}
+      </g>}
+    </>;
+  }
+  const duck = question.kind === 'product', adding = !observe;
   const { rows, point, scale } = flock(p.material, duck);
   const h = rows.length > 3 ? 64 : 90;
   const lit = reached(adding ? a : b, rows.length);

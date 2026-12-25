@@ -17,7 +17,7 @@ import { relationLayout } from './book-relations.ts';
 import { relationModel, wordMaterial } from './book-relation-source.ts';
 import { words } from './book-exercise-words.ts';
 import { practiceMaterial } from './book-practice-source.ts';
-import { practiceMapping, practiceTasks } from './book-practice.ts';
+import { practiceMapping, practiceTasks, validPracticeFields } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, cardRanking, rectangles, type ReviewTask } from './book-review.ts';
 import { studyMapping, validStudy, validConnection } from './book-study-source.ts';
@@ -259,19 +259,14 @@ export function activityProblems(q: Item): string[] {
       if (a.fields.length !== fields.length || a.sequence.length !== main || !valid)
         errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'practice') {
-      const { fields, sizes, order } = practiceMapping(a.task, a.material, a.groups);
+      const mapping = practiceMapping(a.task, a.material, a.groups);
+      const { fields, sizes, order } = mapping;
       const extra = a.task === 'factsLife' || a.task === 'poultry';
-      if (!shape(sizes) || fields.flat().length !== ids.length || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
+      // 每问完整占一组。格号全覆盖且不跨组时，组数相同就可按稿重排整组。
+      const sized = order === 'questions' ? a.groups.length === sizes.length : shape(sizes);
+      if (!sized || fields.flat().length !== ids.length || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
           a.whole || !q.teacher?.feedback || q.kind !== 'problem') errors.push('复习练习缺少对应的答格、入口或讲评');
-      // 单格入口可任意换序。连线的得数和线头同进同出，必须属于同一道式子。
-      const wrong = order === 'slots' || order === 'sections' ? !validItemFields(a, fields, order === 'sections') : fields.some((row, i) => {
-        const cells = a.fields[i];
-        if (cells?.length !== row.length) return true;
-        if (order === 'pairs') return cells[0] % 2 !== 0 || cells[1] !== cells[0] + 1;
-        if (order === 'groups') return row.some((j, k) => (j < sizes[0]) !== (cells[k] < sizes[0]));
-        return !mapped(i, ...row);
-      });
-      if (a.fields.length !== fields.length || a.sequence.length !== fields.length || wrong)
+      if (a.sequence.length !== fields.length || !validPracticeFields(a, mapping))
         errors.push('复习练习的讲解与作答位置不符');
     } else if (a.layout === 'connections') {
       const products = a.task === 'products', fields = connectionFields(a.task);

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
-import { checkHomes, checkPoultry, practiceAnswers, readCars, readClassification } from '../src/runtime/journal/book-practice-grade.ts';
+import { checkHomes, checkQuestionGroup, practiceAnswers, readCars, readClassification } from '../src/runtime/journal/book-practice-grade.ts';
 import { bookActivities, practicePlan, type PracticePlan } from '../src/schema/book-activity.ts';
 import { words } from '../src/schema/book-exercise-words.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
@@ -115,11 +115,11 @@ for (const original of Object.values(bookActivities())) {
     case 'poultry':
       p.material = { owner: '王爷爷', chickens: [5, 7], duckKinds: 2, each: 3,
         words: { animals: ['金鱼', '鲤鱼'], unit: '条', icon: 'labels', groups: ['缸'] } };
-      assert.equal(checkPoultry(p.material, 0, '算式', '7+5=12（条）').verdict, 'correct');
-      assert.equal(checkPoultry(p.material, 0, '算式', '7+5=12（只）').verdict, 'unit');
-      assert.equal(checkPoultry(p.material, 0, '算式', '6+6=12').verdict, 'equation');
-      assert.equal(checkPoultry(p.material, 2, '算式', '3+3=6').verdict, 'correct');
-      assert.equal(checkPoultry(p.material, 2, '算式', '2+2+2=6').verdict, 'equation');
+      assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[0]], ['7+5=12（条）']).verdict, 'correct');
+      assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[0]], ['7+5=12（只）']).verdict, 'unit');
+      assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[0]], ['6+6=12']).verdict, 'equation');
+      assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[2]], ['3+3=6']).verdict, 'correct');
+      assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[2]], ['2+2+2=6']).verdict, 'equation');
       expected = ['5+7=12', '12', '2×3=6', '6', '自拟问题', '相应答数'];
       break;
   }

@@ -259,7 +259,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : operation?.kind === 'partition' ? '我在看你分的图形…'
       : practice?.task === 'homes' ? '我在看你安排的' + practice.material.words.place + '和方向…'
       : practice?.task === 'cars' ? '我在看你的两张分类表…'
-      : practice?.task === 'poultry' ? '我在看你的算式、问题和解答…'
+      : practice?.task === 'poultry' && pose ? '我在看你的问题和解答…'
       : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
       : asking ? '我在看你的问题…' : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';

@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
 import { initialFollow } from '../../schema/book-follow.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
@@ -142,14 +143,16 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     const action = sharingOperation(rule.zone) === 'match' ? '连线' : '选择';
     return revisit(action);
   }
-  if (first && practice?.task === 'poultry') {
-    const i = gradingRows(rule.zone).flat().indexOf(first);
-    const where = practice.material.words.animals[i < 2 ? 0 : 1] + '的' + (i % 2 ? '答数' : '算式');
-    if (i < 4) {
-      if (result.verdict === 'calculation') return revisit(where, calculate);
-      if (result.verdict === 'unit') return revisit(where + '里的单位');
-      return revisit(where);
-    }
+  if (first && isQuestionPlan(practice) && !hasQuestionPair(rule.zone, first)) {
+    const slot = gradingRows(rule.zone).flat().indexOf(first);
+    const { question: q, index, role } = questionField(practice, slot);
+    const subject = practice.task === 'poultry' && (q.kind === 'sum' || q.kind === 'product')
+      ? practice.material.words.animals[animalIndex(q.kind)] : practice.task === 'compareLengths'
+      ? comparisonLabel(practice.material, index) + '多少' : '第' + num(index + 1) + '问';
+    const where = subject + '的' + (role === 'answer' ? '答数' : '算式');
+    if (result.verdict === 'calculation') return revisit(where, calculate);
+    if (result.verdict === 'unit') return revisit(where + '里的单位');
+    return revisit(where);
   }
   if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
     const index = gradingRows(rule.zone).flat().indexOf(first);
@@ -164,15 +167,13 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
       return revisit('第' + num(group + 1) + '行第' + num(column + 1) + '个圈里的符号');
     }
     const side = practice.task === 'homes' ? roomField(practice, index).side : '';
-    const where = practice.task === 'sachets' ? '第' + num(1 + Math.floor(index / 5)) + '问的' + (index % 5 ? '算式' : '答数')
-      : practice.task === 'classify' ? '分类表'
+    const where = practice.task === 'classify' ? '分类表'
       : practice.task === 'homes' ? side + ('上下'.includes(side) ? '面' : '边') + practice.material.words.place + '的' +
         (index < practice.material.rooms.length ? practice.material.words.resident : '方向')
       : practice.task === 'cars' ? index < practice.material.kinds.length ? '第一张表第' +
         num(practiceOrder(practice).indexOf(index) + 1) + '种' + practice.material.words.item + '的' + practice.material.words.quantity : '第二张表'
       : practice.task === 'lengthUnits' ? practice.material.scenes[entryForSlot(practice, index)][0] + '的单位'
       : practice.task === 'measure' ? practice.material.guides[entryForSlot(practice, index)].label + '这条线段的长度'
-      : practice.task === 'compareLengths' ? comparisonLabel(practice.material, index) + '多少的答数'
       : practice.task === 'factsLife' && index >= practice.material.expressions.length ? '生活题'
       : '第' + num(index + 1) + '道算式的得数';
     return revisit(where);
@@ -245,7 +246,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   const practice = practicePlan(zone);
   const relation = relationPlan(zone);
   if (relation) return relation.groups.map(() => relation.model.kind === 'family' || relation.model.kind === 'split' ? 'square' : 'wide');
-  if (practice) return practice.groups.map((row, i) => practice.task === 'classify' || practice.task === 'poultry' ||
+  if (isQuestionPlan(practice)) return practice.groups.map(row => row.length === 2 ? 'long' : 'wide');
+  if (practice) return practice.groups.map((row, i) => practice.task === 'classify' ||
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   const illustration = illustrationTask(zone);

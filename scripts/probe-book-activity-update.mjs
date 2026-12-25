@@ -18,6 +18,7 @@ import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { cardInk, cutInk } from '../src/schema/book-operations.ts';
 import { encodeSpan } from '../src/schema/book-distance-material.ts';
+import { animalQuestions, comparisons, sachetQuestions } from '../src/schema/book-practice-combinations.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
@@ -131,6 +132,20 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 56) {
+    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
+    for (const task of ['sachets', 'compareLengths', 'poultry']) {
+      const a = activities.find(a => a?.layout === 'practice' && a.task === task);
+      const saved = a.material, { questions, ...legacy } = saved;
+      if (task === 'sachets') Object.assign(legacy, {
+        strings: questions.find(q => q.kind === 'each').parts, perString: questions.find(q => q.kind === 'parts').each,
+      });
+      a.material = legacy;
+      assert.throws(() => checkGuideRelease({ content }), /第 56 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 55 } }), '0.6.4');
+      a.material = saved;
+    }
+  }
   if (content.revision >= 55) {
     const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
     for (const [task, key] of [['matchFacts', 'columns'], ['symbols', 'options'], ['measure', 'guides']]) {
@@ -252,6 +267,16 @@ try {
   // 兼容从旧包开始演练。跨到新版本时，逐题补齐旧书原有的条件。
   function upgrade(q) {
     if (q.teacher?.activity) q.teacher.activity = normalizedActivity(q.id, q.teacher.activity);
+    const a = q.teacher?.activity;
+    if (a?.layout === 'practice' && !a.material.questions) {
+      const m = a.material;
+      if (a.task === 'sachets') {
+        const { strings, perString, ...common } = m;
+        a.material = { ...common, questions: sachetQuestions(m) };
+      }
+      if (a.task === 'compareLengths') m.questions = comparisons(m);
+      if (a.task === 'poultry') m.questions = animalQuestions(m);
+    }
     q.children?.forEach(upgrade);
   }
   content.pages.forEach(page => page.zones.forEach(upgrade));
@@ -580,6 +605,34 @@ try {
       const after = groups.flat();
       for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
     }
+  }
+  if (content.revision >= 56) {
+    // 整问取舍，入口连同主讲、跟学、备课一起搬。故意打乱物理格序，保留末问配对。
+    function select(task, items, entries) {
+      const q = [...renamed].find(q => q.teacher.activity.task === task);
+      const { activity: a, teaching } = q.teacher, { methods: [main], follow } = q.explanation;
+      const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+      const ids = a.groups.flat(), cells = entries.map(i => a.fields[i].map(slot => ids[slot]));
+      a.material.questions = items.map(i => a.material.questions[i]);
+      a.groups = cells.filter(row => row.length).map((row, i) =>
+        a.material.questions[i].kind === 'pose' ? row : row.toReversed());
+      const after = a.groups.flat();
+      a.fields = cells.map(row => row.map(id => after.indexOf(id)));
+      a.sequence = entries.map((_, i) => i);
+      if (q.regions) q.regions = q.regions.filter(r => after.includes(r.id));
+      main.steps = entries.flatMap(i => main.steps.slice(starts[i], starts[i + 1]));
+      for (const hit of Object.keys(q.explanation.practiceRows ?? {}))
+        if (!main.steps.some(s => s.hit === hit)) delete q.explanation.practiceRows[hit];
+      follow.entries = entries.map(i => follow.entries[i]);
+      teaching.parts = entries.map(i => teaching.parts[i]);
+      return a.material.questions;
+    }
+    select('sachets', [2, 0], [2, 0]);
+    const [comparison] = select('compareLengths', [1], [1]);
+    comparison.kind = 'shorter';
+    assert.throws(() => checkGuideRelease({ content }), /题面|示范/, '差相同也要核对长短方向');
+    comparison.kind = 'longer';
+    select('poultry', [1, 2], [2, 3, 4]);
   }
   const fresh = await install('0.6.4');
   const pages = new Map();

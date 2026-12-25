@@ -130,12 +130,11 @@ function Classification({ index, step, fraction, material }: Progress & { materi
 }
 
 function Sachets({ index, step, fraction, material }: Progress & { material: PracticeMaterial['sachets'] }) {
-  const across = index !== 2;
-  const { cols, rows: n, point, scale } = sachetLayout(material, index);
+  const { cols, rows: n, point, scale, across, strings } = sachetLayout(material, index);
   const a = lit(progress(step, fraction, 0), across ? cols : n);
   const b = lit(progress(step, fraction, 1), across ? n : cols);
   return <>
-    {material.words.icon === 'sachets' && index > 0 && range(cols).map(c => <g key={c} transform={at(point(0, c)[0], 0)}>
+    {material.words.icon === 'sachets' && strings && range(cols).map(c => <g key={c} transform={at(point(0, c)[0], 0)}>
       <path d="M0 319V38C-24 -1 24 -1 0 38" stroke="#8d633d" fill="none" strokeWidth="4"/>
       <path d="M0 290L-8 327H8Z" fill="#cd4556"/>
     </g>)}

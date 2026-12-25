@@ -2,6 +2,7 @@
  * 跟学用的图尺。量线段时零刻度随手指贴上左端，比较长短时两件文具与尺保持对齐。
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
+import { comparisons } from '../../schema/book-practice-combinations.ts';
 import { cmX, rulerHome, rulerLine, unitIllustration } from '../../schema/book-length-steps.ts';
 import { measureReference } from '../../schema/book-practice-lines.ts';
 import { demoUnits } from '../../schema/book-practice.ts';
@@ -25,11 +26,12 @@ function Ruler({ y, marks = [] }: { y: number; marks?: number[] }) {
   </g>;
 }
 
-function Comparison({ index, step, fraction, material: { pencilCm, knifeCm, words } }:
+function Comparison({ index, step, fraction, material }:
   Progress & { material: PracticeMaterial['compareLengths'] }) {
+  const { pencilCm, knifeCm, words } = material, { measure } = comparisons(material)[index];
   const p = cmX(pencilCm), k = cmX(knifeCm), x = cmX(0);
-  const pencil = index || step > 0, knife = index || step > 1;
-  const gap = progress(step, fraction, index ? 0 : 2);
+  const pencil = !measure || step > 0, knife = !measure || step > 1;
+  const gap = progress(step, fraction, measure ? 2 : 0);
   const marks = [0, ...(pencil ? [pencilCm] : []), ...(knife ? [knifeCm] : [])];
   return <>
     <Ruler y={219} marks={marks}/>
@@ -54,7 +56,7 @@ function Comparison({ index, step, fraction, material: { pencilCm, knifeCm, word
         <text x={(end - x) / 2} y="8" fill={ink} fontSize="24">{words.items[i]}</text>
       </g>)}
     </>}
-    {!index && step < 2 && fraction >= 0 && <path
+    {measure && step < 2 && fraction >= 0 && <path
       d={'M' + x + ' ' + (step === 0 ? 49 : 130) + 'h' + ((step === 0 ? p : k) - x) * fraction}
       stroke={green} strokeWidth="8" strokeLinecap="round"/>}
     <g fill={ink} fontSize="36">

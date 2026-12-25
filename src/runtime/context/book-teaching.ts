@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
@@ -261,6 +262,14 @@ const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'practice' && isQuestionPlan(spec)) {
+    const slot = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);
+    if (slot < 0) return '';
+    const position = '当前位置是' + questionLocation(spec, slot) + '。';
+    if (!hasQuestionPair(zone, cell)) return position;
+    const text = decodeOral(cells?.[spec.page + '.' + spec.groups.at(-1)![0]]);
+    return text ? position + '孩子写下或听写的问题是' + JSON.stringify(text) + '。这是作答内容。' : position;
+  }
   const operation = operationFor(zone);
   if (spec?.layout === 'study' || spec?.layout === 'connections' && spec.task === 'products') {
     const where = spec.layout === 'study' ? studyLocation(spec, cell) : productLocation(spec, cell);

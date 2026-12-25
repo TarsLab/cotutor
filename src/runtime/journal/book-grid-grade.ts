@@ -2,6 +2,7 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
+import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { checkDistance, distanceMark } from './book-distance-grade.ts';
 import { checkCampusChoice, checkCampusRecord } from './book-campus-grade.ts';
@@ -11,7 +12,7 @@ import { checkTimesMove } from './book-times-grade.ts';
 import { gradeQuestions } from './book-question-grade.ts';
 import { tableHeaders } from '../../schema/book-practice-tables.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
-import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
+import { checkHomes, checkQuestionGroup, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
 import { distanceMove, campusMove, timesMove, operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
@@ -170,7 +171,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
       if (/^[\p{L}]{1,4}$/u.test(text)) result[i] = text === 'm' ? '米' : text === 'cm' ? '厘米' : text;
       return;
     }
-    if (practice?.task === 'sachets') {
+    if (practice?.task === 'sachets' && answerKind(zone, cells[i]) === 'character') {
       if (/^(?:[0-9]{1,3}|[×÷xX*+/-])$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
       return;
     }
@@ -404,19 +405,20 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         }));
         return readCars(practice, fresh.map(b => b.group), submitted, blurry, model, look, paper!);
       }
-      if (practice && hasQuestionPair(rule.zone)) {
+      if (practice && (isQuestionPlan(practice) || hasQuestionPair(rule.zone))) {
         // 固定题只抄原笔，自拟题另看条件和单位。任一部分识图失败时保留另一部分的批改。
-        const fixed = fresh.map(b => b.group[0]).filter(id => !hasQuestionPair(rule.zone, id));
+        const fixed = fresh.flatMap(b => b.group).filter(id => submitted.has(id) && !hasQuestionPair(rule.zone, id));
         const pair = fresh.find(b => hasQuestionPair(rule.zone, b.group[0]))?.group;
         const [digits, life] = await Promise.all([
-          readRows(fixed.map(ink), model, look, practice.task === 'poultry' ? 'reasoning' : 'digits', rule.zone, fixed, paper).catch(() => []),
+          readRows(fixed.map(ink), model, look, isQuestionPlan(practice) ? 'reasoning' : 'digits', rule.zone, fixed, paper).catch(() => []),
           pair && openRows(rule.zone, [pair], ink, oral, model, look, paper),
         ]);
         return fresh.map(({ group }) => {
           if (life && group === pair) return life[0];
-          const cell = group[0], text = digits[fixed.indexOf(cell)];
-          if (!text) return { verdict: 'unavailable' };
-          if (practice.task === 'poultry') return checkPoultry(practice.material, [...rule.answers.keys()].indexOf(cell), cell, text);
+          const raw = group.map(id => digits[fixed.indexOf(id)]);
+          if (group.some((id, i) => submitted.has(id) && !raw[i])) return { verdict: 'unavailable' };
+          if (isQuestionPlan(practice)) return checkQuestionGroup(practice, group, raw.map(value => value ?? undefined));
+          const cell = group[0], text = raw[0];
           if (text === rule.answers.get(cell)) return { verdict: 'correct' };
           return { verdict: text === '?' ? 'unclear' : 'retry', corrections: [cell] };
         });
@@ -438,10 +440,6 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         if (length) return checkDistance(group[0], values[0], rule.answers.get(group[0])!);
         if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!), practice.material.words);
-        if (practice?.task === 'sachets') {
-          if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };
-          return checkSachets(group, values, group.map(id => rule.answers.get(id)!));
-        }
         const connection = connectionPlan(rule.zone);
         if (connection?.task === 'products')
           return checkProducts(connection, group, values, group.map(id => rule.answers.get(id)!));

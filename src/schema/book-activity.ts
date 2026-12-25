@@ -5,6 +5,7 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
+import { animalQuestions, isQuestionPlan, questionField } from './book-practice-combinations.ts';
 import { tableHeaders } from './book-practice-tables.ts';
 import { sortingKind } from './book-sorting-tasks.ts';
 import { timesLayouts } from './book-times-tasks.ts';
@@ -110,7 +111,8 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
 export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
   if ((plan?.layout === 'timesLesson' && timesLayouts[plan.task].rows.at(-1)?.[0] === 'question') ||
-      (plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry')) ||
+      (plan?.layout === 'practice' && (plan.task === 'factsLife' ||
+        plan.task === 'poultry' && animalQuestions(plan.material).at(-1)?.kind === 'pose')) ||
       (plan?.layout === 'relations' && plan.model.kind === 'shop'))
     return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
@@ -163,9 +165,12 @@ export function answerKind(zone: string, cell: string): AnswerKind {
     if (p.task === 'symbols') return 'character';
     if (p.task === 'lengthUnits') return 'unit';
     if (p.task === 'homes' || (p.task === 'cars' || p.task === 'classify') && tableHeaders(p).includes(index)) return 'fact';
-    if (p.task === 'poultry') return index === 4 ? 'question' : index % 2 ? 'digits' : 'equation';
+    if (isQuestionPlan(p)) {
+      const { role } = questionField(p, index);
+      if (role === 'operator') return 'character';
+      return role === 'question' || role === 'equation' ? role : 'digits';
+    }
     if (p.task === 'factsLife' && index === p.material.expressions.length) return 'question';
-    if (p.task === 'sachets' && index % 5 === 2) return 'character';
   }
   if (p.layout === 'connections') return index < printedProductCount ? 'digits' : 'division';
   if (p.layout === 'review') {

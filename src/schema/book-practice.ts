@@ -2,7 +2,8 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
-import { inlineGroups, itemLayout } from './book-exercise-slots.ts';
+import { comparisons, questionMapping } from './book-practice-combinations.ts';
+import { inlineGroups, itemLayout, validItemFields } from './book-exercise-slots.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
@@ -11,16 +12,6 @@ export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
 export type PracticeTask = typeof practiceTasks[number];
 
 const oneAtATime = (n: number) => Array.from({ length: n }, (_, i) => [i]);
-type FixedTask = Exclude<PracticeTask, 'factsLife' | 'lengthUnits' | 'classify' | 'homes' | 'cars' | 'matchFacts' | 'symbols' | 'mixed' | 'measure'>;
-const practiceGroups: Record<FixedTask, number[]> = {
-  sachets: [5, 5, 5], compareLengths: [1, 1],
-  poultry: [2, 2, 2],
-};
-const practiceFields: Record<FixedTask, number[][]> = {
-  sachets: [0, 5, 10].map(i => [i, i + 1, i + 2, i + 3, i + 4]),
-  compareLengths: [[0], [1]],
-  poultry: [[], [0, 1], [], [2, 3], [4, 5]],
-};
 
 // 原稿可在组内调换存档位置。分组长度和每个起点所需的格数按图中材料复核。
 export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial | undefined, groups: string[][]) {
@@ -62,7 +53,28 @@ export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial
     const second = data && 'headings' in data ? 2 * data.headings.length - 1 : groups[1]?.length ?? 0;
     return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], order: 'groups' as const };
   }
-  return { sizes: practiceGroups[task], fields: practiceFields[task], order: 'fixed' as const };
+  return questionMapping(task, data);
+}
+
+// 全卷的格名覆盖和跨组检查在 activityProblems。这里核对每个入口按用途应收哪些原笔。
+export function validPracticeFields(p: { groups: string[][]; fields: number[][] }, mapping: ReturnType<typeof practiceMapping>) {
+  const { fields, sizes, order } = mapping;
+  if (p.fields.length !== fields.length) return false;
+  if (order === 'questions') {
+    if (!validItemFields(p, fields)) return false;
+    if (!mapping.pose) return true;
+    const n = p.groups.flat().length;
+    const last = p.fields.at(-1)!;
+    return p.groups.at(-1)?.length === 2 && last[0] === n - 2 && last[1] === n - 1;
+  }
+  if (order === 'slots' || order === 'sections') return validItemFields(p, fields, order === 'sections');
+  return fields.every((row, i) => {
+    const cells = p.fields[i];
+    if (cells.length !== row.length) return false;
+    // 连线的得数与线头必须属于同一式。表格里的原笔只在本表内换位。
+    if (order === 'pairs') return cells[0] % 2 === 0 && cells[1] === cells[0] + 1;
+    return row.every((j, k) => (j < sizes[0]) === (cells[k] < sizes[0]));
+  });
 }
 
 // 每个连续量只用一个图例。读到第二段时还要展示第一段，示范和动作据此找相邻两格。
@@ -101,8 +113,9 @@ export function poultryStem({ owner, chickens: [a, b], duckKinds, each, words }:
     '。还养了 ' + duckKinds + ' 种不同的' + second + '，每种有 ' + each + ' ' + unit + '。';
 }
 
-export function comparisonLabel({ words: { items: [long, short] } }: PracticeMaterial['compareLengths'], i: number) {
-  return i ? long + '比' + short + '长' : short + '比' + long + '短';
+export function comparisonLabel(m: PracticeMaterial['compareLengths'], i: number) {
+  const [long, short] = m.words.items;
+  return comparisons(m)[i].kind === 'longer' ? long + '比' + short + '长' : short + '比' + long + '短';
 }
 
 /** 每行依次给出起点和对应项。备选区按所列行号排版，额外的文字项只供辨别，不画线。 */

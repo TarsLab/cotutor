@@ -94,7 +94,11 @@
   display:flex; gap:2vw; align-items:center; justify-content:center; font-size:clamp(17px,2.25vw,30px);
 }
 .bk-compare-lengths .bk-lesson-picture { --picture-size:clamp(155px,min(33vh,19vw),260px); margin:0; }
-.bk-compare-lengths > div + div > div { display:flex; align-items:center; padding-block:.42em; }
+.bk-compare-lengths .bk-paper-row { padding-block:.42em; }
+.bk-compare-lengths .bk-lesson-gap { display:inline-flex; vertical-align:middle; }
+.bk-practice-sum > .bk-blank-target, .bk-compare-lengths .bk-paper-row > .bk-blank-target {
+  width:min(calc(var(--blank) * 5.4),92%); flex-shrink:0;
+}
 @media (max-width:900px) {
   .bk-compare-lengths { flex-direction:column; }
 }

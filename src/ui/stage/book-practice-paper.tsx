@@ -9,7 +9,7 @@ import { matchGroup, matchPaper } from '../../schema/book-practice-lines.ts';
 import { practiceOrder } from '../../schema/book-practice-tables.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { comparisonLabel, decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
-import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { animalAnswer, animalIndex, questionRows, sachetText } from '../../schema/book-practice-combinations.ts';
 import { MeasurePaper } from './book-measure-paper.tsx';
 import { type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
 import { Pose } from './book-reasoning-paper.tsx';
@@ -52,14 +52,16 @@ function MatchFacts({ plan, field, groups, at, onSave, pencil, blocked, edit, co
   </div>;
 }
 
-function sachets({ rows, cols, strings, perString, words }: PracticeMaterial['sachets']) {
-  const total = rows * cols, { item, unit, group, action } = words;
-  const all = total + ' ' + unit + item;
-  return [
-    ['每行有 ' + cols + ' ' + unit + item + '，有 ' + rows + ' 行，一共有', unit],
-    [all + '，平均' + action + '成 ' + strings + ' ' + group + '，每' + group, unit],
-    [all + '，每 ' + perString + ' ' + unit + action + '一' + group + '，可以' + action + '成', group],
-  ];
+// 教材上的先后与笔迹存放顺序可以不同。整式、分格算式和答句都从本问取格。
+type QuestionRow = ReturnType<typeof questionRows>[number];
+function questionInputs({ cells }: QuestionRow, field: Field) {
+  const input = (role: QuestionRow['cells'][number]['role']) => {
+    const cell = cells.find(c => c.role === role);
+    return cell && field(cell.group, cell.column);
+  };
+  const equation = input('equation') ?? (cells.some(c => c.role === 'operator') &&
+    <div className="bk-lesson-equation">{input('left')}{input('operator')}{input('right')}＝{input('result')}</div>);
+  return { equation, answer: input('answer') };
 }
 
 // 两列共用原图的房号，换住户后依然可以对照着说方向。
@@ -121,11 +123,16 @@ export function PracticePaper(props: Props) {
     }
     case 'poultry': return <>
       <div className="bk-flock-given">{poultryStem(m)}</div>
-      {m.words.animals.map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
-        <div>（{g + 1}）{m.owner}家养了多少{m.words.unit}{animal}？</div>
-        <div>{field(g, 0)}<span>答：{m.owner}家养了{field(g, 1)}{m.words.unit}{animal}。</span></div>
-      </div>)}
-      {pose('请提出其他数学问题并解答。', [m.words.unit, ...m.words.groups])}
+      {questionRows(plan).map(row => {
+        const { question: q, index } = row;
+        if (q.kind === 'pose') return <div key={index}>{pose(q.prompt, [m.words.unit, ...m.words.groups])}</div>;
+        if (q.kind !== 'sum' && q.kind !== 'product') return null;
+        const { equation, answer } = questionInputs(row, field);
+        return <div className="bk-flock-question bk-paper-row" key={index}>
+          <div>（{index + 1}）{animalAnswer(m, q.kind)}</div>
+          <div>{equation}<span>答：{m.owner}家养了{answer}{m.words.unit}{m.words.animals[animalIndex(q.kind)]}。</span></div>
+        </div>;
+      })}
     </>;
     case 'factsLife': return <>
       {itemRows(plan).slice(0, -1).map((row, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
@@ -148,12 +155,17 @@ export function PracticePaper(props: Props) {
     }
     case 'sachets': return <>
       <div className="bk-practice-sachets">
-        {illustrate()}<PaperCrop {...image} box={m.strand} label={'一' + m.words.group + m.words.item}/>
+        {illustrate()}{m.strand && <PaperCrop {...image} box={m.strand} label={'一' + m.words.group + m.words.item}/>}
       </div>
-      {sachets(m).map(([text, unit], g) => <div key={g} className="bk-practice-sum bk-paper-row">
-        <div>（{g + 1}）{text}<span className="bk-lesson-gap">（{field(g, 0)}）{unit}。</span></div>
-        <div className="bk-lesson-equation">{field(g, 1)}{field(g, 2)}{field(g, 3)}＝{field(g, 4)}</div>
-      </div>)}
+      {questionRows(plan).map(row => {
+        const { question: q, index } = row;
+        if (q.kind !== 'total' && q.kind !== 'each' && q.kind !== 'parts') return null;
+        const [text, unit] = sachetText(m, q), { equation, answer } = questionInputs(row, field);
+        return <div key={index} className="bk-practice-sum bk-paper-row">
+          <div>（{index + 1}）{text}<span className="bk-lesson-gap">（{answer}）{unit}。</span></div>
+          {equation}
+        </div>;
+      })}
     </>;
     case 'matchFacts': return <MatchFacts {...props} plan={plan} key={String(pencil.erasing)}/>;
     case 'symbols':
@@ -172,8 +184,13 @@ export function PracticePaper(props: Props) {
     case 'compareLengths': return <div className="bk-compare-lengths">
       {illustrate()}
       <div>
-        <div>（1）{comparisonLabel(m, 0)}{gap(0)}厘米。</div>
-        <div>（2）{comparisonLabel(m, 1)}{gap(1)}厘米。</div>
+        {questionRows(plan).map(row => {
+          const { equation, answer } = questionInputs(row, field);
+          return <div key={row.index} className="bk-paper-row">
+            <div>（{row.index + 1}）{comparisonLabel(m, row.index)}<span className="bk-lesson-gap">（{answer}）厘米。</span></div>
+            {equation}
+          </div>;
+        })}
       </div>
     </div>;
     case 'measure': return <MeasurePaper material={m} blocked={blocked} field={i => field(plan.fields[i][0], 0)}/>;

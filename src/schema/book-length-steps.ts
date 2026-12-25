@@ -2,6 +2,7 @@
  * 量长和选单位的跟学步骤。线段、参考长度和尺的坐标统一按图内厘米计算，
  * 随平板旋转和缩放一起变化。估计时先藏住刻度，让孩子有时间自己想。
  */
+import { comparisons } from './book-practice-combinations.ts';
 import type { PracticeMaterial } from './book-practice-source.ts';
 import { unitParts } from './book-practice.ts';
 import { drag, swipe, tap, type Action } from './book-lesson-story.ts';
@@ -26,8 +27,9 @@ export function unitIllustration(m: PracticeMaterial['lengthUnits'], index: numb
 
 type Board = ReturnType<typeof layout>;
 
-function compareLengths(index: number, { add, show }: Board, { pencilCm, knifeCm }: PracticeMaterial['compareLengths']) {
-  if (!index) {
+function compareLengths(index: number, { add, show }: Board, m: PracticeMaterial['compareLengths']) {
+  const { pencilCm, knifeCm } = m;
+  if (comparisons(m)[index].measure) {
     add('count', swipe([cmX(0), 49], [cmX(pencilCm), 49]));
     add('count', swipe([cmX(0), 130], [cmX(knifeCm), 130]));
   }

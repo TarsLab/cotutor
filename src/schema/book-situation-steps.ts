@@ -1,6 +1,7 @@
 /**
  * 方位、车辆统计和养鸡鸭共用教具。这里只安排动作、图上坐标和当前进度。
  */
+import { animalEntries } from './book-practice-combinations.ts';
 import type { layout } from './book-lesson-layout.ts';
 import type { PracticeMaterial } from './book-practice-source.ts';
 import { carColumnOf, carSteps, homeRooms } from './book-practice-tables.ts';
@@ -73,25 +74,21 @@ function vehicles(index: number, { add, show }: Board, m: PracticeMaterial['cars
 }
 
 function poultry(index: number, { add, show }: Board, m: PracticeMaterial['poultry']) {
-  const { rows, point } = flock(m, index >= 2);
-  const row = (r: number) => swipe(point(r, 0), point(r, rows[r] - 1));
-  const down = swipe([102, point(0, 0)[1]], [102, point(rows.length - 1, 0)[1]]);
-  if (index === 0) {
-    add('count', row(0), rows[0]);
-    add('count', row(1));
-    show();
-  } else if (index === 1) {
-    add('group', down);
-    show(2);
-  } else if (index <= 3) {
-    if (index === 2) add('count', row(0), rows[0]);
-    add('group', down, rows.length);
-    show(index === 2 ? 1 : 2);
-  } else {
+  const { question, observe } = animalEntries(m)[index];
+  if (question.kind === 'pose') {
     add('ready', tap(...pens[0]));
     add('group', swipe(...pens));
     show(3);
+    return;
   }
+  const product = question.kind === 'product';
+  const { rows, point } = flock(m, product);
+  const row = (r: number) => swipe(point(r, 0), point(r, rows[r] - 1));
+  const down = swipe([102, point(0, 0)[1]], [102, point(rows.length - 1, 0)[1]]);
+  if (observe) add('count', row(0), rows[0]);
+  if (observe && !product) add('count', row(1));
+  else add('group', down, product ? rows.length : undefined);
+  show(observe ? 1 : 2);
 }
 
 export const situationActions = { homes, cars: vehicles, poultry };

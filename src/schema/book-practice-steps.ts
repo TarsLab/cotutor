@@ -3,6 +3,7 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
+import { sachetQuestions } from './book-practice-combinations.ts';
 import { factModel, matchPosition, parsePracticeFact } from './book-practice-lines.ts';
 import { cardGroups } from './book-practice-tables.ts';
 import { practiceSymbol } from './book-practice.ts';
@@ -87,22 +88,24 @@ function classify(i: number, { add, show }: Board, m: PracticeMaterial['classify
 
 export function sachetLayout(m: PracticeMaterial['sachets'], index: number) {
   const total = m.rows * m.cols;
-  const cols = index === 0 ? m.cols : index === 1 ? m.strings : total / m.perString, rows = total / cols;
-  const dx = (index ? 530 : 588) / (cols - 1), dy = (index ? 204 : 192) / (rows - 1);
-  const point = (r: number, c: number): Point => [(index ? 135 : 106) + c * dx, (index ? 62 : 72) + r * dy];
-  return { rows, cols, point, scale: Math.min(1, dx / 72, dy / 60) };
+  const q = sachetQuestions(m)[index], strings = q.kind !== 'total';
+  const cols = q.kind === 'total' ? m.cols : q.kind === 'each' ? q.parts : total / q.each;
+  const rows = total / cols;
+  const dx = (strings ? 530 : 588) / (cols - 1), dy = (strings ? 204 : 192) / (rows - 1);
+  const point = (r: number, c: number): Point => [(strings ? 135 : 106) + c * dx, (strings ? 62 : 72) + r * dy];
+  return { rows, cols, point, strings, across: q.kind !== 'parts', scale: Math.min(1, dx / 72, dy / 60) };
 }
 function sachets(i: number, { add, show }: Board, m: PracticeMaterial['sachets']) {
-  const { rows, cols, point } = sachetLayout(m, i);
-  const across = swipe(point(0, 0), point(0, cols - 1));
-  if (!i) {
+  const { rows, cols, point, strings, across } = sachetLayout(m, i);
+  const right = swipe(point(0, 0), point(0, cols - 1));
+  if (!strings) {
     const mid = Math.floor((cols - 1) / 2);
-    add('count', across, cols);
+    add('count', right, cols);
     add('group', swipe(point(0, mid), point(rows - 1, mid)), rows);
   } else {
     const down = swipe(point(0, 0), point(rows - 1, 0));
-    add('group', i === 1 ? across : down);
-    add('count', i === 1 ? down : across, i === 1 ? rows : cols);
+    add('group', across ? right : down);
+    add('count', across ? down : right, across ? rows : cols);
   }
   show(2);
 }

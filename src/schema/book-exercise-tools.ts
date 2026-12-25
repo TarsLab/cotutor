@@ -2,6 +2,7 @@
  * 制作、装包和打开答卷时核对主讲教具与本题条件。教具可省，已有的分组、分物、
  * 换乘等动作须能画出题稿写的数量。分物可以借用备选讲法，由 practiceTool 解析。
  */
+import { animalEntries, sachetQuestions } from './book-practice-combinations.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { practiceTool } from './book-math.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
@@ -109,12 +110,15 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
           (!m.models || m.models[i] === ('parts' in tool ? 'parts' : 'each'));
         return true;
       }
-      case 'sachets':
-        if (tool.mode === 'groups') return groups(m.cols, m.rows);
-        if (tool.mode === 'share') return tool.total === m.rows * m.cols &&
-          (i === 1 ? 'parts' in tool && tool.parts === m.strings : 'each' in tool && tool.each === m.perString);
+      case 'sachets': {
+        const q = sachetQuestions(m)[i];
+        if (tool.mode === 'groups') return q?.kind === 'total' && groups(m.cols, m.rows);
+        if (tool.mode === 'share') return tool.total === m.rows * m.cols && ('parts' in tool
+          ? q?.kind === 'each' && q.parts === tool.parts : q?.kind === 'parts' && q.each === tool.each);
         return true;
-      case 'poultry': return tool.mode !== 'groups' || groups(m.each, m.duckKinds);
+      }
+      case 'poultry': return tool.mode !== 'groups' ||
+        animalEntries(m)[i]?.question.kind === 'product' && groups(m.each, m.duckKinds);
       default: return true;
     }
   });

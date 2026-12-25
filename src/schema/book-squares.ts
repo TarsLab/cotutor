@@ -2,6 +2,7 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
+import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
@@ -80,7 +81,14 @@ export function dependsOnRow(zone: string, cell?: string) {
     // 任意换一只动物都要查重。换分类标准只重看第二张表。
     if (plan.task === 'homes' || plan.task === 'cars')
       return !cell || plan.groups[plan.task === 'homes' ? 0 : 1].includes(cell.replace(/^\d+\./, ''));
-    return hasQuestionPair(zone, cell) || plan.task === 'classify' || plan.task === 'sachets';
+    if (isQuestionPlan(plan)) {
+      if (!cell) return true;
+      const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
+      if (slot < 0) return false;
+      const { question } = questionField(plan, slot);
+      return question.kind === 'pose' || question.form === 'split';
+    }
+    return hasQuestionPair(zone, cell) || plan.task === 'classify';
   }
   if (plan?.layout === 'connections' && plan.task === 'products') {
     if (!cell) return true;

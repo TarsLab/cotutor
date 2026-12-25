@@ -3,7 +3,7 @@
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
- * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
+ * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
@@ -95,6 +95,7 @@ import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
+import { noteMedal } from '../../runtime/learned.ts';
 import { schoolPages, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
@@ -850,6 +851,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           } else if (!sameSquareGroup(rule, submission)) return invalid;
         }
         const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
+        if (method === 'POST' && graded.medal) await noteMedal(ws, book.index, n, zone, ctx.now());
         const text = method === 'POST' && gradeComment(rule, graded, submission);
         const { reason: _reason, ...result } = graded;
         const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
@@ -858,7 +860,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice')
-      return bookProse({ ws, runner: ctx.runner, method, url, body, material: q => kidBookMaterial(ws, q) });
+      return bookProse({ ws, runner: ctx.runner, now: ctx.now(), method, url, body, material: q => kidBookMaterial(ws, q) });
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
     if (p === '/api/kid/trial/voice' && method === 'POST') return trialVoice(ws, body);
     // 按住说话的诊断:真机上出错是静默的,哪一步断了只有页面自己知道;只收事件码与毫秒,不收字也不收声音
@@ -978,7 +980,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (recall) {
           const char = q.get('char') ?? '';
           if (!/^\p{Script=Han}$/u.test(char)) return { status: 400, json: { error: 'bad_request' } };
-          const lessons = name ? await learnedLessons(ws, tutor, name, char).catch(() => []) : [];
+          const lessons = name ? await learnedLessons(ws, tutor, ctx.now(), name, char).catch(() => []) : [];
           return { status: 200, json: { lessons }, cacheControl: 'no-store' };
         }
       } else name = (await tutorBooks(ws, tutor, ctx.now())).active;

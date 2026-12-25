@@ -116,7 +116,7 @@ try {
   const { loadWorkspace } = await import('../src/app/workspace.ts');
   const { bookIndex, pdfIdentity } = await import('../src/memory/textbook-pdf.ts');
   const { installZonePack } = await import('../src/memory/textbook-install.ts');
-  const { changeSchoolProgress, readSchoolProgress } = await import('../src/memory/school-progress.ts');
+  const { readLearned, setLearned } = await import('../src/memory/learned.ts');
   const { rememberBook, lastSpot } = await import('../src/runtime/journal/book-last.ts');
   const { packDryRun } = await import('../src/runtime/runner.ts');
   const { readRunFile } = await import('../src/runtime/journal/store.ts');
@@ -168,17 +168,16 @@ try {
   const repeated = [...zone.teacher.prep, ...zone.teacher.prep];
   assert.match(zonePageProblems({ page: 3, zones: [{ ...zone, teacher: { prep: repeated } }] }).join(), /重复/);
   await installZonePack(ws, JSON.stringify(pack));
-  const installed = (await bookIndex(dir, cache, book))!;
   const unmarked = (await dry(oral)).bookMethods!;
   assert.ok(unmarked[0].includes(sample.name));
   assert.doesNotMatch(unmarked.join(), /可演示/);
   await writeFile(join(dir, book.replace('.pdf', '.md')), '---\ncotutor: textbook\nsubject: 数学\nsemester: 二年级上\n---\n## 8的乘法口诀\n### 口径\n用花瓣做示范。\n');
-  const change = await changeSchoolProgress(root, installed, { source: id.sha256, revision: 0, mark: { page: 4 } }, date);
-  assert.equal(change.status, 200);
+  const line = (page: number, y = 1000) => setLearned(root, id.sha256, { page, y }, date, now);
+  const marked = await line(4);
   await rememberBook(ws, book, titles[4], now, undefined, titles[4] + '@5', id.sha256);
   const before = await lastSpot(ws, book);
   const out = await dry(oral);
-  assert.match(out.schoolProgress!, /第76页/);
+  assert.match(out.learned!, /学到〈练一练〉第76页（12月12日手动改的）/);
   assert.match(out.readingPosition!, /第81页/);
   assert.equal(out.textbook, undefined);
   assert.match(out.bookMethods![0], /第75页.*数轴跳八.*等孩子算下一格/);
@@ -233,7 +232,7 @@ try {
   assert.ok(run.prompt.includes('7×8=54'));
   assert.ok(run.prompt.includes('6×8=48 7×8=54'));
   assert.deepEqual(run.sources?.bookMethods?.map(x => x.method), expected);
-  assert.match(run.sources!.bookMethods![0].why, /第1张第1题.*书签往前1课/);
+  assert.match(run.sources!.bookMethods![0].why, /第1张第1题.*线往前1课/);
   assert.equal(run.sources!.bookMethods![0].source, id.sha256);
   assert.equal(run.sources!.bookMethods![0].page, 3);
   assert.equal(run.sources!.bookMethods![0].printed, 75);
@@ -260,7 +259,7 @@ try {
   check('读取时复核讲稿出处和可放步数，只留单题单讲法及用到的动画位置', true);
   const dev = await route('GET', '/api/conversations/' + tutor + '/' + date + '/raw/' + job, ctx);
   assert.equal(dev.status, 200);
-  assert.ok(JSON.stringify(dev.json).includes('书签往前1课'));
+  assert.ok(JSON.stringify(dev.json).includes('线往前1课'));
   const second = (await follow('第二题呢？')).run;
   assert.deepEqual(second.sources!.bookMethods!.map(x => x.name), [share]);
   assert.doesNotMatch(second.prompt, /<page |第75页|示范稿完整答案/);
@@ -306,16 +305,19 @@ try {
   assert.equal(kid.status, 200);
   assert.match(JSON.stringify(kid.json), /作业本/);
   assert.doesNotMatch(JSON.stringify(kid.json), /bookMethods|等孩子算下一格|私用整题答案/);
-  assert.deepEqual((await readSchoolProgress(root, id.sha256)).current, { page: 4, on: date });
+  assert.deepEqual(await readLearned(root, id.sha256), marked);
   assert.deepEqual(await lastSpot(ws, book), before);
-  check('原图先交付，认字不另起一轮，点名时只取所在题，工作台能查出处，作业本、翻阅和书签不动', true);
+  check('原图先交付，认字不另起一轮，点名时只取所在题，工作台能查出处，作业本、翻阅和「学到这儿」的线不动', true);
 
-  assert.equal((await changeSchoolProgress(root, installed, { source: id.sha256, revision: 1, mark: { page: 2 } }, date)).status, 200);
+  await line(3, 0); // 同一页上，线在这道题上面也算没学过
+  assert.equal(await homeworkExample(ws, tutor, now, source), null);
+  assert.match((await dry(oral)).bookMethods![0], /线下面/);
+  await line(2);
   assert.equal(await homeworkExample(ws, tutor, now, source), null);
   const ahead = (await dry(oral)).bookMethods!;
-  assert.match(ahead[0], /书签以后/);
+  assert.match(ahead[0], /在「学到这儿」的线下面，先问孩子学过没有/);
   assert.doesNotMatch(ahead.join(), /可演示/);
-  assert.equal((await changeSchoolProgress(root, installed, { source: id.sha256, revision: 2, mark: { page: 4 } }, date)).status, 200);
+  await line(4);
   assert.ok(await homeworkExample(ws, tutor, now, source));
   await rememberBook(ws, book, titles[2], new Date(now.getTime() - 15 * 86400_000), undefined, titles[2] + '@3', id.sha256);
   assert.equal((await dry(oral)).readingPosition, undefined);
@@ -334,7 +336,7 @@ try {
   const revised = await dry(oral);
   assert.equal(revised.readingPosition, undefined);
   assert.equal(revised.bookMethods, undefined);
-  assert.match(revised.schoolProgress!, /尚未标记/);
+  assert.match(revised.learned!, /还没有线/);
   check('旧翻阅过期，同课重访刷新，重装讲稿即时切换，同名换版不沿用讲法', true);
 } finally {
   await Promise.all([fake.close(), tts.close()]);

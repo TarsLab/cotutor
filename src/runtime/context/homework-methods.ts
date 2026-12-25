@@ -1,16 +1,16 @@
 /**
- * 检查数学作业和 pack 干跑共用的只读取材。课本只作参考，不改变作业本的底页、书签或课本话题。
+ * 检查数学作业和 pack 干跑共用的只读取材。课本只作参考，不改变作业本的底页、「学到这儿」的线或课本话题。
  * 发给老师的只有出处、讲法名、备课短句和可演示的片段简介。孩子点开时另取这几步，原稿可能有整道题的答案。
  */
 import { join } from 'node:path';
 import { bookLesson } from '../../board/lesson-fit.ts';
 import { bookCut, bookPageAt, bookSheets } from '../../chalk/index.ts';
-import { readSchoolProgress } from '../../memory/school-progress.ts';
 import { generationId } from '../../memory/textbook-disk.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { bookMethods, questionText } from '../../memory/textbook-questions.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookZones } from '../../memory/textbook-zones.ts';
+import { belowLine, learnedThrough, type Through } from '../learned.ts';
 import { matchHomework, type HomeworkClue, type ReadingPlace } from '../../scenes/math-homework.ts';
 import { BookExplanationSchema, canonicalSubject, guideEnd, guidePracticeRows, walkZones, type ActivityRun, type BookExplanation, type BookIndex, type ContextPack, type Workspace, type Zone, type ZonePage } from '../../schema/index.ts';
 import { lastSpot } from '../journal/book-last.ts';
@@ -18,9 +18,14 @@ import type { RunSources } from '../journal/store.ts';
 
 type Source = NonNullable<RunSources['bookMethods']>[number];
 
-function learned(index: BookIndex, mark: number | undefined, page: number) {
-  return mark !== undefined && page <= mark && index.pages.some(p => p.n === mark && (p.printed ?? 0) > 0);
+/** 线停着的那一页上，排在线下面的题 */
+async function belowOn(ws: Workspace, index: BookIndex, through: Through | null): Promise<Set<string>> {
+  if (!through || !index.pages.some(p => p.n === through.page)) return new Set();
+  const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), index, [through.page], true);
+  return belowLine(zones.vault[through.page], through);
 }
+const learned = (through: Through | null, below: ReadonlySet<string>, page: number, zone: string) =>
+  through !== null && (page < through.page || (page === through.page && !below.has(zone)));
 
 /** 作业只借原例的开头。没有作者标的提示时，停在第一次提问，不能跨过小问、板书或自问自答。 */
 export function homeworkDemo(script: BookExplanation, method: string, name: string): BookExplanation | null {
@@ -71,10 +76,10 @@ async function recentPlace(ws: Workspace, index: BookIndex, now: Date) {
 }
 
 export async function attachHomeworkMethods(ws: Workspace, pack: ContextPack, opts: {
-  index: BookIndex; mark?: number; at: Date; activity?: ActivityRun | null; speech: string;
+  index: BookIndex; through: Through | null; at: Date; activity?: ActivityRun | null; speech: string;
   photos?: readonly HomeworkClue[]; pending?: boolean; notes?: ContextPack['notes'];
 }): Promise<RunSources['bookMethods']> {
-  const { index, mark, activity, at, speech, photos, pending } = opts;
+  const { index, through, activity, at, speech, photos, pending } = opts;
   if (index.layout !== 'math' || !index.sha256) return;
   const recent = await recentPlace(ws, index, at);
   if (recent) pack.readingPosition = recent.line;
@@ -84,7 +89,8 @@ export async function attachHomeworkMethods(ws: Workspace, pack: ContextPack, op
   // 续话题的家长要求也生效，即使这一轮不再发笔记原文。只用它排除还没学的讲法。
   const restrictions = (opts.notes ?? pack.notes)?.filter(n => n.role === 'profile' || n.role === 'entry').map(n => n.text).join('。');
   const methods = await bookMethods(index);
-  const matches = matchHomework(index, methods, { mark, reading: recent?.place, speech, scope, restrictions, photos, pending });
+  const below = await belowOn(ws, index, through);
+  const matches = matchHomework(index, methods, { mark: through?.page, below, reading: recent?.place, speech, scope, restrictions, photos, pending });
   const lines: string[] = [], sources: NonNullable<RunSources['bookMethods']> = [];
   for (const { item, why, provisional, referenceOnly } of matches) {
     const { page, zone, method, name, prep } = item;
@@ -92,9 +98,9 @@ export async function attachHomeworkMethods(ws: Workspace, pack: ContextPack, op
     if (!printed || printed < 1) continue;
     const raw = await questionText(ws.root, index, page, zone);
     if (!raw) continue;
-    const demo = !provisional && !referenceOnly && learned(index, mark, page)
+    const demo = !provisional && !referenceOnly && learned(through, below, page, zone)
       ? homeworkDemo(BookExplanationSchema.parse(JSON.parse(raw)), method, name)?.methods[0].steps : undefined;
-    const note = provisional ? '照片尚在认字，仅按进度备选，先核对原图。' : mark && page > mark ? '题目涉及书签以后的内容，先确认学过。' : '';
+    const note = provisional ? '照片尚在认字，仅按进度备选，先核对原图。' : through && !learned(through, below, page, zone) ? '这道题在「学到这儿」的线下面，先问孩子学过没有。' : '';
     const detail = prep ? `练${prep.goal}，适合${prep.when}，需${prep.needs}。${prep.hint}。${prep.stop}。` : '';
     const offer = demo ? `可演示 ${lines.length + 1}（原例前${demo.length}步，${demo.at(-1)!.say.slice(0, 48)}）` : '';
     lines.push(`${note}《${index.title}》第${printed}页「${name}」。${detail}${offer}`);
@@ -111,12 +117,14 @@ export async function homeworkExample(ws: Workspace, tutor: string, now: Date, s
   const { file, generation, printed, page, zone, method, name, demoSteps } = source;
   if (!demoSteps || !generation || canonicalSubject(ws.config.tutors[tutor]?.subject) !== '数学') return null;
   try {
-    if ((await tutorBooks(ws, tutor, now)).active !== file) return null;
+    const { active } = await tutorBooks(ws, tutor, now);
+    if (active !== file) return null;
     const cache = join(ws.root, '.cotutor', 'textbooks');
     const index = await bookIndex(ws.paths.textbooks, cache, file, 'installed');
     if (!index?.sha256 || index.sha256 !== source.source || generationId(index) !== generation || index.layout !== 'math') return null;
     if (!(printed > 0) || index.pages.find(p => p.n === page)?.printed !== printed) return null;
-    if (!learned(index, (await readSchoolProgress(ws.root, index.sha256)).current?.page, page)) return null;
+    const through = await learnedThrough(ws, active, file, index);
+    if (!learned(through, await belowOn(ws, index, through), page, zone)) return null;
     const sheet = (await bookZones(ws.paths.textbooks, cache, index, [page], true)).vault[page];
     if (!sheet) return null;
     const found: Zone[] = [];

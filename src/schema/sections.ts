@@ -1,5 +1,5 @@
 /**
- * 老师最终文本里的固定段(《obsidian仓库设计.md》§6):只剩「## 记账」——记账任务的回答:话题叫什么、属于哪册哪节、摘要、讲解骨架、观察;
+ * 老师最终文本里的固定段(《obsidian仓库设计.md》§6)。「## 记账」是记账任务的回答:话题叫什么、属于哪册哪节、摘要、讲解骨架、观察;
  * 老师不直接写 vault,应用按它渲染日记。孩子视图剥掉它;解析不出整段当正文——格式是增强不是门槛。
  */
 import { z } from 'zod';
@@ -29,6 +29,11 @@ export const BOOKKEEPING_HEADING = '记账';
  * 一个话题的上限:2026-12-06 一个检查作业话题记了 26 条,多是把孩子一次的表演、玩笑记成「他会……」,还有两条是看错了页记下的。
  */
 export const MEMORY_HEADING = '记忆';
+/**
+ * 「## 学过」段:孩子这一轮亲口说哪一课、哪道题学过了，老师照课本上的名字回报，一行一条 `- 《称赞》`、`- 《除法》练一练第 3 题`。
+ * 应用在这个话题的课本里找得到才算，「学到这儿」的线照它走(src/runtime/learned.ts)。
+ */
+export const LEARNED_HEADING = '学过';
 export const MEMORY_MAX_PER_TURN = 2;
 export const MEMORY_MAX_PER_THREAD = 3;
 export const MEMORY_TIDY_CAP = 30;

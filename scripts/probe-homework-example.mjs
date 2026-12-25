@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { loadWorkspace } from '../src/app/workspace.ts';
 import { bookIndex } from '../src/memory/textbook-pdf.ts';
-import { changeSchoolProgress, readSchoolProgress } from '../src/memory/school-progress.ts';
+import { readLearned, setLearned } from '../src/memory/learned.ts';
 import { lastSpot } from '../src/runtime/journal/book-last.ts';
 import { localDate } from '../src/shared/time.ts';
 import { pageService } from './_page-service.mjs';
@@ -29,9 +29,9 @@ try {
   assert.equal(imported.status, 200, await imported.text());
   const ws = loadWorkspace(join(temp, 'service', '.sandbox', 'ws'));
   const book = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), basename(file));
-  const mark = { page: book.pages.find(p => p.printed === 76).n };
+  const mark = { page: book.pages.find(p => p.printed === 76).n, y: 1000 };
   const today = localDate(new Date());
-  assert.equal((await changeSchoolProgress(ws.root, book, { source: book.sha256, revision: 0, mark }, today)).status, 200);
+  await setLearned(ws.root, book.sha256, mark, today, new Date());
   const spot = await lastSpot(ws, book.file);
   browser = await playwright[engine].launch(engine === 'chromium'
     ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--use-mock-keychain'] } : {});
@@ -105,10 +105,10 @@ try {
   await offer.tap();
   await layer.locator('.bk-guide-jump circle').waitFor();
   await back.tap();
-  assert.deepEqual((await readSchoolProgress(ws.root, book.sha256)).current, { ...mark, on: today });
+  assert.deepEqual((await readLearned(ws.root, book.sha256)).line, { place: mark, by: 'hand', on: today });
   assert.deepEqual(await lastSpot(ws, book.file), spot);
   assert.deepEqual(errors, []);
-  console.log(engine, '例题气泡、点纸面和老师收起、点读配音、暂停转屏、重播、无声播放、作业原页和书签全过');
+  console.log(engine, '例题气泡、点纸面和老师收起、点读配音、暂停转屏、重播、无声播放、作业原页和「学到这儿」的线全过');
 } finally {
   await browser?.close();
   await service.close();

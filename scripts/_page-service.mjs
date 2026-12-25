@@ -178,12 +178,12 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
       const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
       const { writeZonePages } = await import('../src/memory/textbook-zones.ts');
       const { vaultZonesDir } = await import('../src/memory/textbook-disk.ts');
-      const { changeSchoolProgress } = await import('../src/memory/school-progress.ts');
+      const { setLearned } = await import('../src/memory/learned.ts');
       const zones = ruleZones(index).filter(p => p.page === 2 || p.page === 3);
       zones[0].illustrations = [{ words: ['泡泡'], box: [145, 487, 855, 763] }];
       await writeZonePages(vaultZonesDir(ctx.ws.paths.textbooks, sha), index, zones, 'workbench');
       const source = createHash('sha256').update(pdf).digest('hex');
-      await changeSchoolProgress(root, { ...index, sha256: source }, { source, revision: 0, mark: { page: 2 } }, localDate(new Date()));
+      await setLearned(root, source, { page: 2, y: 1000 }, localDate(new Date()), new Date());
     }
     await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
   }

@@ -3,7 +3,7 @@
  * 写入有两处:自动来的线索(noteClue)、孩子在改线的那一页点的(setLearned)。老师、首页和课本只读。
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { BookIndex } from '../schema/textbook.ts';
 import { LearnedSchema, NO_LINE, stepLearned, type Learned, type LearnedClue, type LearnedPlace } from '../schema/learned.ts';
@@ -12,6 +12,11 @@ import { withFileLock } from './textbook-disk.ts';
 function learnedFile(root: string, source: string): string {
   if (!/^[0-9a-f]{64}$/.test(source)) throw new Error('教材缺少全文指纹');
   return join(root, 'learned', source + '.json');
+}
+
+/** 这个家庭画过线没有。没画过的，不必为它解析整册 PDF */
+export async function hasLearned(root: string): Promise<boolean> {
+  return stat(join(root, 'learned')).then(s => s.isDirectory(), () => false);
 }
 
 /** 这一册的线。没画过 = 没有线 */

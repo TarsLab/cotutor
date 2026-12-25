@@ -20,7 +20,7 @@ export function renderContextPack(pack: ContextPack): string {
   if (p.activityGuide) out.push(`  activityGuide: ${yamlScalar(p.activityGuide)}`);
   if (p.semester) out.push(`  semester: ${yamlScalar(p.semester)}`);
   if (p.textbook) out.push(`  textbook: ${yamlScalar(p.textbook)}`);
-  if (p.schoolProgress) out.push(`  schoolProgress: ${yamlScalar(p.schoolProgress)}`);
+  if (p.learned) out.push(`  learned: ${yamlScalar(p.learned)}`);
   if (p.readingPosition) out.push(`  readingPosition: ${yamlScalar(p.readingPosition)}`);
   if (p.bookMethods?.length) {
     out.push('  bookMethods:');

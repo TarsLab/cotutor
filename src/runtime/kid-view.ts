@@ -19,6 +19,8 @@ export interface KidView {
   bookkeeping: Bookkeeping | null;
   /** 「## 记忆」段的条目;应用追加进 vault 的记忆文件 */
   memory: string[];
+  /** 「## 学过」段的条目;应用照它走「学到这儿」的线 */
+  learned: string[];
   /** 运行是否正常收尾 */
   ok: boolean;
   /** 讲稿一节(句子与动作);没有讲稿也没有动作 = null */
@@ -46,7 +48,7 @@ export function truncateReply(text: string, max: number): { text: string; trunca
   return { text: `${cps.slice(0, max).join('').trim()}…`, truncated: true };
 }
 
-const none = (ok: boolean, bookkeeping: Bookkeeping | null = null): KidView => ({ kidText: null, truncated: false, bookkeeping, memory: [], ok, section: null, warnings: [], parentText: '' });
+const none = (ok: boolean, bookkeeping: Bookkeeping | null = null): KidView => ({ kidText: null, truncated: false, bookkeeping, memory: [], learned: [], ok, section: null, warnings: [], parentText: '' });
 
 const FENCE_OR_H2 = /^\s*(?:```|~~~|## )/m;
 
@@ -67,10 +69,10 @@ export function kidSource(t: Transcript): string | null {
 export function deriveKidView(t: Transcript, policy: { replyMaxChars: number }): KidView {
   if (!t.final) return none(false);
   if (!t.final.ok || !t.final.text) return none(t.final.ok);
-  const { body, bookkeeping, memory } = parseSections(kidSource(t) ?? t.final.text);
+  const { body, bookkeeping, memory, learned } = parseSections(kidSource(t) ?? t.final.text);
   const board = parseBoard(body);
   const { lines } = board.section;
-  if (!lines.length && !board.section.acts?.length) return { ...none(true, bookkeeping), memory, warnings: board.warnings.map((w) => w.text), parentText: board.tail };
+  if (!lines.length && !board.section.acts?.length) return { ...none(true, bookkeeping), memory, learned, warnings: board.warnings.map((w) => w.text), parentText: board.tail };
   let truncated = false;
   const cut = lines.map((l) => {
     const r = truncateReply(l.text, policy.replyMaxChars);
@@ -79,7 +81,7 @@ export function deriveKidView(t: Transcript, policy: { replyMaxChars: number }):
   });
   const section: BoardSection = { ...board.section, lines: cut };
   const kidText = cut.map((l) => l.text).join('\n');
-  return { kidText: kidText || null, truncated, bookkeeping, memory, ok: true, section, warnings: board.warnings.map((w) => w.text), parentText: board.tail };
+  return { kidText: kidText || null, truncated, bookkeeping, memory, learned, ok: true, section, warnings: board.warnings.map((w) => w.text), parentText: board.tail };
 }
 
 /** 孩子端的一条:自己问的话(别人问的不显示)+ 老师给孩子的话 + 配音;出错的运行什么都不出现(问句还在) */

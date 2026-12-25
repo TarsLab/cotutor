@@ -41,6 +41,7 @@ import { bookTitle, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookWordTables, charSay, lessonOfRow, type WordTables } from '../../memory/textbook-words.ts';
 import { findLesson } from '../../chalk/kit/book.ts';
 import { bookLast } from '../../runtime/journal/book-last.ts';
+import { noteDictation } from '../../runtime/learned.ts';
 import { listDictations } from '../../runtime/activities.ts';
 import { parseFrontmatter } from '../../shared/frontmatter.ts';
 import { parseActivity } from '../../runtime/activity.ts';
@@ -65,6 +66,8 @@ export interface DictationDeps {
   say(text: string, tutor: string | null): Promise<string | null>;
   /** 课本听写的已审报词。未覆盖返回 undefined，已审录音损坏返回 null。 */
   approved?(tutor: string | null, book: NonNullable<Session['book']>, word: DictationWord): Promise<{ file: string; cue?: string } | null | undefined>;
+  /** 一次听写刚交上来:按课听写的，「学到这儿」的线照它走 */
+  finished?(s: Session, now: Date): Promise<void>;
   /** 念的老师配了音色没有:没有就孩子端直接提示叫家长,不念浏览器合成声 */
   voiced(tutor: string | null): boolean;
   /** 一个字的笔画中线(hanzi-writer-data);数据里没有 → null */
@@ -116,6 +119,7 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
       // 划掉同一行里的词后，听写顺序与课本下标不再对应。始终按原报词匹配，更新组词不改听写记录。
       return approvedTrack(w, id.sha256, voice, 'dictation', [book.table, book.key, word.chars, word.say ?? word.chars]);
     },
+    finished: (s, now) => noteDictation(ws(), s, now),
     async say(text, tutor) {
       const voice = tutor ? cardVoice(ws().config.tutors, tutor) : undefined;
       if (!voice) return null;
@@ -534,6 +538,7 @@ async function handleSession(method: string, url: URL, deps: DictationDeps, body
       s.asked = s.first.map((a, k) => (a!.judges.some((j) => j.ask) && !a!.chars.some((c) => c.revealed) ? k : -1)).filter((k) => k >= 0);
       s.checkedAt = now.toISOString();
       await writeSession(root, s);
+      await deps.finished?.(s, now);
     }
     return { status: 200, json: kidView(s, deps.display(s.tutor), deps.voiced(s.tutor)) };
   }

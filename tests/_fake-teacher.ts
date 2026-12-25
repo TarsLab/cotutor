@@ -94,6 +94,8 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('最后请说')) parts.push('鸭子英文怎么说? [[请 说 duck]]');
   if (msg.includes('家长段')) parts.push('## 家长\n他其实会了。');
   if (msg.includes('把你的记忆整理一遍')) parts.push('## 记忆\n- 改:凑十他懂 → 凑十熟练了\n- 删:家长写的别出选择题\n- 整理时新记的\n- 删:没有这句话');
+  // 孩子亲口说学过(tests/learned-clues.test.ts):一条照课本写，一条课本里没有
+  if (msg.includes('这课学过了')) parts.push('## 学过\n- 《语文园地一》\n- 《没有这课》');
   if (msg.includes('记住它')) parts.push('## 记忆\n- 讲角用手指比划他马上懂\n- 家长说别出选择题\n- 第三条会被丢掉');
   if (msg.includes('改记忆')) parts.push('## 记忆\n- 改:讲慢点他跟得上 → 讲慢点才跟得上\n- 删:爱用手指数');
   if (msg.includes('记孩子')) parts.push('## 记忆\n- 孩子:卡住时会先说我不会,先肯定他做对的部分。证据:「我不会」\n- 讲角用手指比划');

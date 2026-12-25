@@ -20,7 +20,7 @@ import { localDate, localMinute } from '../shared/time.ts';
 import { conversationFiles, HOMEWORK_TITLE, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
 import { actsGuide } from '../board/acts-guide.ts';
-import { activityBase, usesSchoolProgress, parseActivity, renderTutorSection } from './activity.ts';
+import { activityBase, usesLearned, parseActivity, renderTutorSection } from './activity.ts';
 import { activityFile } from './activities.ts';
 import { readActivity, threadActivity } from './activity-state.ts';
 import { lookupTextbook, recallPicture } from './textbook-recall.ts';
@@ -81,8 +81,8 @@ import { courseRange } from '../shared/courseware.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
-import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress.ts';
-import { schoolDay, schoolLocation } from '../schema/school-progress.ts';
+import { hasLearned } from '../memory/learned.ts';
+import { learnedLine, learnedThrough, noteHomework, noteMedal, noteSaid } from './learned.ts';
 import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
 import { lessonActivities, withBookActivities, withWritingActivities } from '../memory/textbook-activities.ts';
 import { generationId } from '../memory/textbook-disk.ts';
@@ -359,30 +359,21 @@ async function attachWordRecall(pack: ContextPack, ws: Workspace, tutor: string,
   const word = askedWord(text);
   if (!word) return;
   const result = await lookupTextbook(ws, tutor, now, word, readOnly).catch(() => '');
-  if (result) (pack.lookup ??= []).push('按学校进度查「' + word + '」 ' + result);
+  if (result) (pack.lookup ??= []).push('查「' + word + '」在学过的课里 ' + result);
 }
 
-/** 课堂和干跑都从同一册取进度。干跑即使需要重建索引也不写缓存。 */
-async function schoolContext(ws: Workspace, file: string, opts: { index?: LessonBook['index']; readOnly?: boolean; needIndex?: boolean; methods?: boolean } = {}) {
+/** 课堂和干跑都从同一册取「学到这儿」的线。干跑即使需要重建索引也不写缓存。 */
+async function learnedContext(ws: Workspace, active: string | null, file: string, opts: { index?: LessonBook['index']; readOnly?: boolean; needIndex?: boolean } = {}) {
   let index = opts.index;
   try {
-    if (!index && (opts.needIndex || await hasSchoolProgress(ws.root))) {
-      index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), file, opts.readOnly) ?? undefined;
-      if (!index) throw new Error('课本暂时读不到');
-    } else if (!index && opts.methods) {
-      index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), file, 'installed') ?? undefined;
-    }
-    const at = index?.sha256
-      ? schoolLocation(index, (await readSchoolProgress(ws.root, index.sha256)).current)
-      : null;
-    const title = index?.title ?? volumeTitle(file);
-    const schoolProgress = at
-      ? `孩子标记《${title}》${at.title ? '〈' + at.title + '〉' : ''}${at.printed ? '第' + at.printed : 'PDF第' + at.page}页${at.on ? '（' + schoolDay(at.on) + '标记）' : ''}。`
-      : `《${title}》尚未标记学校进度。`;
-    return { index, schoolProgress, mark: at?.page };
+    // 还没画过线的家庭，孩子说第一句时不为它现拆一册 PDF，装过分块包的直接用现成的
+    const parse = opts.needIndex || await hasLearned(ws.root);
+    index ??= await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), file, parse ? opts.readOnly : 'installed') ?? undefined;
+    if (!index && parse) throw new Error('课本暂时读不到');
+    return { index, learned: await learnedLine(ws, active, file, index), through: await learnedThrough(ws, active, file, index) };
   } catch {
-    const problem = `《${volumeTitle(file)}》的学校进度暂时读不到。`;
-    return { index, problem, schoolProgress: problem };
+    const problem = `《${volumeTitle(file)}》学到哪暂时读不到。`;
+    return { index, problem, learned: problem, through: null };
   }
 }
 
@@ -393,20 +384,20 @@ export async function packDryRun(ws: Workspace, tutor: string, input: { from: Me
   const report = {} as PackReport;
   const act = input.activity ? await activityParts(ws, tutor, input.activity) : null;
   const def = input.activity && await readActivity(ws, tutor, input.activity.name);
-  const file = usesSchoolProgress(def) ? (await tutorBooks(ws, tutor, input.at)).active : null;
+  const file = usesLearned(def) ? (await tutorBooks(ws, tutor, input.at)).active : null;
   const textbook = def?.base === 'textbook' ? file ?? undefined : undefined;
   const methods = input.from === 'kid' && isMathHomework(def ? activityBase(def) : null, t.subject);
   const referenceBook = methods ? file ?? undefined : undefined;
   const pack = await gatherContext(ws, tutor, { from: input.from, at: input.at, textbook, referenceBook, ...(input.from === 'kid' ? { query: input.text } : {}), ...(act ? { agent: act.memory.agent } : {}) }, report);
   if (file && input.from === 'kid') {
-    const school = await schoolContext(ws, file, { readOnly: true, methods });
-    pack.schoolProgress = school.schoolProgress;
-    if (methods && school.index && !school.problem) await attachHomeworkMethods(ws, pack, {
-      index: school.index, mark: school.mark, at: input.at, activity: input.activity, speech: input.text,
+    const at = await learnedContext(ws, file, file, { readOnly: true });
+    pack.learned = at.learned;
+    if (methods && at.index && !at.problem) await attachHomeworkMethods(ws, pack, {
+      index: at.index, through: at.through, at: input.at, activity: input.activity, speech: input.text,
     });
   }
   const policy = resolvePolicy(ws.config, tutor);
-  if (policy.tools !== 'on' && input.from === 'kid' && usesSchoolProgress(def) && canonicalSubject(t.subject) === '语文')
+  if (policy.tools !== 'on' && input.from === 'kid' && usesLearned(def) && canonicalSubject(t.subject) === '语文')
     await attachWordRecall(pack, ws, tutor, input.at, input.text, true);
   // 和 send 同一条规矩:孩子的话不带工具时,只有工具才用得上的路径不进包
   if (policy.tools !== 'on' && input.from === 'kid') { delete pack.refs; delete pack.vault; }
@@ -1167,14 +1158,14 @@ export class Runner {
   }
   private pinyinOf: { key: string; read: Promise<(word: string) => string[]> } | null = null;
 
-  /** 只给启用了学校进度的语文作业本取图。实时嘴念到「写」时整轮讲稿可能还没落盘。 */
+  /** 只给看得到「学到这儿」的语文作业本取图。实时嘴念到「写」时整轮讲稿可能还没落盘。 */
   async homeworkIllustration(tutor: string, date: string, thread: string, word: string): Promise<Buffer | null> {
     const ws = this.getWs();
     if (canonicalSubject(ws.config.tutors[tutor]?.subject) !== '语文') return null;
     const { messages } = await readIndex(ws, tutor, date);
     const activity = threadActivity(messages, thread);
     const def = activity && await readActivity(ws, tutor, activity.name);
-    if (def?.base !== 'homework' || !usesSchoolProgress(def)) return null;
+    if (def?.base !== 'homework' || !usesLearned(def)) return null;
     const lesson = await readLesson(ws, tutor, date, thread);
     if (!lesson.pages.some(p => p.kind === 'photo' && p.day)) return null;
     if (lesson.hanzi?.text !== word) {
@@ -1186,7 +1177,7 @@ export class Runner {
     return recallPicture(ws, tutor, (this.opts.now ?? (() => new Date()))(), word);
   }
 
-  /** 数学作业里的课本演示。换题、切册、换包或不再用学校进度，都要重新取材。 */
+  /** 数学作业里的课本演示。换题、切册、换包或线往回挪了，都要重新取材。 */
   async homeworkExample(tutor: string, date: string, thread: string, job: string, slot: number) {
     const ws = this.getWs();
     if (!isMathHomework('homework', ws.config.tutors[tutor]?.subject)) return null;
@@ -1195,7 +1186,7 @@ export class Runner {
     if (!act) return null;
     const activity = threadActivity(messages, thread);
     const def = activity && await readActivity(ws, tutor, activity.name);
-    if (def?.base !== 'homework' || !usesSchoolProgress(def)) return null;
+    if (def?.base !== 'homework' || !usesLearned(def)) return null;
     const page = lessonPage(await readLesson(ws, tutor, date, thread));
     if (page?.kind !== 'photo' || !page.day) return null;
     const source = (await readRunFile(ws, tutor, date, job))?.sources?.bookMethods?.[slot - 1];
@@ -1256,8 +1247,9 @@ export class Runner {
       ? read(text + '\n刚才只找到了题框。请逐题读框里的算式、题目和图上能看清的字，每一行都给 full 和 box。空着的答案留空。') : undefined;
     const pending = [];
     for (const rel of photos) {
-      const bg = (await startWords(join(ws.root, rel), read(text), { now: this.opts.now, mathRetry, waitForActive: wait }))?.done;
-      if (!bg) continue;
+      const words = (await startWords(join(ws.root, rel), read(text), { now: this.opts.now, mathRetry, waitForActive: wait }))?.done;
+      if (!words) continue;
+      const bg = base === 'homework' && usesLearned(def) ? words.then(() => noteHomework(ws, tutor, rel, (this.opts.now ?? (() => new Date()))())) : words;
       this.background.add(bg);
       if (wait) pending.push(bg);
       void bg.then(() => this.background.delete(bg), () => this.background.delete(bg));
@@ -1322,15 +1314,16 @@ export class Runner {
     const bookTitle = pageBase === 'textbook' ? active.textbook : fresh ? actDef?.book : first?.book;
     const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, course: String(threadRun?.params.课件 ?? ''), bookTitle, read: actDef?.read === 'aloud', archive: !input.eval && !input.replayOf }) : null;
     const math = isMathHomework(pageBase, t.subject);
-    const methods = math && input.from === 'kid' && usesSchoolProgress(actDef);
-    const file = pageBase === 'homework' && usesSchoolProgress(actDef) ? (await tutorBooks(ws, tutor, now)).active : pageBase === 'textbook' ? bookTitle : null;
-    const school = file && les ? await schoolContext(ws, file, { index: les.src.book?.index, needIndex: pageBase === 'homework' && actDef?.cards === 'pinyin', methods }) : null;
+    const methods = math && input.from === 'kid' && usesLearned(actDef);
+    const inUse = usesLearned(actDef) ? (await tutorBooks(ws, tutor, now)).active : null;
+    const file = pageBase === 'homework' ? inUse : pageBase === 'textbook' ? bookTitle : null;
+    const book = file && les ? await learnedContext(ws, inUse, file, { index: les.src.book?.index, needIndex: pageBase === 'homework' && actDef?.cards === 'pinyin' }) : null;
     if (les && pageBase) {
       if (input.action === 'recall') les.src.recallOnly = true;
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
       const cardBook = pageBase === 'homework' && actDef?.cards === 'pinyin' ? photoBook(ws, tutor, bookTitle) : null;
       if (cardBook) {
-        const index = school ? school.index : (await this.bookOf(ws, tutor, now)).book?.index;
+        const index = book ? book.index : (await this.bookOf(ws, tutor, now)).book?.index;
         les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(index ?? null) };
       }
       active.lesson = { base: pageBase, src: les.src, at: les.lesson, ...(cardBook && !input.eval && !input.replayOf ? { cardBook } : {}) };
@@ -1381,7 +1374,7 @@ export class Runner {
     // 系统任务带只读的(以前是整份白名单,照片里一句话就能让老师拿 Bash 读写 workspace 外);policy.tools: on 的老师总是整份。
     // 不带的那轮,只有工具才用得上的路径(refs / vault)不进包
     const tools: ToolSet = course || actDef?.base === 'courseware' ? 'off' : policy.tools === 'on' ? 'on' : input.from !== 'kid' || seen.length > 0 ? 'read' : 'off';
-    const recall = input.from === 'kid' && !course && usesSchoolProgress(actDef) && canonicalSubject(t.subject) === '语文';
+    const recall = input.from === 'kid' && !course && usesLearned(actDef) && canonicalSubject(t.subject) === '语文';
     if (tools === 'off') {
       delete pack.refs; delete pack.vault;
       if (recall) await attachWordRecall(pack, ws, tutor, now, input.text);
@@ -1389,10 +1382,10 @@ export class Runner {
     if (seen.length) { pack.photos = seen; pack.photoFiles = seen.map((p) => join(ws.root, p)); }
     if (last?.backMinutes !== undefined && !input.bookkeep) pack.backMinutes = last.backMinutes;
     if (les?.problem) activityWarn.push(les.problem);
-    if (school?.problem) activityWarn.push(school.problem);
-    if (school) pack.schoolProgress = school.schoolProgress;
-    const bookMethods = methods && school?.index && !school.problem ? await attachHomeworkMethods(ws, pack, {
-      index: school.index, mark: school.mark, at: now, activity: activityRun, speech: input.text, photos: clues, notes: gathered.notes,
+    if (book?.problem) activityWarn.push(book.problem);
+    if (book) pack.learned = book.learned;
+    const bookMethods = methods && book?.index && !book.problem ? await attachHomeworkMethods(ws, pack, {
+      index: book.index, through: book.through, at: now, activity: activityRun, speech: input.text, photos: clues, notes: gathered.notes,
       pending: photos.some(src => !les?.src.photos?.[src] || les.running.includes(src)),
     }) : undefined;
     if (active.lesson && bookMethods && !input.eval && !input.replayOf) {
@@ -1437,8 +1430,11 @@ export class Runner {
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job,
       ...(slate.told.length ? { told: slate.told } : {}) });
     // 口头题：孩子真说到了题里的内容，就在书上盖印。重放和评测不算。
-    if (slate?.prose && input.practice?.prose?.phase === 'do' && !input.practice.prose.closed && input.from === 'kid' && !input.eval && !input.replayOf && saidEnough(slate.prose.prose.task, input.text))
-      await sealProse(ws.root, slate.prose.source, slate.prose.page, slate.prose.zone, slate.prose.prose, now);
+    if (slate?.prose && input.practice?.prose?.phase === 'do' && !input.practice.prose.closed && input.from === 'kid' && !input.eval && !input.replayOf && saidEnough(slate.prose.prose.task, input.text)) {
+      const { source, page, zone, prose } = slate.prose;
+      await sealProse(ws.root, source, page, zone, prose, now);
+      if (les?.src.book) await noteMedal(ws, les.src.book.index, page, zone, now);
+    }
     // 运行记录:除了系统提示的来源(activity 文件)与技能,还记这轮带进上下文的每篇笔记、替老师查的每个文件,事后重建得出老师看到的是哪一版
     const notesSent = (pack.notes ?? []).map((n) => ({ role: n.role, path: n.path, hash: textHash(n.text), chars: n.text.length, ...(n.cut ? { cut: true as const } : {}) }));
     await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, sources: { ...(await snapshotSources(ws, threadRun ? activityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved, ...(bookMethods ? { bookMethods } : {}) } });
@@ -1683,11 +1679,15 @@ export class Runner {
     const book = active.textbook && volumeTitle(active.textbook);
     const memory = kidView.memory.length ? await this.planMemoryOf(ws, tutor, date, kidView.memory, asked, kidSaid(latest.messages, asked?.tidy ? null : thread), asked?.tidy ? null : threadMemoryAdds(latest.messages, thread, job), policy.contextPack.entryChars, owner, book) : null;
     if (memory?.proposals.length) patch((m) => ({ ...m, memoryProposals: memory.proposals }));
+    // 「## 学过」段:孩子这一轮亲口说的才算；课本里对不上的写进提醒
+    const learnedFile = kidView.learned.length && asked?.from === 'kid' && !asked.replayOf && !asked.eval && usesLearned(actFile)
+      ? active.textbook ?? (await tutorBooks(ws, tutor, new Date(asked.at))).active : null;
+    const missed = learnedFile ? await noteSaid(ws, learnedFile, kidView.learned, new Date(asked!.at)) : [];
     // 记账那轮:「## 记账」段 → 这个话题在日记里的一段;写进去的原文记在这轮上,删话题时从日记里摘掉(memory/vault.ts 的 undoThreadVault)
     const bookThread = asked?.bookkeep?.thread;
     const t = ws.config.tutors[tutor];
     const diary = bookThread ? planDiary({ date, book, index: next, thread: bookThread, bookkeeping: kidView.bookkeeping, subject: t?.subject ?? t?.display ?? tutor, keepScore: ws.config.vault.keepScore }) : null;
-    const vaultWarnings = [...(memory?.warnings ?? []), ...(diary ? ('warning' in diary ? [diary.warning] : diary.notes) : [])];
+    const vaultWarnings = [...missed.map(x => `「## 学过」写的「${x}」在课本里没找到`), ...(memory?.warnings ?? []), ...(diary ? ('warning' in diary ? [diary.warning] : diary.notes) : [])];
     // 先在索引上记一笔 pending,再写 vault,写完换成结果(《运行层行为设计》§5):中间断了,下次记账、删话题前由 recoverPending 对照文件补
     const mp = memory?.plan;
     const cp = memory?.child;

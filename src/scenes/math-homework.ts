@@ -1,5 +1,5 @@
 /**
- * 数学作业给老师找同一册里的讲法。先对题意，再用学校书签附近的课、最近翻到的地方排次序。
+ * 数学作业给老师找同一册里的讲法。先对题意，再用「学到这儿」的线附近的课、最近翻到的地方排次序。
  * 数字可能正是孩子写错的得数，口诀只看因数，分东西先看问的是哪一个量。这里不判题。
  */
 import type { BookIndex, GuideMethod } from '../schema/index.ts';
@@ -124,7 +124,8 @@ function lessonStarts(index: Pick<BookIndex, 'lessons'>, mark: number): number[]
 }
 
 export function matchHomework(index: Pick<BookIndex, 'lessons'>, methods: readonly GuideMethod[], opts: {
-  mark?: number; reading?: ReadingPlace; speech: string; photos?: readonly HomeworkClue[]; scope?: string; restrictions?: string; pending?: boolean;
+  /** 线停在第几页；below = 同一页上排在线下面的题 */
+  mark?: number; below?: ReadonlySet<string>; reading?: ReadingPlace; speech: string; photos?: readonly HomeworkClue[]; scope?: string; restrictions?: string; pending?: boolean;
 }): Match[] {
   const { mark, reading } = opts;
   const speech = compact(opts.speech);
@@ -157,29 +158,29 @@ export function matchHomework(index: Pick<BookIndex, 'lessons'>, methods: readon
       if (!fit) continue;
       // 讲稿正文顺带提过的概念（如分组题里的线段图）不能单独推翻作者写的适用条件。
       if (prep && fit < 10 && !topic?.score(title, title)) continue;
-      const future = mark && page > mark;
+      const future = mark && (page > mark || (page === mark && opts.below?.has(item.zone)));
       if (future && (!topic?.explicit || fit < 11 || clue.label === '本次范围' || item.kind !== 'example')) continue;
       const offset = starts.findIndex(p => page >= p);
       const recent = !future && reading && (reading.page ? reading.page === page : page >= reading.pages[0] && page <= reading.pages[1]);
       const why = [clue.label + '涉及' + (topic?.name ?? item.name)];
-      if (future) why.push('题目明示，超出书签');
-      else if (mark) why.push(offset === 0 ? '书签所在课' : offset < 0 ? '回查前面的课' : '书签往前' + offset + '课');
+      if (future) why.push('题目明示，在线下面');
+      else if (mark) why.push(offset === 0 ? '线停着的课' : offset < 0 ? '回查前面的课' : '线往前' + offset + '课');
       if (recent) why.push('最近翻到');
       if (item.kind === 'example') why.push('课本例题');
       const score = fit + (future ? -5 : offset >= 0 ? 4 - offset : 0) + (recent ? 2 : 0) +
         (item.kind === 'example' ? 2 : 0) + (prep ? 1 : 0);
-      // 泛问「口诀」或只有活动范围时，书签加分可能也很高，只给老师作文字参考。
+      // 泛问「口诀」或只有活动范围时，线附近的加分可能也很高，只给老师作文字参考。
       ranked.push({ item, score, why: why.join('，'), ...(clue.label === '本次范围' || fit < 10 ? { referenceOnly: true } : {}) });
     }
     // 能听清孩子在问哪种题就不混入照片上的另一题。
     if (clue.label === '口述' && (topic || ranked.length)) break;
   }
   if (!ranked.length && opts.pending && mark && !photos.length && !noTimes && /^(?:请)?(?:帮我)?(?:检查(?:一下)?(?:作业)?|看看)?[。!]*$/.test(speech)) {
-    // 第一张原图随本轮送到，认字仍在后台。没有题意时只备书签附近的例题，不能标成题目命中。
+    // 第一张原图随本轮送到，认字仍在后台。没有题意时只备线附近的例题，不能标成题目命中。
     for (const item of methods) {
-      if (item.page > mark || item.page < (starts[1] ?? starts[0]) || item.kind !== 'example') continue;
+      if (item.page > mark || opts.below?.has(item.zone) || item.page < (starts[1] ?? starts[0]) || item.kind !== 'example') continue;
       if (forbidden && division.test(item.name + item.speech)) continue;
-      ranked.push({ item, score: item.page, provisional: true, why: '新照片还在认字，仅按书签附近的例题备选' });
+      ranked.push({ item, score: item.page, provisional: true, why: '新照片还在认字，仅按学到这儿附近的例题备选' });
     }
   }
   ranked.sort((a, b) => b.score - a.score || a.item.page - b.item.page);

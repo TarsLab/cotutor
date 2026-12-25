@@ -21,9 +21,9 @@ export const ContextPackSchema = z.object({
   semester: z.string().optional(),
   /** 本话题绑定的课本和它与孩子当前学期的关系，记账轮也带。 */
   textbook: z.string().optional(),
-  /** 孩子标记的学校页码，供课本和启用 schoolProgress 的照片册读取。 */
-  schoolProgress: z.string().optional(),
-  /** 同一册最近翻到哪。和学校书签独立，不说明已经学会。 */
+  /** 在学到哪一课哪道题、看什么知道的。课本和头上写了 learned 的照片册才有。 */
+  learned: z.string().optional(),
+  /** 同一册最近翻到哪。和「学到这儿」的线无关，不说明已经学会。 */
   readingPosition: z.string().optional(),
   /** 数学检查作业可借用的课本讲法，逐条带出处。 */
   bookMethods: z.array(z.string()).max(2).optional(),

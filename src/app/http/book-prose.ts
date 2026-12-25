@@ -14,6 +14,7 @@ import { synthesizeTimed } from '../../media/tts.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import { ProseChangeSchema, proseChangeOk, proseProgress, readProse, saveProse } from '../../runtime/journal/book-prose.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
+import { noteMedal } from '../../runtime/learned.ts';
 import type { Runner } from '../../runtime/runner.ts';
 import { DATE_RE, canonicalSubject, cardVoice, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
 import type { RouteResult } from './app.ts';
@@ -46,7 +47,7 @@ async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?
 }
 
 export async function bookProse(o: {
-  ws: Workspace; runner: Pick<Runner, 'proseGrade'>; method: string; url: URL; body: unknown;
+  ws: Workspace; runner: Pick<Runner, 'proseGrade'>; now: Date; method: string; url: URL; body: unknown;
   material(q: URLSearchParams): Promise<Material>;
 }): Promise<RouteResult> {
   const { ws, method } = o, q = o.url.searchParams, tutor = q.get('tutor') ?? '', teacher = ws.config.tutors[tutor];
@@ -82,5 +83,6 @@ export async function bookProse(o: {
   }
   if (method !== 'POST' || f.prose.task.kind === 'oral') return invalid;
   const { text, ...graded } = await o.runner.proseGrade(source, f.page, f.zone, f.prose);
+  if (graded.progress.done) await noteMedal(ws, book.index, f.page, f.zone, o.now);
   return { status: 200, json: { ...graded, ...(text ? { feedback: gridFeedback(ws, tutor, text) } : {}) }, cacheControl: 'no-store' };
 }

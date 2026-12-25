@@ -26,7 +26,7 @@ export interface BrainRequest {
   systemBody?: string;
   effort?: Policy['effort'];
   tools: ToolSet;
-  /** 语文课本和作业本的只读查词。课本、分块与学校进度都由运行层挑。 */
+  /** 语文课本和作业本的只读查词。课本、分块与学到哪都由运行层挑。 */
   lookupTextbook?: (word: string) => Promise<string>;
   /** 只读工具读得到的目录(workspace 根、vault) */
   readDirs: readonly string[];

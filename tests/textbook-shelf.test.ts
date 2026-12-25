@@ -15,6 +15,7 @@ import { kidHomeView } from '../src/runtime/home/store.ts';
 import { lessonPage } from '../src/board/lesson.ts';
 import { readLesson, updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { packDryRun } from '../src/runtime/runner.ts';
+import { setLearned } from '../src/memory/learned.ts';
 import { schoolView, type SchoolProgress } from '../src/schema/school-progress.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'cotutor-shelf-'));
@@ -206,7 +207,7 @@ try {
   const page = async () => lessonPage(await readLesson(ctx.ws, tutor, date, a.thread))!;
   const initial = await page();
   const prompt = await say(a.thread, '小鱼吹泡泡怎么读，记住它');
-  assert.ok(prompt.includes('孩子标记《' + bookTitle(old) + '》〈小鱼吹泡泡〉第1页（12月7日标记）。'));
+  assert.ok(prompt.includes('《' + bookTitle(old) + '》是以前的册，整册学过。'));
   assert.deepEqual((await getProgress()).state.current, shown);
   assert.match(prompt, /孩子现在读二年级上，这是以前学期的课本/);
   assert.ok(prompt.includes('讲法来自' + bookTitle(old)));
@@ -214,26 +215,27 @@ try {
   const b = await enter(current);
   assert.notEqual(a.thread, b.thread);
   const other = await say(b.thread);
-  assert.ok(other.includes('《' + bookTitle(current) + '》尚未标记学校进度'));
+  assert.ok(other.includes('《' + bookTitle(current) + '》还没有线，学到哪还不知道。'));
   const currentUrl = '/api/kid/textbook/progress?' + new URLSearchParams({ tutor, date, thread: b.thread });
   const otherSource = (await getProgress(currentUrl)).source;
   const homeworkContext = () => packDryRun(ctx.ws, tutor, {
     from: 'kid', at: now, text: '这个字怎么写', activity: { name: '检查作业', params: {} },
   });
   const { pack: unmarked } = await homeworkContext();
-  assert.equal(unmarked.schoolProgress, `《${bookTitle(current)}》尚未标记学校进度。`);
+  assert.equal(unmarked.learned, `《${bookTitle(current)}》还没有线，学到哪还不知道。`);
+  await setLearned(root, otherSource, { page: mark.page, y: 300, label: '课后第 1 题' }, date, now);
   assert.equal((await route('PUT', currentUrl, ctx, { source: otherSource, revision: 0, mark })).status, 200);
   const { pack: marked } = await homeworkContext();
-  assert.deepEqual(marked, { ...unmarked, schoolProgress: `孩子标记《${bookTitle(current)}》〈小鱼吹泡泡〉第1页（12月7日标记）。` });
+  assert.deepEqual(marked, { ...unmarked, learned: `《${bookTitle(current)}》学到〈小鱼吹泡泡〉第1页课后第 1 题（12月7日手动改的）。` });
   const homework = await ctx.runner.send(tutor, { from: 'kid', newThread: true, activity: { name: '检查作业', params: {} }, text: '这个字怎么写' });
   await homework.done;
-  assert.ok((await readRunFile(ctx.ws, tutor, date, homework.job))!.prompt.includes('孩子标记《' + bookTitle(current) + '》〈小鱼吹泡泡〉第1页'));
+  assert.ok((await readRunFile(ctx.ws, tutor, date, homework.job))!.prompt.includes('《' + bookTitle(current) + '》学到〈小鱼吹泡泡〉第1页课后第 1 题'));
   const story = { name: '看图说话', params: {} };
   const picture = await packDryRun(ctx.ws, tutor, { from: 'kid', at: now, text: '我们一起看图', activity: story });
-  assert.equal(picture.pack.schoolProgress, undefined);
+  assert.equal(picture.pack.learned, undefined);
   const storyRun = await ctx.runner.send(tutor, { from: 'kid', newThread: true, activity: story, text: '我们一起看图' });
   await storyRun.done;
-  assert.ok(!(await readRunFile(ctx.ws, tutor, date, storyRun.job))!.prompt.includes('schoolProgress:'));
+  assert.ok(!(await readRunFile(ctx.ws, tutor, date, storyRun.job))!.prompt.includes('\n  learned:'));
   assert.equal((await edit({ revision: 1, undo: true })).status, 200);
   assert.deepEqual((await getProgress()).state, { revision: 2, current: null });
   assert.deepEqual((await getProgress(currentUrl)).state.current, shown);

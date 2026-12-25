@@ -1,8 +1,8 @@
 /**
- * 最终文本里的「## 记账」「## 记忆」段:剥出来给应用,剩下的是给孩子的话。
+ * 最终文本里的「## 记账」「## 记忆」「## 学过」段:剥出来给应用,剩下的是给孩子的话。
  * 宽容解析:段在但解析不出(没有 thread、没有 name…)就整段留在正文里——格式是增强不是门槛。
  */
-import { BOOKKEEPING_HEADING, BookkeepingSchema, MEMORY_HEADING, type Bookkeeping } from '../schema/index.ts';
+import { BOOKKEEPING_HEADING, BookkeepingSchema, LEARNED_HEADING, MEMORY_HEADING, type Bookkeeping } from '../schema/index.ts';
 
 export interface ParsedSections {
   /** 去掉固定段后的正文 */
@@ -11,6 +11,8 @@ export interface ParsedSections {
   bookkeeping: Bookkeeping | null;
   /** 「## 记忆」段的条目(原话,去掉列表点);没有这段 = [] */
   memory: string[];
+  /** 「## 学过」段的条目:孩子亲口说学过的课或题;没有这段 = [] */
+  learned: string[];
   /** body 第 k 行 = 原文第 lineMap[k] 行(家长端「看原文」把解析器的行号映回原文用) */
   lineMap: number[];
 }
@@ -34,7 +36,7 @@ interface Segment {
   lines: SrcLine[];
 }
 
-const SPECIAL = new Set([BOOKKEEPING_HEADING, MEMORY_HEADING]);
+const SPECIAL = new Set([BOOKKEEPING_HEADING, MEMORY_HEADING, LEARNED_HEADING]);
 /** 固定段里合法的行:key: value / 列表项 / 缩进的子键 */
 const FIELD_LINE = /^(?:[a-z]+:\s*.*|\s*-\s+.*|\s+[a-z]+:\s*.*)$/;
 
@@ -115,6 +117,7 @@ export function parseSections(text: string): ParsedSections {
   const segs = segments(text);
   let bookkeeping: Bookkeeping | null = null;
   const memory: string[] = [];
+  const learned: string[] = [];
   const keep: string[] = [];
   const from: number[] = [];
   for (const seg of segs) {
@@ -126,10 +129,10 @@ export function parseSections(text: string): ParsedSections {
         continue;
       }
     }
-    if (seg.title === MEMORY_HEADING) {
+    if (seg.title === MEMORY_HEADING || seg.title === LEARNED_HEADING) {
       const items = body.map((l) => /^\s*[-*]\s+(.*)$/.exec(l)?.[1].trim() ?? '').filter(Boolean);
       if (items.length) {
-        memory.push(...items);
+        (seg.title === MEMORY_HEADING ? memory : learned).push(...items);
         continue;
       }
     }
@@ -147,5 +150,5 @@ export function parseSections(text: string): ParsedSections {
   let b = keep.length;
   while (a < b && !keep[a].trim()) a++;
   while (b > a && !keep[b - 1].trim()) b--;
-  return { body: keep.join('\n').trim(), bookkeeping, memory, lineMap: from.slice(a, b) };
+  return { body: keep.join('\n').trim(), bookkeeping, memory, learned, lineMap: from.slice(a, b) };
 }

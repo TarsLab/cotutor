@@ -246,6 +246,9 @@ try {
   member.textbooks.release = undefined;
   const refused = await fetchBook();
   assert(refused.status >= 400 && refused.text.includes('这一册的讲解还没有开通'), refused.text);
+  const { textbookCommand } = await import('../src/app/cli/textbook.ts');
+  await assert.rejects(textbookCommand(['fetch', file], { source: 'member' }, { workspace: root, json: false }),
+    (e: Error) => e.constructor.name === 'UsageError' && e.message.includes('这一册的讲解还没有开通'), '命令行只报一句原因，不打堆栈');
   member.textbooks.release = release4;
   assert(!(await fetchBook()).text.includes('讲解还没有开通'), '有基础分块时继续走原来的安装检查');
   console.log('会员课本匹配、安装保护、逐页对比、保留手校、离线回退与回读通过');

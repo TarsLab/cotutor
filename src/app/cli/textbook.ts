@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { lessonName } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
+import { memberMessage, MemberRequestError } from '../member/client.ts';
 import { fetchGradeAudio } from '../member/grade-audio.ts';
 import { fetchZonePack } from '../textbook-download.ts';
 import { installZonePack } from '../../memory/textbook-install.ts';
@@ -38,6 +39,11 @@ export async function listCommand(ws: Workspace, name?: string): Promise<{ books
   return { books: out };
 }
 
+/** 没登录、没开通、已到期这类会员服务的答复只报一句原因，不当内部错误打出堆栈。 */
+function refused(e: unknown): never {
+  throw e instanceof MemberRequestError ? new UsageError(memberMessage(e)) : e;
+}
+
 export async function textbookCommand(positionals: readonly string[], flags: Record<string, string | true>, o: { workspace?: string; json: boolean }): Promise<void> {
   const [sub, arg] = positionals;
   const ws = loadWorkspace(o.workspace);
@@ -45,7 +51,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
   if (sub === 'audio') {
     if (!arg) throw new UsageError('textbook audio 需要册名');
     const file = await matchFile(ws, arg);
-    const result = await fetchGradeAudio(ws, file);
+    const result = await fetchGradeAudio(ws, file).catch(refused);
     say(o.json ? JSON.stringify({ file, ...result }) :
       `《${file}》已审配音第 ${result.revision} 版，${result.count} 处，本次下载 ${result.downloaded} 段`);
     return;
@@ -53,7 +59,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
   if (sub === 'fetch') {
     if (!arg || (flags.source !== 'community' && flags.source !== 'member')) throw new UsageError('textbook fetch 要册名和 --source community 或 member');
     const name = await matchFile(ws, arg);
-    const r = await fetchZonePack(ws,name,flags.source);
+    const r = await fetchZonePack(ws, name, flags.source).catch(refused);
     say(o.json ? JSON.stringify(r) : `已为《${r.file}》安装 ${r.pages} 页分块`);
     if (!o.json && 'guide' in r) say('这一册的讲解还没有开通，这次装的是基础分块');
     if (!o.json && r.gradeAudio) say('已审配音，' + r.gradeAudio.note);

@@ -21,6 +21,8 @@ export const MemberStatusSchema = z.object({
   devices: z.array(MemberDeviceSchema).min(1).max(2), active: z.boolean(),
   coverageEnd: timestamp, betaEnd: timestamp, serverTime: timestamp,
   accessExpiresAt: timestamp.optional(), sessionExpiresAt: timestamp.optional(), sessionMaxEnd: timestamp.optional(),
+  // 这家开通了讲解的册，规范册名。旧服务不给这一项
+  books: z.array(z.string().min(1).max(60)).max(200).optional(),
 });
 export type MemberStatus = z.infer<typeof MemberStatusSchema>;
 export const MemberPairSchema = z.object({

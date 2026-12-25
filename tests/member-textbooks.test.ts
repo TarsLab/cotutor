@@ -21,6 +21,7 @@ const member = await fakeMember();
 process.env.COTUTOR_MEMBER_URL = member.url;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { memberStatus } = await import('../src/app/member/auth.ts');
 const { createContext, createHandler } = await import('../src/app/http/app.ts');
 const { root } = await initWorkspace({ slug: 'test-child', name: '小禾', grade: 2 });
 const ws = loadWorkspace(root);
@@ -229,6 +230,24 @@ try {
   assert.equal(await pointer(), saved);
   assert.deepEqual(await readLabels(), ['课文', '家庭手校']);
   assert.deepEqual(await readFile(pdf), original);
+
+  // 讲解没开通的册退回基础分块，云端连分块也没有时说明原因。已开通的册名原样带到状态里。
+  const again = await post('login/start', { label: '书房' });
+  await post('login/poll', { attemptId: again.attemptId });
+  Object.assign(member.profile, { books: ['数学二年级上册-人教版'] });
+  assert.deepEqual(await memberStatus().then(s => 'books' in s && s.books), ['数学二年级上册-人教版']);
+  member.textbooks.locked = true;
+  const fetchBook = async () => {
+    const response = await fetch(base + '/api/parent/books/fetch?source=member&file=' + encodeURIComponent(file), {
+      method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: '{}' });
+    return { status: response.status, text: await response.text() };
+  };
+  const release4 = member.textbooks.release;
+  member.textbooks.release = undefined;
+  const refused = await fetchBook();
+  assert(refused.status >= 400 && refused.text.includes('这一册的讲解还没有开通'), refused.text);
+  member.textbooks.release = release4;
+  assert(!(await fetchBook()).text.includes('讲解还没有开通'), '有基础分块时继续走原来的安装检查');
   console.log('会员课本匹配、安装保护、逐页对比、保留手校、离线回退与回读通过');
 } finally {
   await new Promise<void>(r => server.close(() => r()));

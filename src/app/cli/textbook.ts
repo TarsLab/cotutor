@@ -55,6 +55,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
     const name = await matchFile(ws, arg);
     const r = await fetchZonePack(ws,name,flags.source);
     say(o.json ? JSON.stringify(r) : `已为《${r.file}》安装 ${r.pages} 页分块`);
+    if (!o.json && 'guide' in r) say('这一册的讲解还没有开通，这次装的是基础分块');
     if (!o.json && r.gradeAudio) say('已审配音，' + r.gradeAudio.note);
     return;
   }

@@ -88,6 +88,7 @@ const errors: Record<string, string> = {
   invalid_pair: '确认信息无效，请重新发起登录。',
   unauthorized: '这台电脑已退出，请重新登录。',
   membership_expired: '会员已到期，已装的内容仍可继续使用。',
+  book_not_owned: '这一册的讲解还没有开通，已装的内容仍可继续使用。',
   expired: '确认链接已过期或已用过，请重新登录。',
   slot_changed: '登录位置有变化，请重新登录并核对电脑名称。',
   switch_limited: '换机次数已达上限，请稍后重试。已登录的电脑仍可使用。',
@@ -194,6 +195,7 @@ function summary(result: MemberStatus) {
     loggedIn: true as const, label: current.label, active: result.active, slots: result.devices.length,
     coverageEnd: result.coverageEnd, betaEnd: result.betaEnd,
     sessionExpiresAt: result.sessionExpiresAt, sessionMaxEnd: result.sessionMaxEnd,
+    ...(result.books ? { books: result.books } : {}),
   };
 }
 const loggedOut = { loggedIn: false, active: false } as const;

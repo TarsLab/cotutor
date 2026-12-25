@@ -49,7 +49,7 @@ export const GuideReleaseSchema = z
     extractor: positive,
     revision: positive,
     commit: z.string().regex(/^[a-f0-9]{40}$/),
-    review: positive,
+    review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
     units: z
       .array(

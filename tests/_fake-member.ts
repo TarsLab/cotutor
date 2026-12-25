@@ -31,7 +31,7 @@ export async function fakeMember() {
     res.end(path === state.corrupt ? '坏' : content[path]);
   });
   const objectUrl = await listen(objects);
-  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; preview?: unknown } = { books: [] };
+  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; locked?: boolean; preview?: unknown } = { books: [] };
   function manifest(): MemberDownload {
     const files = Object.entries(content).map(([path, data]) => ({
       path, size: Buffer.byteLength(data), sha256: 'sha256:' + createHash('sha256').update(data).digest('hex'), url: objectUrl + '/' + encodeURIComponent(path),
@@ -70,7 +70,7 @@ export async function fakeMember() {
     if (q.url === '/v1/textbooks?previews=1') return textbooks.legacy ? send({ reason: 'request' }, 400) : send({ books: textbooks.books });
     if (/^\/v1\/textbooks\/[a-f0-9]{64}\/preview$/.test(q.url))
       return textbooks.preview ? send(textbooks.preview) : send({ reason: 'preview_missing' }, 404);
-    if (q.url.startsWith('/v1/guides/')) return send({ reason: 'guide_missing' }, 404);
+    if (q.url.startsWith('/v1/guides/')) return textbooks.locked ? send({ reason: 'book_not_owned' }, 403) : send({ reason: 'guide_missing' }, 404);
     if (q.url.startsWith('/v1/zones/')) {
       return textbooks.release ? send({ ...textbooks.release, url: objectUrl + '/basic.zones.json' }) : send({ reason:'missing' },404);
     }

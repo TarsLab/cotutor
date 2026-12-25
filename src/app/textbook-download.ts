@@ -130,11 +130,13 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   if (!pdf) throw new Error('请先把这份 PDF 放进教材目录');
   const { sha256 } = await pdfIdentity(pdf);
   const key = zoneCatalogPath(sha256, BOOK_INDEX_VERSION);
-  let manifest: unknown, base: URL | undefined;
+  let manifest: unknown, base: URL | undefined, locked: MemberRequestError | undefined;
   if (source === 'member') {
     const session = await memberSession(PACKAGE_VERSION);
     const found = await session.guideRelease(key).catch(e => {
       if (e instanceof MemberRequestError && e.status === 404 && e.reason === 'guide_missing') return null;
+      // 有讲稿但这家没开通这一册，仍可以装基础分块
+      if (e instanceof MemberRequestError && e.status === 403 && e.reason === 'book_not_owned') { locked = e; return null; }
       throw e;
     });
     if (found) {
@@ -159,7 +161,9 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
       checkGuideRelease(combined, release.minCotutor);
       return withBookAudio(ws, sha256, await installZonePack(ws, JSON.stringify(combined), undefined, release));
     }
-    manifest = await session.zoneRelease(key);
+    manifest = await session.zoneRelease(key).catch(e => {
+      throw locked && e instanceof MemberRequestError && e.status === 404 ? locked : e;
+    });
   } else {
     const catalog = process.env.COTUTOR_ZONES_URL;
     if (!catalog) throw new Error('还没有配置社区分块目录');
@@ -171,7 +175,8 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   const release = ZoneReleaseSchema.parse(manifest);
   if (release.source !== sha256 || release.extractor !== BOOK_INDEX_VERSION) throw new Error('下载清单与选定的原件或提取版本不符');
   const data = await download(release, base);
-  return withBookAudio(ws, source === 'member' ? sha256 : undefined, await installZonePack(ws, data.toString('utf8'), release));
+  const installed = await installZonePack(ws, data.toString('utf8'), release);
+  return withBookAudio(ws, source === 'member' && !locked ? sha256 : undefined, { ...installed, ...(locked ? { guide: 'locked' as const } : {}) });
 }
 
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');

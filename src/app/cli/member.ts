@@ -34,7 +34,8 @@ export async function memberCommand(args: string[], opts: { workspace?: string; 
         const session = state.sessionExpiresAt ? '\n本机登录有效至 ' + date(state.sessionExpiresAt) + '（北京时间）。'
           + (state.sessionMaxEnd && Date.parse(state.sessionExpiresAt) < Date.parse(state.sessionMaxEnd)
             ? '联网使用会员功能会自动延长登录，最迟 ' + date(state.sessionMaxEnd) + ' 需重新登录。' : '届时需重新登录。') : '';
-        output(state, '「' + state.label + '」已登录，电脑名额 ' + state.slots + '/2。' + membership + session);
+        const books = state.books?.length ? '\n已开通讲解：' + state.books.join('、') + '。' : '';
+        output(state, '「' + state.label + '」已登录，电脑名额 ' + state.slots + '/2。' + membership + books + session);
       }
       return;
     }

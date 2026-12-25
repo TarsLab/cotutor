@@ -19,7 +19,8 @@ const map = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('face'), places: labels.refine(ls => ls.length === 4) }),
   z.strictObject({ kind: z.literal('compass'), top: side }),
   z.strictObject({ kind: z.literal('plan'), places: labels }),
-  z.strictObject({ kind: z.literal('homes'), center: label, places: labels.refine(ls => ls.length === 4) }),
+  z.strictObject({ kind: z.literal('homes'), center: label, places: labels.max(4),
+    sides: z.array(z.enum(['北', '东', '南', '西'])).min(2).max(4).optional() }),
   z.strictObject({ kind: z.literal('walk'), view: z.enum(['campus', 'river', 'floor']), points, crop: crop.optional() }),
   z.strictObject({ kind: z.literal('edges'), points, segments: z.array(tuple).min(2).max(36) }),
   z.strictObject({ kind: z.literal('join'), points }),
@@ -31,7 +32,8 @@ const map = z.discriminatedUnion('kind', [
     const { cols, rows } = m.grid ?? legacyRouteGrid;
     return !(cols * rows % m.parts);
   }
-  if (m.kind === 'homes') return !m.places.includes(m.center);
+  if (m.kind === 'homes') return !m.places.includes(m.center) &&
+    (m.sides ? m.sides.length === m.places.length && new Set(m.sides).size === m.sides.length : m.places.length === 4);
   if (m.kind === 'walk' && m.crop) return m.view === 'floor';
   if (m.kind !== 'edges') return true;
   const seen = new Set<string>();

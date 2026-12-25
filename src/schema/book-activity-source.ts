@@ -16,7 +16,7 @@ import { relationLayout } from './book-relations.ts';
 import { relationModel, wordMaterial } from './book-relation-source.ts';
 import { words } from './book-exercise-words.ts';
 import { practiceMaterial } from './book-practice-source.ts';
-import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
+import { practiceMapping, practiceTasks } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, cardRanking, rectangles, type ReviewTask } from './book-review.ts';
 import { studyMapping, validStudy, validConnection } from './book-study-source.ts';
@@ -132,7 +132,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).length(5).optional(),
-    fields: z.array(z.array(z.int().min(0).max(19)).max(5)).min(1).max(13) }),
+    fields: z.array(z.array(z.int().min(0).max(19)).max(5)).min(1).max(18) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
     material: z.record(z.string(), z.unknown()).optional(),
@@ -251,11 +251,15 @@ export function activityProblems(q: Item): string[] {
       if (a.fields.length !== fields.length || a.sequence.length !== main ||
           fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'practice') {
-      const fields = practiceFields[a.task], extra = a.task === 'factsLife' || a.task === 'poultry';
-      if (!shape(practiceGroups[a.task]) || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
+      const { fields, sizes, flexible } = practiceMapping(a.task, a.material, a.groups);
+      const extra = a.task === 'factsLife' || a.task === 'poultry';
+      if (!shape(sizes) || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
           a.whole || !q.teacher?.feedback || q.kind !== 'problem') errors.push('复习练习缺少对应的答格、入口或讲评');
-      if (a.fields.length !== fields.length || a.sequence.length !== fields.length ||
-          fields.some((row, i) => !mapped(i, ...row))) errors.push('复习练习的讲解与作答位置不符');
+      const wrong = fields.some((row, i) => flexible
+        ? a.fields[i]?.length !== row.length || row.some((j, k) => (j < sizes[0]) !== (a.fields[i][k] < sizes[0]))
+        : !mapped(i, ...row));
+      if (a.fields.length !== fields.length || a.sequence.length !== fields.length || wrong)
+        errors.push('复习练习的讲解与作答位置不符');
     } else if (a.layout === 'connections') {
       const products = a.task === 'products', fields = connectionFields(a.task);
       if (!shape(products ? productGroupSizes : []) || a.extra || a.whole || (a.pencil !== undefined) !== products ||

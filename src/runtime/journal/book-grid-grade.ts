@@ -9,6 +9,7 @@ import { gradeSorting } from './book-sorting-grade.ts';
 import { checkSharing, checkSharingChoice } from './book-sharing-grade.ts';
 import { checkTimesMove } from './book-times-grade.ts';
 import { gradeQuestions } from './book-question-grade.ts';
+import { tableHeaders } from '../../schema/book-practice-tables.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
@@ -390,7 +391,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         const incomplete = group.filter((id, i) => {
           if (!submitted.has(id)) return false;
           const { moved, l, r, t, b } = inkBounds(ink(id));
-          return !moved || (i < 4 ? Math.max(b - t, r - l) < 15 : b - t < 40);
+          return !moved || (tableHeaders(practice).includes(i) ? Math.max(b - t, r - l) < 15 : b - t < 40);
         });
         if (incomplete.length) return [{ verdict: 'unclear', corrections: incomplete }];
         return [await readClassification(practice, group, group.map(id => submitted.has(id)), model, look, paper!)];
@@ -399,7 +400,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         const blurry = new Set(paper!.fields.flatMap(({ cell }, i) => {
           if (!submitted.has(cell)) return [];
           const { moved, l, r, t, b } = inkBounds(ink(cell));
-          return !moved || (i >= 5 && i < 8 ? Math.max(b - t, r - l) < 15 : b - t < 40) ? [cell] : [];
+          return !moved || (tableHeaders(practice).includes(i) ? Math.max(b - t, r - l) < 15 : b - t < 40) ? [cell] : [];
         }));
         return readCars(practice, fresh.map(b => b.group), submitted, blurry, model, look, paper!);
       }
@@ -436,7 +437,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         const values = group.map(id => byCell.get(id) ?? undefined);
         if (length) return checkDistance(group[0], values[0], rule.answers.get(group[0])!);
         if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
-        if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!));
+        if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!), practice.material.words);
         if (practice?.task === 'sachets') {
           if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };
           return checkSachets(group, values, group.map(id => rule.answers.get(id)!));

@@ -20,11 +20,11 @@
 .bk-oral-block input:not(:focus)[data-cell],.bk-oral-block input:focus + span { opacity:0; }
 .bk-lesson-paper[data-task=classify] .bk-lesson-picture { --picture-size:clamp(120px,min(31vh,22vw),270px); }
 .bk-practice-chart {
-  display:grid; grid-template-columns:22% 39% 39%; margin:1em auto; width:min(96%,30em);
+  display:grid; margin:1em auto; width:min(96%,30em);
   background:#fff;
 }
 .bk-practice-chart > div { border:1px solid #82a3aa; padding:.16em; }
-.bk-practice-chart > div:nth-child(3n+1) { background:#fffae1; }
+.bk-practice-chart > div[data-title] { background:#fffae1; }
 .bk-practice-chart .bk-blank-target { display:block; width:100%; height:calc(var(--blank) * 1.2); box-shadow:none; }
 .bk-practice-sachets { display:flex; align-items:center; justify-content:center; gap:2vw; margin-bottom:.75em; }
 .bk-practice-sachets .bk-lesson-picture { --picture-size:min(22vh,21vw); margin:0; }
@@ -148,10 +148,7 @@
 .bk-car-task .bk-practice-chart { margin:.25em auto .5em; }
 .bk-car-task .bk-practice-chart > div { display:flex; align-items:center; justify-content:center; padding:.08em; min-width:0; }
 .bk-car-task .bk-blank-target { height:var(--blank); }
-.bk-car-task .bk-car-types { grid-template-columns:20% repeat(5,minmax(0,1fr)); }
-.bk-car-types > div:nth-child(n) { background:white; }
-.bk-car-types > div:nth-child(6n+1) { background:#fffae1; }
-.bk-car-types canvas { height:var(--blank); object-fit:contain; }
+.bk-car-types canvas { max-width:100%; height:var(--blank); object-fit:contain; }
 @media (max-width:680px) {
   .bk-car-task .bk-practice-chart { width:100%; }
   .bk-car-types > div:first-child { font-size:.85em; }

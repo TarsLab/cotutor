@@ -125,6 +125,17 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 54) {
+    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
+    for (const task of ['classify', 'cars', 'homes']) {
+      const { material } = activities.find(a => a?.layout === 'practice' && a.task === task);
+      const { words } = material;
+      delete material.words;
+      assert.throws(() => checkGuideRelease({ content }), /第 54 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 53 } }), '0.6.4');
+      material.words = words;
+    }
+  }
   if (content.revision >= 53) {
     const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
     for (const task of ['discs', 'books', 'frame', 'cube', 'balls', 'reflection']) {
@@ -468,8 +479,54 @@ try {
     assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '展开图的面数要与题稿一致');
     step.groups.to++;
   }
+  if (content.revision >= 54) {
+    replaceWords('classify', [['卡片', '图卡'], ['张数', '枚数'], ['张', '枚']], {});
+    replaceWords('homes', [['小鸡', '小鹿'], ['小动物', '小伙伴']], {});
+    replaceWords('cars', [['车型', '车种'], ['牌', '旗']], {});
+    assert.equal(renamed.size, 20);
+    const example = task => [...renamed].find(q => q.teacher.activity.task === task);
+    const cards = example('classify'), rooms = example('homes'), cars = example('cars');
+    const { material } = cards.teacher.activity;
+    // 不连续的印刷号随卡片走。保留教具旧编号或错放手势都应拦下。
+    material.cards[12].number = 37;
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具/);
+    for (const method of cards.explanation.methods)
+      for (const step of method.steps) if (step.tool?.board) step.tool.board.tokens[12].name = '37';
+    const move = cards.explanation.methods[0].steps[1].workMoves[1];
+    move[2] = 1;
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '同一编号不能拖到别的类别');
+    move[2] = 0;
+    // 只保留三间房。主讲方位顺序和题稿写格顺序不同。
+    const { teacher, explanation } = rooms, a = teacher.activity;
+    a.material.rooms.pop();
+    const removed = a.groups[0].pop();
+    a.groups[1].pop();
+    a.sequence.pop();
+    a.fields = [[], [], [0, 3], [1, 4], [2, 5]];
+    rooms.regions = rooms.regions.filter(r => r.id !== removed);
+    const steps = explanation.methods[0].steps;
+    steps.splice(-2);
+    for (const step of steps) {
+      if (step.tool) {
+        const map = step.tool.board.map;
+        map.places.pop();
+        map.sides = ['北', '西', '南'];
+      }
+      if (step.workMoves?.[0][0] === 2) step.workMoves = [[2, 1]];
+    }
+    delete explanation.targets[explanation.follow.entries.pop().hit];
+    teacher.teaching.parts.pop();
+    for (const q of [cards, rooms, cars]) {
+      const { groups, fields } = q.teacher.activity;
+      const before = groups.flat();
+      groups.forEach(g => g.reverse());
+      const after = groups.flat();
+      for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
+    }
+  }
   const fresh = await install('0.6.4');
   const pages = new Map();
+  let resized = 0;
   for (const { page, copy, original, lengths } of added) {
     if (!pages.has(page)) pages.set(page, await lines({ p: String(page) }));
     const { activities, followZones } = pages.get(page);
@@ -477,6 +534,7 @@ try {
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].fields, copy.teacher.activity.fields);
     assert.equal(activities[copy.id].starts.length, copy.explanation.follow.entries.length);
+    if (activities[copy.id].groups.flat().length !== activities[original].groups.flat().length) resized++;
     if (lengths) {
       assert.notEqual(activities[copy.id].starts.length, activities[original].starts.length);
       assert.equal(activities[copy.id].starts.length, copy.teacher.activity.groups.flat().length);
@@ -494,7 +552,7 @@ try {
     if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
-  console.log('同页新增 ' + added.length + ' 道同构题，' + added.filter(t => t.lengths).length +
+  console.log('同页新增 ' + added.length + ' 道同构题，' + resized +
     ' 道改格数，' + renamed.size + ' 道换用词或图例，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
   assert.equal(current.diagram.octaves, 4);

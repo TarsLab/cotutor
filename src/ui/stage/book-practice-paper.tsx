@@ -4,6 +4,8 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
+import { practiceOrder } from '../../schema/book-practice-tables.ts';
+import { num } from '../../schema/book-lesson-story.ts';
 import { comparisonLabel, decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { MeasurePaper } from './book-measure-paper.tsx';
@@ -71,7 +73,8 @@ function sachets({ rows, cols, strings, perString, words }: PracticeMaterial['sa
 }
 
 // 两列共用原图的房号，换住户后依然可以对照着说方向。
-const roomNumbers = ['①', '②', '③', '④'];
+const roomNumber = (i: number) => String.fromCodePoint(0x2460 + i);
+const columns = (n: number) => ({ gridTemplateColumns: '22% repeat(' + n + ',minmax(0,1fr))' });
 
 export function PracticePaper(props: Props) {
   const { plan, field, groups, blocked, illustrate, change, openAnswer, at, image, pencil } = props;
@@ -79,39 +82,46 @@ export function PracticePaper(props: Props) {
   const { task, material: m } = plan;
   const length = (index: number) => task === 'lengthUnits' && <span className="bk-length-unit">{m.scenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
   switch (task) {
-    case 'homes': return <>
-      <div>每间房住一只小动物。在房里写名字，再按房号填方向。</div>
-      <div className="bk-room-task">
-        <div className="bk-room-map">
-          <PaperCrop {...image} box={m.box} label={m.center + '家和四间空房'}/>
-          {m.rooms.map(({ at: [x, y] }, i) => <div key={i} style={{ left: x + '%', top: y + '%' }}>
-            <span>{roomNumbers[i]}</span>{field(0, i)}
-          </div>)}
+    case 'homes': {
+      const { rooms, words: w } = m, n = rooms.length, slots = practiceOrder(plan), center = m.center + w.suffix;
+      return <>
+        <div>每{w.unit}{w.room}{w.action}一{w.each}{w.resident}。在{w.room}里写名字，再按{w.room}号填方向。</div>
+        <div className="bk-room-task">
+          <div className="bk-room-map">
+            <PaperCrop {...image} box={m.box} label={center + '和' + num(n) + w.unit + '空' + w.room}/>
+            {rooms.map(({ at: [x, y] }, i) => <div key={i} style={{ left: x + '%', top: y + '%' }}>
+              <span>{roomNumber(i)}</span>{field(0, slots[i])}
+            </div>)}
+          </div>
+          <div className="bk-room-sentences">
+            {rooms.map((_, i) => <div key={i}>
+              <span>{roomNumber(i)}</span>号{w.room}在{center}的{gap(1, slots[n + i] - n)}面。
+            </div>)}
+          </div>
         </div>
-        <div className="bk-room-sentences">
-          {roomNumbers.map((label, i) => <div key={label}>
-            <span>{label}</span>号房在{m.center}家的{gap(1, i)}面。
+      </>;
+    }
+    case 'cars': {
+      const { kinds, words: w, headings } = m, n = kinds.length, slots = practiceOrder(plan);
+      const row = slots.slice(n).map(i => <div key={i}>{field(1, i - n)}</div>);
+      return <div className="bk-car-task">
+        {illustrate()}
+        <div>（1）按不同的{w.kind}分一分，填写下表。</div>
+        <div className="bk-practice-chart bk-car-types" style={columns(n)}>
+          <div data-title>{w.category}</div>
+          {kinds.map(({ box, label }) => <div key={label}>
+            <PaperCrop {...image} box={box} label={label}/>
           </div>)}
+          <div data-title>{w.quantity}</div>
+          {slots.slice(0, n).map(i => <div key={i}>{field(0, i)}</div>)}
         </div>
-      </div>
-    </>;
-    case 'cars': return <div className="bk-car-task">
-      {illustrate()}
-      <div>（1）按不同的车型分一分，填写下表。</div>
-      <div className="bk-practice-chart bk-car-types">
-        <div>汽车种类</div>
-        {m.kinds.map(({ box, label }) => <div key={label}>
-          <PaperCrop {...image} box={box} label={label}/>
-        </div>)}
-        <div>辆数</div>
-        {groups[0].map((id, i) => <div key={id}>{field(0, i)}</div>)}
-      </div>
-      <div>（2）如果分成两类，可以怎样分？</div>
-      <div className="bk-practice-chart">
-        <div>{field(1, 0)}</div><div>{field(1, 1)}</div><div>{field(1, 2)}</div>
-        <div>辆数</div><div>{field(1, 3)}</div><div>{field(1, 4)}</div>
-      </div>
-    </div>;
+        <div>（2）如果分成{headings.length === 3 ? '两' : num(headings.length - 1)}类，可以怎样分？</div>
+        <div className="bk-practice-chart" style={columns(headings.length - 1)}>
+          {row.slice(0, headings.length)}
+          <div data-title>{w.quantity}</div>{row.slice(headings.length)}
+        </div>
+      </div>;
+    }
     case 'poultry': return <>
       <div className="bk-flock-given">{poultryStem(m)}</div>
       {m.words.animals.map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
@@ -137,12 +147,16 @@ export function PracticePaper(props: Props) {
           at={at} change={change} openAnswer={openAnswer}/>
       </div>
     </>;
-    case 'classify': return <>
-      <div>（1）自己定一个标准，把下面的卡片分成两类。</div>
-      {illustrate()}
-      <div className="bk-practice-chart">{groups[0].map((id, i) => <div key={id}>{field(0, i)}</div>)}</div>
-      <div>（2）上面的分类结果还可以继续分吗？和同学交流一下。</div>
-    </>;
+    case 'classify': {
+      const n = m.words.first.bins.length;
+      return <>
+        <div>（1）自己定一个标准，把下面的{m.words.item}分成{n === 2 ? '两' : num(n)}类。</div>
+        {illustrate()}
+        <div className="bk-practice-chart" style={columns(n)}>{practiceOrder(plan).map((slot, i) =>
+          <div key={slot} data-title={i % (n + 1) === 0 || undefined}>{field(0, slot)}</div>)}</div>
+        <div>（2）上面的分类结果还可以继续分吗？和同学交流一下。</div>
+      </>;
+    }
     case 'sachets': return <>
       <div className="bk-practice-sachets">
         {illustrate()}<PaperCrop {...image} box={m.strand} label={'一' + m.words.group + m.words.item}/>

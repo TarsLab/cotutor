@@ -5,6 +5,7 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
+import { tableHeaders } from './book-practice-tables.ts';
 import { sortingKind } from './book-sorting-tasks.ts';
 import { timesLayouts } from './book-times-tasks.ts';
 import { sharingKind, sharingLayouts } from './book-sharing-tasks.ts';
@@ -158,10 +159,9 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   if (p.layout === 'practice') {
     if (p.task === 'symbols') return 'character';
     if (p.task === 'lengthUnits') return 'unit';
-    if (p.task === 'homes' || p.task === 'cars' && index >= 5 && index < 8) return 'fact';
+    if (p.task === 'homes' || (p.task === 'cars' || p.task === 'classify') && tableHeaders(p).includes(index)) return 'fact';
     if (p.task === 'poultry') return index === 4 ? 'question' : index % 2 ? 'digits' : 'equation';
     if (p.task === 'factsLife' && index === 10) return 'question';
-    if (p.task === 'classify' && index < 4) return 'fact';
     if (p.task === 'sachets' && index % 5 === 2) return 'character';
   }
   if (p.layout === 'connections') return index < printedProductCount ? 'digits' : 'division';

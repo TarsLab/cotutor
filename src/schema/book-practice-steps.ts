@@ -3,7 +3,8 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
-import { cardGroups, practiceSymbol } from './book-practice.ts';
+import { cardGroups } from './book-practice-tables.ts';
+import { practiceSymbol } from './book-practice.ts';
 import type { PracticeData, PracticeMaterial } from './book-practice-source.ts';
 import { drag, multiplicationFact, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
@@ -52,19 +53,36 @@ function calculate(i: number, { add, show }: Board, { expressions: practiceExpre
 }
 
 export const cardAt = (i: number): Point => [76 + (i % 10) * 72, i < 10 ? 54 : 134];
-function classify(i: number, { add, show }: Board, { cards }: PracticeMaterial['classify']) {
-  if (!i) {
-    add('group', drag(cardAt(0), [280, 260]));
-    add('group', drag(cardAt(9), [560, 260]));
+export function cardBoard(m: PracticeMaterial['classify'], again: boolean) {
+  const groups = cardGroups(m)[again ? 'again' : 'first'];
+  const width = 744 / groups.length;
+  const point = (k: number, j = 0) => {
+    const count = again ? groups[k].ids.length : 1;
+    const cols = count * 54 <= width ? count : Math.ceil(count / 2);
+    const dx = Math.min(70, (width - 16) / cols, cols < count ? 51 : 70);
+    const offset = (j % cols - (Math.min(cols, count - Math.floor(j / cols) * cols) - 1) / 2) * dx;
+    const at: Point = [400 + width * (k - (groups.length - 1) / 2) + offset,
+      cols < count ? 249 + Math.floor(j / cols) * 51 : 267];
+    return { at, scale: dx / 70 };
+  };
+  const ids = groups[0].ids;
+  const sweep = ids.length > 1 && ids.every((id, j) => id === ids[0] + j && cardAt(id)[1] === cardAt(ids[0])[1]);
+  return { groups, width, point, sweep };
+}
+
+function classify(i: number, { add, show }: Board, m: PracticeMaterial['classify']) {
+  const { groups, point, sweep } = cardBoard(m, i === 3);
+  if (!i || i === 3) {
+    // 再分时最后一栏可随上一栏收拢，最后一帧展示分完的整组。
+    const n = i === 3 ? Math.max(2, groups.length - 1) : groups.length;
+    groups.slice(0, n).forEach(({ ids }, k) => add('group', drag(cardAt(ids[0]), point(k).at)));
   } else if (i === 1) {
-    add('fact', swipe([320, 230], [600, 230]));
-  } else if (i === 2) {
-    add('count', swipe(cardAt(0), cardAt(8)));
-    add('count', tap(...cardAt(9)));
+    add('fact', swipe([280, 230], [650, 230]));
   } else {
-    const [triangles, circles] = cardGroups(cards);
-    add('group', drag(cardAt(triangles[0]), [84, 244]));
-    add('group', drag(cardAt(circles[0]), [363, 244]));
+    const first = groups[0].ids;
+    if (sweep) add('count', swipe(cardAt(first[0]), cardAt(first.at(-1)!)));
+    else for (const j of first) add('count', tap(...cardAt(j)));
+    for (const { ids } of groups.slice(1)) add('count', tap(...cardAt(ids[0])));
   }
   show();
 }

@@ -22,6 +22,7 @@ import { TimesPaper, timesPicture } from './book-times-paper.tsx';
 import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
 import { RelationPaper } from './book-relation-paper.tsx';
+import { tableHeaders } from '../../schema/book-practice-tables.ts';
 import { PracticePaper } from './book-practice-paper.tsx';
 import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
@@ -256,7 +257,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : moveTask === 'houses' ? '我在看你连的线…'
       : operation?.kind === 'order' ? '我在看你排的算式…'
       : operation?.kind === 'partition' ? '我在看你分的图形…'
-      : practice?.task === 'homes' ? '我在看你安排的房间和方向…'
+      : practice?.task === 'homes' ? '我在看你安排的' + practice.material.words.place + '和方向…'
       : practice?.task === 'cars' ? '我在看你的两张分类表…'
       : practice?.task === 'poultry' ? '我在看你的算式、问题和解答…'
       : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
@@ -268,7 +269,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
     // 分类名称没写全时还不能核对张数，先回到缺的名称。
-    const headers = practice?.task === 'classify' ? groups[0].slice(0, 4) : practice?.task === 'cars' ? groups[1].slice(0, 3) : [];
+    const headers = practice?.task === 'classify' || practice?.task === 'cars' ? tableHeaders(practice).map(i => ids[i]) : [];
     const missingLabel = result.verdict === 'answer' ? headers.find(id => missing.includes(id)) : undefined;
     const next = missingLabel ?? review.next ?? (spec?.layout === 'connections' ? first : nearby) ?? first ?? review.retry[0];
     setCorrection(next);

@@ -2,7 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
-import type { PracticeMaterial } from './book-practice-source.ts';
+import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
 export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
@@ -11,49 +11,42 @@ export type PracticeTask = typeof practiceTasks[number];
 
 const matchRows = 10;
 const oneAtATime = (n: number) => Array.from({ length: n }, (_, i) => [i]);
-export const practiceGroups: Record<PracticeTask, number[]> = {
-  factsLife: [4, 3, 3, 2], classify: [6], sachets: [5, 5, 5], matchFacts: Array(matchRows).fill(2),
+type FixedTask = Exclude<PracticeTask, 'classify' | 'homes' | 'cars'>;
+const practiceGroups: Record<FixedTask, number[]> = {
+  factsLife: [4, 3, 3, 2], sachets: [5, 5, 5], matchFacts: Array(matchRows).fill(2),
   symbols: [4, 4], mixed: [3, 3], compareLengths: [1, 1], measure: [1, 1], lengthUnits: [2, 1, 1, 1],
-  homes: [4, 4], cars: [5, 5], poultry: [2, 2, 2],
+  poultry: [2, 2, 2],
 };
-export const practiceFields: Record<PracticeTask, number[][]> = {
+const practiceFields: Record<FixedTask, number[][]> = {
   factsLife: [...oneAtATime(10), [10, 11]],
-  classify: [[], [0, 1, 2], [3, 4, 5], []],
   sachets: [0, 5, 10].map(i => [i, i + 1, i + 2, i + 3, i + 4]),
   matchFacts: Array.from({ length: matchRows }, (_, i) => [2 * i, 2 * i + 1]),
   symbols: oneAtATime(8), mixed: oneAtATime(6),
   compareLengths: [[0], [1]], measure: oneAtATime(2), lengthUnits: oneAtATime(5),
-  homes: [[], [], [0, 4], [1, 5], [2, 6], [3, 7]],
-  cars: [[], [0], [1], [2], [3], [4], [], [], [5], [6], [7], [8], [9]],
   poultry: [[], [0, 1], [], [2, 3], [4, 5]],
 };
 
-// 一位数卡片按图形再分。编号随物件在图上的顺序，转动不改变形状。
-export function cardGroups(cards: { shape: string }[]) {
-  const groups: number[][] = [[], [], []];
-  cards.slice(0, 9).forEach(({ shape }, i) => groups[shape === '三角形' ? 0 : shape === '圆形' ? 1 : 2].push(i));
-  return groups;
-}
-
-export function carTotals({ kinds, rows }: { kinds: { sign: boolean }[]; rows: number[][] }) {
-  const all = rows.flat(), counts = kinds.map((_, i) => all.filter(k => k === i).length);
-  return { counts, total: all.length, signed: all.filter(k => kinds[k].sign).length };
-}
-
-// 房号按原图的格序。四间房各在中心的一侧，示范住户不限制孩子的安排。
-export function homeRooms<T extends { at: [number, number] }>({ rooms }: { rooms: T[] }) {
-  return rooms.map(r => {
-    const [x, y] = r.at, vertical = Math.abs(y - 50) > Math.abs(x - 50);
-    const side = vertical ? y < 50 ? '上' : '下' : x < 50 ? '左' : '右';
-    return { ...r, side, direction: { 上: '北', 下: '南', 左: '西', 右: '东' }[side] };
-  });
+// 原稿可在组内调换存档位置。分组长度和每个起点所需的格数按图中材料复核。
+export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial | undefined, groups: string[][]) {
+  const index = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => offset + i);
+  if (task === 'classify') {
+    const n = data && 'cards' in data && data.words ? data.words.first.bins.length + 1 : (groups[0]?.length ?? 0) / 2;
+    return { sizes: [2 * n], fields: [[], index(n), index(n, n), []], flexible: true };
+  }
+  if (task === 'homes') {
+    const n = data && 'rooms' in data ? data.rooms.length : groups[0]?.length ?? 0;
+    return { sizes: [n, n], fields: [[], [], ...index(n).map(i => [i, i + n])], flexible: true };
+  }
+  if (task === 'cars') {
+    const n = data && 'kinds' in data ? data.kinds.length : groups[0]?.length ?? 0;
+    const second = data && 'headings' in data ? 2 * data.headings.length - 1 : groups[1]?.length ?? 0;
+    return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], flexible: true };
+  }
+  return { sizes: practiceGroups[task], fields: practiceFields[task], flexible: false };
 }
 
 // 单位只在跟学的本帧示范出现时才画，独立答卷无需读取标准答案。
 export const demoUnits = (demo?: string[]) => demo?.[0]?.match(/厘米|米/g) ?? [];
-
-// 小兔、兔子、兔的家等写法算同一位住户。
-export const animalName = (name: string) => name.replace(/的?家$/, '').replace(/^小(?=.)/, '').replace(/(.)子$/, '$1');
 
 // 等号已印好时补运算符，否则比较两边。制稿、手势和交卷共用唯一解。
 export function practiceSymbol([left, right]: [string, string]) {

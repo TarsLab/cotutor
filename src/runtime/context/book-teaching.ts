@@ -12,7 +12,8 @@ import { campusOptions } from '../../schema/book-campus-tasks.ts';
 import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts';
 import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
+import { roomField } from '../../schema/book-practice-tables.ts';
+import { decodeMatch } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { factStart } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
@@ -394,14 +395,18 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations' || spec?.layout === 'sharingLesson' || spec?.layout === 'timesLesson' || spec?.layout === 'sorting') {
     const kind = answerKind(zone, cell);
     const homes = spec?.layout === 'practice' && spec.task === 'homes';
-    const label = homes ? homeRooms(spec.material)[active].side + '方房子的' + (group ? '方向' : '小动物名字') :
+    const label = homes ? roomField(spec, active + (group ? spec.material.rooms.length : 0)).side + '方' +
+      spec.material.words.place + '的' + (group ? '方向' : spec.material.words.resident + '名字') :
       task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
       kind === 'fact' ? (spec?.layout === 'timesLesson' ? '乘法口诀' : '分类表的名称') : kind === 'character' ? (spec?.layout === 'practice' && spec.task === 'symbols' ? '圆圈里的符号' : '运算符') :
       kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';
     note += '第' + (group + 1) + '组第' + (active + 1) + '处，当前是' + label + '。';
-    if (homes) note += '四只小动物的房间由孩子自己选，不沿用示范里的住法。以' + spec.material.center + '家为中心看方向。';
-    if (spec?.layout === 'practice' && spec.task === 'cars' && group)
-      note += '孩子自己定两类的标准，先看两列的名称，按他的分法查有没有重数或漏数。';
+    if (homes) {
+      const { words: w, center, rooms } = spec.material;
+      note += rooms.length + w.each + w.resident + '的位置由孩子自己选，不沿用示范。以' + center + w.suffix + '为中心看方向。';
+    }
+    if (spec?.layout === 'practice' && (spec.task === 'cars' && group || spec.task === 'classify'))
+      note += '孩子自己定分类标准，先看各列的名称，按他的分法查有没有重数或漏数。';
     if (spec?.layout === 'practice' && spec.task === 'measure')
       note += '孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
     const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];

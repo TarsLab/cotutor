@@ -2,7 +2,7 @@
  * 小导游、数线段和点连接头的画法。例题动画和审稿页按每步的摆法画出一张示范图。
  */
 import type { RouteTool } from '../../schema/book-route.ts';
-import { legacyRouteGrid, routePiece } from '../../schema/book-route-moves.ts';
+import { legacyRouteGrid, roomSides, routePiece } from '../../schema/book-route-moves.ts';
 
 type P = [number, number];
 const ink = '#23423f', mint = '#187565', blue = '#2670a3', gold = '#b56216';
@@ -173,7 +173,8 @@ function board(ctx: CanvasRenderingContext2D, tool: RouteTool, v: number[], pape
     });
   } else if (m.kind === 'plan' || m.kind === 'homes') {
     const home = m.kind === 'homes';
-    const slots: P[] = home ? [[374, 118], [613, 351], [374, 584], [135, 351]]
+    const houses: Record<string, P> = { 北: [374, 118], 东: [613, 351], 南: [374, 584], 西: [135, 351] };
+    const slots: P[] = home ? roomSides(m).map(d => houses[d])
       : Array.from({ length: 9 }, (_, i) => [137 + (i % 3) * 234, 139 + Math.floor(i / 3) * 210]);
     compassNorth(767, 90);
     if (home) {

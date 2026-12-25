@@ -2,7 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { homeRooms } from '../../schema/book-practice.ts';
+import { roomField } from '../../schema/book-practice-tables.ts';
 import { connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
@@ -56,7 +56,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       ['答句括号', '算式左数', '算式圆圈内', '算式右数', '等号后'][index % 5];
     if (practice?.task === 'matchFacts') position = (index < 5 ? '左' : '右') + '列第' + (index % 5 + 1) + '行' + practice.material.expressions[index] + '等号后';
     if (practice?.task === 'factsLife') position = practice.material.expressions[index] + '等号后';
-    if (practice?.task === 'homes') position = homeRooms(practice.material)[index % 4].side + '方房子对应的' + (index < 4 ? '动物名' : '方向');
+    if (practice?.task === 'homes') position = roomField(practice, index).side + '方' + practice.material.words.place +
+      '对应的' + (index < practice.material.rooms.length ? practice.material.words.resident + '名' : '方向');
     if (practice?.task === 'poultry' && index < 4) {
       const animal = practice.material.words.animals[index < 2 ? 0 : 1];
       position = (index < 2 ? '第一问' : '第二问') + animal + (index % 2 ? '的答句中' : '的算式');

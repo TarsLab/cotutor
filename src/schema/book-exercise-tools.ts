@@ -5,6 +5,8 @@
 import type { BookExplanation } from './book-explanation.ts';
 import { practiceTool } from './book-math.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
+import { cardBin, cardNumber, carColumnOf, homeRooms } from './book-practice-tables.ts';
+import { roomSides } from './book-route-moves.ts';
 import { discCount } from './book-review.ts';
 import type { publicReview } from './book-review-source.ts';
 import type { publicPractice } from './book-practice-source.ts';
@@ -28,6 +30,18 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
       }
       return false;
     };
+    const moves = () => steps.slice(start, starts[i + 1]).flatMap(s => s.workMoves ?? []);
+    // 只比对主讲法中选定的两种标准。分类盘还允许孩子另选分法。
+    const sorted = (first: number, again: number, bin: (j: number, second: boolean) => number, filter?: number) => {
+      if (first < 0 || again < 0 || first === again) return false;
+      let rule = 0;
+      for (const [op, id, column] of moves()) {
+        if (op === 1) rule = id;
+        if (op === 4 && rule === again && filter !== undefined && (id !== first || column !== filter)) return false;
+        if (op === 0 && (rule === first || rule === again) && bin(id, rule === again) !== column) return false;
+      }
+      return true;
+    };
     const { task, material: m } = plan;
     switch (task) {
       case 'facts': return tool.mode !== 'array' || tool.height === m.rows && tool.width === m.cols;
@@ -44,6 +58,39 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
       case 'patterns': return tool.mode !== 'cards' || tool.layout.kind !== 'layer' || tool.layout.side + 1 === m.sides[i];
       case 'transfer': return tool.mode !== 'ride' ||
         tool.cabins === m.cabins && tool.each === m.seats && tool.seats === m.perCar;
+      case 'homes': {
+        if (tool.mode !== 'route' || tool.map.kind !== 'homes') return false;
+        const map = tool.map, sides = roomSides(map), rooms = homeRooms(m);
+        if (map.center !== m.center + m.words.suffix || map.places.length !== rooms.length ||
+            rooms.some(r => !map.places.includes(r.name) || !sides.includes(r.direction))) return false;
+        if (i < 2) return true;
+        const placements = moves();
+        return !placements.length || placements.some(([who, where]) =>
+          map.places[who] === rooms[i - 2]?.name && sides[where] === rooms[i - 2]?.direction);
+      }
+      case 'classify': {
+        if (tool.mode !== 'sort' || tool.tokens.length !== m.cards.length ||
+            tool.tokens.some((t, j) => t.name !== String(cardNumber(m.cards[j], j)))) return false;
+        const { first, again } = m.words;
+        const [primary, secondary] = [first, again].map(rule =>
+          tool.rules.findIndex(r => r.bins.join() === rule.bins.map(b => b.label).join()));
+        return sorted(primary, secondary, (j, second) => {
+          const card = m.cards[j];
+          if (!card || second && cardBin(card, j, first) !== again.column) return -1;
+          return cardBin(card, j, second ? again : first);
+        }, again.column);
+      }
+      case 'cars': {
+        const items = m.rows.flat();
+        if (tool.mode !== 'sort' || tool.tokens.length !== items.length ||
+            tool.lineSizes && tool.lineSizes.join() !== m.rows.map(row => row.length).join()) return false;
+        const primary = tool.rules.findIndex(r => r.name === m.words.kind);
+        const secondary = tool.rules.findIndex(r => r.name === m.headings[0]);
+        if (tool.rules[primary]?.bins.length !== m.kinds.length || tool.rules[secondary]?.bins.length !== m.headings.length - 1 ||
+            items.some((k, j) => tool.tokens[j].name !== tool.rules[primary].bins[k])) return false;
+        return sorted(primary, secondary, (j, second) =>
+          second && items[j] !== undefined ? carColumnOf(m, items[j]) : items[j]);
+      }
       case 'factsLife': {
         if (i >= m.expressions.length) return true;
         const expr = parseArithmetic(m.expressions[i]);

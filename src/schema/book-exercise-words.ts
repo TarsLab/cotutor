@@ -18,6 +18,14 @@ const line = (slots: number) => z.string().min(1).max(36).regex(/^[\p{Script=Han
   .refine(s => s.split('_').length === slots + 1);
 
 // 用首个量词印题，其余写法只供核对。同一字不能同时指件数和排数。
+// 分两次时，第二次只处理第一张表的一列。值只描述可见属性，不能写一串答案编号。
+const cardBins = z.array(z.strictObject({ label: name, values: z.array(z.string().regex(/^(?:[012]|\p{Script=Han}{1,5})$/u)).min(1).max(12) }))
+  .min(2).max(4).refine(bins => {
+    const values = bins.flatMap(b => b.values);
+    return new Set(values).size === values.length && new Set(bins.map(b => b.label)).size === bins.length;
+  });
+const cardBy = z.enum(['digits', 'parity', 'shape', 'color']);
+
 export const words = {
   discs: z.strictObject({ item: name, units }),
   books: z.strictObject({ item: name, units, team: name, teamUnit: unit, group: unit, member: unit, icon: icon('books') })
@@ -37,6 +45,19 @@ export const words = {
   patterns: z.strictObject({ units, icon: icon('chess') }),
   transfer: z.strictObject({ from: name, cabin: name, cabinUnit: unit, to: name, vehicleUnit: unit,
     passengers: name, unit, icon: icon('rides') }).refine(w => w.unit !== w.vehicleUnit),
+  classify: z.strictObject({
+    item: name, units, category: name.max(4), quantity: name.max(4),
+    first: z.strictObject({ by: cardBy, bins: cardBins.max(3) }),
+    again: z.strictObject({ column: z.int().min(0).max(2), by: cardBy, bins: cardBins }),
+  }),
+  homes: z.strictObject({
+    room: name.max(2), place: name, unit, resident: name, each: unit, action: name.max(2),
+    suffix: name.max(2).or(z.literal('')), shortNames: z.boolean(), icon: z.enum(['houses', 'labels']),
+  }),
+  cars: z.strictObject({
+    item: name.max(3), unit, kind: name.max(3), category: name, quantity: name.max(3),
+    marked: z.int().min(0).max(1).optional(), markers: z.array(name).max(12).refine(a => new Set(a).size === a.length),
+  }),
   factsLife: z.strictObject({ ...grouped, icon: icon('apples') }),
   sachets: z.strictObject({ ...grouped, action: unit, icon: icon('sachets') }).refine(w => w.unit !== w.group),
   compareLengths: z.strictObject({ items: names, icon: z.enum(['stationery', 'bars']) }),

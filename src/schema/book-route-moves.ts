@@ -16,6 +16,11 @@ function routeToggle(ids: number[], id: number) {
   return ids.includes(id) ? ids.filter(n => n !== id) : [...ids, id];
 }
 
+// 旧地图按顺时针给出四个房位。缺方位的地图须列明房位，不从住户顺序猜。
+export function roomSides(map: Extract<RouteTool['map'], { kind: 'homes' }>) {
+  return map.sides ?? ['北', '东', '南', '西'];
+}
+
 export function routeStart({ map: m }: RouteTool): number[] {
   switch (m.kind) {
     case 'cube': return [0];
@@ -23,7 +28,7 @@ export function routeStart({ map: m }: RouteTool): number[] {
     case 'compass': return [m.top, -1];
     case 'split': return [-1, 0, 0];
     case 'plan': return Array(9).fill(-1);
-    case 'homes': return Array(4).fill(-1);
+    case 'homes': return Array(m.places.length).fill(-1);
     default: return [];
   }
 }
@@ -60,7 +65,7 @@ export function routeValid({ map: m }: RouteTool, v: number[]): boolean {
       const { w, h } = routePiece(v.slice(3), v[0], m.grid);
       return routeIn(v[0], cols * rows) && routeIn(v[1], cols + 1 - w) && routeIn(v[2], rows + 1 - h);
     }
-    case 'homes': return v.length === 4 && routeUnique(v.filter(i => i !== -1), 4);
+    case 'homes': return v.length === m.places.length && routeUnique(v.filter(i => i !== -1), m.places.length);
     case 'plan': return v.length >= 9 && routeUnique(v.slice(0, 9).filter(i => i !== -1), m.places.length)
       && routePath(v.slice(9), 9);
   }
@@ -110,7 +115,7 @@ export function routeMove(tool: RouteTool, v: number[], input: number[]): number
         next = [...v, a];
         break;
       }
-      const count = m.kind === 'plan' ? 9 : 4;
+      const count = m.kind === 'plan' ? 9 : m.places.length;
       if (input.length !== 2 || !routeIn(a, m.places.length) || !routeIn(b, count)) return;
       const from = v.slice(0, count).indexOf(a);
       next = [...v];

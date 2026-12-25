@@ -3,8 +3,8 @@
  * 每幅定格只取当前小问和已演示的步骤，卷面上孩子自己的答案不参加绘制。
  */
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
-import { cardGroups } from '../../schema/book-practice.ts';
-import { cardAt, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
+import { cardNumber } from '../../schema/book-practice-tables.ts';
+import { cardAt, cardBoard, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
 import { LengthIllustration } from './book-length-picture.tsx';
 import { SituationIllustration } from './book-situation-picture.tsx';
 
@@ -68,53 +68,61 @@ function Calculation({ index, step, fraction, material }: Progress & { material:
   </g>)}</>;
 }
 
-const colors = { 红: '#ff8e81', 蓝: '#76d4f9', 绿: '#a8d962', 黄: '#ffcc58', 粉: '#ffa7c8' };
+const colors: Record<string, string> = { 红: '#ff8e81', 蓝: '#76d4f9', 绿: '#a8d962', 黄: '#ffcc58', 粉: '#ffa7c8' };
 function Card({ cards, i, x, y, scale = 1 }: { cards: PracticeMaterial['classify']['cards']; i: number; x: number; y: number; scale?: number }) {
   const { color, angle, shape } = cards[i];
   const triangle = shape === '三角形', square = shape === '正方形';
-  return <g transform={at(x, y) + ' rotate(' + angle + ') scale(' + scale + ')'} fill={colors[color]}>
+  return <g transform={at(x, y) + ' rotate(' + angle + ') scale(' + scale + ')'} fill={cards[i].fill ?? colors[color]}>
     {triangle ? <path d="M0 -31L34 20H-34Z"/> : shape === '圆形' ? <circle r="25"/>
       : <rect x={square ? -22 : -30} y="-22" width={square ? 44 : 60} height="44"/>}
-    <text fill={ink} y={triangle ? 12 : 8} fontSize="23">{i + 1}</text>
+    <text fill={ink} y={triangle ? 12 : 8} fontSize="23">{cardNumber(cards[i], i)}</text>
   </g>;
 }
 
 function Classification({ index, step, fraction, material }: Progress & { material: PracticeMaterial['classify'] }) {
-  const { cards } = material;
-  const a = progress(step, fraction, 0), b = progress(step, fraction, 1);
-  if (index === 0 || index === 3) {
-    const shapes = index === 3, width = shapes ? 232 : 252;
-    const labels = shapes ? ['三角形', '圆形', '四边形'] : ['一位数', '两位数'];
-    const groups = shapes ? cardGroups(cards) : [[0], [9]];
-    const target = (k: number) => shapes ? 158 + k * 242 : 280 + k * 280;
+  const { cards, words } = material, again = index === 3;
+  const { groups, width, point, sweep } = cardBoard(material, again);
+  const t = (k: number) => progress(step, fraction, k);
+  if (index === 0 || again) {
     return <>
-      {labels.map((label, k) => <g key={k} transform={at(target(k), shapes ? 244 : 260)}>
-        <rect x={-width / 2} y="-44" width={width} height="88" rx="24" fill={k === 1 ? honey : mint}/>
-        <text y="-58" fill={ink} fontSize="31">{label}</text>
+      {groups.map(({ label }, k) => <g key={k} transform={at(400 + width * (k - (groups.length - 1) / 2), 273)}>
+        <rect x={6 - width / 2} y="-53" width={width - 12} height="106" rx="24" fill={k % 2 ? honey : mint}/>
+        <text y="-61" fill={ink} fontSize="29">{label}</text>
       </g>)}
-      {range(shapes ? 9 : cards.length).map(i => {
-        const k = groups.findIndex(ids => ids.includes(i)), [x, y] = cardAt(i);
-        if (k < 0) return <Card cards={cards} key={i} i={i} x={x} y={y}/>;
-        const ids = groups[k], t = k ? b : a;
-        const dx = Math.min(74, 216 / ids.length);
-        const offset = (ids.indexOf(i) - (ids.length - 1) / 2) * dx;
-        return <Card cards={cards} key={i} i={i} x={mix(x, target(k) + offset, t)} y={mix(y, shapes ? 244 : 260, t)}
-          scale={mix(1, dx / 74, t)}/>;
+      {cards.map((_, i) => {
+        const k = groups.findIndex(g => g.ids.includes(i)), [x, y] = cardAt(i);
+        if (k < 0) return null;
+        const j = groups[k].ids.indexOf(i);
+        if (!again && j) return <Card cards={cards} key={i} i={i} x={x} y={y}/>;
+        const f = Math.max(0, t(again ? Math.min(k, Math.max(1, groups.length - 2)) : k));
+        const { at: [u, v], scale } = point(k, j);
+        return <Card cards={cards} key={i} i={i} x={mix(x, u, f)} y={mix(y, v, f)} scale={mix(1, scale, f)}/>;
       })}
     </>;
   }
-  const first = index === 1 ? 0 : lit(a, 9), both = index === 2 && b === 1;
+  const cell = 600 / groups.length;
+  const counts = groups.map(({ ids }, k) => {
+    if (index === 1) return 0;
+    if (!k) return sweep ? lit(t(0), ids.length) : ids.filter((_, j) => t(j) === 1).length;
+    return t(k - 1 + (sweep ? 1 : groups[0].ids.length)) === 1 ? ids.length : 0;
+  });
   return <>
-    {first > 0 && <rect x="40" y="14" rx="20" width={first * 72} height="78" fill={mint}/>}
-    {both && <><rect x="690" y="14" rx="20" width="74" height="82" fill={honey}/>
-      <rect x="40" y="94" rx="20" width={(cards.length - 10) * 72} height="80" fill={honey}/></>}
-    {range(cards.length).map(i => <Card cards={cards} key={i} i={i} x={cardAt(i)[0]} y={cardAt(i)[1]}/>)}
-    <g fill={ink} fontSize="33">
-      <path d="M92 199H728V329H92ZM92 264H728M200 199V329M470 199V329" fill="none" stroke="#91afb0" strokeWidth="2"/>
-      <text x="146" y="243">类别</text><text x="146" y="307">张数</text>
-      {(index === 2 || a === 1) && <><text x="335" y="243">一位数</text><text x="599" y="243">两位数</text></>}
-      {first > 0 && <text x="335" y="307" fill={green}>{first}</text>}
-      {both && <text x="599" y="307" fill={warm}>{cards.length - 9}</text>}
+    {cards.map((_, i) => {
+      const k = groups.findIndex(g => g.ids.includes(i)), [x, y] = cardAt(i);
+      return <g key={i}>
+        {groups[k].ids.indexOf(i) < counts[k] &&
+          <rect x={x - 36} y={y - 39} rx="14" width="72" height="78" fill={[mint, honey, '#e1e3fc'][k]}/>}
+        <Card cards={cards} i={i} x={x} y={y}/>
+      </g>;
+    })}
+    <g fill={ink} fontSize="30">
+      <path d="M30 199H770V329H30ZM30 264H770" fill="none" stroke="#91afb0" strokeWidth="2"/>
+      <text x="100" y="243">{words.category}</text><text x="100" y="307">{words.quantity}</text>
+      {groups.map(({ label }, k) => <g key={k} transform={at(170 + cell * (k + .5), 0)}>
+        <path d={'M' + (-cell / 2) + ' 199V329'} stroke="#91afb0" strokeWidth="2"/>
+        {(index === 2 || t(0) === 1) && <text y="243">{label}</text>}
+        {counts[k] > 0 && <text y="307" fill={k % 2 ? warm : green}>{counts[k]}</text>}
+      </g>)}
     </g>
   </>;
 }

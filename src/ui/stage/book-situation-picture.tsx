@@ -2,6 +2,7 @@
  * 复习情境图随手势展开，给跟学和回看共用。地图保留上一步已入住的伙伴，
  * 分类始终使用同一批车。养殖图用一行表示一种，避免把三种鸭画成三只鸭。
  */
+import { carColumnOf, carSteps, carTotals } from '../../schema/book-practice-tables.ts';
 import { poultryCounts } from '../../schema/book-practice.ts';
 import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
 import { animalCard, carColumn, carPositions, chickHome, flock, pens, residents as occupants } from '../../schema/book-situation-steps.ts';
@@ -39,15 +40,17 @@ function Animal({ i }: { i: number }) {
 }
 
 function Homes(p: Progress & { material: PracticeMaterial['homes'] }) {
-  const residents = occupants(p.material);
+  const residents = occupants(p.material), { words, center: name } = p.material;
+  const centerName = name + words.suffix;
   const i = p.index - 2, a = progress(p), b = progress(p, 1);
   const house = (place: Point, who: number) => {
     const center = who < 0, target = who === i;
     const occupied = center || who < i || target && a === 1;
     return <g key={who} transform={at(place)}>
       <rect x="-65" y="-19" width="130" height="51" rx="4" fill={target ? honey : '#fff'} stroke={target ? warm : '#b29979'} strokeWidth="2"/>
-      <path d="M-71 -18L0 -55L71 -18Z" fill={center ? '#159d92' : '#ec7243'} stroke={center ? green : '#bf522d'} strokeWidth="2" strokeLinejoin="round"/>
-      {occupied && <text y="17" fontSize="30" fill={center ? green : ink}>{center ? p.material.center + '家' : residents[who].name}</text>}
+      {words.icon === 'houses' && <path d="M-71 -18L0 -55L71 -18Z" fill={center ? '#159d92' : '#ec7243'} stroke={center ? green : '#bf522d'} strokeWidth="2" strokeLinejoin="round"/>}
+      {occupied && <text y="17" fontSize={center ? Math.min(30, 120 / centerName.length) : 29} fill={center ? green : ink}>
+        {center ? centerName : residents[who].name}</text>}
       {!center && (who < i || target && b === 1) &&
         <text x={place[0] === chickHome[0] ? 98 : 0} y={place[0] === chickHome[0] ? 14 : 73} fill={green} fontSize="30">{residents[who].direction}</text>}
     </g>;
@@ -72,13 +75,17 @@ function Homes(p: Progress & { material: PracticeMaterial['homes'] }) {
       return <g key={k} transform={at(moving ? between(animalCard(k), place, a) : animalCard(k))}>
         <rect x="-77" y="-32" width="154" height="64" rx="22" fill={k === i ? honey : '#eff5f5'}/>
         {icon !== undefined && <g transform="translate(-46 1)"><Animal i={icon}/></g>}
-        <text x={icon === undefined ? 0 : 24} y="11" fill={ink} fontSize="29">{name}</text>
+        <text x={icon === undefined ? 0 : 24} y="11" fill={ink} fontSize={Math.min(29, (icon === undefined ? 142 : 97) / name.length)}>{name}</text>
       </g>;
     })}
   </>;
 }
 
-function Car({ kind: { color, shape, sign } }: { kind: PracticeMaterial['cars']['kinds'][number] }) {
+function Car({ kind: { color, shape, sign, label } }: { kind: PracticeMaterial['cars']['kinds'][number] }) {
+  if (shape === 'label') return <g>
+    <rect x="-43" y="-19" width="86" height="38" rx="7" stroke={color} strokeWidth="3" fill="white"/>
+    <text y="8" fontSize={Math.min(24, 80 / label.length)} fill={ink}>{label}</text>
+  </g>;
   return <g stroke="#374e63" strokeWidth="1.7" strokeLinejoin="round">
     {shape === 'truck' ? <>
       <path fill={color} d="M-37 13V0L-25 -16H-11V13ZM-10 8V3L35 -6V8Z"/>
@@ -100,57 +107,55 @@ function Car({ kind: { color, shape, sign } }: { kind: PracticeMaterial['cars'][
 }
 
 function Cars(p: Progress & { material: PracticeMaterial['cars'] }) {
-  const { rows: carRows, kinds: carKinds, headings: carHeadings } = p.material;
-  const { cars, hasSign, marked, plain } = carPositions(p.material);
-  const carCount = (kind: number) => cars.filter(c => c.kind === kind).length;
-  const { index, step } = p, kind = index - 1, a = progress(p);
-  const bySign = index >= 7, scan = index === 6 || index === 11;
-  const scanRows = reached(a, carRows.length);
+  const { material: m, index, step } = p, { rows, kinds, headings, words } = m;
+  const { cars, groups } = carPositions(m);
+  const { counts } = carTotals(m), { total, compare, labels, amounts } = carSteps(m);
+  const kind = index - 1, a = progress(p), second = index >= compare;
+  const scan = index === total || index >= amounts && index < amounts + groups.length - 1;
+  const scanRows = reached(a, rows.length);
   const selected = cars.filter(c => c.kind === kind).slice(0, step + Number(a === 1));
-  const col = index - 8;
-  const example = col === 1 ? marked[0] : plain;
-  const signCount = index > 11 || index === 11 && a === 1 ? marked.length : '';
-  const restCount = index === 12 && a === 1 ? cars.length - marked.length : '';
+  const col = index - labels, current = index - amounts;
+  const example = groups[col - 1]?.[0];
+  const columns = second ? headings.length : kinds.length + 1, width = 732 / columns;
+  const column = (k: number) => carColumn(k, columns);
   return <>
-    {scan && carRows.map((row, i) => <text key={i} x="749" y={44 + i * 52} fill={green} fontSize="30">
-      {i < scanRows ? (index === 6 ? row.length : row.filter(hasSign).length) : '·'}
+    {scan && rows.map((row, i) => <text key={i} x="749" y={44 + i * 52} fill={green} fontSize="30">
+      {i < scanRows ? (index === total ? row.length : row.filter(k => carColumnOf(m, k) === current).length) : '·'}
     </text>)}
     {cars.map((car, j) => {
-      const sign = hasSign(car.kind);
-      const on = index === 0 ? j < reached(a, carRows[0].length) :
-        scan ? car.row < scanRows && (index === 6 || sign) :
-        index === 7 ? (car === marked[0] && a === 1 || car === plain && progress(p, 1) === 1) :
-        bySign ? (sign ? index >= 9 : index >= 10) : selected.includes(car);
-      const faded = index > 0 && index < 6 && car.kind < kind;
+      const k = car.column;
+      const on = index === 0 ? j < reached(a, rows[0].length) :
+        scan ? car.row < scanRows && (index === total || k === current) :
+        index === compare ? car === groups[k][0] && progress(p, k) === 1 :
+        second ? col > k : selected.includes(car);
+      const faded = index > 0 && index < total && car.kind < kind;
       return <g key={j} transform={at(car.at)} opacity={faded ? .38 : 1}>
-        {on && <rect x="-48" y="-24" width="96" height="48" rx="14" fill={bySign && !sign ? honey : mint}
-          stroke={bySign && !sign ? '#e9a159' : '#24a589'} strokeWidth="2"/>}
-        <Car kind={carKinds[car.kind]}/>
+        {on && <rect x="-48" y="-24" width="96" height="48" rx="14" fill={second && k % 2 ? honey : mint}
+          stroke={second && k % 2 ? '#e9a159' : '#24a589'} strokeWidth="2"/>}
+        <Car kind={kinds[car.kind]}/>
       </g>;
     })}
     <g fill={ink} fontSize="28">
       <rect x="34" y="221" width="732" height="108" rx="10" stroke="#79aeb9" strokeWidth="2" fill="white"/>
       <path stroke="#79aeb9" strokeWidth="2" d="M34 273H766"/>
-      {bySign ? <>
-        {carHeadings.map((label, k) => <g key={k} transform={at(carColumn(k))}>
-          {k > 0 && <path stroke="#79aeb9" strokeWidth="2" d="M-122 -25V83"/>}
-          {col === k && a < 1 && <rect x="-119" y="-22" width="238" height="46" rx="6" fill={honey}/>}
-          {(k < col || k === col && a === 1) && <text y="11" fill={k === 2 ? warm : green}>{label}</text>}
-          <text y="67" fontSize="32">{['辆数', signCount, restCount][k]}</text>
-        </g>)}
-        {col > 0 && col < 3 && a >= 0 && a < 1 && <g transform={at(between(example.at, carColumn(col), a))}>
-          <Car kind={carKinds[example.kind]}/>
-        </g>}
-      </> : <>
-        <text x="95" y="257" fontSize="24">车型</text>
-        <text x="95" y="313">辆数</text>
-        {carKinds.map((model, k) => <g key={model.label} transform={'translate(' + (217 + 122 * k) + ' 246)'}>
-          {kind === k && <rect x="-58" y="-22" width="116" height="102" rx="8" fill={mint}/>}
-          <path d="M-61 -25V83" stroke="#79aeb9" strokeWidth="2"/>
-          <Car kind={model}/>
-          <text y="67" fill={green} fontSize="34">{k < kind ? carCount(k) : k === kind && selected.length ? selected.length : ''}</text>
-        </g>)}
-      </>}
+      {range(columns).map(k => {
+        const i = k - 1;
+        const active = second ? col === k && a < 1 : i >= 0 && kind === i;
+        const count = !k ? words.quantity : second
+          ? (i < current || i === current && a === 1 ? groups[i].length : '')
+          : i < kind ? counts[i] : i === kind && selected.length ? selected.length : '';
+        const title = second ? headings[k] : words.kind;
+        return <g key={k} transform={at(column(k))}>
+          {k > 0 && <path stroke="#79aeb9" strokeWidth="2" d={'M' + -width / 2 + ' -25V83'}/>}
+          {active && <rect x={3 - width / 2} y="-22" width={width - 6} height={second ? 46 : 102} rx="6" fill={second ? honey : mint}/>}
+          {!second && k ? <Car kind={kinds[i]}/> : (!second || k < col || k === col && a === 1) &&
+            <text y="11" fontSize={Math.min(28, (width - 12) / title.length)} fill={k && i % 2 ? warm : green}>{title}</text>}
+          <text y="67" fontSize="31">{count}</text>
+        </g>;
+      })}
+      {example && a >= 0 && a < 1 && <g transform={at(between(example.at, column(col), a))}>
+        <Car kind={kinds[example.kind]}/>
+      </g>}
     </g>
   </>;
 }

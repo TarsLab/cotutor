@@ -2,6 +2,8 @@
  * 乘法单元的示范校对与独立批改。先从题面算出格值，再检查原稿写入位置。
  * 同一道题中，连加的方向、乘数和单位要对应。可以任选分法的题不拿示范当唯一答案。
  */
+import { isShopTask, shopping, timesShop } from '../../schema/book-shop.ts';
+import { checkShop, shopProblem, shopValues } from './book-shop-grade.ts';
 import { valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { TimesLessonPlan } from '../../schema/book-activity.ts';
 import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
@@ -13,17 +15,16 @@ import type { TimesMaterial } from '../../schema/book-times-source.ts';
 import { timesLayouts } from '../../schema/book-times-tasks.ts';
 import { operatorFor } from '../../schema/book-arithmetic.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { questionNumbers, type OpenProblem } from './book-open-grade.ts';
 import type { RowResult } from './book-reasoning-grade.ts';
 import { evaluate, parseCalculation, type Calculation } from './book-calculation.ts';
 
 const both = (a: number, b: number) => [product(a, b), product(b, a)];
-const question = ['自拟问题', '相应答数'];
 const times = (a: number, b: number) => [product(a, b), a * b];
 const plus = (a: number, b: number) => [a + '+' + b + '=' + (a + b), a + b];
 const ending = (a: number, b: number) => multiplicationFact(a, b).slice(2).replace(/^得/, '');
 
-function expectedValues({ task, material: m }: TimesLessonPlan, answers: string[]): (number | string)[] {
+function expectedValues(plan: TimesLessonPlan, answers: string[]): (number | string)[] {
+  const { task, material: m } = plan;
   switch (task) {
     case 'rides': return [m.rows[1][1], m.rows[2][1], m.rows[2][0], addition(...m.example)];
     case 'twenty': return [m.pair.join('×')];
@@ -69,12 +70,10 @@ function expectedValues({ task, material: m }: TimesLessonPlan, answers: string[
     case 'table': return tableEntries(m).flatMap(([r, c]) => c ? [r * c] : []);
     case 'signs': return m.rows.map(operatorFor);
     case 'frogs': return m.counts.flatMap(n => partCounts(m, n));
-    case 'stationery': return question;
-    case 'paint': return [...times(m.items[m.buy[0]][1], m.buy[1]), ...question];
+    case 'stationery': case 'paint': case 'food': return shopValues(timesShop(m), plan);
     case 'tiles': return times(...m.pair);
     case 'forest': return m.words.flatMap((_, i) => times(m.strokes, wordParts(m, i).length));
     case 'bouquets': return [...plus(m.flowers[0][1], m.flowers[1][1]), ...times(m.each, m.flowers[1][1])];
-    case 'food': return [...plus(m.items[m.mix[0]][1], m.items[m.mix[1]][1]), ...times(m.items[m.buy[0]][1], m.buy[1]), ...question];
     case 'sticks': return [m.first, m.last].flatMap(n => times(n, 3));
     case 'rhymes': return m.masks.flatMap((row, r) => row.flatMap((mask, c) => {
       const fact = multiplicationFact(r + 1, c + 1);
@@ -202,6 +201,7 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
   const { page, groups, task } = plan;
   const index = groups.flat().findIndex(id => page + '.' + id === cells[0]);
   if (index < 0) return { verdict: 'unavailable' };
+  if (isShopTask(task)) return checkShop(shopping(plan)!, index, cells, raw, plan);
   const row = groups.findIndex(g => g.some(id => page + '.' + id === cells[0]));
   const { single, rows } = timesLayouts[task];
   const kinds = rows.flat();
@@ -239,97 +239,7 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
   return correct();
 }
 
-// 早餐可问几份的钱、差价、找零，或用给定的钱买几份。用量词把数量对应到商品。
-const money = ['元', '块钱', '块'];
-const priceInText = /[\d一二两三四五六七八九十]+(?:元|块钱)/g;
-// 先辨认付款额、找零与差价，再拆出实际购买的各项。只有加法能拆成多项花费。
-function costs(text: string, expr: string, amount: (n: number) => boolean) {
-  const root = parseCalculation(expr, true);
-  if (!root?.op) return;
-  const addends = (n: Calculation): Calculation[] => n.op === '+' ? [...addends(n.left), ...addends(n.right)] : [n];
-  if (/找|剩/.test(text)) {
-    let payment: Calculation = root;
-    const spent: Calculation[] = [];
-    while (payment.op === '-') {
-      spent.push(...addends(payment.right));
-      payment = payment.left;
-    }
-    if (!payment.op && amount(payment.value)) return spent;
-    return;
-  }
-  if (/还差/.test(text)) {
-    if (root.op === '-' && !root.right.op && amount(root.right.value)) return addends(root.left);
-    return;
-  }
-  if (/比.+(?:多|少|贵|便宜)|相差|差多少/.test(text))
-    return root.op === '-' ? [root.left, root.right] : undefined;
-  return addends(root);
-}
-
-function breakfast(m: TimesMaterial['food'], text: string, expr: string, unit: string) {
-  const items = m.items.flatMap(([name, price, measure], i) => {
-    if (![name, ...m.aliases[i]].some(label => text.includes(label))) return [];
-    const count = text.match(new RegExp('([0-9一二两三四五六七八九十]+)' + measure))?.[1];
-    return [{ price, unit: measure, count: count && questionNumbers(count) }];
-  });
-  if (!items.length) return false;
-  const amount = questionNumbers((text.match(priceInText) ?? []).join('，'));
-  const divide = /^(\d+)÷(\d+)$/.exec(expr);
-  if (divide) return items.length === 1 && items[0].unit === unit && amount(+divide[1]) && +divide[2] === items[0].price;
-  if (!money.includes(unit)) return false;
-  const supplied = questionNumbers(text.replace(priceInText, ''));
-  const terms = costs(text, expr, amount);
-  if (!terms) return false;
-  const quantities = new Map<number, number>();
-  for (const term of terms) {
-    if (term.op && (term.op !== '×' || term.left.op || term.right.op)) return false;
-    const a = term.op ? term.left.value : term.value, b = term.op ? term.right.value : undefined;
-    const found = items.find(({ price, count }) => {
-      if (!b) return a === price;
-      const has = count || supplied;
-      return a === price && has(b) || b === price && has(a);
-    });
-    if (!found) return false;
-    const n = !b ? 1 : found.price === a ? b : a;
-    quantities.set(found.price, (quantities.get(found.price) ?? 0) + n);
-  }
-  if (items.some(({ price, count }) => {
-    const n = quantities.get(price);
-    return !n || (count ? !count(n) : n > 1 && !supplied(n));
-  })) return false;
-  if (expr.includes('-')) return true;
-  if (items.length === 1 && quantities.get(m.items[m.buy[0]][1]) === m.buy[1]) return false;
-  if (items.length === 2 && m.mix.every(i => quantities.get(m.items[i][1]) === 1)) return false;
-  return terms.length > 1 || expr.includes('×');
-}
-
-export function timesProblem({ task, material: m }: TimesLessonPlan, index: number): OpenProblem | undefined {
-  if (task !== 'stationery' && task !== 'paint' && task !== 'food') return;
-  const { items, buy: [indexBought, bought] } = m;
-  const prices = items.map(([name, price]) => name + price + '元').join('，');
-  const [name, price, measure] = items[indexBought];
-  const exclude = (task === 'food' ? '买' + m.mix.map(i => items[i][0]).join('和') + '各一份，或' : '') +
-    '买' + bought + measure + (task === 'paint' ? '单价' + price + '元的' : '') + name;
-  return {
-    format: 'number', stems: [...Array(index).fill(''), prices + '。另提一个' + (task === 'food' ? '数学' : '用乘法解决的') + '问题并解答。'],
-    units: task === 'food' ? [money, ...items.map(([, , u]) => [u])] : [money],
-    quantities: task === 'food' ? ['钱数', ...items.map(([name]) => name + '的数量')] : ['钱数'],
-    rules: 'boxes依次为自拟问题和答数。商品、数量和单价要与问题一致，答数可省单位。不能重复原题的' + exclude + '。',
-    matches(question, expression, unit) {
-      const text = question.normalize('NFKC').replace(/\s/g, '');
-      if (task === 'food') return breakfast(m, text, expression, unit);
-      if (!money.includes(unit)) return false;
-      // 「买4盒5元一盒的水彩笔」中，4 不是另一张价签。去掉单价再找数量。
-      const given = text.match(priceInText) ?? [];
-      const supplied = questionNumbers(items.reduce((s, [, , u]) => s.replaceAll('每' + u, '').replaceAll('一' + u + '的', ''), text.replace(priceInText, '')));
-      const tagged = questionNumbers(given.join('，'));
-      const named = items.filter(([name, price]) => text.includes(name)
-        && (!given.length && task !== 'paint' || tagged(price)));
-      const pair = /^(\d+)×(\d+)$/.exec(expression);
-      if (named.length !== 1 || !pair) return false;
-      const [[, price]] = named;
-      const n = +pair[1] === price ? +pair[2] : +pair[2] === price ? +pair[1] : 0;
-      return n > 0 && supplied(n) && !(named[0] === items[indexBought] && n === bought);
-    },
-  };
+export function timesProblem(plan: TimesLessonPlan, index: number) {
+  const shop = shopping(plan);
+  if (shop) return shopProblem(shop, index);
 }

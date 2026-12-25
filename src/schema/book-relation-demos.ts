@@ -2,6 +2,7 @@
  * 制稿和安装时对照物品、题面数量、主讲教具和跟学示范。只核算可由条件确定的式子和数，
  * 开放题示例不限定孩子自己能提什么问题，自评不预设回答。
  */
+import { relationShop, shopDemos, shopWork } from './book-shop.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import type { BookExplanation } from './book-explanation.ts';
@@ -88,13 +89,11 @@ function checkRelation(m: RelationModel, script: BookExplanation) {
         [[m.more, price]], [answer([m.more], m.unit)]], [shareByCount(m.total, m.count)], [[price, m.more]]);
     }
     case 'shop': {
-      const { first, second, items: [[, a], [bName, b], [cName, c]], example } = m;
-      const one = [measured(product(a, first), '元'), [a * first]];
-      if (!m.equivalent) return check([one, [measured(quotient(second, b), m.units[bName][0])],
-        [answer([example], cName), measured(quotient(example, c), m.units[cName][0])]], [shareBySize(second, b)], [[a, first]]);
-      const two = [measured(product(b, second), '元'), [b * second]];
-      return check([null, [[a]], one, [[b]], two, [[second]], two, [[c]], [answer([example], cName), measured(product(c, example), '元')]],
-        [], [[a, first], [b, second]]);
+      const shop = relationShop(m);
+      const rows = shop.questions.map(q => shopWork(shop, q));
+      return check(shopDemos(shop, 'relations'),
+        rows.filter(r => r.op === '÷').map(r => shareBySize(r.left, r.right)),
+        rows.filter(r => r.op === '×').map(r => [r.left, r.right]));
     }
     case 'rules': {
       const examples = m.examples.map(n => quotient(n, n) + '，' + quotient(n, 1));

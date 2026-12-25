@@ -2,6 +2,7 @@
  * 整册数学互动题的来源和安装约束。公开题面从本代讲稿编译，旧包仍要核对内置讲词适配的题面。
  * 本地可单独导入一课。会员整册必须覆盖全部正文，部分包里的底页不能代替将要更新的题。
  */
+import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
@@ -97,6 +98,10 @@ export function activityIndex(content: Content, whole = true) {
     if (content.revision >= 39 && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
       throw new Error(q.id + '：第 39 版起须在题稿中给齐题面参数');
     if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
+    if (content.revision >= 57 && (
+      activity.layout === 'timesLesson' && isShopTask(activity.task) && !activity.material?.questions ||
+      activity.layout === 'relations' && activity.model.kind === 'shop' && !('questions' in activity.model)))
+      throw new Error(q.id + '：第 57 版起须在题稿中给齐价签、小问和作答方式');
     if (content.revision >= 56 && activity.layout === 'practice' && isQuestionTask(activity.task) &&
         (!activity.material || !('questions' in activity.material) || !activity.material.questions))
       throw new Error(q.id + '：第 56 版起须在题稿中给齐小问和作答方式');

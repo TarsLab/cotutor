@@ -2,6 +2,8 @@
  * 数量关系的独立答卷。只印原题给的条件，孩子写的算式和答句分开保存。
  * 根据算式提问只写问句，商店自拟题还要写答数，两种任务共用手写和口述入口。
  */
+import { ShopPaper } from './book-shop-paper.tsx';
+import { relationShop } from '../../schema/book-shop.ts';
 import type { RelationPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
@@ -43,28 +45,7 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
         <div>{price} × {m.more} = {price * m.more}（元）</div>
       </>;
     }
-    case 'shop': {
-      const [[a], [b]] = m.items;
-      const units = m.items.map(([item]) => m.units[item]);
-      const one = m.equivalent && '一' + m.units[m.equivalent][0] + m.equivalent;
-      return <>
-        <div className="bk-relation-tags">
-          {m.items.map(([item, price]) => <span key={item}>{item} {price} 元</span>)}
-          {m.equivalent && <span>{m.equivalent} ？元</span>}
-        </div>
-        <div>（1）买 {m.first} {units[0][0]}{a}需要多少钱？</div>
-        {calculation(0, '要', '元')}
-        {m.equivalent ? <>
-          <div>（2）买 {m.second} {units[1][0]}{b}的钱，刚好可以买{one}。</div>
-          {calculation(1, m.second + ' ' + units[1][0] + b, '元')}
-          <div className="bk-reason-line">{one}{field(2, 0)}元。</div>
-        </> : <>
-          <div>（2）用 {m.second} 元可以买几{units[1][0]}{b}？</div>
-          {calculation(1, '可以买', units[1][0])}
-        </>}
-        {pose(groups.length - 1, '（3）再提一个用' + (m.equivalent ? '乘' : '除') + '法解决的问题。', m.equivalent ? undefined : units.flat())}
-      </>;
-    }
+    case 'shop': return <ShopPaper shop={relationShop(m)} {...{ plan, groups, field, at, change, disabled, openAnswer }}/>;
     case 'divide': {
       const { item, parts, total, units: [unit] } = m, each = total / parts;
       if (m.mode === 'share') return <>

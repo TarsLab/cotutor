@@ -315,7 +315,8 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     }
     // 补问题先辨认数量，再示范问句。自拟和仿写展示的是另一道例子。
     if (m.kind === 'ask' && i !== 3 && i !== 5 ||
-        (m.kind === 'rules' || m.kind === 'shop') && i === relation.starts.length - 1) return [];
+        m.kind === 'rules' && i === relation.starts.length - 1 ||
+        m.kind === 'shop' && part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
     return part.cells;
   }
   const connection = connectionPlan(part.zone);

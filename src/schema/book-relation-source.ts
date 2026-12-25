@@ -2,6 +2,7 @@
  * 数量关系和两问应用题的公开条件。旧包允许整组省略新增字段，装入后只把完整模型交给
  * 画面和批改。单位表第一项用于印刷，其余只表示同一物品的其他合法量词。
  */
+import { shopModel } from './book-shop-source.ts';
 import { z } from 'zod';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { picture } from './book-exercise-material.ts';
@@ -30,6 +31,7 @@ const price = { kind: z.literal('divide'), item: name, ...divide, units };
 const current = z.union([
   compare.extend({ item: name, units }),
   ask.extend({ unit, buyer: name }),
+  shopModel,
   shop.extend({ units: z.record(name, units), example: quantity }),
   z.strictObject({ ...price, mode: z.literal('price') }),
   z.strictObject({ ...price, mode: z.literal('share'), group: unit, groupUnits: units }),
@@ -64,6 +66,7 @@ function valid(m: RelationModel | z.infer<typeof legacyRelation>) {
     case 'family': return m.each !== m.groups;
     case 'ask': return divisible(m.total, m.count) && m.more > 1;
     case 'shop': {
+      if ('questions' in m) return true;
       const names = m.items.map(([item]) => item);
       if (m.equivalent) names.push(m.equivalent);
       const { units } = m;

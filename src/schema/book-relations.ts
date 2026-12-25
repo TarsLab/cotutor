@@ -2,6 +2,7 @@
  * 同一种数量关系可用不同题面、不同所求量。讲稿核对、答卷和识图共用这里的格序。
  * 印在原页的格由序号选出，剩余格只在答卷出现。只跟学的栏目不生成空答卷。
  */
+import { shopLayout } from './book-shop.ts';
 import type { AnswerKind } from './book-activity.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 export type { RelationModel } from './book-relation-source.ts';
@@ -31,6 +32,7 @@ export function relationLayout(model: Source['model'], raw?: Pick<Source, 'field
     case 'ask':
       return { rows: [['question'], ['question']], fields: [[], [], [0], [0], [1], [1]], printed: [0, 1] };
     case 'shop':
+      if ('questions' in model) return shopLayout(model, raw);
       return model.equivalent
         ? { rows: [pair, pair, digits(1), question], fields: [[], [], [0, 1], [], [2, 3], [], [4], [], [5, 6]], printed: [4] }
         : { rows: [pair, pair, question], fields: [[0, 1], [2, 3], [4, 5]], printed: [] };

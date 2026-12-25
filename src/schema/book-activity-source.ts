@@ -2,6 +2,8 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { shopLayout, isShopTask } from './book-shop.ts';
+import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit, type ItemList, itemLayout, rowLimit as handwritingLimit, validItemFields } from './book-exercise-slots.ts';
 import { validDistanceMaterial } from './book-distance-source.ts';
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
@@ -130,8 +132,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: itemGroups, fields: itemFields(4) })
     .refine(a => a.material === undefined || validSharingMaterial(a.task, a.material), '平均分与求商的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('relations'), model: relationModel,
-    groups: z.array(z.array(name).min(1).max(6)).max(4),
-    fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
+    groups: itemGroups, fields: itemFields(5) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).min(1).max(exerciseLimit).optional(),
     fields: itemFields(5) }),
@@ -198,6 +199,13 @@ export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
       return { groups, fields, printed: printed.length };
     }
     case 'timesLesson': {
+      if (isShopTask(a.task) && a.material?.questions) {
+        const sheet = shopMaterial.safeParse(a.material);
+        if (sheet.success) {
+          const { rows, fields } = shopLayout(sheet.data, a);
+          return { groups: rows.map(row => row.length), fields, printed: 0 };
+        }
+      }
       const { rows, fields, extra, list } = timesLayouts[a.task];
       if (list) return itemLayout(list, a.material, a.groups);
       return { groups: rows.map(row => row.length), fields, printed: extra ? 0 : rows.flat().length };

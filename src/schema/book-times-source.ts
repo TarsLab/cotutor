@@ -2,6 +2,7 @@
  * 表内乘法题稿的材料契约。每种答卷有固定的格序，材料可变，校验时既看单个数的范围，
  * 也看整题是否能按既定格序走完。单位填空的参考值只供家庭服务编译批改规则。
  */
+import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { uniqueOperator } from './book-arithmetic.ts';
@@ -125,14 +126,14 @@ const schemas = {
     .refine(m => distinct(m.parts.map(([name]) => name)) && m.counts[0] < m.counts[1] && m.counts[1] < m.end),
   desks: z.strictObject({ pair: row }),
   pouch: z.strictObject({ items: items(4), buy: buy(4) }),
-  stationery: z.strictObject({ ...shop(4), pictures: pictures() }).refine(m => fresh(m) && distinct(m.items.map(x => x[0]))),
-  paint: z.strictObject({ ...shop(3), pictures: pictures(), student: label, units }).refine(fresh),
+  stationery: z.union([shopMaterial, z.strictObject({ ...shop(4), pictures: pictures() }).refine(m => fresh(m) && distinct(m.items.map(x => x[0])))]),
+  paint: z.union([shopMaterial, z.strictObject({ ...shop(3), pictures: pictures(), student: label, units }).refine(fresh)]),
   tiles: z.strictObject({ pair: row, student: label, units }),
   forest: z.strictObject({ base: label.length(1), strokes: digit, words: z.array(word).length(2), units }),
   bouquets: z.strictObject({ flowers: z.array(z.tuple([label.max(4), count])).length(2), each: count, units: unitRows.length(2) }),
-  food: z.strictObject({ ...shop(3), aliases: z.array(z.array(label).max(5)).length(3),
+  food: z.union([shopMaterial, z.strictObject({ ...shop(3), aliases: z.array(z.array(label).max(5)).length(3),
     mix: z.tuple([z.int().min(0).max(2), z.int().min(0).max(2)]).refine(distinct), student: label, units })
-    .refine(m => fresh(m) && distinct(m.items.map(x => x[0])) && distinct(m.items.map(x => x[2]))),
+    .refine(m => fresh(m) && distinct(m.items.map(x => x[0])) && distinct(m.items.map(x => x[2])))]),
   sticks: z.strictObject({ first: digit.min(4).max(7), last: digit, pictures: pictures(), units }).refine(m => m.first + 2 === m.last),
   review: z.strictObject({ ...grid, example: reversible }),
   rhymes: z.strictObject({ masks: z.array(z.array(z.string().max(3)).max(6)).length(6), example: small.min(2) })

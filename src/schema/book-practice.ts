@@ -2,6 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
+import { validQuestionFields } from './book-question-rows.ts';
 import { comparisons, questionMapping } from './book-practice-combinations.ts';
 import { inlineGroups, itemLayout, validItemFields } from './book-exercise-slots.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
@@ -60,13 +61,7 @@ export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial
 export function validPracticeFields(p: { groups: string[][]; fields: number[][] }, mapping: ReturnType<typeof practiceMapping>) {
   const { fields, sizes, order } = mapping;
   if (p.fields.length !== fields.length) return false;
-  if (order === 'questions') {
-    if (!validItemFields(p, fields)) return false;
-    if (!mapping.pose) return true;
-    const n = p.groups.flat().length;
-    const last = p.fields.at(-1)!;
-    return p.groups.at(-1)?.length === 2 && last[0] === n - 2 && last[1] === n - 1;
-  }
+  if (order === 'questions') return validQuestionFields(p, mapping);
   if (order === 'slots' || order === 'sections') return validItemFields(p, fields, order === 'sections');
   return fields.every((row, i) => {
     const cells = p.fields[i];

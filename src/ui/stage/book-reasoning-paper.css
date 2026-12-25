@@ -30,6 +30,17 @@
 .bk-pose .bk-lesson-oral { max-width:94%; width:18em; min-width:0; padding:.25em; }
 .bk-pose .bk-blank-target + .bk-lesson-oral { font-size:.74em; width:8em; border-bottom:none; }
 .bk-pose .bk-open-answer > span:last-child { min-width:2em; }
+/* 输入时用系统光标横向滚动。收键盘和交卷时按整段排版，长问句也能看全。 */
+.bk-oral-block { display:grid; grid-template-columns:minmax(0,1fr); width:94%; min-width:0; color:#225463; }
+.bk-oral-block > * { grid-area:1 / 1; }
+.bk-oral-block > span {
+  white-space:normal; overflow-wrap:anywhere; text-align:center; padding:.25em;
+  border-bottom:2px solid #73969a; pointer-events:none;
+}
+.bk-pose .bk-oral-block > input { box-sizing:border-box; width:100%; max-width:none; height:100%; }
+.bk-blank-target + .bk-oral-block { width:8em; font-size:.74em; }
+.bk-blank-target + .bk-oral-block > input { border-bottom:none; }
+.bk-oral-block input:not(:focus)[data-cell],.bk-oral-block input:focus + span { opacity:0; }
 .bk-chess-facts { gap:5%; }
 .bk-chess-facts > div:first-child {
   width:30%; font-size:.8em; display:flex; flex-direction:row-reverse; align-items:center; justify-content:center;

@@ -2,6 +2,7 @@
  * 数量关系教具按题面排实物、价签和点阵。舞台和跟学稿校验共用每排的起终点、
  * 经过的组数和示范行数。一排的标题取本步字幕，换稿时跟着字幕一起换。
  */
+import { exchangeCost, relationShop, shopDemoLines, shopEntries, shopGroups } from './book-shop.ts';
 import type { RelationPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
@@ -74,34 +75,23 @@ function ask({ item, total, count, more }: Model<'ask'>, index: number) {
   return finish();
 }
 
-function shop({ items, first, second, equivalent, example }: Model<'shop'>, index: number) {
+function shop(model: Model<'shop'>, index: number) {
+  const m = relationShop(model), step = shopEntries(m)[index];
   const { line, finish } = groups(index);
-  function priced(i: number, amount: number) {
-    const [item, price] = items[i];
-    return repeat(amount, item, 1, price + ' 元');
+  const unknown = exchangeCost(m)?.equivalent;
+  const priced = ({ name, price }: typeof m.items[number]) => ({ item: name, size: 1, label: price + ' ' + m.money[0] });
+  if (step.phase === 'intro') {
+    line([...m.items.map(priced), ...(unknown ? [{ item: unknown.name, size: 1, label: '？' + m.money[0] }] : [])], false);
+  } else {
+    const { selected, count } = shopGroups(m, step.question);
+    if (step.question.kind === 'equivalent') {
+      line(repeat(count, selected[0].name));
+      line(repeat(1, unknown!.name), false);
+    } else if (step.phase === 'observe' || step.phase === 'ask') line(selected.map(priced), false);
+    else if (selected.length > 1) line(selected.map(priced));
+    else line(Array.from({ length: count }, () => priced(selected[0])));
   }
-  if (!equivalent) {
-    line(priced(index, index === 0 ? first : (index === 1 ? second : example) / items[index][1]));
-    return finish(index === 1 ? 1 : 2);
-  }
-  // 价签入口只看一件。等价的两问用上下两排对照，自编题的示例数量只用于示范。
-  switch (index) {
-    case 0:
-      line([...items.map(([item, price]) => ({ item, size: 1, label: price + ' 元' })),
-        { item: equivalent, size: 1, label: '？元' }], false);
-      return finish();
-    case 1: case 3: case 7:
-      line(priced(index === 1 ? 0 : index === 3 ? 1 : 2, 1), false);
-      return finish();
-    case 2: line(priced(0, first)); break;
-    case 4: line(priced(1, second)); break;
-    case 5: case 6:
-      line(repeat(second, items[1][0]));
-      line(repeat(1, equivalent), false);
-      return finish(index === 5 ? 1 : 2);
-    default: line(priced(2, example));
-  }
-  return finish(2);
+  return finish(shopDemoLines(step, 'relations'));
 }
 
 // 回忆卡只在点开后出现。开场和各行分别取题稿里的卡面。

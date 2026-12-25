@@ -3,6 +3,8 @@
  * 在一个临时家庭合并并安装三代会员讲稿。只模拟清单、识图和配音，不访问会员服务。
  * 核对纯参数更新、同页另加题、跨代读写和新题交卷。退出时删除临时原件和作答。
  */
+import { activities as legacyActivities } from '../src/schema/book-activity-data.ts';
+import { isShopTask, timesShop, relationShop } from '../src/schema/book-shop.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -132,6 +134,19 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 57) {
+    // 把价签暂时换回原书旧契约。旧版可读，但新版不能再根据版式猜小问。
+    const zones = content.pages.flatMap(p => p.zones).flatMap(q => [q, ...q.children ?? []]);
+    for (const id of ['26-2', '45-4']) {
+      const a = zones.find(q => q.id === id).teacher.activity;
+      const key = a.layout === 'timesLesson' ? 'material' : 'model';
+      const saved = a[key];
+      a[key] = legacyActivities[id][key];
+      assert.throws(() => checkGuideRelease({ content }), /第 57 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 56 } }), '0.6.4');
+      a[key] = saved;
+    }
+  }
   if (content.revision >= 56) {
     const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
     for (const task of ['sachets', 'compareLengths', 'poultry']) {
@@ -277,6 +292,10 @@ try {
       if (a.task === 'compareLengths') m.questions = comparisons(m);
       if (a.task === 'poultry') m.questions = animalQuestions(m);
     }
+    if (a?.layout === 'timesLesson' && isShopTask(a.task) && !a.material.questions)
+      a.material = { ...timesShop(a.material), pictures: a.material.pictures };
+    if (a?.layout === 'relations' && a.model.kind === 'shop' && !a.model.questions)
+      a.model = { kind: 'shop', ...relationShop(a.model) };
     q.children?.forEach(upgrade);
   }
   content.pages.forEach(page => page.zones.forEach(upgrade));
@@ -609,13 +628,16 @@ try {
   if (content.revision >= 56) {
     // 整问取舍，入口连同主讲、跟学、备课一起搬。故意打乱物理格序，保留末问配对。
     function select(task, items, entries) {
-      const q = [...renamed].find(q => q.teacher.activity.task === task);
+      const q = [...renamed].find(q => q.teacher.activity.task === task) ??
+        added.find(row => row.original === task).copy;
       const { activity: a, teaching } = q.teacher, { methods: [main], follow } = q.explanation;
+      const data = a.material ?? a.model;
       const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
       const ids = a.groups.flat(), cells = entries.map(i => a.fields[i].map(slot => ids[slot]));
-      a.material.questions = items.map(i => a.material.questions[i]);
+      data.questions = items.map(i => data.questions[i]);
+      if (data.intro && !entries.includes(0)) delete data.intro;
       a.groups = cells.filter(row => row.length).map((row, i) =>
-        a.material.questions[i].kind === 'pose' ? row : row.toReversed());
+        data.questions[i].kind === 'pose' ? row : row.toReversed());
       const after = a.groups.flat();
       a.fields = cells.map(row => row.map(id => after.indexOf(id)));
       a.sequence = entries.map((_, i) => i);
@@ -625,7 +647,7 @@ try {
         if (!main.steps.some(s => s.hit === hit)) delete q.explanation.practiceRows[hit];
       follow.entries = entries.map(i => follow.entries[i]);
       teaching.parts = entries.map(i => teaching.parts[i]);
-      return a.material.questions;
+      return data.questions;
     }
     select('sachets', [2, 0], [2, 0]);
     const [comparison] = select('compareLengths', [1], [1]);
@@ -633,6 +655,15 @@ try {
     assert.throws(() => checkGuideRelease({ content }), /题面|示范/, '差相同也要核对长短方向');
     comparison.kind = 'longer';
     select('poultry', [1, 2], [2, 3, 4]);
+    if (content.revision >= 57) {
+      select('27-1.1', [0], [0, 1]);
+      select('27-1.5', [1, 0, 2], [2, 1, 3]);
+      select('45-4', [1, 2], [1, 2]);
+      const [cost] = select('99-3', [1, 2, 3], [3, 4, 5, 6, 7, 8]);
+      cost.count--;
+      assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+      cost.count++;
+    }
   }
   const fresh = await install('0.6.4');
   const pages = new Map();

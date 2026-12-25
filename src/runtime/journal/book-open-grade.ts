@@ -30,6 +30,8 @@ export type OpenProblem = {
   cake?: Cake;
   poster?: Poster;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
+  /** 只在明确重复或问题本身需要修改时指向提问格，不能让识图结论覆盖本地查重。 */
+  retryQuestion?: (question: string, retry: boolean) => string | undefined;
   /** 同一量词可对应多个所求量时，结合题面确定本问的单位组。 */
   unitIndex?: (question: string, expression: string, unit: string) => number;
   /** 仅当题意、单位和用数与原题相符时，才采用识图给出的列式。 */
@@ -92,6 +94,10 @@ function poultryProblem(m: PracticeMaterial['poultry']): OpenProblem | undefined
   const asked = questions.flatMap(q => q.kind === 'pose' ? [] : [animalAnswer(m, q.kind)]);
   return {
     format: 'number', poultry: m,
+    retryQuestion(question, retry) {
+      if (!retry && !repeatsQuestion(m, question)) return;
+      return '用养' + a + '和养' + b + '的条件，提一个' + (asked.length ? '和前面不同的' : '可以解答的') + '问题。';
+    },
     stems: [...asked.map(() => ''), poultryStem(m).replaceAll(' ', '') + pose.prompt],
     units: [unit, '种', '倍', ...groups].map(u => [u]),
     quantities: [unit + '数', '种类数', '倍数', ...groups.map(u => u + '数')],
@@ -122,7 +128,7 @@ function openProblem(zone: string) {
 export function openFormat(zone: string) {
   const kind = relationPlan(zone)?.model.kind;
   if (kind === 'ask') return 'question';
-  if (kind === 'shop' || timesLessonPlan(zone) && hasQuestionPair(zone)) return 'number';
+  if ((kind === 'shop' || timesLessonPlan(zone)) && hasQuestionPair(zone)) return 'number';
   return openProblem(zone)?.format;
 }
 
@@ -303,11 +309,8 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
     return { verdict: 'unclear', reason: '请把问题再写清楚些。', corrections: [ask] };
   if (row.verdict === 'retry' && problem.life)
     return { verdict: 'retry', corrections: [ask], reason: '把生活题的条件写清楚，让人能用乘法或除法解答。' };
-  if (problem.poultry && (row.verdict === 'retry' || repeatsQuestion(problem.poultry, question))) {
-    const [a, b] = problem.poultry.words.animals;
-    const distinct = animalQuestions(problem.poultry).length > 1 ? '和前面不同的' : '可以解答的';
-    return { verdict: 'retry', corrections: [ask], reason: '用养' + a + '和养' + b + '的条件，提一个' + distinct + '问题。' };
-  }
+  const reason = problem.retryQuestion?.(question, row.verdict === 'retry');
+  if (reason) return { verdict: 'retry', corrections: [ask], reason };
   if (row.verdict === 'retry') return { verdict: 'retry', corrections: [ask], reason: product
     ? '用图里的数量，提一个能用乘法解答的问题。' : '看看题里的条件，想想能算出什么。' };
 

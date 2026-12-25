@@ -77,7 +77,7 @@ function ask({ item, unit = '个', total, count: n, more }: Model<'ask'>, index:
   return finish('把买几' + unit + '写进问题里', '买' + count(more) + unit + '这样的' + item + '要多少钱？', '买 ' + more + ' ' + unit + '这样的' + item + '要多少钱？');
 }
 
-function shop(model: Model<'shop'>, index: number) {
+function shop(model: Extract<Model<'shop'>, { first: number }>, index: number) {
   const { items, first, second, equivalent } = model;
   const [[a, p], [b, q], [c, r]] = items;
   const unitOf = (item: string) => model.units[item][0];
@@ -203,11 +203,12 @@ function split({ total, parts }: Model<'split'>, index: number) {
   return finish('每人分到一份', num(total) + '除以' + num(parts) + '，每人分' + num(share) + '元。', quotient(total, parts) + '（元）');
 }
 
-export function legacyRelationWords(model: RelationModel, index: number): LegacyWords {
+export function legacyRelationWords(model: RelationModel, index: number): LegacyWords | undefined {
   switch (model.kind) {
     case 'compare': return compare(model, index);
     case 'ask': return ask(model, index);
-    case 'shop': return shop(model, index);
+    case 'shop':
+      return 'questions' in model ? undefined : shop(model, index);
     case 'reflection': return fixed[model.subject ?? 'semester'][index];
     case 'divide': return divide(model, index);
     case 'brushes': case 'family': return equalGroups(model, index);

@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
 import { initialFollow } from '../../schema/book-follow.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -143,11 +144,14 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     const action = sharingOperation(rule.zone) === 'match' ? '连线' : '选择';
     return revisit(action);
   }
-  if (first && isQuestionPlan(practice) && !hasQuestionPair(rule.zone, first)) {
-    const slot = gradingRows(rule.zone).flat().indexOf(first);
-    const { question: q, index, role } = questionField(practice, slot);
-    const subject = practice.task === 'poultry' && (q.kind === 'sum' || q.kind === 'product')
-      ? practice.material.words.animals[animalIndex(q.kind)] : practice.task === 'compareLengths'
+  const slot = first ? gradingRows(rule.zone).flat().indexOf(first) : -1;
+  const part = first && isQuestionPlan(practice) ? questionField(practice, slot) : undefined;
+  const target = part ?? (first && shopField(timesLessonPlan(rule.zone) ?? relationPlan(rule.zone), slot));
+  if (first && target && !hasQuestionPair(rule.zone, first)) {
+    const { index, role } = target;
+    const q = part?.question;
+    const subject = practice?.task === 'poultry' && (q?.kind === 'sum' || q?.kind === 'product')
+      ? practice.material.words.animals[animalIndex(q.kind)] : practice?.task === 'compareLengths'
       ? comparisonLabel(practice.material, index) + '多少' : '第' + num(index + 1) + '问';
     const where = subject + '的' + (role === 'answer' ? '答数' : '算式');
     if (result.verdict === 'calculation') return revisit(where, calculate);

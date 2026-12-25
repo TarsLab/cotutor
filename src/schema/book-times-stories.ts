@@ -1,4 +1,5 @@
 /** 乘法实际问题的分组图和价签。自拟问题按题稿指定的商品演示一种问法。 */
+import { shopEntries, timesShop, shopGroups, shopDemoLines } from './book-shop.ts';
 import { count, num } from './book-lesson-story.ts';
 import { dots, groups, repeat } from './book-times-groups.ts';
 import { tags } from './book-times-cards.ts';
@@ -8,8 +9,8 @@ import type { TimesData } from './book-times-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
 
 type Items = [string, number, string][];
-function shelf(items: Items, selected?: number) {
-  return tags(items.map(([name, price]) => name + ' ' + price + '元'),
+function shelf(items: Items, selected?: number, money = '元') {
+  return tags(items.map(([name, price]) => name + ' ' + price + money),
     items.map(([, , u], i) => selected === undefined ? '每' + u : i === selected ? '选这一种' : ''),
     1, selected === undefined ? undefined : [selected]);
 }
@@ -47,20 +48,27 @@ export function applyTimes({ task, material: m }: Extract<TimesData, { task: Tas
       return groups('桌子', i < 2 ? repeat(a, b) : [b, a], { direction: 'rows' });
     }
     case 'pouch': return i ? price(m.items, m.buy, i === 4) : shelf(m.items, m.buy[0]);
-    case 'stationery': {
-      const [index, n] = m.example, [name, each, unit] = m.items[index];
-      return i ? price(m.items, m.example) : tags(['选' + name, '每' + unit + ' ' + each + ' 元', '买 ' + n + ' ' + unit], ['文具', '看价签', '自己定']);
+    case 'stationery': case 'paint': case 'food': {
+      const shop = timesShop(m), step = shopEntries(shop)[i], [money] = shop.money;
+      const items: Items = shop.items.map(t => [t.name, t.price, t.units[0]]);
+      if (step.phase === 'intro') return shelf(items, undefined, money);
+      const q = step.question, { selected, count, work } = shopGroups(shop, q);
+      const [{ name, price: each, units: [unit] }] = selected;
+      if (step.phase === 'observe') {
+        if (q.kind === 'equivalent') return tags([count + ' ' + unit + name, '同样多的钱'], ['看件数', '想单价']);
+        return selected.length === 1 ? shelf(items, shop.items.indexOf(selected[0]), money) :
+          shelf(selected.map(t => [t.name, t.price, t.units[0]]), undefined, money);
+      }
+      if (step.phase === 'ask') return tags(['选' + name, '每' + unit + ' ' + each + ' ' + money,
+        work.kind === 'quantity' ? '有 ' + work.budget + ' ' + money : '买 ' + count + ' ' + unit], ['商品', '看价签', '自己定']);
+      if (work.kind === 'mix') return groups('数卡', selected.map(t => t.price), { unit: money, heading: selected.map(t => t.name) });
+      return groups('数卡', repeat(each, count), { demo: shopDemoLines(step, 'timesLesson'), unit: money });
     }
-    case 'paint': return !i ? shelf(m.items, m.buy[0]) : i === 1 ? price(m.items, m.buy) : price(m.items, m.example, true);
     case 'tiles': return groups('地砖', repeat(...m.pair),
       { demo: i ? 2 : 1, direction: 'rows', turn: !!i, ...(!i && { labels: sequence(m.pair[1]).map(n => count(n) + '行') }) });
     case 'forest': return forest(m, i);
     case 'bouquets': return i ? groups('花', repeat(m.each, m.flowers[1][1]))
       : groups('花', m.flowers.map(x => x[1]), { heading: m.flowers.map(x => x[0]) });
-    case 'food':
-      if (!i) return shelf(m.items);
-      if (i === 1) return groups('数卡', m.mix.map(k => m.items[k][1]), { unit: '元', heading: m.mix.map(k => m.items[k][0]) });
-      return i === 2 ? price(m.items, m.buy) : price(m.items, m.example, true);
     case 'sticks': return sticks(m, i);
     case 'cars': return i ? groups('数卡', repeat(m.price * m.perSet, m.sets), { unit: '元' })
       : groups('玩具车', repeat(1, m.perSet), { labels: sequence(m.perSet).map(k => num(k * m.price) + '元') });

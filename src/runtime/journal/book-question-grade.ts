@@ -56,6 +56,6 @@ export async function gradeQuestions(plan: RelationPlan | TimesLessonPlan, answe
     if (values.every(v => !v)) return unavailable();
     const expected = cells.map(id => answers.get(id)!);
     if (plan.layout === 'timesLesson') return checkTimes(plan, cells, values, expected);
-    return checkRelation(plan.model, ids.indexOf(cells[0]), cells, values, expected);
+    return checkRelation(plan.model, ids.indexOf(cells[0]), cells, values, expected, plan);
   });
 }

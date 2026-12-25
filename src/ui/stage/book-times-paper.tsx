@@ -9,7 +9,8 @@ import { addition, familyExpressions, sequence } from '../../schema/book-times-m
 import { multiplicationFact } from '../../schema/book-lesson-story.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
-import { Pose } from './book-reasoning-paper.tsx';
+import { ShopPaper } from './book-shop-paper.tsx';
+import { timesShop } from '../../schema/book-shop.ts';
 import { FactRows, ProductTable, RhymeTable } from './book-times-tables.tsx';
 import './book-times-paper.css';
 
@@ -54,28 +55,8 @@ function Problems({ plan, groups, field, illustrate, at, change, disabled, openA
     <div className="bk-reason-line">{prefix}{field(g, 1)}{unit}。</div>
   </div>;
   switch (task) {
-    case 'stationery': case 'paint': case 'food': {
-      const g = groups.length - 1, [index, n] = m.buy;
-      const [name, price, unit] = m.items[index];
-      const label = task === 'food' ? '再提一个数学问题并解答。' : '再提一个用乘法解决的问题并解答。';
-      return <>
-        {illustrate(0)}
-        <div className="bk-relation-tags">
-          {m.items.map(([item, price]) => <span key={price}>{item} {price} 元</span>)}
-        </div>
-        {task === 'paint' && <>
-          <div>{m.student}要买 {price} 元一{unit}的{name}，买 {n} {unit}一共要多少钱？</div>
-          {calculation(0, '要', '元')}
-        </>}
-        {task === 'food' && <>
-          <div>买 {m.mix.map(i => '1 ' + m.items[i][2] + m.items[i][0]).join('和 ')}，一共要花多少钱？</div>
-          {calculation(0, '要', '元')}
-          <div>{m.student}家 {n} 个人各要 1 {unit}{name}，一共要花多少钱？</div>
-          {calculation(1, '要', '元')}
-        </>}
-        <Pose long {...{ at, change, disabled, openAnswer, label }} group={g} ids={groups[g]} field={i => field(g, i)}/>
-      </>;
-    }
+    case 'stationery': case 'paint': case 'food':
+      return <>{illustrate(0)}<ShopPaper shop={timesShop(m)} {...{ plan, groups, field, at, change, disabled, openAnswer }}/></>;
     case 'tiles': return <><div>{m.student}家阳台上的地砖，每行有 {m.pair[0]} 块，每列有 {m.pair[1]} 块。</div>{calculation(0, '一共铺了', '块地砖')}</>;
     case 'forest': return <><div>“{m.base}”字的笔画是 {m.strokes} 画。</div>
       {calculation(0, '“' + m.words[0][0] + '”字要写', '画')}{calculation(1, '“' + m.words.map(w => w[0]).join('') + '”两字要写', '画')}</>;

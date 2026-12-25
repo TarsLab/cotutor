@@ -78,7 +78,7 @@ export function normalizedActivity(zone: string, activity: GuideActivity): Guide
   if (activity.layout === 'relations' && old?.layout === 'relations' && activity.model.kind === old.model.kind &&
       legacyRelation.safeParse(activity.model).success) {
     const m = activity.model;
-    const model = m.kind === 'shop' && !m.equivalent
+    const model = m.kind === 'shop' && 'second' in m && !m.equivalent
       ? { ...old.model, ...m, example: m.second } : { ...old.model, ...m };
     const merged = GuideActivitySchema.safeParse({ ...activity, model });
     return merged.success ? merged.data : activity;

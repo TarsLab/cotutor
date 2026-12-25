@@ -2,6 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
+import { shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
 import { matchPosition } from '../../schema/book-practice-lines.ts';
@@ -76,6 +77,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       if (length?.task === 'units' || length?.task === 'objects' || length?.task === 'chooseUnit')
         position += '，' + length.material.examples[item].label + '后面';
     }
+    position = shopLocation(times ?? relationPlan(zone), index) ?? position;
     if (isQuestionPlan(practice)) position = questionLocation(practice, index);
     if (practice?.task === 'matchFacts') {
       const i = entryForSlot(practice, 2 * index);

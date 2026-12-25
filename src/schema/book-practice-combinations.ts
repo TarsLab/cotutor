@@ -2,6 +2,8 @@
  * 分物、比长短和两类动物共用小问。题稿按问法列条件，fields 按讲解入口指向原笔。
  * 观察不新增格子，整式和答数各有自己的原笔。识图、答卷和批改按格的用途查找，不能用余数猜。
  */
+import { mappedQuestions, questionEntries, questionShape } from './book-question-rows.ts';
+export { questionRoles } from './book-question-rows.ts';
 import type { PracticePlan } from './book-activity.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 
@@ -44,45 +46,19 @@ export function questions({ task, material: m }: QuestionPlan): PracticeQuestion
 }
 
 export function animalEntries(m: PracticeMaterial['poultry']) {
-  return animalQuestions(m).flatMap(question => {
-    const end = { question, observe: false };
-    return question.kind !== 'pose' && question.observe ? [{ question, observe: true }, end] : [end];
-  });
-}
-
-const roles = {
-  answer: ['answer'], equation: ['equation', 'answer'],
-  split: ['answer', 'left', 'operator', 'right', 'result'], pose: ['question', 'answer'],
-} as const;
-export const questionRoles = (q: Exclude<PracticeQuestion, { kind: 'pose' }>) => roles[q.form];
-function entryRoles(q: PracticeQuestion) {
-  return q.kind === 'pose' ? roles.pose : questionRoles(q);
+  return questionEntries(animalQuestions(m)).map(({ question, phase }) => ({ question, observe: phase === 'observe' }));
 }
 
 export function questionMapping(task: Task, data?: PracticeSourceMaterial) {
   // 更早的源稿在补齐用词和旧材料前也要能检查原笔。
   const rows = data && 'questions' in data && data.questions ? data.questions
     : task === 'poultry' ? animalQuestions() : task === 'compareLengths' ? comparisons() : undefined;
-  const sizes = rows ? rows.map(q => entryRoles(q).length) : [5, 5, 5];
-  let next = 0;
-  const fields = sizes.flatMap((n, i) => {
-    const q = rows?.[i], cells = Array.from({ length: n }, () => next++);
-    return q && 'observe' in q && q.observe ? [[], cells] : [cells];
-  });
-  return { sizes, fields, order: 'questions' as const, pose: rows?.at(-1)?.kind === 'pose' };
+  const shape = questionShape(rows ?? Array.from({ length: 3 }, () => ({ form: 'split' as const })));
+  return { ...shape, order: 'questions' as const };
 }
 
-// 题稿每问的格号按用途排列，可以整组调换存档位置，也可对调同一问的笔迹。提问和答数留在末组。
 export function questionRows(p: QuestionPlan) {
-  const entries = p.fields.filter(row => row.length);
-  const locations = p.groups.flatMap((row, group) => row.map((_, column) => ({ group, column })));
-  return questions(p).map((question, index) => {
-    const cells = entryRoles(question).map((role, i) => {
-      const slot = entries[index][i];
-      return { ...locations[slot], slot, role };
-    });
-    return { question, index, cells };
-  });
+  return mappedQuestions(p, questions(p));
 }
 
 export function questionField(p: QuestionPlan, slot: number) {

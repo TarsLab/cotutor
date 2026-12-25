@@ -15,8 +15,6 @@ const cell = z.int().min(0).max(1023);
 const delta = z.int().min(-31).max(31);
 const point = z.tuple([z.number().min(0).max(32), z.number().min(0).max(32)]);
 const permille = z.number().min(0).max(1000);
-const percent = z.number().min(0).max(100);
-const sound = z.tuple([z.string().regex(/^\p{Script=Han}{1,6}$/u), z.string().regex(/^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]{1,6}(?: [a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]{1,6}){0,5}$/)]);
 const grid = z.strictObject({
   box, rows: z.array(z.tuple([z.int().min(0).max(31), count])).min(1).max(32),
   cut: z.strictObject({ line: z.tuple([point, point]), cells: z.array(cell).min(1).max(1024), pivot: point, to: point, quarters: z.int().min(-2).max(2) }).optional(),
@@ -32,9 +30,6 @@ const step = z.strictObject({
   hit: name.optional(), light: z.array(name).max(64).optional(),
   /** 只描框，不给框内的插图或留白上色。 */
   outline: name.optional(),
-  /** 当前一句的题下演示。两个角色的位置按横向百分比给出，读音按整词给出，音节以空格分开。 */
-  motion: z.array(z.strictObject({ label: z.string().min(1).max(3), from: percent, to: percent })).length(2).optional(),
-  sounds: z.array(sound).min(1).max(2).optional(),
   /** 本步在原页上已经连好的端点，以及涂红的椭圆（如消寒图的花瓣）。 */
   links: z.array(z.tuple([name, name])).max(64).optional(), tint: z.array(name).max(64).optional(),
   write: z.array(z.strictObject({ at: name, text: z.string().min(1).max(40) })).max(32).optional(),
@@ -163,7 +158,6 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     errors.push('备选讲法的小问要对应默认讲法的触点');
   if (e.methods.some((m, i) => m.startsByHit && (!i || m.topic || m.forHit || !m.steps[0].hit)))
     errors.push('按触点换法只用于从小问开始的备选讲法，不能再指定选组或单一触点');
-  const pronunciations = new Map<string, string>();
   for (const m of e.methods) for (const [i,s] of m.steps.entries()) {
     const problem = (message: string) => errors.push(m.name + '第 ' + (i + 1) + ' 步，' + message);
     if (s.partSteps && !guideEnd(m.steps, i, 'part')) problem('小问超过讲稿末尾');
@@ -187,12 +181,7 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     if (s.ride && e.methods[0].steps[0].tool?.kind !== 'ride') problem('换乘示范须有整题的换乘教具');
     if (s.ride && s.grid) problem('同一步不能同时演示换乘和方格');
     if (s.workMoves && !workEntry(m.steps, 0, i)) problem('示范动作须在对应教具的小问里');
-    if ([s.motion, s.sounds, s.groups, s.share, s.ride, s.workMoves].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
-    for (const [word, py] of s.sounds ?? []) {
-      if ([...word].length !== py.split(' ').length || !s.say.includes(word)) problem('读音要与本句示范的整词逐字对应');
-      if (pronunciations.has(word) && pronunciations.get(word) !== py) problem('同一个词标了不同读音');
-      pronunciations.set(word, py);
-    }
+    if ([s.groups, s.share, s.ride, s.workMoves].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
     if (targets.some(k => !Object.hasOwn(e.targets ?? {}, k))) problem('讲解找不到原图位置');
     if (s.write?.some(w => !regions.some(r => r.id === w.at))) problem('讲解找不到示范格');
     if (!s.grid) continue;

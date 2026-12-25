@@ -87,8 +87,6 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   const out: string[] = [];
   if (s.light?.length) out.push('亮 ' + list(s.light));
   if (s.outline) out.push('描框 ' + s.outline);
-  if (s.sounds) out.push('注音 ' + s.sounds.map(([w, p]) => w + ' ' + p).join('、'));
-  if (s.motion) out.push(s.motion.map(({ label, from, to }) => label + (from === to ? '停在原地' : from < to ? '向右走' : '向左走')).join('，'));
   if (s.tint?.length) out.push('涂红 ' + list(s.tint));
   if (s.links?.length) out.push('连 ' + s.links.map(([a, b]) => a + '—' + b).join('、'));
   if (s.jump) out.push('跳 ' + s.jump.from + ' → ' + s.jump.to + '（' + s.jump.label + '）');

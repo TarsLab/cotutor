@@ -5,7 +5,7 @@
  * GET /api/parent/books/guide-read?file&lesson&zone&method[&tutor][&audio=1]。一种讲法整条合成，供家长审讲稿时试听。
  */
 import { createHash } from 'node:crypto';
-import { bookGuideAreas, guideHit, guidePronunciation } from '../../chalk/kit/book-guide.ts';
+import { bookGuideAreas, guideHit } from '../../chalk/kit/book-guide.ts';
 import { basename } from 'node:path';
 import { bookCellsOf, bookPick, bookReadParts, bookRegions, bookSayZones, tapSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
@@ -255,7 +255,7 @@ export async function guideReadPreview(ws: Workspace, file: string, q: URLSearch
   const preset = at?.script.methods.find(m => m.id === q.get('method'));
   if (!at || !preset) return error(404, '这道题没有这种讲法');
   const read = [{ no: 1, line: { n: at.page, i: -1 }, rows: [], sents: preset.steps.map((s) => s.say) }];
-  const r = await synthesizeTimed({ text: readLessonText(read), voice, pronunciation: guidePronunciation([preset]) }, { cacheDir: ws.dirs.tts, env: process.env });
+  const r = await synthesizeTimed({ text: readLessonText(read), voice }, { cacheDir: ws.dirs.tts, env: process.env });
   if (!r.file) return error(404, r.error ?? '没合成出来');
   if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
   const { times, end } = readTimes(read, r.words, pages);

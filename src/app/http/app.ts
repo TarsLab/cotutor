@@ -111,7 +111,6 @@ import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
@@ -1050,12 +1049,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const clip = await ctx.runner.homeworkExample(tutor, date, thread, job, Number(slot)).catch(() => null);
         if (!clip) return empty;
         if (q.get('audio') !== '1') return { status: 200, json: clip, cacheControl: 'no-store' };
-        // 和课本点读用同一个声音、读音与字时间。只合成这几步，拖动音频也听不到后续解法。
+        // 和课本点读用同一个声音与字时间。只合成这几步，拖动音频也听不到后续解法。
         const voice = cardVoice(ws.config.tutors, tutor);
         const guide = clip.zonePage.zones[0]?.explanation;
         if (!voice || !guide) return empty;
         const texts = [{ no: 1, line: { n: clip.zonePage.page, i: -1 }, rows: [], sents: guide.methods[0].steps.map(s => s.say) }];
-        const r = await synthesizeTimed({ text: readLessonText(texts), voice, pronunciation: guidePronunciation(guide.methods) }, { cacheDir: ws.dirs.tts, env: process.env });
+        const r = await synthesizeTimed({ text: readLessonText(texts), voice }, { cacheDir: ws.dirs.tts, env: process.env });
         return r.file ? { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') }, cacheControl: 'no-store' } : empty;
       }
       if (p === '/api/kid/homework/illustration' && method === 'GET') {

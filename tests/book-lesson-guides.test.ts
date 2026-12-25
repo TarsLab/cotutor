@@ -33,12 +33,12 @@ try {
     text, x1: 20, y1: y, x2: 20 + text.length * 6, y2: y + 6, f: 'test', z: 6,
     chars: [...text].map((_, i) => ({ x1: 20 + i * 6, x2: 26 + i * 6 })),
   });
-  const question = (n: number, y: number, hint: string, example: string, py: string) => ({
+  const question = (n: number, y: number, hint: string, example: string) => ({
     id: '2-' + n, kind: 'problem' as const, label: '课后第 ' + n + ' 题',
     box: [100, y, 800, y + 50] as [number, number, number, number],
     teacher: { hint: '只给老师的提示' },
     explanation: { entry: [900, y + 25] as [number, number], methods: [
-      { id: 'compare', name: '比一比', steps: [{ say: hint, hintSteps: 1, partSteps: 2 }, { say: example, sounds: [[example.slice(0, -1), py] as [string, string]] }] },
+      { id: 'compare', name: '比一比', steps: [{ say: hint, hintSteps: 1, partSteps: 2 }, { say: example }] },
     ] },
   });
   const title = '小鸟来了', lesson = title + '@1';
@@ -56,8 +56,8 @@ try {
       { page: 2, printed: 2, name: '2', kind: '正文', base: jsonDigest(index.pages[1]),
         lines: [row('小鸟在哪里？', 60), row('小鸟是怎么来的？', 100)],
         zones: [
-          { ...question(1, 300, '看一看，周围有什么？', '有院墙。', 'yǒu yuàn qiáng'), say: '小鸟在哪里？' },
-          question(2, 500, '小鸟的翅膀怎么动？', '拍一拍。', 'pāi yì pāi'),
+          { ...question(1, 300, '看一看，周围有什么？', '有院墙。'), say: '小鸟在哪里？' },
+          question(2, 500, '小鸟的翅膀怎么动？', '拍一拍。'),
         ] },
     ],
   };
@@ -94,7 +94,6 @@ try {
   const parent = await get('parent/books/guide-read', { file, lesson, zone: '2-2', method: 'compare', tutor: book.tutor });
   assert.equal(parent.status, 200);
   assert.equal(fake.requests[1].text, '小鸟的翅膀怎么动？拍一拍。');
-  assert.deepEqual(Object.assign({}, ...fake.requests[1].pronunciation!), { 拍一拍: 'pai1 yi4 pai1' });
   assert.deepEqual((await read({})).json, full.json);
   assert.equal(fake.requests.length, 2, '课文仍复用整篇配音');
 } finally {

@@ -1,15 +1,5 @@
 /** 教材讲解的题区和触点。孩子舞台、家长「当孩子点」和原页审稿共用同一套命中顺序。 */
 import { walkZones, type BookExplanation, type Box, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
-import { numberedPinyin } from './book.ts';
-
-/** 读音跟着整词，不能把「银行」的音套到「飞行」里的同一个字上。 */
-export function guidePronunciation(methods: BookExplanation['methods']): Record<string, string> {
-  const words: Record<string, string> = {};
-  for (const m of methods) for (const step of m.steps) for (const [word, py] of step.sounds ?? []) {
-    words[word] = py.split(' ').map(numberedPinyin).join(' ');
-  }
-  return words;
-}
 
 export interface BookGuideArea {
   id: string; label: string; depth: number; page: number; top: number; sy: number;

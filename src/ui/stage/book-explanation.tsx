@@ -137,12 +137,10 @@ export function guideNotes(steps: Cue[], from: number, end: number, left: number
     else rows.push([s.paper]);
   }
   const g = steps[end]?.groups, groups = g && groupLayout(g, left);
-  // 注音后的试读词仍放在同一张卡的位置，只留下汉字。
-  const word = rows.length === 1 && rows[0].length === 1 && [...rows[0][0]].length <= 6 && steps.some(s => s.sounds) ? rows[0][0] : undefined;
-  const paperHeight = word ? 48 : rows.length ? rows.length * lineHeight + 1 : 0;
+  const paperHeight = rows.length ? rows.length * lineHeight + 1 : 0;
   const work = !!workEntry(steps, from, end);
-  const demoHeight = work ? workHeight : steps[end]?.share ? shareHeight : steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
-  return { rows, groups, word, work, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
+  const demoHeight = work ? workHeight : steps[end]?.share ? shareHeight : 0;
+  return { rows, groups, work, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
   return [g.box[0], g.top + g.box[1] * g.sy, g.box[2], g.top + g.box[3] * g.sy + paperHeight + 1];
@@ -169,7 +167,7 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
   if (!cue) return whole;
   if (cue.share || cue.workMoves || cue.tool?.kind === 'work') return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
-  if (cue.groups || cue.sounds || cue.motion) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
+  if (cue.groups) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
   const boxes = g.regions.filter(r => written.has(r.id)).map(r => r.box);
   if (!boxes.length) {
@@ -282,10 +280,6 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
   }
   const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
   const paperTop = bottom + (groups?.paperHeight ?? 0) + notes.demoHeight;
-  // 词卡在原题加点下方。取景框只留了一行窄空白时，注音和试读都用同样的高度，避开下一题。
-  const fit = guideFit(guide, method);
-  const room = fit ? fit[3] - guide.top - bottom : 48;
-  const card = room >= 38 ? Math.min(48, room) : 48;
   const previous = shown.at(-2), fraction = example ? play.fraction : undefined;
   const ride = cue.ride && rideAt(guide.script, method, step, play.fraction);
   const array = guide.script.array, circles = array && arrayAt(guide.script, method, play.from, step, play.fraction);
@@ -339,32 +333,6 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
     {work && <WorkDemo tool={work.tool} values={work.values} paper={guide.paper} pageRatio={guide.pageRatio} top={bottom} />}
     {ride && <RideDemo guide={guide} frame={ride} />}
     {cue.share && <ShareDemo frame={cue.share} piles={shareAt(method.steps, step, play.fraction)} top={bottom} />}
-    {cue.motion && <g className="bk-guide-motion" transform={`translate(0 ${bottom + notes.demoHeight / 2})`}>
-      {cue.motion.map(({ label, from, to }, i) => {
-        const t = play.fraction * play.fraction * (3 - 2 * play.fraction);
-        const start = 160 + from * 6.4, end = 160 + to * 6.4, x = start + (end - start) * t;
-        const color = i ? '#a14423' : '#146b67', sign = Math.sign(to - from);
-        return <g key={i} fill={color}>
-          {sign !== 0 && <path d={`M${start},0 H${end} m${-10 * sign},-7 L${end},0 l${-10 * sign},7`}
-            fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
-          <g transform={`translate(${x} 0)`}>
-            <rect x={-33} y={-17} width={66} height={34} rx={17} />
-            <text y={8} fill="white" fontSize={label.length > 2 ? 19 : 23} textAnchor="middle">{label}</text>
-          </g>
-        </g>;
-      })}
-    </g>}
-    {(cue.sounds || notes.word) && <g className={cue.sounds ? 'bk-guide-sounds' : 'bk-guide-paper'}>
-      {(cue.sounds ?? [[notes.word!, '']]).map(([word, py], i, all) => {
-        const x = 500 + (i - (all.length - 1) / 2) * 350;
-        const size = Math.min(36, card - 8, 288 / ([...word].length + py.length * .58));
-        const y = (py ? bottom : paperTop) + card / 2;
-        return <g key={word} transform={`translate(${x} ${y})`}>
-          <rect x={-164} y={2 - card / 2} width={328} height={card - 4} rx={12} fill="#ecf6f3" />
-          <text y={size * .34} textAnchor="middle" fontSize={size} fill="#203834">{word}{py && <tspan dx={18} fill="#116b63">{py}</tspan>}</text>
-        </g>;
-      })}
-    </g>}
     {cue.jump && (() => {
       const a = guide.script.targets![cue.jump.from][0], b = guide.script.targets![cue.jump.to][0];
       const x = (a[0] + a[2]) / 2, to = (b[0] + b[2]) / 2, y = Math.min(a[1], b[1]) * guide.sy - 1;
@@ -400,7 +368,7 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
       return <text key={at} data-region={at} x={(b[0] + b[2]) / 2} y={b[1] * guide.sy + h * .78}
         fill="#a44a23" fontSize={size} textAnchor="middle">{text}</text>;
     })}
-    {!notes.word && notes.rows.length > 0 && <g className="bk-guide-paper">
+    {notes.rows.length > 0 && <g className="bk-guide-paper">
       <rect x={0} y={paperTop} width={1000} height={notes.paperHeight} fill="white" />
       {notes.rows.flatMap((row, i) => row.map((text, j) => <text key={i + '-' + j} x={Math.max(24, Math.min(guide.box[0] + 32, 976 - (row.length - 1) * 405 - paperWidth(row.at(-1)!))) + j * 405} y={paperTop + 22 + i * lineHeight}
         fill="#8c4020" fontSize={23}>{text}</text>))}

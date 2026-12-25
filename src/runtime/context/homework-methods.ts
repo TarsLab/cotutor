@@ -35,7 +35,7 @@ export function homeworkDemo(script: BookExplanation, method: string, name: stri
   // 同一张图逐步添一组（拼图、日历）也能演示。单独框住题干或只念题没有这个效果。
   const first = prefix[0].light ?? [], last = prefix.at(-1)!.light ?? [];
   const added = first.length && first.every(k => last.includes(k)) && last.some(k => !first.includes(k));
-  if (!added && !prefix.some(s => s.jump || s.motion || s.groups || s.share || s.grid || s.links?.length || s.tint?.length)) return null;
+  if (!added && !prefix.some(s => s.jump || s.groups || s.share || s.grid || s.links?.length || s.tint?.length)) return null;
 
   // 不带其他小问的命中框和答案位置。印有解答的题，原图和动画都不能越过露出的下沿。
   const { practiceBottom } = script;

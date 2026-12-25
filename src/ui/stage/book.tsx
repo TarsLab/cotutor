@@ -295,6 +295,8 @@ interface Geo {
   base: Map<number, HTMLCanvasElement>;
   /** 先画的那张已经画好的页(交窗里的图要等窗里的页都画好) */
   drawn: Set<number>;
+  /** 这一页从头铺到尾了：页都画过，行和字也等到了。翻走时没铺完的，翻回来要重铺 */
+  laid?: boolean;
   previewed?: boolean;
   pdfPage?: number;
   lines: BookPage[];
@@ -1274,7 +1276,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     const p = latest.current && lessonPage(latest.current);
     if (!p || !geoKey) return;
-    if (geo.current?.key === geoKey) return;
+    // 翻走后那一课还没量完就翻回来，纸上仍是这一页。铺完的直接接着用，没铺完的那次已经停了，要重铺。
+    // 翻课时页面和服务端都清了记着的窗，这里窗没动，要再报一次。
+    if (geo.current?.key === geoKey && geo.current.laid) {
+      setPhase('ready');
+      if (!readonly) { moved.current = true; settled(); }
+      return;
+    }
     pendingFrame.current = null;
     // 转屏后可能马上交照片。旧页排队的视口上报不能把新照片的页顶记成孩子最后看的位置。
     window.clearTimeout(reportTimer.current);
@@ -1325,6 +1333,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const g: Geo = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
       const sameBook = hw && geo.current?.hw?.today === hw.today;
       const preceding = hw && geo.current?.hw && hw.origin < geo.current.hw.origin;
+      const samePage = !readonly && geo.current?.key === geoKey;
       geo.current = g;
       dayTold.current = '';
       setGeoRev((n) => n + 1);
@@ -1355,10 +1364,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 换了一页从页宽看起;老师让看过哪里就到那里;录像照孩子停下的窗
       const L = latest.current.look, saved = latest.current.view;
       const freshCard = L?.card && (sameBook ? L.n !== lookedN.current : !saved);
-      const keepCam = sameBook && (preceding || !!L?.card);
+      // 重铺的还是这一页:窗停在原来的地方，除非老师又指了新的一处
+      const stay = samePage && (!L || L.n === lookedN.current);
+      const keepCam = stay || (sameBook && (preceding || !!L?.card));
       if (!keepCam) zoom.current = hw && saved && saved[2] - saved[0] <= BOOK_W * 0.55 ? 2 : 1;
       lookedN.current = L?.n ?? -1;
-      if (saved && (readonly || p.kind === 'courseware' || (hw && !sameBook))) {
+      if (saved && !stay && (readonly || p.kind === 'courseware' || (hw && !sameBook))) {
         cam.current = camFor(saved);
         // 带着白纸条回到这节课，只重画它；孩子上次可能已经滚到了下一张。
         if (hw && latestStrip.current) stripKeyRef.current = latestStrip.current.key + '|';
@@ -1369,7 +1380,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       else if (saved) cam.current = camFor(saved);
       else cam.current = hw ? hwStart(hw) : pageTop(p.kind === 'book' ? p.startY : 0);
       apply();
-      if (freshCard && !readonly) { moved.current = true; settled(); }
+      if ((freshCard || stay) && !readonly) { moved.current = true; settled(); }
       if (L && !L.card && !readonly && !preceding) flashLook(L.box, L.rows);
       // 有旧答案时让原纸和笔迹一起出现，只等窗里的纸。没写过的课仍能提前点题。
       let restoring = !!material && Object.keys(lessonPage(latest.current)?.kid.cells ?? {}).length > 0;
@@ -1492,6 +1503,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           await new Promise(r => window.setTimeout(r, 1500));
         }
       }
+      if (!cancelled && geo.current === g) g.laid = true;
     })().catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

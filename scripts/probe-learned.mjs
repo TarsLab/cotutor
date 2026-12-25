@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 用临时家庭验「学到这儿」:方砖三种样子，点题、拖小旗、翻课、就到这儿、返回不改、存不上、转屏，和平时看课本时的那条线。不连外网。先 pnpm run build:stage。
+ * 用临时家庭验「学到这儿」:方砖三种样子，点题、拖小旗、翻课、就到这儿、返回不改、存不上、转屏，和平时看课本时的那条线、快速来回翻课。不连外网。先 pnpm run build:stage。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-learned.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--shots 目录]
  */
 import assert from 'node:assert/strict';
@@ -210,6 +210,67 @@ try {
     assert.equal((await page.locator('#stage .top').textContent()).includes('学到这儿'), false);
     await shot('10-课本' + name);
     if (size === wide) {
+      // 快速来回翻:下一课还没铺好就翻回来，这一课要接着能用，窗停在原来的地方，记着的窗也跟着回来
+      const bookFrame = async () => (await page.locator('#st-frame').elementHandle()).contentFrame();
+      let book0 = await bookFrame();
+      const paperAt = () => book0.evaluate(() => document.querySelector('.bk-paper').style.transform);
+      const seen = async () => (await lastSpot(ws, book.file))?.view;
+      /** 扣住一类请求，放行前都不回。下一课的 PDF 扣着，它就一定没铺好 */
+      const hold = async url => {
+        let open, count = 0;
+        const gate = new Promise(r => { open = r; }), wait = async r => { count++; await gate; await r.continue().catch(() => {}); };
+        await page.route(url, wait);
+        return { count: () => count, release: async () => { open(); await page.unroute(url, wait); } };
+      };
+      const PDF = '**/api/kid/textbook/pdf?*', LINES = '**/api/kid/textbook/lines?*';
+      const painted = () => book0.waitForFunction(() => { const all = [...document.querySelectorAll('.bk-page')]; return all.length && all.every(cv => cv.width !== 300); });
+      /** 不再「翻课本…」，每页都画过，题号也出来了 */
+      const laid = why => book0.waitForFunction(() => !document.querySelector('.stage-wait') && document.querySelector('.bk-learned') && document.querySelector('.bk-page-number')
+        && [...document.querySelectorAll('.bk-page')].every(cv => cv.width !== 300), null, { timeout: 8000 }).catch(() => assert.fail(why + '，没铺好'));
+      /** 翻走，隔 ms 毫秒翻回来 */
+      const flip = async ms => {
+        await page.evaluate(async ms => {
+          document.querySelector('#st-next').click();
+          await new Promise(r => setTimeout(r, ms));
+          document.querySelector('#st-prev').click();
+        }, ms);
+        await page.waitForTimeout(100);
+      };
+      await laid('打开课本');
+      const opened = await paperAt();
+      // 先把窗挪开打开时的位置。手机样子的 WebKit 没有滚轮，直接把事件发给纸
+      await frame.locator('.bk-view').dispatchEvent('wheel', { deltaY: 160, bubbles: true, cancelable: true });
+      await page.waitForTimeout(1200);
+      const stopped = await paperAt(), view = await seen();
+      assert.ok(stopped !== opened && view, '窗挪开了');
+      let pdf = await hold(PDF);
+      for (const ms of [0, 30, 60, 400]) {
+        await flip(ms);
+        await laid('隔 ' + ms + ' 毫秒翻回来');
+        assert.equal(await paperAt(), stopped, '隔 ' + ms + ' 毫秒翻回来，窗挪了');
+      }
+      assert.ok(pdf.count() > 0, '下一课确实没铺好');
+      await page.waitForTimeout(1200);
+      assert.deepEqual(await seen(), view, '翻回来还记得窗停在哪');
+      await pdf.release();
+      // 这一课自己的字和题还没到就翻走，翻回来要重新铺完
+      await page.locator('#st-x').tap();
+      await page.locator('#st-frame').waitFor({ state: 'hidden' });
+      const lines = await hold(LINES);
+      await home();
+      await page.locator('.pc.front [data-tile="textbook"]').tap();
+      await inBook.waitFor();
+      book0 = await bookFrame();
+      await painted();
+      assert.equal(await frame.locator('.bk-page-number').count(), 0, '字和题还没到');
+      const half = await paperAt();
+      pdf = await hold(PDF);
+      await flip(60);
+      await lines.release();
+      await laid('没铺完就翻走再翻回来');
+      assert.equal(await paperAt(), half, '没铺完就翻走再翻回来，窗挪了');
+      assert.ok(pdf.count() > 0, '下一课确实没铺好');
+      await pdf.release();
       await page.locator('#st-next').tap();
       await inBook.waitFor({ state: 'detached' });
       await page.waitForTimeout(600);
@@ -220,7 +281,7 @@ try {
     await page.locator('#st-frame').waitFor({ state: 'hidden' });
   }
   assert.deepEqual(errors, []);
-  console.log(engine + ' 方砖、点题、拖小旗、目录、就到这儿、返回、存不上、转屏和课本里的线全过');
+  console.log(engine + ' 方砖、点题、拖小旗、目录、就到这儿、返回、存不上、转屏、课本里的线和快速来回翻课全过');
 } finally {
   await browser?.close();
   await service.close();

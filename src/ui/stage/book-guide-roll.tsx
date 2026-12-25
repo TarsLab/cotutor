@@ -37,6 +37,7 @@ export function GuideRoll({ voice, current, past, children, overview, ready, onN
     const el = view.current!;
     const pages = Array.from(el.querySelectorAll<HTMLElement>('.bk-roll-past'));
     const end = () => el.scrollHeight - el.clientHeight;
+    const resumeAt = () => end() - Math.min(42, el.clientHeight * .06);
     let frame = 0;
     function focus(start?: number) {
       if (start !== seen.current) {
@@ -48,9 +49,12 @@ export function GuideRoll({ voice, current, past, children, overview, ready, onN
     }
     // 以上半屏靠近中线的板书为准，头尾留出的纸边也归相邻的那一组。
     const anchor = () => Math.min(.42 * el.clientHeight, pages[0].offsetTop + .55 * pages[0].offsetHeight);
+    let height = el.clientHeight, width = el.clientWidth;
+    const resized = () => height !== el.clientHeight || width !== el.clientWidth;
     function inspect() {
-      if (frame || !pages.length) return;
-      if (end() - el.scrollTop <= Math.min(42, el.clientHeight * .06)) return focus();
+      // WebKit 缩短纸面时可能先滚到底，再通知尺寸变化。先保留正在看的板书。
+      if (frame || !pages.length || resized()) return;
+      if (el.scrollTop >= resumeAt()) return focus();
       const y = el.getBoundingClientRect().top + anchor();
       const page = pages.find(p => p.getBoundingClientRect().bottom > y) ?? pages.at(-1)!;
       focus(Number(page.dataset.start));
@@ -61,15 +65,15 @@ export function GuideRoll({ voice, current, past, children, overview, ready, onN
       frame = 0;
       inspect();
     }
-    let height = el.clientHeight, width = el.clientWidth;
     const resize = new ResizeObserver(() => {
-      if (height === el.clientHeight && width === el.clientWidth) return;
+      if (!resized()) return;
       height = el.clientHeight;
       width = el.clientWidth;
       cancelAnimationFrame(frame);
       frame = 0;
       const page = pages.find(p => Number(p.dataset.start) === seen.current);
-      el.scrollTop = page ? page.offsetTop + page.offsetHeight / 2 - anchor() : end();
+      // 末张旧板书对齐后可能离底部太近。转屏时留在续讲线外，等孩子自己翻回来。
+      el.scrollTop = page ? Math.min(page.offsetTop + page.offsetHeight / 2 - anchor(), resumeAt() - 1) : end();
       inspect();
     });
     resize.observe(el);

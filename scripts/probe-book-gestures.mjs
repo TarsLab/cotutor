@@ -137,12 +137,22 @@ try {
   const from = { x: box.x + box.width / 2, y: box.y + box.height * .2 };
   if (touch) await drag(from, { x: from.x, y: from.y + 250 }, 'hold');
   else await roll.evaluate(el => { el.scrollTop = 0; });
-  await paused.waitFor();
-  await page.setViewportSize(landscape);
-  await page.waitForFunction(w => innerWidth === w, landscape.width);
-  // 等 ResizeObserver 按横屏尺寸重新定位旧板书，再翻回正在讲的一步。
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await paused.waitFor();
+  async function rotateWhileReading(size) {
+    const start = await paused.getAttribute('data-review');
+    await page.setViewportSize(size);
+    await page.waitForFunction(w => innerWidth === w, size.width);
+    // 等 ResizeObserver 重新定位板书，转屏期间也要保持暂停。
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await roll.getAttribute('data-review'), start, '转屏后应停在原来的板书');
+    await paused.waitFor();
+  }
+  await rotateWhileReading(landscape);
+  // 紧邻当前题的最后一张旧板书，转屏后最容易落进自动续讲的范围。
+  await roll.evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight - 80; });
+  await page.waitForFunction(() => document.querySelector('.bk-roll-past[data-reading]') ===
+    [...document.querySelectorAll('.bk-roll-past')].at(-1));
+  await rotateWhileReading(portrait);
+  await rotateWhileReading(landscape);
   await roll.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.locator('.bk-page-guide[data-step="0"][data-paused=false] .bk-touch-cue').waitFor();
   await drag(column.from, column.to);

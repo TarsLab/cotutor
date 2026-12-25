@@ -161,21 +161,24 @@ try {
   assert.equal(await chooser.element().getAttribute('accept'), '.zones.json,application/json');
   await chooser.setFiles([]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await page.getByRole('link', { name: hit.guide ? '预览这道题' : '试听讲稿', exact: true }).click();
-  await page.locator('.steps .step, .script .empty').first().waitFor();
-  const at = new URL(page.url()).searchParams;
-  assert.equal(at.get('page'), String(p.n));
-  if (hit.guide) {
-    assert.equal(at.get('zone'), hit.selected);
-    assert.equal(at.get('method'), hit.guide.method);
-    assert.equal(at.get('step'), String(hit.guide.step));
-    await page.locator('.bk-guide').waitFor();
-    assert.ok(await page.locator('.steps .step.cur .say').innerText());
-    if (listen) {
-      const audio = page.waitForResponse((r) => r.url().includes('/api/parent/books/guide-read') && r.url().includes('audio=1'));
-      await page.getByRole('button', { name: '从这一步放', exact: true }).click();
-      assert.ok([200, 206].includes((await audio).status()));
-      await page.waitForFunction(() => document.body.dataset.previewPlayed === 'yes');
+  assert.equal(await page.getByRole('link', { name: '试听讲稿', exact: true }).count(), data.guides ? 1 : 0, '这一课有讲解才出「试听讲稿」');
+  if (data.guides) {
+    await page.getByRole('link', { name: hit.guide ? '预览这道题' : '试听讲稿', exact: true }).click();
+    await page.locator('.steps .step, .script .empty').first().waitFor();
+    const at = new URL(page.url()).searchParams;
+    assert.equal(at.get('page'), String(p.n));
+    if (hit.guide) {
+      assert.equal(at.get('zone'), hit.selected);
+      assert.equal(at.get('method'), hit.guide.method);
+      assert.equal(at.get('step'), String(hit.guide.step));
+      await page.locator('.bk-guide').waitFor();
+      assert.ok(await page.locator('.steps .step.cur .say').innerText());
+      if (listen) {
+        const audio = page.waitForResponse((r) => r.url().includes('/api/parent/books/guide-read') && r.url().includes('audio=1'));
+        await page.getByRole('button', { name: '从这一步放', exact: true }).click();
+        assert.ok([200, 206].includes((await audio).status()));
+        await page.waitForFunction(() => document.body.dataset.previewPlayed === 'yes');
+      }
     }
   }
   assert.deepEqual(errors, []);

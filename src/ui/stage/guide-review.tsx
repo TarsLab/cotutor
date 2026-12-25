@@ -582,7 +582,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   };
   const totalWaiting = [...pending.keys()].reduce((n, id) => n + waiting(id), 0);
   const stateOf = (z: Zone) =>
-    !written(z) ? 'missing' : reviewing && pending.has(z.id) ? 'changed' : reviewing && z.explanation && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
+    !(family ? z.explanation : written(z)) ? 'missing' : reviewing && pending.has(z.id) ? 'changed' : reviewing && z.explanation && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
   const all = model.pages.flatMap(questionsOf);
   const covered = all.filter(written).length;
   const checks = method && track ? methodChecks(method, track.end) : null;
@@ -861,7 +861,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
                 <button
                   key={z.id}
                   className={'chip ' + stateOf(z) + (z.id === zone?.id && p.page === pageNo ? ' cur' : '')}
-                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : z.prose ? '（跟学）' : z.teacher?.cues ? '（老师备课）' : '（缺稿）')}
+                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : z.prose ? '（跟学）' : family ? '（没有讲解）' : z.teacher?.cues ? '（老师备课）' : '（缺稿）')}
                   title={z.label}
                   onClick={() => select(p.page, z.id)}
                 >
@@ -874,10 +874,10 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
         );
       })}
       <div className="legend">
-        <span className="chip ok">有稿</span>
+        <span className="chip ok">{family ? '可试听' : '有稿'}</span>
         {reviewing && <span className="chip warn">有体检提示</span>}
         {reviewing && model.previous && <span className="chip changed">本次改过，待复核</span>}
-        <span className="chip missing">缺稿</span>
+        <span className="chip missing">{family ? '没有讲解' : '缺稿'}</span>
       </div>
     </nav>
   );
@@ -1176,7 +1176,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
         </p>
       )}
       {reviewing && <CoachingPanel zone={zone} />}
-      {zone && !written(zone) && <p className="empty">{zone.label}还没有讲稿。</p>}
+      {zone && !written(zone) && <p className="empty">{family ? '这道题没有可以试听的讲解。' : zone.label + '还没有讲稿。'}</p>}
       {zone?.prose && <p className="empty">{family ? '这道题要孩子自己动手跟学。打开孩子的课本，点题首的播放标记看。' : '这道题的画面在孩子端课本页上看，这里核对讲词、答案和回应。'}</p>}
       {!zone && <p className="empty">这一页没有认出题。</p>}
       {methods.length > 0 && (

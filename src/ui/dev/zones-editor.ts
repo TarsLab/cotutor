@@ -47,7 +47,7 @@ const ZN = {
   W: 600,
   msg: '',
   audio: null as HTMLAudioElement | null,
-  el: {} as { left?: HTMLElement; tool?: HTMLElement; page?: HTMLElement; ov?: HTMLElement; side?: HTMLElement; mid?: HTMLElement; form?: HTMLElement; tree?: HTMLElement; check?: HTMLElement },
+  el: {} as { act?: HTMLElement; left?: HTMLElement; tool?: HTMLElement; page?: HTMLElement; ov?: HTMLElement; side?: HTMLElement; mid?: HTMLElement; form?: HTMLElement; tree?: HTMLElement; check?: HTMLElement },
 };
 
 const znArea = (b: readonly number[]): number => (b[2] - b[0]) * (b[3] - b[1]);
@@ -531,8 +531,22 @@ function znPaintPage(): void {
   void znDraw(cv, p.n, W).then((ok) => { if (ok) msg.remove(); else msg.textContent = '页图画不出来:舞台包没打包(pnpm run build:stage)或课本读不出。仍可查看题区。'; });
 }
 
+/** 页头右边:练习册是复制一句给编程助手;课本的这一课有讲解才能试听 */
+function znPaintAction(): void {
+  let guided = false;
+  for (const p of ZN.data?.pages ?? []) znWalk(p.zones.zones, (z) => { guided ||= Boolean(z.explanation); });
+  ZN.el.act?.replaceChildren(...(znWb() ? [h('button', { type: 'button', class: 'btn soft', on: { click: (e: Event) => {
+    copy('练习册' + znWbTitle() + '(练习册/' + ZN.book + '/)要改:(这里写要改什么)。改排版脚本重跑,再 cotutor workbook check(用 cotutor-workbook 技能)', e.currentTarget as HTMLElement);
+  } } }, '复制给编程助手的一句')] : guided ? [h('button', { type: 'button', class: 'btn soft', on: { click: () => {
+    if (!znPage()) return;
+    const q = new URLSearchParams({ file: ZN.book, lesson: ZN.key, page: String(ZN.n), zone: ZN.sel?.kind === 'zone' ? ZN.sel.id : '@page' });
+    location.assign('/parent/book-guides?' + q);
+  } } }, '试听讲稿')] : []));
+}
+
 function znPaint(): void {
   if (!ZN.data) return;
+  znPaintAction();
   znPaintLeft();
   znPaintTool();
   znPaintPage();
@@ -608,14 +622,8 @@ function znShell(): void {
     main.replaceChildren(h('div', { class: 'wrap zn-wrap' }, head, h('p', { class: 'note' }, ZN.list ? 'vault 的 教材/ 里还没有课本 PDF,练习册/ 里也还没有练习册。' : '在读……')));
     return;
   }
-  const action = znWb() ? h('button', { type: 'button', class: 'btn soft', on: { click: (e: Event) => {
-    copy('练习册' + znWbTitle() + '(练习册/' + ZN.book + '/)要改:(这里写要改什么)。改排版脚本重跑,再 cotutor workbook check(用 cotutor-workbook 技能)', e.currentTarget as HTMLElement);
-  } } }, '复制给编程助手的一句') : h('button', { type: 'button', class: 'btn soft', on: { click: () => {
-    if (!ZN.key || !znPage()) return;
-    const q = new URLSearchParams({ file: ZN.book, lesson: ZN.key, page: String(ZN.n), zone: ZN.sel?.kind === 'zone' ? ZN.sel.id : '@page' });
-    location.assign('/parent/book-guides?' + q);
-  } } }, '试听讲稿');
-  head.append(h('div', { class: 'right' }, action));
+  const act = h('div', { class: 'right' });
+  head.append(act);
   const left = h('section', { class: 'zn-left' });
   const tool = h('div', { class: 'zn-tool' });
   const ov = h('div', { class: 'zn-ov' });
@@ -623,7 +631,7 @@ function znShell(): void {
   const page = h('div', { class: 'zn-page' }, ov);
   const mid = h('section', { class: 'zn-mid' }, tool, h('div', { class: 'zn-stage' }, page));
   const side = h('section', { class: 'zn-side' });
-  ZN.el = { left, tool, page, ov, side, mid };
+  ZN.el = { act, left, tool, page, ov, side, mid };
   main.replaceChildren(h('div', { class: 'wrap zn-wrap' }, head, h('div', { class: 'zn' }, left, mid, side)));
   if (!ZN.data) { znPaintLeft(); side.replaceChildren(h('div', { class: 'zn-sec' }, h('p', { class: 'note' }, '左边挑一课或一册练习册。'))); }
 }

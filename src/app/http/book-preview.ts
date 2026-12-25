@@ -203,9 +203,13 @@ export async function bookPreview(ws: Workspace, file: string, q: URLSearchParam
     ids[line] = id;
   });
   const continuations = new Map<string, string>();
+  let guides = false;
+  for (const p of picked.pages) walkZones(p.zones, (z) => { guides ||= !!z.explanation; });
   return ok({
     title,
     start,
+    /** 这一课有没有能试听的讲解。跟学在孩子的课本里看，不算 */
+    guides,
     which: picked.which,
     tutor,
     version,

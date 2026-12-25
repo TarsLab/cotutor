@@ -175,7 +175,7 @@ async function openPreview() {
       .filter(Boolean)
       .join(' · ');
     const guideLink = h('a', { class: 'btn', href: guidesHref }, '试听讲稿');
-    head.append(guideLink);
+    if (lesson.guides) head.append(guideLink);
     view.append(block('pv-foot', h('small', {}, who), btn('导入分块包', importPack, 'primary')));
     grid.append(pages, side);
     dir.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });

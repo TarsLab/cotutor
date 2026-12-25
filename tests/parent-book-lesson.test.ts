@@ -42,6 +42,7 @@ try {
   type Preview = {
     which: string;
     version: string;
+    guides: boolean;
     lines: { text: string; id?: string }[];
     pages: { n: number; blocks: { id: string; lineId: string }[]; cells: { id: string }[] }[];
   };
@@ -173,6 +174,9 @@ try {
   assert.equal((await play({ ...stored, zone: '没有这块' })).status, 404);
   assert.equal((await audio('math-tutor')).status, 404);
   assert.deepEqual(await snapshot(), before);
+  assert.equal(saved.guides, false, '没有讲解的课不出「试听讲稿」');
+  await writeZonePages(dir, ix, [guided], 'workbench');
+  assert.equal((await preview()).guides, true, '小题里有讲解也能试听');
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

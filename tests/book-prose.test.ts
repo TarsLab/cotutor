@@ -138,6 +138,11 @@ for (const change of [
   assert.throws(() => compile({ ...w, prose: wrong }), /缺少手走的路线/);
   assert.throws(() => compile({ ...w, anchor: '1'.repeat(64) }), /题区已改变/);
   assert.throws(() => compile({ ...w, coaching: {} }));
+  // 底页在家庭里会让位给旧页，写了讲稿却没摘标记时，编包就要停下
+  const kept = structuredClone(content);
+  kept.pages[1].fallback = true;
+  const flagged = JSON.stringify({ v: 4, sha256: jsonDigest(kept), content: kept });
+  assert.throws(() => compileGuideUnit(flagged, [{ name: 'l.json', text: JSON.stringify(l) }]), /l\.json：这一页标着底页/);
 }
 
 const root = mkdtempSync(join(tmpdir(), 'cotutor-prose-'));

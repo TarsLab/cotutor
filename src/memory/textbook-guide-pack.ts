@@ -36,6 +36,8 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
       const target = anchors.get(q.zone);
       if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone))
         throw new Error('原页或题区已改变，请核对定位');
+      // 家庭已有这一页时，安装会沿用旧页，写在这里的讲稿就到不了孩子那里。
+      if (target.page.fallback) throw new Error('这一页标着底页，写了讲稿就要去掉 fallback');
       if (written.has(q.zone)) throw new Error('同一题有两份源文件');
       written.add(q.zone);
       if ('coaching' in q) {

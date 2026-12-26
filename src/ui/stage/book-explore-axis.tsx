@@ -68,7 +68,12 @@ export function AxisPlay({ tool, title, paused, demo }: {
       onPointerUp={e => { move(e); if (finger.current === e.pointerId) finger.current = undefined; }}
       onLostPointerCapture={e => { if (finger.current === e.pointerId) finger.current = undefined; }}>
       <Line tool={tool} walked={0} pin={pin} from={pin > 5 ? 10 : 0}/>
-      <text x="400" y="291" fontSize="32" fill={ink}>拖一拖，每小格表示 {size}</text>
+      {tool.mode === 'near' ? <g data-distances={[value - tool.left, tool.right - value].join(',')}>
+        <rect x="26" y="244" width="357" height="70" rx="18" fill={mist}/>
+        <rect x="417" y="244" width="357" height="70" rx="18" fill={mist}/>
+        <text x="205" y="290" fontSize="28" fill={ink}>离 {tool.left} 差 {value - tool.left}</text>
+        <text x="595" y="290" fontSize="28" fill={ink}>离 {tool.right} 差 {tool.right - value}</text>
+      </g> : <text x="400" y="291" fontSize="32" fill={ink}>拖一拖，每小格表示 {size}</text>}
     </svg>
     <div className="bk-clock-tools" role="group" aria-label="走一小格">
       <button type="button" disabled={paused || pin <= 0} onClick={() => setPin(Math.ceil(pin) - 1)}>左边刻度</button>

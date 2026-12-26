@@ -233,7 +233,12 @@ async function run() {
     const { size, tick } = axisFacts(tool);
     const display = guide.locator('svg[data-axis-play]');
     const value = tool.mode === 'unit' ? 1 : tick;
-    const test = async pos => assert.equal(await display.getAttribute('data-axis-play'), String(Math.round(tool.left + size * pos)));
+    const test = async pos => {
+      const n = Math.round(tool.left + size * pos);
+      assert.equal(await display.getAttribute('data-axis-play'), String(n));
+      if (tool.mode === 'near') assert.equal(await display.locator('[data-distances]').getAttribute('data-distances'),
+        [n - tool.left, tool.right - n].join(','));
+    };
     await test(value);
     const [from, to] = await display.evaluate((el, xs) => xs.map(x => {
       const p = new DOMPoint(x, 169).matrixTransform(el.getScreenCTM());

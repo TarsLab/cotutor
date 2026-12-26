@@ -220,9 +220,30 @@ const rainbow = z.strictObject({
   art:z.strictObject({ width:z.literal(804), height:z.literal(1622), water:time, mirror:time, moon:time, swing:time, cloud:time }),
 }).refine(({art:a,clock}) => a.water < a.mirror && a.mirror < a.moon && a.moon < a.swing && a.swing < a.cloud &&
   a.cloud < clock.marks.at(-1)!, '彩虹桥上依次洒水、举镜照月、荡秋千和变彩云');
+const counters = z.strictObject({
+  renderer:z.literal('counters'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(566), paddy:time, bridge:time, team:time }),
+}).refine(({art:a,clock}) => a.paddy > 0 && a.paddy < a.bridge && a.bridge < a.team && a.team < clock.marks.at(-1)!,
+  '场景歌按港湾、田园、石桥和队伍分段');
+const nines = z.strictObject({
+  renderer:z.literal('nines'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(485), height:z.literal(335), willow:unit, open:unit, geese:unit, plow:unit }),
+}).refine(({art:a}) => a.willow > 0 && a.willow < a.open && a.open < a.geese && a.geese < a.plow && a.plow < 1,
+  '数九歌沿滑杆依次看柳、开河、雁来、春耕');
+const hillside = z.strictObject({
+  renderer:z.literal('hillside'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(747), height:z.literal(926), fruit:unit, woods:unit, perch:unit, bloom:unit }),
+}).refine(({art:a}) => a.fruit > 0 && a.fruit < a.woods && a.woods < a.perch && a.perch < a.bloom && a.bloom < 1,
+  '上山途中依次经过果篮、树林、掌上山雀和花坡');
+const hometown = z.strictObject({
+  renderer:z.literal('hometown'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1440), height:z.literal(1600), mountain:time, plain:time, steppe:time, city:time }),
+}).refine(({art:a,clock}) => a.mountain > 0 && a.mountain < a.plain && a.plain < a.steppe && a.steppe < a.city &&
+  a.city < clock.marks.at(-1)!, '画家乡按海边、山里、平原、草原和城市分段');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
+  counters, nines, hillside, hometown,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

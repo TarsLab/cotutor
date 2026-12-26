@@ -31,15 +31,18 @@ try {
   for (const [garden, n, title, renderer, art] of [
     ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
     ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
+    ['语文园地二', 31, '数九歌', 'nines', { width:485, height:335, willow:.29, open:.49, geese:.67, plow:.83 }],
     ['语文园地三', 42, '小儿垂钓', 'fishing', { width:323, height:415, shoal:5, wave:.6 }],
+    ['语文园地四', 57, '画家乡', 'hometown', { width:1440, height:1600, mountain:1, plain:2, steppe:3, city:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
     ['语文园地七', 98, '夜宿山寺', 'temple', { width:743, height:799, stars:213, rise:.56 }],
     ['语文园地七', 99, '分不清是鸭还是霞', 'ducks', { width:743, height:1058, shatter:.72 }],
     ['语文园地八', 112, '狐假虎威', 'forest', { width:1536, height:1024, skyBottom:477, splitX:625 }],
   ] as const) {
-    const last = { 语文园地一:19, 语文园地三:43, 语文园地五:71, 语文园地七:99, 语文园地八:112 }[garden];
-    const column = ['plum','fishing','temple'].includes(renderer) ? '日积月累' : '我爱阅读';
-    const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:last-8, to:last-5, pages:[last-3,last] };
+    const last = { 语文园地一:19, 语文园地二:32, 语文园地三:43, 语文园地四:58, 语文园地五:71, 语文园地七:99, 语文园地八:112 }[garden];
+    const column = ['plum','nines','fishing','temple'].includes(renderer) ? '日积月累' : '我爱阅读';
+    const first = last - (renderer === 'nines' ? 2 : 3);
+    const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:first-5, to:last-5, pages:[first,last] };
     const page: BookPage = { n, printed:n-5, w:1000, h:1000,
       lines:[row(column, 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };
     const index: BookIndex = { sha256, v:BOOK_INDEX_VERSION, layout:'prose', title:'语文', file:'test.pdf', problems:[], sha:'test', toc:[], lessons:[entry], pages:[page] };
@@ -50,8 +53,12 @@ try {
     const packed: PackedPage = { name:String(n-5), kind:'正文', page:n, printed:n-5, zones:[col], base:jsonDigest(page) };
     const content: ZonePack['content'] = { layout:'prose', revision:1, source:{ sha256, bytes:1, pages:last },
       extractor:BOOK_INDEX_VERSION, lessons:[entry], toc:[], pages:[packed] };
+    const base = legacyLandscape.sound;
+    const sound = renderer === 'hometown' ? { ...base, second:{
+      far:{ ...base.far, loop:[17,22] }, near:{ ...base.near, loop:[7,12] },
+    } } : base;
     const scene = BookSceneSchema.parse({ v:1, page:n, entry:bookLessonKey(entry), zone:q.id, anchor:guideAnchor(packed,q),
-      assets:{ink:sha256, far:sha256, near:sha256}, design:{...legacyLandscape, clock, renderer, art} });
+      assets:{ink:sha256, far:sha256, near:sha256}, design:{...legacyLandscape, clock, sound, renderer, art} });
     checkScene(content, packed, scene);
     const missing = structuredClone(packed);
     missing.zones[0].children![1].children!.shift();

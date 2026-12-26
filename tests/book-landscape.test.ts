@@ -21,16 +21,26 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     count++;
     water.push({source:{ stop:() => count--, disconnect(){} },gain:{gain:{setTargetAtTime(){}},disconnect(){}}});
   };
-  const mixLushanWater = () => {};
+  let cue;
+  const mixLushanWater = (_,water,distance,gain,at) => { cue = at; };
   const fetch = () => new Promise(resolve => requests.push(() => resolve({
     ok:true, json:async () => ({version:1, ink:'data:image/png;base64,AA==', far:'data:audio/mpeg;base64,AA==', near:'data:audio/mpeg;base64,AA=='})
   })));
   ${LANDSCAPE_JS}
   return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
     event:(session, type) => landscapeMessage({session, page:'page', type, ok:true, distance:.1}),
+    counters:(distance,time) => {
+      const design = { ...landscape.design, renderer:'counters', art:{ paddy:5, bridge:9, team:13 },
+        clock:{ marks:[0,1,5,9,13,17] } };
+      const p = { ...landscape, design, distance, manual:distance, time };
+      landscapeMix(p);
+      if (p.time !== time) throw Error('预览音效改动了分镜时间');
+      return cue;
+    },
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
+  counters(distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -47,6 +57,9 @@ try {
   run.event(2, 'landscapeReady');
   assert.equal(run.frame(), 1);
   assert.equal(frames.at(-1)?.time, 11.52);
+  // 预览音效跟着四节走，开读后则留在所读的一节，不能让横滑改变读音和高亮。
+  assert.deepEqual([0,.25,.5,.75,1].map(d=>run.counters(d,0)), [1,5,9,13,17]);
+  assert.equal(run.counters(.85,6.3), 6.3);
   run.event(2, 'landscapeSlide');
   assert.equal(run.frame(), 1);
   assert.equal(frames.at(-1)?.distance, .1);

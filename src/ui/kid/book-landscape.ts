@@ -156,7 +156,15 @@ export const LANDSCAPE_JS = String.raw`
     const sound = p.design.sound;
     if (!p.water.length) startLushanWater(p.ctx, p.water, ...p.buffers, sound);
     // 课本原声比样片的人声轻。全程给朗读留出余量，停读时水声也不突然变大。
-    mixLushanWater(p.ctx, p.water, p.distance, sound.gain, p.time);
+    let cue = p.time;
+    // 《场景歌》开读前横滑一次能走过四节。让港湾和溪流随预览换景，不能改动朗读位置。
+    if (p.design.renderer === 'counters' && p.manual !== null && p.time < 1) {
+      const { art, clock } = p.design;
+      const starts = [clock.marks[1], art.paddy, art.bridge, art.team, clock.marks.at(-1)];
+      const u = p.distance * 4, i = Math.min(3, Math.floor(u));
+      cue = starts[i] + (u - i) * (starts[i+1] - starts[i]);
+    }
+    mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
   const landscapeWater = () => {
     const p = landscape;
@@ -237,7 +245,7 @@ export const LANDSCAPE_JS = String.raw`
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
-      'rainbow'].includes(design.renderer));
+      'rainbow', 'counters', 'nines', 'hillside', 'hometown'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);

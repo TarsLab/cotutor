@@ -35,6 +35,10 @@ import { createGrovePainter } from './grove-background.ts';
 import { createFishingPainter } from './fishing-background.ts';
 import { createGrapesPainter } from './grapes-background.ts';
 import { createThawPainter } from './thaw-background.ts';
+import { createCountersPainter } from './counters-background.ts';
+import { createHillsidePainter } from './hillside-background.ts';
+import { createNinesPainter } from './thawing-river.ts';
+import { createHometownPainter } from './hometown-background.ts';
 import { createRainbowPainter } from './rainbow-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
@@ -44,7 +48,16 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   vine:2, snow:1, ducks:1, river:2,
   fields:2, lake:1, homes:3, temple:1,
   grove:1, fishing:1, grapes:2, thaw:3, rainbow:2,
+  counters:1, nines:1, hillside:2, hometown:2,
 };
+
+// 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
+function artTop(kind: LandscapeDesign['renderer'], index: number) {
+  if (kind === 'plum') return 788;
+  if (kind === 'nines') return 816;
+  if (kind === 'hometown' && index === 0) return 898;
+  return 0;
+}
 
 // 插画只覆盖到当前作品的末端。生字格、写话题及其插图留在 PDF，横滑也只在这条线以上生效。
 function artBottom(kind: LandscapeDesign['renderer'], index: number, height: number) {
@@ -53,6 +66,7 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'temple') return 704;
   if (kind === 'fishing') return 719;
   if (kind === 'grapes' && index === 1) return 1058;
+  if (kind === 'hillside' && index === 1) return 365;
   if (kind === 'rainbow' && index === 1) return 524;
   return height;
 }
@@ -87,6 +101,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'fishing': return createFishingPainter(canvas, ink, d.art);
     case 'grapes': return createGrapesPainter(canvas, ink, d.art, offset);
     case 'thaw': return createThawPainter(canvas, ink, d.art, offset);
+    case 'nines': return createNinesPainter(canvas, ink, d.art);
+    case 'counters': return createCountersPainter(canvas, ink, d.art);
+    case 'hillside': return createHillsidePainter(canvas, ink, d.art, offset);
+    case 'hometown': return createHometownPainter(canvas, ink, d.art, offset);
     case 'rainbow': return createRainbowPainter(canvas, ink, d.art, offset);
   }
 }
@@ -94,7 +112,7 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
 export interface LandscapeHandle {
   update(frame: LandscapeFrame): void;
   framing(): [number, number] | undefined;
-  manualTop(center: number): number | undefined;
+  manualTop(center: number, height: number): number | undefined;
   readingTop(top: number, bottom: number, height: number): number | undefined;
   ending(top: number): boolean;
   begin(x: number, y: number, scale: number, parts: ReadPart[]): ((dx: number) => void) | undefined;
@@ -119,7 +137,7 @@ function usableDesign(design: LandscapeDesign | undefined): design is LandscapeD
 export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLandscape({ page, sheets, pdf, notify }, ref) {
   const group = useRef<HTMLDivElement>(null);
   const latest = useRef(-1);
-  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; time: number; distance: number; ready: boolean; manual?: boolean; frame?: boolean }>();
+  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; time: number; distance: number; ready: boolean; manual?: boolean; dragSheet?: number; frame?: boolean }>();
   const [target, setTarget] = useState<{ session: number; sheet: number; count: number }>();
   const session = target?.session;
   const pages = target ? sheets.filter(sh => sh.n >= target.sheet && sh.n < target.sheet + target.count) : [];
@@ -151,6 +169,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         active.current.distance = distance;
         active.current.frame = m.frame;
         active.current.manual = m.manual;
+        if (!m.manual) active.current.dragSheet = undefined;
       }
     },
     framing() {
@@ -158,9 +177,20 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (sheet && frame && frame.top >= 0 && frame.top < frame.bottom && frame.bottom <= sheet.height)
         return [sheet.top + frame.top, sheet.top + frame.bottom];
     },
-    manualTop(center) {
+    manualTop(center, height) {
       const scene = active.current;
       if (!scene?.ready || !scene.manual) return;
+      // 园地题名靠近页底。原竖窗的中心可能已经在下一张纸上，优先留住手指横滑过的画。
+      const kind = scene.design.renderer;
+      if (sheet && (kind === 'nines' || kind === 'hometown')) {
+        const visible = (y: number) => Math.abs(center - y) <= height / 2;
+        const first = visible(sheet.top + (kind === 'nines' ? 1080 : 1120));
+        if (kind === 'nines') return first ? sheet.top + 728 : undefined;
+        const second = pages[1];
+        const next = second && visible(second.top + 900);
+        if (first && (!next || scene.dragSheet !== second.n)) return sheet.top + 814;
+        if (next) return second.top + 482;
+      }
       const sh = pages.find(p => center >= p.top && center < p.top + p.height);
       if (!sh) return;
       // 竖屏看全页时窗中心在正文上。转横屏后把手动观察的画面留在窗内。
@@ -182,6 +212,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         // 近枝在树名旁边，转屏时让叶片和树名一起留下。
         case 'grove': return sh.top + 24;
         case 'thaw': return sh.top + (sh === sheet ? 717 : 0);
+        case 'counters': return sh.top + 620;
+        case 'hillside': return sh.top + (sh === sheet ? 734 : -306);
         case 'rainbow': return sh.top + (sh === sheet ? 716 : -86);
         case 'grapes': case 'fishing': case 'temple': return sh.top;
       }
@@ -198,6 +230,13 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 龟和青蛙妈妈都贴在续页顶沿。给目录和滑杆留出上一页的一小段。
       if (kind === 'pond' && sh !== sheet && bottom - sh.top + 92 < height * .88) return sh.top - 92;
       if (kind === 'fields' && sh !== sheet && bottom - sh.top + 90 < height * .9) return sh.top - 90;
+      if (kind === 'nines' && bottom - sh.top < 728 + height * .96) return sh.top + 728;
+      if (kind === 'hillside' && sh !== sheet && bottom - sh.top + 306 < height * .97) return sh.top - 306;
+      if (kind === 'hometown') {
+        // 园地同一道题跨两页。保留海边或山里的插图，平原之后让读到的句子和下方的画同窗。
+        const start = sh === sheet ? 814 : top - sh.top < 380 ? -80 : Math.min(656, top - sh.top - 98);
+        if (bottom - sh.top - start < height * .95) return sh.top + start;
+      }
       // 哥哥这一段在页首，稍留上页让开滑杆，能看清系在桥上的秋千绳。
       if (kind === 'rainbow' && sh !== sheet && bottom - sh.top + 86 < height * .96) return sh.top - 86;
       // 第二页的两个家都在正文上方，读到入冬和放晴时可以直接比较。
@@ -218,8 +257,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const scene = active.current;
       const hit = pages.find(sh => y >= sh.top && y < sh.top + sh.height);
       if (!scene?.ready || !hit) return;
-      const local = y - hit.top;
-      if (local > artBottom(scene.design.renderer, pages.indexOf(hit), hit.height)) return;
+      const local = y - hit.top, i = pages.indexOf(hit), kind = scene.design.renderer;
+      if (local < artTop(kind,i) || local > artBottom(kind,i,hit.height)) return;
       // 页宽 1000。只在稿上指定的画面范围横滑，另避开分块包中实际的点读框。
       const { area, exclude, dragWidth } = scene.design.slider;
       const inside = ([l, t, r, b]: typeof area) => x >= l && x <= r && local >= t && local <= b;
@@ -230,6 +269,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         if (active.current !== scene) return;
         const distance = Math.min(1, Math.max(0, start + dx / (BOOK_W * scale * dragWidth)));
         if (distance === scene.distance) return;
+        scene.dragSheet = hit.n;
         scene.distance = distance;
         notify({ type: 'landscapeSlide', page, session: scene.session, distance });
       };
@@ -344,9 +384,9 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
   // 插画按未裁底的整页定位。和 PDF 在同一处裁去页底，不能把整幅图压进剩下的高度。
   return <div ref={group} key={session} style={{ display: 'contents' }} aria-hidden="true">{pages.map((sh,i) => {
     const height = sh.h * sh.s;
-    // 《梅花》上方的书写提示和各篇下方的练习都保留原纸。
+    // 动景外的书写提示和练习都保留原纸。
     const kind = active.current?.design.renderer;
-    const top = kind === 'plum' ? 788 : 0;
+    const top = kind ? artTop(kind,i) : 0;
     const base = kind ? artBottom(kind,i,sh.height) : sh.height;
     const style = { position: 'absolute', left: 0, top: sh.top, width: BOOK_W, height, pointerEvents: 'none', visibility: 'hidden',
       clipPath: 'inset(' + top + 'px 0 ' + Math.max(0, height - base) + 'px 0)' } as const;

@@ -1951,7 +1951,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
         const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
         const artTop = flipped && size[0] > size[1] && zoom.current === 1
-          ? landscape.current?.manualTop(c.cy) : undefined;
+          ? landscape.current?.manualTop(c.cy, previous![1] / c.s) : undefined;
         const framed = artTop !== undefined ? clamp({ ...c, cy: artTop + size[1] / (2 * viewScale(size[0])) })
           : flipped ? landscapeCam() : undefined;
         if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {

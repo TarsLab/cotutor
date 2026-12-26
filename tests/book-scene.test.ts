@@ -158,6 +158,14 @@ try {
     width:745, height:2097, flakes:120, melt:3, vapor:4, cloud:6,
   }};
   const fishing: LandscapeDesign = { ...controls, renderer:'fishing', art:{ width:323, height:415, shoal:5, wave:.6 } };
+  const counters: LandscapeDesign = { ...controls, renderer:'counters', sound:fields.sound,
+    art:{ width:746, height:566, paddy:2, bridge:4, team:7 } };
+  const hillside: LandscapeDesign = { ...controls, renderer:'hillside',
+    art:{ width:747, height:926, fruit:.26, woods:.48, perch:.75, bloom:.96 } };
+  const nines: LandscapeDesign = { ...controls, renderer:'nines',
+    art:{ width:485, height:335, willow:.29, open:.49, geese:.67, plow:.83 } };
+  const hometown: LandscapeDesign = { ...controls, renderer:'hometown', sound:fields.sound,
+    art:{ width:1440, height:1600, mountain:2, plain:4, steppe:6, city:8 } };
   const rainbow: LandscapeDesign = { ...controls, renderer:'rainbow', sound:fields.sound,
     clock:{ ...clock, marks:Array.from({length:27}, (_, i) => i), end:27 },
     art:{ width:804, height:1622, water:7, mirror:12, moon:15, swing:21, cloud:23 } };
@@ -166,7 +174,7 @@ try {
     [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
     [65, '我要的是葫芦@65', vine], [106, '快乐的小河@106', river], [86, '江雪@86', snow], [99, '语文园地七@96', ducks],
     [28, '田家四季歌@28', fields], [50, '日月潭@50', lake], [61, '寒号鸟@61', homes], [98, '语文园地七@96', temple],
-    [42, '语文园地三@40', fishing],
+    [42, '语文园地三@40', fishing], [31, '语文园地二@30', nines], [57, '语文园地四@55', hometown],
   ] as const) {
     const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
     assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
@@ -177,6 +185,7 @@ try {
   const folder = join(dir, '.cotutor', 'book-films', sha256);
   await mkdir(folder, { recursive:true });
   for (const [n, title, design, other] of [
+    [21, '场景歌', counters, nines], [35, '去外婆家', hillside, hometown],
     [23, '树之歌', grove, grapes], [33, '彩虹', rainbow, fields], [52, '葡萄沟', grapes, thaw], [92, '雪孩子', thaw, snow],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
@@ -224,6 +233,14 @@ try {
   rejectArt(thaw, { vapor:3 });
   rejectArt(thaw, { cloud:4 });
   rejectArt(thaw, { cloud:clock.marks.at(-1) });
+  rejectArt(counters, { team:10 });
+  rejectArt(counters, { bridge:2 });
+  rejectArt(hillside, { woods:.8 });
+  rejectArt(hillside, { bloom:1 });
+  rejectArt(nines, { geese:.49 });
+  rejectArt(nines, { willow:0 });
+  rejectArt(hometown, { city:6 });
+  rejectArt(hometown, { plain:8 });
   rejectArt(fishing, { shoal:0 });
   rejectArt(fishing, { shoal:11 });
   rejectArt(fishing, { wave:1.01 });
@@ -241,6 +258,8 @@ try {
   };
   rejectSound(fields, controls.sound);
   rejectSound(rainbow, controls.sound);
+  rejectSound(counters, controls.sound);
+  rejectSound(hometown, controls.sound);
   rejectSound(lake, fields.sound);
   const { second } = fields.sound;
   for (const key of ['far','near'] as const) {

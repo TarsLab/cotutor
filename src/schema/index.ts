@@ -57,4 +57,5 @@ export * from './book-grid.ts';
 export * from './book-math.ts';
 export * from './book-work.ts';
 export * from './zone-pack.ts';
+export * from './book-scene.ts';
 export * from './textbook-guides.ts';

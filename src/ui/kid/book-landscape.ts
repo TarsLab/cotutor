@@ -82,7 +82,7 @@ export const LANDSCAPE_HTML = `
         <path class="quiet" d="m16 10 5 5m0-5-5 5"/>
       </svg>
     </button>
-    <label>远看<input id="landscape-distance" type="range" min="0" max="1000" value="0" aria-label="离瀑布的远近">走近</label>
+    <label><span id="landscape-left"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
     <button type="button" id="landscape-follow" aria-pressed="true">随朗读</button>
   </div>`;
 
@@ -100,7 +100,7 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeControls = () => {
     const p = landscape;
-    landscapeBar.hidden = !p;
+    landscapeBar.hidden = !p?.design;
     landscapeMenu(!$('#reader-effects').hidden);
     if (!p) return;
     landscapeBar.setAttribute('aria-busy', String(!p.ready));
@@ -142,9 +142,10 @@ export const LANDSCAPE_JS = String.raw`
       if (p.water.length) landscapeQuiet(p, !quiet);
       return;
     }
-    if (!p.water.length) startLushanWater(p.ctx, p.water, ...p.buffers);
+    const sound = p.design.sound;
+    if (!p.water.length) startLushanWater(p.ctx, p.water, ...p.buffers, sound);
     // 课本原声比样片的人声轻。全程给朗读留出余量，停读时水声也不突然变大。
-    mixLushanWater(p.ctx, p.water, p.distance, .71);
+    mixLushanWater(p.ctx, p.water, p.distance, sound.gain, sound);
   };
   const landscapeWater = () => {
     const p = landscape;
@@ -182,7 +183,7 @@ export const LANDSCAPE_JS = String.raw`
     if (!RD.times || RD.mode === 'loading' || zrOn()) return p.time;
     const position = RD.mode === 'paused' ? RD.pausedAt : audioEl.currentTime;
     if (RD.mode === 'paused' && !position) return p.time;
-    return landscapeTime(RD.times, p.title, RD.end * 1000, position * 1000);
+    return landscapeTime(RD.times, p.title, RD.end * 1000, position * 1000, p.design.clock);
   };
   const landscapeFrame = (p, now) => {
     if (landscape !== p) return;
@@ -191,11 +192,12 @@ export const LANDSCAPE_JS = String.raw`
     if (now - p.last < 31) return;
     const dt = Math.min(.15, (now - p.last) / 1000);
     p.last = now;
-    const next = landscapePosition(p);
+    if (!p.design) return;
+    const clock = p.design.clock, next = landscapePosition(p);
     if (next !== null) p.time = next;
-    else if (p.time > 0) p.time = Math.min(18, Math.max(p.time,16.3) + dt);
+    else if (p.time > 0) p.time = Math.min(clock.end, Math.max(p.time,clock.marks.at(-1)) + dt);
     if (p.manual === null) {
-      const target = landscapeDepth(p.time);
+      const target = landscapeDepth(p.time, clock);
       p.distance = Math.abs(target - p.distance) < .0005 ? target :
         p.distance + (target - p.distance) * (1 - Math.exp(-dt / .16));
     }
@@ -212,7 +214,14 @@ export const LANDSCAPE_JS = String.raw`
     const data = await reply.json();
     if (p !== landscape) return;
     if (data.version !== 1 || !data.ink?.startsWith('data:image/png;base64,')) throw new Error('ink');
-    landscapePost(p, { ink:data.ink, time:p.time, distance:p.distance });
+    const design = p.design = data.design ?? legacyLandscape;
+    const {slider, sound} = design;
+    $('#landscape-left').textContent = slider.left;
+    $('#landscape-right').textContent = slider.right;
+    landscapeRange.setAttribute('aria-label',slider.label);
+    p.distance = p.manual ?? landscapeDepth(0, design.clock);
+    landscapeControls();
+    landscapePost(p, { ink:data.ink, design, time:p.time, distance:p.distance });
     // 水声解码独立于图和原有朗读。即使没有可用的音频环境，也可在书上看画。
     try {
       const decode = src => {
@@ -222,7 +231,7 @@ export const LANDSCAPE_JS = String.raw`
       };
       const buffers = await Promise.all([decode(data.far),decode(data.near)]);
       if (p !== landscape) return;
-      if (buffers[0].duration < 16.44 || buffers[1].duration < 6.24) throw new Error('duration');
+      if (buffers[0].duration < sound.far.loop[1] || buffers[1].duration < sound.near.loop[1]) throw new Error('duration');
       p.buffers = buffers;
     } catch {
       if (p !== landscape) return;
@@ -239,7 +248,7 @@ export const LANDSCAPE_JS = String.raw`
     ctx?.resume().catch(() => {});
     const p = landscape = {
       page:LS.l.at, session:++landscapeSession, title:menu.filmTitle, ctx, request:new AbortController(),
-      time:0, last:performance.now(), distance:landscapeDepth(0), manual:null, ready:false,
+      time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
       sound:true, water:[], buffers:null
     };
     waterButton.disabled = $('#reader-water').disabled = false;

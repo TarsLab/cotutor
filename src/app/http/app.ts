@@ -5,7 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
- * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 只取原页的插图和远近水声。
+ * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
@@ -17,7 +17,7 @@
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
 import { pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
-import { bookFilm, readFilmCanvas } from './book-film.ts';
+import { bookFilm, readFilmCanvas, readLandscape } from './book-film.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -1179,11 +1179,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const play = q.get('play');
       if (play !== '1' && play !== 'canvas' && play !== 'landscape') return { status: 200, json: { available: Boolean(film?.video), ...(film?.canvas ? { canvas: true } : {}) } };
       if (play === 'canvas' || play === 'landscape') {
-        const json = film?.canvas && await readFilmCanvas(film.canvas);
-        if (json && play === 'landscape') {
-          const { version, ink, far, near } = json;
-          return { status: 200, json: { version, ink, far, near } };
-        }
+        const json = film?.canvas && (play === 'landscape' ? await readLandscape(film.canvas, film.scene) : await readFilmCanvas(film.canvas));
         return json ? { status: 200, json } : { status: 404, json: { error: 'not_found' } };
       }
       return film?.video ? { status: 200, file: film.video, contentType: 'video/mp4', cacheControl: 'no-store' } : { status: 404, json: { error: 'not_found' } };

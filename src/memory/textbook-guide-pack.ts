@@ -1,25 +1,35 @@
-/** 制作工具和会员上架器从同一份逐题源稿重建单元。题区、原页和示范格改变后须重新核定位置。 */
+/** 制作工具和会员上架器从逐题源稿和可选的单篇动景重建单元。题区、原页和示范格改变后须重新核定位置。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
-import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
+import { BookSceneSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { checkCoverage, checkScene, guideAnchor, jsonDigest, parseZonePack } from './textbook-pack.ts';
+export { guideAnchor };
 
-export function guideAnchor(page: PackedPage, zone: PackedZone): string {
-  return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions: zone.regions });
+type SourceFile = { name: string; text: string };
+
+async function sourceFiles(dir: string, folder: 'questions' | 'scenes'): Promise<SourceFile[]> {
+  const root = join(dir, folder);
+  const files = await readdir(root).catch((e: NodeJS.ErrnoException) => {
+    if (folder === 'scenes' && e.code === 'ENOENT') return [];
+    throw e;
+  });
+  return Promise.all(files.filter(f => f.endsWith('.json')).sort().map(async name => ({
+    name, text: await readFile(join(root, name), 'utf8'),
+  })));
 }
 
 export async function buildGuideUnit(dir: string) {
-  const files = (await readdir(join(dir, 'questions'))).filter((f) => f.endsWith('.json')).sort();
-  const questions = await Promise.all(
-    files.map(async (name) => ({ name, text: await readFile(join(dir, 'questions', name), 'utf8') }))
-  );
-  return compileGuideUnit(await readFile(join(dir, 'base.zones.json'), 'utf8'), questions);
+  const [base, questions, scenes] = await Promise.all([
+    readFile(join(dir, 'base.zones.json'), 'utf8'), sourceFiles(dir, 'questions'), sourceFiles(dir, 'scenes'),
+  ]);
+  return compileGuideUnit(base, questions, scenes);
 }
 
-export function compileGuideUnit(base: string, questions: readonly { name: string; text: string }[]) {
+export function compileGuideUnit(base: string, questions: readonly SourceFile[], scenes: readonly SourceFile[] = []) {
   const pack = parseZonePack(base);
+  if (pack.content.pages.some(p => p.scene)) throw new Error('底页夹带动景稿，请单独写入 scenes');
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
@@ -29,6 +39,18 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
     for (const child of zone.children ?? []) visit(page, child);
   }
   for (const page of pack.content.pages) for (const zone of page.zones) visit(page, zone);
+  for (const { name, text } of scenes) {
+    try {
+      const scene = BookSceneSchema.parse(JSON.parse(text));
+      const page = anchors.get(scene.zone)?.page;
+      if (!page) throw new Error('动景题区不存在：' + scene.zone);
+      if (page.scene) throw new Error('同一页有两份动景稿：' + page.page);
+      checkScene(pack.content, page, scene);
+      page.scene = scene;
+    } catch (e) {
+      throw new Error(name + '：' + (e as Error).message);
+    }
+  }
   const written = new Set<string>();
   for (const { name: file, text } of questions) {
     try {
@@ -94,6 +116,7 @@ export function combineGuideUnits(
     checkCoverage(content);
     for (const page of content.pages) {
       const old = pages.get(page.page);
+      if (old?.scene && page.scene) throw new Error('多个单元重复交付了同一页的动景稿：' + page.page);
       if (!old || (old.fallback && !page.fallback)) pages.set(page.page, page);
       else if (!!old.fallback === !!page.fallback && jsonDigest(page) !== jsonDigest(old))
         throw new Error('多个单元交付了冲突的页：' + page.page);

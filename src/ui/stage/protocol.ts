@@ -6,7 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookInkEdit, ProsePosition } from '../../schema/index.ts';
+import type { BookInkEdit, LandscapeDesign, ProsePosition } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -38,9 +38,11 @@ export interface StageRead {
   dismiss?: boolean;
 }
 
-/** 课本原页插画。每次开启递增 session，首帧带底图；朗读只驱动诗意变化，水流另计自然时间。 */
+/** 课本原页插画。每次开启递增 session，底图和动景稿仅首帧一起传。后续帧更新分镜和远近，水流另计自然时间。 */
 export type LandscapeFrame = { type: 'landscape'; page: string; session: number } & (
-  { off: true } | { off?: false; ink?: string; time: number; distance: number }
+  { off: true } | ({ off?: false; time: number; distance: number } & (
+    { ink: string; design: LandscapeDesign } | { ink?: never; design?: never }
+  ))
 );
 export type LandscapeEvent = { page: string; session: number } & (
   { type: 'landscapeReady'; ok: boolean } | { type: 'landscapeSlide'; distance: number } | { type: 'landscapeOff' }

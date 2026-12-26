@@ -1,15 +1,18 @@
 /**
  * 统编二上《望庐山瀑布》的原页插画。整幅画盖住静态原页，文字由上层的 PDF 原字画布负责。
- * 这一版画心与印刷页有出血差，山壁和村落共用原图裁框，远看时恰好拼回原图。
+ * 这一版画心与印刷页有出血差，山壁和村落共用动景稿里的原图裁框，远看时恰好拼回原图。
  * 诗句时间决定日光和星河，流水与云气沿自然时间走，停读和跳读都不倒流。
  */
+import type { LandscapeDesign } from '../../schema/index.ts';
+
+type Art = LandscapeDesign['art'];
 const WIDTH = 814, HEIGHT = 1150;
-const crop = { x: 11.92, y: 13.35, w: 731.09, h: 1033.18 };
 const { sin, cos, PI } = Math;
 const ease = (l: number, h: number, x: number) => {
   const f = Math.min(1, Math.max(0, (x - l) / (h - l)));
   return f * f * (3 - 2 * f);
 };
+const fade = ([a, b, c, d]: Art['sun'], t: number) => ease(a, b, t) * (1 - ease(c, d, t));
 
 function layer(w: number, h: number) {
   const surface = document.createElement('canvas');
@@ -19,12 +22,11 @@ function layer(w: number, h: number) {
 }
 
 /** 沿树梢上方的云海分开近景。重叠带在屋顶之上，推近后不会漏出第二排原地不动的屋子。 */
-function villageLayer(ink: HTMLImageElement) {
-  const top = 732;
+function villageLayer(ink: HTMLImageElement, { top, feather }: Art['village']) {
   const canvas = layer(ink.naturalWidth, ink.naturalHeight - top);
   const c = canvas.getContext('2d')!;
   c.drawImage(ink, 0, -top);
-  const edge = c.createLinearGradient(0, 0, 0, 40);
+  const edge = c.createLinearGradient(0, 0, 0, feather);
   edge.addColorStop(0, '#fff0');
   edge.addColorStop(1, '#fff');
   c.globalCompositeOperation = 'destination-in';
@@ -33,12 +35,18 @@ function villageLayer(ink: HTMLImageElement) {
   return { canvas, top };
 }
 
-export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImageElement) {
-  if (ink.naturalWidth !== 743 || ink.naturalHeight !== 1060) throw new Error('ink');
+export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImageElement, art: Art) {
+  const { width, height, crop, mountain, village, mistRise } = art;
+  if (ink.naturalWidth !== width || ink.naturalHeight !== height || width > 4096 || height > 4096) throw new Error('ink');
+  // 只在首帧分配离屏画布、路径和粒子，拒绝异常消息带来的大分配。
+  if (!Number.isInteger(village.top) || village.top < 1 || village.top >= height ||
+    !Number.isInteger(art.drops) || art.drops < 1 || art.drops > 600 ||
+    typeof art.water !== 'string' || art.water.length > 1024) throw new Error('art');
   canvas.width = WIDTH; canvas.height = HEIGHT;
   const c = canvas.getContext('2d')!;
-  const village = villageLayer(ink);
-  const project = (x: number, y: number, z: number) => {
+  const foreground = villageLayer(ink, village);
+  const project = ({ origin: [x, y], zoom, power }: Art['mountain'], distance: number) => {
+    const z = 1 + zoom * distance ** power;
     c.save();
     c.scale(WIDTH / crop.w, HEIGHT / crop.h);
     c.translate(x - crop.x, y - crop.y);
@@ -47,7 +55,7 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
   };
   let seed = 719;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const drops = Array.from({ length: 265 }, () => ({ a: random(), b: random(), d: random(), e: random() }));
+  const drops = Array.from({ length: art.drops }, () => ({ a: random(), b: random(), d: random(), e: random() }));
   const fog = layer(260, 260);
   const p = fog.getContext('2d')!;
   const gradient = p.createRadialGradient(130, 130, 0, 130, 130, 130);
@@ -59,14 +67,14 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
     c.globalAlpha = alpha;
     c.drawImage(fog, x - w, y - h, 2 * w, 2 * h);
   }
-  const water = new Path2D('M601 325 Q622 305 637 327 L619 344 Q649 347 652 389 Q664 468 655 550 Q662 683 653 782 L590 791 Q603 595 595 530 Q613 418 599 359 L610 351Z');
+  const water = new Path2D(art.water);
   const shade = c.createLinearGradient(0, 334, 0, 761);
   shade.addColorStop(0, '#adb8b500'); shade.addColorStop(0.14, '#aab6b590');
   shade.addColorStop(0.6, '#b6c0be'); shade.addColorStop(1, '#b6c0be00');
   return (time: number, elapsed: number, distance: number) => {
-    const t = elapsed, z = 1 + 1.34 * distance ** 1.25;
+    const t = elapsed;
     // 山壁绕水柱放大，村落离孩子更近，先向左下方移出视野。
-    project(625, 709, z);
+    project(mountain, distance);
     c.drawImage(ink, 0, 0);
     c.save();
     c.clip(water);
@@ -100,19 +108,20 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
     }
     for (let j = 0; j < 9; j++) mist(625 + 37 * sin(j * 6.7 + t), 750 + 16 * sin(j + t * 1.6), 88 + 7 * j, 40 + 6 * j, 0.48);
     c.restore();
-    project(605, 763, 1 + 1.58 * distance);
-    c.drawImage(village.canvas, 0, village.top);
+    project(village, distance);
+    c.drawImage(foreground.canvas, 0, foreground.top);
     c.restore();
     c.save();
     for (let j = 0; j < 9; j++) {
       mist(j * 122 - 72 + 45 * sin(t * 0.48 + j), 800 + 18 * sin(j + t * 0.65), 205, 84 + j * 6, 0.35 + 0.12 * distance);
     }
-    const sun = ease(3.55, 4.8, time) * (1 - ease(7.22, 9.1, time));
+    const sun = fade(art.sun, time);
     if (sun > 0) {
       const light = c.createRadialGradient(154, 140, 0, 154, 140, 332);
       light.addColorStop(0, '#fff7cc'); light.addColorStop(0.33, '#ffd276aa'); light.addColorStop(1, '#ffd27600');
       c.globalAlpha = sun * 0.78; c.fillStyle = light; c.fillRect(0, 0, 490, 480);
-      const rise = ease(4.7, 7.8, time);
+      const rise = ease(mistRise[0], mistRise[1], time);
+      const plumeAlpha = sun * 0.14 * ease(0, 1.08, time - art.sun[1]);
       c.save();
       c.scale(1, 0.45);
       for (let j = 0; j < 10; j++) {
@@ -120,21 +129,23 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
         const y = (352 - 111 * rise + 39 * sin(t * 0.86 + j * 6.7)) / 0.45;
         const plume = c.createRadialGradient(x, y, 0, x, y, 97);
         plume.addColorStop(0, '#9463ad'); plume.addColorStop(1, '#ae82b500');
-        c.fillStyle = plume; c.globalAlpha = sun * 0.14 * ease(4.8, 5.88, time);
+        c.fillStyle = plume; c.globalAlpha = plumeAlpha;
         c.fillRect(x - 97, y - 97, 194, 194);
       }
       c.restore();
     }
-    const stars = ease(12.88, 13.55, time) * (1 - ease(15.85, 17.28, time));
+    const stars = fade(art.stars, time);
     if (stars > 0) {
       // 横屏时末句读到窗中央，山顶已经在窗外。星光要能沿着瀑布一路落下来。
+      const sinceStars = time - art.stars[0];
+      const trailAlpha = stars * ease(0.35, 1.08, sinceStars);
       c.globalAlpha = stars * 0.64;
       const sky = c.createRadialGradient(780, 320, 0, 780, 320, 561);
       sky.addColorStop(0, '#364773'); sky.addColorStop(1, '#75669c00');
       c.fillStyle = sky; c.fillRect(0, 0, WIDTH, 892);
       for (const { a, b, d, e } of drops) {
         const x = 458 + a * 225, y = 107 + 207 * a ** 3 + (b + d - 1) * (95 - 81 * a) + 6 * sin(t + a * 7);
-        c.globalAlpha = stars * ease(a - 0.2, a + 0.04, time - 12.86) * (0.69 + 0.3 * sin(t * 3 + d * 35));
+        c.globalAlpha = stars * ease(a - 0.2, a + 0.04, sinceStars + 0.02) * (0.69 + 0.3 * sin(t * 3 + d * 35));
         c.fillStyle = e < 0.8 ? '#fffdf5' : '#ffdf97';
         c.fillRect(x, y, 0.58 + 1.8 * e, 0.58 + 1.8 * e);
         if (e > 0.968) {
@@ -144,7 +155,7 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
         const fall = (d + t * (0.11 + e * 0.065)) % 1;
         const px = 680 + (b - 0.5) * (53 + 73 * fall) + 13 * sin(10 * fall + a);
         const py = 281 + 473 * fall;
-        c.globalAlpha = stars * ease(13.23, 13.96, time) * sin(PI * fall) * (0.7 + 0.3 * sin(t * 4 + a * 18));
+        c.globalAlpha = trailAlpha * sin(PI * fall) * (0.7 + 0.3 * sin(t * 4 + a * 18));
         c.fillStyle = e < 0.58 ? '#fffefa' : '#ffde93';
         if (b < 0.075) {
           c.fillRect(px - 4, py, 8, 1);

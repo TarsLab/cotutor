@@ -3,6 +3,7 @@
  * 在临时家庭验统编语文二上「画里读」。只给《望庐山瀑布》装片，合篇里的另一首不能误用。
  * 加 --canvas 同时装互动包和成片，只进单篇验互动、切换和退出。否则验合篇和单篇的普通视频。
  * 同时加 --landscape 验原页动景，指定《望庐山瀑布》单篇录音的 .words.json，配套 MP3 放在旁边。
+ * --pack 可用带动景的单元讲稿。合篇和单篇都必须拿到与该稿一致的分镜，不能误走旧素材回退。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-film.mjs --pdf <原书> --pack <整册分块> --film <MP4> [--canvas <JSON> [--landscape <词表>]] [--browser webkit|chromium] [--out <截图目录>]
  */
 import assert from 'node:assert/strict';
@@ -174,8 +175,18 @@ async function run() {
       assert.ok(await bar.isHidden() && await overlay.isHidden() && await water.isHidden());
       const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && r.url().includes('play=landscape'));
       await animation.tap();
-      assert.deepEqual(Object.keys(await (await response).json()).sort(), ['far', 'ink', 'near', 'version']);
+      const data = await (await response).json(), scene = pages.find(p => p.page === 45)?.scene;
+      assert.deepEqual(Object.keys(data).sort(), [...(scene ? ['design'] : []), 'far', 'ink', 'near', 'version']);
+      if (scene) {
+        assert.deepEqual(data.design, scene.design);
+        console.log(engine, '已加载随书动景', scene.entry);
+      }
       await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
+      if (scene) {
+        assert.equal(await range.getAttribute('aria-label'), scene.design.slider.label);
+        assert.equal(await page.locator('#landscape-left').textContent(), scene.design.slider.left);
+        assert.equal(await page.locator('#landscape-right').textContent(), scene.design.slider.right);
+      }
       await overlay.waitFor();
       await ink.waitFor();
       await sound(2);

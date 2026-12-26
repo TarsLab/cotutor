@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
+import { BookSceneSchema } from './book-scene.ts';
 import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
 
@@ -213,6 +214,8 @@ export const ZonePageSchema = z.object({
   /** 页的种类(课本的写) */
   kind: z.enum(PAGE_KINDS).optional(),
   zones: z.array(ZoneSchema),
+  /** 单篇朗读用的动景稿，只留在服务端，不随可见分块下发。 */
+  scene: BookSceneSchema.optional(),
   /** 语文作业回想课文用的插图。独立于点读块，允许重叠。空数组表示这一页不取图，字词和框只留在服务端。 */
   illustrations: z.array(z.object({
     words: z.array(TextbookWordSchema).min(1).max(64),

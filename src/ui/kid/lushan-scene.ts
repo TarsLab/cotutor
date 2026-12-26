@@ -72,30 +72,29 @@ const waterFade = (a, b, x) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
-const startLushanWater = (ctx, water, far, near) => {
-  for (const buffer of [far, near]) {
+const startLushanWater = (ctx, water, far, near, sound = legacyLandscape.sound) => {
+  for (const [buffer, track] of [[far, sound.far], [near, sound.near]]) {
     const source = ctx.createBufferSource(),
       gain = ctx.createGain();
     gain.gain.value = 0;
     source.buffer = buffer;
     source.loop = true;
-    // 两端留有相同的 240ms 水声，跳过压缩边缘。两轨循环周期不同。
-    source.loopStart = 0.24;
-    source.loopEnd = buffer === far ? 16.44 : 6.24;
+    // 跳过压缩边缘，两轨循环周期不同。
+    source.loopStart = track.loop[0];
+    source.loopEnd = track.loop[1];
     source.connect(gain);
     gain.connect(ctx.destination);
     source.start(0, source.loopStart);
     water.push({ source, gain });
   }
 };
-const mixLushanWater = (ctx, water, distance, gate) => {
-  const far = 0.09 + 0.2 * waterFade(0.06, 0.26, distance);
-  const near = 0.075 * waterFade(0.08, 0.26, distance) + 0.51 * waterFade(0.29, 0.93, distance);
+const mixLushanWater = (ctx, water, distance, gate, sound = legacyLandscape.sound) => {
   for (const [i, track] of water.entries()) {
-    const level = (i ? near : far) * gate;
+    const settings = i ? sound.near : sound.far;
+    const level = landscapeGain(distance, settings) * gate;
     if (level === track.target) continue;
     track.target = level;
-    track.gain.gain.setTargetAtTime(level, ctx.currentTime, i ? 0.1 : 0.12);
+    track.gain.gain.setTargetAtTime(level, ctx.currentTime, settings.smooth);
   }
 };
 const createLushanScene = (root, url, ctx, initial, caption, end, fail) => {

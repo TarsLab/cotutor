@@ -1,10 +1,32 @@
 /** 分块包两端共用的绑定与校验。正文和点读稿从家庭原件取字，生成包和首次安装都校验同一份页索引。 */
 import { indexContentProblems } from './textbook-index.ts';
 import { createHash } from 'node:crypto';
-import { BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, walkZones, zonePageProblems, type BookIndex, type BookPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, bookLessonKey, bookPartBounds, walkZones, zonePageProblems, type BookIndex, type BookPage, type BookScene, type PackedPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
 
 export const jsonDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const pageSource = (page: BookPage): string => page.lines.map(line => line.text).join('\n');
+
+export function guideAnchor(page: PackedPage, zone: PackedZone): string {
+  return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions: zone.regions });
+}
+
+/** 编稿、合单元和安装时都要对回原页。合篇的母课可以播放子篇的动景，稿子只挂在单篇。 */
+export function checkScene(content: ZonePack['content'], page: PackedPage, scene: BookScene): void {
+  if (page.fallback) throw new Error('动景不能写在 fallback 底页：' + page.page);
+  const zones = [...page.zones];
+  for (const z of zones) if (z.children) zones.push(...z.children);
+  const matches = zones.filter(z => z.id === scene.zone);
+  if (scene.page !== page.page || matches.length !== 1 || guideAnchor(page, matches[0]) !== scene.anchor)
+    throw new Error('动景的原页或题区已改变，请核对定位：' + scene.zone);
+  const entries = content.lessons.filter(l => bookLessonKey(l) === scene.entry);
+  const entry = entries[0];
+  if (content.layout !== 'prose' || entries.length !== 1 || entry.kind !== 'lesson' || entry.pages[0] !== page.page ||
+      content.lessons.some(l => l.parent === entry.title && l.pages[0] >= entry.pages[0] && l.pages[0] <= entry.pages[1]))
+    throw new Error('动景须对应语文单篇目录的起始页：' + scene.entry);
+  const bounds = bookPartBounds(entry, page.page);
+  if (bounds && (matches[0].box[1] < bounds[0] || matches[0].box[3] > bounds[1]))
+    throw new Error('动景题区超出单篇范围：' + scene.zone);
+}
 
 /** 用最长的页内连续字串作引用，保留人工添的标点、拼音与念法。 */
 export function bindText(value: string, source: string): PackText {
@@ -59,6 +81,7 @@ export function checkCoverage(content: ZonePack['content']): void {
   const selected = new Set(content.pages.map(p => p.page));
   if (selected.size !== content.pages.length || new Set(content.pages.map(p => p.name)).size !== selected.size ||
     content.pages.some(p => p.page > max) || content.toc.some(n => n > max)) throw new Error('分块包有重复或越界的页');
+  for (const page of content.pages) if (page.scene) checkScene(content, page, page.scene);
   const byTitle = new Map<string, typeof content.lessons[number]>();
   for (const lesson of content.lessons) if (!byTitle.has(lesson.title)) byTitle.set(lesson.title, lesson);
   const parents = new Set(content.lessons.map(l => l.parent));

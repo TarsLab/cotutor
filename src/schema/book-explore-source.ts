@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import { isBookCellName } from './regions.ts';
-import { divisionResult, divisionValue } from './book-explore-math.ts';
+import { cycleFacts, cycleValue, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
 const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
@@ -20,7 +20,12 @@ const pos = z.number().min(0).max(1000);
 const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('divide'), total: z.int().min(1).max(99), by: z.int().min(2).max(9),
     printedQuotient: z.int().min(1).max(9).optional(),
-    mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle']) }),
+    mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
+      'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('cycle'), ordinal: z.int().min(1).max(999),
+    icon: z.enum(['flag', 'bead', 'light', 'flower', 'shape', 'track']),
+    unit: z.enum(['面', '颗', '盏', '朵', '盆', '个', '列']).optional(),
+    pattern: z.array(z.enum(['黄', '红', '蓝', '绿', '白', '星', '方', '圆', '三角', '1', '2', '3', '4'])).min(2).max(9) }),
   z.strictObject({ kind: z.literal('clues'), cards: z.array(label.max(12)).min(2).max(6) }),
 ]);
 
@@ -67,6 +72,11 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'cycle') {
+      const set = tool.icon === 'track' ? ['1', '2', '3', '4'] : tool.icon === 'shape' ? ['星', '方', '圆', '三角'] : ['黄', '红', '蓝', '绿', '白'];
+      if (tool.pattern.some(item => !set.includes(item)) || cycleFacts(tool).demo !== last.demo[0].replace(/\s/g, ''))
+        return '排列条件与本组图形、位置或跟学示范不符';
+    }
     if (tool.kind === 'divide') {
       if (tool.printedQuotient !== undefined && (tool.mode !== 'column' ||
           tool.printedQuotient !== Math.floor(tool.total / tool.by) || slots.some(s => s.role === 'quotient')))
@@ -92,7 +102,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       if (!s.extra && !writes.some(w => w.at === group[j] && w.text === expected)) return '主讲示范错格或与本行核对依据不符';
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
-      if (role && (tool.kind !== 'divide' || choices.some(v => v[j] !== divisionValue(tool, role))))
+      if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'cycle' ? cycleValue(tool, role) : undefined)))
         return '题面与核对依据不符';
     }
   }

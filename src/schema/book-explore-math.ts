@@ -23,3 +23,24 @@ export function divisionValue(t: DivisionTool, role: NonNullable<ExplorePart['sl
   };
   return String(answers[role]);
 }
+
+// 余零时数到的是最后一个完整组的末项，不能在下一组取第一项。
+export type CycleTool = Extract<ExploreTool, { kind: 'cycle' }>;
+export function cycleFacts({ pattern, ordinal, unit = '个' }: CycleTool) {
+  const length = pattern.length, groups = Math.floor(ordinal / length), remainder = ordinal % length;
+  const place = remainder || length, result = pattern[place - 1];
+  const shapes: Record<string, string> = { 星: '五角星', 圆: '圆形', 方: '正方形', 三角: '三角形' };
+  const name = shapes[result] ?? result;
+  return { length, groups, remainder, place, result, name, demo: '第' + ordinal + unit + '→组内第' + place + unit + '→' + name };
+}
+export function cycleValue(tool: CycleTool, role: NonNullable<ExplorePart['slots'][number]['role']>) {
+  const { length, groups, remainder, place, name } = cycleFacts(tool);
+  switch (role) {
+    case 'cycle': return String(place);
+    case 'result': return name;
+    case 'quotient': return String(groups);
+    case 'divisor': return String(length);
+    case 'remainder': return String(remainder);
+    case 'total': return String(tool.ordinal);
+  }
+}

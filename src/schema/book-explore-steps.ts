@@ -47,6 +47,13 @@ export function exploreSteps(tool: ExploreTool) {
       }
       break;
     }
+    case 'cycle': {
+      const n = tool.pattern.length, dx = Math.min(82, 688 / (2 * n));
+      add('ready', swipe([400 - (n - .5) * dx, 64], [400 - .5 * dx, 64]));
+      add('count', tap(400, 157));
+      add('group', swipe([400 - (n - 1) * 34, 256], [400 + (n - 1) * 34, 256]));
+      break;
+    }
     case 'clues': {
       const size = tool.cards.length;
       add('ready', tap(...cluePoint(size, 0)));

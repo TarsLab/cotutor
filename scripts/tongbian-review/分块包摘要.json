@@ -120,6 +120,7 @@
       "reading": "5e8f12be32ddeb827e365627d36778b639588d85f0b02c9b9d85c18af0a5af85",
       "rows": {
         "2": "column:0 note:18-19 note:21 note:25 note:28 bubble:32",
+        "5": "para:1 problem:7-9 group:11-14 problem:15",
         "80": "bubble:13-18 exercise:19-23"
       }
     },
@@ -129,8 +130,8 @@
       "proofread": "2825b7f73dd97bbe84f9acf4863f9db025685ba628c25bc2a9dfe4ab4bfd9421"
     },
     "playback": {
-      "pack": "550b9db77bcfe2a5413c4cad6e4790976bb1f7fe971c7598aee87a9dea91cc70",
-      "zones": "5f2db736eb4eab1f15dfb21bae5398bfc4dbe9c74249f9a11c126780981eccc0",
+      "pack": "ed0ed08bf6f7c9aed857e9a63cd03479589925f78c946ea5ed17c1cf124e58ed",
+      "zones": "26c2834c33350ac013b55b1705fe6c4407e5dfa08d8121e0c2bc00c3379dabd8",
       "reading": "2825b7f73dd97bbe84f9acf4863f9db025685ba628c25bc2a9dfe4ab4bfd9421"
     }
   },

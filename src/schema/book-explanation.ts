@@ -68,6 +68,8 @@ export type BookFollow = z.infer<typeof BookFollowSchema>;
 
 export const BookExplanationSchema = z.strictObject({
   follow: BookFollowSchema.optional(),
+  /** 连同小问和图表里的格一起定位。 */
+  nested: z.literal(true).optional(),
   /** 旧讲稿里讲解入口的位置，读得进来，不再画。 */
   entry: z.tuple([permille, permille]).optional(),
   /** 例题印了解答时，提示和借看的动画只露到这一行（相对整页的千分比）。 */

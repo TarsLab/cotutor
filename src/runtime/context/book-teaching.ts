@@ -5,6 +5,7 @@
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
 import { studyLocation } from '../journal/book-study-grade.ts';
@@ -104,7 +105,7 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
 }
 
 function validCell(q: Zone, cell: string) {
-  return attachedCell(q.id, cell) || q.regions?.some(r => pageNumber(q.id) + '.' + r.id === cell &&
+  return attachedCell(q.id, cell) || exerciseRegions(q).some(r => pageNumber(q.id) + '.' + r.id === cell &&
     answerRegion(r));
 }
 
@@ -130,7 +131,7 @@ function screen(s: Square, index: number, { rows, cols }: GridSeries) {
 
 function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
   if (!hit || s.step !== undefined ||
-      !zone.regions?.some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
+      !exerciseRegions(zone).some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
   const index = bookPlan(zone.id)!.starts.indexOf(start);
   const lines = gridScript(zone, index, hit);
   if (!lines) return;

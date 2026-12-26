@@ -29,6 +29,7 @@ import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { box, checkDemos, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
+import { exerciseRegions, type ExerciseTree } from './book-regions.ts';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
 import { answerRegion, assignments, pageCellNames, tasks } from './book-reasoning.ts';
@@ -181,7 +182,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...figure, layout: z.literal('dotFacts') }),
 ]).or(illustration);
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
-type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
+type Item = ExerciseTree & Pick<Zone, 'kind' | 'teacher' | 'explanation'>;
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
 type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
@@ -376,7 +377,7 @@ export function activityProblems(q: Item): string[] {
       break;
     }
   }
-  const regions = q.regions ?? [];
+  const regions = exerciseRegions(q);
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
     printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))

@@ -7,6 +7,7 @@ import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-pr
 import { initialFollow } from '../../schema/book-follow.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceAnswers } from './book-distance-grade.ts';
 import { campusAnswers } from './book-campus-grade.ts';
@@ -465,8 +466,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     const answers = multiplesAnswers(config, zone, method.steps.flatMap(s => s.write ?? []));
     return answers && rule(answers);
   }
-  if (q.regions?.length !== cells.length || !cells.every(id =>
-    q.regions?.some(r => r.id === id && answerRegion(r)))) return;
+  const regions = exerciseRegions(q);
+  if (regions.length !== cells.length || !cells.every(id =>
+    regions.some(r => r.id === id && answerRegion(r)))) return;
   const writes = method.steps.flatMap(s => s.write ?? []);
   if (writes.length !== cells.length) return;
   // 三行的落点和下方的跳数使用同一把尺。课本印出的第一跳不算一空。

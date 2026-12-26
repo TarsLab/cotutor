@@ -4,6 +4,7 @@
  */
 import { missingFactor, type IllustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
 import { practiceTool } from '../../schema/book-math.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import type { Zone } from '../../schema/index.ts';
 
@@ -64,7 +65,8 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
   if (!steps?.length) return;
   const ids = p.groups.flat();
   const writes = steps.flatMap(s => s.write ?? []);
-  if (p.extra && (writes.length || q.regions?.length)) return;
+  const regions = exerciseRegions(q);
+  if (p.extra && (writes.length || regions.length)) return;
   if (p.task === 'cards') return [String(p.card[0] * p.card[1])];
   if (p.task === 'cake') {
     const { groups, berries } = p.diagram;
@@ -80,8 +82,8 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
     if (pairs.some((j, i) => j < 0 || lines[i][0] !== tool.leaves[i].name || lines[i][1] !== tool.flowers[j].name)) return;
     return pairs.map(String);
   }
-  if (writes.length !== ids.length || q.regions?.length !== ids.length ||
-      !ids.every(id => q.regions?.some(r => r.id === id && answerRegion(r)))) return;
+  if (writes.length !== ids.length || regions.length !== ids.length ||
+      !ids.every(id => regions.some(r => r.id === id && answerRegion(r)))) return;
   const numbers = values(p);
   if (numbers?.length !== ids.length || numbers.includes(undefined)) return;
   const byId = new Map(writes.map(w => [w.at, w.text]));

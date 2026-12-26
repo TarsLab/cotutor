@@ -17,7 +17,10 @@ import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { pageParts, pageZones, SQUARES_SOURCE, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
-import { BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
+import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
+import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
+import { exerciseRegions } from '../src/schema/book-regions.ts';
+import { zonePageProblems, zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 
 const id = '76-1.6', method = '看符号', cell = '76-口算', hit = '38+7';
 const sheet: PackedPage = {
@@ -111,6 +114,38 @@ oldId[0].zones[0].id = '76-1.2';
 delete oldId[0].zones[0].teacher;
 assert.ok(lessonActivities(oldId)['76-1.2']);
 assert.deepEqual(Object.keys(lessonActivities(oldId, MATH_2B_SOURCE)), []);
+
+// 图中小表保留原格与点读层级。位置变了要重审，旁边的整题不能借格。
+const nestedPage = structuredClone(sheet);
+const question = nestedPage.zones[0];
+question.children = [{ kind: 'sub', id: id + '.1', label: '算式', box: question.box,
+  children: [{ kind: 'table', id: id + '.1.1', label: '表格', box: question.box, regions: question.regions }] }];
+delete question.regions;
+const sub = question.children[0].children![0];
+const fromTable = { ...source, anchor: guideAnchor(nestedPage, question, true), explanation: { ...source.explanation, nested: true } };
+const nestedCompile = (q: typeof source) => {
+  const n = { ...content, source: { ...content.source, sha256: MATH_2B_SOURCE }, pages: [nestedPage] };
+  return compileGuideUnit(JSON.stringify({ v: 4, content: n, sha256: jsonDigest(n) }), [{ name: id, text: JSON.stringify(q) }]).content;
+};
+assert.throws(() => nestedCompile({ ...source, anchor: guideAnchor(nestedPage, question) }), /找不到示范格/);
+const packed = nestedCompile(fromTable);
+const nestedZones = packed.pages as ZonePage[];
+const kid = zonesKidPage(nestedZones[0]);
+assert.deepEqual(zonePageProblems(nestedZones[0]), []);
+assert.equal(kid.zones[0].regions, undefined);
+assert.equal(kid.zones[0].children![0].children![0].regions![0].id, cell);
+withBookActivities(practiceSummary(nestedZones, MATH_2B_SOURCE).activities, () => {
+  const [paper] = practicePage(bookGuideAreas(kid));
+  assert.deepEqual(paper.groups, [['81.' + cell]]);
+  assert.equal(squareRule(nestedZones[0], id)?.answers.get('81.' + cell), '45');
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'b'.repeat(16), key: paper.parts[0].key,
+    square: { cell: '81.' + cell, phase: 'count', step: 1 } });
+  assert.match(squareContext(pos, nestedZones)!.where, /先到四十/);
+});
+sub.regions![0].box[0]++;
+assert.throws(() => nestedCompile(fromTable), /核对定位/);
+sub.kind = 'problem';
+assert.deepEqual(exerciseRegions(question, true), []);
 
 // 同号题交错等待。完成、抛错和嵌套检查都要回到进入时的版本。
 await Promise.all([first, second].map(({ activities }, i) => withBookActivities(activities, async () => {

@@ -16,6 +16,7 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
+import { exerciseRegions } from './book-regions.ts';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
@@ -300,7 +301,7 @@ export function zonePageProblems(p: ZonePage): string[] {
         out.push(w + '的数学点读分组须对应本页原行，不能重复或漏掉题干');
     }
     flat(w, z.box);
-    if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
+    if (z.explanation) out.push(...explanationProblems(z.explanation, exerciseRegions(z), z.box).map(s => w + '：' + s));
     if (z.prose) {
       if (z.explanation) out.push(w + '：跟学和分讲法的讲稿只能有一份');
       out.push(...proseProblems(z.prose, zoneRegions(z)).map(s => w + '：' + s));

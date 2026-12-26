@@ -5,6 +5,7 @@
 import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
 import { shortestRoutes, networkSteps } from './book-math-network.ts';
 import { linksShape, linkProblem, networkDemo } from './book-math-network-source.ts';
+import { tangramTool, tangramProblem } from './book-math-tangram-source.ts';
 import { snipTool, snipProblem } from './book-math-snip-source.ts';
 import { cornersTool, cornersProblem, tagsShape } from './book-math-corners-source.ts';
 import { angleTool, angleProblem, angleShape } from './book-math-angle-source.ts';
@@ -26,7 +27,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool,
+  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -126,6 +127,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'compass' || part.tool.kind === 'transfer') {
       const issue = compassProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'tangram') {
+      const issue = tangramProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'snip') {

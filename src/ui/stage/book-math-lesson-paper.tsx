@@ -1,6 +1,7 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
 import { CompassLab } from './book-math-compass.tsx';
 import { StridePaper } from './book-math-transfer.tsx';
+import { TangramLab } from './book-math-tangram.tsx';
 import { CutPaper } from './book-math-snip.tsx';
 import { TagsPaper } from './book-math-corners.tsx';
 import { AnglePaper } from './book-math-angle-paper.tsx';
@@ -61,6 +62,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
       {part.tool.kind === 'fold' && <FoldPaper tool={part.tool} disabled={disabled} ink={at(groups[group][0])}

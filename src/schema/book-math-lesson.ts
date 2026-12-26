@@ -10,6 +10,7 @@ import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { networkDrawing, markedLinks, type Links } from './book-math-network.ts';
 import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
+import { tangramDrawing } from './book-math-tangram.ts';
 import { snipDrawing, cutMark } from './book-math-snip.ts';
 import { cornersDrawing, tagMark } from './book-math-corners.ts';
 import { angleDrawing, angleMark } from './book-math-angle.ts';
@@ -53,6 +54,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'transfer':
       transferDrawing(tool, drawing);
+      break;
+    case 'tangram':
+      tangramDrawing(tool,drawing);
       break;
     case 'snip':
       snipDrawing(tool,drawing);

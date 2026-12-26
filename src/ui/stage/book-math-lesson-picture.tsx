@@ -1,5 +1,6 @@
 /** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
 import { NetworkPicture } from './book-math-network.tsx';
+import { FoldPicture } from './book-math-fold.tsx';
 import { CodePicture } from './book-math-code.tsx';
 import { WeighPicture } from './book-math-weigh-picture.tsx';
 import { RulerPicture } from './book-math-ruler.tsx';
@@ -41,6 +42,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
   const t = Math.max(0, fraction);
   switch (tool.kind) {
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
+    case 'fold': return <FoldPicture tool={tool} step={step} fraction={t}/>;
     case 'code': return <CodePicture tool={tool} step={step} fraction={t}/>;
     case 'dial': case 'boat': return <WeighPicture tool={tool} step={step} fraction={t}/>;
     case 'ruler': return <RulerPicture tool={tool} step={step} fraction={t}/>;

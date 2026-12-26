@@ -27,6 +27,7 @@ import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-s
 import { mathSlot } from '../journal/book-math-lesson-grade.ts';
 import { readLinks } from '../../schema/book-math-network.ts';
 import { segmentEnds } from '../../schema/book-math-ruler.ts';
+import { faceMarks, faceNames } from '../../schema/book-math-fold.ts';
 import { serialDigits } from '../../schema/book-math-code.ts';
 import { mathMark } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
@@ -274,6 +275,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind === 'faces') {
+      const digits = faceMarks(strokes);
+      return position + (digits?.some(Boolean) ? '除前面外，孩子在展开图从上往下、从左往右依次标了「' +
+        digits.map(v=>v ? faceNames[v] : '□').join('、') + '」。' : '');
+    }
     if (graph.kind === 'serial') {
       const digits = serialDigits(graph.places, strokes);
       return position + (digits?.some(Boolean) ? '孩子已经编到「' + digits.map(v=>v || '□').join('') + '」。开头的零也占一位。' : '');

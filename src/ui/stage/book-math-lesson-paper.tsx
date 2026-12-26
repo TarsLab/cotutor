@@ -1,4 +1,5 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { FoldPaper } from './book-math-fold.tsx';
 import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
@@ -53,6 +54,8 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'fold' && <FoldPaper tool={part.tool} disabled={disabled} ink={at(groups[group][0])}
+        id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
       {part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
@@ -62,7 +65,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1) || blank.kind === 'segment') return null;
+        if (pair(index-1) || blank.kind === 'segment' || blank.kind === 'faces') return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');

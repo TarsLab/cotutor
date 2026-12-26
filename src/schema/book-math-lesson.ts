@@ -10,6 +10,7 @@ import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { networkDrawing, markedLinks, type Links } from './book-math-network.ts';
 import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
+import { foldDrawing, faceRead } from './book-math-fold.ts';
 import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
 import { productDrawing } from './book-math-product.ts';
@@ -40,6 +41,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   switch (tool.kind) {
     case 'network':
       if (graph) networkDrawing(graph, drawing);
+      break;
+    case 'fold':
+      foldDrawing(tool, drawing);
       break;
     case 'code':
       codeDrawing(tool, drawing);
@@ -83,8 +87,9 @@ export function mathChoice(ink: [number, number][][], choices: string[]) {
   if (Number.isInteger(i) && y === 0 && i > 0 && i <= choices.length) return choices[i - 1];
 }
 
-export const localMathBlank = (blank: MathBlank) => blank.kind === 'serial' || blank.kind === 'choice' || blank.kind === 'shade' || blank.kind === 'segment' || blank.kind === 'links';
+export const localMathBlank = (blank: MathBlank) => blank.kind === 'faces' || blank.kind === 'serial' || blank.kind === 'choice' || blank.kind === 'shade' || blank.kind === 'segment' || blank.kind === 'links';
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'faces') return faceRead(strokes);
   if (blank.kind === 'serial') return serialRead(blank.places, strokes);
   if (blank.kind === 'links') return markedLinks(blank, strokes);
   if (blank.kind === 'segment') return segmentLength(blank.limit, strokes);

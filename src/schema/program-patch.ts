@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { MATH_2B_SOURCE } from './book-squares.ts';
 import { MemberVersion } from './member.ts';
 
-const key = createPublicKey(`-----BEGIN PUBLIC KEY-----
+export const programPublicKey = createPublicKey(`-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA+/dxQrQtBMtNSMVQXq6zuj6mn2dDsOYxi86+iBAoDaY=
 -----END PUBLIC KEY-----`);
 const record = z.strictObject({
@@ -24,7 +24,7 @@ export function verifyProgramManifest(manifest: unknown): ProgramPatch {
   const m = parsed.data;
   const data = JSON.stringify(['cotutor.program.v1', m.source, m.extractor, m.zone, m.revision, m.bytes, m.sha256, m.minCotutor]);
   const signature = Buffer.from(m.signature, 'base64');
-  if (signature.toString('base64') !== m.signature || !verify(null, Buffer.from(data), key, signature))
+  if (signature.toString('base64') !== m.signature || !verify(null, Buffer.from(data), programPublicKey, signature))
     throw new Error('第 61 页的讲稿未通过签名验证。');
   return m;
 }

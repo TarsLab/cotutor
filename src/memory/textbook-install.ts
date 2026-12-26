@@ -15,6 +15,7 @@ import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHa
   findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio.ts';
+import { guideProgramReceipt, prepareGuidePrograms, repairProgramReceipt } from './textbook-guide-programs.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
@@ -147,6 +148,8 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
   const audio = await prepareGuideAudio(ws.root, pack, release, opts.receive);
+  const receipt = release && await prepareGuidePrograms(guideObjectsDir(ws.root, id.sha256), pack, pages, release, opts.receive);
+  const programs = receipt ? hash(receipt) : undefined;
   index.file = file;
   index.title = file.replace(/\.pdf$/i, '');
   const root = installedZonesDir(ws.root, id.sha256);
@@ -176,7 +179,7 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
     }
     if (release && current !== root && meta?.pack?.commit) {
       if (meta.pack.revision > release.revision) throw new Error('本地已安装更新的讲稿修订');
-      if (meta.pack.revision === release.revision && meta.pack.digest !== pack.sha256) throw new Error('同一讲稿修订的内容不一致');
+      if (meta.pack.revision === release.revision && (meta.pack.digest !== pack.sha256 || meta.pack.programs !== programs)) throw new Error('同一讲稿修订的内容不一致');
     }
     const fallback = new Set(c.pages.filter(p => p.fallback).map(p => p.page));
     const saved = !release && fallback.size ? await readZoneDir(active) : undefined;
@@ -195,7 +198,10 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
     if (!update && current !== root && previous && meta?.pack?.commit === release?.commit && meta?.pack?.digest === pack.sha256 && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
       const installed = saved ?? await readZoneDir(active);
       if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
-        applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+        applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) {
+        if (receipt && meta.pack.programs) await repairProgramReceipt(active, receipt, meta.pack.programs);
+        return;
+      }
     }
     if (!update && !opts.firstOnly) {
       restore = await guardReplacement(ws,active,legacy,meta,base,pack,replaced,opts);
@@ -227,7 +233,8 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
         ? Object.values((await readZoneDir(target)).pages) : applying;
       await indexQuestions(ws.root, id.sha256, target, visible);
       const updated = (await readZoneBook(target))!;
-      updated.pack = { sha256: id.sha256, revision: c.revision, digest: pack.sha256, ...(release ? { commit: release.commit, units: release.units.map(u => ({ id: u.id, title: u.title, sha256: u.sha256 })) } : {}) };
+      if (receipt) await writeFile(join(target, guideProgramReceipt), receipt, { flag: 'wx' });
+      updated.pack = { sha256: id.sha256, revision: c.revision, digest: pack.sha256, ...(programs && { programs }), ...(release ? { commit: release.commit, units: release.units.map(u => ({ id: u.id, title: u.title, sha256: u.sha256 })) } : {}) };
       await writeFile(join(target, 'book.json'), JSON.stringify(updated));
       await writeFile(join(target, '.index.json'), JSON.stringify({ sha256: id.sha256, index }));
       const now = await stat(pdf);

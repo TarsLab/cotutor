@@ -13,6 +13,13 @@ const key = (q: Pick<File, 'page' | 'zone'>) => JSON.stringify([q.page, q.zone])
 const matches = (data: Buffer, file: File) =>
   data.length === file.bytes && createHash('sha256').update(data).digest('hex') === file.sha256;
 
+export function guideQuestionBytes(source: string, sheet: ZonePack['content']['pages'][number], target: PackedZone) {
+  return Buffer.from(JSON.stringify({
+    v: 1, page: sheet.page, zone: target.id, source, anchor: guideAnchor(sheet, target),
+    explanation: target.explanation, teacher: target.teacher,
+  }));
+}
+
 function scan(pack: ZonePack) {
   if (pack.audio || pack.content.layout !== 'math') throw new Error('逐题清单需要独立交付的数学单元');
   const { revision: _revision, ...base } = structuredClone(pack.content);
@@ -26,9 +33,7 @@ function scan(pack: ZonePack) {
         const { explanation, teacher } = target;
         const position = { page: sheet.page, zone: target.id };
         if (slots.has(key(position))) throw new Error('逐题单元存在同页重号');
-        const data = Buffer.from(JSON.stringify({
-          v: 1, ...position, source: base.source.sha256, anchor: guideAnchor(sheet, target), explanation, teacher,
-        }));
+        const data = guideQuestionBytes(base.source.sha256, sheet, target);
         slots.set(key(position), { sheet, target, data, original: { explanation, teacher } });
         delete target.explanation;
         delete target.teacher;

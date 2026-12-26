@@ -60,6 +60,16 @@ try {
   await Promise.all([b, c, a, b].map(key => health.report(ws, key)));
   assert.deepEqual(restored, [{ ...current, kind: 'program' }]);
 
+  const question = (zone: string) => health.issue(ws, { ...current, book: { source: record.source, zone } });
+  const firstQuestion = (await question('80-1.1'))!;
+  await health.report(ws, firstQuestion);
+  await health.report(ws, firstQuestion);
+  await health.report(ws, (await question('80-1.2'))!);
+  assert.equal(restored.length, 1, '整册两道题的故障不能混计，票据也不能重放');
+  await health.report(ws, (await question('80-1.1'))!);
+  assert.deepEqual(restored.at(-1), { ...current, kind: 'book' });
+  assert.equal(restored.length, 2);
+
   const pdf = process.env.COTUTOR_TEST_PROGRAM_PDF, folder = process.env.COTUTOR_TEST_PROGRAM_DIR;
   if (pdf || folder) {
     assert.ok(pdf && folder);

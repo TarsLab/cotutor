@@ -1,5 +1,6 @@
 /** 随书讲稿从私仓到家庭的契约。册清单完整列出本版单元，文件摘要对应实际下载字节。 */
 import { z } from 'zod';
+import { BookProgramSchema, ProgramBundleSchema } from './book-program.ts';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
 import { BookProseSchema } from './book-prose.ts';
@@ -64,6 +65,17 @@ const parts = z.strictObject({
   .refine(({ questions }) => questions.reduce((n, q) => n + q.bytes, 0) <= 64 * 1024 * 1024, '单元逐题文件过大');
 export const GuidePartsSchema = parts.refine(p => p.questions.every(q => q.url), '逐题文件缺少地址');
 export type GuideParts = z.infer<typeof parts>;
+// 互动题的讲稿和普通题一样按题拆分。清单以完整摘要另绑脚本、入口和分句，音频仍共用册内对象。
+const scriptClip = ProgramBundleSchema.shape.clips.element.pick({ id: true, text: true }).extend({
+  sha256: hash, bytes: positive.max(288_000), durationMs: positive.max(120_000),
+});
+export const GuideProgramSchema = z.strictObject({
+  unit: MemberId, ...slot, questionSha256: hash, label: BookProgramSchema.shape.label,
+  sha256: hash, bytes: positive.max(131_072),
+  clips: z.array(scriptClip).min(1).max(12).refine(cs => new Set(cs.map(c => c.id)).size === cs.length),
+});
+export type GuideProgram = z.infer<typeof GuideProgramSchema>;
+
 export const GuideReleaseSchema = z
   .strictObject({
     v: z.literal(1),
@@ -75,6 +87,8 @@ export const GuideReleaseSchema = z
     review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
     delivery: z.literal('batch').optional(),
+    programs: z.array(GuideProgramSchema).min(1).max(512).optional(),
+    programSignature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/).optional(),
     audio: z.array(z.strictObject({
       sha256: hash, bytes: positive.max(1024 * 1024), url: address.optional(),
     })).min(1).max(8192).optional(),
@@ -98,6 +112,19 @@ export const GuideReleaseSchema = z
       return true;
     };
     const audio = b.audio ?? [];
+    if (!!b.programs !== !!b.programSignature) return false;
+    if (b.programs) {
+      if (!batch || !memberCompatible(b.minCotutor, '0.6.8') || !b.units.every(u => u.parts)) return false;
+      const clips = new Map(audio.map(c => [c.sha256, c.bytes]));
+      const units = new Map(b.units.map(u => [u.id, u.parts!]));
+      const zones = new Set<string>();
+      for (const p of b.programs) {
+        if (zones.has(p.zone) || !valid(p) || !units.get(p.unit)?.questions.some(q =>
+          q.page === p.page && q.zone === p.zone && q.sha256 === p.questionSha256) ||
+          p.clips.some(c => clips.get(c.sha256) !== c.bytes)) return false;
+        zones.add(p.zone);
+      }
+    }
     return b.units.every(u => valid(u) && (!u.parts || u.parts.questions.every(valid))) &&
       audio.every(valid) && new Set(audio.map(a => a.sha256)).size === audio.length &&
       audio.reduce((sum, a) => sum + a.bytes, 0) <= 512 * 1024 * 1024;

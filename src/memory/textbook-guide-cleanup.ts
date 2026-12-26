@@ -11,6 +11,7 @@ import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, retireGuideGeneration, withGuideObjects, withZoneWrite } from './textbook-disk.ts';
 import { guideGenerationComplete, GuideRestoreSchema, guideRestoreFile as receipt, isGuideBlocked } from './textbook-guide-safety.ts';
 import { generationHash, hash } from './textbook-update.ts';
+import { guideProgramReceipt, installedGuidePrograms } from './textbook-guide-programs.ts';
 import { readZoneBook } from './textbook-zones.ts';
 
 const grace = 30 * 24 * 60 * 60_000;
@@ -25,9 +26,18 @@ async function generation(dir: string, source: string) {
   const expected = new Set(['book.json', '.index.json', '.questions.json', ...Object.keys(meta.pages).map(zoneFile)]);
   const update = files.some(f => f.name === receipt);
   if (update) expected.add(receipt);
+  if (pack.programs) expected.add(guideProgramReceipt);
   if (files.length !== expected.size || files.some(f => !expected.has(f.name))) return;
 
   const objects = new Set<string>();
+  if (pack.programs) {
+    const release = await installedGuidePrograms(dir);
+    if (!release?.programs) return;
+    for (const p of release.programs) {
+      objects.add(join('scripts', p.sha256 + '.js'));
+      for (const clip of p.clips) objects.add(join('audio', clip.sha256 + '.mp3'));
+    }
+  }
   for (const unit of pack.units ?? []) objects.add(unit.sha256 + '.zones.json');
   if (!pack.commit) objects.add(pack.digest + '.zones.json');
   const questions = questionMap.parse(JSON.parse(await readFile(join(dir, '.questions.json'), 'utf8')));

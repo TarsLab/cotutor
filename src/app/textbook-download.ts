@@ -16,6 +16,7 @@ import { originalPack } from '../memory/textbook-update.ts';
 import { checkGuideParts, rebuildGuideUnit } from '../memory/textbook-guide-parts.ts';
 import { MemberRequestError, memberHttpUrl, memberSession } from './member/client.ts';
 import { textbookCatalog } from './member/textbooks.ts';
+import { verifyGuidePrograms } from '../schema/guide-programs.ts';
 import { syncBookAudio } from './member/grade-audio.ts';
 import { guideFiles } from './member/guide-files.ts';
 import { download } from './member/download.ts';
@@ -223,6 +224,7 @@ export async function downloadGuideUnits(ws: Workspace, release: GuideRelease, g
   sign?: Parameters<typeof guideFiles>[1]) {
   return withGuideObjects(ws.root, release.source, async () => {
     if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'book')) throw new Error('这版讲稿已停用。');
+    verifyGuidePrograms(release);
     const receive = guideFiles(release, sign);
     const combined = await downloadUnits(ws, release, receive);
     checkGuideRelease(combined, release.minCotutor);

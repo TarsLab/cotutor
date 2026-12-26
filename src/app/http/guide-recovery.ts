@@ -1,6 +1,6 @@
 /**
  * 点题或播音读不到本机对象时触发校验。只由本机复核决定是否恢复，客户端的网络错误不触发切换。
- * 第 61 页的已验签讲稿每次加载只发一张短期票据。孩子端只回传票据，无权指定册、版本和目录。
+ * 已验签的互动讲稿每次加载只发一张短期票据。孩子端只回传票据，无权指定册、版本和目录。
  * 凭据只留在家庭服务内存，两次独立加载都出现非法画面才让恢复器核对当前代与可用的上代。
  */
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ export function checkGuideFiles(ws: Workspace, source: string) {
   return done;
 }
 
-type Verified = { active: string; revision: number };
+type Verified = { active: string; revision: number; book?: { source: string; zone: string } };
 type Ticket = Verified & { root: string; expires: number; used: boolean };
 
 export function programRecovery(now = Date.now, recover = recoverGuide) {
@@ -34,7 +34,7 @@ export function programRecovery(now = Date.now, recover = recoverGuide) {
   return {
     async issue(ws: Workspace, verified: Verified) {
       if (ws.sandbox) return;
-      const active = await activeZoneDir(installedZonesDir(ws.root, MATH_2B_SOURCE)).catch(() => undefined);
+      const active = await activeZoneDir(installedZonesDir(ws.root, verified.book?.source ?? MATH_2B_SOURCE)).catch(() => undefined);
       if (active !== verified.active) return;
       prune();
       if (tickets.size >= 64) tickets.delete(tickets.keys().next().value!);
@@ -48,14 +48,15 @@ export function programRecovery(now = Date.now, recover = recoverGuide) {
       const item = tickets.get(key);
       if (!item || item.used || item.root !== ws.root) return;
       const { active, revision } = item;
-      const same = (other: Ticket) => other.root === ws.root && other.active === active && other.revision === revision;
+      const same = (other: Ticket) => other.root === ws.root && other.active === active && other.revision === revision &&
+        other.book?.zone === item.book?.zone && other.book?.source === item.book?.source;
       if (![...tickets.values()].some(other => other.used && same(other))) {
         item.used = true;
         return;
       }
       // 先作废这一批票据，两个同时到达的请求不能让同一故障连续回退。
       for (const [id, other] of tickets) if (same(other)) tickets.delete(id);
-      await recover(ws, MATH_2B_SOURCE, { active, kind: 'program', revision });
+      await recover(ws, item.book?.source ?? MATH_2B_SOURCE, { active, kind: item.book ? 'book' : 'program', revision });
     },
   };
 }

@@ -6,7 +6,9 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberCompatible, zoneCatalogPath, type Workspace } from '../../schema/index.ts';
 import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../../schema/book-squares.ts';
-import { activeZoneDir, installedZonesDir } from '../../memory/textbook-disk.ts';
+import { activeZoneDir, guideObjectsDir, installedZonesDir } from '../../memory/textbook-disk.ts';
+import { guideProgramsComplete } from '../../memory/textbook-guide-programs.ts';
+import { hash } from '../../memory/textbook-update.ts';
 import { cleanupGuideHistory } from '../../memory/textbook-guide-cleanup.ts';
 import { isGuideBlocked, recoverGuide } from '../../memory/textbook-guide-safety.ts';
 import { programPatchStatus } from '../../memory/textbook-program-patch.ts';
@@ -33,7 +35,6 @@ async function installed(ws: Workspace, source: string) {
   if (source === MATH_2B_SOURCE) {
     const program = await programPatchStatus(ws, source, active);
     if (program) return { active, kind: 'program' as const, revision: program.revision };
-    return;
   }
   const meta = await readZoneBook(active), pack = meta?.pack;
   if (!meta || pack?.sha256 !== source || !pack.commit || !pack.digest || !pack.units?.length ||
@@ -41,7 +42,7 @@ async function installed(ws: Workspace, source: string) {
   const trial = pack.units.some(u => u.id === 'math-2a-p76');
   if (trial && (source !== SQUARES_SOURCE || pack.units.length !== 1 ||
       Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81)) return;
-  return { active, kind: trial ? 'page' as const : 'book' as const, revision: pack.revision };
+  return { active, kind: trial ? 'page' as const : 'book' as const, revision: pack.revision, programs: pack.programs };
 }
 
 async function sources(ws: Workspace) {
@@ -98,7 +99,11 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
           ? session.pageGuideRelease(key, undefined, revision) : session.guideRelease(key, revision)));
         if (release.source !== source || release.extractor !== BOOK_INDEX_VERSION ||
             !memberCompatible(version, release.minCotutor)) throw new Error('讲稿不兼容');
-        if (release.revision > local.revision &&
+        // 首装没有上一代可退。只给未停用、清单逐字节相同的本代补齐坏掉的对象。
+        const repair = local.kind === 'book' && local.programs && release.revision === revision &&
+          hash(JSON.stringify(release)) === local.programs &&
+          !await guideProgramsComplete(guideObjectsDir(ws.root, source), local.active);
+        if ((release.revision > local.revision || repair) &&
             !await isGuideBlocked(installedZonesDir(ws.root, source), release.revision, local.kind)) {
           if (!await current()) return;
           if (local.kind === 'page') await downloadPage76Trial(ws, release, guard);

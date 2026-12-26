@@ -59,7 +59,8 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   }
   if (normalized?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
   if (normalized?.layout === 'illustration' && printed !== undefined && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
-  const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
+  const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } },
+    printed === undefined);
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!normalized || !script || !main || !q.teacher?.teaching ||
       (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' && !(q.kind === 'table' && normalized.layout === 'explore')))

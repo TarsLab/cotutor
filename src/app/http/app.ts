@@ -5,7 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
- * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代转盘另回 programTicket。
+ * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
@@ -105,7 +105,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
-import { generationId } from '../../memory/textbook-disk.ts';
+import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
+import { readGuideProgram } from '../../memory/textbook-guide-programs.ts';
+import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
@@ -1203,7 +1205,19 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const [zone] = matches, activity = zone?.teacher?.activity;
         if (matches.length === 1 && activity?.layout === 'explore') {
           const explanation = JSON.parse(json);
-          const verified = !ws.sandbox && isDeepStrictEqual(zone.explanation, explanation) && await verifiedProgramPatch(index, page, zone);
+          const matching = isDeepStrictEqual(zone.explanation, explanation);
+          const active = indexGeneration.get(index), source = index.sha256;
+          if (matching && active && source && generationId(index) &&
+              activity.parts.some(part => part.work?.program && !part.work.program.bundle)) {
+            const entry = await readGuideProgram(guideObjectsDir(ws.root, source), active, source, page, zone)
+              .catch(() => { void checkGuideFiles(ws, source); });
+            if (entry && !await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book')) {
+              const programTicket = await programHealth.issue(ws, { active, revision: entry.revision, book: { source, zone: id } });
+              return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs: [entry.program],
+                ...(programTicket && { programTicket }) } };
+            }
+          }
+          const verified = !ws.sandbox && matching && await verifiedProgramPatch(index, page, zone);
           if (ws.sandbox || verified) {
             const programs = activity.parts.flatMap(p => p.work?.program ?? []);
             const programTicket = verified && await programHealth.issue(ws, verified);

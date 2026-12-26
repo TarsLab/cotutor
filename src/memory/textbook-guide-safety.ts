@@ -10,6 +10,7 @@ import type { Workspace } from '../schema/index.ts';
 import { verifyProgramPatch } from '../schema/program-patch.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { generationHash, hash } from './textbook-update.ts';
+import { guideProgramsComplete } from './textbook-guide-programs.ts';
 import { readZoneBook } from './textbook-zones.ts';
 
 const kindSchema = z.enum(['book', 'page', 'program']);
@@ -79,6 +80,7 @@ async function validFile(file: string, expected: string) {
 // 每代的 JSON 摘要已经涵盖了题号和录音索引。共享对象另存在册目录中，回退前必须逐一核对。
 export async function guideGenerationComplete(objects: string, dir: string) {
   const entries = z.record(z.string(), digest).parse(JSON.parse(await readFile(join(dir, '.questions.json'), 'utf8')));
+  if (!await guideProgramsComplete(objects, dir)) return false;
   if (!Object.keys(entries).length) return true;
   const directory = async (path: string) => (await lstat(path).catch(e => { if (!missing(e)) throw e; }))?.isDirectory();
   if (!await directory(dirname(objects)) || !await directory(objects) || !await directory(join(objects, 'questions'))) return false;

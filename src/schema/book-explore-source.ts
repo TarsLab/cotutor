@@ -114,7 +114,8 @@ export function exploreLayout(a: Pick<ExploreSource, 'parts'>) {
   return { fields, groups, printed };
 }
 
-export function exploreProblem(a: ExploreSource, script: BookExplanation) {
+// 会员页文件和公开题面仅保留入口。制作、导入及安装前的整题检查仍须持有完整资源。
+export function exploreProblem(a: ExploreSource, script: BookExplanation, reference = false) {
   const notes = a.notes ?? [], ids = a.groups.flat();
   if (a.flowers && (ids.length || notes.length !== a.parts.length * 3)) return '自评每行三朵花，不能交卷';
   if (!script.nested || !script.follow || new Set(notes).size !== notes.length || notes.some(id => ids.includes(id)))
@@ -134,8 +135,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     }
     if (p.work?.program) {
       const bundle = p.work.program.bundle, entry = script.follow.entries[i];
-      if (!bundle || p.work.play || entry?.kind !== 'lesson' ||
-        entry.frames.some(f => [f.speech, ...f.counts ?? []].some(s => !bundle.clips.some(c => c.text === s))))
+      if (!bundle && !reference || p.work.play || entry?.kind !== 'lesson' ||
+        bundle && entry.frames.some(f => [f.speech, ...f.counts ?? []].some(s => !bundle.clips.some(c => c.text === s))))
         return '随题程序须独占记录纸，配齐本问跟学录音';
     }
     if ((p.work?.play || p.work?.program) && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
@@ -231,7 +232,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
 }
 
 export function publicExplore(a: ExploreSource, script: BookExplanation) {
-  if (exploreProblem(a, script)) return;
+  if (exploreProblem(a, script, true)) return;
   const { keys: _private, ...published } = a;
   return { ...published, parts: published.parts.map((p): ExplorePart => {
     if (!p.work?.program) return p;

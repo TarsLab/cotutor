@@ -36,10 +36,10 @@ async function publishFormer(bucket, commit) {
   return release;
 }
 
-export async function bookMember(home, dir, previous) {
+export async function bookMember(home, dir, previous, localKeyPair) {
   const bucket = memoryGuideBucket();
   const publish = async path => {
-    const book = await prepareBookGuide(path, 'd'.repeat(40));
+    const book = await prepareBookGuide(path, 'd'.repeat(40), undefined, localKeyPair);
     assert.equal(book.release.source, source);
     const before = bucket.files.size;
     await publishBetaGuides(book, bucket, { local: true });
@@ -72,7 +72,7 @@ export async function bookMember(home, dir, previous) {
       },
       async record() {},
       withdrawals: (...args) => policy.withdrawals(bucket, ...args),
-      guides: guides.reader(bucket),
+      guides: guides.reader(bucket, localKeyPair?.publicKey),
       async signGuides(release) {
         const row = await guides.signedUnits(bucket, env, release);
         batches.push(row.units.map(u => u.sha256));
@@ -128,10 +128,11 @@ export async function bookMember(home, dir, previous) {
       await r.arrayBuffer();
       return r.status;
     };
-    assert.equal(await control('0.6.7', false), 401);
-    assert.equal(await control('0.6.7', true), 403);
+    const version = first.programs ? '0.6.8' : '0.6.7';
+    assert.equal(await control(version, false), 401);
+    assert.equal(await control(version, true), 403);
     owned = true;
-    assert.equal(await control(previous ? '0.6.0' : '0.6.6', true), 426);
+    assert.equal(await control(previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6', true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');
     checks.length = 0;
@@ -141,8 +142,8 @@ export async function bookMember(home, dir, previous) {
       damageOnce(hash) { corrupt = hash; },
       async withdraw(revision) {
         const args = ['guides', String(revision), '--source', source, '--extractor', String(first.extractor)];
-        const preview = await withdrawGuide(args, bucket);
-        const result = await withdrawGuide([...args, '--sha256', preview.sha256, '--apply'], bucket);
+        const preview = await withdrawGuide(args, bucket, localKeyPair?.publicKey);
+        const result = await withdrawGuide([...args, '--sha256', preview.sha256, '--apply'], bucket, localKeyPair?.publicKey);
         assert.equal(result.state, '已撤回');
       },
     };

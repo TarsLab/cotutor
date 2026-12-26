@@ -223,14 +223,14 @@ export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   }
 }
 
-export function activityProblems(q: Item): string[] {
+export function activityProblems(q: Item, programReference = false): string[] {
   const a = q.teacher?.activity;
   if (!a) return q.teacher?.feedback ? ['交卷讲评缺少互动题配置'] : [];
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];
   if (a.layout === 'explore' && q.explanation) {
-    const issue = exploreProblem(a, q.explanation);
+    const issue = exploreProblem(a, q.explanation, programReference);
     if (issue) errors.push(issue);
   }
   if (a.layout === 'illustration') {

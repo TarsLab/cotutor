@@ -65,6 +65,12 @@ export async function readGuideClip(root: string, source: string, script: BookEx
 
 export async function prepareGuideAudio(root: string, pack: ZonePack, release?: GuideRelease, receive?: ReceiveGuideClip) {
   const required = guideAudioObjects(pack.content), inline = pack.audio;
+  // 互动录音按讲词在签名清单里核对。两类题共用摘要和缓存，不能给同一对象声明两个长度。
+  for (const p of release?.programs ?? []) for (const { sha256, bytes, durationMs, text } of p.clips) {
+    const old = required.get(sha256);
+    if (old && (old.bytes !== bytes || old.durationMs !== durationMs)) throw new Error('互动录音的大小或时长不一致');
+    required.set(sha256, { sha256, bytes, durationMs, textSha256: digest(text) });
+  }
   const remote = new Map(release?.audio?.map(f => [f.sha256, f]));
   if (!required.size && !inline && !release?.audio) return;
   if (!required.size || (release

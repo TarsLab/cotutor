@@ -262,9 +262,15 @@ async function run() {
     await read(end);
     const step = 10 ** column;
     const less = end >= step;
+    if (tool.limit) {
+      assert.equal(await display.getAttribute('data-beads'), String(tool.limit.beads));
+      assert.equal(await display.locator('[data-place]').count(), tool.limit.rods);
+      assert.equal(await controls.getByRole('button', { name: '＋' + step, exact: true }).isDisabled(), true);
+    }
     const adjust = async negative => controls.getByRole('button', { name: (negative ? '−' : '＋') + step, exact: true }).tap();
     await adjust(less);
     await read(end + (less ? -step : step));
+    if (tool.limit) assert.equal(await display.getAttribute('data-beads'), String(tool.limit.beads - 1));
     await shot('自由拨珠');
     await adjust(!less);
     await read(end);

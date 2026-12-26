@@ -15,7 +15,7 @@ import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
-import { placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
+import { extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
@@ -199,6 +199,26 @@ for (const by of [1, 10, 100, 1000] as const) {
   }
 }
 assert.ok(!validPlace({ ...trade, from: 9998 }));
+// 枚举两、三、四档上所有规范拨法，按珠数分组，独立核验两端和留空的高位。
+for (const rods of [2, 3, 4]) {
+  const possible = new Map<number, number[]>();
+  for (let n = 1; n < 10 ** rods; n++) {
+    const beads = [...String(n)].reduce((total, d) => total + Number(d), 0);
+    if (!possible.has(beads)) possible.set(beads, []);
+    possible.get(beads)!.push(n);
+  }
+  for (const [beads, numbers] of possible) for (const seek of ['smallest', 'largest'] as const) {
+    const limit = { beads, rods, seek };
+    const from = seek === 'smallest' ? numbers[0] : numbers.at(-1)!;
+    const t: PlaceTool = { kind: 'place', mode: 'build', from, limit };
+    assert.equal(extremeValue(limit), from);
+    assert.ok(validPlace(t));
+    assert.equal(placeFacts(t).origin.length, rods);
+    assert.ok(!validPlace({ ...t, from: from - 1 }));
+    assert.ok(!validPlace({ ...t, mode: 'read' }));
+  }
+  assert.equal(extremeValue({ rods, beads: rods * 9 + 1, seek: 'largest' }), undefined);
+}
 assert.ok(!validPlace({ ...trade, from: 9999, by: 100 }));
 assert.deepEqual(placeFacts({ ...trade, mode: 'count', from: 1010, times: 3, by: -10 }).counts, [1000, 990, 980]);
 assert.equal(placeValue({ ...trade, mode: 'count', from: 199, times: 4 }, 'term', 2), '202');

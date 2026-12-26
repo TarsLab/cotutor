@@ -80,9 +80,12 @@ export function PlacePlay({ tool, title, paused, demo }: {
   const length = Math.max(size, String(value).length, power + 1);
   const rods = rodsAt(value, length);
   const unit = 10 ** power;
+  const used = rods.reduce((a, b) => a + b, 0);
+  const less = tool.limit ? rods[power] > 0 : value >= unit;
+  const more = tool.limit ? rods[power] < 9 && used < tool.limit.beads : value + unit <= 10000;
   return <div className="bk-page-art bk-clock-play">
     <span className="bk-lesson-title">{title}</span>
-    <svg viewBox="0 0 800 340" textAnchor="middle" data-place-play={rodValue(rods)} aria-label="点数位选一档">
+    <svg viewBox="0 0 800 340" textAnchor="middle" data-place-play={rodValue(rods)} data-beads={tool.limit && used} aria-label="点数位选一档">
       <Counter rods={rods} focus={power} shown={0}/>
       {rods.map((_, i) => <rect key={i} x={placeX(length, i) - 65} y="8" width="130" height="330" fill="transparent"
         data-place={i} onClick={() => { if (!paused) changePower(i); }}/>)}
@@ -90,11 +93,13 @@ export function PlacePlay({ tool, title, paused, demo }: {
     <div className="bk-clock-tools" role="group" aria-label="计数器拨珠">
       {steps(length).reverse().map(i => <button type="button" key={i} aria-pressed={i === power} disabled={paused}
         onClick={() => changePower(i)}>{places[i]}位</button>)}
-      <button type="button" disabled={paused || value < unit} onClick={() => setValue(v => Math.max(0, v - unit))}>−{unit}</button>
-      <button type="button" disabled={paused || value + unit > 10000} onClick={() => setValue(v => Math.min(10000, v + unit))}>＋{unit}</button>
+      <button type="button" disabled={paused || !less} onClick={() => setValue(v => Math.max(0, v - unit))}>−{unit}</button>
+      <button type="button" disabled={paused || !more} onClick={() => setValue(v => Math.min(10000, v + unit))}>＋{unit}</button>
       <button type="button" disabled={paused} onClick={() => { setValue(end); changePower(column); }}>还原</button>
     </div>
     <span className="bk-lesson-answer" aria-label="老师示范">{value === end
-      ? demo.map(line => <span key={line}>{line}</span>) : <span>{value}　{readNumber(value)}</span>}</span>
+      ? demo.map(line => <span key={line}>{line}</span>) : tool.limit
+        ? <span>{value}　已拨{used}颗　还剩{tool.limit.beads - used}颗</span>
+        : <span>{value}　{readNumber(value)}</span>}</span>
   </div>;
 }

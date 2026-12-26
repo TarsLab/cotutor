@@ -43,6 +43,8 @@ const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('axis'), mode: z.enum(['unit', 'mark', 'near']),
     left: z.int().min(0).max(9999), right: z.int().min(1).max(10000), value: z.int().min(0).max(10000).optional() }),
   z.strictObject({ kind: z.literal('place'), mode: z.enum(['read', 'build', 'count', 'exchange']),
+    limit: z.strictObject({ rods: z.int().min(2).max(4), beads: z.int().min(1).max(36),
+      seek: z.enum(['largest', 'smallest']) }).optional(),
     from: z.int().min(0).max(10000), by: z.union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000),
       z.literal(-1), z.literal(-10), z.literal(-100), z.literal(-1000)]).optional(),
     times: z.int().min(1).max(20).optional() }),

@@ -28,7 +28,15 @@ export const placeX = (size: number, i: number) => 400 + ((size - 1) / 2 - i) * 
 export const rodValue = (beads: number[]) => beads.reduce((sum, n, i) => sum + n * 10 ** i, 0);
 export const rodsAt = (n: number, size: number) => Array.from({ length: size }, (_, i) => digitAt(n, i));
 
+/** 限定档数和总珠数时，按目标方向逐档放满。空档也要保留，不能自动换一档。 */
+export function extremeValue({ rods, beads, seek }: NonNullable<PlaceTool['limit']>) {
+  if (beads > 9 * rods) return;
+  const counts = Array.from({ length: rods }, (_, i) => Math.max(0, Math.min(9, beads - i * 9)));
+  return rodValue(seek === 'largest' ? counts.reverse() : counts);
+}
+
 export function validPlace(t: PlaceTool) {
+  if (t.limit && (t.mode !== 'build' || extremeValue(t.limit) !== t.from)) return false;
   const delta = t.by ?? 0, len = t.times ?? 1, end = t.from + len * delta;
   if (end < 0 || end > 10000) return false;
   if (t.mode === 'count') return !!delta && !!t.times;
@@ -38,8 +46,8 @@ export function validPlace(t: PlaceTool) {
 
 export function placeFacts(t: PlaceTool) {
   const change = t.by ?? 0, end = t.from + change * (t.times ?? 1);
-  const column = change ? Math.log10(Math.abs(change)) : 0;
-  const size = Math.max(3, String(Math.max(t.from, end)).length);
+  const column = change ? Math.log10(Math.abs(change)) : t.limit?.seek === 'largest' ? t.limit.rods - 1 : 0;
+  const size = t.limit?.rods ?? Math.max(3, String(Math.max(t.from, end)).length);
   const origin = rodsAt(t.from, size);
   const trades: number[][] = [];
   if (t.mode === 'exchange') {
@@ -54,7 +62,8 @@ export function placeFacts(t: PlaceTool) {
     }
   }
   const counts = Array.from({ length: t.times ?? 0 }, (_, i) => t.from + (i + 1) * change);
-  const demo = t.mode === 'exchange' ? t.from + '＋' + change + '＝' + end
+  const demo = t.limit ? end + '　共' + t.limit.beads + '颗'
+    : t.mode === 'exchange' ? t.from + '＋' + change + '＝' + end
     : t.mode === 'count' ? t.from + '　每次' + (change > 0 ? '加' : '减') + Math.abs(change) + '　数到' + end
     : end + '　' + readNumber(end);
   return { size, end, column, origin, trades, counts, demo };

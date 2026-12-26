@@ -99,7 +99,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }:
         </button>);
     })}
     {questions.map(({ area, zone }) => {
-      const row = area.regions[0]?.box;
+      const row = (area.ownRegions ?? area.regions)[0]?.box;
       const y = pageTool(zone) === 'keys' && row ? (row[1] + row[3]) / 2 : pencilY(zone);
       if (y === undefined) return null;
       const used = written(zone);
@@ -198,7 +198,7 @@ function PageBlanks({ questions }: { questions: Question[] }) {
       if (tool !== 'fact' && tool !== 'keys' && illustrationTask(zone) !== 'products' && divisionPlan(zone)?.layout !== 'family'
         && bookPlan(zone)?.layout !== 'arithmetic' && reasoningPlan(zone)?.task !== 'pairs') return null;
       return <div key={zone}>
-        {area.regions.map(({ id, box: [l, t, r, b] }) =>
+        {(area.ownRegions ?? area.regions).map(({ id, box: [l, t, r, b] }) =>
           <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{
             position: 'absolute', left: l, top: top + t * sy, width: r - l, height: (b - t) * sy,
             borderBottom: '1.5px solid #84b7c6', lineHeight: (b - t) * sy + 'px', fontSize: 21,

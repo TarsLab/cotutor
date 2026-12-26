@@ -140,7 +140,9 @@ stem.activity.keys[1] = ['+'];
 assert.throws(() => compile(stem), /补齐的脱式/);
 const pack = compile(src);
 assert.equal(checkGuideRelease(pack), '0.6.7');
-const { papers, positions } = checkBookActivities(pack.content);
+assert.throws(() => checkBookActivities(pack.content, () => new Set()), /孩子端缺少/);
+const { papers, positions } = checkBookActivities(pack.content,
+  page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
 assert.equal(papers, 1);
 assert.equal(positions, 4);
 const pages = pack.content.pages as ZonePage[];

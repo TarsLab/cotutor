@@ -6,7 +6,7 @@ import { legacyRelation } from '../../schema/book-relation-source.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
-import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
+import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePage, type ZonePack } from '../../schema/index.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
 import { followFrames } from '../../schema/book-follow.ts';
 import { pageParts, SQUARES_SOURCE } from '../../schema/book-squares.ts';
@@ -43,12 +43,14 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   return minimum;
 }
 
-export function checkBookActivities(content: ZonePack['content']) {
+// 制作命令可传入舞台的入口装配函数。会员服务本身不引用界面，也不需要挂载舞台。
+type PracticeZones = (page: ZonePage) => ReadonlySet<string>;
+export function checkBookActivities(content: ZonePack['content'], practice?: PracticeZones) {
   const index = checkedActivityIndex(content);
-  return withBookActivities(Object.fromEntries(index.rows), () => checkLessons(content, index), content.source.sha256);
+  return withBookActivities(Object.fromEntries(index.rows), () => checkLessons(content, index, practice), content.source.sha256);
 }
 
-function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic }: ReturnType<typeof checkedActivityIndex>) {
+function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic }: ReturnType<typeof checkedActivityIndex>, practice?: PracticeZones) {
   const lessons: string[] = [];
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
@@ -63,7 +65,7 @@ function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic
   }
   for (const page of content.pages) {
     const sheet = { page: page.page, zones: page.zones.map(unpack) };
-    const kid = zonesKidPage(sheet);
+    const kid = zonesKidPage(sheet), visible = practice?.(kid);
     const cells = new Set<string>();
     function check(q: Zone, shown: Zone) {
       q.children?.forEach((child, i) => check(child, shown.children![i]));
@@ -73,6 +75,7 @@ function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic
         return;
       }
       if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
+      if (visible && !visible.has(q.id)) throw new Error(q.id + '：孩子端缺少这道题的跟学入口');
       if (!covered.has(sheet.page)) throw new Error(q.id + '：没有整课入口');
       const rule = squareRule(sheet, q.id);
       if (rule) papers++;

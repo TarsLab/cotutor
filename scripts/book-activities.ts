@@ -3,6 +3,8 @@
  * node scripts/book-activities.ts <整册.zones.json> [--check | --audit]
  */
 import { readFile } from 'node:fs/promises';
+import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
+import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { activityAudit } from './_book-activity-audit.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkBookActivities } from '../src/runtime/journal/book-guide-check.ts';
@@ -11,7 +13,8 @@ const [, , path, option, ...rest] = process.argv;
 if (!path || rest.length || (option !== undefined && !['--check', '--audit'].includes(option)))
   throw new Error('需要整册讲稿包路径，可选 --check 或 --audit');
 const { content } = parseZonePack(await readFile(path, 'utf8'));
-const { rows, lessons, pages, papers, positions, guides } = checkBookActivities(content);
+const { rows, lessons, pages, papers, positions, guides } = checkBookActivities(content,
+  page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
 const entries = [...rows.values()].reduce((n, q) => n + q.starts.length, 0);
 if (option === '--audit') {
   const report = activityAudit(content);

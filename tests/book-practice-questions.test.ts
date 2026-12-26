@@ -93,4 +93,19 @@ const lesson = pageGuide(fact.id, 0, fact.script.follow)!;
 const motion = pageGesture(lesson, lesson.frames[0])!.action;
 assert.ok(motion.to[0] > motion.from[0]);
 check('数列取当前行裁图，只有一组圆点也可滑动', true);
+const reflection = activities['54-2'];
+const nested = bookGuideAreas({ page: reflection.page, zones: [{
+  id: '54-2', label: '成长小档案', kind: 'problem', box: [10, 380, 900, 900],
+  children: [{ id: '54-2.1', label: '自评', kind: 'table', box: [40, 610, 890, 885],
+    regions: [{ id: '一行花', label: '涂一涂', box: [550, 625, 790, 660], kind: 'draw' }] }],
+  explanation: { methods: [{ id: '回想', name: '回想',
+    steps: reflection.starts.flatMap((_, i) => [{ hit: '第' + i + '行', say: '想一想。' }, { say: '说说看。' }]) }] },
+}] });
+assert.equal(nested[0].regions[0].id, '一行花');
+const [memory] = practicePage(nested);
+assert.equal(memory.area, nested[0], '保留按题异步补稿的引用');
+assert.deepEqual(memory.area.ownRegions, []);
+assert.equal(memory.parts.length, reflection.starts.length);
+assert.equal(memory.groups.length, 0);
+check('自评表仍有逐行入口，孩子在下层表格里涂的花不算答格', true);
 done();

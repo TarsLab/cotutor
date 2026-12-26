@@ -5,6 +5,7 @@
 import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
 import { shortestRoutes, networkSteps } from './book-math-network.ts';
 import { linksShape, linkProblem, networkDemo } from './book-math-network-source.ts';
+import { boatTool, dialTool, weighProblem } from './book-math-weigh-source.ts';
 import { rulerLimit, rulerProblem, rulerTool } from './book-math-ruler-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  productTool, fractionTool, rulerTool, z.strictObject({ kind:z.literal('network') }),
+  productTool, fractionTool, rulerTool, boatTool, dialTool, z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
   z.strictObject({ kind: z.literal('bars'), rows: z.array(z.strictObject({
@@ -99,6 +100,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const total = graph.rule === 'path' ? shortestRoutes(graph)[0].metres : networkSteps(graph).flat().length;
       if (part.blanks.length > 2 || part.blanks[1] && (part.blanks[1].kind !== 'digits' ||
           expected[1] !== String(total) || keys[fields[i][1]].length !== 1)) return '路程或连线条数与题图不符';
+    }
+    if (part.tool.kind === 'dial' || part.tool.kind === 'boat') {
+      const issue = weighProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
+      if (issue) return issue;
     }
     if (part.tool.kind === 'ruler') {
       const issue = rulerProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));

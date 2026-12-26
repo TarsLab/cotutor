@@ -1,6 +1,6 @@
 /**
  * 人教二下逐题验收。给 --pdf、--pack、--zone，可用 --entry 从第几问开始，
- * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格。
+ * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
  * 走临时家庭的首页、实际讲稿和交卷路由，只用本机配音和认图替身，不改孩子的书。
  */
 import assert from 'node:assert/strict';
@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { placeFacts } from '../src/schema/book-explore-place.ts';
 import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';
@@ -22,7 +23,7 @@ import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const { values: opts } = parseArgs({ options: Object.fromEntries(
-  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read'].map(name => [name, { type: 'string' }])) });
+  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong'].map(name => [name, { type: 'string' }])) });
 const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
 assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
 assert.ok(['webkit', 'chromium'].includes(engine));
@@ -44,12 +45,16 @@ assert.ok(Number.isInteger(first));
 const fields = pageGroups(zone).flat(), values = opts.write?.split(',');
 const retry = opts.retry ? Number(opts.retry) - 1 : -1;
 if (opts.retry) assert.ok(values && /^\d+$/.test(values[retry]));
-const answers = values?.map((s, i) => i !== retry ? s : s === '0' ? '1' : '0');
+if (opts.wrong) assert.ok(retry >= 0 && /^\d+$/.test(opts.wrong) && opts.wrong !== values[retry]);
+const answers = values?.map((s, i) => i !== retry ? s : opts.wrong ?? (s === '0' ? '1' : '0'));
+// 相容解要重认整行，普通的数字题只重认改动的格。
+const part = plan.parts.find((_, i) => plan.fields[i].includes(retry));
+const reread = part?.joint ? plan.fields[plan.parts.indexOf(part)].map(i => values[i]).join('\n') : values?.[retry];
 if (answers) assert.equal(answers.length, fields.length, zone + ' 交卷格数');
 if (out) mkdirSync(out, { recursive: true });
 const service = await pageService(probeDir('cotutor-probe-explore-'), {
   sandbox: true, mathTextbook: resolve(pdf), audioMs: 160, mathPage, mathTitle,
-  squareAnswers: answers && [answers.join('\n'), ...(retry >= 0 ? [values[retry]] : [])],
+  squareAnswers: answers && [answers.join('\n'), ...(retry >= 0 ? [reread] : [])],
 });
 let browser, page;
 const shot = async name => {
@@ -152,6 +157,25 @@ async function run() {
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];
+  if (tool.kind === 'place') {
+    const { end, column } = placeFacts(tool);
+    const display = guide.locator('svg[data-place-play]');
+    const controls = guide.getByRole('group', { name: '计数器拨珠' });
+    const read = async n => assert.equal(await display.getAttribute('data-place-play'), String(n));
+    await read(end);
+    const step = 10 ** column;
+    const less = end >= step;
+    const adjust = async negative => controls.getByRole('button', { name: (negative ? '−' : '＋') + step, exact: true }).tap();
+    await adjust(less);
+    await read(end + (less ? -step : step));
+    await shot('自由拨珠');
+    await adjust(!less);
+    await read(end);
+    await display.locator('[data-place="1"]').tap();
+    assert.equal(await controls.getByRole('button', { name: '十位' }).getAttribute('aria-pressed'), 'true');
+    await controls.getByRole('button', { name: '还原' }).tap();
+    await read(end);
+  }
   if (tool.kind === 'clock') {
     const { end } = clockFacts(tool);
     const buttons = guide.locator('.bk-clock-tools');

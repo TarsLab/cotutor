@@ -12,6 +12,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
@@ -100,6 +101,50 @@ Object.assign(part, { lines: undefined, divisionBlanks: ['_', '_', '17', '15', '
 assert.ok(compile(missing));
 missing.activity.keys[0].pop();
 assert.throws(() => compile(missing), /列全/);
+assert.deepEqual([0, 10, 11, 107, 110, 1001, 1010, 1050, 8000, 10000].map(readNumber),
+  ['零', '十', '十一', '一百零七', '一百一十', '一千零一', '一千零一十', '一千零五十', '八千', '一万']);
+const trade: PlaceTool = { kind: 'place', mode: 'exchange', from: 9999, by: 1 };
+assert.deepEqual(placeFacts(trade).trades, [
+  [10, 9, 9, 9, 0], [0, 10, 9, 9, 0], [0, 0, 10, 9, 0], [0, 0, 0, 10, 0], [0, 0, 0, 0, 1],
+]);
+for (const by of [1, 10, 100, 1000] as const) {
+  for (let from = by * 9; from + by <= 10000; from += by * 10) {
+    const t = { ...trade, from, by };
+    const { trades, end } = placeFacts(t);
+    assert.ok(validPlace(t));
+    assert.ok(trades.every(rods => rodValue(rods) === end));
+    assert.ok(trades.at(-1)!.every(n => n >= 0 && n < 10));
+  }
+}
+assert.ok(!validPlace({ ...trade, from: 9998 }));
+assert.ok(!validPlace({ ...trade, from: 9999, by: 100 }));
+assert.deepEqual(placeFacts({ ...trade, mode: 'count', from: 1010, times: 3, by: -10 }).counts, [1000, 990, 980]);
+assert.equal(placeValue({ ...trade, mode: 'count', from: 199, times: 4 }, 'term', 2), '202');
+assert.equal(placeValue({ kind: 'place', mode: 'build', from: 704 }, 'hundredPart'), '700');
+const counter: PlaceTool = { kind: 'place', mode: 'read', from: 703 };
+const showNumber = question(counter);
+const numberSlots = showNumber.activity.parts[0].slots;
+numberSlots[0].role = 'hundreds';
+numberSlots[1].role = 'ones';
+showNumber.explanation.follow.entries[0].frames.at(-1)!.demo = [placeFacts(counter).demo];
+assert.ok(compile(showNumber));
+showNumber.activity.parts[0].tool = { ...counter, from: 708 };
+assert.throws(() => compile(showNumber), /数位/);
+showNumber.explanation.follow.entries[0].frames.at(-1)!.demo = [placeFacts({ ...counter, from: 708 }).demo];
+assert.throws(() => compile(showNumber), /题面与核对依据/);
+showNumber.activity.keys[0][0][1] = '8';
+assert.ok(compile(showNumber));
+const advance: PlaceTool = { kind: 'place', mode: 'count', from: 693, by: 10, times: 2 };
+const sayNumbers = question(advance);
+sayNumbers.activity.parts[0].slots[0].role = 'hundreds';
+sayNumbers.activity.parts[0].slots[1].role = 'ones';
+const speech = sayNumbers.explanation.follow.entries[0].frames;
+speech.at(-1)!.demo = [placeFacts(advance).demo];
+Object.assign(speech[1], { counts: ['七百零三', '七百一十三'] });
+assert.ok(compile(sayNumbers));
+Object.assign(speech[1], { counts: ['七百零四', '七百一十三'] });
+assert.throws(() => compile(sayNumbers), /数数配音/);
+
 const clock: ExploreTool = { kind: 'clock', mode: 'read', hour: 11, minute: 59 };
 const read = question(clock);
 const answer = read.activity.keys[0][0];

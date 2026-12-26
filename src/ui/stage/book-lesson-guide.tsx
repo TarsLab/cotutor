@@ -18,6 +18,7 @@ import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
+import { PlacePlay } from './book-explore-place.tsx';
 import { ClockPlay } from './book-explore-clock.tsx';
 import { StudyTable } from './book-study-guide.tsx';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
@@ -77,6 +78,9 @@ function Picture({ frame, paused, finished, count, complete }: {
   const action = !paused && !finished ? frame.action : undefined;
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
+  if (frame.demo && frame.picture.kind === 'explore' && frame.picture.tool.kind === 'place') {
+    return <PlacePlay tool={frame.picture.tool} title={frame.title} demo={frame.demo} paused={paused}/>;
+  }
   if (frame.demo && frame.picture.kind === 'explore' && frame.picture.tool.kind === 'clock') {
     return <ClockPlay tool={frame.picture.tool} title={frame.title} demo={frame.demo} paused={paused}/>;
   }
@@ -153,10 +157,10 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
   const explore = explorePlan(zone);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
-  // 拨针和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
+  // 拨针、拨珠和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
-  const manual = !!work || picture.kind === 'explore' && picture.tool.kind === 'clock';
+  const manual = !!work || picture.kind === 'explore' && (picture.tool.kind === 'clock' || picture.tool.kind === 'place');
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';

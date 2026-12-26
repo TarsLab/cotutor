@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-place.ts';
 import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
 import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
@@ -15,7 +16,10 @@ const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
 const slot = z.strictObject({
   label, as: z.enum(['digits', 'character', 'unit', 'equation', 'fact']),
   extra: z.literal(true).optional(),
-  role: z.enum(['total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
+  /** 数列留空指向从起点迈出的第几步，第一步下标为零。 */
+  index: z.int().min(0).max(19).optional(),
+  role: z.enum(['hundreds', 'thousands', 'tenThousands', 'reading', 'term', 'stepCount', 'unitPart', 'tenPart', 'hundredPart', 'thousandPart',
+    'total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
     'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare',
     'unitSize', 'factor', 'operator', 'hour', 'minute', 'elapsedHours', 'elapsedMinutes', 'elapsedSeconds', 'hourMarks', 'ticksPerMark', 'ticks']).optional(),
 });
@@ -29,6 +33,10 @@ const tool = z.discriminatedUnion('kind', [
     printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
       'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('place'), mode: z.enum(['read', 'build', 'count', 'exchange']),
+    from: z.int().min(0).max(10000), by: z.union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000),
+      z.literal(-1), z.literal(-10), z.literal(-100), z.literal(-1000)]).optional(),
+    times: z.int().min(1).max(20).optional() }),
   z.strictObject({ kind: z.literal('clock'), mode: z.enum(['read', 'parts', 'ticks', 'hour', 'minute', 'second', 'span']),
     hour: z.int().min(1).max(12), minute: z.int().min(0).max(59), second: z.int().min(0).max(59).optional(),
     minutes: z.int().min(1).max(720).optional() }),
@@ -119,6 +127,13 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'place' && (!validPlace(tool) || placeFacts(tool).demo !== last.demo[0] || slots.some(s => !s.role)))
+      return '数位、数数范围、答格含义和示范须相符';
+    if (tool.kind === 'place' && tool.mode === 'count' && follow.kind === 'lesson') {
+      const spoken = follow.frames.flatMap(f => f.counts ?? []);
+      const expected = placeFacts(tool).counts.map(readNumber);
+      if (spoken.length !== expected.length || spoken.some((s, i) => s !== expected[i])) return '数数配音与题目步长不符';
+    }
     if (tool.kind === 'clock' && ((tool.mode === 'span') !== (tool.minutes !== undefined) ||
         clockFacts(tool).demo !== last.demo[0])) return '钟面、经过时间和示范须相符';
     if (tool.kind === 'ratio' && (!validRatio(tool) || ratioFacts(tool).demo !== last.demo[0]))
@@ -153,7 +168,9 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       if (!s.extra && !writes.some(w => w.at === group[j] && w.text === expected)) return '主讲示范错格或与本行核对依据不符';
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
+      if ((s.index !== undefined) !== (role === 'term')) return '数列答格须指明步数';
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'place' ? placeValue(tool, role, s.index)
         : tool.kind === 'ratio' ? ratioValue(tool, role)
         : tool.kind === 'clock' ? clockValue(tool, role)
         : tool.kind === 'cycle' ? cycleValue(tool, role) : undefined)))

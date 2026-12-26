@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { countWidth, placeFacts, placeX } from './book-explore-place.ts';
 import { ratioFacts } from './book-explore-ratio.ts';
 import { clockFacts, clockPoint } from './book-explore-clock.ts';
 import { distribution, type DivisionTool } from './book-explore-math.ts';
@@ -59,6 +60,28 @@ export function exploreSteps(tool: ExploreTool) {
       } else {
         add('move', drag([x, 84], [x, 211]));
         add('count', swipe([left, 211], [left + span, 211]));
+      }
+      break;
+    }
+    case 'place': {
+      const { size, column, trades, counts, origin } = placeFacts(tool);
+      const x = (i: number) => placeX(size, i);
+      if (tool.mode === 'exchange') {
+        add('ready', tap(x(column), 34));
+        for (let i = 0; i < trades.length - 1; i++) add('move', drag([x(column + i), 130], [x(column + i + 1), 130]));
+      } else if (tool.mode === 'count') {
+        add('ready', tap(x(column), 268));
+        const width = countWidth(counts.length);
+        for (let i = 0; i < counts.length; i += width) {
+          const n = Math.min(width, counts.length - i);
+          add('count', swipe([132, 314], [668, 314]), n);
+        }
+      } else {
+        for (let i = size - 1; i >= 0; i--) {
+          const n = origin[i];
+          add('count', tool.mode === 'build' && n ? drag([x(i), 39], [x(i), 221])
+            : tap(x(i), n ? 231 - n * 10 : 142));
+        }
       }
       break;
     }

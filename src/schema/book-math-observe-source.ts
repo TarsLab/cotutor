@@ -14,7 +14,7 @@ const objects=z.discriminatedUnion('shape',[
   z.strictObject({shape:z.literal('圆柱'),at,paint,radius:size,height:size}),
   z.strictObject({shape:z.literal('球'),at,paint,radius:size}),
   z.strictObject({shape:z.literal('数字块'),at,known:z.tuple([num,num,num])}),
-  z.strictObject({shape:z.enum(['熊猫','茶壶','杯子']),at}),
+  z.strictObject({shape:z.enum(['熊猫','茶壶','杯子','房子']),at}),
 ]);
 export const observeTool=z.strictObject({
   kind:z.literal('observe'), objects:z.array(objects).min(1).max(4), view,

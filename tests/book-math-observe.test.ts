@@ -1,5 +1,6 @@
 /** 用真实的轴向和相对位置核对观察图，不把左看、右看和从右侧俯视混在一起。 */
 import assert from 'node:assert/strict';
+import { houseFaces } from '../src/schema/book-math-house.ts';
 import { mathDrawing } from '../src/schema/book-math-lesson.ts';
 import { observeProblem } from '../src/schema/book-math-observe-source.ts';
 import { dieValue, looking, observeDemo, shapeOutline, sight, type Observe, type Place } from '../src/schema/book-math-observe.ts';
@@ -7,6 +8,26 @@ import { dot, viewAxes, projection, front, right, down, type Vec } from '../src/
 
 const nearly=(x:number,y:number)=>Math.abs(x-y)<1e-7;
 const places:Place[]=['前','右','后','左','上','下'];
+for(const view of places){
+  const {x,z}=viewAxes(looking(view));
+  const faces=houseFaces(z);
+  const side=(name:string)=>{
+    const points=faces.find(f=>f.name===name)!.path;
+    return Math.sign(dot(points[0],x));
+  };
+  assert.equal(faces.some(f=>f.name==='门'),view==='右');
+  if(view==='前'||view==='后'){
+    assert.equal(side('烟囱正背面'),view==='前'?1:-1);
+    assert.ok(faces.some(f=>f.name==='山墙'));
+  }else if(view==='左'||view==='右'){
+    assert.equal(side('烟囱侧面'),view==='左'?-1:1);
+    assert.equal(faces.findIndex(f=>f.name==='烟囱侧面')>faces.findIndex(f=>f.name==='屋面'),view==='右');
+    if(view==='右'){
+      assert.equal(side('门'),-1);
+      assert.equal(side('窗'),1);
+    }
+  }
+}
 const known:[number,number,number]=[1,3,5];
 const cube:Observe={kind:'observe',view:'前',objects:[{shape:'数字块',at:[0,0,0],known}]};
 for (const [i,view] of places.entries()) {

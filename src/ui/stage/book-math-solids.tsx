@@ -3,6 +3,7 @@
  * 玩具的耳朵、蝴蝶结及壶嘴、壶把各有固定位置。转动时按深度更新遮挡关系。
  */
 import { useId, type ReactNode } from 'react';
+import { houseFaces } from '../../schema/book-math-house.ts';
 import { dieValue, type Solid, type Place } from '../../schema/book-math-observe.ts';
 import { dot, projection, shift, type Vec, type View } from '../../schema/book-math-space.ts';
 
@@ -20,9 +21,16 @@ const line=(points:Vec[])=>'M'+points.map(([x,y])=>x+' '+y).join('L');
 function bounds(p:Solid):Vec[]{
   const [x,y,z]=p.at;
   const [w,h,d]=p.shape==='方块' ? p.size : p.shape==='数字块' ? [2,2,2] : p.shape==='熊猫' ? [3.2,4,3.4] :
-    p.shape==='茶壶' ? [5.5,2.9,3] : p.shape==='圆柱' ? [p.radius*2,p.height,p.radius*2] :
+    p.shape==='房子' ? [3.18,4.06,3.22] : p.shape==='茶壶' ? [5.5,2.9,3] : p.shape==='圆柱' ? [p.radius*2,p.height,p.radius*2] :
     p.shape==='球' ? [p.radius*2,p.radius*2,p.radius*2] : [2.1,1.6,2.1];
   return [x-w/2,x+w/2].flatMap(a=>[y-h/2,y+h/2].flatMap(b=>[z-d/2,z+d/2].map(c=>[a,b,c] as Vec)));
+}
+
+function House({at,c}:{at:Vec;c:Camera}){
+  return <g stroke="#594a34" strokeWidth="2.7" strokeLinejoin="round">
+    {houseFaces(c.z).map(({name,fill,path},i)=><path key={i} data-house-part={name}
+      d={line(path.map(v=>c.project(shift(at,v,1))))+'Z'} fill={fill}/>)}
+  </g>;
 }
 
 function Block({p,c}:{p:Extract<Solid,{shape:'方块'|'数字块'}>; c:Camera}) {
@@ -138,6 +146,7 @@ export function Solids({objects,view,wide=false}:{objects:Solid[]; view:View; wi
     const item=p.shape==='方块'||p.shape==='数字块' ? <Block p={p} c={c}/> :
       p.shape==='圆柱'?round(p.at,p.radius,p.radius,p.height,paint[p.paint],c,view):
       p.shape==='球'?<Ball x={x} y={y} r={c.scale*p.radius} color={paint[p.paint]}/>:
+      p.shape==='房子'?<House at={p.at} c={c}/>:
       p.shape==='熊猫'? <Toy p={p} c={c}/> : <Pot p={p} c={c} view={view}/>;
     return {distance:z+i*.00001,item};
   }))}</g>;

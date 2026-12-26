@@ -200,7 +200,7 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
           {script.entries.map((entry, i) => <option key={entry.hit} value={explore.starts[i]}>{i + 1} · {entry.hit}</option>)}
         </select>}
       {work && records && <button type="button" className="bk-work-open" disabled={paused}
-        onClick={() => setWriting(true)}>{work.program?.bundle ? work.program.label : work.play === 'cards' ? '一起翻卡' : work.play ? '一起转盘' : '我的记录'}</button>}
+        onClick={() => setWriting(true)}>{work.project ? work.project.title : work.program?.bundle ? work.program.label : work.play === 'cards' ? '一起翻卡' : work.play ? '一起转盘' : '我的记录'}</button>}
       {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
         disabled={paused} onClick={() => onNext(next)}>下一问</button>}
     </div>

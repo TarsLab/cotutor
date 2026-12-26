@@ -26,6 +26,7 @@ import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/bo
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { activityIndex } from '../src/memory/textbook-activity-index.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
@@ -381,6 +382,42 @@ Object.assign(authored.activity, { groups: [], fields: [[]], notes: [cell, '8-�
   anchor: [40, 80] });
 Object.assign(authored.activity.parts[0], { work: gameWork, slots: [], lines: undefined, joint: undefined });
 Object.assign(authored.explanation.methods[0].steps[1], { write: undefined });
+// 同一份作品用稳定页名。题号、进入的小问、页标题或顺序变化时，已经画好的内容须跟着纸张走。
+const shared = structuredClone(authored);
+const project = { id: 'story', title: '故事画', owner: 13, sheets: ['cover', 'first'], open: 'cover' };
+const album = { pages: ['题目', '第一幅'], project };
+Object.assign(shared.activity.parts[0], { work: album });
+const secondSheet = { ...album, project: { ...project, open: 'first' } };
+assert.deepEqual(workCells(13, '8-1', 0, album), workCells(14, '9-2.1', 1, secondSheet));
+assert.equal(workCells(13, id, 0, album)[0].drawing, workCells(15, '10-1', 0, {
+  pages: ['第一幅', '新的题名'], project: { ...project, sheets: ['first', 'cover'] },
+})[1].drawing);
+assert.ok(compile(shared));
+for (const wrong of [{ ...project, open: 'missing' }, { ...project, sheets: ['cover', 'cover'] },
+  { ...project, sheets: ['cover'] }]) {
+  Object.assign(shared.activity.parts[0], { work: { ...album, project: wrong } });
+  assert.throws(() => compile(shared), /作品册/);
+}
+Object.assign(shared.activity.parts[0], { work: { ...album, seconds: 30 } });
+assert.throws(() => compile(shared), /共享作品/);
+Object.assign(shared.activity.parts[0], { work: album });
+const drawings = compileGuideUnit(base, [{ name: id, text: JSON.stringify(shared) }]).content;
+drawings.lessons.push({ title: '故事画', kind: 'garden', unit: null, no: null, from: 8, to: 8, pages: [13, 13] });
+assert.ok(activityIndex(drawings, false));
+const another = structuredClone(drawings.pages[0].zones[0]);
+another.id = '8-2';
+const otherPlan = another.teacher!.activity!;
+assert.equal(otherPlan.layout, 'explore');
+const otherWork = otherPlan.parts[0].work!;
+otherWork.project!.open = 'first';
+otherPlan.notes = [];
+another.children = [];
+drawings.pages[0].zones.push(another);
+assert.ok(activityIndex(drawings, false));
+otherWork.pages[1] = '不同作品';
+assert.throws(() => activityIndex(drawings, false), /同一作品册/);
+otherWork.project!.owner = 12;
+assert.throws(() => activityIndex(drawings, false), /本单元的首页/);
 const summary = practiceSummary(compile(authored), MATH_2B_SOURCE).activities![id];
 assert.equal(summary.layout, 'explore');
 assert.deepEqual(summary.parts[0].work?.program, { v: 1, id: program.id, label: '一起玩' });

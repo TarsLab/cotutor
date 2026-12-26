@@ -3,6 +3,7 @@
  * 本地可单独导入一课。会员整册必须覆盖全部正文，部分包里的底页不能代替将要更新的题。
  */
 import { createHash } from 'node:crypto';
+import { projectCell } from '../schema/book-explore-work.ts';
 import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -142,10 +143,22 @@ export function activityIndex(content: Content, whole = true) {
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
   // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
-  const notes = new Set<string>();
+  const notes = new Set<string>(), projects = new Map<string, string>();
   for (const [zone, plan] of rows) {
+    if (plan.layout === 'explore') for (const { work } of plan.parts) {
+      const p = work?.project;
+      if (!p) continue;
+      const owners = content.lessons.filter(l => !l.parent && l.pages[0] === p.owner &&
+        plan.page >= p.owner && plan.page <= l.pages[1]);
+      if (owners.length !== 1 || !content.pages.some(s => s.page === p.owner && !s.fallback))
+        throw new Error(zone + '：共享作品须归本单元的首页');
+      const key = p.owner + '.' + p.id, spec = JSON.stringify([p.title, p.sheets, work.pages]);
+      if (projects.has(key) && projects.get(key) !== spec) throw new Error(zone + '：同一作品册的页名或顺序不同');
+      projects.set(key, spec);
+    }
     for (const id of paperNotes(zone, plan)) {
-      if (notes.has(id)) throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
+      if (notes.has(id) && !projectCell(id))
+        throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
       notes.add(id);
     }
   }
@@ -153,7 +166,7 @@ export function activityIndex(content: Content, whole = true) {
   for (const [zone, plan] of rows) {
     for (const cell of [...plan.groups.flat(), ...('notes' in plan ? plan.notes ?? [] : [])]) {
       const id = plan.page + '.' + cell;
-      if (notes.has(id)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
+      if (notes.has(id) || projectCell(id, plan.page)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
       if (fields.has(id)) throw new Error(zone + '：同页多题使用同一个作答格或记录格 ' + cell);
       fields.add(id);
     }

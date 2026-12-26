@@ -74,7 +74,13 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
   page: number; zone: string; part: number; work: Work; close(): void;
 }) {
   const ids = workCells(page, zone, part, work);
-  const [index, choose] = useState(0);
+  const project = work.project;
+  const [index, choose] = useState(() => project ? Math.max(0, project.sheets.indexOf(project.open)) : 0);
+  function turn(to: number) {
+    if (input.pen.current || busy || to < 0 || to >= ids.length) return;
+    setFull(false);
+    choose(to);
+  }
   const [busy, lock] = useState(false);
   const [full, setFull] = useState(false);
   const { drawing, timer, play } = ids[index];
@@ -91,7 +97,10 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
   return <section className="bk-explore-work" aria-label="我的记录" data-zone={zone}>
     <div className="bk-work-bar">
       <button type="button" disabled={busy} onClick={() => { if (!input.pen.current) close(); }}>回到讲解</button>
-      <strong>{work.pages[index]}</strong>
+      {project ? <select className="bk-project-page" aria-label="选作品页" disabled={busy} value={index}
+        onChange={e => turn(Number(e.currentTarget.value))}>
+        {work.pages.map((label, i) => <option key={project.sheets[i]} value={i}>{i + 1} · {label}</option>)}
+      </select> : <strong>{work.pages[index]}</strong>}
       {play && (bundle || work.play) && <button type="button" disabled={busy} onClick={() => {
         if (!input.pen.current) setPlaying(!playing);
       }}>{playing ? '记一记' : '回到游戏'}</button>}
@@ -120,9 +129,9 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
       }}>撤回一笔</button>
       <span>{full ? '可以擦一擦再写' : strokes.length ? '我的记录' : '在白纸上写一写，画一画'}</span>
       {ids.length > 1 && <div className="bk-work-tabs">
-        <button type="button" disabled={busy || !index} onClick={() => { if (!input.pen.current) choose(index - 1); }}>上一页</button>
+        <button type="button" disabled={busy || !index} onClick={() => turn(index - 1)}>上一页</button>
         <span>{index + 1} / {ids.length}</span>
-        <button type="button" disabled={busy || index === ids.length - 1} onClick={() => { if (!input.pen.current) choose(index + 1); }}>下一页</button>
+        <button type="button" disabled={busy || index === ids.length - 1} onClick={() => turn(index + 1)}>下一页</button>
       </div>}
     </div>
     </>}

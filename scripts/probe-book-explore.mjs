@@ -2,6 +2,7 @@
  * 人教二下逐题验收。给 --pdf、--pack、--zone，可用 --entry 从第几问开始，
  * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
  * --unit 页数 会从一级目录点进整单元并核对退出重进的位置。
+ * --project 其他题号列表 用逗号隔开，检查沿途能打开同一份作品并接着画。
  * 走临时家庭的首页、实际讲稿和交卷路由，只用本机配音和认图替身，不改孩子的书。
  */
 import assert from 'node:assert/strict';
@@ -28,7 +29,7 @@ import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const { values: opts } = parseArgs({ options: Object.fromEntries(
-  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit'].map(name => [name, { type: 'string' }])) });
+  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit', 'project'].map(name => [name, { type: 'string' }])) });
 const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
 assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
 assert.ok(['webkit', 'chromium'].includes(engine));
@@ -426,9 +427,10 @@ async function run() {
     }
     await shot('记录');
     if (work.pages.length > 1) {
-      await paper.getByRole('button', { name: '下一页' }).tap();
+      const last = work.project && work.project.sheets.at(-1) === work.project.open;
+      await paper.getByRole('button', { name: last ? '上一页' : '下一页' }).tap();
       assert.equal(await drawing.locator('path').count(), 0);
-      await paper.getByRole('button', { name: '上一页' }).tap();
+      await paper.getByRole('button', { name: last ? '下一页' : '上一页' }).tap();
       assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
       if (measured) assert.equal(await time.textContent(), measured);
     }
@@ -437,6 +439,32 @@ async function run() {
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'hidden' });
   console.log(engine, mathTitle, zone, '跟学和示范通过', first, demo);
+  if (opts.project) {
+    assert.ok(work?.project && drawn);
+    const visits = opts.project.split(',');
+    for (const [i, next] of visits.entries()) {
+      const target = activities[next].parts[0].work.project;
+      assert.equal(target.id, work.project.id);
+      await tap(stage.locator('.bk-page-number[data-zone="' + next + '"]'));
+      await guide.locator('.bk-work-open').tap();
+      const select = paper.getByRole('combobox', { name: '选作品页' });
+      assert.equal(await select.inputValue(), String(target.sheets.indexOf(target.open)));
+      await select.selectOption(String(target.sheets.indexOf(work.project.open)));
+      const paths = drawing.locator('path');
+      assert.equal(await paths.first().getAttribute('d'), drawn);
+      assert.equal(await paths.count(), i ? 2 : 1);
+      if (!i) {
+        const { x, y, width, height } = await drawing.boundingBox();
+        await drag({ x: x + width * .2, y: y + height * .7 }, { x: x + width * .6, y: y + height * .3 });
+        assert.equal(await paths.count(), 2);
+      }
+      await shot('续画-' + next);
+      await leave();
+      await guide.locator('.bk-square-exit').tap();
+      await guide.waitFor({ state: 'hidden' });
+    }
+    console.log(engine, zone, '跨页续画通过', visits);
+  }
   const tick = plan.flowers && exerciseRegions(question)[plan.starts.indexOf(first) * 3];
   const note = tick && '[data-note="' + plan.page + '.' + tick.id + '"]';
   const mark = note && stage.locator(note);
@@ -495,6 +523,11 @@ async function run() {
         assert.equal(await items.last().getAttribute('data-color'), '2');
       }
       if (measured) assert.equal(await time.textContent(), measured);
+      if (opts.project) {
+        assert.equal(await drawing.locator('path').count(), 2);
+        await paper.getByRole('button', { name: '撤回一笔' }).tap();
+        assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
+      }
       await paper.getByRole('button', { name: '撤回一笔' }).tap();
       assert.equal(await drawing.locator('path').count(), 0);
       if (measured) assert.equal(await time.textContent(), measured);

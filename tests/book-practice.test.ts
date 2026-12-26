@@ -7,7 +7,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { LessonSchema, type Box, type Lesson, type LessonEvent, type PageSource } from '../src/schema/index.ts';
+import { bookPageOf } from '../src/board/lesson-fit.ts';
+import { LessonSchema, type BookIndex, type Box, type Lesson, type LessonEvent, type PageSource } from '../src/schema/index.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
 import { check, done } from './_check.ts';
 
@@ -24,7 +25,44 @@ const change = async (before: Lesson, ev: LessonEvent) =>
 const pen = (x: number, y: number): LessonEvent => ({ t: 'stroke', pts: [[x,y],[x+10,y+10]] });
 const kid = (l: Lesson) => lessonPage(l)!.kid;
 
+async function projectAcrossLessons() {
+  const index: BookIndex = {
+    v: 20, file: '数学.pdf', sha: 'e'.repeat(16), sha256: 'a'.repeat(64),
+    title: '数学', layout: 'math', toc: [], problems: [],
+    pages: [88, 89, 90, 91].map(n => ({ n, w: 500, h: 700, lines: [], printed: n - 5 })),
+    lessons: [
+      { title: '连环画', unit: null, no: null, kind: 'garden', from: 83, to: 86, pages: [88, 91] },
+      { title: '动手画', parent: '连环画', unit: '连环画', no: null, kind: 'lesson', from: 84, to: 85, pages: [89, 90] },
+      { title: '讲故事', parent: '连环画', unit: '连环画', no: null, kind: 'lesson', from: 85, to: 86, pages: [90, 91] },
+    ],
+  };
+  const open = (entry: string) => bookPageOf({ file: index.file, index }, entry)!;
+  const unit = open('连环画'), draw = open('动手画'), share = open('讲故事');
+  assert.equal(draw.notebook!.unitStart, 88);
+  assert.equal(share.notebook!.unitStart, 88);
+  const cover = '88.作品册-story-cover', panel = '88.作品册-story-first', other = '88.原题';
+  const write = (l: Lesson, id: string, n: number) =>
+    change(l, { t: 'cell', id, strokes: n ? [[[n, 12]]] : [] });
+  let start = await change(lessonInit(), go(unit));
+  start = await write(await write(start, cover, 10), other, 99);
+  await change(start, pen(28, 35));
+  const topic = await change(lessonInit(), go(draw));
+  assert.deepEqual(kid(topic).cells, { [cover]: [[[10, 12]]] });
+  assert.deepEqual(kid(topic).ink, []);
+  await write(await write(topic, panel, 20), other, 44);
+  const again = await change(lessonInit(), go(share));
+  assert.deepEqual(kid(again).cells, { [cover]: [[[10, 12]]], [panel]: [[[20, 12]]] });
+  await write(await write(again, panel, 40), cover, 0);
+  const read = await readBookInk(root, unit);
+  assert.deepEqual(read.cells, { [other]: [[[99, 12]]], [panel]: [[[40, 12]]] });
+  assert.deepEqual(read.ink, [[[28, 35], [38, 45]]]);
+  assert.deepEqual((await readBookInk(root, sheet([89, 90]))).cells, {});
+  assert.deepEqual((await readBookInk(root, { ...draw, notebook: { ...draw.notebook!, source: 'b'.repeat(64) } })).cells, {});
+  check('子课只共享同册、同单元的作品页，重进可改画，不能顺带抄写其他页的答卷', true);
+}
+
 try {
+  await projectAcrossLessons();
   let a = await change(lessonInit(), go(spread));
   a = await change(a, pen(30, 50));
   a = await change(a, { t: 'stroke', pts: [[110, 1250]], ring: { id: 'a'.repeat(32), outline: { boxes: [ringed] } } });

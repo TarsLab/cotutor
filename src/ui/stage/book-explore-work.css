@@ -17,6 +17,11 @@
   min-height:44px; position:static; white-space:nowrap; touch-action:manipulation;
 }
 .bk-roll-heading .bk-work-open { margin-inline-start:10px; }
+.bk-project-page {
+  box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; padding:6px 12px;
+  border:1px solid #79b5ac; border-radius:12px; background:white; color:#075e53;
+  font:600 clamp(16px,1.95vw,22px)/1.4 -apple-system,sans-serif; text-overflow:ellipsis;
+}
 .bk-work-bar button[aria-pressed=true],.bk-work-timer button { background:#08756d; color:#fff; }
 .bk-work-bar button:disabled { opacity:.52; }
 .bk-work-paper { flex:1; min-height:100px; display:grid; place-items:center; container-type:size; }

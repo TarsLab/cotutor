@@ -142,7 +142,7 @@ export type PageSource =
     /** 铺 PDF 的哪几页 */
     pages: number[];
     /** 数学课本的笔迹按原件、物理页保存。tops 与 pages 对齐，同一张纸可以从不同目录项进入。 */
-    notebook?: { source: string; tops: number[] };
+    notebook?: { source: string; tops: number[]; unitStart?: number };
     /** 目录项的键；旧课记录只有课名、页号。startY 是作品题名距第一页顶的场景坐标。 */
     entry?: string;
     startY?: number;
@@ -319,7 +319,8 @@ const BookSourceSchema = z.object({
   src: z.string().min(1),
   title: z.string().min(1),
   pages: z.array(z.number().int().positive()).min(1),
-  notebook: z.object({ source: z.string().regex(/^[a-f0-9]{64}$/), tops: z.array(z.number().finite().nonnegative()).min(1) }).optional(),
+  notebook: z.object({ source: z.string().regex(/^[a-f0-9]{64}$/), tops: z.array(z.number().finite().nonnegative()).min(1),
+    unitStart: z.int().positive().max(9999).optional() }).optional(),
   entry: z.string().min(1).optional(),
   startY: z.number().finite().nonnegative().optional(),
   cut: z.number().finite().min(0),

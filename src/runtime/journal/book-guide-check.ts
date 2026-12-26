@@ -37,8 +37,11 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   };
   const hasProgram = (q: PackedZone): boolean => !!(q.teacher?.activity?.layout === 'explore' &&
     q.teacher.activity.parts.some(p => p.work?.program) || q.children?.some(hasProgram));
+  const hasProject = (q: PackedZone): boolean => !!(q.teacher?.activity?.layout === 'explore' &&
+    q.teacher.activity.parts.some(p => p.work?.project) || q.children?.some(hasProject));
   const audio = guideAudioObjects(content);
-  const minimum = content.pages.some(p => p.zones.some(hasProgram)) ? '0.6.8'
+  const minimum = content.pages.some(p => p.zones.some(hasProject)) ? '0.6.9'
+    : content.pages.some(p => p.zones.some(hasProgram)) ? '0.6.8'
     : audio.size || content.source.sha256 === MATH_2B_SOURCE ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;

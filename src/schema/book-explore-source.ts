@@ -17,6 +17,7 @@ import { isBookCellName } from './regions.ts';
 import { inequalityDigits, cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
+const projectKey = z.string().regex(/^[a-z][a-z0-9]{0,13}$/);
 const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
 const slot = z.strictObject({
   label, as: z.enum(['digits', 'character', 'unit', 'equation', 'fact']),
@@ -72,6 +73,11 @@ export const exploreMaterial = {
     /** 个人记录没有参考答案。估计时长时，按停之前不报已经过了几秒。 */
     work: z.strictObject({
       pages: z.array(z.string().trim().min(1).max(48)).min(1).max(12),
+      /** 单元内共享的手写作品。owner 是一级目录的起始原页，改标题或换序不改变各张纸的键。 */
+      project: z.strictObject({
+        owner: z.int().positive().max(9999), id: projectKey, title: label.max(12),
+        sheets: z.array(projectKey).min(1).max(12), open: projectKey,
+      }).optional(),
       program: BookProgramSchema.optional(),
       play: z.enum(['cards', 'spinner']).optional(),
       seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
@@ -132,6 +138,13 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
       if (!notes.includes(paint.cell) || painted.has(paint.cell) || a.flowers || p.work?.pages.length !== 1)
         return '涂色条须独占一个原图记录区和一张纸';
       painted.add(paint.cell);
+    }
+    if (p.work?.project) {
+      const { sheets, open } = p.work.project;
+      if (sheets.length !== p.work.pages.length || new Set(sheets).size !== sheets.length || !sheets.includes(open))
+        return '作品册的各页须有独立页名，入口须指向其中一页';
+      if (p.work.program || p.work.play || p.work.seconds || paint || background || slots.length || a.flowers)
+        return '共享作品只用手写白纸，不与交卷格、程序或计时混用';
     }
     if (p.work?.program) {
       const bundle = p.work.program.bundle, entry = script.follow.entries[i];

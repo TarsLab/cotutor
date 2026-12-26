@@ -1,4 +1,4 @@
-/** 按二上三个长单元的实际页数合成课本，核对从旧版 13、18 页续课、原页笔迹和旧录像的文字层。 */
+/** 按二上和二下长单元的实际页数合成课本，核对从旧版 13、18、20 页续课、原页笔迹和旧录像的文字层。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -32,6 +32,7 @@ try {
     lessons: [
       { title: '表内乘法', kind: 'lesson', unit: null, no: null, from: 10, to: 29, pages: [10, 29] },
       { title: '表内除法', kind: 'lesson', unit: null, no: null, from: 30, to: 48, pages: [30, 48] },
+      { title: '万以内数的认识', kind: 'lesson', unit: null, no: null, from: 49, to: 71, pages: [49, 71] },
       { title: '乘除法', kind: 'lesson', unit: null, no: null, from: 73, to: 90, pages: [73, 90] },
     ],
     pages: base.pages.map(p => ({ page: p.n, printed: p.n, name: String(p.n), kind: '正文', base: jsonDigest(p),
@@ -45,17 +46,17 @@ try {
     assert.deepEqual(full.pages, Array.from({ length }, (_, i) => first + i), title + '要从单元入口铺到最后一页');
     const lines = (from: number, count: number) => route('GET', '/api/kid/textbook/lines?' +
       new URLSearchParams({ b: file, e: entry, p: from + '-' + (from + count - 1) }), ctx);
-    for (const count of new Set([13, 18, length])) {
+    const prior = [13, 18, 20].filter(n => n < length);
+    for (const count of [...prior, length]) {
       const r = await lines(first, count);
       assert.equal(r.status, 200);
       assert.equal((r.json as { pages: unknown[] }).pages.length, count);
     }
-    for (const count of [12, 14, 17, 19, 21]) {
+    for (const count of [12, 14, 17, 19, 21, 22, 24]) {
       if (count !== length) assert.equal((await lines(first, count)).status, 404);
     }
-    for (const count of [13, 18]) {
+    for (const count of prior) {
       assert.equal((await lines(first + 1, count)).status, 404);
-      if (count === length) continue;
       const old = { ...full, pages: full.pages.slice(0, count), notebook: { source: sha256, tops: full.notebook!.tops.slice(0, count) } };
       const lesson = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: old } });
       const page = lessonPage(lesson)!;

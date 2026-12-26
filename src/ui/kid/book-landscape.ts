@@ -12,6 +12,7 @@ export const LANDSCAPE_CSS = String.raw`
     content:''; width:38px; height:24px; border-radius:16px; background:#bcb9ae;
     background-image:radial-gradient(circle at 12px center,#fff 9px,transparent 10px);
   }
+  #reader-effects #reader-water { gap:5px; }
   #reader-effects button[aria-pressed=true] { color:var(--bk,var(--accent)); }
   #reader-effects button[aria-pressed=true]::after {
     background-color:currentColor; background-image:radial-gradient(circle at 26px center,#fff 9px,transparent 10px);
@@ -57,6 +58,7 @@ export const LANDSCAPE_CSS = String.raw`
       bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:calc(16px + env(safe-area-inset-right));
       left:auto; translate:none; width:min(448px,45vw);
     }
+    #landscape-bar[data-framed] { max-width:37vw; }
   }
   @media (orientation:portrait) and (min-height:920px) {
     #stage #st-reader:has(#reader-effects:not([hidden]) #reader-animation[aria-pressed=true]) {
@@ -75,7 +77,7 @@ export const LANDSCAPE_CSS = String.raw`
 `;
 
 export const LANDSCAPE_HTML = `
-  <div id="landscape-bar" role="group" aria-label="望庐山瀑布动画" hidden>
+  <div id="landscape-bar" role="group" aria-label="课本动画" hidden>
     <button type="button" id="landscape-mute" aria-label="关闭水声" aria-pressed="true">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="sound" d="M16 9q3 3 0 6m3-9q6 6 0 12"/>
@@ -106,7 +108,9 @@ export const LANDSCAPE_JS = String.raw`
     landscapeBar.setAttribute('aria-busy', String(!p.ready));
     followButton.setAttribute('aria-pressed', String(p.manual === null));
     waterButton.setAttribute('aria-pressed', String(p.sound));
-    waterButton.setAttribute('aria-label', p.sound ? '关闭水声' : '打开水声');
+    const label = p.design?.sound.label ?? '水声';
+    $('#reader-water').textContent = label;
+    waterButton.setAttribute('aria-label', (p.sound ? '关闭' : '打开') + label);
     landscapeRange.value = String(Math.round(p.distance * 1000));
   };
   const landscapePost = (p, extra) => postStage({ type:'landscape', page:p.page, session:p.session, ...extra });
@@ -177,9 +181,9 @@ export const LANDSCAPE_JS = String.raw`
     p.ready = true;
     landscapeControls();
   };
-  // 只听这一截也按实际起止时刻走。暂停后保留画意，读完全诗才慢慢回到远景。
+  // 暂停后保留画面位置，读完全诗才走完收镜。
   const landscapePosition = p => {
-    if (RD.k < 0 || RD.k < p.title || readKind(RD.k)) return null;
+    if (RD.k < p.title || RD.k >= p.limit || readKind(RD.k)) return null;
     if (!RD.times || RD.mode === 'loading' || zrOn()) return p.time;
     const position = RD.mode === 'paused' ? RD.pausedAt : audioEl.currentTime;
     if (RD.mode === 'paused' && !position) return p.time;
@@ -187,7 +191,9 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeFrame = (p, now) => {
     if (landscape !== p) return;
-    if (document.hidden || !S.stage || !LS.on || p.page !== LS.l?.at || film || REEL) { landscapeClose(); return; }
+    // 合篇可能还露着上一页的页底。开始读下一首就收起前一首的画和声音。
+    if (document.hidden || !S.stage || !LS.on || p.page !== LS.l?.at || film || REEL ||
+        (RD.mode === 'playing' && RD.k >= p.limit)) { landscapeClose(); return; }
     p.frame = requestAnimationFrame(t => landscapeFrame(p, t));
     if (now - p.last < 31) return;
     const dt = Math.min(.15, (now - p.last) / 1000);
@@ -202,11 +208,13 @@ export const LANDSCAPE_JS = String.raw`
         p.distance + (target - p.distance) * (1 - Math.exp(-dt / .16));
     }
     landscapeMix(p);
-    if (!p.ready || (p.sentTime === p.time && p.sentDistance === p.distance)) return;
+    const frame = clock.frame && (p.manual !== null || p.time >= clock.frame.at);
+    if (!p.ready || (p.sentTime === p.time && p.sentDistance === p.distance && p.sentFrame === frame)) return;
+    p.sentFrame = frame;
     p.sentTime = p.time;
     p.sentDistance = p.distance;
     landscapeRange.value = String(Math.round(p.distance * 1000));
-    landscapePost(p, { time:p.time, distance:p.distance });
+    landscapePost(p, { time:p.time, distance:p.distance, frame });
   };
   const landscapeLoad = async (p, url) => {
     const reply = await fetch(url, {signal:p.request.signal});
@@ -216,12 +224,13 @@ export const LANDSCAPE_JS = String.raw`
     if (data.version !== 1 || !data.ink?.startsWith('data:image/png;base64,')) throw new Error('ink');
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
+    landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);
     p.distance = p.manual ?? landscapeDepth(0, design.clock);
     landscapeControls();
-    landscapePost(p, { ink:data.ink, design, time:p.time, distance:p.distance });
+    landscapePost(p, { ink:data.ink, design, sheet:data.page ?? 45, time:p.time, distance:p.distance });
     // 水声解码独立于图和原有朗读。即使没有可用的音频环境，也可在书上看画。
     try {
       const decode = src => {
@@ -242,12 +251,15 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeToggle = () => {
     const menu = RD.menu;
-    if (landscape) { landscapeClose(true); return; }
+    if (landscape && landscape.title === menu?.filmTitle) { landscapeClose(true); return; }
     if (!menu?.landscape || !readerTapOk() || film || REEL) return;
+    if (landscape) landscapeClose();
     const ctx = liveCtxEnsure();
     ctx?.resume().catch(() => {});
+    const next = RD.nos.indexOf(0, menu.filmTitle + 1);
     const p = landscape = {
       page:LS.l.at, session:++landscapeSession, title:menu.filmTitle, ctx, request:new AbortController(),
+      limit:next < 0 ? RD.nos.length : next,
       time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
       sound:true, water:[], buffers:null
     };

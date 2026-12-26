@@ -3,6 +3,8 @@
  * 在临时家庭验统编语文二上「画里读」。只给《望庐山瀑布》装片，合篇里的另一首不能误用。
  * 加 --canvas 同时装互动包和成片，只进单篇验互动、切换和退出。否则验合篇和单篇的普通视频。
  * 同时加 --landscape 验原页动景，指定《望庐山瀑布》单篇录音的 .words.json，配套 MP3 放在旁边。
+ * 另加 --tower <素材包> --tower-words <词表> 验《登鹳雀楼》单篇与合篇切换，第一首只装原页动景。
+ * --combined-words <合篇词表> 接着读到第二首，验收第一首镜头和环境声的结束位置。
  * --pack 可用带动景的单元讲稿。合篇和单篇都必须拿到与该稿一致的分镜，不能误走旧素材回退。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-film.mjs --pdf <原书> --pack <整册分块> --film <MP4> [--canvas <JSON> [--landscape <词表>]] [--browser webkit|chromium] [--out <截图目录>]
  */
@@ -19,6 +21,9 @@ import { QUIET_ARGS } from './_quiet.mjs';
 const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
 const pdf = opt('--pdf'), pack = opt('--pack'), film = opt('--film'), bundle = opt('--canvas');
 const landscape = opt('--landscape'), engine = opt('--browser') ?? 'webkit', out = opt('--out');
+const tower = opt('--tower'), towerWords = opt('--tower-words'), combinedWords = opt('--combined-words');
+if (combinedWords && !tower) throw new Error('合篇录音验收需要 --tower');
+if ((tower || towerWords) && !(landscape && tower && towerWords)) throw new Error('登楼动画需同时传 --landscape、--tower 和 --tower-words');
 if (process.argv.includes('--landscape') && (!landscape || !bundle)) throw new Error('原页动画需要 --canvas <JSON> 和 --landscape <词表>');
 if (!pdf || !pack || !film || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
   throw new Error('需要 --pdf、--pack、--film 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
@@ -74,6 +79,7 @@ async function run() {
   mkdirSync(dir, { recursive: true });
   copyFileSync(film, join(dir, '望庐山瀑布@45.mp4'));
   if (bundle) copyFileSync(bundle, join(dir, '望庐山瀑布@45.canvas.json'));
+  if (tower) copyFileSync(tower, join(dir, '登鹳雀楼@44.canvas.json'));
   browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
   const wide = { width: 1133, height: 744 }, tall = { width: 744, height: 1133 };
   page = await browser.newPage({ viewport: wide, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -112,7 +118,7 @@ async function run() {
     await page.locator('#st-reader').waitFor();
     assert.equal(await page.locator('#reader-play').textContent(), at ? '从头读' : '朗读');
     await reader.waitFor({ state: available ? 'visible' : 'hidden' });
-    console.log(engine, n, at ? '题名' : '老师签', available ? '有画里读' : '只有朗读');
+    console.log(engine, n, at ? '题名' : '老师签', available ? '有画里读' : '无成片');
   };
   const locateTitle = async (sheets, n) => {
     const i = sheets.findIndex(p => p.n === n);
@@ -153,10 +159,14 @@ async function run() {
     return active.length === water + voice && active.filter(s => s.loop).length === water;
   }, [water, voice], { timeout: 3000 });
   if (landscape) {
-    const { audio, words } = JSON.parse(readFileSync(landscape, 'utf8'));
-    assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
     mkdirSync(ws.dirs.tts, { recursive: true });
-    for (const f of [basename(landscape), audio]) copyFileSync(join(dirname(landscape), f), join(ws.dirs.tts, f));
+    const recording = file => {
+      const { audio, words } = JSON.parse(readFileSync(file, 'utf8'));
+      assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
+      for (const f of [basename(file), audio]) copyFileSync(join(dirname(file), f), join(ws.dirs.tts, f));
+      return { audio, words };
+    };
+    const waterfallRead = recording(landscape), towerRead = tower && recording(towerWords);
     const animation = page.locator('#reader-animation'), water = page.locator('#reader-water'), mute = page.locator('#landscape-mute');
     const bar = page.locator('#landscape-bar'), follow = page.locator('#landscape-follow'), range = page.locator('#landscape-distance');
     const overlay = stage.locator('canvas.bk-landscape'), ink = stage.locator('canvas.bk-landscape-text');
@@ -170,14 +180,17 @@ async function run() {
       const mode = new URL(r.url()).searchParams.get('play');
       if (mode) loaded.push(mode);
     });
-    const enable = async () => {
+    const enable = async (n = 45, switching = false) => {
+      await animation.waitFor();
       await pressed(animation, false);
-      assert.ok(await bar.isHidden() && await overlay.isHidden() && await water.isHidden());
+      if (!switching) assert.ok(await bar.isHidden() && await overlay.isHidden() && await water.isHidden());
       const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && r.url().includes('play=landscape'));
       await animation.tap();
-      const data = await (await response).json(), scene = pages.find(p => p.page === 45)?.scene;
-      assert.deepEqual(Object.keys(data).sort(), [...(scene ? ['design'] : []), 'far', 'ink', 'near', 'version']);
+      const data = await (await response).json(), scene = pages.find(p => p.page === n)?.scene;
+      assert.deepEqual(Object.keys(data).sort(), ['far', 'ink', 'near', 'version', ...(scene ? ['design', 'page'] : [])].sort());
+      if (tower) assert.ok(scene, '双篇验收需要带两份动景的讲稿');
       if (scene) {
+        assert.equal(data.page, n);
         assert.deepEqual(data.design, scene.design);
         console.log(engine, '已加载随书动景', scene.entry);
       }
@@ -200,47 +213,17 @@ async function run() {
       await ink.waitFor({ state: 'hidden' });
       await sound(0);
     };
-    const combined = await open('古诗二首', 44);
-    await menu(44, false);
-    assert.ok(await animation.isHidden());
-    await hold.tap();
-    await locateTitle(combined, 45);
-    await menu(45, true);
-    assert.deepEqual(loaded, [], '打开朗读气泡时不取素材');
-    await enable();
-    await hold.tap();
-    await page.locator('#st-x').tap();
-    await off();
-    // 等离开合篇时的最后一次书页位置上报结束，再设单篇的起点。
-    await page.waitForTimeout(650);
-    const single = await open('望庐山瀑布', 45);
-    await menu(45, true);
-    await enable();
-    await shot('原页动画开关');
-    await water.tap();
-    await sound(0);
-    await pressed(animation, true);
-    assert.equal(await mute.getAttribute('aria-label'), '打开水声');
-    await water.tap();
-    await sound(2);
-    const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
-    await play.tap();
-    const read = await (await timing).json();
-    assert.equal(read.audio, basename(audio, '.mp3'), '必须命中指定录音');
-    assert.deepEqual(read.times.map(row => row.length), [2, 4]);
-    assert.equal(read.end, words.at(-1).end_time);
-    await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
-    await page.locator('#st-reader').waitFor({ state: 'hidden' });
-    const lit = stage.locator('.bk-say g:not(.bk-gone)').first();
-    await lit.waitFor();
-    const begin = await position();
-    await mute.tap();
-    await sound(0);
-    await pressed(mute, false);
-    assert.ok(await position() > begin && await lit.isVisible());
-    await mute.tap();
-    await sound(2);
-    assert.equal(await mute.getAttribute('aria-label'), '关闭水声');
+    const startRead = async ({ audio, words }, lengths = [2, 4]) => {
+      const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
+      await play.tap();
+      const read = await (await timing).json();
+      assert.equal(read.audio, basename(audio, '.mp3'), '必须命中指定录音');
+      assert.deepEqual(read.times.map(row => row.length), lengths);
+      assert.equal(read.end, words.at(-1).end_time);
+      await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+      await page.locator('#st-reader').waitFor({ state: 'hidden' });
+      return read;
+    };
     const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
     const slide = async (x, to, y = 460) => {
       if (cdp) {
@@ -256,6 +239,139 @@ async function run() {
       }
       await page.waitForTimeout(100);
     };
+    const combined = await open('古诗二首', 44);
+    if (tower) {
+      await tapTitle(combined, 44, false);
+      assert.deepEqual(loaded, [], '打开朗读气泡时不取素材');
+      await enable(44);
+    } else {
+      await menu(44, false);
+      assert.ok(await animation.isHidden());
+    }
+    await hold.tap();
+    await locateTitle(combined, 45);
+    await menu(45, true);
+    assert.deepEqual(loaded, tower ? ['landscape'] : [], '打开朗读气泡时不取素材');
+    await enable(45, !!tower);
+    await hold.tap();
+    await page.locator('#st-x').tap();
+    await off();
+    // 等离开合篇时的最后一次书页位置上报结束，再设单篇的起点。
+    await page.waitForTimeout(650);
+    if (combinedWords) {
+      const both = recording(combinedWords);
+      await open('古诗二首', 44);
+      await menu(44, false);
+      await enable(44);
+      const { times } = await startRead(both, [1, 2, 4, 2, 4]);
+      await page.waitForFunction(() => Number(document.querySelector('#landscape-distance').value) > 840, null, { timeout: 18000 });
+      const t = await position() * 1000;
+      assert.ok(t > times[2][3] && t < times[3][0], '合读在第一首末句登高 ' + t);
+      await off();
+      await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, times[3][0] / 1000);
+      await page.locator('#st-x').tap();
+      await page.waitForTimeout(650);
+      console.log(engine, '合读到第二首时登楼动景和环境声收起，继续原录音');
+    }
+    if (tower) {
+      await open('登鹳雀楼', 44);
+      await menu(44, false);
+      await enable(44);
+      assert.equal(await water.textContent(), '环境声');
+      await shot('登楼开关');
+      const { times } = await startRead(towerRead);
+      await stage.locator('.bk-say g[data-say^="1.0"]:not(.bk-gone)').first().waitFor();
+      await page.waitForTimeout(700);
+      const inFrame = async () => {
+        const box = await overlay.boundingBox();
+        assert.ok(box.y + box.width * .535 >= 58 && box.y + box.width * 1.1 < wide.height,
+          '横屏第一句和楼顶需同时留在窗内 ' + JSON.stringify(box));
+      };
+      await inFrame();
+      await shot('白日依山尽');
+      await hold.tap();
+      await play.tap();
+      await page.locator('#cv-hold[data-reader="接着读"]').waitFor();
+      const paused = await position();
+      await page.setViewportSize(tall);
+      await page.waitForTimeout(450);
+      await water.tap();
+      await sound(0);
+      await pressed(animation, true);
+      await water.tap();
+      await sound(2);
+      await hold.tap();
+      await page.waitForTimeout(550);
+      // 左下楼顶所在的画框。登高后这一带该露出河湾，原字层在这里应当全透明。
+      const roof = c => {
+        const data = c.getContext('2d').getImageData(c.width * .16, c.height * .63, c.width * .22, c.height * .08).data;
+        let dark = 0, opaque = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3]) opaque++;
+          if (data[i + 1] < 145) dark++;
+        }
+        return { dark, opaque };
+      };
+      const gains = () => page.evaluate(() => [...window.filmSources].filter(s => s.loop).map(s => s.waterGain.value));
+      const low = await gains(), tiles = (await overlay.evaluate(roof)).dark;
+      assert.ok(tiles > 1000 && !(await ink.evaluate(roof)).opaque, '楼顶应在动画层，不能印在原字层');
+      await shot('登楼楼下');
+      const box = await ink.boundingBox();
+      await slide(box.x + box.width * .18, box.x + box.width * .8, box.y + box.height * .72);
+      await pressed(follow, false);
+      assert.equal(await distance(), 1000);
+      await page.waitForTimeout(550);
+      const high = await gains();
+      assert.ok(high[0] < low[0] && high[1] > low[1], JSON.stringify({ low, high }));
+      assert.ok((await overlay.evaluate(roof)).dark < tiles * .15, '登高应看见楼后的河湾');
+      assert.deepEqual(await ink.boundingBox(), box);
+      await shot('登楼楼上');
+      const track = await range.boundingBox();
+      await slide(track.x + track.width - 12, track.x + 4, track.y + track.height / 2);
+      assert.equal(await distance(), 0);
+      assert.equal(await position(), paused);
+      await follow.tap();
+      await hold.tap();
+      await play.tap();
+      await page.waitForFunction(t => window.bookReading.currentTime > t, times[1][2] / 1000);
+      assert.ok(await distance() < 200, '第三句仍在低处');
+      await shot('欲穷千里目');
+      await page.waitForFunction(() => Number(document.querySelector('#landscape-distance').value) > 900);
+      assert.ok(await position() >= times[1][3] / 1000, '第四句随朗读登楼');
+      await page.locator('#reader-again').waitFor();
+      await hold.tap();
+      await page.setViewportSize(wide);
+      await page.waitForTimeout(450);
+      assert.ok(await distance() > 950, '读完停在楼上');
+      await sound(2);
+      await inFrame();
+      await shot('更上一层楼');
+      await page.locator('#st-x').tap();
+      await off();
+      await page.waitForTimeout(650);
+      console.log(engine, '合篇切换、原页登高、随读收镜、转屏和环境声通过，河声和风声增益', low, '→', high);
+    }
+    const single = await open('望庐山瀑布', 45);
+    await menu(45, true);
+    await enable();
+    await shot('原页动画开关');
+    await water.tap();
+    await sound(0);
+    await pressed(animation, true);
+    assert.equal(await mute.getAttribute('aria-label'), '打开水声');
+    await water.tap();
+    await sound(2);
+    const read = await startRead(waterfallRead);
+    const lit = stage.locator('.bk-say g:not(.bk-gone)').first();
+    await lit.waitFor();
+    const begin = await position();
+    await mute.tap();
+    await sound(0);
+    await pressed(mute, false);
+    assert.ok(await position() > begin && await lit.isVisible());
+    await mute.tap();
+    await sound(2);
+    assert.equal(await mute.getAttribute('aria-label'), '关闭水声');
     const before = await distance();
     await slide(145, 485);
     await pressed(follow, false);
@@ -363,6 +479,8 @@ async function run() {
     assert.ok(await position() < paused + 1, '接着读从原处继续');
     assert.equal(await page.evaluate(() => window.bookReading.playbackRate), .5);
     await hold.tap();
+    // 等异步返回的动画开关排好，避免正好在按下与抬起之间改变倍速按钮位置。
+    await water.waitFor();
     await page.locator('#reader-speeds [data-r="1.25"]').tap();
     assert.equal(await page.evaluate(() => window.bookReading.playbackRate), 1.25);
     await hold.tap();
@@ -413,7 +531,7 @@ async function run() {
     await off();
     await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t + .4, at);
     assert.ok(await lit.isVisible(), '关动画保留朗读和高亮');
-    assert.deepEqual(loaded, ['landscape', 'landscape']);
+    assert.deepEqual(loaded, Array(combinedWords ? 5 : tower ? 4 : 2).fill('landscape'));
     assert.deepEqual(errors, []);
     console.log(engine, '合篇进出、原页动画、独立水声、原声朗读、高亮、推拉、跟随、变速、转屏、双击放大、原文跳读、关动画保留朗读通过');
     return;

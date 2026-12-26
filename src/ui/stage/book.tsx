@@ -559,8 +559,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // 「学到这儿」的线:只在它停着的那一页，在那道题下面。改它要从学科页的方砖进(src/ui/kid/learned.ts)
   const learnedSheet = !readonly && learned && page?.kind === 'book' && page.title !== BOOK_TOC && phase === 'ready' && geo.current?.key === geoKey
     ? geo.current.sheets.find((sh) => sh.n === learned.page) : undefined;
-  const landscapeSheet = !readonly && page?.kind === 'book' && page.layout === 'prose' && phase === 'ready' && geo.current?.key === geoKey
-    ? geo.current.sheets.find(sh => sh.n === 45) : undefined;
+  const landscapeBook = !readonly && page?.kind === 'book' && page.layout === 'prose' && phase === 'ready' && geo.current?.key === geoKey
+    ? geo.current : undefined;
   const learnedTop = learnedSheet && page?.kind === 'book'
     ? learnedSheet.top + Math.min(learnedSheet.height, learned!.y / 1000 * (learnedSheet.height + (page.cut ?? 0))) : 0;
   const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
@@ -604,6 +604,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 窗现在看着的那一块(场景坐标) */
   const viewBox = (c = cam.current): Box => { const [vw, vh] = vsize(); return [c.cx - vw / 2 / c.s, c.cy - vh / 2 / c.s, c.cx + vw / 2 / c.s, c.cy + vh / 2 / c.s]; };
+  // 横屏读到正文时同时看见诗句和楼顶。只在进入该分镜、转屏时取景，放大或自己滚动仍可自由看。
+  const landscapeCam = (): Cam | undefined => {
+    const band = landscape.current?.framing();
+    if (!band || zoom.current !== 1) return;
+    const [w, h] = vsize(), [top, bottom] = band, s = viewScale(w);
+    if (w <= h || (bottom - top) * s > h) return;
+    // 给页顶一排按钮留出空间，不压住第一句的拼音。
+    return clamp({ ...cam.current, cy: Math.min((top + bottom) / 2, top + (h / 2 - 64) / s) });
+  };
   const apply = (): void => {
     const [vw, vh] = vsize();
     const c = cam.current;
@@ -1934,7 +1943,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const c = cam.current, hw = geo.current?.hw;
         const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
         const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
-        if (flipped && untouched && back!.wide === size[0] > size[1]) {
+        const framed = flipped ? landscapeCam() : undefined;
+        if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {
           cam.current = clamp(back!.from);
           back = null;
           apply();
@@ -1957,7 +1967,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         // 在册底转屏仍看得到续拍按钮，读照片时则留在原处。
         const from = previous && hw?.more && Math.abs((captureBottom(hw, previous[1], c.s) - c.cy) * c.s - previous[1] / 2) < 1
           ? { ...c, cy: hw.tail } : c;
-        cam.current = anchor ? focusCam(anchor, false) : clamp(from);
+        cam.current = framed ?? (anchor ? focusCam(anchor, false) : clamp(from));
         // 同一方向里窗大小又变(Safari 工具栏收放)，没被挪过就接着记；转了方向就记下转走前的窗
         if (flipped) back = { wide: previous![0] > previous![1], from: { ...from }, after: { ...cam.current }, key: geo.current?.key };
         else if (back && untouched) back = { ...back, after: { ...cam.current } };
@@ -2821,7 +2831,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   useImperativeHandle(ref, () => ({
     landscape(frame) {
-      if (landscape.current) landscape.current.update(frame);
+      if (landscape.current) {
+        const previous = landscape.current.framing();
+        landscape.current.update(frame);
+        if (!frame.off && frame.frame && !previous && !gesture.current && performance.now() - lastHand.current >= READ_IDLE_MS) {
+          const target = landscapeCam();
+          if (target) moveTo(target, true);
+        }
+      }
       else if (!frame.off && frame.ink) onLandscape({ type: 'landscapeReady', page: frame.page, session: frame.session, ok: false });
     },
     practiceShot,
@@ -2868,7 +2885,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
             <canvas className="bk-sharp" ref={sharp} />
-            {page && landscapeSheet && geo.current?.pdf && <BookLandscape key={page.id} ref={landscape} page={page.id} sheet={landscapeSheet} pdf={geo.current.pdf} notify={onLandscape} />}
+            {page && landscapeBook?.pdf && <BookLandscape key={page.id} ref={landscape} page={page.id} sheets={landscapeBook.sheets} pdf={landscapeBook.pdf} notify={onLandscape} />}
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>
               <g className="bk-hl" />
               {preview.length > 0 && <g className="bk-read-preview" fill={color ?? TEACHER_INK}>

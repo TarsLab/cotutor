@@ -53,7 +53,10 @@ export const FILM_JS = String.raw`
     for (let k = RD.nos.length - 1; k >= 0; k--) {
       if (RD.nos[k] !== 0 || readKind(k)) continue;
       // 窗内只剩插画时，readSpot 会回到第 0 块，仍取窗上沿之前最近的题名。
-      if (k <= spot || RD.info[k]?.box?.[1] <= top) return k;
+      if (k <= spot || RD.info[k]?.box?.[1] <= top) {
+        // 合篇开头连续两个题名，老师签取第一首。直接点总题仍只读总题。
+        return k === 0 && RD.nos[1] === 0 && !readKind(1) ? 1 : k;
+      }
     }
     return -1;
   };

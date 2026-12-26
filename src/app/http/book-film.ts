@@ -9,15 +9,17 @@ import { z } from 'zod';
 import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
 import { bookLessonKey, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
-const LUSHAN_BOOK = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
-const LUSHAN_ENTRY = '望庐山瀑布@45';
+const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
+const entries = { waterfall: '望庐山瀑布@45', tower: '登鹳雀楼@44' };
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
 const mp3 = z.string().regex(/^data:audio\/mpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
-const canvasPack = z.object({ version: z.literal(1), sheet: png, ink: png, voice: mp3, far: mp3, near: mp3 }).strict();
+const landscapePack = z.strictObject({ version: z.literal(1), ink: png, far: mp3, near: mp3 });
+const canvasPack = landscapePack.extend({ sheet: png, voice: mp3 });
+const eitherPack = z.union([landscapePack, canvasPack]);
 
 /** 点开才读包。只允许内嵌图像和声音，绘制代码由孩子页自带。 */
-export async function readFilmCanvas(file: string) {
+async function readPack<T>(file: string, schema: z.ZodType<T>) {
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => null);
   if (!handle) return null;
   try {
@@ -25,14 +27,18 @@ export async function readFilmCanvas(file: string) {
     if (!st.isFile() || !st.size || st.size > CANVAS_LIMIT) return null;
     const data = Buffer.alloc(st.size);
     if ((await handle.read(data)).bytesRead !== st.size) return null;
-    return canvasPack.parse(JSON.parse(data.toString('utf8')));
+    return schema.parse(JSON.parse(data.toString('utf8')));
   } catch { return null; }
   finally { await handle.close(); }
 }
 
+export function readFilmCanvas(file: string) {
+  return readPack(file, canvasPack);
+}
+
 /** 只在开原页动画时核对素材。全屏影片、配音和备课都不进这个响应。 */
 export async function readLandscape(file: string, scene?: BookScene) {
-  const pack = await readFilmCanvas(file);
+  const pack = scene ? await readPack(file, eitherPack) : await readFilmCanvas(file);
   if (!pack) return null;
   const { version, ink, far, near } = pack;
   if (!scene) return { version, ink, far, near };
@@ -40,7 +46,7 @@ export async function readLandscape(file: string, scene?: BookScene) {
     const digest = createHash('sha256').update(pack[key].split(',')[1], 'base64').digest('hex');
     if (digest !== scene.assets[key]) return null;
   }
-  return { version, ink, far, near, design: scene.design };
+  return { version, ink, far, near, design: scene.design, page: scene.page };
 }
 
 export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number): Promise<{ video?: string; canvas?: string; scene?: BookScene } | null> {
@@ -59,14 +65,15 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   const key = bookLessonKey(lesson), video = join(dir, key + '.mp4');
   const st = await lstat(video).catch(() => null);
   const clip = st?.isFile() && st.size ? { video } : null;
-  if (sha === LUSHAN_BOOK && key === LUSHAN_ENTRY) {
+  if (sha === CHINESE_2A) {
+    // 只有首版庐山包自带分镜。合篇取题名所在张，防止套用邻页的底图及原字过滤方式。
+    const scene = zones.find(p => p.page === part.line.n)?.scene;
+    if (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
+      : key !== entries.waterfall) return clip;
     const canvas = join(dir, key + '.canvas.json');
     const pack = await lstat(canvas).catch(() => null);
-    // 原页动画沿用课本朗读，仅依赖插画和水声，不要求家里另有一部成片。
+    // 原页动画沿用课本朗读，仅依赖插画和环境声。
     if (pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT) {
-      // 取打开这页时的安装代次。原字过滤和底图只核对过这份原件，不能借给同名的另一版。
-      const scene = zones.find(p => p.page === part.line.n)?.scene;
-      if (scene && (scene.page !== part.line.n || scene.entry !== key)) return clip;
       return { ...clip, canvas, ...(scene && { scene }) };
     }
   }

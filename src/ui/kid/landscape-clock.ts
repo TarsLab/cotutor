@@ -28,8 +28,9 @@ export const legacyLandscape: LandscapeDesign = {
 /** 题名和署名在一块，正文各句可能分属不同块。 */
 export function landscapeTime(times: readonly number[][], title: number, endMs: number, positionMs: number, clock = legacyLandscape.clock): number {
   const cues = clock.marks, count = cues.length - 2;
-  const verses = times.slice(title + 1).flat().slice(0, count);
-  const marks = [times[title]?.[0], ...verses, endMs];
+  // 合篇共用整条录音。四句之后的下一处时标就是下一首的题名，不能让登楼镜头一直延伸到篇末。
+  const following = times.slice(title + 1).flat(), verses = following.slice(0, count);
+  const marks = [times[title]?.[0], ...verses, following[count] ?? endMs];
   if (verses.length !== count || !marks.every(Number.isFinite) || positionMs <= marks[0]) return 0;
   for (let i = 1; i < marks.length; i++) {
     if (positionMs >= marks[i]) continue;

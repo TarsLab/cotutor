@@ -5,7 +5,7 @@
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
 
-type Art = LandscapeDesign['art'];
+type Art = Extract<LandscapeDesign, { renderer: 'waterfall' }>['art'];
 const WIDTH = 814, HEIGHT = 1150;
 const { sin, cos, PI } = Math;
 const ease = (l: number, h: number, x: number) => {

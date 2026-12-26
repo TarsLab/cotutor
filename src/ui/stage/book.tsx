@@ -609,7 +609,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const band = landscape.current?.framing();
     if (!band || zoom.current !== 1) return;
     const [w, h] = vsize(), [top, bottom] = band, s = viewScale(w);
-    if (w <= h || (bottom - top) * s > h) return;
+    if (w <= h || (bottom - top) * s > h || cam.current.cy > bottom) return;
     // 给页顶一排按钮留出空间，不压住第一句的拼音。
     return clamp({ ...cam.current, cy: Math.min((top + bottom) / 2, top + (h / 2 - 64) / s) });
   };
@@ -1797,7 +1797,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const vb = viewBox(), h = vb[3] - vb[1];
     if (top >= vb[1] && bottom <= vb[3] - h * 0.2) return;
     const c = cam.current, [, vh] = vsize();
-    moveTo(clamp({ ...c, cy: top - (vh * 0.15) / c.s + vh / 2 / c.s }), true);
+    // 末段在下一页页首时把高亮放在视口下半部，上面留给井口或城镇。
+    const ending = zoom.current === 1 && landscape.current?.ending(top);
+    moveTo(clamp({ ...c, cy: ending ? bottom - h * .19 : top - (vh * 0.15) / c.s + vh / 2 / c.s }), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readKey, phase]);
 

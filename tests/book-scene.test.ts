@@ -1,4 +1,4 @@
-/** 用同页两首诗验动景的单篇定位。通过改动分镜、滑杆与水声，防止新稿被本机旧包默认值遮住。 */
+/** 用合篇古诗和多段课文验动景的单篇定位、图集与随读时钟。录音与分镜的句长不同，不能直接套用秒数。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { buildGuideUnit, combineGuideUnits, compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
-import { zonesKidPage, zonesReviewPage, type BookScene } from '../src/schema/index.ts';
+import { BookSceneSchema, zonesKidPage, zonesReviewPage, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
 import { landscapeDepth, landscapeGain, landscapeTime, legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
 import { readFilmCanvas, readLandscape } from '../src/app/http/book-film.ts';
 import { tongbianPages } from './_book.ts';
@@ -79,6 +79,52 @@ try {
   assert.equal(await readFilmCanvas(path), null);
   assert.equal(await readLandscape(path), null);
   assert.deepEqual(await readLandscape(path, tower), {...assets, page:2, design:tower.design});
+
+  // 三篇课文只用原画和两路环境声。用简化的轮廓和分镜，保留各自图集尺寸、支点和操作区间。
+  const clock: LandscapeDesign['clock'] = {
+    marks: [0, 1, 3, 4, 6, 8, 10], end: 11, initial: 0,
+    moves: [[1, 3, .25], [3, 4, .25], [4, 6, .5], [8, 10, -1]],
+  };
+  const controls = { clock, slider: design.slider, sound: tower.design.sound };
+  const peaks: LandscapeDesign = { ...controls, renderer: 'peaks', art: {
+    width: 746, height: 2514, monkey: { origin: [135, 214], zoom: 1.08 }, ridge: { origin: [274, 285], zoom: .23 },
+    island: { origin: [273, 327], zoom: .39 }, wall: { origin: [571, 536], zoom: .55 },
+    clouds: { speed: 9, swell: 6 }, sun: { rise: [4, 6], fade: [8, 10], x: 134, y: 87, radius: 24 },
+  }};
+  const well: LandscapeDesign = { ...controls, renderer: 'well', art: {
+    width: 1507, height: 956, center: [135, 750], radius: 48, rows: 8, bricks: 18,
+    frog: edge, bird: edge, look: [1, 3], tilt: [.2, .8],
+  }};
+  const haze: LandscapeDesign = { ...controls, renderer: 'haze', art: {
+    width: 744, height: 1051, hide: [.25, .5, .9], leave: [6, 8], reveal: [8.5, 9, 9.3, 9.6, 10], drift: 12, sun: [605, 106],
+    boat: { edge, travel: 34, pitch: 1.7 }, cat: { edge, tail: edge, wag: .24 },
+  }};
+  for (const [page, entry, design] of [[47, '黄山奇石@47', peaks], [59, '坐井观天@59', well], [89, '雾在哪里@89', haze]] as const) {
+    const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
+    assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
+    assert.equal(BookSceneSchema.safeParse({ ...prose, design: { ...design, art: { ...design.art, width: 1 } } }).success, false);
+  }
+  const rejectArt = (design: LandscapeDesign, patch: object) => {
+    const bad = { ...design, art: { ...design.art, ...patch } };
+    assert.equal(BookSceneSchema.safeParse({ ...scene, design: bad }).success, false, JSON.stringify(patch));
+  };
+  rejectArt(peaks, { monkey: { ...peaks.art.monkey, origin: [207, 214] } });
+  rejectArt(peaks, { sun: { ...peaks.art.sun, fade: [5, 8] } });
+  rejectArt(well, { center: [135, 791] });
+  rejectArt(well, { tilt: [.7, .2] });
+  rejectArt(haze, { hide: [.5, .5, .9] });
+  rejectArt(haze, { leave: [8, 8] });
+  rejectArt(haze, { reveal: [8, 9, 9.3, 9.6, 10] });
+  rejectArt(haze, { reveal: [8.5, 9, 9.3, 10, 9.6] });
+  rejectArt(haze, { cat: { ...haze.art.cat, tail: 'draw()' } });
+
+  // 题名后两段共五句。段间照样插值，最后从浓雾回到雾散，回拖录音能恢复原来的浓度。
+  const times = [[200], [1200, 2200], [3800, 4800, 6400]];
+  const at = (ms: number) => landscapeTime(times, 0, 8000, ms, clock);
+  assert.deepEqual([0, 200, 1700, 3000, 3800, 7200, 9000].map(at), [0, 0, 2, 3.5, 4, 9, 10]);
+  assert.deepEqual([2200, 3800, 4800, 7200, 8000, 3800].map(ms => landscapeDepth(at(ms), clock)), [.25, .5, 1, .5, 0, .5]);
+  assert.equal(landscapeTime(times.slice(0, 2), 0, 8000, 4800, clock), 0, '录音缺段不得套用不完整的时标');
+
   await writeFile(path, JSON.stringify({ ...assets, script: 'draw()' }));
   assert.equal(await readLandscape(path, tower), null);
   assert.ok(landscapeGain(1, tower.design.sound.far) < landscapeGain(0, tower.design.sound.far));
@@ -92,7 +138,7 @@ try {
   assert.equal(landscapeDepth(1, design.clock), 0.5);
   assert.equal(landscapeGain(0, design.sound.far), 0.25);
   assert.equal(landscapeGain(1, legacyLandscape.sound.near), 0.585);
-  console.log('动景单篇定位、随稿切换、原页素材与旧包兼容通过');
+  console.log('动景单篇定位、三篇课文图集与随读时钟、原页素材与旧包兼容通过');
 } finally {
   await rm(dir, {recursive:true, force:true});
 }

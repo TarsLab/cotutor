@@ -3,6 +3,8 @@
  * 只接受已实现的绘制参数和本机素材摘要。时间单位为秒，距离为 0～1，图层用无字底图像素。
  */
 import { z } from 'zod';
+import { PeaksArtSchema } from './peaks-art.ts';
+import { HazeArtSchema } from './haze-art.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const label = z.string().trim().min(1).max(32);
@@ -71,7 +73,19 @@ const tower = z.strictObject({
   }),
   sound,
 });
-export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [waterfall, tower]);
+const well = z.strictObject({
+  renderer: z.literal('well'), ...controls, sound,
+  art: z.strictObject({
+    width: z.literal(1507), height: z.literal(956),
+    center: z.tuple([pixel.min(96).max(180), pixel.min(710).max(790)]),
+    radius: pixel.min(30).max(60), rows: z.int().min(5).max(16), bricks: z.int().min(10).max(26),
+    frog: contour, bird: contour, look: span,
+    tilt: z.tuple([unit, unit]).refine(([a, b]) => a < b, '抬升区间有误'),
+  }),
+});
+const peaks = z.strictObject({ renderer: z.literal('peaks'), ...controls, art: PeaksArtSchema, sound });
+const haze = z.strictObject({ renderer: z.literal('haze'), ...controls, art: HazeArtSchema, sound });
+export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [waterfall, tower, peaks, well, haze]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 
 export const BookSceneSchema = z.strictObject({

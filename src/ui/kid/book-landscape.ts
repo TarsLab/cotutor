@@ -66,6 +66,13 @@ export const LANDSCAPE_CSS = String.raw`
     }
     #landscape-bar:not([hidden]) { bottom:calc(10dvh + env(safe-area-inset-bottom)); }
   }
+  /* 雾散时要看右下角的小黑猫，竖屏将滑杆与目录并排放在页眉。 */
+  @media (orientation:portrait) and (min-width:730px) {
+    #landscape-bar[data-coast]:not([hidden]) {
+      bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:12px;
+      left:auto; translate:none; width:min(448px,calc(100vw - 398px)); gap:3px; padding-inline:4px;
+    }
+  }
   @media (max-width:600px), (max-height:430px) {
     #reader-effects button { font-size:16px; gap:5px; }
     #reader-effects { gap:6px; }
@@ -208,13 +215,14 @@ export const LANDSCAPE_JS = String.raw`
         p.distance + (target - p.distance) * (1 - Math.exp(-dt / .16));
     }
     landscapeMix(p);
-    const frame = clock.frame && (p.manual !== null || p.time >= clock.frame.at);
-    if (!p.ready || (p.sentTime === p.time && p.sentDistance === p.distance && p.sentFrame === frame)) return;
+    const manual = p.manual !== null, frame = clock.frame && (manual || p.time >= clock.frame.at);
+    if (!p.ready || (p.sentTime === p.time && p.sentDistance === p.distance && p.sentFrame === frame && p.sentManual === manual)) return;
+    p.sentManual = manual;
     p.sentFrame = frame;
     p.sentTime = p.time;
     p.sentDistance = p.distance;
     landscapeRange.value = String(Math.round(p.distance * 1000));
-    landscapePost(p, { time:p.time, distance:p.distance, frame });
+    landscapePost(p, { time:p.time, distance:p.distance, frame, manual });
   };
   const landscapeLoad = async (p, url) => {
     const reply = await fetch(url, {signal:p.request.signal});
@@ -225,6 +233,7 @@ export const LANDSCAPE_JS = String.raw`
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
+    landscapeBar.toggleAttribute('data-coast', design.renderer === 'haze');
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);

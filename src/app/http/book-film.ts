@@ -10,7 +10,10 @@ import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
 import { bookLessonKey, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
-const entries = { waterfall: '望庐山瀑布@45', tower: '登鹳雀楼@44' };
+const entries = {
+  waterfall: '望庐山瀑布@45', tower: '登鹳雀楼@44',
+  peaks: '黄山奇石@47', well: '坐井观天@59', haze: '雾在哪里@89',
+};
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
 const mp3 = z.string().regex(/^data:audio\/mpeg;base64,[A-Za-z0-9+/]+={0,2}$/);

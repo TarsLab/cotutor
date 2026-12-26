@@ -42,6 +42,10 @@ export function explorePlan(zone: string): ExplorePlan | undefined {
   const p = bookPlan(zone);
   if (p?.layout === 'explore') return p;
 }
+export function listOfDigits(plan: ExplorePlan, cell: string) {
+  const index = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
+  return index >= 0 && plan.parts.some((p, i) => p.inequality && plan.fields[i][1] === index);
+}
 export type LengthLessonPlan = Extract<CompiledActivity, { layout: 'lengthLesson' }>;
 export function lengthLessonPlan(zone: string): LengthLessonPlan | undefined {
   const p = bookPlan(zone);

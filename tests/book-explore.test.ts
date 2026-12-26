@@ -18,7 +18,7 @@ import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusT
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
 import { extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
-import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
+import { inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
@@ -140,6 +140,16 @@ pattern.ordinal++;
 assert.throws(() => compile(string), /排列条件/);
 assert.deepEqual(divisionFillings(['_', '_', '17', '15', '_']), [['5', '3', '2'], ['3', '5', '2']]);
 assert.deepEqual(divisionFillings(['_', '_', '18', '15', '_']), [['3', '5', '3']]);
+assert.deepEqual(inequalityDigits('891>8_1'), [...'012345678']);
+assert.deepEqual(inequalityDigits('891>8_0'), [...'0123456789']);
+assert.deepEqual(inequalityDigits('_013<3010'), ['1', '2']);
+assert.deepEqual(inequalityDigits('_0>1_'), []);
+assert.deepEqual(inequalityDigits('409<40_'), []);
+assert.equal(orderedDigits('2、1，０'), '0、1、2');
+assert.equal(orderedDigits('2 0和1'), '0、1、2');
+assert.notEqual(orderedDigits('1、1、2'), '0、1、2');
+assert.notEqual(orderedDigits('0、2'), '0、1、2');
+assert.equal(orderedDigits('0+1+2'), undefined);
 const missing = question({ kind: 'clues', cards: ['积十五', '余二'] });
 const part = missing.activity.parts[0];
 Object.assign(part, { lines: undefined, divisionBlanks: ['_', '_', '17', '15', '2'] });
@@ -399,6 +409,24 @@ const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', pa
 assert.ok(page?.kind === 'book');
 const root = await mkdtemp(join(tmpdir(), 'cotutor-explore-'));
 try {
+  const box = question({ kind: 'clues', cards: ['比较百位', '试试边界'] });
+  Object.assign(box.activity.parts[0], { inequality: '723>7_3' });
+  box.activity.parts[0].slots[1].as = 'fact';
+  box.activity.keys[0] = [['0', '0、1'], ['1', '0、1']];
+  box.explanation.methods[0].steps[1].write![0].text = '0';
+  const eqZones = compile(box);
+  await withBookActivities(practiceSummary(eqZones, MATH_2B_SOURCE).activities, async () => {
+    const rule = squareRule(eqZones[0], id)!;
+    const items = pageParts(id)[0].cells.map(cell => ({ cell, strokes: [[[70, 90], [290, 420]]] as [number, number][][] }));
+    await updateSheet(root, MATH_2B_SOURCE, 13, s => { for (const item of items) s.cells[item.cell] = item.strokes; return true; });
+    const paper = { image: { data: Buffer.from('模拟'), mime: 'image/jpeg' as const },
+      fields: items.map(({ cell }, i) => ({ cell, box: [100 + i * 200, 100, 200 + i * 200, 200] as [number, number, number, number] })) };
+    const check = (text: string) => gradeSquares(root, page, '模拟', async () => ({ ok: true, text, ms: 1 }), items, rule, undefined, undefined, paper);
+    for (const reply of ['1\n0', '1\n0、0', '2\n0、1']) assert.equal((await check(reply)).verdict, 'retry');
+    assert.equal((await check('1\n１，0')).medal, true);
+  });
+  box.activity.keys[0].pop();
+  assert.throws(() => compile(box), /方框题须列全/);
   for (const tool of [column, { kind: 'clues' as const, cards: ['3', '5'] }]) {
     const choice = tool.kind === 'clues';
     const zones = compile(question(tool));

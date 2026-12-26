@@ -58,3 +58,22 @@ export function divisionFillings(mask: DivisionBlanks) {
   }
   return answers;
 }
+
+// 方框占一个数位。写在最高位时要保留题目指定的位数，中间和末尾允许填零。
+export function inequalityDigits(mask: string) {
+  const match = /^([0-9_]{1,5})([<>])([0-9_]{1,5})$/u.exec(mask);
+  if (!match || mask.split('_').length !== 2) return [];
+  const [, left, sign, right] = match;
+  return [...'0123456789'].filter(d => {
+    const a = left.replace('_', d), b = right.replace('_', d);
+    if (/^0./u.test(a) || /^0./u.test(b)) return false;
+    return sign === '>' ? +a > +b : +a < +b;
+  });
+}
+
+// 只给「写出所有可能的数字」这一格用。重复写一个数字不能抵掉漏写的另一个。
+export function orderedDigits(text: string) {
+  const s = text.normalize('NFKC').replace(/\s/gu, '');
+  if (!/^\d(?:[、,和或]?\d){0,9}$/u.test(s)) return;
+  return [...s.replace(/\D/g, '')].sort().join('、');
+}

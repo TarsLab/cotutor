@@ -2,7 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { explorePlan } from '../../schema/book-activity.ts';
+import { explorePlan, listOfDigits } from '../../schema/book-activity.ts';
 import { shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
@@ -124,7 +124,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     const explore = explorePlan(zone);
     if (explore) position += '（' + explore.parts.flatMap(p => p.slots)[index].label + '）';
-    const what = explore ? (kind === 'digits' ? '原样抄写格内数字' : '照抄手写的字、符号或算式，保留余数点号与单位')
+    const what = explore && listOfDigits(explore, cell) ? '逐个抄录所有手写数字，保留顺序和分隔符'
+      : explore ? (kind === 'digits' ? '原样抄写格内数字' : '照抄手写的字、符号或算式，保留余数点号与单位')
       : campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
       : practice?.task === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
       : practice?.task === 'symbols' || length?.task === 'compare' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'

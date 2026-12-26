@@ -13,7 +13,7 @@ import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-p
 import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
 import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
-import { cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
+import { inequalityDigits, cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
 const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
@@ -79,6 +79,8 @@ export const exploreMaterial = {
       paint: z.strictObject({ cell: z.string().refine(isBookCellName), count: z.int().min(2).max(36),
         centers: z.tuple([pos, pos, pos]) }).optional(),
     }).optional(),
+    /** 一个方框试填一位数。有第二格时还要列举所有可填的数字。 */
+    inequality: z.string().max(11).optional(),
     /** 竖式补数逐位留白。顺序为商、除数、被除数、积、余数。 */
     divisionBlanks: z.tuple([oneDigit, oneDigit, twoDigits, twoDigits, oneDigit]).optional(),
     /** 短句内每个下划线放一个答格，按原书先后读写。 */
@@ -131,6 +133,15 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     if (p.work?.play && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
       return '两人活动须单独使用一张记录纸，不设答格';
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
+    if (p.inequality !== undefined) {
+      const answers = inequalityDigits(p.inequality);
+      const expected = new Set(answers), all = answers.join('、');
+      const supplied = a.keys?.[row] ?? [];
+      if (tool.kind !== 'clues' || p.divisionBlanks || !answers.length || ![1, 2].includes(slots.length) ||
+          slots[0].as !== 'digits' || slots.length === 2 && slots[1].as !== 'fact' ||
+          supplied.length !== answers.length || supplied.some(([d, list]) => !expected.delete(d) || slots.length === 2 && list !== all))
+        return '方框题须列全保持位数和大小关系的数字';
+    }
     if (p.divisionBlanks) {
       if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||
           p.divisionBlanks.join('').split('_').length - 1 !== slots.length)

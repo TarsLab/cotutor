@@ -31,7 +31,8 @@ import { readPianoPaper } from './piano-paper.ts';
 import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
 import { checkReasoning, type RowResult } from './book-reasoning-grade.ts';
-import { explorePlan } from '../../schema/book-activity.ts';
+import { orderedDigits } from '../../schema/book-explore-math.ts';
+import { explorePlan, listOfDigits } from '../../schema/book-activity.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
 import { largePaper, readLargePaper } from './book-large-paper.ts';
 import { readSheet, updateSheet } from './book-ink.ts';
@@ -158,6 +159,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
     if (explore) {
+      if (listOfDigits(explore, cells[i])) {
+        result[i] = orderedDigits(text) ?? '?';
+        return;
+      }
       const normalized = text.replace(/[xX*]/g, '×').replaceAll('/', '÷').replace(/(?:…+|[.。·]{2,}|余)/gu, '……');
       if (/^[0-9+×÷=<>()%:…\p{Script=Han}a-zA-Z-]{1,40}$/u.test(normalized)) result[i] = normalized;
       return;

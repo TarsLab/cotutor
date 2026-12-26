@@ -1156,6 +1156,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (script.follow) followZones.push(z.id);
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         z.explanation = {
+          // 首屏要先把每个小问的原格和整题对应起来，点题后才会另取完整跟学稿。
+          ...(script.nested && { nested: true }),
           targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
           methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
             say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),

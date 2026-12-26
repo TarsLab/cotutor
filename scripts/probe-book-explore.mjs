@@ -1,0 +1,207 @@
+/**
+ * 人教二下逐题验收。给 --pdf、--pack、--zone，可用 --entry 从第几问开始，
+ * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格。
+ * 走临时家庭的首页、实际讲稿和交卷路由，只用本机配音和认图替身，不改孩子的书。
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { lessonActivities } from '../src/memory/textbook-activities.ts';
+import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
+import { exerciseRegions } from '../src/schema/book-regions.ts';
+import { MATH_2B_SOURCE, pageGroups, pencilY } from '../src/schema/book-squares.ts';
+import { walkZones } from '../src/schema/zones.ts';
+import { sendPaper } from './_book-hand-in.mjs';
+import { prepareSquares, touchCue, writeBlank } from './_book-squares.mjs';
+import { probeDir } from './_guard.mjs';
+import { pageService } from './_page-service.mjs';
+import { QUIET_ARGS } from './_quiet.mjs';
+
+const { values: opts } = parseArgs({ options: Object.fromEntries(
+  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view'].map(name => [name, { type: 'string' }])) });
+const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
+assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
+assert.ok(['webkit', 'chromium'].includes(engine));
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const raw = readFileSync(pack, 'utf8');
+const { pages, lessons, source } = JSON.parse(raw).content;
+assert.equal(source.sha256, MATH_2B_SOURCE);
+const activities = lessonActivities(pages, source.sha256);
+bindBookActivities(() => activities);
+const plan = activities[zone];
+assert.equal(plan?.layout, 'explore', zone);
+const sheet = pages.find(p => p.page === plan.page);
+const mathPage = sheet.printed;
+const mathTitle = lessons.find(l => !l.parent && l.from <= mathPage && l.to >= mathPage).title;
+let question;
+walkZones(sheet.zones, q => { if (q.id === zone) question = q; });
+const first = plan.starts[Number(opts.entry ?? 1) - 1];
+assert.ok(Number.isInteger(first));
+const fields = pageGroups(zone).flat(), values = opts.write?.split(',');
+const retry = opts.retry ? Number(opts.retry) - 1 : -1;
+if (opts.retry) assert.ok(values && /^\d+$/.test(values[retry]));
+const answers = values?.map((s, i) => i !== retry ? s : s === '0' ? '1' : '0');
+if (answers) assert.equal(answers.length, fields.length, zone + ' 交卷格数');
+if (out) mkdirSync(out, { recursive: true });
+const service = await pageService(probeDir('cotutor-probe-explore-'), {
+  sandbox: true, mathTextbook: resolve(pdf), audioMs: 160, mathPage, mathTitle,
+  squareAnswers: answers && [answers.join('\n'), ...(retry >= 0 ? [values[retry]] : [])],
+});
+let browser, page;
+const shot = async name => {
+  if (out && page) await page.screenshot({ path: resolve(out, [engine, zone, name].join('-') + '.png') });
+};
+try {
+  await run();
+} catch (e) {
+  await shot('现场').catch(() => {});
+  throw e;
+} finally {
+  await page?.unrouteAll({ behavior: 'wait' });
+  await browser?.close();
+  await service.close();
+}
+
+async function run() {
+  const imported = await fetch(service.base + '/api/parent/books/import',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw });
+  assert.equal(imported.status, 200, await imported.text());
+  browser = await playwright[engine].launch(engine === 'chromium'
+    ? { args: QUIET_ARGS, executablePath: process.env.CHROME_BIN } : { executablePath: process.env.WEBKIT_BIN });
+  const [width, height] = (opts.view ?? '1024x768').split('x').map(Number);
+  page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true,
+    reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const failures = [];
+  page.on('pageerror', e => failures.push(e.message));
+  await prepareSquares(page);
+  await page.route('**/api/kid/home*', async route => {
+    const home = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...home, ready: false } });
+  });
+  await page.goto(service.base);
+  const tile = page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]');
+  await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+  const stage = page.frameLocator('#st-frame');
+  const material = page.waitForResponse(r => r.url().includes('/api/kid/textbook/lines?'));
+  await tile.tap();
+  const lines = await (await material).json();
+  assert.ok(lines.practiceZones?.includes(zone), '服务端未下发本题 ' + JSON.stringify({
+    zone, pages: lines.pages?.map(p => p.n), zones: lines.zones?.length, plans: lines.practiceZones, revision: lines.revision,
+  }));
+  let summary;
+  walkZones(lines.zones.find(p => p.page === plan.page).zones, q => { if (q.id === zone) summary = q; });
+  assert.deepEqual(exerciseRegions(summary).map(r => r.id), exerciseRegions(question).map(r => r.id), '首屏保留子问原格');
+  assert.doesNotMatch(JSON.stringify(lines.activities), /"keys":|"teacher":|"feedback":/);
+  const index = lines.pages.findIndex(p => p.n === plan.page);
+  assert.ok(index >= 0, '整单元可到本页');
+  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+  const guide = stage.locator('.bk-lesson-guide'), pad = stage.locator('.bk-lesson-paper');
+  const button = selector => stage.locator(selector + '[data-zone="' + zone + '"]');
+  const scroll = async y => stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: y - height * .3 });
+  async function tap(b) {
+    await b.waitFor({ state: 'attached', timeout: 8500 }).catch(e => {
+      throw new Error('页面没找到 ' + zone + ' ' + failures.join('，'), { cause: e });
+    });
+    await scroll((await b.boundingBox()).y);
+    await b.tap();
+  }
+  await tap(button('.bk-page-number'));
+  await guide.waitFor();
+  if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
+  const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + first + '"]';
+  const frames = followFrames(zone, first, question.explanation.follow);
+  for (const frame of frames.filter(f => f.action)) {
+    const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
+    const { from, to } = await touchCue(action, 22000);
+    assert.equal(await action.getAttribute('aria-label'), frame.speech);
+    await shot('操作' + frame.step);
+    if (to) await drag(from, to);
+    else await page.touchscreen.tap(from.x, from.y);
+  }
+  const demo = await stage.locator(at + '[data-demo=ready] .bk-roll-current .bk-lesson-answer')
+    .evaluate(el => [...el.children].map(line => line.textContent));
+  assert.deepEqual(demo, frames.at(-1).demo);
+  await shot('示范');
+  await guide.locator('.bk-square-exit').tap();
+  await guide.waitFor({ state: 'hidden' });
+  console.log(engine, mathTitle, zone, '跟学和示范通过', first, demo);
+  if (answers) {
+    // 原页格按 PDF 原始大小换算。放大答卷则用课本页号和格名。
+    async function open() {
+      if (pencilY(zone) !== undefined) await tap(button('.bk-page-pencil'));
+      else {
+        const { box } = exerciseRegions(question).find(r => r.id === fields[0]);
+        const { h, w } = lines.pages[index];
+        const pos = async () => stage.locator('canvas.bk-page').evaluateAll((sheets, { index, box, aspect }) => {
+          const r = sheets.sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))[index].getBoundingClientRect();
+          const offset = window.frameElement.getBoundingClientRect();
+          return [offset.x + r.x + r.width * (box[0] + box[2]) / 2000,
+            offset.y + r.y + r.width * aspect * (box[1] + box[3]) / 2000];
+        }, { index, box, aspect: h / w });
+        await scroll((await pos())[1]);
+        await page.touchscreen.tap(...await pos());
+      }
+      await pad.waitFor();
+      assert.equal(await pad.getAttribute('data-zone'), zone);
+    }
+    await open();
+    await shot('答卷');
+    const ids = fields.map(id => sheet.page + '.' + id);
+    const strokes = [];
+    for (const [i, id] of ids.entries()) strokes.push(await writeBlank(page, pad, id, answers[i]));
+    async function submit(complete) {
+      const [response] = await Promise.all([
+        page.waitForResponse(async r => r.url().includes('/grid-grade?') && r.request().method() === 'POST' &&
+          (!r.ok() || (await r.json()).verdict !== 'pending')),
+        sendPaper(pad),
+      ]);
+      assert.equal(response.status(), 200);
+      const grade = await response.json();
+      assert.equal(!!grade.medal, complete, JSON.stringify(grade));
+      assert.ok(grade.feedback?.text);
+      await pad.locator('.bk-paper-feedback[data-state="' + (complete ? 'complete' : 'retry') + '"]').waitFor();
+      await shot(complete ? '交卷' : '订正');
+    }
+    if (retry >= 0) {
+      await submit(false);
+      strokes[retry] = await writeBlank(page, pad, ids[retry], values[retry]);
+    }
+    await submit(true);
+    await pad.locator('.bk-page-close').tap();
+    const medal = button('.bk-square-medal[data-earned=true]');
+    await medal.waitFor({ state: 'attached' });
+    await page.locator('#st-x').tap();
+    await page.locator('#stage.on').waitFor({ state: 'hidden' });
+    await tile.tap();
+    await medal.waitFor({ state: 'attached' });
+    await open();
+    for (const [i, id] of ids.entries()) {
+      const ink = pad.locator('.bk-page-field[data-cell="' + id + '"] path');
+      assert.deepEqual(await ink.evaluateAll(ps => ps.map(p => p.getAttribute('d'))), strokes[i], id + ' 重进原笔');
+    }
+    await shot('重进');
+    console.log(engine, zone, ids.length, '格交卷与重进通过');
+  }
+  assert.deepEqual(failures, []);
+}
+
+async function drag(from, to) {
+  if (engine === 'chromium') {
+    const touch = await page.context().newCDPSession(page);
+    try {
+      for (let i = 0; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 }],
+      });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await touch.detach(); }
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.mouse.up();
+  }
+}

@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { axisFacts, validAxis } from './book-explore-axis.ts';
 import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-place.ts';
 import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
 import { clockFacts, clockValue } from './book-explore-clock.ts';
@@ -33,6 +34,8 @@ const tool = z.discriminatedUnion('kind', [
     printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
       'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('axis'), mode: z.enum(['unit', 'mark', 'near']),
+    left: z.int().min(0).max(9999), right: z.int().min(1).max(10000), value: z.int().min(0).max(10000).optional() }),
   z.strictObject({ kind: z.literal('place'), mode: z.enum(['read', 'build', 'count', 'exchange']),
     from: z.int().min(0).max(10000), by: z.union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000),
       z.literal(-1), z.literal(-10), z.literal(-100), z.literal(-1000)]).optional(),
@@ -127,6 +130,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'axis' && (!validAxis(tool) || axisFacts(tool).demo !== last.demo[0] || slots.some(s => s.role !== 'result')))
+      return '数线范围、落点和示范须相符';
     if (tool.kind === 'place' && (!validPlace(tool) || placeFacts(tool).demo !== last.demo[0] || slots.some(s => !s.role)))
       return '数位、数数范围、答格含义和示范须相符';
     if (tool.kind === 'place' && tool.mode === 'count' && follow.kind === 'lesson') {
@@ -170,6 +175,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       const role = s.role;
       if ((s.index !== undefined) !== (role === 'term')) return '数列答格须指明步数';
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'axis' ? String(axisFacts(tool).result)
         : tool.kind === 'place' ? placeValue(tool, role, s.index)
         : tool.kind === 'ratio' ? ratioValue(tool, role)
         : tool.kind === 'clock' ? clockValue(tool, role)

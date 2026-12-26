@@ -8,6 +8,7 @@ import type { Point } from '../../schema/book-lesson-story.ts';
 
 import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
 import { Ratio } from './book-explore-ratio.tsx';
+import { Axis } from './book-explore-axis.tsx';
 import { Place } from './book-explore-place.tsx';
 import { Clock } from './book-explore-clock.tsx';
 import { Cycle, Flower } from './book-explore-cycle.tsx';
@@ -123,6 +124,7 @@ export function ExploreIllustration({ picture: { tool }, step, fraction }: Explo
   if (tool.kind === 'divide') return <Division tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'ratio') return <Ratio tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'clock') return <Clock tool={tool} step={step} fraction={fraction}/>;
+  if (tool.kind === 'axis') return <Axis tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'place') return <Place tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'cycle') return <Cycle tool={tool} step={step} fraction={fraction}/>;
   const n = tool.cards.length, f = progress(step, fraction, 1);

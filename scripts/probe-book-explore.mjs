@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
 import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
@@ -157,6 +158,26 @@ async function run() {
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];
+  if (tool.kind === 'axis') {
+    const { size, tick } = axisFacts(tool);
+    const display = guide.locator('svg[data-axis-play]');
+    const value = tool.mode === 'unit' ? 1 : tick;
+    const test = async pos => assert.equal(await display.getAttribute('data-axis-play'), String(Math.round(tool.left + size * pos)));
+    await test(value);
+    const [from, to] = await display.evaluate((el, xs) => xs.map(x => {
+      const p = new DOMPoint(x, 169).matrixTransform(el.getScreenCTM());
+      const offset = window.frameElement.getBoundingClientRect();
+      return { x: p.x + offset.x, y: p.y + offset.y };
+    }), [axisX(value), axisX(value < 5 ? 8 : 2)]);
+    await drag(from, to);
+    await test(value < 5 ? 8 : 2);
+    const buttons = guide.getByRole('group', { name: '走一小格' });
+    await buttons.getByRole('button', { name: '左边刻度' }).tap();
+    await test(value < 5 ? 7 : 1);
+    await shot('自由标数');
+    await buttons.getByRole('button', { name: '还原' }).tap();
+    await test(value);
+  }
   if (tool.kind === 'place') {
     const { end, column } = placeFacts(tool);
     const display = guide.locator('svg[data-place-play]');

@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { axisFacts, axisX } from './book-explore-axis.ts';
 import { countWidth, placeFacts, placeX } from './book-explore-place.ts';
 import { ratioFacts } from './book-explore-ratio.ts';
 import { clockFacts, clockPoint } from './book-explore-clock.ts';
@@ -60,6 +61,16 @@ export function exploreSteps(tool: ExploreTool) {
       } else {
         add('move', drag([x, 84], [x, 211]));
         add('count', swipe([left, 211], [left + span, 211]));
+      }
+      break;
+    }
+    case 'axis': {
+      const { tick, start, count } = axisFacts(tool);
+      add('ready', tap(axisX(start), 202));
+      add('count', swipe([axisX(start), 169], [axisX(10 - start), 169]));
+      if (tool.mode !== 'unit') {
+        const a = axisX(start), b = axisX(tick);
+        add('move', count < 1.5 ? tap(b, 169) : drag([a, 169], [b, 169]));
       }
       break;
     }

@@ -12,6 +12,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
 import { placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
@@ -103,6 +104,29 @@ missing.activity.keys[0].pop();
 assert.throws(() => compile(missing), /列全/);
 assert.deepEqual([0, 10, 11, 107, 110, 1001, 1010, 1050, 8000, 10000].map(readNumber),
   ['零', '十', '十一', '一百零七', '一百一十', '一千零一', '一千零一十', '一千零五十', '八千', '一万']);
+const axis: AxisTool = { kind: 'axis', mode: 'mark', left: 280, right: 290, value: 285 };
+assert.equal(axisFacts(axis).demo, '280＋5＝285');
+assert.equal(axisFacts({ ...axis, value: 288 }).demo, '290－2＝288');
+assert.equal(axisFacts({ ...axis, left: 3000, right: 4000, value: 3600 }).count, 4);
+assert.equal(axisFacts({ kind: 'axis', mode: 'unit', left: 0, right: 1000 }).result, 100);
+const precise: AxisTool = { ...axis, left: 6900, right: 7000, value: 6988 };
+assert.ok(!validAxis(precise));
+assert.equal(axisFacts({ ...precise, mode: 'near' }).tick, 8.8);
+assert.equal(axisFacts({ ...precise, mode: 'near' }).result, 7000);
+assert.ok(!validAxis({ ...axis, mode: 'near' }));
+assert.ok(!validAxis({ ...axis, right: 280 }));
+for (let i = 0; i <= 10; i++) assert.equal(axisTick(axisX(i)), i);
+assert.equal(axisTick(-1), 0);
+assert.equal(axisTick(830), 10);
+const small = question(axis);
+for (const slot of small.activity.parts[0].slots) slot.role = 'result';
+small.activity.keys[0][0] = ['285', '285'];
+small.explanation.methods[0].steps[1].write![0].text = '285';
+small.explanation.follow.entries[0].frames.at(-1)!.demo = [axisFacts(axis).demo];
+assert.ok(compile(small));
+small.activity.parts[0].tool = { ...axis, value: 288 };
+assert.throws(() => compile(small), /数线范围/);
+
 const trade: PlaceTool = { kind: 'place', mode: 'exchange', from: 9999, by: 1 };
 assert.deepEqual(placeFacts(trade).trades, [
   [10, 9, 9, 9, 0], [0, 10, 9, 9, 0], [0, 0, 10, 9, 0], [0, 0, 0, 10, 0], [0, 0, 0, 0, 1],

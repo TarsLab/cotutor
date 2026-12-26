@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { rankFacts } from '../src/schema/book-explore-rank.ts';
 import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
@@ -159,6 +160,28 @@ async function run() {
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];
+  if (tool.kind === 'rank' && tool.mode !== 'compare') {
+    const cards = guide.locator('svg[data-rank]');
+    const controls = guide.getByRole('group', { name: '自己排数卡' });
+    const { order } = rankFacts(tool);
+    const compare = async indexes => assert.equal(await cards.getAttribute('data-rank'), indexes.join(','));
+    const press = i => cards.getByRole('button', { name: '数卡' + tool.numbers[i], exact: true }).tap();
+    await compare(order);
+    await controls.getByRole('button', { name: '自己排' }).tap();
+    await compare([]);
+    await press(order[1]);
+    await press(order[0]);
+    await compare([order[1], order[0]]);
+    await press(order[1]);
+    await compare([order[0]]);
+    await controls.getByRole('button', { name: '退一张' }).tap();
+    await compare([]);
+    for (const i of order) await press(i);
+    await compare(order);
+    await shot('自己排数');
+    await controls.getByRole('button', { name: '还原' }).tap();
+    await compare(order);
+  }
   if (tool.kind === 'abacus') {
     const display = guide.locator('svg[data-abacus]');
     const controls = guide.getByRole('group', { name: '分档拨珠' });

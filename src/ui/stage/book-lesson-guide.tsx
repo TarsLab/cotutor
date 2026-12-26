@@ -18,6 +18,7 @@ import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
+import { RankPlay } from './book-explore-rank.tsx';
 import { AbacusPlay } from './book-explore-abacus.tsx';
 import { AxisPlay } from './book-explore-axis.tsx';
 import { PlacePlay } from './book-explore-place.tsx';
@@ -82,6 +83,7 @@ function Picture({ frame, paused, finished, count, complete }: {
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   if (frame.demo && frame.picture.kind === 'explore') {
     const { tool } = frame.picture, props = { title: frame.title, demo: frame.demo, paused };
+    if (tool.kind === 'rank' && tool.mode !== 'compare') return <RankPlay tool={tool} {...props}/>;
     if (tool.kind === 'abacus') return <AbacusPlay tool={tool} {...props}/>;
     if (tool.kind === 'axis') return <AxisPlay tool={tool} {...props}/>;
     if (tool.kind === 'place') return <PlacePlay tool={tool} {...props}/>;
@@ -163,7 +165,8 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
   // 自由操作和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
-  const manual = !!work || picture.kind === 'explore' && ['clock', 'place', 'axis', 'abacus'].includes(picture.tool.kind);
+  const manual = !!work || picture.kind === 'explore' && (['clock', 'place', 'axis', 'abacus'].includes(picture.tool.kind) ||
+    picture.tool.kind === 'rank' && picture.tool.mode !== 'compare');
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';

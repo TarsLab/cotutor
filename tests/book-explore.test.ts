@@ -12,6 +12,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
 import { placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
@@ -139,6 +140,27 @@ withBookActivities(practiceSummary(abacusPages, MATH_2B_SOURCE).activities, () =
 });
 onRod.activity.parts[0].tool = { ...abacus, amount: 8769 };
 assert.throws(() => compile(onRod), /算盘上的数/);
+const cards: RankTool = { kind: 'rank', mode: 'ascending', numbers: [3050, 3500, 3049, 3005] };
+assert.deepEqual(rankFacts(cards).order, [3, 2, 0, 1]);
+assert.equal(rankFacts({ ...cards, mode: 'descending' }).demo, '3500＞3050＞3049＞3005');
+assert.ok(!validRank({ ...cards, numbers: [372, 372] }));
+assert.ok(!validRank({ ...cards, mode: 'compare' }));
+for (const [a, b, place, sign] of [[348, 1042, 3, '<'], [2816, 2459, 2, '>'], [3049, 3050, 1, '<'], [0, 0, -1, '=']] as const) {
+  const pair = rankFacts({ kind: 'rank', mode: 'compare', numbers: [a, b] });
+  assert.equal(pair.place, place);
+  assert.equal(pair.sign, sign);
+}
+const pair: RankTool = { kind: 'rank', mode: 'ascending', numbers: [37, 13] };
+const sortCards = question(pair);
+for (const [i, slot] of sortCards.activity.parts[0].slots.entries()) Object.assign(slot, { role: 'rank', index: i });
+sortCards.activity.keys[0][0] = ['13', '37'];
+sortCards.explanation.methods[0].steps[1].write![0].text = '13';
+sortCards.explanation.follow.entries[0].frames.at(-1)!.demo = [rankFacts(pair).demo];
+assert.ok(compile(sortCards));
+sortCards.activity.parts[0].tool = { ...pair, mode: 'descending' };
+assert.throws(() => compile(sortCards), /排序/);
+sortCards.explanation.follow.entries[0].frames.at(-1)!.demo = ['37＞13'];
+assert.throws(() => compile(sortCards), /题面与核对依据/);
 const axis: AxisTool = { kind: 'axis', mode: 'mark', left: 280, right: 290, value: 285 };
 assert.equal(axisFacts(axis).demo, '280＋5＝285');
 assert.equal(axisFacts({ ...axis, value: 288 }).demo, '290－2＝288');

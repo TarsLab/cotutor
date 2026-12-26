@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { cardX, digitX, rankFacts } from './book-explore-rank.ts';
 import { abacusFacts, abacusX, beadY } from './book-explore-abacus.ts';
 import { axisFacts, axisX } from './book-explore-axis.ts';
 import { countWidth, placeFacts, placeX } from './book-explore-place.ts';
@@ -62,6 +63,18 @@ export function exploreSteps(tool: ExploreTool) {
       } else {
         add('move', drag([x, 84], [x, 211]));
         add('count', swipe([left, 211], [left + span, 211]));
+      }
+      break;
+    }
+    case 'rank': {
+      const { width, place, order } = rankFacts(tool);
+      if (tool.mode === 'compare') {
+        add('ready', tap(digitX(0), 103));
+        add('count', swipe([digitX(width - 1) - 39, 166], [digitX(0) + 39, 166]));
+        add('group', tap(digitX(Math.max(0, place)), 224));
+      } else {
+        const n = tool.numbers.length;
+        order.forEach((from, i) => add('move', drag([cardX(n, from), 83], [cardX(n, i), 246])));
       }
       break;
     }

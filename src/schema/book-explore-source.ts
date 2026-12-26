@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { rankFacts, validRank } from './book-explore-rank.ts';
 import { abacusFacts } from './book-explore-abacus.ts';
 import { axisFacts, validAxis } from './book-explore-axis.ts';
 import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-place.ts';
@@ -18,9 +19,9 @@ const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
 const slot = z.strictObject({
   label, as: z.enum(['digits', 'character', 'unit', 'equation', 'fact']),
   extra: z.literal(true).optional(),
-  /** 数列留空指向从起点迈出的第几步，第一步下标为零。 */
+  /** 数列的步数或排序后的位置，从零开始编号。 */
   index: z.int().min(0).max(19).optional(),
-  role: z.enum(['hundreds', 'thousands', 'tenThousands', 'reading', 'term', 'stepCount', 'unitPart', 'tenPart', 'hundredPart', 'thousandPart',
+  role: z.enum(['rank', 'hundreds', 'thousands', 'tenThousands', 'reading', 'term', 'stepCount', 'unitPart', 'tenPart', 'hundredPart', 'thousandPart',
     'total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
     'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare',
     'unitSize', 'factor', 'operator', 'hour', 'minute', 'elapsedHours', 'elapsedMinutes', 'elapsedSeconds', 'hourMarks', 'ticksPerMark', 'ticks']).optional(),
@@ -35,6 +36,8 @@ const tool = z.discriminatedUnion('kind', [
     printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
       'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('rank'), mode: z.enum(['compare', 'ascending', 'descending']),
+    numbers: z.array(z.int().min(0).max(10000)).min(2).max(6) }),
   z.strictObject({ kind: z.literal('abacus'), mode: z.enum(['read', 'build']), amount: z.int().min(0).max(10000),
     offset: z.int().min(0).max(8) }),
   z.strictObject({ kind: z.literal('axis'), mode: z.enum(['unit', 'mark', 'near']),
@@ -133,6 +136,10 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'rank' && (!validRank(tool) || rankFacts(tool).demo !== last.demo[0] ||
+        slots.length > 0 && (tool.mode === 'compare' ? slots.length !== 1 || slots[0].role !== 'compare'
+          : slots.length !== tool.numbers.length || slots.some((s, i) => s.role !== 'rank' || s.index !== i))))
+      return '比较或排序的数字、方向、答格和示范须相符';
     if (tool.kind === 'abacus' && (abacusFacts(tool).demo !== last.demo[0] || slots.some(s => s.role !== 'result')))
       return '算盘上的数、数位答格和示范须相符';
     if (tool.kind === 'axis' && (!validAxis(tool) || axisFacts(tool).demo !== last.demo[0] || slots.some(s => s.role !== 'result')))
@@ -178,8 +185,9 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       if (!s.extra && !writes.some(w => w.at === group[j] && w.text === expected)) return '主讲示范错格或与本行核对依据不符';
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
-      if ((s.index !== undefined) !== (role === 'term')) return '数列答格须指明步数';
+      if ((s.index !== undefined) !== (role === 'term' || role === 'rank')) return '数列或排序答格须指明位置';
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'rank' ? role === 'compare' ? rankFacts(tool).sign : String(rankFacts(tool).values[j])
         : tool.kind === 'abacus' ? String(tool.amount)
         : tool.kind === 'axis' ? String(axisFacts(tool).result)
         : tool.kind === 'place' ? placeValue(tool, role, s.index)

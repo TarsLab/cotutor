@@ -1,9 +1,10 @@
 /**
- * 统编二上《望庐山瀑布》的原页插画。课本舞台把透明画布夹在 PDF 和笔迹之间。
- * 这一版画心与印刷页有出血差，镜头按原插图定位，留字区域始终按未裁底的整页定位。
+ * 统编二上《望庐山瀑布》的原页插画。整幅画盖住静态原页，文字由上层的 PDF 原字画布负责。
+ * 这一版画心与印刷页有出血差，山壁和村落共用原图裁框，远看时恰好拼回原图。
  * 诗句时间决定日光和星河，流水与云气沿自然时间走，停读和跳读都不倒流。
  */
 const WIDTH = 814, HEIGHT = 1150;
+const crop = { x: 11.92, y: 13.35, w: 731.09, h: 1033.18 };
 const { sin, cos, PI } = Math;
 const ease = (l: number, h: number, x: number) => {
   const f = Math.min(1, Math.max(0, (x - l) / (h - l)));
@@ -17,29 +18,55 @@ function layer(w: number, h: number) {
   return surface;
 }
 
-/** 遮罩随书页固定。印刷字、拼音、页眉、页码和页脚的像素完全取自下面的原书。 */
-function paperMask() {
+/** 给题名和四句诗留一片淡雾。让正在移动的岩壁在字附近隐去，绝不透出下面那张静止的画。 */
+function paperMist() {
   const surface = layer(WIDTH, HEIGHT);
   const c = surface.getContext('2d')!;
   const mask = c.createImageData(WIDTH, HEIGHT);
-  for (let y = 0; y < HEIGHT; y++) {
-    const edges = ease(42, 183, y) * (1 - ease(807, 946, y));
-    const dy = Math.max(205 - y, 0, y - 658);
+  for (let y = 45; y < 805; y++) {
+    const dy = Math.max(202 - y, 0, y - 660);
+    const inset = 38 * (1 - ease(266, 387, y));
     for (let x = 0; x < WIDTH; x++) {
-      const dx = Math.max(236 - x, 0, x - 555);
-      const radius = x < 400 ? 109 : 82;
-      const feather = ease(0, 1, Math.sqrt((dx / radius) ** 2 + (dy / 117) ** 2));
-      mask.data[(y * WIDTH + x) * 4 + 3] = Math.round(255 * edges * feather);
+      const dx = Math.max(244 + inset - x, 0, x - 556 + inset);
+      const r = (x < 400 ? 155 : 97) + 9 * sin(y / 27) + 6 * cos(y / 51);
+      const a = 1 - ease(0, 1, Math.hypot(dx / r, dy / 142));
+      if (!a) continue;
+      const i = (y * WIDTH + x) * 4;
+      mask.data[i] = 255; mask.data[i + 1] = 253; mask.data[i + 2] = 248;
+      mask.data[i + 3] = Math.round(248 * a);
     }
   }
   c.putImageData(mask, 0, 0);
   return surface;
 }
 
+/** 沿树梢上方的云海分开近景。重叠带在屋顶之上，推近后不会漏出第二排原地不动的屋子。 */
+function villageLayer(ink: HTMLImageElement) {
+  const top = 732;
+  const canvas = layer(ink.naturalWidth, ink.naturalHeight - top);
+  const c = canvas.getContext('2d')!;
+  c.drawImage(ink, 0, -top);
+  const edge = c.createLinearGradient(0, 0, 0, 40);
+  edge.addColorStop(0, '#fff0');
+  edge.addColorStop(1, '#fff');
+  c.globalCompositeOperation = 'destination-in';
+  c.fillStyle = edge;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  return { canvas, top };
+}
+
 export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImageElement) {
+  if (ink.naturalWidth !== 743 || ink.naturalHeight !== 1060) throw new Error('ink');
   canvas.width = WIDTH; canvas.height = HEIGHT;
   const c = canvas.getContext('2d')!;
-  const mask = paperMask();
+  const paper = paperMist(), village = villageLayer(ink);
+  const project = (x: number, y: number, z: number) => {
+    c.save();
+    c.scale(WIDTH / crop.w, HEIGHT / crop.h);
+    c.translate(x - crop.x, y - crop.y);
+    c.scale(z, z);
+    c.translate(-x, -y);
+  };
   let seed = 719;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const drops = Array.from({ length: 265 }, () => ({ a: random(), b: random(), d: random(), e: random() }));
@@ -60,13 +87,8 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
   shade.addColorStop(0.6, '#b6c0be'); shade.addColorStop(1, '#b6c0be00');
   return (time: number, elapsed: number, distance: number) => {
     const t = elapsed, z = 1 + 1.34 * distance ** 1.25;
-    c.clearRect(0, 0, WIDTH, HEIGHT);
-    c.save();
-    // 以水柱为轴走近，山壁从视野左侧移出。远景与原页使用同一个裁框。
-    c.scale(WIDTH / 730.4, HEIGHT / 1032.75);
-    c.translate(625 - 12.625, 709 - 13.78);
-    c.scale(z, z);
-    c.translate(-625, -709);
+    // 山壁绕水柱放大，村落离孩子更近，先向左下方移出视野。
+    project(625, 709, z);
     c.drawImage(ink, 0, 0);
     c.save();
     c.clip(water);
@@ -100,9 +122,12 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
     }
     for (let j = 0; j < 9; j++) mist(625 + 37 * sin(j * 6.7 + t), 750 + 16 * sin(j + t * 1.6), 88 + 7 * j, 40 + 6 * j, 0.48);
     c.restore();
+    project(605, 763, 1 + 1.58 * distance);
+    c.drawImage(village.canvas, 0, village.top);
+    c.restore();
     c.save();
     for (let j = 0; j < 9; j++) {
-      mist(j * 122 - 72 + 45 * sin(t * 0.48 + j), 815 + 22 * sin(j + t * 0.65), 205, 90 + j * 7, 0.42 + 0.21 * distance);
+      mist(j * 122 - 72 + 45 * sin(t * 0.48 + j), 800 + 18 * sin(j + t * 0.65), 205, 84 + j * 6, 0.35 + 0.12 * distance);
     }
     const sun = ease(3.55, 4.8, time) * (1 - ease(7.22, 9.1, time));
     if (sun > 0) {
@@ -150,8 +175,7 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
       }
     }
     c.globalAlpha = 1;
-    c.globalCompositeOperation = 'destination-in';
-    c.drawImage(mask, 0, 0);
+    c.drawImage(paper, 0, 0);
     c.restore();
   };
 }

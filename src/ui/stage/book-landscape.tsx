@@ -1,9 +1,11 @@
 /**
- * 孩子课本的《望庐山瀑布》插画层。贴在 PDF 高清画布和标记之间，不接收指针，横滑由书页判定。
+ * 孩子课本的《望庐山瀑布》插画和原字层。贴在 PDF 高清画布和标记之间，不接收指针，横滑由书页判定。
  * 每次只装一张原画，朗读进度和远近留在这一层，更新时不重排整本书。
  */
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { BOOK_W, type BookSheet, type ReadPart } from '../../chalk/index.ts';
+import { loadLib } from './pdf.ts';
 import type { LandscapeEvent, LandscapeFrame } from './protocol.ts';
 import { createLandscapePainter } from './lushan-background.ts';
 
@@ -14,12 +16,14 @@ export interface LandscapeHandle {
 
 interface Props {
   page: string;
+  pdf: PDFDocumentProxy;
   sheet: BookSheet & { h: number };
   notify(event: LandscapeEvent): void;
 }
 
-export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLandscape({ page, sheet, notify }, ref) {
+export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLandscape({ page, sheet, pdf, notify }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const text = useRef<HTMLCanvasElement>(null);
   const latest = useRef(-1);
   const active = useRef<{ session: number; ink: string; time: number; distance: number; ready: boolean }>();
   const [session, setSession] = useState<number>();
@@ -61,8 +65,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
   }));
 
   useLayoutEffect(() => {
-    const scene = active.current, cv = canvas.current;
-    if (session === undefined || scene?.session !== session || !cv) return;
+    const scene = active.current, cv = canvas.current, glyphs = text.current;
+    if (session === undefined || scene?.session !== session || !cv || !glyphs) return;
     let frame = 0, last = -Infinity, away = 0, visible = false;
     let paint: ReturnType<typeof createLandscapePainter> | undefined;
     const start = performance.now();
@@ -82,6 +86,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         try { paint(scene.time, (now - start) / 1000, scene.distance); }
         catch { finish(true); return; }
         if (!scene.ready) {
+          // 两层在同一帧出现，慢速设备不会先看到没有字的山水。
+          glyphs.style.visibility = 'visible';
           scene.ready = true;
           notify({ type: 'landscapeReady', page, session, ok: true });
         }
@@ -101,13 +107,35 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     document.addEventListener('visibilitychange', sync);
     const ink = new Image();
     ink.src = scene.ink;
-    void ink.decode().then(() => {
+    let render: RenderTask | undefined;
+    // 这份原书在第一段文字之前依次印山水、柔边白底。只印后面的原字、拼音和页码，
+    // 和课本一样不画批注。显式传入透明 context，直接传 canvas 时 pdf.js 会关闭 alpha。
+    const print = async () => {
+      const [pg, { OPS }] = await Promise.all([pdf.getPage(sheet.n), loadLib()]);
+      if (!valid()) return;
+      const viewport = pg.getViewport({ scale: 2048 / pg.getViewport({ scale: 1 }).width });
+      glyphs.width = Math.round(viewport.width);
+      glyphs.height = Math.round(viewport.height);
+      const ctx = glyphs.getContext('2d', { alpha: true });
+      if (!ctx) throw new Error('canvas');
+      let first = -1;
+      render = pg.render({ canvas: null, canvasContext: ctx, viewport, annotationMode: 0, background: 'transparent',
+        operationsFilter: (i, ops) => {
+          if (first < 0 && ops.fnArray[i] === OPS.beginText) first = i;
+          return first >= 0 && i >= first;
+        },
+      });
+      await render.promise;
+      if (first < 0) throw new Error('text');
+    };
+    void Promise.all([ink.decode(), print()]).then(() => {
       if (!valid()) return;
       paint = createLandscapePainter(cv, ink);
       sync();
     }).catch(() => finish(true));
     return () => {
       observer.disconnect();
+      render?.cancel();
       document.removeEventListener('visibilitychange', sync);
       window.clearTimeout(away);
       cancelAnimationFrame(frame);
@@ -116,12 +144,15 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         notify({ type: 'landscapeOff', page, session });
       }
     };
-  }, [session, page, notify]);
+  }, [session, page, notify, pdf, sheet.n]);
 
   if (session === undefined) return null;
   // 插画按未裁底的整页定位。和 PDF 在同一处裁去页底，不能把整幅图压进剩下的高度。
   const height = sheet.h * sheet.s;
-  return <canvas key={session} className="bk-landscape" aria-hidden="true" ref={canvas}
-    style={{ position: 'absolute', left: 0, top: sheet.top, width: BOOK_W, height, pointerEvents: 'none',
-      clipPath: 'inset(0 0 ' + Math.max(0, height - sheet.height) + 'px 0)' }} />;
+  const style = { position: 'absolute', left: 0, top: sheet.top, width: BOOK_W, height, pointerEvents: 'none',
+    clipPath: 'inset(0 0 ' + Math.max(0, height - sheet.height) + 'px 0)' } as const;
+  return <>
+    <canvas key={session} className="bk-landscape" aria-hidden="true" ref={canvas} style={style} />
+    <canvas key={'text' + session} className="bk-landscape-text" aria-hidden="true" ref={text} style={{ ...style, visibility: 'hidden' }} />
+  </>;
 });

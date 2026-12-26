@@ -158,7 +158,8 @@ async function run() {
     for (const f of [basename(landscape), audio]) copyFileSync(join(dirname(landscape), f), join(ws.dirs.tts, f));
     const animation = page.locator('#reader-animation'), water = page.locator('#reader-water'), mute = page.locator('#landscape-mute');
     const bar = page.locator('#landscape-bar'), follow = page.locator('#landscape-follow'), range = page.locator('#landscape-distance');
-    const overlay = stage.locator('canvas.bk-landscape'), hold = page.locator('#cv-hold'), play = page.locator('#reader-play');
+    const overlay = stage.locator('canvas.bk-landscape'), ink = stage.locator('canvas.bk-landscape-text');
+    const hold = page.locator('#cv-hold'), play = page.locator('#reader-play');
     const position = () => page.evaluate(() => window.bookReading.currentTime);
     const distance = async () => Number(await range.inputValue());
     const pressed = async (button, on) => assert.equal(await button.getAttribute('aria-pressed'), String(on), button.toString());
@@ -176,6 +177,7 @@ async function run() {
       assert.deepEqual(Object.keys(await (await response).json()).sort(), ['far', 'ink', 'near', 'version']);
       await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
       await overlay.waitFor();
+      await ink.waitFor();
       await sound(2);
       await pressed(animation, true);
       await pressed(water, true);
@@ -184,6 +186,7 @@ async function run() {
     const off = async () => {
       await bar.waitFor({ state: 'hidden' });
       await overlay.waitFor({ state: 'hidden' });
+      await ink.waitFor({ state: 'hidden' });
       await sound(0);
     };
     const combined = await open('古诗二首', 44);
@@ -197,6 +200,8 @@ async function run() {
     await hold.tap();
     await page.locator('#st-x').tap();
     await off();
+    // 等离开合篇时的最后一次书页位置上报结束，再设单篇的起点。
+    await page.waitForTimeout(650);
     const single = await open('望庐山瀑布', 45);
     await menu(45, true);
     await enable();
@@ -226,8 +231,7 @@ async function run() {
     await sound(2);
     assert.equal(await mute.getAttribute('aria-label'), '关闭水声');
     const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
-    const slide = async (x, to) => {
-      const y = 460;
+    const slide = async (x, to, y = 460) => {
       if (cdp) {
         const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] });
         await touch('touchStart', x);
@@ -269,6 +273,73 @@ async function run() {
     await hold.tap();
     await page.locator('#st-reader').waitFor({ state: 'hidden' });
     await shot('原页竖屏全景');
+    // 顺着原生滑杆拖动，起点对准直径 24px 的滑块。每一次都从当前读数拿位置。
+    const track = await range.boundingBox();
+    const knob = v => track.x + 12 + (track.width - 24) * v / 1000;
+    // 保留一份原字图在浏览器里，逐像素查文字、拼音、页码。字行外不该带进旧山壁和旧屋顶。
+    const original = await ink.evaluateHandle(c => c.getContext('2d').getImageData(0, 0, c.width, c.height));
+    const rows = pages.find(p => p.page === 45).zones.find(z => z.role === 'poem').children.flatMap(z => z.rows);
+    const pageBox = await stage.locator('canvas.bk-page').nth(single.length - 1).boundingBox();
+    const visible = pageBox.height / (await ink.boundingBox()).height;
+    const coverage = await original.evaluate(({ width, height, data }, { rows, visible }) => {
+      let count = 0, outside = 0;
+      // 课本本身裁掉了原 PDF 最底端的版权行，只查屏上可见部分。
+      for (let i = 0; i < width * Math.floor(height * visible); i++) {
+        if (!data[i * 4 + 3]) continue;
+        count++;
+        const x = (i % width) * 1000 / width, y = Math.floor(i / width) * 1000 / height;
+        if (x < 150 && y > 900) continue;
+        if (!rows.some(([l, t, r, b]) => x >= l - 20 && x <= r + 20 && y >= t - 35 && y <= b + 6)) outside++;
+      }
+      return { ratio: count / (width * height), outside };
+    }, { rows, visible });
+    assert.ok(coverage.ratio > .005 && coverage.ratio < .08 && !coverage.outside, JSON.stringify(coverage));
+    // 截取真实合成的页面，单看动画画布会漏掉从遮罩底下透出的旧图。
+    const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+    const samples = [];
+    for (const [v, name] of [[0, '远看'], [500, '中景'], [1000, '走近'], [0, '复原']]) {
+      const target = v === 500 ? knob(v) : v ? track.x + track.width - 4 : track.x + 4;
+      await slide(knob(await distance()), target, track.y + track.height / 2);
+      await pressed(follow, false);
+      const actual = await distance();
+      assert.ok(Math.abs(actual - v) < 15, JSON.stringify({ name, actual, v }));
+      await page.waitForTimeout(400);
+      const stable = await ink.evaluate((c, old) => {
+        if (c.width !== old.width || c.height !== old.height) return false;
+        const now = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        // 透明度要求完全一致。RGB 容许一次预乘、反预乘颜色时的舍入误差。
+        for (let i = 0; i < now.length; i++) {
+          if (Math.abs(now[i] - old.data[i]) > (i % 4 === 3 ? 0 : 1)) return false;
+        }
+        return true;
+      }, original);
+      assert.ok(stable, name + '时原字层发生变化');
+      const path = out && join(out, engine + '-原页滑杆' + name + '.png');
+      const frame = await loadImage(await page.screenshot({ path }));
+      const c = createCanvas(frame.width, frame.height).getContext('2d');
+      c.drawImage(frame, 0, 0);
+      // iPad mini 竖屏同一视口。取绿色分量区分墨迹和纸色，按字区、村落、瀑布分别比。
+      const green = (...box) => c.getImageData(...box).data.filter((_, i) => i % 4 === 1);
+      const paper = green(259, 254, 220, 34);
+      assert.ok(Math.max(...paper) - Math.min(...paper) < 14, name + '时题名与作者间不该透出山壁');
+      samples.push({ text: green(237, 195, 270, 407), roofs: green(100, 817, 525, 130), falls: green(598, 391, 52, 225) });
+      console.log(engine, name, actual);
+    }
+    await original.dispose();
+    const [distant, middle, nearView, restored] = samples;
+    // 统计原来有墨迹、现在没有的位置，水雾的轻微亮度起伏不算移动。
+    const moved = (a, b) => a.filter((v, i) => v < 145 && b[i] >= 145).length / a.filter(v => v < 145).length;
+    const shifts = samples.slice(1).map(s => moved(distant.roofs, s.roofs));
+    console.log(engine, '村落原有深色像素移出比例（中、近、复原）', shifts);
+    assert.ok(shifts[0] > .25 && shifts[1] > .25 && shifts[2] < .05, '村落应跟随镜头移动，拉远后回到原位');
+    for (const s of [middle, nearView, restored]) {
+      assert.ok(moved(distant.text, s.text) < .01 && moved(s.text, distant.text) < .01, '文字、拼音和高亮不能跟着镜头挪动');
+    }
+    assert.ok(distant.falls.some((v, i) => Math.abs(v - restored.falls[i]) > 12), '朗读暂停时水流继续');
+    assert.equal(await position(), paused);
+    await sound(2);
+    await follow.tap();
+    await pressed(follow, true);
     await hold.tap();
     await play.waitFor();
     await page.setViewportSize(wide);

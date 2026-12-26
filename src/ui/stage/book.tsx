@@ -294,7 +294,7 @@ interface Geo {
   loadGuide?(id: string): Promise<void>;
   key: string;
   /** 课本的 PDF(重画清楚的那一块要它);照片、白纸没有 */
-  pdf: string | null;
+  pdf: Pdfjs.PDFDocumentProxy | null;
   sheets: (BookSheet & { w: number; h: number })[];
   height: number;
   aspect: number;
@@ -1055,7 +1055,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const w = (x1 - x0) * k, h = (y1 - y0) * k;
     if (w * h > SHARP_MAX_PX) k *= Math.sqrt(SHARP_MAX_PX / (w * h));
     if (!g.pdf) { cv.style.display = 'none'; return; }
-    const doc = await openDoc(g.pdf);
+    const doc = g.pdf;
     const tmp = document.createElement('canvas');
     tmp.width = Math.max(1, Math.round((x1 - x0) * k));
     tmp.height = Math.max(1, Math.round((y1 - y0) * k));
@@ -1339,7 +1339,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         host.prepend(cv);
         base.set(sh.n, cv);
       }
-      const g: Geo = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      const g: Geo = { key: geoKey, pdf: doc, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
       const sameBook = hw && geo.current?.hw?.today === hw.today;
       const preceding = hw && geo.current?.hw && hw.origin < geo.current.hw.origin;
       const samePage = !readonly && geo.current?.key === geoKey;
@@ -2868,7 +2868,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
             <canvas className="bk-sharp" ref={sharp} />
-            {page && landscapeSheet && <BookLandscape key={page.id} ref={landscape} page={page.id} sheet={landscapeSheet} notify={onLandscape} />}
+            {page && landscapeSheet && geo.current?.pdf && <BookLandscape key={page.id} ref={landscape} page={page.id} sheet={landscapeSheet} pdf={geo.current.pdf} notify={onLandscape} />}
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>
               <g className="bk-hl" />
               {preview.length > 0 && <g className="bk-read-preview" fill={color ?? TEACHER_INK}>

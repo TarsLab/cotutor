@@ -19,6 +19,7 @@ const slot = z.strictObject({
 const pos = z.number().min(0).max(1000);
 const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('divide'), total: z.int().min(1).max(99), by: z.int().min(2).max(9),
+    printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle']) }),
   z.strictObject({ kind: z.literal('clues'), cards: z.array(label.max(12)).min(2).max(6) }),
 ]);
@@ -67,6 +68,9 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
     if (tool.kind === 'divide') {
+      if (tool.printedQuotient !== undefined && (tool.mode !== 'column' ||
+          tool.printedQuotient !== Math.floor(tool.total / tool.by) || slots.some(s => s.role === 'quotient')))
+        return '预印的商与除法题面或答格不符';
       if (tool.total < tool.by || Math.floor(tool.total / tool.by) > 9 || last.demo[0].replace(/\s/g, '') !== divisionResult(tool))
         return '分组条件、试商或跟学算式不符';
     }

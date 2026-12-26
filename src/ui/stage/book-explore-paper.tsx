@@ -25,14 +25,15 @@ function DivisionColumn({ p, field, group }: Row) {
   if (p.tool.kind !== 'divide') return null;
   const byRole = (role: string) => p.slots.map(s => s.role as string | undefined).lastIndexOf(role);
   const q = byRole('quotient'), a = byRole('tens'), b = byRole('ones'), r = byRole('remainder');
-  const leftover = p.slots.map((_, i) => i).filter(i => ![q, a, b, r].includes(i));
+  const product = a < 0 && b < 0 ? byRole('product') : -1;
+  const leftover = p.slots.map((_, i) => i).filter(i => ![q, a, b, r, product].includes(i));
   return <div className="bk-explore-divide">
     {leftover.length > 0 && <div className="bk-explore-line">{leftover.map(i =>
       <span key={i}>{p.slots[i].label}{field(group, i)}</span>)}</div>}
     <div className="bk-explore-column" aria-label="除法竖式">
-      <span>{field(group, q)}</span>
+      <span>{q >= 0 ? field(group, q) : <b>{p.tool.printedQuotient}</b>}</span>
       <span>{p.tool.by}</span><span>{String(p.tool.total).split('').map((d, i) => <b key={i}>{d}</b>)}</span>
-      {a >= 0 && b >= 0 && <span>{field(group, a)}{field(group, b)}</span>}
+      {product >= 0 ? <span data-product="whole">{field(group, product)}</span> : <span>{field(group, a)}{field(group, b)}</span>}
       {r >= 0 && <span>{field(group, r)}</span>}
     </div>
   </div>;
@@ -44,8 +45,8 @@ export function ExplorePaper({ plan, field, illustrate }: {
   return <div className="bk-lesson-stem bk-explore-paper">
     {plan.parts.filter(p => p.slots.length).map((p, group) => {
       const column = p.tool.kind === 'divide' && p.tool.mode === 'column' && !p.lines &&
-        p.slots.some(s => s.role === 'quotient') && p.slots.some(s => s.role === 'tens') &&
-        p.slots.some(s => s.role === 'ones') && p.slots.some(s => s.role === 'remainder');
+        (p.tool.printedQuotient || p.slots.some(s => s.role === 'quotient')) && p.slots.some(s => s.role === 'remainder') &&
+        (p.slots.some(s => s.role === 'product') || p.slots.some(s => s.role === 'tens') && p.slots.some(s => s.role === 'ones'));
       return <div className="bk-paper-row" key={group} data-group={group}>
         <div className="bk-explore-prompt">{p.prompt}</div>
         {p.crop && illustrate(group)}

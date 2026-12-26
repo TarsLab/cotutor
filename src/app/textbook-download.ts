@@ -9,7 +9,8 @@ import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
-import { guideObjectsDir, installedZonesDir } from '../memory/textbook-disk.ts';
+import { isGuideBlocked } from '../memory/textbook-guide-safety.ts';
+import { guideObjectsDir, installedZonesDir, withGuideObjects } from '../memory/textbook-disk.ts';
 import { readZoneBook } from '../memory/textbook-zones.ts';
 import { originalPack } from '../memory/textbook-update.ts';
 import { checkGuideParts, rebuildGuideUnit } from '../memory/textbook-guide-parts.ts';
@@ -218,9 +219,12 @@ async function downloadUnits(ws: Workspace, release: GuideRelease) {
 }
 
 export async function downloadGuideUnits(ws: Workspace, release: GuideRelease, guard?: GuideUpdateGuard) {
-  const combined = await downloadUnits(ws, release);
-  checkGuideRelease(combined, release.minCotutor);
-  return installZonePack(ws, JSON.stringify(combined), undefined, release, download, guard);
+  return withGuideObjects(ws.root, release.source, async () => {
+    if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'book')) throw new Error('这版讲稿已停用。');
+    const combined = await downloadUnits(ws, release);
+    checkGuideRelease(combined, release.minCotutor);
+    return installZonePack(ws, JSON.stringify(combined), undefined, release, download, guard);
+  });
 }
 
 // 未发版的逐题播放器只在验收入口声明此能力。正常会员目录和整册下载仍用 PACKAGE_VERSION。
@@ -249,6 +253,9 @@ export async function downloadPage76Trial(ws: Workspace, release: GuideRelease, 
       unit.title !== '第76页三图' || unit.parts?.revision !== release.revision || unit.parts.questions.length !== 5 ||
       unit.parts.questions.some(q => q.page !== 81 || !/^76-1\.[1-5]$/.test(q.zone)) || !release.audio)
     throw new Error('第 76 页试点清单与原件或播放器不符');
-  const pack = await downloadUnits(ws, release);
-  return installPage76Trial(ws, pack, release, download, guard);
+  return withGuideObjects(ws.root, release.source, async () => {
+    if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'page')) throw new Error('这版讲稿已停用。');
+    const pack = await downloadUnits(ws, release);
+    return installPage76Trial(ws, pack, release, download, guard);
+  });
 }

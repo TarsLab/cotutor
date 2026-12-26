@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { readGuideClip } from '../../memory/textbook-guide-audio.ts';
+import { checkGuideFiles } from './guide-recovery.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { questionPage, questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
@@ -46,13 +47,20 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   const page = await questionPage(index, zone);
   if (!page) return;
   const json = await questionText(ws.root, index, page, zone);
-  if (!json) return;
+  if (!json) {
+    void checkGuideFiles(ws, index.sha256);
+    return;
+  }
   const script = JSON.parse(json) as BookExplanation;
   const { methods, follow } = script;
   const starts = methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
   if (!follow) return;
   const text = followCues(follow, starts, Number(start))[Number(cue)];
-  if (text && script.audio) return { clip: await readGuideClip(ws.root, index.sha256, script, text) };
+  if (text && script.audio) {
+    const clip = await readGuideClip(ws.root, index.sha256, script, text);
+    if (!clip) void checkGuideFiles(ws, index.sha256);
+    return { clip };
+  }
   return text;
 }
 

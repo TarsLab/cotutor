@@ -1,11 +1,14 @@
 /**
- * 家长确认第 61 页试点更新。查目录和安装分别核对会员及发布签名，
+ * 家长首次获取第 61 页签名转盘，家庭服务自动更新已装的一题。查目录和安装分别核对会员及发布签名，
  * 不能靠旧弹窗跳过授权。回退只依赖本机这一代的备份，不需要登录。
  */
 import { z } from 'zod';
 import { BOOK_INDEX_VERSION, memberCompatible, zoneCatalogPath, type Workspace } from '../../schema/index.ts';
 import { MATH_2B_SOURCE } from '../../schema/book-squares.ts';
 import { verifyProgramManifest } from '../../schema/program-patch.ts';
+import { installedZonesDir } from '../../memory/textbook-disk.ts';
+import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
+import type { GuideUpdateGuard } from '../../memory/textbook-install.ts';
 import { bookFile, pdfIdentity } from '../../memory/textbook-pdf.ts';
 import { installProgramPatch, rollbackProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { PACKAGE_VERSION } from '../cli/skeleton.ts';
@@ -34,6 +37,24 @@ export function programRelease(input: unknown) {
   return { proof, url: address.href };
 }
 
+/** 查到的版本和签出下载地址的版本必须完全一致。撤回或鉴权失败交给统一的更新任务处理。 */
+export async function autoUpdateProgram(ws: Workspace, session: Pick<Awaited<ReturnType<typeof memberSession>>, 'programRelease'>,
+  guard: GuideUpdateGuard, revision: number) {
+  if (ws.sandbox || !Number.isSafeInteger(revision) || revision <= 0) return;
+  const root = installedZonesDir(ws.root, MATH_2B_SOURCE);
+  const key = zoneCatalogPath(MATH_2B_SOURCE, BOOK_INDEX_VERSION);
+  const current = await isGuideBlocked(root, revision, 'program') ? undefined : revision;
+  if (!await guard.current()) return;
+  const latest = compatibleManifest(await session.programRelease(key, true, current));
+  if (latest.revision <= revision || await isGuideBlocked(root, latest.revision, 'program')) return;
+  if (!await guard.current()) return;
+  const { proof, url } = programRelease(await session.programRelease(key, false));
+  if (proof.signature !== latest.signature) throw new Error('转盘下载版本已变化，等待下次检查。');
+  if (!await guard.current()) return;
+  const data = await download({ url, bytes: proof.bytes, sha256: proof.sha256 });
+  await installProgramPatch(ws, data, proof, guard);
+}
+
 export async function programAction(ws: Workspace, file: string, action: 'check' | 'install' | 'rollback', body: unknown) {
   const pdf = await bookFile(ws.paths.textbooks, file);
   if (!pdf || (await pdfIdentity(pdf)).sha256 !== MATH_2B_SOURCE) throw new Error('请先匹配试点使用的人教数学二下原件。');
@@ -51,12 +72,11 @@ export async function programAction(ws: Workspace, file: string, action: 'check'
     }
     throw e;
   });
-  if (action === 'check') {
-    const { revision, bytes, sha256 } = compatibleManifest(raw);
-    return { revision, bytes, sha256 };
-  }
-  const { proof, url } = programRelease(raw);
+  const { proof, url } = action === 'check' ? { proof: compatibleManifest(raw), url: undefined } : programRelease(raw);
   const { revision, bytes, sha256 } = proof;
+  if (await isGuideBlocked(installedZonesDir(ws.root, MATH_2B_SOURCE), revision, 'program'))
+    throw new Error('这版转盘已停用，请等待新版本。');
+  if (!url) return { revision, bytes, sha256 };
   const selected = choice.safeParse(body);
   if (!selected.success || selected.data.revision !== revision || selected.data.sha256 !== sha256)
     throw new Error('下载版本有变化，请重新检查更新。');

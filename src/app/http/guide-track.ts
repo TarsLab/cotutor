@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { checkGuideFiles } from './guide-recovery.ts';
 import { readGuideClip } from '../../memory/textbook-guide-audio.ts';
 import type { BookExplanation, Workspace } from '../../schema/index.ts';
 import { guideMp3Frames } from '../../shared/guide-mp3.ts';
@@ -17,7 +18,10 @@ export async function guideTrack(ws: Workspace, source: string | undefined, scri
   for (const step of steps) {
     const clip = await readGuideClip(ws.root, source, script, step.say);
     const take = clip && guideMp3Frames(clip.data, clip.durationMs);
-    if (!take) return;
+    if (!take) {
+      void checkGuideFiles(ws, source);
+      return;
+    }
     times.push(end);
     end += take.ms;
     frames.push(take.frames);

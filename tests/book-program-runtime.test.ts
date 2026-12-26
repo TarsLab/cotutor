@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import type { ProgramFrame, ProgramInput } from '../src/schema/book-program.ts';
-import { programRuntime } from '../src/ui/stage/book-program-runtime.ts';
+import { onInvalidFrame, programRuntime } from '../src/ui/stage/book-program-runtime.ts';
 
 const timers = new Map<number, () => void>();
 let worker: FakeWorker;
@@ -31,6 +31,8 @@ const frames: { frame: ProgramFrame; input: ProgramInput }[] = [];
 let failures = 0;
 const open = () => programRuntime(bundle, (frame, input) => frames.push({ frame, input }), () => failures++);
 const answer = (change: Partial<ProgramFrame> = {}) => worker.onmessage({ data: JSON.stringify({ ...frame, ...change }) });
+let reports = 0;
+onInvalidFrame(bundle, () => reports++);
 const runtime = open();
 assert.equal(runtime.step('open', ''), true);
 assert.equal(timers.has(4500), true);
@@ -61,6 +63,15 @@ answer();
 worker!.onmessageerror();
 assert.equal(frames.length, 4);
 assert.equal(failures, 0);
+assert.equal(reports, 0, '正常帧、关闭和迟到消息都不报告');
+for (const stop of [() => worker.onmessage({ data: '' }), () => worker.onmessageerror(), () => timers.get(4500)!()]) {
+  const before: number = failures;
+  const local = open();
+  local.step('open', '');
+  stop();
+  assert.equal(failures, before + 1);
+  assert.equal(reports, 0, '引擎异常、通信故障或超时只在本机降级');
+}
 
 for (const invalid of [() => answer({ cue: 'unknown' }), () => answer({ buttons: [] }), () => timers.get(4500)!()]) {
   const old: number = failures;
@@ -75,3 +86,9 @@ for (const invalid of [() => answer({ cue: 'unknown' }), () => answer({ buttons:
   assert.equal(failures, old + 1);
   assert.equal(frames.length, 4);
 }
+assert.equal(reports, 1, '同一份包反复打开只报一次');
+onInvalidFrame(bundle, () => reports++);
+const reopened = open();
+reopened.step('open', '');
+worker!.onmessage({ data: 'null' });
+assert.equal(reports, 2, '重新获取后可报告新的非法帧');

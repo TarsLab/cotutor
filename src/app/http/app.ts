@@ -5,6 +5,8 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
+ * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代转盘另回 programTicket。
+ * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
@@ -101,6 +103,7 @@ import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import type { Zone } from '../../schema/zones.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
+import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId } from '../../memory/textbook-disk.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
@@ -1180,22 +1183,31 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 200, json: { ...material, generation, ...practice,
         ...(followZones.length ? { followZones } : {}) } };
     }
+    if (p === '/api/kid/textbook/program-failure' && method === 'POST') {
+      if (isObj(body) && typeof body.ticket === 'string' && Object.keys(body).length === 1)
+        await programHealth.report(ws, body.ticket).catch(() => undefined);
+      return { status: 200, json: { ok: true } };
+    }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');
       const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
-      const json = index && await questionText(ws.root, index, Number(q.get('page')), q.get('id') ?? '');
+      const page = Number(q.get('page')), id = q.get('id') ?? '';
+      const json = index && await questionText(ws.root, index, page, id);
+      if (!json && index && index.sha256 && (await questionIndex(index))?.[JSON.stringify([page, id])])
+        void checkGuideFiles(ws, index.sha256);
       // 普通家庭只交付本代签名覆盖的题稿。未签名或校验失败仍可打开原来的跟学和记录纸。
       if (index && json && q.get('program') === '1') {
-        const page = Number(q.get('page'));
         const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), index, [page], true);
         const matches: Zone[] = [];
-        walkZones(zones.vault[page]?.zones ?? [], z => { if (z.id === q.get('id')) matches.push(z); });
+        walkZones(zones.vault[page]?.zones ?? [], z => { if (z.id === id) matches.push(z); });
         const [zone] = matches, activity = zone?.teacher?.activity;
         if (matches.length === 1 && activity?.layout === 'explore') {
           const explanation = JSON.parse(json);
-          if (ws.sandbox || (isDeepStrictEqual(zone.explanation, explanation) && await verifiedProgramPatch(index, page, zone))) {
+          const verified = !ws.sandbox && isDeepStrictEqual(zone.explanation, explanation) && await verifiedProgramPatch(index, page, zone);
+          if (ws.sandbox || verified) {
             const programs = activity.parts.flatMap(p => p.work?.program ?? []);
-            return { status: 200, json: { ...explanation, programs } };
+            const programTicket = verified && await programHealth.issue(ws, verified);
+            return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs, ...(programTicket && { programTicket }) } };
           }
         }
       }

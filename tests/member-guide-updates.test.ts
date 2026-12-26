@@ -2,7 +2,7 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
@@ -50,6 +50,7 @@ try {
   }
   const first = release(1), next = release(2);
   let offered: typeof first | null = first;
+  let response: { status: number; data: unknown } | undefined;
   const manifest = member.url + '/v1/guides/' + zoneCatalogPath(source, extractor);
   const requests: Request[] = [];
   globalThis.fetch = async (input, init) => {
@@ -57,6 +58,8 @@ try {
     const url = new URL(req.url);
     requests.push(req);
     if (url.hostname !== '127.0.0.1') throw Error('仅允许回环请求');
+    if (req.url.startsWith(manifest + '?') && response && url.searchParams.has('current'))
+      return Response.json(response.data, { status: response.status });
     if (req.url.startsWith(manifest + '?') && offered) return Response.json(offered);
     return live(input, init);
   };
@@ -167,6 +170,31 @@ try {
   await daily.check();
   assert.equal(requests.length, 0);
 
+  offered = next;
+  response = { status: 400, data: { reason: 'request' } };
+  await syncInstalledGuides(ws);
+  assert.deepEqual(requests.map(r => new URL(r.url).searchParams.get('current')), ['2', null], '兼容不认识 current 的旧服务');
+  const withdrawal = { reason: 'guide_withdrawn', source, extractor, revision: 2, withdrawn: [2] };
+  for (const data of [{ ...withdrawal, source: hash('其他书') }, { ...withdrawal, extractor: 21 },
+    { ...withdrawal, revision: 1, withdrawn: [1] }, { ...withdrawal, withdrawn: [1] },
+    { ...withdrawal, withdrawn: [1, 2, 2] }, { ...withdrawal, reason: 'unauthorized' }]) {
+    response = { status: 410, data };
+    assert.deepEqual(await round(), []);
+    assert.equal(await revision(), 2, '不匹配的通知不能回退');
+  }
+  response = { status: 403, data: withdrawal };
+  assert.deepEqual(await round(), []);
+  assert.equal(await revision(), 2);
+  response = { status: 410, data: withdrawal };
+  assert.deepEqual(await round(), []);
+  assert.equal(await activeZoneDir(dir), original, '撤回本机修订后只切换本地指针');
+  response = undefined;
+  assert.deepEqual(await round(), []);
+  assert.equal(await revision(), 1, '旧缓存或目录延迟不能让撤回版本立即装回');
+  await assert.rejects(downloadGuideUnits(ws, next), /停用/);
+  offered = release(3);
+  assert.deepEqual(await round(), [], '复用上次退出时已经核验的对象');
+  assert.equal(await revision(), 3, '修订提高后自动跟进');
   // 清单已签出但文件仍在下载时保存手校，写入新一代之前必须重新核对本机。
   offered = release(5);
   member.state.onObject = async () => {
@@ -175,12 +203,46 @@ try {
     await writeZonePages(dir, index, [page], 'workbench');
   };
   assert.deepEqual(await round(), ['/unit-5']);
-  assert.equal(await revision(), 2);
+  assert.equal(await revision(), 3);
   assert.equal((await installedZonePage(dir, 1))?.zones[0].label, '家长手校');
   requests.length = 0;
   await syncInstalledGuides(ws);
   assert.equal(requests.length, 0, '已有手校页也不再取新版');
   console.log('会员讲稿自动更新、并发去重、失败重试、停服与手校保护通过');
+
+  const pdf = process.env.COTUTOR_TEST_PROGRAM_PDF, folder = process.env.COTUTOR_TEST_PROGRAM_DIR;
+  if (pdf || folder) {
+    assert.ok(pdf && folder);
+    const { record, next: newer } = await import('./_signed-program.ts');
+    const { installProgramPatch, programPatchStatus } = await import('../src/memory/textbook-program-patch.ts');
+    member.state.onObject = undefined;
+    await copyFile(pdf, join(shelf, '数学二年级下册-人教版.pdf'));
+    member.textbooks.program = newer;
+    member.content['program.zones.json'] = await readFile(join(folder, 'B.zones.json'));
+    await syncInstalledGuides(ws);
+    assert.equal(requests.length, 0, '自动任务不能首装转盘');
+    await installProgramPatch(ws, await readFile(join(folder, 'A.zones.json')), record);
+    await syncInstalledGuides(ws);
+    const path = '/v1/programs/' + zoneCatalogPath(record.source, record.extractor);
+    const [check, sign, file] = requests.map(req => new URL(req.url));
+    assert.ok(check.pathname.endsWith(path) && sign.pathname.endsWith(path));
+    assert.equal(check.searchParams.get('check'), '1');
+    assert.equal(check.searchParams.get('current'), '14');
+    assert.equal(sign.searchParams.has('check'), false);
+    assert.equal(file.pathname, '/program.zones.json');
+    assert.equal(requests[2].headers.has('authorization'), false);
+    assert.equal((await programPatchStatus(ws, record.source))?.revision, 15);
+    globalThis.fetch = async (input, init) => {
+      const req = new Request(input, init), url = new URL(req.url);
+      assert.ok(url.pathname.endsWith(path));
+      assert.equal(url.searchParams.get('current'), '15');
+      assert.equal(req.headers.get('authorization'), 'Bearer ' + member.token);
+      return Response.json({ ...withdrawal, source: record.source, revision: 15, withdrawn: [15] }, { status: 410 });
+    };
+    await syncInstalledGuides(ws);
+    assert.equal((await programPatchStatus(ws, record.source))?.revision, 14);
+    console.log('试点家庭从已装转盘自动查询、验签下载和撤回通过');
+  }
 } finally {
   globalThis.fetch = live;
   await member.close();

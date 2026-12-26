@@ -23,7 +23,7 @@ import { createContext, createHandler, type AppContext } from '../http/app.ts';
 import { liveUpgrade } from '../ws/route.ts';
 import { startDailyBackups } from './backup.ts';
 import { syncLocalTeaching } from './local-teaching.ts';
-import { guideUpdates } from '../member/guide-updates.ts';
+import { guideUpdates, maintainGuides } from '../member/guide-updates.ts';
 import { BUILD } from '../build.ts';
 import { AUTO_BOOKKEEP_EVERY_MS, autoBookkeep } from '../../runtime/auto-bookkeep.ts';
 import { USER_CERT_DIR, expandPath, loadWorkspace, type ResolveOptions, type Workspace } from '../workspace.ts';
@@ -194,7 +194,7 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
   const ready = new Promise<void>((resolveListen, reject) => {
     server.once('error', reject);
     server.listen(port, opts.host ?? '0.0.0.0', () => resolveListen());
-  }).then(() => syncLocalTeaching(ws));
+  }).then(() => maintainGuides(ws)).then(() => syncLocalTeaching(ws));
   const { notes, warnings } = await ready;
   const actual = (server.address() as { port: number }).port;
   const scheme = tls ? 'https' : 'http';

@@ -12,7 +12,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BOOK_INDEX_VERSION, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
-import { activeZoneDir, indexGeneration, installedZonesDir, vaultZonesDir } from './textbook-disk.ts';
+import { activeZoneDir, indexGeneration, installedZonesDir, retainGuideGeneration, vaultZonesDir } from './textbook-disk.ts';
 import { opsCells } from './textbook-cells.ts';
 import { buildBookIndex, layoutOf } from './textbook-index.ts';
 
@@ -245,6 +245,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
           .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
         if (stored?.sha256 === id.sha256 && stored.index?.v === BOOK_INDEX_VERSION) {
           const index = { ...stored.index, file: name, title: name.replace(/\.pdf$/i, ''), sha256: id.sha256 };
+          if (root === installed && !retainGuideGeneration(active)) return null;
           indexGeneration.set(index, active);
           return index;
         }

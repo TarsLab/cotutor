@@ -23,7 +23,8 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramI
         throw new Error();
       }
       const raw = result.value.consume(v => ctx.typeof(v) === 'string' ? ctx.getString(v) : '');
-      self.postMessage(raw.length <= 32768 ? raw : '');
+      // 已执行完却没有返回值或返回过大，给播放器一个明确的非法画面。空串保留给运行故障。
+      self.postMessage(raw && raw.length <= 32768 ? raw : 'null');
     } finally { ctx.dispose(); }
   } catch { self.postMessage(''); }
 };

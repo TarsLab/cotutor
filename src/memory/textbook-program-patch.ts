@@ -1,14 +1,16 @@
 /**
  * 会员随题程序只更新一题，原册的版本、目录和其余题目不变。程序与签名随安装代保存，
- * 因而正在上课的旧代和断网冷启动都能核验自己的资源。回退只切换指针，保留在读的一代。
+ * 因而正在上课的旧代和断网冷启动都能核验自己的资源。回退时停用刚退掉的修订，保留在读的一代。
  */
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { walkZones, zoneFile, zonePageProblems, type BookIndex, type Workspace, type Zone, type ZonePage } from '../schema/index.ts';
 import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
 import { verifyProgramPatch } from '../schema/program-patch.ts';
+import { blockGuideRevision, isGuideBlocked, prepareGuideRestore } from './textbook-guide-safety.ts';
+import type { GuideUpdateGuard } from './textbook-install.ts';
 import { checkedActivityIndex } from './textbook-activity-index.ts';
 import { activeZoneDir, generationId, indexGeneration, installedZonesDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { jsonDigest, materializePack, parseZonePack } from './textbook-pack.ts';
@@ -45,8 +47,13 @@ async function installed(dir: string) {
 export async function verifiedProgramPatch(index: BookIndex, pdf: number, q: Zone) {
   if (!generationId(index) || index.sha256 !== MATH_2B_SOURCE || pdf !== page || q.id !== '61-1.4') return false;
   try {
-    const { q: signed } = await installed(indexGeneration.get(index)!);
-    return q.kind === signed.kind && equal(q.box, signed.box) && equal(q.teacher, signed.teacher) && equal(q.explanation, signed.explanation);
+    const active = indexGeneration.get(index)!;
+    const { q: signed, proof } = await installed(active);
+    // 首装即被撤回时没有可切换的上版。跟学和纸面仍可用，新请求不再拿到已停用脚本。
+    if (await isGuideBlocked(dirname(dirname(active)), proof.revision, 'program')) return false;
+    if (q.kind !== signed.kind || !equal(q.box, signed.box) || !equal(q.teacher, signed.teacher) ||
+        !equal(q.explanation, signed.explanation)) return false;
+    return { active, revision: proof.revision };
   } catch { return false; }
 }
 
@@ -81,15 +88,16 @@ async function rollbackRecord(ws: Workspace, active: string) {
   const prior = record.previous ? join(installedZonesDir(ws.root, MATH_2B_SOURCE), '.packages', record.previous)
     : await activeZoneDir(vaultZonesDir(ws.paths.textbooks, meta.sha));
   if (await stamp(prior) !== record.original ||
-      record.revision && (await installed(prior)).proof.revision !== record.revision) return;
+      record.revision && ((await installed(prior)).proof.revision !== record.revision ||
+        await isGuideBlocked(installedZonesDir(ws.root, MATH_2B_SOURCE), record.revision, 'program'))) return;
   return record;
 }
 
-export async function programPatchStatus(ws: Workspace, source: string) {
+export async function programPatchStatus(ws: Workspace, source: string, expected?: string) {
   if (source !== MATH_2B_SOURCE) return;
   const root = installedZonesDir(ws.root, source);
   const active = await activeZoneDir(root);
-  if (active === root) return;
+  if (active === root || expected && active !== expected) return;
   const patch = await installed(active).catch(() => null);
   if (!patch) return;
   const record = await rollbackRecord(ws, active).catch(() => undefined);
@@ -104,17 +112,18 @@ async function stamp(dir: string) {
   });
 }
 
-async function switchTo(root: string, generation: string) {
+async function switchTo(root: string, generation: string, guard?: GuideUpdateGuard) {
   const file = join(root, '.current');
   if (!generation) return rm(file);
   const tmp = join(root, '.' + randomUUID() + '.tmp');
   try {
     await writeFile(tmp, generation);
+    if (guard && (!await guard.current() || await activeZoneDir(root) !== guard.active)) return conflict();
     await rename(tmp, file);
   } catch (e) { await rm(tmp, { force: true }); throw e; }
 }
 
-export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest: unknown) {
+export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest: unknown, guard?: GuideUpdateGuard) {
   const raw = Buffer.from(bytes);
   const { proof, pack } = checked(raw, manifest);
   const { source, revision } = proof;
@@ -125,6 +134,8 @@ export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest
   const result = { file, sha256: source, revision, pages: 1 };
   return withZoneWrite(root, async () => {
     const current = await activeZoneDir(root);
+    if (guard && (current === root || current !== guard.active || !await guard.current())) return conflict();
+    if (await isGuideBlocked(root, revision, 'program')) return conflict('这版转盘已停用，已保留本机内容。');
     const active = current === root ? await activeZoneDir(legacy) : current;
     const original = await stamp(active);
     const meta = await readZoneBook(active);
@@ -149,6 +160,8 @@ export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest
     const entry = old && meta?.pages[old.name!];
     const hand = old && (entry?.by !== 'pack' || entry.digest !== hash(await readFile(join(active, zoneFile(old.name!)))));
     const oldItem = old?.zones.find(z => z.id === '61-1')?.children?.find(z => z.id === proof.zone);
+    // 自动更新不首装，也不合并家庭手改过的第 61 页。
+    if (guard && (!prior || hand || !oldItem)) return conflict();
     if (prior) {
       if (prior.proof.revision > revision || prior.proof.revision === revision && prior.proof.sha256 !== proof.sha256)
         return conflict('随题讲稿版本倒退或同版内容不一致。');
@@ -175,10 +188,11 @@ export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest
       const record: Undo = { previous: current === root ? '' : basename(current), original,
         applied: await generationHash(target), revision: prior?.proof.revision ?? 0 };
       await writeFile(join(target, undo), JSON.stringify(record));
+      if (prior) await prepareGuideRestore(active, target, source, revision, 'program');
       const now = await stat(pdf);
       if (now.ino !== before.ino || now.ctimeMs !== before.ctimeMs || now.size !== before.size ||
           await activeZoneDir(root) !== current || await stamp(active) !== original) return conflict();
-      await switchTo(root, generation);
+      await switchTo(root, generation, guard);
       return { ...result, rollback: { revision: record.revision, token: jsonDigest(record) } };
     } catch (e) {
       await rm(target, { recursive: true, force: true });
@@ -194,6 +208,8 @@ export async function rollbackProgramPatch(ws: Workspace, source: string, token:
     const active = await activeZoneDir(root);
     const record = active !== root && await rollbackRecord(ws, active).catch(() => undefined);
     if (!record || jsonDigest(record) !== token) return conflict('更新后这册已有变化，无法直接回退。');
+    const { proof } = await installed(active);
+    await blockGuideRevision(root, proof.revision, 'program');
     await switchTo(root, record.previous);
     return { revision: record.revision };
   });

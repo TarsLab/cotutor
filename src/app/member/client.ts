@@ -70,13 +70,22 @@ export async function memberSession(version: string) {
   }
   const textbookPreview = (sha256: string) => request('/v1/textbooks/' + sha256 + '/preview');
   const zoneRelease = (key: string) => request('/v1/zones/' + key);
-  const guideRelease = (key: string) => request('/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version));
-  const pageGuideRelease = (key: string, revision?: number) => {
+  // 只有旧服务明确拒绝新参数时才重试不带 current 的目录。普通旧版清单从不表示撤回。
+  const guideRequest = async (path: string, current?: number) => {
+    if (current === undefined) return request(path);
+    try { return await request(path + '&current=' + current); }
+    catch (e) {
+      if (e instanceof MemberRequestError && e.status === 400 && e.reason === 'request') return request(path);
+      throw e;
+    }
+  };
+  const guideRelease = (key: string, current?: number) => guideRequest('/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version), current);
+  const pageGuideRelease = (key: string, revision?: number, current?: number) => {
     const params = new URLSearchParams({ cotutor: version });
     if (revision !== undefined) params.set('revision', String(revision));
-    return request('/v1/page-guides/' + key + '?' + params);
+    return guideRequest('/v1/page-guides/' + key + '?' + params, current);
   };
-  const programRelease = (key: string, check: boolean) =>
-    request('/v1/programs/' + key + '?cotutor=' + encodeURIComponent(version) + (check ? '&check=1' : ''));
+  const programRelease = (key: string, check: boolean, current?: number) =>
+    guideRequest('/v1/programs/' + key + '?cotutor=' + encodeURIComponent(version) + (check ? '&check=1' : ''), current);
   return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease, pageGuideRelease, programRelease };
 }

@@ -7,6 +7,26 @@ import type { BookIndex } from '../schema/index.ts';
 export const vaultZonesDir = (books: string, sha: string): string => join(books, '.zones', sha);
 export const indexGeneration = new WeakMap<BookIndex, string>();
 
+// 已经送到浏览器的课页可能在很久后才点下一题。本次服务运行期间都保留用过的安装代。
+// 两个入口都同步标记，避免刚读出索引的请求赶在逐文件清理中途拿到残缺的一代。
+const usage = new Map<string, 'opened' | 'retired'>();
+export function retainGuideGeneration(dir: string) {
+  if (usage.get(dir) === 'retired') return false;
+  usage.set(dir, 'opened');
+  return true;
+}
+export function retireGuideGeneration(dir: string) {
+  if (usage.has(dir)) return false;
+  usage.set(dir, 'retired');
+  return true;
+}
+
+// 单元、录音可能在拿册锁前复用。安装和清理都先拿对象锁，再拿册锁，切换稿子才会等工作台。
+export function withGuideObjects<T>(workspace: string, source: string, run: () => Promise<T>) {
+  if (!/^[a-f0-9]{64}$/.test(source)) throw new Error('讲稿原件指纹无效');
+  return withFileLock(join(workspace, 'textbook-zones', '.locks', source + '.guides.sqlite'), run);
+}
+
 export async function activeZoneDir(root: string): Promise<string> {
   const id = await readFile(join(root, '.current'), 'utf8').catch((e: NodeJS.ErrnoException) => {
     if (e.code === 'ENOENT') return '';

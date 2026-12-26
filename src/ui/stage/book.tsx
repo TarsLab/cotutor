@@ -1452,16 +1452,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             if (programs.length) q.set('program', '1');
             const task = fetch('/api/kid/textbook/guide?' + q).then(async res => {
               if (!res.ok) throw new Error('讲稿读取失败');
-              const script: BookExplanation & { programs?: BookProgram[] } = await res.json();
-              if (script.programs?.length) {
+              const { programs: loaded, programTicket, ...script }: BookExplanation & {
+                programs?: BookProgram[]; programTicket?: string;
+              } = await res.json();
+              if (loaded?.length) {
                 // 问题加载后即使断开家庭服务，也能开局、重玩和重听。
-                await import('./book-program-runtime.ts').catch(() => undefined);
+                const runtime = await import('./book-program-runtime.ts').catch(() => undefined);
                 // 两问可能复用同一段脚本，各问仍有自己的录音。引擎缺失时照常播放录音。
                 for (const [i, p] of programs.entries()) {
-                  const incoming = script.programs[i];
-                  if (incoming?.id === p.id) p.bundle = incoming.bundle;
+                  const incoming = loaded[i];
+                  if (incoming?.id !== p.id) continue;
+                  p.bundle = incoming.bundle;
+                  if (programTicket && p.bundle) runtime?.onInvalidFrame(p.bundle, () => {
+                    void fetch('/api/kid/textbook/program-failure', {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ ticket: programTicket }),
+                    }).catch(() => undefined);
+                  });
                 }
-                delete script.programs;
               }
               if (g !== geo.current) return;
               const zone = { id, kind: 'problem' as const, label: entry.label, box: entry.box, regions: entry.regions, explanation: script };

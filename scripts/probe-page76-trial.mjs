@@ -1,6 +1,7 @@
 /**
  * 第 76 页会员试点。node scripts/probe-page76-trial.mjs <原件.pdf> <E2首版目录> <E2更新目录>。
- * 使用独立 HOME 中已有的试点会话，另建临时教材目录。仅汇总请求数与字节，禁止打印令牌、短链或错误正文。
+ * 在原件前加 --local 使用回环会员服务和内存桶，另验模拟撤回及断网恢复。
+ * 默认使用独立 HOME 中已有的试点会话，另建临时教材目录。仅汇总请求数与字节，禁止打印令牌、短链或错误正文。
  * 首装用指定旧版，随后只唤醒家庭服务的自动更新，验证同日去重与次日复查。
  * 安装后由冷启动子进程禁网复核两代。提供 PLAYWRIGHT_CORE 时，另在静音 Chromium 里实际播放整段。
  */
@@ -30,7 +31,7 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const endpoint = '/v1/page-guides/v4/20/' + source + '.json';
 const path = '?cotutor=0.6.7';
 const questionIds = Array.from({ length: 5 }, (_, i) => '76-1.' + (i + 1));
-const live = globalThis.fetch;
+let live = globalThis.fetch;
 let phase = '校验输入';
 function workspace(root) {
   return { root, paths: { textbooks: join(root, '教材') }, dirs: { tts: join(root, '.cotutor', 'tts') },
@@ -75,11 +76,11 @@ async function controls(manifestUrl, release, request) {
 }
 
 async function install(ws, file, request, report, mode, results, updater) {
-  const suffix = endpoint + path + (mode === 'first' ? '&revision=' + report.revision : '');
+  const suffix = endpoint + path + (mode === 'first' ? '&revision=' + report.revision : '&current=' + (mode === 'update' ? 58 : report.revision));
   const stats = Object.fromEntries(['manifest', 'unit', 'question', 'audio'].map(key => [key, { requests: 0, bytes: 0 }]));
   const allowed = new Map();
   const downloaded = { unit: [], question: [], audio: [] };
-  let manifestUrl, release;
+  let manifestUrl, release, legacy = false;
   phase = mode + ' · 获取会员清单';
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -87,7 +88,7 @@ async function install(ws, file, request, report, mode, results, updater) {
     assert.equal(request.redirect, 'error');
     const url = request.url;
     let kind;
-    if (!manifestUrl && url.endsWith(suffix)) {
+    if (!manifestUrl && url.endsWith(legacy ? endpoint + path : suffix)) {
       assert.ok(request.headers.has('authorization'));
       manifestUrl = url;
       kind = 'manifest';
@@ -105,6 +106,11 @@ async function install(ws, file, request, report, mode, results, updater) {
     stats[kind].bytes += body.byteLength;
     if (kind === 'manifest') {
       release = JSON.parse(Buffer.from(body).toString('utf8'));
+      if (mode !== 'first' && !legacy && response.status === 400 && release.reason === 'request') {
+        legacy = true;
+        manifestUrl = undefined;
+        return response;
+      }
       const [unit] = release.units;
       const files = { unit: [unit], question: unit.parts.questions, audio: release.audio };
       for (const [type, list] of Object.entries(files)) for (const file of list) {
@@ -141,7 +147,7 @@ async function install(ws, file, request, report, mode, results, updater) {
   const wanted = mode === 'first' ? { unit: [unit.sha256], question: [], audio: report.clips.map(q => q.sha256) }
     : mode === 'update' ? { unit: [], question: [changed.sha256], audio: report.delta.added }
     : { unit: [], question: [], audio: [] };
-  assert.equal(stats.manifest.requests, 1);
+  assert.equal(stats.manifest.requests, legacy ? 2 : 1);
   for (const kind of Object.keys(wanted)) assert.deepEqual(downloaded[kind].sort(), wanted[kind].sort());
   const requested = new Set(downloaded.audio);
   const reused = report.clips.filter(clip => !requested.has(clip.sha256)).length;
@@ -283,15 +289,22 @@ function cold(ws, file, generation, dir, revision, active) {
   return JSON.parse(data);
 }
 
-async function run(pdf, base, update) {
+async function run(pdf, base, update, local) {
   const original = expected(base, 58), next = expected(update, 59);
   assert.equal(digest(readFileSync(pdf)), source);
   assert.equal(next.delta.added.length, 1);
   const ws = workspace(mkdtempSync(join(tmpdir(), 'page76-trial-')));
   const file = basename(pdf), results = {};
+  let mock;
   try {
     mkdirSync(ws.paths.textbooks);
     copyFileSync(pdf, join(ws.paths.textbooks, file));
+    if (local) {
+      phase = '临时家庭和内存桶上架';
+      const { localPageMember } = await import('./_page76-member.mjs');
+      mock = await localPageMember(join(ws.root, 'member-home'), [base, update]);
+      globalThis.fetch = live = mock.fetch;
+    }
     phase = '读取测试会话';
     const request = await memberRequest();
     const first = await install(ws, file, request, original, 'first', results);
@@ -303,15 +316,29 @@ async function run(pdf, base, update) {
     assert.notEqual(second, first);
     now += 24 * 60 * 60_000;
     assert.equal(await install(ws, file, request, next, 'repeat', results, updater), second);
-    updater.stop();
     phase = '新版与旧代断网冷启';
     results.after = cold(ws, file, second, update, 59, true);
     const retained = cold(ws, file, first, base, 58, false);
     assert.deepEqual(retained.methods, results.before.methods);
     assert.deepEqual(results.before.methods[0], results.after.methods[0]);
     assert.notEqual(results.before.methods[1].audio, results.after.methods[1].audio);
+    if (mock) {
+      phase = '内存桶撤回新版并复核家庭指针';
+      now += 24 * 60 * 60_000;
+      await mock.withdraw(() => updater.check());
+      const dir = installedZonesDir(ws.root, source);
+      assert.equal((await readZoneBook(dir)).pack.revision, 58);
+      assert.equal(readFileSync(join(dir, '.current'), 'utf8'), first);
+      phase = '撤回后断网重启';
+      results.restored = cold(ws, file, first, base, 58, true);
+      assert.deepEqual(results.restored, results.before);
+      now += 24 * 60 * 60_000;
+      await updater.check();
+      assert.equal(readFileSync(join(dir, '.current'), 'utf8'), first);
+    }
+    updater.stop();
     return { ...results, previousStillReadable: true };
-  } finally { globalThis.fetch = live; rmSync(ws.root, { recursive: true, force: true }); }
+  } finally { mock?.close(); globalThis.fetch = live; rmSync(ws.root, { recursive: true, force: true }); }
 }
 
 try {
@@ -323,8 +350,10 @@ try {
     assert.equal(attempts, 0);
     console.log(JSON.stringify({ ...result, networkRequests: attempts }));
   } else {
+    const local = args[0] === '--local';
+    if (local) args.shift();
     assert.equal(args.length, 3);
-    console.log(JSON.stringify(await run(...args), null, 2));
+    console.log(JSON.stringify(await run(...args, local), null, 2));
   }
 } catch (e) {
   // Zod 和下载器报错可能含短链。只允许阶段、行号和 HTTP 状态出现在日志。

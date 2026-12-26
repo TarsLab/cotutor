@@ -4,7 +4,8 @@ import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease, type MemberTextbook, type ZoneBook, type ZonePack } from '../schema/index.ts';
-import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
+import { isGuideBlocked, prepareGuideRestore } from './textbook-guide-safety.ts';
+import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withGuideObjects, withZoneWrite } from './textbook-disk.ts';
 import { jsonDigest, materializePack, parseZonePack } from './textbook-pack.ts';
 import { combineGuideUnits } from './textbook-guide-pack.ts';
 import { checkedActivityIndex, interactiveMath } from './textbook-activity-index.ts';
@@ -132,7 +133,13 @@ export async function installPage76Trial(ws: Workspace, pack: ZonePack, release:
 type Options = { guard?: GuideUpdateGuard; page76?: true; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
   update?: { book:MemberTextbook; token:string; take:number[] } };
 
-async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
+function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
+  const run = () => installPrepared(ws, data, pack, opts);
+  // 会员单元在下载第一份共享对象前就已经持锁。
+  return opts.release ? run() : withGuideObjects(ws.root, pack.content.source.sha256, run);
+}
+
+async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
   const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
   // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
   if (interactiveMath(c) && (release || c.pages.some(p => p.zones.some(hasGuide))))
@@ -153,6 +160,8 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
     if (opts.firstOnly && (current !== root || !await emptyLegacyZones(legacy))) throw new ZoneInstallConflict('本机已有分块或讲稿，已保留原有内容。');
     const active = current === root ? await activeZoneDir(legacy) : current;
     const meta = await readZoneBook(active);
+    const kind = opts.page76 ? 'page' : 'book';
+    if (release && await isGuideBlocked(root, release.revision, kind)) return conflict('这版讲稿已停用，已保留本机内容。');
     if (opts.page76 && (current === root ? !await emptyLegacyZones(legacy) :
       !meta?.pack?.commit || meta.pack.units?.length !== 1 || meta.pack.units[0].id !== 'math-2a-p76' ||
       Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81))
@@ -238,6 +247,10 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
       if (restore) {
         rollback = await saveRollback(id.sha256, active, target, restore.revision, restore.stamp);
         if (await generationHash(active) !== restore.stamp || await activeZoneDir(root) !== active) conflict();
+      }
+      if (release && current !== root && meta?.pack?.commit && meta.pack.units?.length &&
+          c.revision > meta.pack.revision && !!opts.page76 === meta.pack.units.some(unit => unit.id === 'math-2a-p76')) {
+        await prepareGuideRestore(active, target, id.sha256, c.revision, kind);
       }
       await writeFile(pointer, generation);
       if (opts.guard && !await opts.guard.current()) return conflict();

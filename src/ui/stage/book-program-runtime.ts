@@ -6,6 +6,12 @@ import { ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type Program
 
 declare const __BOOK_WORKER__: string;
 
+// 只在家庭舞台绑定，独立预览和 Worker 都拿不到回调和票据。
+const reports = new WeakMap<ProgramBundle, () => void>();
+export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
+  reports.set(bundle, report);
+}
+
 export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame, input: ProgramInput) => void, fallback: () => void) {
   const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
   let worker: Worker;
@@ -32,7 +38,16 @@ export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame
     try {
       frame = ProgramFrameSchema.parse(JSON.parse(data));
       if (!bundle.clips.some(c => c.id === frame.cue)) throw new Error();
-    } catch { fail(); return; }
+    } catch {
+      fail();
+      // 空串是引擎初始化、资源不足或执行异常。只有拿到不合约定的画面才报告。
+      if (typeof data === 'string' && data.length) {
+        const report = reports.get(bundle);
+        reports.delete(bundle);
+        report?.();
+      }
+      return;
+    }
     show(frame, sent);
   };
   return {

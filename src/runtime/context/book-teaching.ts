@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { gridOpening, readAngles } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
@@ -284,6 +285,14 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'angles') {
+      const rows = readAngles(graph, strokes);
+      if (!rows?.some(row=>row.dots.length)) return position;
+      const detail = rows.map(({dots,name},i) => '第' + (i+1) + '个角' + (dots.length < 3
+        ? ['还没动笔','定了顶点','画了一条边'][dots.length] : '画出' + (gridOpening(dots)?.name ?? '两条共线的边')) +
+        (name ? '，孩子选的是「' + name + '」' : ''));
+      return position + detail.join('。') + '。' + (graph.count===3 ? '只给老师的核对结果为「' + (mathMark(graph,strokes)??'尚未完成') + '」。' : '');
     }
     if (graph.kind === 'trace') {
       const line = mathMark(graph, strokes);

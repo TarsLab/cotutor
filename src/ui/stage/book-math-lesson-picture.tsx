@@ -2,6 +2,7 @@
 import { NetworkPicture } from './book-math-network.tsx';
 import { CompassPicture } from './book-math-compass.tsx';
 import { TransferPicture } from './book-math-transfer.tsx';
+import { AnglePicture } from './book-math-angle.tsx';
 import { StraightPicture } from './book-math-straight.tsx';
 import { ObservePicture } from './book-math-observe.tsx';
 import { FoldPicture } from './book-math-fold.tsx';
@@ -48,6 +49,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;
+    case 'angle': return <AnglePicture tool={tool} step={step} fraction={t}/>;
     case 'straight': return <StraightPicture tool={tool} step={step} fraction={t}/>;
     case 'observe': return <ObservePicture tool={tool} step={step} fraction={t}/>;
     case 'fold': return <FoldPicture tool={tool} step={step} fraction={t}/>;

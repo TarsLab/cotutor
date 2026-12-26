@@ -8,6 +8,7 @@ import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { measuredTime, showSeconds, workCells } from '../../schema/book-explore-work.ts';
 import { decodeOral, encodeOral } from '../../schema/book-squares.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
+import { Play, GameNumbers } from './book-explore-play.tsx';
 import { Coloring } from './book-explore-paint.tsx';
 import { KidInk } from './tian.tsx';
 import { PencilButton } from './pencil.tsx';
@@ -75,19 +76,27 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
   const [index, choose] = useState(0);
   const [busy, lock] = useState(false);
   const [full, setFull] = useState(false);
-  const { drawing, timer } = ids[index];
+  const { drawing, timer, play } = ids[index];
+  const [playing, setPlaying] = useState(!!play);
   const input = usePaperPen({ written: ink, pending: false, targets: [drawing], onActive() { setFull(false); },
     onFull() { setFull(true); }, onSave: save });
   const strokes = input.ink[drawing] ?? ink?.[drawing] ?? [];
   const paint = work.paint && page + '.' + work.paint.cell;
   const [label, l, t, r, b] = work.background ?? ['', 0, 0, 0, 0];
+  const game = play ? decodeOral(input.stored(play)) : '';
   const stored = timer && decodeOral(input.stored(timer));
   return <section className="bk-explore-work" aria-label="我的记录" data-zone={zone}>
     <div className="bk-work-bar">
       <button type="button" disabled={busy} onClick={() => { if (!input.pen.current) close(); }}>回到讲解</button>
       <strong>{work.pages[index]}</strong>
-      <PencilButton pencil={input.pencil}/>
+      {play && <button type="button" disabled={busy} onClick={() => {
+        if (!input.pen.current) setPlaying(!playing);
+      }}>{playing ? '记一记' : '回到游戏'}</button>}
+      {!playing && <PencilButton pencil={input.pencil}/>}
     </div>
+    {play && work.play && playing ? <Play kind={work.play} saved={game} busy={busy} lock={lock}
+      save={s => input.save(play, encodeOral(s))}/> : <>
+    {work.play && <GameNumbers kind={work.play} saved={game}/>}
     {timer && <Timer key={timer} work={work} before={stored || undefined} lock={lock}
       onTime={text => input.save(timer, encodeOral(text))}/>}
     {paint && work.paint && <Coloring count={work.paint.count} stored={input.stored(paint)}
@@ -111,5 +120,6 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
         <button type="button" disabled={busy || index === ids.length - 1} onClick={() => { if (!input.pen.current) choose(index + 1); }}>下一页</button>
       </div>}
     </div>
+    </>}
   </section>;
 }

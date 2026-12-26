@@ -6,7 +6,9 @@ import type { ExplorePart } from './book-explore-source.ts';
 
 export function workCells(page: number, zone: string, part: number, work: NonNullable<ExplorePart['work']>) {
   const prefix = page + '.' + zone.replaceAll('.', '-') + '-作品' + (part + 1) + '-';
-  return work.pages.map((_, i) => ({ drawing: prefix + (i + 1), timer: work.seconds ? prefix + (i + 1) + '-计时' : undefined }));
+  return work.pages.map((_, i) => ({ drawing: prefix + (i + 1),
+    play: work.play ? prefix + (i + 1) + (work.play === 'cards' ? '-翻卡' : '-转盘') : undefined,
+    timer: work.seconds ? prefix + (i + 1) + '-计时' : undefined }));
 }
 
 // 估时活动按孩子按停的时刻读数。看秒针活动走到目标就停，后台节流不能把一分钟拉长。

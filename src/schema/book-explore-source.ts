@@ -65,6 +65,7 @@ export const exploreMaterial = {
     /** 个人记录没有参考答案。估计时长时，按停之前不报已经过了几秒。 */
     work: z.strictObject({
       pages: z.array(z.string().trim().min(1).max(48)).min(1).max(12),
+      play: z.enum(['cards', 'spinner']).optional(),
       seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
       blind: z.literal(true).optional(),
       background: z.tuple([label, pos, pos, pos, pos]).optional(),
@@ -121,6 +122,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
         return '涂色条须独占一个原图记录区和一张纸';
       painted.add(paint.cell);
     }
+    if (p.work?.play && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
+      return '两人活动须单独使用一张记录纸，不设答格';
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
     if (p.divisionBlanks) {
       if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||

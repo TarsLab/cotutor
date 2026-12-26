@@ -155,7 +155,7 @@ export function paperNotes(zone: string, plan: CompiledActivity | undefined = qu
   if (!plan) return [];
   const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) :
     plan.layout === 'explore' ? plan.parts.flatMap((p, i) => p.work
-      ? workCells(plan.page, zone, i, p.work).flatMap(c => c.timer ? [c.drawing, c.timer] : [c.drawing]) : []) : [];
+      ? workCells(plan.page, zone, i, p.work).flatMap(c => c.timer ? [c.drawing, c.timer] : c.play ? [c.drawing, c.play] : [c.drawing]) : []) : [];
   const rows = plan.layout === 'share' ? plan.parts : plan.groups;
   return special.concat(rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }

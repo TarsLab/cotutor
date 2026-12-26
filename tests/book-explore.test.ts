@@ -18,6 +18,7 @@ import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/sch
 import { placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
+import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
@@ -291,6 +292,31 @@ assert.throws(() => compile(notebook), /指定目标秒数/);
 assert.deepEqual(colorRow(4, '0102'), [0, 1, 0, 2]);
 assert.deepEqual(colorRow(4, '012'), [0, 0, 0, 0]);
 assert.deepEqual(colorRow(4, '0321'), [0, 0, 0, 0]);
+const cardWork = { pages: ['翻卡'], play: 'cards' as const };
+Object.assign(notebook.activity.parts[0], { work: cardWork });
+assert.throws(() => compile(notebook), /不设答格/);
+assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 1, cardWork)[0].play);
+assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 0, { ...cardWork, play: 'spinner' })[0].play);
+assert.equal(shuffle(() => 0), '1234567890');
+let dealt = readCards('0123456789///');
+for (const i of [4, 0, 1, 3, 9, 7, 2, 6]) dealt = flipCard(dealt, i);
+assert.equal(flipCard(dealt, 8), dealt);
+assert.equal(hand(dealt, 0), '4013');
+assert.equal(hand(dealt, 1), '9726');
+assert.equal(placeCard(dealt, 1, '4'), dealt);
+assert.equal(placeCard(dealt, 0, '0'), dealt);
+for (const digit of '4013') dealt = placeCard(dealt, 0, digit);
+assert.equal(dealt.rows[0], '4013');
+assert.equal(placeCard(dealt, 0, '4').rows[0], '13');
+assert.deepEqual(readCards(decodeOral(encodeOral(saveCards(dealt)))), dealt);
+for (const invalid of ['0123456789/0123/4567/', '0123456789/0123/0123/', '0123456789/0112//', '0012345678/0123//'])
+  assert.equal(readCards(invalid).deck, '');
+const turns = '3102221300' + '1111111111';
+assert.deepEqual(spinRecord(readSpins(turns), 0), {
+  values: [100, 1000, 1, 10, 10, 10, 1000, 100, 1, 1], counts: [2, 2, 3, 3], sum: 2233,
+});
+assert.equal(spinRecord(readSpins(turns), 1).sum, 10000);
+for (const bad of [turns + '0', '0324', '2,1']) assert.equal(readSpins(bad), '');
 const sketch = question(column);
 const colorWork = { pages: ['涂色'], paint: { count: 5, cell: '8-记号', centers: [180, 740, 120] } };
 Object.assign(sketch.activity.parts[0], { work: colorWork });

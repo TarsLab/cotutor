@@ -298,9 +298,50 @@ async function run() {
   const paper = guide.locator('.bk-explore-work'), drawing = paper.locator('svg[data-drawing]');
   const timer = paper.locator('.bk-work-timer'), time = timer.locator('output');
   const leave = async () => paper.getByRole('button', { name: '回到讲解' }).tap();
-  let drawn, measured;
+  let drawn, measured, deck, turns;
+  const hands = paper.locator('.bk-hand'), spin = paper.locator('[data-spin]');
+  const readHands = () => hands.evaluateAll(nodes => nodes.map(n => [n.dataset.held, n.dataset.row]));
+  const spinTo = async to => {
+    for (let n = turns.length; n < to; n++) {
+      await spin.tap();
+      await paper.locator('[data-spin]:not([data-spin="' + turns + '"])').waitFor();
+      const after = await spin.getAttribute('data-spin');
+      assert.equal(after.slice(0, -1), turns);
+      assert.equal(after.length, n + 1);
+      turns = after;
+      for (let i = 0; i < 2; i++) {
+        const row = paper.locator('.bk-spin-player').nth(i);
+        const values = [...turns.slice(10 * i, 10 * i + 10)].map(d => [1, 1000, 10, 100][d]);
+        assert.deepEqual((await row.locator('span').allTextContents()).map(Number), values);
+        assert.deepEqual((await row.locator('td').allTextContents()).map(Number),
+          [1000, 100, 10, 1].map(v => values.filter(x => x === v).length));
+      }
+    }
+  };
   if (work) {
     await guide.locator('.bk-work-open').tap();
+    if (work.play === 'cards') {
+      for (const i of [6, 5, 4, 3, 0, 9, 8, 1]) await paper.locator('[data-flip="' + i + '"]').tap();
+      assert.equal(await paper.locator('[data-flip]:enabled').count(), 0);
+      const held = (await readHands()).map(([s]) => s);
+      assert.equal(new Set(held.join('')).size, 8);
+      for (const [i, s] of held.entries()) {
+        const row = hands.nth(i);
+        if (s.includes('0')) assert.equal(await row.locator('[data-digit="0"]').isDisabled(), true);
+        for (const d of [...s].sort().reverse()) await row.locator('[data-digit="' + d + '"]').tap();
+        assert.equal(await row.getAttribute('data-row'), [...s].sort().reverse().join(''));
+      }
+      await shot('摆牌');
+      await hands.first().locator('[data-take="百"]').tap();
+      deck = await readHands();
+      assert.equal(deck[0][1].length, 3);
+    }
+    if (work.play === 'spinner') {
+      turns = '';
+      await spinTo(12);
+      await shot('转盘');
+    }
+    if (work.play) await paper.getByRole('button', { name: '记一记' }).tap();
     await drawing.waitFor();
     if (work.background) await paper.locator('canvas.bk-lesson-crop[data-ready]').waitFor();
     if (work.paint) {
@@ -371,6 +412,26 @@ async function run() {
       await tap(button('.bk-page-number'));
       if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
       await guide.locator('.bk-work-open').tap();
+      if (work.play === 'cards') assert.deepEqual(await readHands(), deck);
+      if (work.play === 'spinner') {
+        assert.equal(await spin.getAttribute('data-spin'), turns);
+        await spinTo(20);
+        assert.equal(await spin.isDisabled(), true);
+        assert.equal(await paper.locator('output').count(), 0);
+        await paper.getByRole('button', { name: '算好后看和' }).tap();
+        for (let i = 0; i < 2; i++) {
+          const total = [...turns.slice(i * 10, i * 10 + 10)].reduce((sum, d) => sum + [1, 1000, 10, 100][d], 0);
+          assert.equal(await paper.locator('output').nth(i).textContent(), '和是 ' + total);
+        }
+        await shot('算和');
+      }
+      if (work.play) {
+        await paper.getByRole('button', { name: '再来一局' }).tap();
+        await paper.getByRole('button', { name: '换一局' }).tap();
+        if (turns) assert.equal(await spin.getAttribute('data-spin'), '');
+        if (deck) assert.deepEqual(await readHands(), [['', ''], ['', '']]);
+        await paper.getByRole('button', { name: '记一记' }).tap();
+      }
       assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
       if (work.paint) {
         const items = paper.locator('.bk-color-circles button');

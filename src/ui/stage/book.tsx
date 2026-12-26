@@ -1546,11 +1546,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const practiceZones = geo.current?.practiceZones;
   const available = useMemo(() => guides?.filter(g => practiceZones?.includes(g.id)), [guides, practiceZones]);
   const questions = useMemo(() => available ? practicePage(available) : [], [available]);
-  // 只拦下已经配齐题号、讲解和答卷的题。即使某一步没给题图划热点，也不能落回普通点读。
-  const onExercise = (x: number, sceneY: number) => {
+  // 探究题保留原书点读，只有题号和答格接管手指。笔尖仍按整道题的范围判断落笔。
+  const onExercise = (x: number, sceneY: number, purpose: 'ink' | 'read') => {
     const contains = ({ box: [l, t, r, b], top, sy }: BookGuideArea) =>
       x >= l && x <= r && sceneY >= top + t * sy && sceneY <= top + b * sy;
-    return questions.some(q => contains(q.area));
+    return questions.some(q => contains(q.area) && (purpose === 'ink' || !explorePlan(q.zone)));
   };
   const proseOn = !!gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'prose';
   const places = useMemo(() => proseOn ? prosePlaces(geo.current?.zones ?? [], geo.current?.sheets ?? []) : [], [proseOn, geoKey, geo.current?.revision]);
@@ -2043,7 +2043,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const zoneHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);
   /** 单击这一点会念哪一块:点读一块开着、不是能写的格、不是点读的一截(那两样先),框住它的最小的一块 */
   const zoneAt = (sx: number, sy: number): SayZone | null => {
-    if (!readNow.current.hear || !sayZones.current.length || onExercise(sx, sy) || cellAt(sx, sy)) return null;
+    if (!readNow.current.hear || !sayZones.current.length || onExercise(sx, sy, 'read') || cellAt(sx, sy)) return null;
     if (readNow.current.on && readClauseAt(readParts.current, sx, sy)) return null;
     return sayZoneAt(sayZones.current, sx, sy);
   };
@@ -2066,7 +2066,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const clauseAt = (x: number, y: number): { k: number; s: number } | null => {
     if (!readNow.current.on) return null;
     const [sx, sy] = toScene(x, y);
-    return onExercise(sx, sy) ? null : readClauseAt(readParts.current, sx, sy);
+    return onExercise(sx, sy, 'read') ? null : readClauseAt(readParts.current, sx, sy);
   };
   /** 按着的那一截描一圈(null = 拿掉) */
   const readPressShow = (h: { k: number; s: number } | null): void => {
@@ -2221,7 +2221,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     const asked = !byPen && canPick && !readonly && g ? bookPick(g.lines, g.sheets, sx, sy) : null;
     if (asked) { pickHit(asked); return; }
-    if (onExercise(sx, sy)) return;
+    if (onExercise(sx, sy, 'read')) return;
     if (!byPen && !readonly && page?.kind === 'book' && readNow.current.read?.reader !== undefined) {
       const k = readTitleAt(readParts.current, sx, sy);
       if (k !== null) { unpickHere(true); onReader?.(page.id, k); return; }
@@ -2462,7 +2462,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       setDrawing(false);
       p.el.remove();
       // 互动题上从落笔处判定手势。达到采样距离就是一笔，短划的末端碰到空格也不开答卷。
-      const exercise = onExercise(...p.pts[0]);
+      const exercise = onExercise(...p.pts[0], 'ink');
       const distance = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
       const tiny = exercise ? distance < INK_STEP_PX && p.pts.length === 1 : distance < TAP_PX && p.pts.length < 6;
       if (tiny || !p.ok) {

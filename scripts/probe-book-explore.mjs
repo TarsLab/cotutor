@@ -22,7 +22,7 @@ import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const { values: opts } = parseArgs({ options: Object.fromEntries(
-  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view'].map(name => [name, { type: 'string' }])) });
+  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read'].map(name => [name, { type: 'string' }])) });
 const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
 assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
 assert.ok(['webkit', 'chromium'].includes(engine));
@@ -78,7 +78,8 @@ async function run() {
   const failures = [];
   page.on('pageerror', e => failures.push(e.message));
   await prepareSquares(page);
-  await page.route('**/api/kid/home*', async route => {
+  // 点读需进入实时老师页。纯作答验收另走保留原笔的 HTTP 通路。
+  if (!opts.read) await page.route('**/api/kid/home*', async route => {
     const home = await (await route.fetch()).json();
     await route.fulfill({ json: { ...home, ready: false } });
   });
@@ -108,6 +109,30 @@ async function run() {
     });
     await scroll((await b.boundingBox()).y);
     await b.tap();
+  }
+  async function original(box) {
+    const { h, w } = lines.pages[index];
+    const pos = async () => stage.locator('canvas.bk-page').evaluateAll((sheets, { index, box, aspect }) => {
+      const r = sheets.sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))[index].getBoundingClientRect();
+      const offset = window.frameElement.getBoundingClientRect();
+      return [offset.x + r.x + r.width * (box[0] + box[2]) / 2000,
+        offset.y + r.y + r.width * aspect * (box[1] + box[3]) / 2000];
+    }, { index, box, aspect: h / w });
+    await scroll((await pos())[1]);
+    await page.touchscreen.tap(...await pos());
+  }
+  if (opts.read) {
+    // 印刷题干的点读和逐问跟学各有入口。用实际读书请求和原题高亮确认轻点没有落进答卷。
+    const [x, y] = opts.read.split(',').map(Number);
+    await button('.bk-page-number').waitFor({ state: 'attached' });
+    const highlight = stage.locator('.bk-say g[data-say] rect').first();
+    const result = page.waitForResponse(r => /\/api\/kid\/textbook\/(?:say|read)\?/.test(r.url()), { timeout: 14000 });
+    await original([x, y, x, y]);
+    const [response] = await Promise.all([result, highlight.waitFor({ state: 'attached', timeout: 14000 })]);
+    assert.ok(response.ok(), '点读取得音频或分句');
+    assert.equal(await guide.count() + await pad.count(), 0);
+    await shot('点读');
+    console.log(engine, zone, '原题轻点与高亮通过');
   }
   await tap(button('.bk-page-number'));
   await guide.waitFor();
@@ -246,15 +271,7 @@ async function run() {
       if (pencilY(zone) !== undefined) await tap(button('.bk-page-pencil'));
       else {
         const { box } = exerciseRegions(question).find(r => r.id === fields[0]);
-        const { h, w } = lines.pages[index];
-        const pos = async () => stage.locator('canvas.bk-page').evaluateAll((sheets, { index, box, aspect }) => {
-          const r = sheets.sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))[index].getBoundingClientRect();
-          const offset = window.frameElement.getBoundingClientRect();
-          return [offset.x + r.x + r.width * (box[0] + box[2]) / 2000,
-            offset.y + r.y + r.width * aspect * (box[1] + box[3]) / 2000];
-        }, { index, box, aspect: h / w });
-        await scroll((await pos())[1]);
-        await page.touchscreen.tap(...await pos());
+        await original(box);
       }
       await pad.waitFor();
       assert.equal(await pad.getAttribute('data-zone'), zone);

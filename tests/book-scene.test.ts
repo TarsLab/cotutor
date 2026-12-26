@@ -160,6 +160,13 @@ try {
   const fishing: LandscapeDesign = { ...controls, renderer:'fishing', art:{ width:323, height:415, shoal:5, wave:.6 } };
   const counters: LandscapeDesign = { ...controls, renderer:'counters', sound:fields.sound,
     art:{ width:746, height:566, paddy:2, bridge:4, team:7 } };
+  const clap: LandscapeDesign = { ...controls, renderer:'clap', art:{width:1536,height:1664,tiger:4,panda:8} };
+  const praise: LandscapeDesign = { ...controls, renderer:'praise', art:{width:1080,height:990,dusk:2,chair:4,apples:6} };
+  const lamplight: LandscapeDesign = { ...controls, renderer:'lamplight', art:{width:485,height:357,light:2,wick:4,bright:5} };
+  const festival: LandscapeDesign = { ...controls, renderer:'festival', sound:fields.sound,
+    art:{width:572,height:492,petals:2,boats:3,bowl:5,splash:7} };
+  const blossoms: LandscapeDesign = { ...controls, renderer:'blossoms',
+    art:{width:705,height:872,flowers:Array.from({length:12},(_,i)=>[20+i,100])} };
   const hillside: LandscapeDesign = { ...controls, renderer:'hillside',
     art:{ width:747, height:926, fruit:.26, woods:.48, perch:.75, bloom:.96 } };
   const nines: LandscapeDesign = { ...controls, renderer:'nines',
@@ -186,6 +193,8 @@ try {
   await mkdir(folder, { recursive:true });
   for (const [n, title, design, other] of [
     [21, '场景歌', counters, nines], [35, '去外婆家', hillside, hometown],
+    [25, '拍手歌', clap, counters], [100, '称赞', praise, clap],
+    [72, '八角楼上', lamplight, praise], [77, '难忘的泼水节', festival, lamplight],
     [23, '树之歌', grove, grapes], [33, '彩虹', rainbow, fields], [52, '葡萄沟', grapes, thaw], [92, '雪孩子', thaw, snow],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
@@ -234,6 +243,13 @@ try {
   rejectArt(thaw, { cloud:4 });
   rejectArt(thaw, { cloud:clock.marks.at(-1) });
   rejectArt(counters, { team:10 });
+  rejectArt(clap, { panda:4 });
+  rejectArt(blossoms,{flowers:blossoms.art.flowers.slice(1)});
+  rejectArt(blossoms,{flowers:Array(12).fill([71,86])});
+  rejectArt(blossoms,{flowers:[[705,30],...blossoms.art.flowers.slice(1)]});
+  rejectArt(lamplight, { bright:3 });
+  rejectArt(praise, { apples:4 });
+  rejectArt(festival, { boats:5 });
   rejectArt(counters, { bridge:2 });
   rejectArt(hillside, { woods:.8 });
   rejectArt(hillside, { bloom:1 });
@@ -260,6 +276,7 @@ try {
   rejectSound(rainbow, controls.sound);
   rejectSound(counters, controls.sound);
   rejectSound(hometown, controls.sound);
+  rejectSound(festival, controls.sound);
   rejectSound(lake, fields.sound);
   const { second } = fields.sound;
   for (const key of ['far','near'] as const) {

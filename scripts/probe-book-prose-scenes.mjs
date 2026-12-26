@@ -4,7 +4,9 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom]
+ * --bloom 验拍手歌、称赞、八角楼上和难忘的泼水节。加 --garden 验十二月花名歌切回数九歌，两篇都需备好图集。
+ * 经过分句重配的课文录音用 { words, reading } 指定原词表和重配词表的路径。
  * --explore 验场景歌和去外婆家，加 --garden 验数九歌和跨两页的画家乡。
  * --rainbow 验彩虹两张原页，按句取洒水、镜子、月亮、秋千和彩云的画面。
  * --dive 验树之歌、葡萄沟和雪孩子，加 --garden 验小儿垂钓。已审年级包用 { manifest, audio } 指定清单和录音号。
@@ -40,7 +42,15 @@ const river = process.argv.includes('--river');
 const altitude = process.argv.includes('--altitude');
 const dive = process.argv.includes('--dive');
 const explore = process.argv.includes('--explore');
-const lessons = explore && garden ? [
+const bloom = process.argv.includes('--bloom');
+const lessons = bloom && garden ? [
+  { title: '十二月花名歌', n: 32, renderer: 'blossoms', sides: ['正月', '腊月'], sheets: 1, y: .62, read: 0, unit: 5 },
+] : bloom ? [
+  { title: '拍手歌', n: 25, renderer: 'clap', sides: ['天空', '森林'], sheets: 2, y: .49, read: 1 },
+  { title: '称赞', n: 100, renderer: 'praise', sides: ['板凳', '椅子'], sheets: 3, y: .235, read: 1 },
+  { title: '八角楼上', n: 72, renderer: 'lamplight', sides: ['暮色', '灯下'], sheets: 2, y: .36, read: 1 },
+  { title: '难忘的泼水节', n: 77, renderer: 'festival', sides: ['花开', '泼水'], sheets: 3, y: .165, read: 1 },
+] : explore && garden ? [
   { title: '数九歌', n: 31, renderer: 'nines', sides: ['寒冬', '春耕'], sheets: 1, y: .83, read: 1, unit: 4, top: .728 },
   { title: '画家乡', n: 57, renderer: 'hometown', sides: ['看家乡', '找孩子'], sheets: 2, y: .86, read: 3, unit: 6, top: .814 },
 ] : explore ? [
@@ -132,14 +142,30 @@ async function run() {
   const ws = loadWorkspace(join(temp, 'service', 'ws'));
   const dir = join(ws.root, '.cotutor', 'book-films', source.sha256);
   mkdirSync(dir, { recursive: true });
-  for (const { title, n } of lessons) {
+  const resources = bloom && garden ? [...lessons,{ title:'数九歌', n:31 }] : lessons;
+  for (const { title, n } of resources) {
     const name = title + '@' + n + '.canvas.json';
     copyFileSync(join(assets, name), join(dir, name));
   }
   const expected = new Map();
-  for (const { title } of lessons) {
+  const copyTimed = (path, repaired = false) => {
+    assert.match(basename(path), repaired ? /^[a-f0-9]{24}\.reading\.json$/ : /^[a-f0-9]{24}\.words\.json$/);
+    const meta = JSON.parse(readFileSync(path, 'utf8'));
+    const audio = !repaired && Array.isArray(meta) ? basename(path, '.words.json') + '.mp3' : meta.audio;
+    assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
+    mkdirSync(ws.dirs.tts, { recursive: true });
+    for (const file of [basename(path), audio]) copyFileSync(join(dirname(path), file), join(ws.dirs.tts, file));
+    return basename(audio, '.mp3');
+  };
+  for (const { title } of resources) {
     const words = recordings[title];
     if (!words) continue;
+    // 重配的缓存先依赖原整篇，随后应命中分句重配的音频。两次查找都走孩子端原路径。
+    if (typeof words === 'object' && words.reading) {
+      copyTimed(words.words);
+      expected.set(title, copyTimed(words.reading, true));
+      continue;
+    }
     // 年级包的整篇只有分句时间，没有逐字词表。在临时家庭装入清单和这一篇，走正常的已审录音路径。
     if (typeof words === 'object') {
       const from = dirname(words.manifest);
@@ -158,13 +184,7 @@ async function run() {
       expected.set(title, words.audio);
       continue;
     }
-    assert.match(basename(words), /^[a-f0-9]{24}\.words\.json$/);
-    const meta = JSON.parse(readFileSync(words, 'utf8'));
-    const audio = Array.isArray(meta) ? basename(words, '.words.json') + '.mp3' : meta.audio;
-    assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
-    mkdirSync(ws.dirs.tts, { recursive: true });
-    for (const file of [basename(words), audio]) copyFileSync(join(dirname(words), file), join(ws.dirs.tts, file));
-    expected.set(title, basename(audio, '.mp3'));
+    expected.set(title, copyTimed(words));
   }
   browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
   page = await browser.newPage({ viewport: tall, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -219,6 +239,7 @@ async function run() {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
     const tracks = scene.design.sound.second ? 4 : 2;
+    if (bloom) assert.equal(tracks, renderer === 'festival' ? 4 : 2);
     console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
     const [lesson, start] = scene.entry.split('@');
     await rememberBook(ws, basename(pdf), lesson, new Date(), [0, 0, 1000, 1523], scene.entry, source.sha256);
@@ -414,7 +435,7 @@ async function run() {
       }
       await page.evaluate(() => window.bookReading.play());
     }
-    if (!explore) {
+    if (!explore && !bloom) {
       await seek(turn);
       await loops(tracks);
       await shot(title + (garden ? '-转折' : '-跨页'));
@@ -440,9 +461,51 @@ async function run() {
       await shot(title + '-次页' + sides[1]);
       await follow.tap();
     };
-    if (sheets > 1 && !rainbow && renderer !== 'hillside') await compareSecond();
+    if (bloom) {
+      // 播放中的高亮只往前走。先停在第二页试两端，再到第三页，不用倒拨音频复查。
+      const crossSheet = async (k, s) => {
+        const cross = turns?.find(t => t.k === k && t.s === s && t.n === n + 1);
+        if (expected.has(title)) assert.ok(cross, title + '原录音应在句中翻页');
+        if (!cross) return;
+        await cueFrame(k,s,'翻页前',cross.at - 300);
+        await cueFrame(k,s,'翻页后',cross.at + 300);
+      };
+      if (renderer === 'blossoms') {
+        assert.equal(times[0].length, 13);
+        const flowers = ['山茶','迎春','桃花','牡丹','石榴','荷花','茉莉','桂花','菊花','芙蓉','水仙'];
+        for (const [i, flower] of flowers.entries()) await cueFrame(unit, i+1, flower);
+      } else if (renderer === 'clap') {
+        for (const [k, animal] of [[2,'孔雀锦鸡'],[3,'雄鹰'],[4,'雁群'],[5,'猛虎'],[6,'黄鹂百灵'],[7,'熊猫']])
+          await cueFrame(k,2,animal);
+        await compareSecond();
+      } else if (renderer === 'praise') {
+        await cueFrame(1,3,'三张板凳');
+        await cueFrame(2,4,'称赞板凳');
+        await cueFrame(5,2,'送椅子');
+        await cueFrame(7,0,'递苹果');
+        await cueFrame(8,0,'闻苹果');
+        await compareSecond();
+        await cueFrame(9,0,'小刺猬也高兴极了');
+      } else if (renderer === 'lamplight') {
+        await cueFrame(1,3,'亮灯');
+        await cueFrame(2,5,'拨灯芯');
+        await crossSheet(2,6);
+        await cueFrame(2,7,'星星之火');
+        await compareSecond();
+      } else {
+        await cueFrame(3,4,'铺花瓣');
+        await cueFrame(3,6,'龙船');
+        await crossSheet(4,5);
+        await cueFrame(5,3,'泼洒');
+        await cueFrame(5,6,'回泼');
+        await compareSecond();
+        await cueFrame(6,2,'水花');
+      }
+      await page.evaluate(() => window.bookReading.play());
+    } else if (sheets > 1 && !rainbow && renderer !== 'hillside') await compareSecond();
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = garden || batch || first || river || altitude || dive || rainbow || explore ? times.flat().at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = renderer === 'blossoms' ? times[0].at(-1) :
+      garden || batch || first || river || altitude || dive || rainbow || explore || bloom ? times.flat().at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -467,7 +530,7 @@ async function run() {
       await drag(1000);
       assert.notEqual((await art.last().evaluate(sample)).green, low.green);
       assert.deepEqual(await ink.last().evaluate(sample), letters);
-      await shot(title + (n === 61 ? '-寒冬' : n === 92 ? '-末页白云' : '-荷叶上'));
+      await shot(title + (n === 61 ? '-寒冬' : n === 92 ? '-末页白云' : n === 100 ? '-末页椅子' : n === 77 ? '-末页水花' : '-荷叶上'));
     }
     if (garden || renderer === 'counters') {
       await page.locator('#st-reader[data-content^="done"]').waitFor();
@@ -507,8 +570,25 @@ async function run() {
       } else {
         await hold.tap();
         await page.locator('#st-reader[data-content="reading"] #reader-animation').waitFor();
+        const previous = renderer === 'blossoms' && page.waitForResponse(r =>
+          r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
         await page.locator('#reader-prev').tap();
         await off();
+        if (previous) {
+          const reply = await previous;
+          assert.equal(new URL(reply.url()).searchParams.get('unit'), '4');
+          if (expected.has('数九歌')) assert.equal((await reply.json()).audio,expected.get('数九歌'));
+          await animation.waitFor();
+          await pressed(animation,false);
+          const river = page.waitForResponse(r => r.url().includes('play=landscape'));
+          await animation.tap();
+          const current = await (await river).json();
+          assert.equal(current.page,31);
+          assert.equal(current.design.renderer,'nines');
+          await loops(2);
+          await ink.first().waitFor();
+          await shot('十二月花名歌转数九歌');
+        }
       }
     } else if (n === 59) {
       await page.waitForFunction(() => Number(document.querySelector('#landscape-distance').value) > 960);

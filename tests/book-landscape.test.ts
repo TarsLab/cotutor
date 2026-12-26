@@ -29,8 +29,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   ${LANDSCAPE_JS}
   return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
     event:(session, type) => landscapeMessage({session, page:'page', type, ok:true, distance:.1}),
-    counters:(distance,time) => {
-      const design = { ...landscape.design, renderer:'counters', art:{ paddy:5, bridge:9, team:13 },
+    preview:(renderer,distance,time) => {
+      const design = { ...landscape.design, renderer, art:{ paddy:5, bridge:9, team:13, splash:27 },
         clock:{ marks:[0,1,5,9,13,17] } };
       const p = { ...landscape, design, distance, manual:distance, time };
       landscapeMix(p);
@@ -40,7 +40,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
-  counters(distance:number, time:number): number;
+  preview(renderer:'counters' | 'festival', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -58,8 +58,10 @@ try {
   assert.equal(run.frame(), 1);
   assert.equal(frames.at(-1)?.time, 11.52);
   // 预览音效跟着四节走，开读后则留在所读的一节，不能让横滑改变读音和高亮。
-  assert.deepEqual([0,.25,.5,.75,1].map(d=>run.counters(d,0)), [1,5,9,13,17]);
-  assert.equal(run.counters(.85,6.3), 6.3);
+  assert.deepEqual([0,.25,.5,.75,1].map(d=>run.preview('counters',d,0)), [1,5,9,13,17]);
+  assert.equal(run.preview('counters',.85,6.3), 6.3);
+  assert.deepEqual([0,.5,1].map(d=>run.preview('festival',d,0)), [1,18,35]);
+  assert.equal(run.preview('festival',1,12.5), 12.5);
   run.event(2, 'landscapeSlide');
   assert.equal(run.frame(), 1);
   assert.equal(frames.at(-1)?.distance, .1);

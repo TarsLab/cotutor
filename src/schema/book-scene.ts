@@ -240,10 +240,36 @@ const hometown = z.strictObject({
   art:z.strictObject({ width:z.literal(1440), height:z.literal(1600), mountain:time, plain:time, steppe:time, city:time }),
 }).refine(({art:a,clock}) => a.mountain > 0 && a.mountain < a.plain && a.plain < a.steppe && a.steppe < a.city &&
   a.city < clock.marks.at(-1)!, '画家乡按海边、山里、平原、草原和城市分段');
+const clap = z.strictObject({
+  renderer:z.literal('clap'), ...controls, sound,
+  art:z.strictObject({width:z.literal(1536),height:z.literal(1664),tiger:time,panda:time}),
+}).refine(({art:a,clock}) => a.tiger > 3 && a.panda > a.tiger + 3 && a.panda < clock.marks.at(-1)!,
+  '先在天空找雁群，再进林中看老虎与熊猫');
+const blossoms = z.strictObject({
+  renderer:z.literal('blossoms'), ...controls, sound,
+  art:z.strictObject({width:z.literal(705),height:z.literal(872),flowers:z.array(point).length(12)}),
+}).refine(({art:a}) => a.flowers.every(([x,y]) => x < a.width && y < a.height) &&
+  new Set(a.flowers.map(([x,y])=>x+','+y)).size===12, '花环按农历十二个月各取一朵花');
+const praise = z.strictObject({
+  renderer:z.literal('praise'), ...controls, sound,
+  art:z.strictObject({width:z.literal(1080),height:z.literal(990),dusk:time,chair:time,apples:time}),
+}).refine(({art:a,clock}) => 0 < a.dusk && a.dusk < a.chair && a.chair < a.apples && a.apples < clock.marks.at(-1)!,
+  '傍晚见面后先送椅子，再送苹果');
+const lamplight = z.strictObject({
+  renderer:z.literal('lamplight'), ...controls, sound,
+  art:z.strictObject({width:z.literal(485),height:z.literal(357),light:time,wick:time,bright:time}),
+}).refine(({art:a,clock}) => 0 < a.light && a.light < a.wick && a.wick < a.bright && a.bright < clock.marks.at(-1)!,
+  '夜幕降临后灯亮，拨灯芯后更亮');
+const festival = z.strictObject({
+  renderer:z.literal('festival'), ...controls, sound:fourTracks,
+  art:z.strictObject({width:z.literal(572),height:z.literal(492),petals:time,boats:time,bowl:time,splash:time}),
+}).refine(({art:a,clock}) => 0 < a.petals && a.petals < a.boats && a.boats < a.bowl &&
+  a.bowl < a.splash && a.splash < clock.marks.at(-1)!, '依次看花瓣、龙船、银碗和水花');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
   counters, nines, hillside, hometown,
+  clap, blossoms, praise, lamplight, festival,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

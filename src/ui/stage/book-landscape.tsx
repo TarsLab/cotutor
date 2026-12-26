@@ -40,6 +40,11 @@ import { createHillsidePainter } from './hillside-background.ts';
 import { createNinesPainter } from './thawing-river.ts';
 import { createHometownPainter } from './hometown-background.ts';
 import { createRainbowPainter } from './rainbow-background.ts';
+import { createClapPainter } from './clap-background.ts';
+import { createBlossomsPainter } from './blossoms-background.ts';
+import { createPraisePainter } from './praise-background.ts';
+import { createLamplightPainter } from './lamplight-background.ts';
+import { createFestivalPainter } from './festival-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
@@ -49,6 +54,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   fields:2, lake:1, homes:3, temple:1,
   grove:1, fishing:1, grapes:2, thaw:3, rainbow:2,
   counters:1, nines:1, hillside:2, hometown:2,
+  clap:2, blossoms:1, praise:3, lamplight:2, festival:3,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -68,6 +74,9 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'grapes' && index === 1) return 1058;
   if (kind === 'hillside' && index === 1) return 365;
   if (kind === 'rainbow' && index === 1) return 524;
+  if (kind === 'lamplight' && index === 1) return 398;
+  if (kind === 'praise' && index === 2) return 296;
+  if (kind === 'festival' && index === 2) return 432;
   return height;
 }
 
@@ -106,6 +115,11 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'hillside': return createHillsidePainter(canvas, ink, d.art, offset);
     case 'hometown': return createHometownPainter(canvas, ink, d.art, offset);
     case 'rainbow': return createRainbowPainter(canvas, ink, d.art, offset);
+    case 'clap': return createClapPainter(canvas, ink, d.art, offset);
+    case 'blossoms': return createBlossomsPainter(canvas, ink, d.art);
+    case 'praise': return createPraisePainter(canvas, ink, d.art, offset);
+    case 'lamplight': return createLamplightPainter(canvas, ink, d.art, offset);
+    case 'festival': return createFestivalPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -214,6 +228,15 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'thaw': return sh.top + (sh === sheet ? 717 : 0);
         case 'counters': return sh.top + 620;
         case 'hillside': return sh.top + (sh === sheet ? 734 : -306);
+        case 'clap': return sh.top + 718 * scene.distance;
+        case 'blossoms': {
+          const flowers = scene.design.art.flowers;
+          const y = flowers[Math.round(scene.distance * 11)][1];
+          return sh.top + Math.max(0, Math.min(745, y * 1.37 - 132));
+        }
+        case 'praise': return sh.top + (sh === pages[1] ? 705 : 0);
+        case 'lamplight': return sh.top + (sh === sheet ? 113 : -152);
+        case 'festival': return sh.top + (sh === pages[1] ? 588 : 0);
         case 'rainbow': return sh.top + (sh === sheet ? 716 : -86);
         case 'grapes': case 'fishing': case 'temple': return sh.top;
       }
@@ -231,6 +254,9 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (kind === 'pond' && sh !== sheet && bottom - sh.top + 92 < height * .88) return sh.top - 92;
       if (kind === 'fields' && sh !== sheet && bottom - sh.top + 90 < height * .9) return sh.top - 90;
       if (kind === 'nines' && bottom - sh.top < 728 + height * .96) return sh.top + 728;
+      if (kind === 'lamplight' && sh !== sheet && bottom - sh.top + 152 < height * .96) return sh.top - 152;
+      if ((kind === 'festival' || kind === 'praise') && sh === pages[2] && bottom - sh.top + 118 < height * .96)
+        return sh.top - 118;
       if (kind === 'hillside' && sh !== sheet && bottom - sh.top + 306 < height * .97) return sh.top - 306;
       if (kind === 'hometown') {
         // 园地同一道题跨两页。保留海边或山里的插图，平原之后让读到的句子和下方的画同窗。

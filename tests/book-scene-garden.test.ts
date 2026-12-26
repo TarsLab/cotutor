@@ -32,6 +32,7 @@ try {
     ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
     ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
     ['语文园地二', 31, '数九歌', 'nines', { width:485, height:335, willow:.29, open:.49, geese:.67, plow:.83 }],
+    ['语文园地二', 32, '十二月花名歌', 'blossoms', { width:705, height:872, flowers:Array.from({length:12},(_,i)=>[80,i*60]) }],
     ['语文园地三', 42, '小儿垂钓', 'fishing', { width:323, height:415, shoal:5, wave:.6 }],
     ['语文园地四', 57, '画家乡', 'hometown', { width:1440, height:1600, mountain:1, plain:2, steppe:3, city:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
@@ -41,7 +42,7 @@ try {
   ] as const) {
     const last = { 语文园地一:19, 语文园地二:32, 语文园地三:43, 语文园地四:58, 语文园地五:71, 语文园地七:99, 语文园地八:112 }[garden];
     const column = ['plum','nines','fishing','temple'].includes(renderer) ? '日积月累' : '我爱阅读';
-    const first = last - (renderer === 'nines' ? 2 : 3);
+    const first = last - (garden === '语文园地二' ? 2 : 3);
     const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:first-5, to:last-5, pages:[first,last] };
     const page: BookPage = { n, printed:n-5, w:1000, h:1000,
       lines:[row(column, 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };

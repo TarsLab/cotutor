@@ -164,6 +164,10 @@ export const LANDSCAPE_JS = String.raw`
       const u = p.distance * 4, i = Math.min(3, Math.floor(u));
       cue = starts[i] + (u - i) * (starts[i+1] - starts[i]);
     }
+    if (p.design.renderer === 'festival' && p.manual !== null && p.time < 1) {
+      // 预览跨过江面和银碗，最后停在相互泼水的一段。
+      cue = 1 + p.distance * (p.design.art.splash + 7);
+    }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
   const landscapeWater = () => {
@@ -245,7 +249,7 @@ export const LANDSCAPE_JS = String.raw`
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
-      'rainbow', 'counters', 'nines', 'hillside', 'hometown'].includes(design.renderer));
+      'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);

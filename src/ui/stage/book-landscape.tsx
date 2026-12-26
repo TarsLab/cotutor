@@ -42,6 +42,7 @@ import { createHometownPainter } from './hometown-background.ts';
 import { createRainbowPainter } from './rainbow-background.ts';
 import { createClapPainter } from './clap-background.ts';
 import { createBlossomsPainter } from './blossoms-background.ts';
+import { createCourtyardPainter } from './courtyard-background.ts';
 import { createPraisePainter } from './praise-background.ts';
 import { createLamplightPainter } from './lamplight-background.ts';
 import { createFestivalPainter } from './festival-background.ts';
@@ -54,7 +55,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   fields:2, lake:1, homes:3, temple:1,
   grove:1, fishing:1, grapes:2, thaw:3, rainbow:2,
   counters:1, nines:1, hillside:2, hometown:2,
-  clap:2, blossoms:1, praise:3, lamplight:2, festival:3,
+  clap:2, blossoms:1, praise:3, lamplight:2, festival:3, courtyard:1,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -117,6 +118,7 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'rainbow': return createRainbowPainter(canvas, ink, d.art, offset);
     case 'clap': return createClapPainter(canvas, ink, d.art, offset);
     case 'blossoms': return createBlossomsPainter(canvas, ink, d.art);
+    case 'courtyard': return createCourtyardPainter(canvas, ink, d.art);
     case 'praise': return createPraisePainter(canvas, ink, d.art, offset);
     case 'lamplight': return createLamplightPainter(canvas, ink, d.art, offset);
     case 'festival': return createFestivalPainter(canvas, ink, d.art, offset);
@@ -229,6 +231,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'counters': return sh.top + 620;
         case 'hillside': return sh.top + (sh === sheet ? 734 : -306);
         case 'clap': return sh.top + 718 * scene.distance;
+        case 'courtyard': return sh.top + 722;
         case 'blossoms': {
           const flowers = scene.design.art.flowers;
           const y = flowers[Math.round(scene.distance * 11)][1];
@@ -250,6 +253,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
       if (kind === 'plum' && top > sh.top + 790 && bottom < sh.top + 724 + height * .94) return sh.top + 724;
+      if (kind === 'courtyard' && top >= sh.top + 1350 - height + 68) return sh.top + Math.max(0,1350 - height);
       // 龟和青蛙妈妈都贴在续页顶沿。给目录和滑杆留出上一页的一小段。
       if (kind === 'pond' && sh !== sheet && bottom - sh.top + 92 < height * .88) return sh.top - 92;
       if (kind === 'fields' && sh !== sheet && bottom - sh.top + 90 < height * .9) return sh.top - 90;

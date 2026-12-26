@@ -34,6 +34,7 @@ try {
     ['语文园地二', 31, '数九歌', 'nines', { width:485, height:335, willow:.29, open:.49, geese:.67, plow:.83 }],
     ['语文园地二', 32, '十二月花名歌', 'blossoms', { width:705, height:872, flowers:Array.from({length:12},(_,i)=>[80,i*60]) }],
     ['语文园地三', 42, '小儿垂钓', 'fishing', { width:323, height:415, shoal:5, wave:.6 }],
+    ['语文园地三', 43, '闻鸡起舞', 'courtyard', { width:745, height:816, calls:[1,5], yard:2, rain:[4,6] }],
     ['语文园地四', 57, '画家乡', 'hometown', { width:1440, height:1600, mountain:1, plain:2, steppe:3, city:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
     ['语文园地七', 98, '夜宿山寺', 'temple', { width:743, height:799, stars:213, rise:.56 }],
@@ -55,12 +56,18 @@ try {
     const content: ZonePack['content'] = { layout:'prose', revision:1, source:{ sha256, bytes:1, pages:last },
       extractor:BOOK_INDEX_VERSION, lessons:[entry], toc:[], pages:[packed] };
     const base = legacyLandscape.sound;
-    const sound = renderer === 'hometown' ? { ...base, second:{
+    const sound = renderer === 'hometown' || renderer === 'courtyard' ? { ...base, second:{
       far:{ ...base.far, loop:[17,22] }, near:{ ...base.near, loop:[7,12] },
-    } } : base;
+    }, ...(renderer === 'courtyard' && { crow:{clip:[23,25],gain:.18} }) } : base;
     const scene = BookSceneSchema.parse({ v:1, page:n, entry:bookLessonKey(entry), zone:q.id, anchor:guideAnchor(packed,q),
       assets:{ink:sha256, far:sha256, near:sha256}, design:{...legacyLandscape, clock, sound, renderer, art} });
     checkScene(content, packed, scene);
+    if (scene.design.renderer === 'courtyard') {
+      const { design } = scene;
+      assert.throws(() => BookSceneSchema.parse({ ...scene, design:{ ...design, art:{ ...art, yard:.5 } } }));
+      assert.throws(() => BookSceneSchema.parse({ ...scene, design:{ ...design,
+        sound:{ ...sound, crow:{clip:[21,25],gain:.18} } } }));
+    }
     const missing = structuredClone(packed);
     missing.zones[0].children![1].children!.shift();
     assert.throws(() => checkScene(content, missing, scene), /本园地/);

@@ -250,6 +250,15 @@ const blossoms = z.strictObject({
   art:z.strictObject({width:z.literal(705),height:z.literal(872),flowers:z.array(point).length(12)}),
 }).refine(({art:a}) => a.flowers.every(([x,y]) => x < a.width && y < a.height) &&
   new Set(a.flowers.map(([x,y])=>x+','+y)).size===12, '花环按农历十二个月各取一朵花');
+// 鸡鸣接在远景文件的两段循环之后，只在朗读跨过指定位置时响一次。
+const courtyard = z.strictObject({
+  renderer:z.literal('courtyard'), ...controls,
+  art:z.strictObject({width:z.literal(745),height:z.literal(816),calls:span,yard:time,rain:span}),
+  sound:fourTracks.safeExtend({crow:z.strictObject({clip:span,gain:unit})}),
+}).refine(({art:a,clock,sound:s}) => s.second.far.loop[1] <= s.crow.clip[0] &&
+  0 < a.calls[0] && a.calls[0] < a.yard && a.yard < a.rain[0] && a.rain[0] < a.calls[1] &&
+  a.calls[1] < a.rain[1] && a.rain[1] < clock.marks.at(-1)!,
+  '鸡鸣不能入循环，先闻鸡再入院，风雨中再闻鸡');
 const praise = z.strictObject({
   renderer:z.literal('praise'), ...controls, sound,
   art:z.strictObject({width:z.literal(1080),height:z.literal(990),dusk:time,chair:time,apples:time}),
@@ -269,7 +278,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
   counters, nines, hillside, hometown,
-  clap, blossoms, praise, lamplight, festival,
+  clap, blossoms, praise, lamplight, festival, courtyard,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

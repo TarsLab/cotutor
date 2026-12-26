@@ -51,7 +51,8 @@ export const FILM_JS = String.raw`
   const filmTitle = () => {
     const spot = readSpot(), top = (LS.readWindow || LS.l?.view)?.[1];
     // 题名显式选择由调用者优先处理。续读和「再听一遍」要用该题自己的动画。
-    if (RD.info[RD.k]?.storyTitle && (RD.finish === RD.k || !RD.done && RD.mode)) return RD.k;
+    // 换到普通题时，窗口里还可能露着上一题或下一题的插图。开关只跟正在读的题走。
+    if (readKind(RD.k) && (RD.finish === RD.k || !RD.done && RD.mode)) return RD.info[RD.k]?.storyTitle ? RD.k : -1;
     // 园地里每题是独立录音，不能越过当前题去借前一题的题名。
     if (RD.info[spot]?.storyTitle) return spot;
     for (let k = RD.nos.length - 1; k >= 0; k--) {

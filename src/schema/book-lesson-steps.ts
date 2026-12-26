@@ -284,8 +284,13 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (relation?.layout === 'mathLesson') {
     const drawing = lessonDrawing(part.zone, part.start);
     if (drawing?.frames[step]?.demo) return part.cells;
-    const { tool, blanks } = relation.parts[relation.starts.indexOf(part.start)];
+    const { tool, blanks, form } = relation.parts[relation.starts.indexOf(part.start)];
     if (tool.kind !== 'order') return [];
+    if (form) {
+      const shown = step - ((drawing?.frames.length ?? 1) - 1 - form.length);
+      const n = form.slice(0, Math.max(0, shown)).join('').split('□').length - 1;
+      return part.cells.slice(0, n);
+    }
     const select = Number(blanks[0]?.kind === 'choice');
     const shown = step - ((drawing?.frames.length ?? 1) - 1 - (blanks.length - select));
     return part.cells.slice(0, select + Math.max(0, shown));

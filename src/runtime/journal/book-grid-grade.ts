@@ -104,12 +104,12 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const { l, r, t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
-    const symbol = comparison || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
+    const symbol = blank?.kind === 'text' || comparison || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
     const horizontal = (symbol || kind === 'fact' || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
     const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
     // 填四则符号时横笔本身就是减号，不能用其它符号的笔高门槛筛掉它。
-    const singleLine = (sharing?.task === 'operators' || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
+    const singleLine = (blank?.kind === 'text' || sharing?.task === 'operators' || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
     const floor = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
     return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
   });

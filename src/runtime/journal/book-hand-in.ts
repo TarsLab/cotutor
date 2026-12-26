@@ -124,7 +124,9 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     const math = mathLessonPlan(zone);
     const blank = math && mathSlot(math, cell)?.blank;
-    const what = blank?.kind === 'fraction' ? '抄写分数，分子在前，用斜线隔开分母'
+    if (blank) position += '，' + blank.label;
+    const what = blank?.kind === 'expression' ? '逐字抄写手写算式，保留所有运算符和括号，不补印好的部分'
+      : blank?.kind === 'fraction' ? '抄写分数，分子在前，用斜线隔开分母'
       : blank?.kind === 'text' ? '只抄手写汉字、符号或字母'
       : campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
       : practice?.task === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'

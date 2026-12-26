@@ -15,6 +15,14 @@ interface Props extends PaperImage {
   change(id: string, ink: Ink): void;
 }
 
+/** 保留原书行间的等号、括号等印刷内容，数字格、运算符和末行的单位分别存笔。 */
+function Working({ rows, field }: { rows: string[]; field(index: number): React.ReactNode }) {
+  let index = 0;
+  return <div className="bk-math-form">{rows.map((row, i) => <div key={i}>
+    {row.split('□').map((label, j) => <span key={j}>{j > 0 && field(index++)}{label}</span>)}
+  </div>)}</div>;
+}
+
 export function MathLessonPaper({ plan, groups, field, disabled, at, change, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper">
@@ -24,6 +32,7 @@ export function MathLessonPaper({ plan, groups, field, disabled, at, change, cro
         <span>{part.prompt}</span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
       <div className="bk-math-fields">{part.blanks.map((blank, index) => {
         const id = groups[group][index];
         const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
@@ -37,7 +46,7 @@ export function MathLessonPaper({ plan, groups, field, disabled, at, change, cro
             : field(group, index)}
           {blank.suffix && <span>{blank.suffix}</span>}
         </div>;
-      })}</div>
+      })}</div>}
     </section>)}
   </div>;
 }

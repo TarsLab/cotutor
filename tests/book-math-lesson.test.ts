@@ -16,6 +16,7 @@ import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, reduceExpression } from '../src/schema/book-math-order.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
@@ -77,7 +78,7 @@ const src = {
     ] },
   },
 };
-const compile = (source: typeof src) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(source) }]);
+const compile = (source: unknown) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(source) }]);
 function reject(change: (item: typeof src) => void, reason: RegExp) {
   const item = structuredClone(src);
   change(item);
@@ -90,6 +91,29 @@ reject(x => { x.explanation.methods[0].steps[3].write![0].text = '22'; }, /原�
 reject(x => { x.activity.parts[1].tool.expression = '8×3−12÷4'; }, /脱式示范/);
 reject(x => { x.activity.fields[1].reverse(); }, /小问没有对应/);
 reject(x => { x.activity.pencil = undefined!; }, /入口/);
+// 原图把中间一步拆成三格，其中减号只有一条横笔。预印一个数时不必重复写。
+const stem = structuredClone(src);
+const split = ['8', '−', '3', '5'];
+stem.activity.keys = split.map(v => [v]);
+stem.activity.parts[1].tool.expression = '2×4−3';
+stem.activity.parts[1].prompt = '计算 2×4−3';
+stem.activity.parts[1].blanks = ['第一个数', '运算符', '第二个数', '结果'].map((label, i) => ({ label, kind: i === 1 ? 'text' : 'digits' }));
+stem.explanation.methods[0].steps[3].write![0].text = '5';
+stem.explanation.follow.entries[1].frames = [tap('先乘'), tap('再减'), show('还剩五。', '2×4−3=5')];
+const form = ['=□□□', '=□'];
+Object.assign(stem.activity.parts[1], { form });
+const splitPages = compile(stem).content.pages as ZonePage[];
+withBookActivities(practiceSummary(splitPages, sha256).activities, () => {
+  const part = pageParts(id)[1];
+  assert.deepEqual(revealedAnswers(part, 0), []);
+  assert.deepEqual(revealedAnswers(part, 1), part.cells.slice(0, 3));
+  assert.deepEqual(revealedAnswers(part, 2), part.cells);
+}, sha256);
+form[0] = '=□□3';
+assert.throws(() => compile(stem), /预印部分/);
+form[0] = '=□□□';
+stem.activity.keys[1] = ['+'];
+assert.throws(() => compile(stem), /补齐的脱式/);
 const pack = compile(src);
 assert.equal(checkGuideRelease(pack), '0.6.7');
 const { papers, positions } = checkBookActivities(pack.content);

@@ -1,4 +1,8 @@
-/* 题干占一行，原图保持原件比例，横竖屏都允许各小问的作答区自然折行。 */
+/* 原图保持原件比例。横竖屏都允许作答区自然折行，脱式每步占一行。 */
+.bk-math-form { width:fit-content; margin:.5em auto 0; }
+.bk-math-form > div,.bk-math-form > div > span { display:flex; align-items:center; gap:.25em; }
+.bk-math-form > div + div { margin-top:.4em; }
+.bk-math-form .bk-blank-target { width:clamp(54px,19vw,110px); }
 .bk-math-paper { color:#193f50; }
 .bk-math-paper .bk-paper-row { padding: .65em 0 .85em; }
 .bk-math-prompt { display:flex; gap:.55em; align-items:baseline; line-height:1.55; text-align:start; }

@@ -28,7 +28,7 @@ const blank = z.discriminatedUnion('kind', [
     .refine(options => new Set(options).size === options.length) }),
 ]);
 export const mathPart = z.strictObject({
-  prompt: text(160), crop: crop.optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
+  prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
 });
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(text(41)).max(256),
@@ -61,6 +61,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (writes.some(w => !printed.includes(w.at) || !fields[i].includes(cells.indexOf(w.at)) ||
         keys[cells.indexOf(w.at)]?.[0] !== w.text)) return '示范须对应本问原格';
+    if (part.form && (part.tool.kind !== 'order' || part.blanks.some(b => b.kind === 'choice' || b.suffix) ||
+        part.form.some(row => !/^=[0-9+−×÷()（）□]*□[0-9+−×÷()（）□]*$/.test(row)) ||
+        part.form.join('').split('□').length - 1 !== part.blanks.length))
+      return '脱式预印部分与格数不符';
     if (part.tool.kind === 'order') {
       const calc = reduceExpression(part.tool.expression);
       if (!calc || mathText(demo.join('')) !== part.tool.expression + '=' + calc.result) return '脱式示范与算式不符';
@@ -71,6 +75,13 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         const allowed = pair ? [pair.left, pair.right] : [first.line.slice(first.left, first.right)];
         if (allowed.some(v => !choices.includes(v)) || choices.some(v => !allowed.includes(v)))
           return '先算哪一步与题面不符';
+      }
+      if (part.form) {
+        let k = 0;
+        const lines = part.form.map(row => row.replaceAll('□', () => expected[k++]).replace(/（[\p{Script=Han}]{1,3}）$/u, ''));
+        if (lines.length > calc.lines.length || lines.some((line, i) => line !== '=' + calc.lines.at(i - lines.length)) ||
+            fields[i].some(index => keys[index].length !== 1)) return '补齐的脱式与运算步骤不符';
+        continue;
       }
       const written = expected.slice(Number(select));
       const answers = written.length === 1 ? [String(calc.result)] : pair && written.length === 2 ? calc.lines.slice(1) : calc.lines;

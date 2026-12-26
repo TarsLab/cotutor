@@ -344,6 +344,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const blank = (text: string) => <span>{text}</span>;
   const gesture = { image, blocked, onSave: storeMove };
   const number = spec && 'badge' in spec ? spec.badge : undefined;
+  // 栏目名可能有好几个字，放进印刷题号的圆圈会遮到题干。完整名称仍由按钮读出。
+  const badge = spec?.layout === 'mathLesson' && number && !/^([0-9]{1,2}|.)$/u.test(number) ? '学' : number;
   const headings = illustrated?.headings;
   const title = lessonHeading(zone);
   const question = (ids: string[], group: number) => {
@@ -397,7 +399,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
         data-medal={showMedal} onClick={() => {
           if (!pen.current) onGuide({ cell: active, editing, top: desk.question.current?.scrollTop, zoom, correction, retry });
-        }}>{number}</button>
+        }}>{badge}</button>
       <span>{title}</span>
     </div>
     <div className="bk-lesson-question" ref={desk.question}>

@@ -126,3 +126,37 @@ export function cut(ink: HTMLImageElement, x: number, y: number, w: number, h: n
   p.drawImage(ink, x, y, w, h, 0, 0, w, h);
   return p.canvas;
 }
+
+// 从浅纸色过渡到透底，保留原画水墨的浓淡。只在建景时处理无字图层。
+export function liftPaper(image: HTMLCanvasElement, dark = 194, paper = 239) {
+  const p = image.getContext('2d')!, pixels = p.getImageData(0, 0, image.width, image.height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const value = Math.min(data[i], data[i+1], data[i+2]);
+    if (value <= dark) continue;
+    const alpha = Math.max(0, (paper - value) / (paper - dark));
+    data[i+3] *= alpha;
+    if (data[i+3]) for (let j = i; j < i + 3; j++) data[j] = paper - (paper - data[j]) / alpha;
+  }
+  p.putImageData(pixels, 0, 0);
+  return image;
+}
+
+// 细柳的叶片沿弯曲的枝条排布，根部不动，越接近梢头越受风。
+export function willow(c: Pen, x: number, y: number, length: number, bend: number, size: number, phase: number) {
+  c.save();
+  c.translate(x,y);
+  const branch = new Path2D();
+  const n = Math.ceil(length / (14 * size));
+  const sway = (q: number) => bend * q * q + 6 * size * q * sin(5*q + phase);
+  branch.moveTo(0,0);
+  for (let i = 1; i <= n; i++) {
+    const q = i / n, dx = sway(q), dy = length*q;
+    branch.lineTo(dx,dy);
+    leaf(c, dx, dy, size*(23 + 12*sin(i+phase)), size*(4 + 3*seed(i+18)),
+      PI/2 - Math.atan((sway(q) - sway(q-.03)) / (.03*length)) + (i%2 ? .58 : -.55) + .14*sin(phase+i),
+      ['#708638a6','#a2b658c4','#4b7139a6','#88a341af'][i%4]);
+  }
+  stroke(c,branch,'#69763eae',1.4*size);
+  c.restore();
+}

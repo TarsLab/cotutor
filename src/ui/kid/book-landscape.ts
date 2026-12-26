@@ -288,7 +288,8 @@ export const LANDSCAPE_JS = String.raw`
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
-      'storm', 'starfruit', 'ford', 'marsh'].includes(design.renderer));
+      'storm', 'starfruit', 'ford', 'marsh', 'kite', 'sprouts', 'trail', 'crayons',
+      'nest', 'orioles', 'lotus', 'cocoon'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;

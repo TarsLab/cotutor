@@ -298,11 +298,54 @@ const marsh = z.strictObject({
 }).refine(({art:a,clock}) => a.sign[1] < clock.marks.at(-1)! && 0 < a.grass && a.grass < a.water &&
   a.water < a.trees && a.trees < a.flowers && a.flowers < a.path && a.path < a.house && a.house < a.stay && a.stay < 1,
   '先竖牌、种草、引水，随后栽树、种花、修路、盖房，最后收牌');
+// 滑杆上的先后顺序也用于倒着观察。讲稿另给朗读时标的动作（问答、飞远）不改变手动位置。
+const kite = z.strictObject({
+  renderer:z.literal('kite'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(715), height:z.literal(911), hand:z.tuple([pixel.min(400).max(535),pixel.min(695).max(742)]),
+    wings:pixel.min(140).max(244) }),
+});
+const sprouts = z.strictObject({
+  renderer:z.literal('sprouts'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(539), height:z.literal(703), grass:unit, flowers:unit, buds:unit, brook:unit }),
+}).refine(({art:a}) => 0 < a.grass && a.grass < a.flowers && a.flowers < a.buds && a.buds < a.brook && a.brook < 1,
+  '先见草尖、花朵、嫩芽，后见解冻的溪水');
+const trail = z.strictObject({
+  renderer:z.literal('trail'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1434), height:z.literal(1017), spill:unit, spring:unit, bloom:unit }),
+}).refine(({art:a}) => 0 < a.spill && a.spill < a.spring && a.spring < a.bloom && a.bloom < 1,
+  '包裹先漏，入春再开花');
+const crayons = z.strictObject({
+  renderer:z.literal('crayons'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(1017), green:unit, red:unit, blue:unit, sun:unit }),
+}).refine(({art:a}) => 0 < a.green && a.green < a.red && a.red < a.blue && a.blue < a.sun && a.sun < 1,
+  '草坪、野花、天空和太阳依次着色');
+const nest = z.strictObject({
+  renderer:z.literal('nest'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(717), height:z.literal(1276), chicks:unit, sunrise:unit,
+    calls:z.tuple([span,span,span,span]) }),
+}).refine(({art:a,clock}) => 0 < a.chicks && a.chicks < a.sunrise && a.sunrise < 1 &&
+  a.calls.every(([start,end],i) => (!i || start >= a.calls[i-1][1]) && end <= clock.marks.at(-1)!),
+  '先见雏鸟再日出，喜鹊母子依次开口');
+const orioles = z.strictObject({
+  renderer:z.literal('orioles'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(716), height:z.literal(900), flight:unit, window:unit, boats:unit }),
+}).refine(({art:a}) => 0 < a.flight && a.flight < a.window && a.window < a.boats && a.boats < 1,
+  '随白鹭抬头，再看窗中雪岭与江船');
+const lotus = z.strictObject({
+  renderer:z.literal('lotus'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(718), height:z.literal(1020), rows:z.int().min(5).max(12), horizon:pixel.min(760).max(920) }),
+});
+const cocoon = z.strictObject({
+  renderer:z.literal('cocoon'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(1165), weave:unit, rest:unit, hatch:unit, flight:unit, fade:span }),
+}).refine(({art:a,clock}) => 0 < a.weave && a.weave < a.rest && a.rest < .5 && .5 < a.hatch && a.hatch < a.flight &&
+  a.flight < 1 && a.fade[1] <= clock.marks.at(-1)!, '茧中静候后才破茧、展翅，读完前飞远');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
   counters, nines, hillside, hometown,
   clap, blossoms, praise, lamplight, festival, courtyard, storm, starfruit, ford, marsh,
+  kite, sprouts, trail, crayons, nest, orioles, lotus, cocoon,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

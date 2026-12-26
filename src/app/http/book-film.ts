@@ -14,6 +14,8 @@ const CHINESE_2B = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const secondTerm: Bindings = {
   storm: '雷雨@77', starfruit: '画杨桃@63', ford: '小马过河@66', marsh: '青蛙卖泥塘@95',
+  kite:'村居@7', sprouts:'找春天@9', trail:'开满鲜花的小路@11', crayons:'彩色的梦@47',
+  nest:'枫树上的喜鹊@53', orioles:'绝句@74', lotus:'晓出净慈寺送林子方@75', cocoon:'小毛虫@99',
 };
 const firstTerm: Bindings = {
   courtyard:'闻鸡起舞@43',

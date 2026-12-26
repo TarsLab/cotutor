@@ -50,6 +50,14 @@ import { createStormPainter } from './storm-background.ts';
 import { createStarfruitPainter } from './starfruit-background.ts';
 import { createFordPainter } from './ford-background.ts';
 import { createMarshPainter } from './marsh-background.ts';
+import { createKitePainter } from './kite-background.ts';
+import { createSproutsPainter } from './sprouts-background.ts';
+import { createTrailPainter } from './trail-background.ts';
+import { createCrayonsPainter } from './crayons-background.ts';
+import { createNestPainter } from './nest-background.ts';
+import { createOriolesPainter } from './orioles-background.ts';
+import { createLotusPainter } from './lotus-background.ts';
+import { createCocoonPainter } from './cocoon-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
@@ -61,6 +69,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   counters:1, nines:1, hillside:2, hometown:2,
   clap:2, blossoms:1, praise:3, lamplight:2, festival:3, courtyard:1,
   storm:1, starfruit:2, ford:3, marsh:3,
+  kite:1, sprouts:1, trail:2, crayons:2, nest:2, orioles:1, lotus:1, cocoon:2,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -133,6 +142,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'starfruit': return createStarfruitPainter(canvas, ink, d.art, offset);
     case 'ford': return createFordPainter(canvas, ink, d.art, offset);
     case 'marsh': return createMarshPainter(canvas, ink, d.art, offset);
+    case 'kite': return createKitePainter(canvas, ink, d.art);
+    case 'sprouts': return createSproutsPainter(canvas, ink, d.art);
+    case 'trail': return createTrailPainter(canvas, ink, d.art, offset);
+    case 'crayons': return createCrayonsPainter(canvas, ink, d.art, offset);
+    case 'nest': return createNestPainter(canvas, ink, d.art, offset);
+    case 'orioles': return createOriolesPainter(canvas, ink, d.art);
+    case 'lotus': return createLotusPainter(canvas, ink, d.art);
+    case 'cocoon': return createCocoonPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -226,6 +243,11 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'starfruit': return sh.top + (sh === sheet ? 0 : 436);
         case 'ford': return sh.top + (sh === pages[1] ? -78 : 756);
         case 'marsh': return sh.top + 751;
+        case 'kite': return sh.top + 635 * (1 - scene.distance);
+        case 'orioles': return sh.top + (scene.distance > .32 && scene.distance < .64 ? 60 : 671);
+        case 'sprouts': case 'trail': case 'lotus': return sh.top + 708;
+        case 'crayons': return sh.top + (scene.distance > .36 && scene.distance < .61 ? 0 : 658);
+        case 'cocoon': case 'nest': return sh.top + (sh === sheet ? 0 : 718);
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
         case 'pond': return sh.top + (sh === sheet ? 795 : -92);
@@ -270,7 +292,9 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (kind === 'starfruit' && sh !== sheet && top > sh.top + 456 && bottom < sh.top + 452 + height * .94)
         return sh.top + 452;
       if (kind === 'ford' && sh === pages[1] && bottom - sh.top + 78 < height * .96) return sh.top - 78;
-      if (kind === 'storm' || kind === 'marsh' || (kind === 'ford' && sh === sheet)) {
+      if (kind === 'storm' || kind === 'marsh' || (kind === 'ford' && sh === sheet) ||
+          kind === 'trail' || kind === 'sprouts' || kind === 'crayons' || kind === 'lotus' ||
+          ((kind === 'nest' || kind === 'cocoon') && sh !== sheet)) {
         const start = Math.max(0, sh.height - height);
         if (top - sh.top > start + 84) return sh.top + start;
       }

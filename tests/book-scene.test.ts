@@ -223,8 +223,26 @@ try {
     art:{ width:1074, height:656, eyes:[.095,.46,.82], crossing:[7,8] } };
   const marsh: LandscapeDesign = { ...controls, renderer:'marsh', sound:fields.sound,
     art:{ width:1429, height:1017, sign:[2,3], grass:.11, water:.33, trees:.56, flowers:.65, path:.72, house:.8, stay:.92 } };
+  const kite: LandscapeDesign = { ...controls, renderer:'kite',
+    art:{ width:715, height:911, hand:[502,704], wings:214 } };
+  const sprouts: LandscapeDesign = { ...controls, renderer:'sprouts', sound:fields.sound,
+    art:{ width:539, height:703, grass:.16, flowers:.32, buds:.49, brook:.66 } };
+  const trail: LandscapeDesign = { ...controls, renderer:'trail', sound:fields.sound,
+    art:{ width:1434, height:1017, spill:.16, spring:.43, bloom:.78 } };
+  const crayons: LandscapeDesign = { ...controls, renderer:'crayons', sound:fields.sound,
+    art:{ width:1432, height:1017, green:.08, red:.21, blue:.34, sun:.68 } };
+  const nest: LandscapeDesign = { ...controls, renderer:'nest',
+    art:{ width:717, height:1276, chicks:.48, sunrise:.78, calls:[[1,2],[3,4],[6,7],[8,10]] } };
+  const orioles: LandscapeDesign = { ...controls, renderer:'orioles',
+    art:{ width:716, height:900, flight:.22, window:.53, boats:.77 } };
+  const lotus: LandscapeDesign = { ...controls, renderer:'lotus',
+    art:{ width:718, height:1020, rows:9, horizon:812 } };
+  const cocoon: LandscapeDesign = { ...controls, renderer:'cocoon', slider:{...controls.slider,middle:'茧中'},
+    art:{ width:1432, height:1165, weave:.26, rest:.48, hatch:.58, flight:.82, fade:[8,10] } };
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
+    [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
+    [53,'枫树上的喜鹊',nest], [74,'绝句',orioles], [75,'晓出净慈寺送林子方',lotus], [99,'小毛虫',cocoon],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -244,7 +262,7 @@ try {
     assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
     rejectArt(design, { height:1 });
   }
-  for (const design of [storm, marsh]) {
+  for (const design of [storm, marsh, sprouts, trail, crayons]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(storm, { return:.81 });
@@ -257,6 +275,20 @@ try {
   rejectArt(marsh, { trees:.68 });
   rejectArt(marsh, { sign:[1,10] });
   rejectArt(marsh, { stay:.8 });
+  rejectArt(kite, { hand:[356,704] });
+  rejectArt(kite, { wings:450 });
+  rejectArt(sprouts, { buds:.68 });
+  rejectArt(trail, { spill:.44 });
+  rejectArt(crayons, { red:.36 });
+  rejectArt(nest, { calls:[[1,3],[2,4],[6,7],[8,10]] });
+  rejectArt(nest, { calls:[[1,3],[3,4],[6,7],[8,11]] });
+  rejectArt(nest, { chicks:.87 });
+  rejectArt(orioles, { boats:.33 });
+  rejectArt(lotus, { rows:19 });
+  rejectArt(lotus, { horizon:620 });
+  rejectArt(cocoon, { rest:.53 });
+  rejectArt(cocoon, { hatch:.45 });
+  rejectArt(cocoon, { fade:[8,11] });
   rejectArt(grass, { blades: 3000 });
   rejectArt(grass, { intro: [4,4] });
   rejectArt(stars, { pole: [500,150] });

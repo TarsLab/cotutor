@@ -2,7 +2,7 @@
  * 随题程序的舞台适配器。只有打开这类题才下发含 WASM 的分片。
  * Worker 里另有执行预算，这里防止初始化、内存不足或意外卡住锁住记录页。
  */
-import { ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';
+import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';
 
 declare const __BOOK_WORKER__: string;
 
@@ -18,6 +18,7 @@ export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame
   // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
   try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
   let timer: number | undefined, input: ProgramInput | undefined, closed = false;
+  let actions: string[] = [];
   function close() {
     if (closed) return;
     closed = true;
@@ -48,10 +49,12 @@ export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame
       }
       return;
     }
+    actions = programActions(frame);
     show(frame, sent);
   };
   return {
     close,
+    allows(action: string) { return !closed && actions.includes(action); },
     step(action: string, state: string, random = Math.random()) {
       if (closed || input || !Number.isFinite(random) || random < 0 || random >= 1) return false;
       input = { action, state, random };

@@ -73,7 +73,9 @@ const waterFade = (a, b, x) => {
   return k * k * (3 - 2 * k);
 };
 const startLushanWater = (ctx, water, far, near, sound = legacyLandscape.sound) => {
-  for (const [buffer, track] of [[far, sound.far], [near, sound.near]]) {
+  const tracks = [[far, sound.far], [near, sound.near]];
+  if (sound.second) tracks.push([far, sound.second.far], [near, sound.second.near]);
+  for (const [buffer, track] of tracks) {
     const source = ctx.createBufferSource(),
       gain = ctx.createGain();
     gain.gain.value = 0;
@@ -85,13 +87,13 @@ const startLushanWater = (ctx, water, far, near, sound = legacyLandscape.sound) 
     source.connect(gain);
     gain.connect(ctx.destination);
     source.start(0, source.loopStart);
-    water.push({ source, gain });
+    water.push({ source, gain, settings:track });
   }
 };
-const mixLushanWater = (ctx, water, distance, gate, sound = legacyLandscape.sound) => {
-  for (const [i, track] of water.entries()) {
-    const settings = i ? sound.near : sound.far;
-    const level = landscapeGain(distance, settings) * gate;
+const mixLushanWater = (ctx, water, distance, gate, time = 0) => {
+  for (const track of water) {
+    const settings = track.settings;
+    const level = landscapeGain(distance, settings, time) * gate;
     if (level === track.target) continue;
     track.target = level;
     track.gain.gain.setTargetAtTime(level, ctx.currentTime, settings.smooth);

@@ -1,4 +1,4 @@
-/** 园地末页自造两道题。同一题里读题名和正文，只有绑定到小篇的第一截能打开动景，不改变原录音的分句。 */
+/** 园地页自造两道题。同一题里读题名和正文，只有绑定到小篇的第一截能打开动景，不改变原录音的分句。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -32,10 +32,11 @@ try {
     ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
     ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
+    ['语文园地七', 98, '夜宿山寺', 'temple', { width:743, height:799, stars:213, rise:.56 }],
     ['语文园地七', 99, '分不清是鸭还是霞', 'ducks', { width:743, height:1058, shatter:.72 }],
     ['语文园地八', 112, '狐假虎威', 'forest', { width:1536, height:1024, skyBottom:477, splitX:625 }],
   ] as const) {
-    const last = n === 17 ? 19 : n;
+    const last = n === 17 ? 19 : n === 98 ? 99 : n;
     const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:last-8, to:last-5, pages:[last-3,last] };
     const page: BookPage = { n, printed:n-5, w:1000, h:1000,
       lines:[row('我爱阅读', 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };
@@ -77,6 +78,10 @@ try {
     if (renderer === 'parcel') {
       assert.equal(await offer(1, { ...zones, scene:{ ...scene, design:{ ...scene.design, renderer:'plum',
         art:{ width:421, height:413, flakes:83, approach:.6 } } } }), null, '同一园地的诗和故事不能共用素材');
+    }
+    if (renderer === 'ducks') {
+      assert.equal(await offer(1, { ...zones, scene:{ ...scene, design:{ ...scene.design, renderer:'temple',
+        art:{ width:743, height:799, stars:213, rise:.56 } } } }), null, '园地七的绕口令不能借用前页的山寺');
     }
     assert.equal(await offer(0), null);
     assert.equal(await offer(1, { ...zones, scene:undefined }), null);

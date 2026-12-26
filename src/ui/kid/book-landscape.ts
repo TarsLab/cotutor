@@ -156,7 +156,7 @@ export const LANDSCAPE_JS = String.raw`
     const sound = p.design.sound;
     if (!p.water.length) startLushanWater(p.ctx, p.water, ...p.buffers, sound);
     // 课本原声比样片的人声轻。全程给朗读留出余量，停读时水声也不突然变大。
-    mixLushanWater(p.ctx, p.water, p.distance, sound.gain, sound);
+    mixLushanWater(p.ctx, p.water, p.distance, sound.gain, p.time);
   };
   const landscapeWater = () => {
     const p = landscape;
@@ -236,7 +236,7 @@ export const LANDSCAPE_JS = String.raw`
     const {slider, sound} = design;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
-      'plum', 'parcel', 'vine', 'river', 'snow', 'ducks'].includes(design.renderer));
+      'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);
@@ -252,7 +252,8 @@ export const LANDSCAPE_JS = String.raw`
       };
       const buffers = await Promise.all([decode(data.far),decode(data.near)]);
       if (p !== landscape) return;
-      if (buffers[0].duration < sound.far.loop[1] || buffers[1].duration < sound.near.loop[1]) throw new Error('duration');
+      const last = sound.second ?? sound;
+      if (buffers[0].duration < last.far.loop[1] || buffers[1].duration < last.near.loop[1]) throw new Error('duration');
       p.buffers = buffers;
     } catch {
       if (p !== landscape) return;

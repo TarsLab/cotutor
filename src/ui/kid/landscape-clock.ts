@@ -54,8 +54,17 @@ export function landscapeDepth(t: number, clock = legacyLandscape.clock): number
   return Math.min(1, Math.max(0, d));
 }
 
-export function landscapeGain(distance: number, track: LandscapeDesign['sound']['far']): number {
+/** 镜头远近决定声源强弱，朗读位置决定此时能否听见。暂停只冻结分镜，循环仍向前播放。 */
+export function landscapeGain(distance: number, track: LandscapeDesign['sound']['far'], time = 0): number {
   let gain = track.gain;
   for (const [a, b, delta] of track.ramps) gain += delta * landscapeEase(a, b, distance);
-  return gain;
+  if (!track.cues) return gain;
+  let [from, level] = track.cues[0];
+  for (let i = 1; i < track.cues.length; i++) {
+    const [to, next] = track.cues[i];
+    if (time < to) return gain * (level + (next - level) * landscapeEase(from, to, time));
+    from = to;
+    level = next;
+  }
+  return gain * level;
 }

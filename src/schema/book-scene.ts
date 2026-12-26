@@ -19,6 +19,9 @@ const plane = z.strictObject({ origin: point, zoom: z.number().min(0).max(5), po
 const envelope = z.tuple([time, time, time, time]).refine(([a, b, c, d]) => a < b && b <= c && c < d, '渐入渐出时间有误');
 const track = z.strictObject({
   loop: span, gain: unit, smooth: z.number().positive().max(1),
+  // 同一视角下，读到细雨才听见雨声。每一项依次为分镜时间和音量系数。
+  cues: z.array(z.tuple([time, unit])).min(2).max(32).refine(points =>
+    points[0]?.[0] === 0 && points.every(([at],i) => !i || at > points[i-1][0]), '声音时标须从零开始逐项递增').optional(),
   // 登楼时河声减弱、风声增强。即使变化区间重叠，两端也不能越界。
   ramps: z.array(z.tuple([unit, unit, delta]).refine(([a, b]) => a < b)).max(8),
 }).refine(t => {
@@ -51,6 +54,9 @@ const controls = {
   }).refine(s => [s.area, s.exclude].every(([l, t, r, b]) => l < r && t < b && r <= 1000), '滑动区域有误'),
 };
 const sound = z.strictObject({ label: label.optional(), gain: unit, far: track, near: track });
+// 四季沿用两个音频文件。前一段循环春、夏，后一段循环秋、冬，四段共用滑杆。
+const seasons = sound.extend({ second: z.strictObject({ far:track, near:track }) }).refine(s =>
+  s.far.loop[1] <= s.second.far.loop[0] && s.near.loop[1] <= s.second.near.loop[0], '同一文件的季节声不能重叠');
 const waterfall = z.strictObject({
   renderer: z.literal('waterfall'), ...controls,
   art: z.strictObject({
@@ -172,9 +178,27 @@ const ducks = z.strictObject({
   renderer: z.literal('ducks'), ...controls, sound,
   art: z.strictObject({ width:z.literal(743), height:z.literal(1058), shatter:unit.min(.61).max(.88) }),
 });
+const fields = z.strictObject({
+  renderer: z.literal('fields'), ...controls, sound:seasons,
+  art: z.strictObject({ width:z.literal(716), height:z.literal(199), dusk:time }),
+}).refine(({art,clock}) => art.dusk > 0 && art.dusk < clock.marks.at(-1)!, '月下归来须落在朗读中');
+const lake = z.strictObject({
+  renderer: z.literal('lake'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(745), height:z.literal(349), dawn:time, noon:time, rain:time, clear:time }),
+}).refine(({art:a,clock}) => a.dawn < a.noon && a.noon < a.rain && a.rain < a.clear && a.clear < clock.end,
+  '湖面依次展示清晨、中午、细雨与收景');
+const homes = z.strictObject({
+  renderer: z.literal('homes'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(746), height:z.literal(979), build:time, winter:time, thaw:time, blizzard:time, dawn:time }),
+}).refine(({art:a,clock}) => a.build < a.winter && a.winter < a.thaw && a.thaw < a.blizzard && a.blizzard < a.dawn &&
+  a.dawn < clock.marks.at(-1)!, '喜鹊先做窝，入冬后依次经历天晴、风雪与天明');
+const temple = z.strictObject({
+  renderer: z.literal('temple'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(743), height:z.literal(799), stars:z.int().min(60).max(320), rise:unit.min(.35).max(.78) }),
+});
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
-  vine, river, snow, ducks,
+  vine, river, snow, ducks, fields, lake, homes, temple,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

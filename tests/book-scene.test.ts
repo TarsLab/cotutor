@@ -138,10 +138,23 @@ try {
   const river: LandscapeDesign = { ...controls, renderer:'river', art:{ width:746, height:1060, bend:.23, spring:.48, falls:.73 } };
   const snow: LandscapeDesign = { ...controls, renderer:'snow', art:{ width:747, height:2074, flakes:130, approach:4 } };
   const ducks: LandscapeDesign = { ...controls, renderer:'ducks', art:{ width:743, height:1058, shatter:.72 } };
+  const fields: LandscapeDesign = { ...controls, renderer:'fields', art:{ width:716, height:199, dusk:3 },
+    sound:{ ...controls.sound, far:{ ...controls.sound.far, loop:[0,2] }, near:{ ...controls.sound.near, loop:[0,2] },
+      second:{ far:{ ...controls.sound.far, loop:[2,4] }, near:{ ...controls.sound.near, loop:[3,5] } } } };
+  const lakeRain: LandscapeDesign['sound']['near'] = {
+    ...controls.sound.near, gain:.25, ramps:[[0,1,.5]], cues:[[0,0],[4,0],[6,1],[8,.5]],
+  };
+  const lake: LandscapeDesign = { ...controls, renderer:'lake', sound:{ ...controls.sound, near:lakeRain },
+    art:{ width:745, height:349, dawn:1, noon:3, rain:4, clear:8 } };
+  const homes: LandscapeDesign = { ...controls, renderer:'homes', art:{
+    width:746, height:979, build:1, winter:3, thaw:4, blizzard:6, dawn:8,
+  }};
+  const temple: LandscapeDesign = { ...controls, renderer:'temple', art:{ width:743, height:799, stars:213, rise:.56 } };
   for (const [page, entry, design] of [
     [87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts],
     [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
     [65, '我要的是葫芦@65', vine], [106, '快乐的小河@106', river], [86, '江雪@86', snow], [99, '语文园地七@96', ducks],
+    [28, '田家四季歌@28', fields], [50, '日月潭@50', lake], [61, '寒号鸟@61', homes], [98, '语文园地七@96', temple],
   ] as const) {
     const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
     assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
@@ -161,10 +174,34 @@ try {
   rejectArt(river, { spring:.75 });
   rejectArt(snow, { flakes:1000 });
   rejectArt(ducks, { shatter:1 });
+  rejectArt(fields, { dusk:0 });
+  rejectArt(fields, { dusk:clock.marks.at(-1) });
+  rejectArt(lake, { rain:3 });
+  rejectArt(lake, { clear:clock.end });
+  rejectArt(homes, { thaw:7 });
+  rejectArt(homes, { dawn:clock.marks.at(-1) });
+  rejectArt(temple, { stars:321 });
+  rejectArt(temple, { rise:.8 });
+  // 春秋共用一份远声，夏冬共用一份近声。同一文件中的循环可以首尾相接，不能重叠。
+  const rejectSound = (design: LandscapeDesign, sound: object) => {
+    assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound } }).success, false, JSON.stringify(sound));
+  };
+  rejectSound(fields, controls.sound);
+  rejectSound(lake, fields.sound);
+  const { second } = fields.sound;
+  for (const key of ['far','near'] as const) {
+    rejectSound(fields, { ...fields.sound, second:{ ...second, [key]:{ ...second[key], loop:[1.99,4] } } });
+  }
+  for (const cues of [[[1,0],[4,1]], [[0,0],[4,1],[4,0]], [[0,0],[6,1],[4,0]], [[0,0],[4,1.1]]]) {
+    rejectSound(lake, { ...lake.sound, near:{ ...lakeRain, cues } });
+  }
+  // 同一镜头读到细雨才渐响，回拖恢复时标对应的强度。没有时标的旧轨道只随远近变化。
+  assert.deepEqual([0,4,5,6,8,11,5].map(t => landscapeGain(.5,lakeRain,t)), [0,0,.25,.5,.25,.25,.25]);
+  assert.deepEqual([0,.5,1].map(x => landscapeGain(x,lakeRain,5)), [.125,.25,.375]);
+  assert.deepEqual([0,4,8,11].map(t => landscapeGain(.65,rain,t)), [.25,.25,.25,.25]);
   assert.deepEqual([0,.65,1].map(x => landscapeGain(x,rain)),[0,.25,0]);
   for (const ramps of [[[.4,.5,-.25],[.6,.9,.25]], [[.2,.6,.7],[.4,.7,.45]]]) {
-    const invalid: unknown = { ...weather, sound:{ ...weather.sound, near:{ ...rain, ramps } } };
-    assert.equal(BookSceneSchema.safeParse({ ...scene, design:invalid }).success, false);
+    rejectSound(weather, { ...weather.sound, near:{ ...rain, ramps } });
   }
 
   // 题名后两段共五句。段间照样插值，最后从浓雾回到雾散，回拖录音能恢复原来的浓度。

@@ -18,6 +18,7 @@ const entries = {
   grass: '敕勒歌@87', stars: '数星星的孩子@37', gifts: '纸船和风筝@103',
   sword: '刻舟求剑@71', forest: '狐假虎威@112',
   vine: '我要的是葫芦@65', snow: '江雪@86', ducks: '分不清是鸭还是霞@99', river: '快乐的小河@106',
+  fields: '田家四季歌@28', lake: '日月潭@50', homes: '寒号鸟@61', temple: '夜宿山寺@98',
 };
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
@@ -69,7 +70,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     // 园地按题录音。题名是第一截，整题只用原页动景，不从栏目名或其它练习寻找影片。
     if (sha !== CHINESE_2A || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
         scene.page < entry.pages[0] || scene.page > entry.pages[1] ||
-        scene.page !== part.line.n || !['sword', 'forest', 'plum', 'parcel', 'ducks'].includes(scene.design.renderer)) return null;
+        scene.page !== part.line.n || !['sword', 'forest', 'plum', 'parcel', 'ducks', 'temple'].includes(scene.design.renderer)) return null;
     key = entries[scene.design.renderer];
     if (key !== part.sents[0].replace(/。$/, '') + '@' + part.line.n) return null;
   } else {

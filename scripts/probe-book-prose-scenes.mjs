@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude]
+ * --altitude 验田家四季歌、日月潭和寒号鸟，加 --garden 验园地七的夜宿山寺。
  * --river 验葫芦、江雪和小河，加 --garden 验园地七的鸭与霞。
  * --first 验第一单元三篇正文，加 --garden 验园地一同目录的诗和故事。
  */
@@ -31,7 +32,14 @@ const garden = process.argv.includes('--garden');
 const batch = process.argv.includes('--batch');
 const first = process.argv.includes('--first');
 const river = process.argv.includes('--river');
-const lessons = river && garden ? [
+const altitude = process.argv.includes('--altitude');
+const lessons = altitude && garden ? [
+  { title: '夜宿山寺', n: 98, renderer: 'temple', sides: ['山脚', '星空'], sheets: 1, y: .32, read: 3, turn: 4, unit: 5 },
+] : altitude ? [
+  { title: '田家四季歌', n: 28, renderer: 'fields', sides: ['春天', '冬天'], sheets: 2, y: .76, read: 2, turn: 4 },
+  { title: '日月潭', n: 50, renderer: 'lake', sides: ['湖面', '高空'], sheets: 1, y: .90, read: 2, turn: 4 },
+  { title: '寒号鸟', n: 61, renderer: 'homes', sides: ['崖缝', '鸟窝'], sheets: 3, y: .139, read: 1, turn: 5 },
+] : river && garden ? [
   { title: '分不清是鸭还是霞', n: 99, renderer: 'ducks', sides: ['天上霞', '水中鸭'], sheets: 1, y: .75, read: 4, turn: 6, unit: 7 },
 ] : river ? [
   { title: '我要的是葫芦', n: 65, renderer: 'vine', sides: ['只看果', '看整株'], sheets: 2, y: .43, read: 1, turn: 2 },
@@ -68,7 +76,7 @@ async function shot(name) {
 function observeAudio() {
   localStorage.setItem('kid-mic-ok', '1');
   MediaDevices.prototype.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
-  // 只在最终输出处静音，仍让两路环境声实际解码、混音和停止。
+  // 只在最终输出处静音，仍让各路环境声实际解码、混音和停止。
   const loops = window.loops = new Set();
   const connect = AudioNode.prototype.connect, start = AudioBufferSourceNode.prototype.start;
   AudioNode.prototype.connect = function (dest, ...args) {
@@ -170,6 +178,7 @@ async function run() {
   for (const { title, n, renderer, sides, sheets, y, read, turn, unit } of lessons) {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
+    const tracks = renderer === 'fields' ? 4 : 2;
     console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
     const [lesson, start] = scene.entry.split('@');
     await rememberBook(ws, basename(pdf), lesson, new Date(), [0, 0, 1000, 1523], scene.entry, source.sha256);
@@ -218,13 +227,13 @@ async function run() {
     assert.equal(await art.count(), sheets);
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
     assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
-    await loops(2);
+    await loops(tracks);
     await shot(title + '-开关');
     await sound.tap();
     await loops(0);
     await pressed(animation, true);
     await sound.tap();
-    await loops(2);
+    await loops(tracks);
     await hold.tap();
     await page.locator('#st-reader').waitFor({ state: 'hidden' });
     // 初景可能离左端只有两三个像素，先拉开，避免触屏把短拖当成轻点。
@@ -262,7 +271,7 @@ async function run() {
     await pressed(animation, false);
     await animation.tap();
     await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
-    await loops(2);
+    await loops(tracks);
     const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
     await play.tap();
     const response = await timing;
@@ -293,15 +302,18 @@ async function run() {
     await page.waitForFunction(() => performance.now() >= document.querySelector('#st-reader').blockedUntil);
     await play.tap();
     await page.locator('#cv-hold[data-reader="接着读"]').waitFor();
-    await loops(2);
+    await loops(tracks);
     const paused = await page.evaluate(() => window.bookReading.currentTime);
     await page.waitForTimeout(500);
     const target = landscapeDepth(landscapeTime(times, 0, end, paused * 1000, clock, garden), clock);
     await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value) / 1000 - d) < .02, target);
+    // 冬天只有几句，半速留出在续页拖到两端的时间。换篇再从气泡切回常速。
+    if (altitude && !garden) await page.locator('#reader-speeds [data-r="' + (n === 28 ? .5 : 1) + '"]').tap();
     await play.tap();
     await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, paused);
+    if (altitude && !garden) assert.equal(await page.evaluate(() => window.bookReading.playbackRate), n === 28 ? .5 : 1);
     await seek(turn);
-    await loops(2);
+    await loops(tracks);
     await shot(title + (garden ? '-转折' : '-跨页'));
     if (sheets > 1) {
       const second = art.nth(1), b = await second.boundingBox();
@@ -317,7 +329,7 @@ async function run() {
       await follow.tap();
     }
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = garden || batch || first || river ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = garden || batch || first || river || altitude ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -334,11 +346,11 @@ async function run() {
       await drag(1000);
       assert.notEqual((await art.last().evaluate(sample)).green, low.green);
       assert.deepEqual(await ink.last().evaluate(sample), letters);
-      await shot(title + '-荷叶上');
+      await shot(title + (n === 61 ? '-寒冬' : '-荷叶上'));
     }
     if (garden) {
       await page.locator('#st-reader[data-content^="done"]').waitFor();
-      await loops(2);
+      await loops(tracks);
       await page.locator('#reader-animation[aria-pressed="true"]').waitFor();
       await page.waitForFunction(() => performance.now() >= document.querySelector('#st-reader').blockedUntil);
       if (n === 17) {
@@ -354,7 +366,7 @@ async function run() {
         const openStory = page.waitForResponse(r => r.url().includes('play=landscape'));
         await animation.tap();
         assert.equal((await (await openStory).json()).page, 19);
-        await loops(2);
+        await loops(tracks);
         const readStory = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
         await play.tap();
         const storyReply = await readStory;

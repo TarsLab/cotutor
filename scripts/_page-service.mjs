@@ -22,6 +22,9 @@ export async function pageService(dir, options = {}) {
       throw new Error('真脑验收仅限 --live-brain 指定的数学交题或语文认字课本沙盒');
   }
   const { catalog, member, ...settings } = options;
+  // 只为回环会员模拟跨日使用，真会员验收不能改变自动检查节奏。
+  if (options.autoGuides && (!member?.url || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(member.url).hostname)))
+    throw new Error('自动更新探针只允许回环会员服务');
   if (catalog && (live || !options.sandbox || !options.mathTextbook))
     throw new Error('云端样包只在数学课本试用副本验收');
   // 正式会员路径必须用单独登录的临时 HOME。只让在线子进程使用，离线重启不带任何会员登录。
@@ -70,10 +73,35 @@ export async function pageService(dir, options = {}) {
     if (child.connected) child.disconnect();
     await exit;
   }
+  // 父进程只能等已触发的任务、推进检查时钟，不能由 IPC 代替家庭页面发起更新。
+  let serial = 0;
+  function guideCheckpoint(advance) {
+    const id = ++serial;
+    return new Promise((resolve, reject) => {
+      const target = child;
+      const finish = error => {
+        clearTimeout(timer);
+        target.off('message', received);
+        target.off('exit', stopped);
+        if (error) reject(error);
+        else resolve();
+      };
+      const received = msg => { if (msg?.guideIdle === id) finish(); };
+      const stopped = () => finish(new Error('家庭服务已停止'));
+      const timer = setTimeout(() => finish(new Error('家庭自动检查超时')), 45_000);
+      target.once('exit', stopped);
+      target.on('message', received);
+      target.send({ guideCheckpoint: id, advance }, error => { if (error) finish(error); });
+    });
+  }
   await start();
   return {
     get base() { return base; },
     workspace, squareImages,
+    ...(options.autoGuides && {
+      advanceGuideDay: () => guideCheckpoint(true),
+      guideIdle: () => guideCheckpoint(false),
+    }),
     get offlineFetches() { return offlineFetches; },
     ...((catalog || member || options.offlineOnly) && {
       async restartOffline() {
@@ -113,9 +141,9 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly }, brainHome, offlineRoot) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides }, brainHome, offlineRoot) {
   delete process.env.COTUTOR_WORKSPACE;
-  if (offlineRoot || offlineOnly) {
+  if (offlineRoot || offlineOnly || autoGuides) {
     // 冷启动仅保留本机替身。不能让回环地址通过重定向把请求转到外网。
     const request = globalThis.fetch;
     globalThis.fetch = async (input, init) => {
@@ -292,13 +320,31 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     await turn.done;
   }
   const upgrade = makeLiveUpgrade({ endpoint: mouth.endpoint });
-  const server = createServer(createHandler(ctx));
+  let guides, checkGuides;
+  if (autoGuides) {
+    // 课堂验收只用随包录音，特别是 Safari 和真机上不应申请麦克风或进入实时通话。
+    ctx.bailian = { ...ctx.bailian, blocked: () => true };
+    const { guideUpdates, maintainGuides } = await import('../src/app/member/guide-updates.ts');
+    await maintainGuides(ctx.ws);
+    let now = Date.now(), running;
+    const busy = () => upgrade.openCalls() > 0 || Object.keys(ctx.ws.config.tutors).some(t => ctx.runner.running(t) !== null);
+    guides = guideUpdates(() => ctx.ws, busy, () => now);
+    checkGuides = () => { running = guides.check() ?? running; };
+    process.on('message', async msg => {
+      if (!msg?.guideCheckpoint) return;
+      await running;
+      if (msg.advance) now += 86_400_000;
+      if (process.connected) process.send({ guideIdle: msg.guideCheckpoint });
+    });
+  }
+  const server = createServer(createHandler(ctx, checkGuides));
   server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then((ok) => { if (!ok) socket.destroy(); }); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   return {
     base: 'http://127.0.0.1:' + server.address().port,
     workspace: root,
     async close() {
+      guides?.stop();
       mouth.close();
       server.closeAllConnections();
       await Promise.all([teacher?.close(), tts.close(), new Promise((r) => server.close(r))]);

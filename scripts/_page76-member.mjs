@@ -19,6 +19,7 @@ export async function localPageMember(home, directories) {
   const files = new Map(), signed = new Set(), calls = [];
   const token = randomBytes(32).toString('base64url'), env = 'beta-test';
   const stub = 'https://' + env + '.api.tcloudbasegateway.com/v1/storages/object/sign/cotutor-beta/';
+  const downloads = [];
   let base, objects = 0, usage = 0;
   const bucket = {
     async list(prefix, { limit }) {
@@ -38,7 +39,12 @@ export async function localPageMember(home, directories) {
       return { data: paths.map(path => ({ path, fullSignedURL: stub + path + '?signed=simulated' })) };
     },
   };
-  for (const dir of directories) await publishPageGuide(await preparePageGuide(dir, 'd'.repeat(40)), bucket);
+  const publish = async dir => {
+    const prepared = await preparePageGuide(dir, 'd'.repeat(40));
+    await publishPageGuide(prepared, bucket);
+    return prepared.row;
+  };
+  for (const dir of directories) await publish(dir);
   const handler = beta.makeHandler({
     config: { BETA_BASE: 'https://test.invalid/cotutor-beta', BETA_PAIR_KEY: randomBytes(32).toString('hex'), BETA_ENV_ID: env },
     authProvider: {}, page: '',
@@ -67,6 +73,7 @@ export async function localPageMember(home, directories) {
       if (req.headers.authorization || !signed.has(key) || url.search !== '?signed=simulated') {
         res.writeHead(403); res.end(); return;
       }
+      downloads.push({ sha256: digest(files.get(key)), bytes: files.get(key).length });
       objects++;
       res.writeHead(200); res.end(files.get(key)); return;
     }
@@ -84,6 +91,7 @@ export async function localPageMember(home, directories) {
     writeFileSync(join(session, digest(base) + '.json'), JSON.stringify({ base, token }), { mode: 0o600, flag: 'wx' });
     const live = globalThis.fetch;
     return {
+      base, calls, downloads, publish,
       fetch(input, init) {
         const url = new URL(input.url || input);
         assert.equal(url.origin, new URL(base).origin);

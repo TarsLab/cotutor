@@ -3,6 +3,7 @@
  * 同一个临时家庭和服务进程走家长导入、孩子开书、跟学和重进，区分换稿与重启服务。
  * 加 --publish-trial 才向相邻 cotutor-member 的私有试用区上传并走家长下载，最后离线冷启动。
  * --member-fixtures 签名目录用回环会员服务，读取已签的 A.json、B.json。--member 临时HOME 用已登录的云端试点家庭。
+ * --auto-guides 仅与 --member-fixtures 合用。首装 A 后，在孩子转动时由首页触发 B 自动下载，核对在读讲稿、声音、记录纸和离线恢复。
  * 真云先上架 A，日志出现「等待发布」后上架 B，再创建 --out 目录下的 release-B。--member-latest 临时HOME 只验 B。
  * 会员模式使用独立的普通家庭，探针不读取凭据、不签名、不发布。家长课本页完成安装，断网重启后检查续玩和回退。
  * 保留本机笔迹保存，拦截外站和按句取音。prepareSquares 静音但仍记录真实 Web Audio 播放。
@@ -17,21 +18,22 @@ import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { activityIndex } from '../src/memory/textbook-activity-index.ts';
 import { activeZoneDir, installedZonesDir, guideObjectsDir } from '../src/memory/textbook-disk.ts';
 import { verifyProgramPatch } from '../src/schema/program-patch.ts';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { prepareSquares } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 import { fakeMember } from '../tests/_fake-member.ts';
 
-const { values: { pdf, a, b, out, browser: engine = 'chromium', 'publish-trial': publish,
+const { values: { pdf, a, b, out, browser: engine = 'chromium', 'publish-trial': publish, 'auto-guides': autoGuides,
   member: live, 'member-latest': latest, 'member-fixtures': fixtures } } = parseArgs({
-  options: { 'publish-trial': { type: 'boolean' },
+  options: { 'publish-trial': { type: 'boolean' }, 'auto-guides': { type: 'boolean' },
     ...Object.fromEntries(['pdf', 'a', 'b', 'out', 'browser', 'member', 'member-latest', 'member-fixtures'].map(name => [name, { type: 'string' }])) },
 });
 assert.ok(pdf && (a || latest) && b && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--a、--b 和 PLAYWRIGHT_CORE');
 assert.ok(['chromium', 'webkit'].includes(engine));
 assert.ok([publish, live, latest, fixtures].filter(Boolean).length <= 1, '请选择一种发布或会员验收模式');
+assert.ok(!autoGuides || fixtures, '--auto-guides 只用于 --member-fixtures 本机验收');
 const signal = out && join(out, 'release-B');
 if (live) assert.ok(signal && !existsSync(signal), '先指定没有 release-B 的 --out 目录');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
@@ -67,7 +69,7 @@ const trial = publish ? await cloud() : null;
 const fake = fixtures && await fakeMember();
 const member = fake ? { url: fake.url } : live || latest ? { home: resolve(live || latest) } : undefined;
 const service = await pageService(probeDir('cotutor-probe-program-'), {
-  sandbox: !member, member, catalog: trial?.catalog, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
+  sandbox: !member, member, autoGuides, catalog: trial?.catalog, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
 }).catch(async e => { await trial?.close(); await fake?.close(); throw e; });
 let browser, page, stage, game;
 const shot = async name => {
@@ -258,7 +260,16 @@ async function open(expected = '') {
   await stage.locator('.bk-lesson-guide .bk-work-open').tap();
   await state(expected);
   console.log(engine, '已打开', id, lines.generation, '录音', bundle.clips.length, '恢复步数', expected.length);
-  return { id, url: guide.url(), generation: lines.generation, source: bundle.source };
+  const opened = { id, url: guide.url(), generation: lines.generation, source: bundle.source };
+  if (!autoGuides) return opened;
+  const dir = join(installedZonesDir(service.workspace, fake.textbooks.program.source), '.packages', lines.generation);
+  const raw = readFileSync(join(dir, '.program.zones.json'));
+  const { revision } = verifyProgramPatch(raw, JSON.parse(readFileSync(join(dir, '.program.json'))));
+  const signed = JSON.parse(raw).content.pages[0].zones[0].children[0].teacher.activity.parts[0].work.program;
+  assert.equal(id, signed.id);
+  assert.ok(isDeepStrictEqual(bundle, signed.bundle), '点题返回的玩法和录音应与本代签名包相符');
+  const audio = Object.fromEntries(signed.bundle.clips.map(c => [c.id, digest(Buffer.from(c.mp3, 'base64'))]));
+  return { ...opened, revision, audio };
 }
 
 async function close() {
@@ -306,6 +317,136 @@ async function play(version, count) {
   console.log(engine, version, '转盘记录', turns, '播放次数', await starts());
 }
 
+// 记录 Web Audio 实际启动的原始音频摘要。解码和播放仍由浏览器完成，prepareSquares 只把输出静音。
+async function traceProgramAudio(target) {
+  await target.addInitScript(() => {
+    if (window === window.top) return;
+    const clips = new WeakMap();
+    const decode = AudioContext.prototype.decodeAudioData, start = AudioBufferSourceNode.prototype.start;
+    AudioContext.prototype.decodeAudioData = function (data, ...args) {
+      const hash = crypto.subtle.digest('SHA-256', data.slice(0)).then(bytes =>
+        Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join(''));
+      const task = decode.call(this, data, ...args);
+      task.then(buffer => clips.set(buffer, hash), () => {});
+      return task;
+    };
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args);
+      window.lastProgramAudio = clips.get(this.buffer);
+      return result;
+    };
+  });
+}
+
+async function replay(program, cue) {
+  const before = await starts();
+  await action('listen').tap();
+  await heard(before);
+  const sha = await game.evaluate(() => window.lastProgramAudio);
+  assert.equal(sha, program.audio[cue], '实际播放的声音应来自本局的签名包');
+}
+
+// 模拟孩子在记录纸落笔。由真实输入事件进入保存链，重开时逐笔对照 SVG 路径。
+async function paper(expected, row) {
+  const work = stage.locator('.bk-explore-work');
+  const turns = await game.getAttribute('data-state');
+  await work.getByRole('button', { name: '记一记', exact: true }).tap();
+  const drawing = work.locator('svg[data-drawing]');
+  await drawing.waitFor();
+  const paths = () => drawing.locator('path').evaluateAll(nodes => nodes.map(p => p.getAttribute('d')));
+  assert.deepEqual(await paths(), expected, '本题手写记录必须来自同一玩法');
+  if (row !== undefined) {
+    const { x, y, width, height } = await drawing.boundingBox();
+    await page.mouse.move(x + width * .2, y + height * row);
+    await page.mouse.down();
+    await page.mouse.move(x + width * .55, y + height * (row + .12), { steps: 6 });
+    await page.mouse.up();
+    await drawing.locator('path').nth(expected.length).waitFor({ state: 'attached' });
+  }
+  const saved = await paths();
+  assert.equal(saved.length, expected.length + Number(row !== undefined));
+  assert.deepEqual(saved.slice(0, expected.length), expected);
+  await shot('记录-' + saved.length + '笔-' + turns.length + '步');
+  await work.getByRole('button', { name: '回到游戏', exact: true }).tap();
+  await state(turns);
+  return saved;
+}
+
+async function rotateGame(portrait, expected) {
+  const viewport = portrait ? { width: 768, height: 1024 } : { width: 1024, height: 768 };
+  await page.setViewportSize(viewport);
+  await game.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await state(expected);
+  for (const target of [game.locator('svg'), action('spin'), action('listen')]) {
+    const rect = await target.boundingBox();
+    assert.ok(rect && rect.width > 0 && rect.height > 0 && rect.x >= -1 && rect.y >= -1 &&
+      rect.x + rect.width <= viewport.width + 1 && rect.y + rect.height <= viewport.height + 1, '转屏后转盘和按钮应在视口内');
+  }
+  await shot((portrait ? '竖屏-' : '横屏-') + expected.length + '步');
+}
+
+async function updateDuringPlay(first) {
+  const prior = await spinTo(9);
+  const note = await paper([], .2);
+  await service.advanceGuideDay();
+  const before = fake.calls.length;
+  const next = JSON.parse(readFileSync(join(fixtures, 'B.json')));
+  const raw = readFileSync(b);
+  verifyProgramPatch(raw, next);
+  const root = installedZonesDir(service.workspace, next.source);
+  fake.textbooks.program = next;
+  fake.content['program.zones.json'] = raw;
+  // 卡在第二次下载的响应头前。孩子在旧版转完第十次，等文件到齐再检查原来的声音和记录。
+  const pending = Promise.withResolvers(), release = Promise.withResolvers();
+  fake.state.onObject = async path => {
+    pending.resolve(path);
+    await release.promise;
+  };
+  let turns;
+  try {
+    const home = await browser.newPage({ serviceWorkers: 'block' });
+    try {
+      await prepareSquares(home);
+      await home.route(/^https?:/, route => new URL(route.request().url()).origin === service.base ? route.continue() : route.abort());
+      await Promise.all([home.waitForResponse(r => r.url() === service.base + '/api/kid/home' && r.ok()), home.goto(service.base)]);
+    } finally { await home.close(); }
+    const timeout = AbortSignal.timeout(15000);
+    assert.equal(await Promise.race([pending.promise, new Promise((_, reject) =>
+      timeout.addEventListener('abort', () => reject(Error('打开首页没有自动取新版转盘'))))]), 'program.zones.json');
+    await rotateGame(true, prior);
+    turns = await spinTo(10);
+    assert.equal(turns.slice(0, 9), prior);
+    assert.equal(basename(await activeZoneDir(root)), first.generation, '下载未完成，不能替换旧版');
+  } finally {
+    release.resolve();
+    delete fake.state.onObject;
+  }
+  await service.guideIdle();
+  const active = await activeZoneDir(root);
+  assert.notEqual(basename(active), first.generation);
+  const installed = readFileSync(join(active, '.program.zones.json'));
+  const proof = verifyProgramPatch(installed, JSON.parse(readFileSync(join(active, '.program.json'))));
+  assert.equal(proof.revision, next.revision);
+  assert.ok(installed.equals(raw));
+  const requests = fake.calls.slice(before).filter(c => c.store || c.url.startsWith('/v1/programs/'));
+  assert.equal(requests.length, 3);
+  const [check, sign, file] = requests;
+  const params = new URL(check.url, fake.url).searchParams;
+  assert.ok(check.auth && sign.auth && !file.auth && file.store);
+  assert.equal(params.get('check'), '1');
+  assert.equal(params.get('current'), String(first.revision));
+  assert.ok(!new URL(sign.url, fake.url).searchParams.has('check'));
+  await state(turns);
+  await replay(first, 'switch');
+  const notes = await paper(note, .55);
+  // B 版十次结束，原课还能继续转第十一次。三段落点均须在断网回退后逐一还原。
+  await rotateGame(false, turns);
+  const saved = await spinTo(11);
+  assert.equal(saved.slice(0, 10), turns);
+  console.log(engine, '首页自动更新', first.revision, '→', next.revision, '仅下载一次', raw.length, '字节，课中转屏、第十次落点、换人录音及两笔记录通过');
+  return { ...first, notes, saved };
+}
+
 async function startBrowser() {
   browser = await playwright[engine].launch(engine === 'chromium'
     ? { args: QUIET_ARGS, executablePath: process.env.CHROME_BIN } : { executablePath: process.env.WEBKIT_BIN });
@@ -318,13 +459,14 @@ async function enter() {
   page.on('pageerror', e => failures.push(e.message));
   page.on('websocket', ws => { if (new URL(ws.url()).host !== new URL(service.base).host) failures.push(ws.url()); });
   await prepareSquares(page);
+  if (autoGuides) await traceProgramAudio(page);
   await page.route(/^https?:/, async route => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(service.base).origin || url.pathname === '/api/kid/textbook/grid-voice') {
       failures.push(url.href);
       return route.abort();
     }
-    if (url.pathname === '/api/kid/home') {
+    if (!autoGuides && url.pathname === '/api/kid/home') {
       const home = await (await route.fetch()).json();
       return route.fulfill({ json: { ...home, ready: false } });
     }
@@ -339,6 +481,11 @@ async function firstVersion() {
   await install(a);
   await enter();
   const first = await open();
+  if (autoGuides) {
+    const snapshot = await updateDuringPlay(first);
+    await close();
+    return snapshot;
+  }
   await play('A', 20);
   await action('reset').tap();
   await state('');
@@ -374,13 +521,18 @@ try {
   if (member) await checkMember();
   await startBrowser();
   const first = latest ? null : await firstVersion();
-  await install(b);
+  if (!autoGuides) await install(b);
   if (latest) await enter();
   const second = await open();
   if (first) await checkPrevious(first, second);
   if (trial || member) {
     await shot('更新后六格');
+    if (autoGuides) {
+      assert.equal(second.revision, fake.textbooks.program.revision);
+      await replay(second, 'start');
+    }
     const turns = await spinTo(2, true);
+    const notes = autoGuides && await paper([], .4);
     await close();
     // 退出课本会并发刷新首页。等拦截器处理完再关闭浏览器，避免取消尚未读完的首页请求。
     await page.unrouteAll({ behavior: 'wait' });
@@ -388,9 +540,9 @@ try {
     await trial?.close();
     if (fake) {
       const checks = fake.calls.filter(c => c.url.startsWith('/v1/programs/v4/20/') && c.url.includes('&check=1'));
-      assert.equal(checks.length, 3, '未开通、A、B 分别查过一次目录');
+      if (!autoGuides) assert.equal(checks.length, 3, '未开通、A、B 分别查过一次目录');
       assert.ok(checks.every(c => c.auth));
-      assert.equal(fake.calls.filter(c => c.store).length, 4, '只下载 A、中断和损坏的 B 以及重试的 B');
+      assert.equal(fake.calls.filter(c => c.store).length, autoGuides ? 2 : 4, '自动更新只下载 A、B 各一次，手动模式另验中断和损坏的 B');
       assert.ok(!fake.calls.some(c => c.store && c.auth));
     }
     await service.restartOffline();
@@ -405,6 +557,13 @@ try {
     assert.equal(cold.id, second.id);
     assert.equal(cold.generation, second.generation);
     assert.equal(await game.locator('svg path').count(), 9);
+    if (autoGuides) {
+      assert.deepEqual(cold.audio, second.audio);
+      await rotateGame(true, turns);
+      await paper(notes);
+      await replay(cold, 'count');
+      await rotateGame(false, turns);
+    }
     await shot('断网重进');
     console.log(engine, '重启家庭服务和浏览器，断网读取本地 B 版、录音和两次落点');
   }
@@ -418,9 +577,15 @@ try {
     assert.equal(rolled.id, first.id);
     assert.equal(rolled.generation, first.generation);
     assert.equal(rolled.source, first.source);
+    if (autoGuides) {
+      assert.deepEqual(rolled.audio, first.audio);
+      await paper(first.notes);
+      await play('A', 20);
+      console.log(engine, '新旧记录纸独立，离线重启和回退后逐笔复核通过');
+    }
     await shot('离线回退');
     await close();
-    console.log(engine, '离线回退 A 版并恢复更新前的两次落点');
+    console.log(engine, '离线回退 A 版并逐一恢复', first.saved.length, '次落点');
   }
   assert.deepEqual(failures, []);
   if (trial || member) {

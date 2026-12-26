@@ -1,5 +1,7 @@
 /** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
 import { NetworkPicture } from './book-math-network.tsx';
+import { CompassPicture } from './book-math-compass.tsx';
+import { TransferPicture } from './book-math-transfer.tsx';
 import { StraightPicture } from './book-math-straight.tsx';
 import { ObservePicture } from './book-math-observe.tsx';
 import { FoldPicture } from './book-math-fold.tsx';
@@ -44,6 +46,8 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
   const t = Math.max(0, fraction);
   switch (tool.kind) {
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
+    case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
+    case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;
     case 'straight': return <StraightPicture tool={tool} step={step} fraction={t}/>;
     case 'observe': return <ObservePicture tool={tool} step={step} fraction={t}/>;
     case 'fold': return <FoldPicture tool={tool} step={step} fraction={t}/>;

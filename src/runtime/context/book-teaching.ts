@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
@@ -275,6 +276,15 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind === 'strides' && slot.part.tool.kind === 'transfer') {
+      const pts = readStrides(graph, strokes);
+      if (!pts) return position;
+      const tool = slot.part.tool;
+      const segments = pts.slice(1).map((n,i) => (n>pts[i]?'向右':'向左') + (tool.source === '图尺'
+        ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
+          Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
+      return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
     if (graph.kind === 'trace') {
       const line = mathMark(graph, strokes);
       return position + (line ? '孩子画了「' + line + '」。' : '还没画出经过两点的线。');

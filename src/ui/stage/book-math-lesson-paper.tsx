@@ -1,4 +1,6 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { CompassLab } from './book-math-compass.tsx';
+import { StridePaper } from './book-math-transfer.tsx';
 import { TracePaper } from './book-math-straight.tsx';
 import { ObserveLab } from './book-math-observe.tsx';
 import { FoldPaper } from './book-math-fold.tsx';
@@ -56,6 +58,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
       {part.tool.kind === 'fold' && <FoldPaper tool={part.tool} disabled={disabled} ink={at(groups[group][0])}
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
@@ -84,7 +87,9 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
         return <div key={id} className="bk-math-field" data-blank={blank.kind}>
           <span><Formula text={blank.label}/></span>
-          {blank.kind === 'trace' && part.tool.kind === 'straight'
+          {blank.kind === 'strides' && part.tool.kind === 'transfer'
+            ? <StridePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'trace' && part.tool.kind === 'straight'
             ? <TracePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'serial'
             ? <CodePaper {...{ id, disabled }} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>

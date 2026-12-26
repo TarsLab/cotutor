@@ -10,6 +10,7 @@ type Layer = { rect: DOMRect; paint(ctx: Context): void };
 // 保留图元到屏幕的变换。转动的图尺每个刻度都有自己的原点，数字和刻度线要一起转。
 function vector(ctx: Context, svg: SVGSVGElement) {
   for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,ellipse,circle,text')) {
+    if (el.closest('[data-paper-nav]')) continue;
     const m = el.getScreenCTM();
     if (!m) continue;
     const path = new Path2D(el.getAttribute('d') ?? '');

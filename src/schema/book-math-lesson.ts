@@ -10,6 +10,7 @@ import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { networkDrawing, markedLinks, type Links } from './book-math-network.ts';
 import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
+import { compassDrawing, transferDrawing, strideMark } from './book-math-compass.ts';
 import { straightDrawing, traceMark } from './book-math-straight.ts';
 import { observeDrawing } from './book-math-observe.ts';
 import { foldDrawing, faceRead } from './book-math-fold.ts';
@@ -43,6 +44,12 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   switch (tool.kind) {
     case 'network':
       if (graph) networkDrawing(graph, drawing);
+      break;
+    case 'compass':
+      compassDrawing(tool, drawing);
+      break;
+    case 'transfer':
+      transferDrawing(tool, drawing);
       break;
     case 'straight':
       straightDrawing(tool, drawing);
@@ -95,8 +102,11 @@ export function mathChoice(ink: [number, number][][], choices: string[]) {
   if (Number.isInteger(i) && y === 0 && i > 0 && i <= choices.length) return choices[i - 1];
 }
 
-export const localMathBlank = (blank: MathBlank) => blank.kind === 'trace' || blank.kind === 'faces' || blank.kind === 'serial' || blank.kind === 'choice' || blank.kind === 'shade' || blank.kind === 'segment' || blank.kind === 'links';
+/** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
+export const localMathBlank = (blank: MathBlank) =>
+  blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'strides') return strideMark(blank, strokes);
   if (blank.kind === 'trace') return traceMark(blank, strokes);
   if (blank.kind === 'faces') return faceRead(strokes);
   if (blank.kind === 'serial') return serialRead(blank.places, strokes);

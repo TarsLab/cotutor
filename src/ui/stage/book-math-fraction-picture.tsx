@@ -1,11 +1,11 @@
 /** 同一个整体先等分再显色，分母记录份数。比较统一左右端点，加减保留分界，成组物品显示既定的每份数。 */
-import { fractionSign, type FractionTool } from '../../schema/book-math-fraction.ts';
+import { fractionSign, type FractionTool, type Shade } from '../../schema/book-math-fraction.ts';
 import { useId } from 'react';
 import { Pieces, pieceSize, wholePath } from './book-math-pieces.tsx';
 
 const ink = '#213f54', main = '#087468', fill = '#86d5c2', orange = '#ffc782', white = '#fffef8';
 const range = (n: number) => Array.from({ length:n }, (_, i) => i);
-type Props = { tool: FractionTool; step: number; fraction: number };
+type Props = { tool: FractionTool; step: number; fraction: number; piece?: Shade['shape'] };
 
 function Written({ x, y, top, bottom }: { x: number; y: number; top?: number; bottom?: number }) {
   return <g transform={'translate(' + [x,y] + ')'} fontSize="37" fill={ink}>
@@ -36,7 +36,9 @@ function Compare({ tool, step, fraction }: Props) {
 }
 
 /** 小集合按每份真实个数排点，大数用等宽的分组框。框的边数和每份数两个量分开计。 */
-function Sets({ tool, step, fraction }: Props) {
+function Sets({ tool, step, fraction, piece }: Props) {
+  const shape = piece === 'triangles' || piece === 'sticks' || piece === 'apples' || piece === 'smiles' ? piece : 'dots';
+  const two = tool.asks?.includes('pair');
   const { total, bottom, top, unit = '' } = tool;
   const group = total! / bottom;
   const width = 428 / bottom, radius = Math.min(12,(width - 9)/2,80/group);
@@ -50,8 +52,13 @@ function Sets({ tool, step, fraction }: Props) {
       return <g key={i}>
         {partition && <rect x={x+2} y="49" rx="10" width={width-4} height="206" fill={selected ? '#d2f2e5' : '#f7fafb'}
           stroke={selected ? main : '#98b7c4'} strokeWidth="2.4" strokeDasharray={selected ? undefined : '7 5'}/>}
-        {detail ? range(group).map(j => <circle key={j} cx={x+width/2} cy={152 + (j-(group-1)/2)*Math.min(33,180/group)}
-          r={radius} fill={selected ? fill : white} stroke={selected ? main : '#4082a4'} strokeWidth="1.7"/>) :
+        {detail ? range(group).map(j => {
+          const cy = 152 + (j - (group-1)/2) * Math.min(33,180/group);
+          const paint = selected ? two ? '#ff917e' : fill : two && step > 2 ? '#69b9f3' : white;
+          return <g key={j} transform={'translate(' + [x + width/2,cy] + ') scale(' + radius/23 + ') translate(-28,-30)'}>
+            <Pieces shape={shape} count={1} fill={() => paint} stroke={selected ? main : '#4082a4'}/>
+          </g>;
+        }) :
           <text x={x+width/2} y="163" fontSize={Math.min(32, width/2)}>{step > 1 ? group : '？'}</text>}
       </g>;
     })}
@@ -64,10 +71,10 @@ function Sets({ tool, step, fraction }: Props) {
   </g>;
 }
 
-export function FractionPicture({ tool, step, fraction }: Props) {
+export function FractionPicture({ tool, step, fraction, piece }: Props) {
   const clip = useId();
   if (tool.mode === 'compare') return <Compare {...{tool,step,fraction}}/>;
-  if (tool.mode === 'of') return <Sets {...{tool,step,fraction}}/>;
+  if (tool.mode === 'of') return <Sets {...{tool,step,fraction,piece}}/>;
   const { view, top, bottom, other = 0, rows, mode, offset = 0 } = tool;
   const [w,h] = pieceSize(view,bottom,rows), k = Math.min(438/w,234/h);
   const pref = step > 1 ? top : step === 1 ? Math.round(fraction * top) : 0;

@@ -14,7 +14,7 @@ import { reduceExpression } from './book-math-order.ts';
 export type MathPart = z.infer<typeof mathPart>;
 export type MathTool = MathPart['tool'];
 export type MathBlank = MathPart['blanks'][number];
-export type MathPicture = { kind: 'mathLesson'; tool: MathTool };
+export type MathPicture = { kind: 'mathLesson'; tool: MathTool; piece?: Extract<MathBlank, { kind:'shade' }>['shape'] };
 export function mathRows(parts: MathPart[]) {
   return parts.filter(part => part.blanks.length);
 }
@@ -29,8 +29,9 @@ export const calcY = (i: number, rows: number) => 170 + (i - rows / 2) * Math.mi
 export const tileX = (index: number, size: number) => 400 + (index - (size - 1) / 2) * (740 / size);
 export const barY = (i: number, n: number) => 170 + (i - (n - 1) / 2) * 94;
 
-export function mathDrawing({ tool, lines }: MathPart): LessonLayout {
-  const drawing = layout({ kind: 'mathLesson', tool });
+export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
+  const marks = blanks.find(b => b.kind === 'shade');
+  const drawing = layout({ kind: 'mathLesson', tool, ...(marks ? { piece: marks.shape } : {}) });
   switch (tool.kind) {
     case 'fraction':
       fractionDrawing(tool, drawing);

@@ -53,7 +53,8 @@ export function fractionDrawing(t: FractionTool, plan: ReturnType<typeof layout>
   }
   plan.add('group', swipe([62, 153], [480, 153]), undefined, '把整体平均分开');
   if (t.mode === 'of') plan.add('ready', tap(636, 97), undefined, '用总数除以份数，求出每份数');
-  plan.add('ready', tap(278, 153), undefined, '数出要取的几份');
+  const pick = t.mode === 'of' ? 55 + 428 * (t.top - .5) / t.bottom : 278;
+  plan.add('ready', tap(pick, 153), undefined, '数出要取的几份');
   if (t.mode === 'add' || t.mode === 'subtract') {
     const plus = t.mode === 'add';
     plan.add('move', swipe(plus ? [551, 230] : [374, 230], plus ? [374, 230] : [551, 230]),

@@ -26,7 +26,7 @@ export function practicePage(guides: BookGuideArea[]) {
     const plan = bookPlan(zone);
     if (plan?.page !== page) return [];
     const ids = pageCellNames(plan);
-    if (area.regions.length !== ids.length || ids.some(id => !area.regions.some(r =>
+    if ((plan.layout !== 'mathLesson' && area.regions.length !== ids.length) || ids.some(id => !area.regions.some(r =>
       r.id === id && answerRegion(r, true)))) return [];
     const parts = pageParts(zone);
     const steps = area.script.methods[0].steps;

@@ -14,6 +14,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
+import { MathLessonPaper } from './book-math-lesson-paper.tsx';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
@@ -132,7 +133,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const asking = relation?.model.kind === 'ask';
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
-  const markCell = (id: string) => linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
+  const math = spec?.layout === 'mathLesson' ? spec : undefined;
+  const actions = new Set(math?.parts.flatMap(p => p.blanks).flatMap((b, i) => b.kind === 'choice' ? [groups.flat()[i]] : []));
+  const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
   const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
   const fingers = reasoning?.task === 'fingers', pose = asking || hasQuestionPair(zone);
@@ -205,7 +208,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const marks = grid ? illustrationInk(zone).marks : groups.flatMap((_, g) =>
     times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
-    (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
+    !actions.has(id) && (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
     written: digitInk, pending, targets: [...marks, ...writable], readOnly,
     editOnDown: cake || sheet ? edit : undefined,
@@ -263,7 +266,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
       : asking ? '我在看你的问题…' : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';
-    const fields = ids.filter(id => !markCell(id));
+    const fields = ids.filter(id => actions.has(id) || !markCell(id));
     const result = await submit(checking, () => grade.submitGroup(items, operation || choice ? undefined : capturePaper(root, fields), undefined, oral || undefined));
     if (!result?.verdict || ['unavailable', 'pending'].includes(result.verdict)) return;
     const review = afterHandIn(items, result.passed, retry, result.corrections);
@@ -398,6 +401,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : math ? <MathLessonPaper plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+          change={(id, strokes) => {
+            if (pending || pen.current) return;
+            edit(); desk.close(); select(id); input.save(id, strokes);
+          }}/>
         : distance ? <div className="bk-lesson-stem bk-relation-paper bk-distance-paper">
           <DistancePaper plan={distance} {...choiceProps}/>
         </div>

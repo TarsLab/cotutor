@@ -77,7 +77,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
         if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };
         continue;
       }
-      const errors = explanationProblems(q.explanation, target.zone.regions ?? [], target.zone.box);
+      const errors = explanationProblems(q.explanation, q.activity?.layout === 'mathLesson' ? zoneRegions(target.zone) : target.zone.regions ?? [], target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));

@@ -1,0 +1,87 @@
+/**
+ * 随书数学课的编稿和验算。题图坐标是原页千分比。参考答案及可接受的写法只放在教师侧，
+ * 书上已经印着的格按原名绑定，独立思考用的格由附卷补齐。
+ */
+import { z } from 'zod';
+import type { BookExplanation } from './book-explanation.ts';
+import { firstProducts, mathText, reduceExpression } from './book-math-order.ts';
+import { mathMapping, type MathPart } from './book-math-lesson.ts';
+
+const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
+const pos = z.number().min(0).max(1000);
+const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
+const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
+const tool = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
+  z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
+  z.strictObject({ kind: z.literal('bars'), rows: z.array(z.strictObject({
+    name: text(6), blocks: z.array(block).min(1).max(10).refine(bs => {
+      const width = bs.reduce((sum, b) => sum + b.width, 0);
+      return width >= 180 && width <= 1000;
+    }),
+  })).min(1).max(3) }),
+]);
+const field = { label: text(40), suffix: text(12).optional() };
+const blank = z.discriminatedUnion('kind', [
+  z.strictObject({ ...field, kind: z.enum(['digits', 'expression', 'text', 'fraction']) }),
+  z.strictObject({ ...field, kind: z.literal('choice'), choices: z.array(text(22)).min(2).max(10)
+    .refine(options => new Set(options).size === options.length) }),
+]);
+export const mathPart = z.strictObject({
+  prompt: text(160), crop: crop.optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
+});
+export const mathMaterial = {
+  parts: z.array(mathPart).min(1).max(64), printed: z.array(text(41)).max(256),
+  keys: z.array(z.array(text(68)).min(1).max(32)).max(256).optional(),
+};
+
+type Material = { parts: MathPart[]; groups: string[][]; printed: string[]; keys?: string[][] };
+
+export function mathLessonProblem(a: Material, script: BookExplanation) {
+  const cells = a.groups.flat(), { keys, printed } = a;
+  if (!keys || keys.length !== cells.length) return '每个独立答格都要有核对依据';
+  if (new Set(printed).size !== printed.length || printed.some(id => !cells.includes(id))) return '原格重复或未分配';
+  const starts = script.methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  const { fields } = mathMapping(a.parts, printed);
+  if (starts.length !== fields.length || !script.follow) return '逐问讲稿与教具不符';
+  for (const [i, part] of a.parts.entries()) {
+    const entry = script.follow.entries[i], demo = entry?.kind === 'lesson' && entry.frames.at(-1)?.demo;
+    const steps = script.methods[0].steps.slice(starts[i], starts[i + 1]);
+    if (!demo || demo.length !== part.lines || !steps[0].hintSteps || steps[0].partSteps !== steps.length)
+      return '提示、示范或小问停点与题稿不符';
+    const writes = steps.flatMap(step => step.write ?? []);
+    const expected = fields[i].map(slot => keys[slot]?.[0]);
+    for (const [j, b] of part.blanks.entries()) {
+      const slot = fields[i][j], values = keys[slot], id = cells[slot];
+      if (!values?.length || !id) return '答格与核对依据不符';
+      if (b.kind === 'choice' && (printed.includes(id) || values.some(v => !b.choices.includes(v)))) return '选项、原格或作答依据不符';
+      if (new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
+      if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
+      if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';
+    }
+    if (writes.some(w => !printed.includes(w.at) || !fields[i].includes(cells.indexOf(w.at)) ||
+        keys[cells.indexOf(w.at)]?.[0] !== w.text)) return '示范须对应本问原格';
+    if (part.tool.kind === 'order') {
+      const calc = reduceExpression(part.tool.expression);
+      if (!calc || mathText(demo.join('')) !== part.tool.expression + '=' + calc.result) return '脱式示范与算式不符';
+      const pair = firstProducts(part.tool.expression);
+      const select = part.blanks[0]?.kind === 'choice';
+      if (select) {
+        const first = calc.rows[0], choices = keys[fields[i][0]];
+        const allowed = pair ? [pair.left, pair.right] : [first.line.slice(first.left, first.right)];
+        if (allowed.some(v => !choices.includes(v)) || choices.some(v => !allowed.includes(v)))
+          return '先算哪一步与题面不符';
+      }
+      const written = expected.slice(Number(select));
+      const answers = written.length === 1 ? [String(calc.result)] : pair && written.length === 2 ? calc.lines.slice(1) : calc.lines;
+      if (written.length && (written.length !== answers.length || answers.some((v, j) =>
+        written[j] !== v || keys[fields[i][j + Number(select)]].length !== 1))) return '脱式各行或得数与运算顺序不符';
+    }
+  }
+}
+
+export function publicMathLesson<T extends Material>(a: T, script: BookExplanation) {
+  if (mathLessonProblem(a, script)) return;
+  const { keys: _keys, ...publicPlan } = a;
+  return publicPlan;
+}

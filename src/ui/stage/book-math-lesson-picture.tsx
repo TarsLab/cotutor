@@ -1,0 +1,76 @@
+/** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
+import { barY, calcPitch, calcX, calcY, tileX, type MathTool } from '../../schema/book-math-lesson.ts';
+import { reduceExpression } from '../../schema/book-math-order.ts';
+
+const ink = '#193f50', blue = '#116e95', green = '#09796b', amber = '#af5725';
+const colors = [green, blue, amber];
+const paper = ['#dcf4eb', '#deeff7', '#fff0db'];
+
+function Calculation({ expression, step }: { expression: string; step: number }) {
+  const { rows, result } = reduceExpression(expression)!;
+  const n = rows.length;
+  return <g fontFamily="ui-rounded, system-ui, sans-serif">
+    {[...rows.map(r => r.line), String(result)].map((line, i) => {
+      const row = rows[i];
+      if (i > step) return null;
+      const y = calcY(i, n), pitch = calcPitch(line.length), last = !row;
+      const first = calcX(0, line.length), size = Math.min(53, pitch * 1.13, 244 / n);
+      const left = row && calcX(row.left, line.length) - pitch * .5;
+      const width = row && (row.right - row.left) * pitch;
+      return <g key={i} fontSize={size} fill={last ? blue : ink}>
+        {row && <rect x={left} y={y - size * .68} width={width} height={size * 1.36}
+          rx="14" fill={i < step ? '#e9f4ee' : '#fff0d5'}/>}
+        {i > 0 && <text x={first - pitch} y={y + size * .35} fill="#568088">=</text>}
+        {[...line].map((symbol, j) =>
+          <text key={j} x={calcX(j, line.length)} y={y + size * .34}
+            fill={j === row?.op ? i === step ? amber : green : undefined}>{symbol}</text>)}
+        {row && <path d={`M${left + 9} ${y + size * .68} h${width - 18}`}
+          stroke={i === step ? amber : green} strokeWidth="4" strokeLinecap="round"/>}
+      </g>;
+    })}
+  </g>;
+}
+
+export function MathLessonPicture({ tool, step, fraction }: { tool: MathTool; step: number; fraction: number }) {
+  const t = Math.max(0, fraction);
+  switch (tool.kind) {
+    case 'order': return <Calculation expression={tool.expression} step={step}/>;
+    case 'tiles': {
+      const n = tool.items.length, w = 740 / n - 22;
+      return <g>{tool.items.map((label, i) => {
+        const x = tileX(i, n), c = i % colors.length;
+        const done = i < step || i === step && t >= 1, active = i === step;
+        const perLine = Math.ceil(label.length / (label.length <= (n > 2 ? 5 : 8) ? 1 : 2));
+        const lines = [label.slice(0, perLine), label.slice(perLine)].filter(Boolean);
+        return <g key={i} transform={`translate(${x},${167 - (active ? 8 * t : 0)})`}>
+          <rect x={-w / 2} y="-72" width={w} height="144" rx="20" fill={done ? paper[c] : '#f5f6f3'}
+            stroke={active || done ? colors[c] : '#cedddc'} strokeWidth={active ? 4 : 2}/>
+          <circle cx="0" cy="-73" r="20" fill={active || done ? colors[c] : '#68818a'}/>
+          <text y="-65" fontSize="23" fill="white">{i + 1}</text>
+          {lines.map((line, j) => <text key={j} y={14 + (j - (lines.length - 1) / 2) * 40}
+            fontSize={Math.min(38, (w - 14) / perLine)} fill={done ? colors[c] : ink}>{line}</text>)}
+        </g>;
+      })}</g>;
+    }
+    case 'bars': return <g>{tool.rows.map(({ name, blocks }, i) => {
+      let start = 160;
+      const y = barY(i, tool.rows.length);
+      return <g key={i}>
+        <text x="132" textAnchor="end" y={y + 10} fill={ink} fontSize={Math.min(29, 126 / name.length)}>{name}</text>
+        {blocks.map(({ label, width, dashed }, j) => {
+          const x = start, w = width * .6;
+          start += w;
+          const f = i < step ? 1 : i === step ? Math.min(1, Math.max(0, ((start - w - 160) * -1 +
+            blocks.reduce((sum, b) => sum + b.width, 0) * .6 * t) / w)) : 0;
+          return <g key={j}>
+            <rect x={x} y={y - 29} width={w} height="58" fill={dashed ? '#fff8ec' : '#f4f8fa'}/>
+            <rect x={x} y={y - 29} width={w * f} height="58" fill={paper[j % 3]}/>
+            <rect x={x} y={y - 29} width={w} height="58" fill="none" stroke={dashed ? amber : colors[j % 3]}
+              strokeWidth="3" strokeDasharray={dashed ? '8 5' : undefined}/>
+            <text x={x + w / 2} y={y + 10} fill={ink} fontSize={Math.min(32, (w - 7) / label.length)}>{label}</text>
+          </g>;
+        })}
+      </g>;
+    })}</g>;
+  }
+}

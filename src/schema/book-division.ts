@@ -43,6 +43,7 @@ export function divisionPlan(zone: string): DivisionPlan | undefined {
 export function questionName(zone: string) {
   const p = bookPlan(zone);
   const plan = p?.layout === 'custom' ? undefined : p;
+  if (plan?.layout === 'mathLesson' && !/^[0-9]+$/.test(plan.badge)) return plan.badge;
   if (plan?.layout === 'relations' && plan.model.kind === 'contrast') return '想一想';
   if (plan?.layout === 'relations' && plan.model.kind === 'reflection')
     return plan.model.title;

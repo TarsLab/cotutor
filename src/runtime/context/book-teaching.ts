@@ -24,7 +24,9 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
-import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
+import { mathSlot } from '../journal/book-math-lesson-grade.ts';
+import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
@@ -104,7 +106,7 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
 }
 
 function validCell(q: Zone, cell: string) {
-  return attachedCell(q.id, cell) || q.regions?.some(r => pageNumber(q.id) + '.' + r.id === cell &&
+  return attachedCell(q.id, cell) || zoneRegions(q).some(r => pageNumber(q.id) + '.' + r.id === cell &&
     answerRegion(r));
 }
 
@@ -263,6 +265,13 @@ const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'mathLesson') {
+    const slot = mathSlot(spec, cell);
+    if (!slot) return '';
+    const chosen = slot.blank.kind === 'choice' && mathChoice(cells?.[cell] ?? [], slot.blank.choices);
+    return '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。' +
+      (chosen ? '孩子选的是「' + chosen + '」。' : '');
+  }
   if (spec?.layout === 'practice' && isQuestionPlan(spec) ||
       (spec?.layout === 'timesLesson' || spec?.layout === 'relations') && shopping(spec)) {
     const slot = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);

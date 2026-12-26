@@ -2,6 +2,8 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { mathMaterial, mathLessonProblem } from './book-math-lesson-source.ts';
+import { mathMapping } from './book-math-lesson.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
 import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit, type ItemList, itemLayout, rowLimit as handwritingLimit, validItemFields } from './book-exercise-slots.ts';
@@ -106,6 +108,9 @@ const illustration = z.discriminatedUnion('task', [
   z.strictObject({ ...illustrated, task: z.literal('missing'), equations: z.array(name).length(6) }),
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, ...mathMaterial, layout: z.literal('mathLesson'),
+    groups: z.array(z.array(name).min(1).max(9)).max(64),
+    fields: z.array(z.array(z.int().min(0).max(255)).max(9)).min(1).max(64) }),
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
     material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(exerciseLimit).optional(),
     groups: itemGroups, notes: z.array(name).min(1).max(10).optional(),
@@ -181,12 +186,13 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...figure, layout: z.literal('dotFacts') }),
 ]).or(illustration);
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
-type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
+type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'> & { children?: Item[] };
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
 type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
 export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   switch (a?.layout) {
+    case 'mathLesson': return mathMapping(a.parts, a.printed);
     case 'lengthLesson':
     case 'sharingLesson': {
       const shape = a.layout === 'lengthLesson' ? distanceLayouts[a.task] : sharingLayouts[a.task];
@@ -376,9 +382,16 @@ export function activityProblems(q: Item): string[] {
       break;
     }
   }
-  const regions = q.regions ?? [];
+  if (a.layout === 'mathLesson') {
+    const issue = mathLessonProblem(a, q.explanation!);
+    if (issue) errors.push(issue);
+  }
+  function allRegions(node: Item): NonNullable<Item['regions']> {
+    return [...node.regions ?? [], ...(node.children ?? []).flatMap(allRegions)];
+  }
+  const regions = a.layout === 'mathLesson' ? allRegions(q) : q.regions ?? [];
   const printed = pageCellNames(a);
-  if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
+  if ((a.extra && a.pencil === undefined) || (a.layout !== 'mathLesson' && regions.length !== printed.length) ||
     printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))
     errors.push('作答格与原题不符，附卷需页边入口');
   if (a.layout === 'reasoning') {

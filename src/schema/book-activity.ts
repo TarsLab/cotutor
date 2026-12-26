@@ -17,7 +17,7 @@ import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
-  page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
+  page: number; kind: 'problem' | 'example' | 'column' | 'figure' | 'group'; method: string; starts: number[];
 };
 export type BookActivities = Readonly<Record<string, CompiledActivity>>;
 
@@ -35,7 +35,12 @@ export function bookPlan(zone: string) {
 }
 // 这些题的手写格使用整张卷面定位。点击和摆放操作直接读存下的笔迹。
 export function usesFullPaper(layout: GuideActivity['layout']) {
-  return ['lengthLesson', 'campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);
+  return ['mathLesson', 'lengthLesson', 'campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);
+}
+export type MathLessonPlan = Extract<CompiledActivity, { layout: 'mathLesson' }>;
+export function mathLessonPlan(zone: string) {
+  const p = bookPlan(zone);
+  if (p?.layout === 'mathLesson') return p;
 }
 export type LengthLessonPlan = Extract<CompiledActivity, { layout: 'lengthLesson' }>;
 export function lengthLessonPlan(zone: string): LengthLessonPlan | undefined {
@@ -149,6 +154,10 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'mathLesson') {
+    const k = p.parts.flatMap(part => part.blanks)[index].kind;
+    return k === 'expression' || k === 'fraction' ? 'equation' : k === 'text' ? 'unit' : 'digits';
+  }
   if (p.layout === 'lengthLesson') {
     const { mode } = distanceLayouts[p.task];
     return mode === 'sign' ? 'character' : mode === 'unit' ? 'unit' : 'digits';

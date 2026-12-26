@@ -2,6 +2,9 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
+import { gradeMathBlank, mathSlot } from './book-math-lesson-grade.ts';
+import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { checkDistance, distanceMark } from './book-distance-grade.ts';
@@ -80,6 +83,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   const result = rows.map<string | null>(() => '?');
   const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
   const sorting = sortingPlan(zone), length = lengthLessonPlan(zone);
+  const math = mathLessonPlan(zone);
   const comparison = practice?.task === 'symbols' || length?.task === 'compare';
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
@@ -87,6 +91,11 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
       return [];
     }
     const kind = answerKind(zone, cells[i]);
+    const blank = math && mathSlot(math, cells[i])?.blank;
+    if (blank?.kind === 'choice') {
+      result[i] = mathChoice(strokes, blank.choices) ?? '?';
+      return [];
+    }
     if (style === 'reasoning' && kind === 'finger') {
       const [n, y] = strokes[0][0];
       if (strokes.length === 1 && strokes[0].length === 1 && Number.isInteger(n) && n >= 1 && n <= 10 && y === 0)
@@ -156,6 +165,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (math) {
+      if (text.length && text.length <= 100) result[i] = text;
+      return;
+    }
     if (campusPlan(zone)?.task === 'record') {
       if (/^\p{Script=Han}{1,3}$/u.test(text)) result[i] = text;
       return;
@@ -517,11 +530,12 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
 
   // 单格重交和整排同时交也只读一次同一份笔。等模型时不占用书页写队列。
   const reasoning = wholeGroup(rule.zone) ? reasoningPlan(rule.zone) : undefined, word = wordPlan(rule.zone);
+  const math = mathLessonPlan(rule.zone);
   const fresh = todo.filter(r => !checking.has(r.key));
   if (fresh.length) {
     const kinds = fresh.map(r => answerKind(rule.zone, r.cell));
     const equations = kinds.filter(k => k === 'product' || k === 'division').length;
-    const style = reasoning || word || review ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
+    const style = math || reasoning || word || review ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
       : kinds.some(k => k !== 'digits') || divisionPlan(rule.zone)?.layout === 'array' || reasoningPlan(rule.zone)?.task === 'relay' ? 'fact' : 'digits';
     const rows = operation?.kind === 'partition'
       ? Promise.resolve(fresh.map(r => congruentRectangles(operation, r.strokes, Number(rule.answers.get(r.cell))) ? 'yes' : 'no'))
@@ -535,6 +549,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const check = (cell: string, digits: string | null): PaperVerdict => {
       if (digits === null) return 'unavailable';
       if (digits === '?') return 'unclear';
+      if (math) return gradeMathBlank(math, cell, digits, rule.answers.get(cell)!);
       if (operation?.kind === 'partition') return digits === 'yes' ? 'correct' : 'retry';
       if (review) {
         const i = rows.findIndex(group => group.includes(cell));
@@ -565,7 +580,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'
         : missed.some(r => r.verdict === 'unclear') ? 'unclear'
         : missed[0]?.verdict ?? 'correct';
-      if ((word || reasoning || review || practice || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
+      if ((math || word || reasoning || review || practice || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
         result.corrections = missed.filter(r => r.verdict === result.verdict).concat(missed.filter(r => r.verdict !== result.verdict)).map(r => r.cell);
       }
       return saved;

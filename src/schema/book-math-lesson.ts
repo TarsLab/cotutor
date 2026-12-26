@@ -1,0 +1,58 @@
+/**
+ * 随书数学课按小问选教具，观察段允许没有答格。一问对应一组，格按孩子解题顺序排列。
+ * 此文件只含公开题面和布局，作答依据由编稿器另行检查，舞台不需要加载参考解法。
+ */
+import type { z } from 'zod';
+import type { mathPart } from './book-math-lesson-source.ts';
+import type { LessonLayout } from './book-lesson-layout.ts';
+import { layout } from './book-lesson-layout.ts';
+import { tap, swipe } from './book-lesson-story.ts';
+import { reduceExpression } from './book-math-order.ts';
+
+export type MathPart = z.infer<typeof mathPart>;
+export type MathTool = MathPart['tool'];
+export type MathBlank = MathPart['blanks'][number];
+export type MathPicture = { kind: 'mathLesson'; tool: MathTool };
+export function mathRows(parts: MathPart[]) {
+  return parts.filter(part => part.blanks.length);
+}
+export function mathMapping(parts: MathPart[], printed: string[]) {
+  let slot = 0;
+  const fields = parts.map(part => part.blanks.map(() => slot++));
+  return { fields, groups: fields.filter(row => row.length).map(row => row.length), printed: printed.length };
+}
+export const calcPitch = (n: number) => Math.min(62, 650 / n);
+export const calcX = (i: number, n: number) => 400 + (i - (n - 1) / 2) * calcPitch(n);
+export const calcY = (i: number, rows: number) => 170 + (i - rows / 2) * Math.min(93, 252 / rows);
+export const tileX = (index: number, size: number) => 400 + (index - (size - 1) / 2) * (740 / size);
+export const barY = (i: number, n: number) => 170 + (i - (n - 1) / 2) * 94;
+
+export function mathDrawing({ tool, lines }: MathPart): LessonLayout {
+  const drawing = layout({ kind: 'mathLesson', tool });
+  switch (tool.kind) {
+    case 'order': {
+      const { rows } = reduceExpression(tool.expression)!;
+      rows.forEach(({ line, op }, i) => drawing.add('ready', tap(calcX(op, line.length), calcY(i, rows.length))));
+      break;
+    }
+    case 'tiles':
+      tool.items.forEach((_, i) => drawing.add('ready', tap(tileX(i, tool.items.length), 167)));
+      break;
+    case 'bars':
+      tool.rows.forEach(({ blocks }, i) => {
+        const y = barY(i, tool.rows.length);
+        const end = 160 + blocks.reduce((s, b) => s + b.width, 0) * .6;
+        drawing.add('group', swipe([165, y], [end, y]));
+      });
+      break;
+  }
+  drawing.show(lines);
+  return drawing;
+}
+
+/** 选项只保存从一开始的序号，手写笔迹必须走识图，不能被误当作点选。 */
+export function mathChoice(ink: [number, number][][], choices: string[]) {
+  if (ink.length !== 1 || ink[0].length !== 1) return;
+  const [i, y] = ink[0][0];
+  if (Number.isInteger(i) && y === 0 && i > 0 && i <= choices.length) return choices[i - 1];
+}

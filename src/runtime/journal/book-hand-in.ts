@@ -7,7 +7,8 @@ import { isQuestionPlan, questionLocation } from '../../schema/book-practice-com
 import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
 import { matchPosition } from '../../schema/book-practice-lines.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
-import { connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { mathSlot } from './book-math-lesson-grade.ts';
+import { mathLessonPlan, connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { studyLocation } from './book-study-grade.ts';
@@ -121,7 +122,11 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
         position = '下方算式区第' + (printed.indexOf(group) + 1) + '行' + part;
       }
     }
-    const what = campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
+    const math = mathLessonPlan(zone);
+    const blank = math && mathSlot(math, cell)?.blank;
+    const what = blank?.kind === 'fraction' ? '抄写分数，分子在前，用斜线隔开分母'
+      : blank?.kind === 'text' ? '只抄手写汉字、符号或字母'
+      : campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
       : practice?.task === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
       : practice?.task === 'symbols' || length?.task === 'compare' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
       : practice?.task === 'lengthUnits' || length && kind === 'unit' ? '只抄手写的长度单位，保留原字和字母，不补字'

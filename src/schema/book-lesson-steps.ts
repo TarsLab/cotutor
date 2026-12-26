@@ -1,8 +1,9 @@
 /**
- * 人教二上跟学画面与揭晓位置。当前题稿和旧版回放共用同一套教具坐标与动作。
+ * 数学课本跟学画面与揭晓位置。当前题稿和旧版回放共用同一套教具坐标与动作。
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
+import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
 import type { PagePart, SquareProgress } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
@@ -37,6 +38,7 @@ export type DivisionPicture =
   | { kind: 'machine'; total: number; each: number; first: boolean }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
+  | MathPicture
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
@@ -279,6 +281,15 @@ function dotFacts(rows: number, cols: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
+  if (relation?.layout === 'mathLesson') {
+    const drawing = lessonDrawing(part.zone, part.start);
+    if (drawing?.frames[step]?.demo) return part.cells;
+    const { tool, blanks } = relation.parts[relation.starts.indexOf(part.start)];
+    if (tool.kind !== 'order') return [];
+    const select = Number(blanks[0]?.kind === 'choice');
+    const shown = step - ((drawing?.frames.length ?? 1) - 1 - (blanks.length - select));
+    return part.cells.slice(0, select + Math.max(0, shown));
+  }
   if (relation?.layout === 'lengthLesson') return distanceReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'campus') return campusReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'sorting') return sortingReveal(relation, relation.starts.indexOf(part.start), step);
@@ -406,6 +417,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   const i = plan.starts.indexOf(start);
   if (i < 0) return;
   switch (plan.layout) {
+    case 'mathLesson': return mathDrawing(plan.parts[i]);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);
     case 'sorting': return sortingLayoutSteps(plan, i);

@@ -34,7 +34,8 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));
   };
-  const minimum = math && content.source.sha256 !== SQUARES_SOURCE ? '0.6.7'
+  const hasMathLesson = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'mathLesson' || !!q.children?.some(hasMathLesson);
+  const minimum = math && (content.source.sha256 !== SQUARES_SOURCE || content.pages.some(p => p.zones.some(hasMathLesson))) ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))

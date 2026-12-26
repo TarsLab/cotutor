@@ -98,6 +98,7 @@ function paperLayers(root: HTMLElement) {
     if (!(node instanceof Element) || node.matches('.bk-paper-number,[data-paper-nav],[hidden]')) return;
     const rect = node.getBoundingClientRect();
     const { x, y, width: w, height: h } = rect;
+    if (node instanceof HTMLElement && node.dataset.paperCell) cells.set(node.dataset.paperCell, rect);
     if (node instanceof SVGSVGElement || node instanceof HTMLInputElement) {
       // WebKit 对零宽 SVG 仍可能返回未缩放的坐标变换，不能把隐藏的旧笔铺到整张卷上。
       if (!w || !h) return;
@@ -123,7 +124,7 @@ function paperLayers(root: HTMLElement) {
       } });
       return;
     }
-    if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
+    if (node.matches('.bk-math-options button,[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
       '.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {

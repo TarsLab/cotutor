@@ -1,0 +1,152 @@
+/** 用虚构教材核对逐问教具，涵盖无格的观察、附卷点选、下层印刷格和服务器验算。 */
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
+import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { squareContext } from '../src/runtime/context/book-teaching.ts';
+import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
+import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
+import { updateSheet } from '../src/runtime/journal/book-ink.ts';
+import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
+import { mathLessonPlan } from '../src/schema/book-activity.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
+import { mathChoice } from '../src/schema/book-math-lesson.ts';
+import { firstProducts, reduceExpression } from '../src/schema/book-math-order.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
+import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
+import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
+
+assert.deepEqual(reduceExpression(' 30 - 12÷ 3 ')?.lines, ['30−4', '26']);
+assert.deepEqual(reduceExpression('（30−12）÷3')?.lines, ['18÷3', '6']);
+assert.deepEqual(reduceExpression('16÷2×4')?.lines, ['8×4', '32']);
+assert.deepEqual(reduceExpression('30−21+13')?.lines, ['9+13', '22']);
+assert.deepEqual(reduceExpression('7×(3+12÷2)')?.lines, ['7×(3+6)', '7×9', '63']);
+assert.deepEqual(firstProducts('3×8−12÷4')?.lines, ['24−12÷4', '3×8−3', '24−3']);
+for (const bad of ['1(1+2)', '(1+2)1', '(1+2)(3+4)', '1+(2+(3−1))', '-5+6', '01×3', '(3)', '8÷0', '7÷3',
+  '9×', '999999+1', '8÷4−5', '22.5+1', 'alert(9)', '3++8', '3÷(2−2)', '1+1+1+1+1+1+1'])
+  assert.equal(reduceExpression(bad), undefined, bad);
+assert.equal(mathChoice([[[2, 0]]], ['甲', '乙']), '乙');
+for (const pt of [0, 1.5, 3]) assert.equal(mathChoice([[[pt, 0]]], ['甲', '乙']), undefined);
+assert.equal(mathChoice([[[1, 0], [1, 0]]], ['甲', '乙']), undefined);
+
+const sha256 = 'e'.repeat(64), id = '3-2', method = '拆成两项', hit = '比一比', printed = '3-结果';
+const sheet: PackedPage = {
+  page: 7, printed: 3, kind: '正文', name: '3', base: 'a'.repeat(64),
+  zones: [{ id, kind: 'problem', label: '先观察再计算', box: [100, 100, 800, 500],
+    children: [{ id: '3-2.1', kind: 'figure', label: '表格', box: [140, 300, 750, 430],
+      regions: [{ id: printed, kind: 'write', label: '得数', box: [500, 315, 600, 410], cell: 'table' }] }] }],
+};
+const content = { source: { sha256, bytes: 10, pages: 10 }, extractor: 1, revision: 1,
+  layout: 'math', toc: [], lessons: [{ title: '算式', unit: null, no: '一', kind: 'lesson', from: 3, to: 3, pages: [7, 7] }], pages: [sheet] };
+const base = JSON.stringify({ v: 4, content, sha256: jsonDigest(content) });
+const tap = (caption: string) => ({ phase: 'ready', gesture: 'tap', caption, speech: caption + '。', ms: 0 });
+const show = (speech: string, line: string) => ({ phase: 'fill', caption: '核对', speech, demo: [line], ms: 1600 });
+const src = {
+  page: 7, zone: id, anchor: guideAnchor(sheet, sheet.zones[0]),
+  activity: { layout: 'mathLesson', heading: '想一想，算一算', badge: '2', pencil: 280,
+    groups: [['先算', '第一行', '第二行', printed]], fields: [[], [0, 1, 2, 3]], sequence: [0, 1],
+    parts: [
+      { prompt: '两边分别有什么运算？', tool: { kind: 'tiles', items: ['左边', '右边'] }, lines: 1, blanks: [] },
+      { prompt: '计算 3×8−12÷4', tool: { kind: 'order', expression: '3×8−12÷4' }, lines: 1,
+        blanks: [{ label: '先算', kind: 'choice', choices: ['3×8', '8−12', '12÷4'] },
+          { label: '第一行', kind: 'expression' }, { label: '第二行', kind: 'expression' }, { label: '结果', kind: 'digits' }] },
+    ], printed: [printed], keys: [['3×8', '12÷4'], ['24−12÷4'], ['24−3'], ['21']] },
+  feedback: { complete: '两项都算出来后再相减。', retry: '看看减号两边各还剩下什么。' },
+  prep: [{ method, goal: '分清两项', when: '先做了减法', needs: '表内乘除', hint: '找到减号', stop: '孩子说出两项' }],
+  teaching: { intent: '能解释为什么最后做减法', parts: ['先看', hit].map(hit => ({
+    hit, focus: '分清减号两边', facts: ['减号左边是积，右边是商'], needs: '会算积与商', difficulty: '先乘除',
+    misconception: '从左往右一直算', evidence: '保留减号', approaches: [
+      { name: '分项', method, when: '不知道先算哪一步', check: '能找到减号', hint: '先分别算出两个数', stop: '让孩子接着算' },
+    ],
+  })) },
+  explanation: {
+    targets: { 先看: [[120, 150, 490, 220]], [hit]: [[120, 285, 600, 430]] },
+    methods: [{ id: method, name: method, steps: [
+      { hit: '先看', hintSteps: 1, partSteps: 2, say: '减号两边各有什么？' }, { say: '积和商。' },
+      { hit, hintSteps: 1, partSteps: 2, say: '减号先保留。' }, { say: '这两个数相减得二十一。', write: [{ at: printed, text: '21' }] },
+    ] }],
+    follow: { v: 1, entries: [
+      { kind: 'lesson', hit: '先看', title: '观察算式', frames: [tap('看左边'), tap('看右边'), show('说说看。', '积减商')] },
+      { kind: 'lesson', hit, title: '计算', frames: [tap('先乘'), tap('再除'), tap('最后相减'), show('相差二十一。', '3×8−12÷4=21')] },
+    ] },
+  },
+};
+const compile = (source: typeof src) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(source) }]);
+function reject(change: (item: typeof src) => void, reason: RegExp) {
+  const item = structuredClone(src);
+  change(item);
+  assert.throws(() => compile(item), reason);
+}
+reject(x => { x.activity.keys.pop(); }, /核对依据/);
+reject(x => { x.activity.keys[0].pop(); }, /先算哪一步/);
+reject(x => { x.activity.keys[1] = ['3×8−12']; }, /脱式各行/);
+reject(x => { x.explanation.methods[0].steps[3].write![0].text = '22'; }, /原格示范/);
+reject(x => { x.activity.parts[1].tool.expression = '8×3−12÷4'; }, /脱式示范/);
+reject(x => { x.activity.fields[1].reverse(); }, /小问没有对应/);
+reject(x => { x.activity.pencil = undefined!; }, /入口/);
+const pack = compile(src);
+assert.equal(checkGuideRelease(pack), '0.6.7');
+const { papers, positions } = checkBookActivities(pack.content);
+assert.equal(papers, 1);
+assert.equal(positions, 4);
+const pages = pack.content.pages as ZonePage[];
+const kid = zonesKidPage(pages[0]);
+const summary = practiceSummary(pages, sha256);
+assert.doesNotMatch(JSON.stringify([kid, summary]), /"keys"|先乘除|保留减号|两项都算出来/);
+assert.doesNotMatch(JSON.stringify(summary), /24−3|相差二十一/);
+const areas = bookGuideAreas(kid);
+assert.equal(guideHit(areas, 320, 320)?.start, 2);
+const root = await mkdtemp(join(tmpdir(), 'cotutor-step-'));
+try {
+  await withBookActivities(summary.activities, async () => {
+    const [question] = practicePage(areas);
+    assert.equal(question.parts.length, 2);
+    const [intro, calc] = pageParts(id);
+    assert.deepEqual(intro.cells, []);
+    const frames = followFrames(id, calc.start, areas[0].script.follow);
+    assert.equal(frames.length, 4);
+    assert.equal(frames[0].action?.gesture, 'tap');
+    assert.equal(frames[0].picture.kind, 'mathLesson');
+    const plan = mathLessonPlan(id)!, rule = squareRule(pages[0], id)!;
+    const check = (i: number, value: string) => gradeMathBlank(plan, calc.cells[i], value, rule.answers.get(calc.cells[i])!);
+    assert.equal(check(0, '12÷4'), 'correct');
+    assert.equal(check(0, '8−12'), 'retry');
+    assert.equal(check(1, '＝ ３ x ８ - ３'), 'correct');
+    assert.equal(check(1, '24−12/4'), 'correct');
+    assert.equal(check(1, '21'), 'retry');
+    assert.equal(check(2, '25−4'), 'retry');
+    assert.equal(check(3, '?'), 'unclear');
+    const context = squareContext({ base: '书', revision: '1'.repeat(16), key: calc.key,
+      square: { cell: calc.cells[0], phase: 'write' } }, pages);
+    assert.match(context!.teacher.join(''), /分清减号两边/);
+    const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+      kind: 'book', id: '试题.pdf#7', src: '试题.pdf', title: '试题', layout: 'math',
+      pages: [7], cut: 0, pick: false, notebook: { source: sha256, tops: [0] },
+    } } }));
+    assert.ok(page?.kind === 'book');
+    let calls = 0;
+    for (const [i, cell] of calc.cells.entries()) {
+      const strokes: [number, number][][] = i ? [[[15, 10], [22, 95]]] : [[[3, 0]]];
+      await updateSheet(root, sha256, 7, s => { s.cells[cell] = strokes; return true; });
+      const result = await gradeSquares(root, page, '模拟', async () => {
+        calls++;
+        return { ok: true, text: ['', '3×8-3', '24-3', '21'][i], ms: 1 };
+      }, { cell, strokes }, rule, undefined, undefined, {
+        image: { data: Buffer.alloc(0), mime: 'image/jpeg' },
+        fields: calc.cells.map((cell, i) => ({ cell, box: [50, 200 * i, 800, 200 * i + 160] })),
+      });
+      assert.equal(result.verdict, 'correct', cell);
+      assert.equal(calls, i);
+      assert.equal(result.medal, i === 3);
+    }
+  }, sha256);
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
+console.log('逐问教具、混合运算和独立作答通过');

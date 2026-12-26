@@ -249,6 +249,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   const connection = connectionPlan(zone);
   const practice = practicePlan(zone);
   const relation = relationPlan(zone);
+  const math = bookPlan(zone);
+  if (math?.layout === 'mathLesson') return math.groups.map(() => 'wide');
   if (relation) return relation.groups.map(() => relation.model.kind === 'family' || relation.model.kind === 'split' ? 'square' : 'wide');
   if (isQuestionPlan(practice)) return practice.groups.map(row => row.length === 2 ? 'long' : 'wide');
   if (practice) return practice.groups.map((row, i) => practice.task === 'classify' ||
@@ -390,6 +392,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     return checked(divisionAnswers(config, q));
   }
   switch (config.layout) {
+    case 'mathLesson': return checked(normalized?.layout === 'mathLesson' ? normalized.keys?.map(values => JSON.stringify(values)) : undefined);
     case 'illustration': return checked(illustrationAnswers(config, q));
     case 'lengthLesson': return checked(distanceAnswers(config, writes(), normalized?.layout === 'lengthLesson' ? normalized.distanceKey : undefined));
     case 'campus': return checked(campusAnswers(config, writes(), normalized?.layout === 'campus' ? normalized.clueAnswers : undefined));

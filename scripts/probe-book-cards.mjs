@@ -1,5 +1,6 @@
 /**
  * 二下第 61 页翻卡。node scripts/probe-book-cards.mjs --pdf 原件 --a A.zones.json [--browser chromium|webkit] [--out 截图目录]
+ * 也可传入含本页的多单元试课包，交替打开两题，核对两份脚本、录音和进度。
  * 临时家庭的试用副本只从文件导入，家长和孩子都不登录会员。保留真实跟学取稿、静音解码、手势和落盘。
  * 依次翻牌后用各自的实际牌面推算期望结果，横竖屏、记录纸和离线重启都不能重新抽牌。
  */
@@ -9,6 +10,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
+import { walkZones } from '../src/schema/zones.ts';
 import { prepareSquares } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
@@ -20,9 +22,15 @@ const { values: { pdf, a, browser: engine = 'chromium', out } } = parseArgs({
 assert.ok(pdf && a && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--a 和 PLAYWRIGHT_CORE');
 assert.ok(['chromium', 'webkit'].includes(engine));
 const raw = readFileSync(a), zone = '61-1.3';
-const question = parseZonePack(raw.toString('utf8')).content.pages[0].zones[0].children[0];
-assert.equal(question.id, zone);
-const program = question.teacher.activity.parts[0].work.program;
+const pack = parseZonePack(raw.toString('utf8'));
+const programs = new Map();
+const wheel = '61-1.4';
+walkZones(pack.content.pages.find(p => p.printed === 61).zones, q => {
+  const program = q.teacher?.activity?.parts?.[0]?.work?.program;
+  if (program) programs.set(q.id, program);
+});
+assert.ok(programs.get(zone)?.bundle);
+if (pack.content.pages.length > 1) assert.ok(programs.get(wheel)?.bundle);
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const service = await pageService(probeDir('cotutor-probe-cards-'), {
   sandbox: true, offlineOnly: true, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
@@ -80,12 +88,26 @@ async function open(state = '') {
     page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]').tap()]);
   const lines = await book.json();
   assert.ok(lines.practiceZones.includes(zone));
-  const entry = lines.activities[zone].parts[0].work.program;
-  assert.ok(entry.id === program.id && !entry.bundle && !/"mp3"\s*:/.test(JSON.stringify(lines)));
+  for (const [id, program] of programs) {
+    const entry = lines.activities[id].parts[0].work.program;
+    assert.ok(entry.id === program.id && !entry.bundle);
+  }
+  assert.ok(!/"mp3"\s*:/.test(JSON.stringify(lines)));
   await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+  await enter(zone, state);
+}
+
+async function scrollToQuestion(zone) {
   const number = stage.locator('.bk-page-number[data-zone="' + zone + '"]');
   await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await number.boundingBox()).y - 230 });
-  const [response] = await Promise.all([get('guide'), hear(number)]);
+  return number;
+}
+
+async function enter(zone, state) {
+  const program = programs.get(zone);
+  const number = await scrollToQuestion(zone);
+  const [response] = await Promise.all([page.waitForResponse(r => r.url().includes('/api/kid/textbook/guide?') &&
+    new URL(r.url()).searchParams.get('id') === zone && r.ok()), hear(number)]);
   const guide = await response.json();
   assert.ok(!guide.teacher && !guide.prep && !guide.teaching);
   assert.ok(isDeepStrictEqual(guide.programs, [program]), '点题应取到本地原包的脚本和录音');
@@ -179,6 +201,30 @@ try {
   await change(() => action('switch').tap());
   assert.match(await saved(), /\.min\.--------$/);
   for (const { id, digit } of cards) assert.equal(await group(id).locator('text').textContent(), digit);
+  if (programs.has(wheel)) {
+    const cardsState = await saved();
+    const back = async () => {
+      await stage.getByRole('button', { name: '回到讲解', exact: true }).tap();
+      await stage.locator('.bk-lesson-guide .bk-square-exit').tap();
+      await stage.locator('.bk-lesson-guide').waitFor({ state: 'hidden' });
+    };
+    await back();
+    await enter(wheel, '');
+    await change(() => action('spin').tap());
+    const turns = await saved();
+    assert.match(turns, /^[0-3]$/);
+    await shot('同页转盘');
+    await back();
+    // 同一课内再次打开可复用已装入的题稿，不强求再发一次加载请求。
+    for (const [id, expected] of [[zone, cardsState], [wheel, turns]]) {
+      await hear(await scrollToQuestion(id));
+      await stage.locator('.bk-lesson-guide .bk-work-open').tap();
+      await restored(expected);
+      await hear(action('listen'));
+      if (id === zone) await back();
+    }
+    console.log(engine, '同页两题互换，仍各自保留局面与录音');
+  }
   assert.deepEqual(errors, []);
   assert.equal(service.offlineFetches, 0);
   console.log(engine, zone, '原包跟学与互动录音、两人翻牌、转屏、点选拖放、断网重启续局、笔迹和换目标通过', numbers);

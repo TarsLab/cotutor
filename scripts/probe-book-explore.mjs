@@ -1,6 +1,7 @@
 /**
  * 人教二下逐题验收。给 --pdf、--pack、--zone，可用 --entry 从第几问开始，
  * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
+ * --unit 页数 会从一级目录点进整单元并核对退出重进的位置。
  * 走临时家庭的首页、实际讲稿和交卷路由，只用本机配音和认图替身，不改孩子的书。
  */
 import assert from 'node:assert/strict';
@@ -27,13 +28,13 @@ import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const { values: opts } = parseArgs({ options: Object.fromEntries(
-  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong'].map(name => [name, { type: 'string' }])) });
+  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit'].map(name => [name, { type: 'string' }])) });
 const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
 assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
 assert.ok(['webkit', 'chromium'].includes(engine));
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const raw = readFileSync(pack, 'utf8');
-const { pages, lessons, source } = JSON.parse(raw).content;
+const { pages, lessons, source, toc } = JSON.parse(raw).content;
 assert.equal(source.sha256, MATH_2B_SOURCE);
 const activities = lessonActivities(pages, source.sha256);
 bindBookActivities(() => activities);
@@ -41,7 +42,8 @@ const plan = activities[zone];
 assert.equal(plan?.layout, 'explore', zone);
 const sheet = pages.find(p => p.page === plan.page);
 const mathPage = sheet.printed;
-const mathTitle = lessons.find(l => !l.parent && l.from <= mathPage && l.to >= mathPage).title;
+const chapter = lessons.find(l => !l.parent && l.from <= mathPage && l.to >= mathPage);
+const mathTitle = chapter.title;
 let question;
 walkZones(sheet.zones, q => { if (q.id === zone) question = q; });
 const first = plan.starts[Number(opts.entry ?? 1) - 1];
@@ -57,7 +59,7 @@ const reread = part?.joint ? plan.fields[plan.parts.indexOf(part)].map(i => valu
 if (answers) assert.equal(answers.length, fields.length, zone + ' 交卷格数');
 if (out) mkdirSync(out, { recursive: true });
 const service = await pageService(probeDir('cotutor-probe-explore-'), {
-  sandbox: true, mathTextbook: resolve(pdf), audioMs: 160, mathPage, mathTitle,
+  sandbox: true, mathTextbook: resolve(pdf), audioMs: 160, mathPage: opts.unit ? chapter.from : mathPage, mathTitle,
   squareAnswers: answers && [answers.join('\n'), ...(retry >= 0 ? [reread] : [])],
 });
 let browser, page;
@@ -98,7 +100,31 @@ async function run() {
   const stage = page.frameLocator('#st-frame');
   const material = page.waitForResponse(r => r.url().includes('/api/kid/textbook/lines?'));
   await tile.tap();
-  const lines = await (await material).json();
+  let lines = await (await material).json();
+  if (opts.unit) {
+    const first = lines.pages[0];
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    await page.locator('#st-toc').tap();
+    await page.locator('#st-toc').waitFor({ state: 'hidden' });
+    await stage.locator('canvas.bk-page').nth(toc.length - 1).waitFor();
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    const [l, t, r, b] = chapter.toc.box;
+    const row = () => stage.locator('canvas.bk-page').evaluateAll((nodes, { i, x, y }) => {
+      const rect = nodes.sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))[i].getBoundingClientRect();
+      const offset = window.frameElement.getBoundingClientRect();
+      return [rect.x + offset.x + x * rect.width, rect.y + offset.y + y * rect.width];
+    }, { i: toc.indexOf(chapter.toc.n), x: (l + r) / (2 * first.w), y: (t + b) / (2 * first.w) });
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await row())[1] - height * .34 });
+    await page.waitForTimeout(350);
+    await shot('总目录');
+    const fresh = page.waitForResponse(r => r.ok() && r.url().includes('/api/kid/textbook/lines?'));
+    await page.touchscreen.tap(...(await row()));
+    lines = await (await fresh).json();
+    assert.deepEqual(lines.pages.map(p => p.n), Array.from({ length: Number(opts.unit) }, (_, i) => chapter.pages[0] + i));
+    await stage.locator('canvas.bk-page').nth(Number(opts.unit) - 1).waitFor();
+    await shot('单元起点');
+    console.log(engine, mathTitle, '总目录进入', lines.pages.length, '页');
+  }
   assert.ok(lines.practiceZones?.includes(zone), '服务端未下发本题 ' + JSON.stringify({
     zone, pages: lines.pages?.map(p => p.n), zones: lines.zones?.length, plans: lines.practiceZones, revision: lines.revision,
   }));
@@ -525,6 +551,16 @@ async function run() {
     await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
     await tile.tap();
     await medal.waitFor({ state: 'attached' });
+    if (opts.unit) {
+      await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+      await page.waitForTimeout(450);
+      const visible = await stage.locator('canvas.bk-page').evaluateAll((nodes, i) => {
+        const rect = nodes.sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))[i].getBoundingClientRect();
+        return rect.top < innerHeight && rect.bottom > 0;
+      }, index);
+      await shot('原页重进');
+      assert.ok(visible, '续学位置应在原页');
+    }
     await open();
     for (const [i, id] of ids.entries()) {
       const ink = pad.locator('.bk-page-field[data-cell="' + id + '"] path');

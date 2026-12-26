@@ -37,6 +37,35 @@ async function emptyLegacyZones(legacy: string) {
   return !!meta && !meta.pack && !Object.keys(meta.pages).length;
 }
 
+/** 二下首次自动取整册。只允许空册、可核实的纯分块和未改动的第 61 页试点。
+ * 取清单前先查，安装时仍须在册锁里重查，以免下载期间改了页或切换了试点。
+ */
+export async function firstMathGuideTarget(ws: Workspace, sha: string, trial?: number) {
+  const root = installedZonesDir(ws.root, MATH_2B_SOURCE);
+  const active = await activeZoneDir(root);
+  if (active === root) return !trial && await emptyLegacyZones(vaultZonesDir(ws.paths.textbooks, sha)) ? root : undefined;
+  const meta = await readZoneBook(active);
+  if (!meta || meta.sha !== sha || meta.pack?.commit || meta.pack?.units) return;
+  if (!trial && (await readdir(active)).some(f => f.startsWith('.program'))) return;
+  if (trial) {
+    const local = await programPatchStatus(ws, MATH_2B_SOURCE, active);
+    if (!local?.rollback || local.revision !== trial) return;
+  }
+  const names = Object.keys(meta.pages);
+  if (meta.pack) {
+    if (meta.pack.sha256 !== MATH_2B_SOURCE) return;
+    const { pack } = await originalPack(ws.root, meta);
+    if (!wholeBasic(pack.content) || names.length !== pack.content.source.pages) return;
+  } else if (!trial || names.length !== 1 || meta.pages['61']?.pdf !== 66) return;
+  const files = new Set(await zonePageFiles(active));
+  if (files.size !== names.length) return;
+  for (const name of names) {
+    const p = meta.pages[name], file = zoneFile(name);
+    if (!files.has(file) || p.by !== 'pack' || !p.digest || hash(await readFile(join(active, file))) !== p.digest) return;
+  }
+  return active;
+}
+
 type BasicStatus = {
   state: 'ready' | 'protected' | 'installed' | 'update';
   localRevision?: number;
@@ -169,8 +198,13 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
       !meta?.pack?.commit || meta.pack.units?.length !== 1 || meta.pack.units[0].id !== 'math-2a-p76' ||
       Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81))
       return conflict('本机已有其他分块或讲稿，请在独立的试点家庭验收第 76 页。');
-    if (current !== root && id.sha256 === MATH_2B_SOURCE && (await programPatchStatus(ws, id.sha256))?.rollback)
+    const trial = current !== root && id.sha256 === MATH_2B_SOURCE ? await programPatchStatus(ws, id.sha256, current) : undefined;
+    // 混合整册在上面已校验全部题区和发布签名。单页试点只能让位给同一题仍可玩的完整版本。
+    const fromTrial = !!(trial?.rollback && receipt && release?.programs?.some(p => p.page === 66 && p.zone === '61-1.4'));
+    if (trial?.rollback && !fromTrial)
       return conflict('请先在课本页回退第 61 页转盘，再安装整册。');
+    if (id.sha256 === MATH_2B_SOURCE && (fromTrial || opts.guard && release && !meta?.pack?.commit) &&
+        (trial && !fromTrial || await firstMathGuideTarget(ws, id.sha, trial?.revision) !== current)) return conflict();
     if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
     if (backup) {
       if (active !== legacy && !meta) throw new Error('读不到当前的分块记录');
@@ -255,7 +289,9 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
         rollback = await saveRollback(id.sha256, active, target, restore.revision, restore.stamp);
         if (await generationHash(active) !== restore.stamp || await activeZoneDir(root) !== active) conflict();
       }
-      if (release && current !== root && meta?.pack?.commit && meta.pack.units?.length &&
+      if (fromTrial) {
+        await prepareGuideRestore(active, target, id.sha256, c.revision, 'book', 'program');
+      } else if (release && current !== root && meta?.pack?.commit && meta.pack.units?.length &&
           c.revision > meta.pack.revision && !!opts.page76 === meta.pack.units.some(unit => unit.id === 'math-2a-p76')) {
         await prepareGuideRestore(active, target, id.sha256, c.revision, kind);
       }

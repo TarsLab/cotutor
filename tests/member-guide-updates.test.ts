@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
 import { fakeMember } from './_fake-member.ts';
-import { BOOK_INDEX_VERSION, GuideReleaseSchema, zoneCatalogPath, type ZonePack } from '../src/schema/index.ts';
+import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberCompatible, zoneCatalogPath, type ZonePack } from '../src/schema/index.ts';
 import { installedZonesDir, activeZoneDir } from '../src/memory/textbook-disk.ts';
 import { bookIndex, pdfIdentity } from '../src/memory/textbook-pdf.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -219,10 +219,22 @@ try {
     await copyFile(pdf, join(shelf, '数学二年级下册-人教版.pdf'));
     member.textbooks.program = newer;
     member.content['program.zones.json'] = await readFile(join(folder, 'B.zones.json'));
+    const { PACKAGE_VERSION } = await import('../src/app/cli/skeleton.ts');
+    const full = '/v1/guides/' + zoneCatalogPath(record.source, record.extractor);
+    const canQueryBook = memberCompatible(PACKAGE_VERSION, '0.6.9');
+    function checkBook() {
+      if (!canQueryBook) return;
+      const req = requests.shift()!;
+      assert.ok(new URL(req.url).pathname.endsWith(full));
+      assert.equal(req.headers.get('authorization'), 'Bearer ' + member.token);
+      assert.equal(new URL(req.url).searchParams.has('current'), false, '整册不带试点修订号');
+    }
     await syncInstalledGuides(ws);
-    assert.equal(requests.length, 0, '自动任务不能首装转盘');
+    checkBook();
+    assert.equal(requests.length, 0, '整册不存在时，自动任务不能首装转盘');
     await installProgramPatch(ws, await readFile(join(folder, 'A.zones.json')), record);
     await syncInstalledGuides(ws);
+    checkBook();
     const path = '/v1/programs/' + zoneCatalogPath(record.source, record.extractor);
     const [check, sign, file] = requests.map(req => new URL(req.url));
     assert.ok(check.pathname.endsWith(path) && sign.pathname.endsWith(path));
@@ -234,6 +246,10 @@ try {
     assert.equal((await programPatchStatus(ws, record.source))?.revision, 15);
     globalThis.fetch = async (input, init) => {
       const req = new Request(input, init), url = new URL(req.url);
+      if (url.pathname.endsWith(full)) {
+        assert.ok(canQueryBook);
+        return Response.json({ reason: 'book_not_owned' }, { status: 403 });
+      }
       assert.ok(url.pathname.endsWith(path));
       assert.equal(url.searchParams.get('current'), '15');
       assert.equal(req.headers.get('authorization'), 'Bearer ' + member.token);

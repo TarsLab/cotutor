@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { BOOK_INDEX_VERSION, memberCompatible, zoneCatalogPath, type Workspace } from '../../schema/index.ts';
 import { MATH_2B_SOURCE } from '../../schema/book-squares.ts';
 import { verifyProgramManifest } from '../../schema/program-patch.ts';
+import { readZoneBook } from '../../memory/textbook-zones.ts';
 import { installedZonesDir } from '../../memory/textbook-disk.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import type { GuideUpdateGuard } from '../../memory/textbook-install.ts';
@@ -63,6 +64,8 @@ export async function programAction(ws: Workspace, file: string, action: 'check'
     if (!back.success) throw new Error('请刷新课本页再回退。');
     return rollbackProgramPatch(ws, MATH_2B_SOURCE, back.data.token);
   }
+  if ((await readZoneBook(installedZonesDir(ws.root, MATH_2B_SOURCE)))?.pack?.commit)
+    throw new Error('这册已安装会员讲稿，第 61 页随整册更新。');
   const session = await memberSession(PACKAGE_VERSION);
   const key = zoneCatalogPath(MATH_2B_SOURCE, BOOK_INDEX_VERSION);
   const raw = await session.programRelease(key, action === 'check').catch(e => {

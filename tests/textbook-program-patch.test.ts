@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MATH_2B_SOURCE as source } from '../src/schema/book-squares.ts';
 import { pickBookZones, type Zone, type ZonePage, type Workspace } from '../src/schema/index.ts';
-import { indexGeneration, installedZonesDir } from '../src/memory/textbook-disk.ts';
+import { firstMathGuideTarget } from '../src/memory/textbook-install.ts';
+import { indexGeneration, installedZonesDir, vaultZonesDir } from '../src/memory/textbook-disk.ts';
 import { installProgramPatch, mergeProgramPage, programPatchStatus, rollbackProgramPatch, verifiedProgramPatch } from '../src/memory/textbook-program-patch.ts';
 import { ZoneInstallConflict } from '../src/memory/textbook-update.ts';
 import { bookZones, writeZonePages } from '../src/memory/textbook-zones.ts';
@@ -29,10 +30,15 @@ assert.throws(() => mergeProgramPage({ ...before, zones:[{ ...before.zones[0], k
 
 const root = await mkdtemp(join(tmpdir(), 'cotutor-program-patch-'));
 try {
-  const ws = { root } as Workspace, dir = installedZonesDir(root, source);
+  const ws = { root, paths: { textbooks: join(root, '教材') } } as Workspace, dir = installedZonesDir(root, source);
   const generation = randomUUID(), active = join(dir,'.packages',generation);
   const index = { ...mathIndexOf(), sha:'b'.repeat(16), sha256:source };
   const cache = join(root,'.cotutor','textbooks');
+  assert.equal(await firstMathGuideTarget(ws, index.sha), dir);
+  assert.equal(await firstMathGuideTarget(ws, index.sha, 15), undefined);
+  const legacy = vaultZonesDir(ws.paths.textbooks, index.sha);
+  await writeZonePages(legacy, index, [merged], 'workbench');
+  assert.equal(await firstMathGuideTarget(ws, index.sha), undefined, '旧目录的手校优先');
   await mkdir(active,{recursive:true});
   await writeFile(join(dir,'.current'),generation);
   await writeZonePages(active,index,[merged],'pack');
@@ -52,6 +58,8 @@ try {
   await writeFile(join(active,'.program.zones.json'),'{}');
   assert.equal(await verifiedProgramPatch(index,66,replacement),false);
   assert.equal(await programPatchStatus(ws,source),undefined);
+  assert.equal(await firstMathGuideTarget(ws, index.sha, 14), undefined);
+  assert.equal(await firstMathGuideTarget(ws, index.sha), undefined);
   await assert.rejects(installProgramPatch(ws,Buffer.from('{}'),{}),/讲稿清单/);
   await assert.rejects(rollbackProgramPatch(ws,source,'过期'),ZoneInstallConflict);
   await assert.rejects(rollbackProgramPatch(ws,'../其他教材','过期'),ZoneInstallConflict);

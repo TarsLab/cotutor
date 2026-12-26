@@ -139,6 +139,7 @@ export async function installProgramPatch(ws: Workspace, bytes: Buffer, manifest
     const active = current === root ? await activeZoneDir(legacy) : current;
     const original = await stamp(active);
     const meta = await readZoneBook(active);
+    if (meta?.pack?.commit) return conflict('这册已安装会员讲稿，第 61 页随整册更新。');
     const files = await zonePageFiles(active);
     const saved = await readZoneDir(active);
     if (meta && (meta.sha !== id.sha || meta.pack && meta.pack.sha256 !== source) ||

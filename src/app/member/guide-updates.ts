@@ -1,12 +1,13 @@
 /**
- * 家庭实际使用课本或进入首页时，在后台跟进已安装的会员讲稿。空闲时不轮询，避免长期续着无人使用的登录。
- * 只查本机确认过来源的册。不主动首装，也不把失去权限的讲稿换成基础分块。请求失败留待下次使用重试。
+ * 家庭实际使用课本或进入首页时，后台跟进已安装的会员讲稿。空闲时不轮询。
+ * 二下匹配原件后也可首次自动取得整册。无权或暂时断网时保留已有内容，试点不代替整册。
  */
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberCompatible, zoneCatalogPath, type Workspace } from '../../schema/index.ts';
 import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../../schema/book-squares.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir } from '../../memory/textbook-disk.ts';
+import { firstMathGuideTarget, type GuideUpdateGuard } from '../../memory/textbook-install.ts';
 import { guideProgramsComplete } from '../../memory/textbook-guide-programs.ts';
 import { hash } from '../../memory/textbook-update.ts';
 import { cleanupGuideHistory } from '../../memory/textbook-guide-cleanup.ts';
@@ -62,6 +63,25 @@ export async function maintainGuides(ws: Workspace, idle?: () => boolean) {
   }
 }
 
+const unavailable = (e: unknown) => e instanceof MemberRequestError && [403, 404, 426].includes(e.status);
+
+/** 试点修订不能当整册的 current。尚无整册可领时，已装试点仍按自己的权限和修订检查。 */
+async function firstMathGuide(ws: Workspace, session: Awaited<ReturnType<typeof memberSession>>, guard: GuideUpdateGuard) {
+  const key = zoneCatalogPath(MATH_2B_SOURCE, BOOK_INDEX_VERSION);
+  const raw = await session.guideRelease(key).catch(e => {
+    if (unavailable(e)) return null;
+    throw e;
+  });
+  if (raw === null) return false;
+  const release = GuideReleaseSchema.parse(raw);
+  if (release.source !== MATH_2B_SOURCE || release.extractor !== BOOK_INDEX_VERSION ||
+      !memberCompatible(PACKAGE_VERSION, release.minCotutor) ||
+      !release.programs?.some(p => p.page === 66 && p.zone === '61-1.4') ||
+      await isGuideBlocked(installedZonesDir(ws.root, MATH_2B_SOURCE), release.revision, 'book')) return false;
+  if (await guard.current()) await downloadGuideUnits(ws, release, guard, session.guideFiles);
+  return true;
+}
+
 /** 每轮逐册处理。保留已校验的缓存供重试，下载和登录错误不进入孩子端。 */
 export async function syncInstalledGuides(ws: Workspace, options: Options = {}) {
   const idle = options.idle ?? (() => true);
@@ -75,19 +95,32 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
     const local = await installed(ws, source).catch(() => undefined);
     if (local) pending.set(source, local);
   }
-  if (!pending.size) return;
+  let lower = memberCompatible(PACKAGE_VERSION, '0.6.9') && options.due?.(scope, MATH_2B_SOURCE) !== false;
+  if (!pending.size && !lower) return;
   // 只在本机匹配原件。改过文件名也能更新，移走原件的旧记录不会发给会员服务。
   for (const file of await textbookFiles(ws.paths.textbooks)) {
-    if (!pending.size || !idle()) return;
+    if ((!pending.size && !lower) || !idle()) return;
     const pdf = await cachedPdfIdentity(join(ws.paths.textbooks, file)).catch(() => undefined);
     if (!pdf) continue;
     const source = pdf.sha256, local = pending.get(source);
-    if (!local) continue;
+    const first = lower && source === MATH_2B_SOURCE && (!local || local.kind === 'program');
+    if (source === MATH_2B_SOURCE) lower = false;
+    if (!local && !first) continue;
     pending.delete(source);
     try {
-      const version = local.kind === 'page' ? page76Version : PACKAGE_VERSION;
+      const target = first && await firstMathGuideTarget(ws, pdf.sha, local?.revision).catch(() => undefined);
+      if (!target && !local) continue;
+      const version = local?.kind === 'page' ? page76Version : PACKAGE_VERSION;
       const session = await memberSession(version);
       if (!await current()) return;
+      if (target && (!local || target === local.active)) {
+        const applied = await firstMathGuide(ws, session, { active: target, current });
+        if (applied || !local) {
+          options.checked?.(scope, source, day);
+          continue;
+        }
+      }
+      if (!local) continue;
       const guard = { active: local.active, current };
       if (local.kind === 'program') {
         await autoUpdateProgram(ws, session, guard, local.revision);
@@ -112,12 +145,11 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
       }
       options.checked?.(scope, source, day);
     } catch (error) {
-      if (error instanceof GuideWithdrawn) {
+      if (local && error instanceof GuideWithdrawn) {
         await recoverGuide(ws, source, { ...local, current, withdrawn: error.revisions }).catch(() => false);
       }
       // 无权、未上架或版本过低时不反复取清单。断网或文件损坏则缩短重试间隔。
-      const denied = error instanceof MemberRequestError && [403, 404, 426].includes(error.status);
-      options.checked?.(scope, source, denied ? day : retry);
+      options.checked?.(scope, source, unavailable(error) ? day : retry);
     }
   }
 }

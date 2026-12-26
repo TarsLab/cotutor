@@ -7,6 +7,7 @@ import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { Workspace } from '../schema/index.ts';
+import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
 import { verifyProgramPatch } from '../schema/program-patch.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { generationHash, hash } from './textbook-update.ts';
@@ -19,7 +20,8 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const GuideRestoreSchema = z.strictObject({
   v: z.literal(1), source: digest, kind: kindSchema, revision: z.int().positive(),
   previous: z.uuid(), original: digest, applied: digest, editable: digest,
-});
+  previousKind: z.literal('program').optional(),
+}).refine(r => !r.previousKind || r.kind === 'book' && r.source === MATH_2B_SOURCE, '只有二下整册可接续第 61 页试点');
 export const guideRestoreFile = '.guide-restore';
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
@@ -44,8 +46,8 @@ async function editableStamp(dir: string) {
   return hash(JSON.stringify(pairs));
 }
 
-export async function prepareGuideRestore(active: string, target: string, source: string, revision: number, kind: GuideKind) {
-  const data = GuideRestoreSchema.parse({ v: 1, source, revision, kind, previous: basename(active),
+export async function prepareGuideRestore(active: string, target: string, source: string, revision: number, kind: GuideKind, previousKind?: 'program') {
+  const data = GuideRestoreSchema.parse({ v: 1, source, revision, kind, previousKind, previous: basename(active),
     original: await generationHash(active), applied: await generationHash(target), editable: await editableStamp(target) });
   await writeFile(join(target, guideRestoreFile), JSON.stringify(data), { flag: 'wx' });
 }
@@ -130,13 +132,15 @@ export async function recoverGuide(ws: Workspace, source: string, failure?: Fail
         await generationHash(active) === info.applied && await guideGenerationComplete(objects, active)) return false;
     if (!blocked) await blockGuideRevision(root, revision, kind);
     const visited = new Set([basename(active)]);
-    while (info && info.kind === kind && !visited.has(info.previous)) {
+    while (info && !visited.has(info.previous)) {
       const name: string = info.previous, prior: string = join(root, '.packages', name);
       visited.add(name);
       if (!(await lstat(prior).catch(e => { if (!missing(e)) throw e; }))?.isDirectory() || await generationHash(prior) !== info.original) return false;
-      const previous = await revisionOf(prior, source, kind);
-      if (!previous || previous >= info.revision) return false;
-      if (!await isGuideBlocked(root, previous, kind) && await guideGenerationComplete(objects, prior)) {
+      // 两种发布序列独立编号、独立停用。只能沿写入时明确记录的整册 → 试点边界回查。
+      const priorKind: GuideKind = info.previousKind ?? info.kind;
+      const previous = await revisionOf(prior, source, priorKind);
+      if (!previous || priorKind === info.kind && previous >= info.revision) return false;
+      if (!await isGuideBlocked(root, previous, priorKind) && await guideGenerationComplete(objects, prior)) {
         const temp = join(root, '.' + randomUUID() + '.tmp');
         try {
           await writeFile(temp, name, { flag: 'wx' });
@@ -147,7 +151,7 @@ export async function recoverGuide(ws: Workspace, source: string, failure?: Fail
         return true;
       }
       info = await proof(prior, source);
-      if (info && info.revision !== previous) return false;
+      if (info && (info.revision !== previous || info.kind !== priorKind)) return false;
     }
     return false;
   });

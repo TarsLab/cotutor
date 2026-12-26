@@ -193,7 +193,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const gradeAudio = withReport && source ? await gradeAudioState(ws, source).catch(() => null) : null;
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
-  const program = withReport && source === MATH_2B_SOURCE ? await programPatchStatus(ws, source) ?? { revision: 0 } : undefined;
+  const program = withReport && !meta?.pack?.commit && source === MATH_2B_SOURCE ? await programPatchStatus(ws, source) ?? { revision: 0 } : undefined;
   return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio, program,
     ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,

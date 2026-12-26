@@ -1,0 +1,77 @@
+/**
+ * 假 Worker 与假时钟核对试课和家庭播放器共用的逐步输入。
+ * 动画停稳、声音和转盘显示另在浏览器用真实 Worker 验证。
+ */
+import assert from 'node:assert/strict';
+import type { ProgramFrame, ProgramInput } from '../src/schema/book-program.ts';
+import { programRuntime } from '../src/ui/stage/book-program-runtime.ts';
+
+const timers = new Map<number, () => void>();
+let worker: FakeWorker;
+class FakeWorker {
+  messages: { source: string; input: ProgramInput }[] = [];
+  terminated = 0;
+  onmessage!: (message: { data: string }) => void;
+  onmessageerror!: () => void;
+  constructor() { worker = this; }
+  postMessage(message: { source: string; input: ProgramInput }) { this.messages.push(structuredClone(message)); }
+  terminate() { this.terminated++; }
+}
+Object.assign(globalThis, {
+  Worker: FakeWorker, __BOOK_WORKER__: '',
+  window: {
+    setTimeout(fn: () => void, ms: number) { timers.set(ms, fn); return ms; },
+    clearTimeout(timer: number) { timers.delete(timer); },
+  },
+});
+
+const bundle = { source: 'test', clips: [{ id: 'start', text: '开始', mp3: '' }] };
+const frame: ProgramFrame = { state: '', message: '试一试', shapes: [], cue: 'start', buttons: [{ id: 'spin', label: '转一次' }] };
+const frames: { frame: ProgramFrame; input: ProgramInput }[] = [];
+let failures = 0;
+const open = () => programRuntime(bundle, (frame, input) => frames.push({ frame, input }), () => failures++);
+const answer = (change: Partial<ProgramFrame> = {}) => worker.onmessage({ data: JSON.stringify({ ...frame, ...change }) });
+const runtime = open();
+assert.equal(runtime.step('open', ''), true);
+assert.equal(timers.has(4500), true);
+assert.equal(runtime.step('spin', '', .3), false);
+answer();
+assert.equal(timers.size, 0);
+assert.deepEqual(frames, [{ frame, input: worker!.messages[0].input }]);
+assert.ok(frames[0].input.random >= 0 && frames[0].input.random < 1);
+for (const random of [-.1, 1, Infinity, NaN]) assert.equal(runtime.step('spin', '', random), false);
+assert.equal(worker!.messages.length, 1);
+assert.equal(timers.size, 0);
+for (const [i, random] of [0, .25, .999].entries()) {
+  const input = { action: 'spin', state: String(i), random };
+  assert.equal(runtime.step(input.action, input.state, random), true);
+  assert.equal(timers.has(1200), true);
+  assert.deepEqual(worker!.messages.at(-1), { source: bundle.source, input });
+  answer({ state: String(i + 1) });
+  assert.deepEqual(frames.at(-1), { frame: { ...frame, state: String(i + 1) }, input });
+}
+assert.equal(timers.size, 0);
+runtime.step('reset', '3');
+runtime.close();
+runtime.close();
+assert.equal(timers.size, 0);
+assert.equal(worker!.terminated, 1);
+assert.equal(runtime.step('open', ''), false);
+answer();
+worker!.onmessageerror();
+assert.equal(frames.length, 4);
+assert.equal(failures, 0);
+
+for (const invalid of [() => answer({ cue: 'unknown' }), () => answer({ buttons: [] }), () => timers.get(4500)!()]) {
+  const old: number = failures;
+  const broken = open();
+  broken.step('open', '');
+  invalid();
+  assert.equal(worker!.terminated, 1);
+  assert.equal(timers.size, 0);
+  assert.equal(broken.step('open', ''), false);
+  worker!.onmessageerror();
+  answer();
+  assert.equal(failures, old + 1);
+  assert.equal(frames.length, 4);
+}

@@ -6,37 +6,43 @@ import { ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type Program
 
 declare const __BOOK_WORKER__: string;
 
-export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame) => void, fallback: () => void) {
+export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame, input: ProgramInput) => void, fallback: () => void) {
   const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
   let worker: Worker;
   // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
   try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
-  let timer: number | undefined;
+  let timer: number | undefined, input: ProgramInput | undefined, closed = false;
   function close() {
+    if (closed) return;
+    closed = true;
+    input = undefined;
     window.clearTimeout(timer);
     worker.terminate();
     URL.revokeObjectURL(url);
   }
-  function fail() { close(); fallback(); }
+  function fail() { if (closed) return; close(); fallback(); }
   worker.onerror = e => { console.warn('随题程序未启动', e.message); fail(); };
   worker.onmessageerror = fail;
   worker.onmessage = ({ data }) => {
+    if (!input) return;
+    const sent = input;
+    input = undefined;
     window.clearTimeout(timer);
-    timer = undefined;
     let frame: ProgramFrame;
     try {
       frame = ProgramFrameSchema.parse(JSON.parse(data));
       if (!bundle.clips.some(c => c.id === frame.cue)) throw new Error();
     } catch { fail(); return; }
-    show(frame);
+    show(frame, sent);
   };
   return {
     close,
-    step(action: string, state: string) {
-      if (timer !== undefined) return;
-      const input: ProgramInput = { action, state, random: Math.random() };
+    step(action: string, state: string, random = Math.random()) {
+      if (closed || input || !Number.isFinite(random) || random < 0 || random >= 1) return false;
+      input = { action, state, random };
       timer = window.setTimeout(fail, action === 'open' ? 4500 : 1200);
       worker.postMessage({ source: bundle.source, input });
+      return true;
     },
   };
 }

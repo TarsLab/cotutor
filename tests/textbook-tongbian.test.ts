@@ -2,7 +2,7 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tongbianPages } from './_book.ts';
@@ -92,6 +92,30 @@ try {
   await writeFile(join(cache, index.sha + '.json'), JSON.stringify(index));
   await writeZonePages(vaultZonesDir(ws.paths.textbooks,index.sha),index,packed,'pack');
   const get = (path: string, q: Record<string, string>) => route('GET', path + '?' + new URLSearchParams(q), ctx);
+  // 画里读在整课和单篇里用各自的题名块编号。两首在同一物理页，不能靠页号猜。
+  const film = (e: string, k: string, play = false, p = '2-2') =>
+    get('/api/kid/textbook/film', { b: index.file, e, p, k, ...(play ? { play: '1' } : {}) });
+  const films = join(root, '.cotutor', 'book-films', createHash('sha256').update(pdf).digest('hex'));
+  const clip = join(films, second.entry + '.mp4');
+  const both = bookPageOf(book, '古诗两首')!.entry!;
+  assert.deepEqual((await film(second.entry!, '0')).json, { available: false });
+  await mkdir(films, { recursive: true });
+  await writeFile(clip, 'video');
+  for (const [e, k] of [[second.entry!, '0'], [both, '3']]) {
+    assert.deepEqual((await film(e, k)).json, { available: true });
+    const video = await film(e, k, true);
+    assert.deepEqual([video.status, video.file, video.contentType], [200, clip, 'video/mp4']);
+  }
+  for (const [e, k] of [[first.entry!, '0'], [second.entry!, '1'], [both, '1'], [both, '-1'], [both, '99'], ['../春雨@2', '0']]) {
+    assert.deepEqual((await film(e, k)).json, { available: false });
+    assert.equal((await film(e, k, true)).status, 404);
+  }
+  assert.equal((await film(second.entry!, '0', true, '3-3')).status, 404);
+  if (process.platform !== 'win32') {
+    await symlink(clip, join(films, first.entry + '.mp4'));
+    assert.equal((await film(first.entry!, '0', true)).status, 404);
+  }
+  assert.equal(fake.requests.length, 0);
   const read = (e: string, p = '2-2') => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p, e });
   const one = await read(first.entry!), two = await read(second.entry!);
   assert.deepEqual([one.status, two.status], [200, 200]);

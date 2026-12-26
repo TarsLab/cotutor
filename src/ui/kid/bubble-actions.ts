@@ -6,6 +6,7 @@ const play = ['M9.5 7v14L21 14z', ''] as const;
 export const BUBBLE_ACTIONS = {
   朗读: play,
   从头读: play,
+  画里读: ['M12 10.5v7l5-3.5z', 'M5 5.5h18v17H5z'],
   停一下: ['M8 7.5h3.5v13H8z M16.5 7.5H20v13h-3.5z', ''],
   接着读: play,
   取消: ['', 'M8 8l12 12M20 8L8 20'],

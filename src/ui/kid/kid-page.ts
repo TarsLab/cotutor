@@ -42,6 +42,7 @@ import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
 import { CHOICES_JS } from './book-choices.ts';
+import { FILM_CSS, FILM_HTML, FILM_JS } from './book-film.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
@@ -464,6 +465,7 @@ __VOICE_CSS__
     body.live.typing #bar { padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); }
   }
 ${READER_CSS}
+${FILM_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
@@ -482,7 +484,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -2744,8 +2746,8 @@ __REEL_DOCK_JS__
         case 'listen': lvSend({ t: 'listen', open: LV.model.open }); micWarm(); break;
         case 'gate': liveGateSync(); break;
         case 'duck': case 'unduck': if (LV.audio) LV.audio.duck(f.kind === 'duck' ? 0.3 : 1); break;
-        case 'playRead': if (examplePlayer) examplePlay(); else readPlay(); break;
-        case 'stopRead': if (examplePlayer) examplePause(); else readStop(); break;
+        case 'playRead': if (film) filmPlay(); else if (examplePlayer) examplePlay(); else readPlay(); break;
+        case 'stopRead': if (film) filmRemove(); else if (examplePlayer) examplePause(); else readStop(); break;
       }
     }
     // 课本做底:嘴说完了,这一节没落的动作落上
@@ -3229,6 +3231,7 @@ ${libSource('table-reading')}
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下) */
   const readForget = () => {
+    filmClose();
     tableReading.clear();
     clearEnglish();
     choiceClear(); readerReset(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
@@ -3322,6 +3325,7 @@ ${libSource('table-reading')}
     }
     lsShow();
   };
+${FILM_JS}
 ${READER_JS}
 ${EXAMPLE_JS}
 ${CHOICES_JS}
@@ -3790,6 +3794,7 @@ ${CHOICES_JS}
   };
   /** 轻点老师签可开关一直听的麦克风、开合朗读或作业例题气泡，老师在说、在想或其他页在读就停下。 */
   const holdTap = () => {
+    if (film) { filmClose(); return; }
     if (LV.on && LV.model.open) { liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); voiceHint(LV.model.muted ? 'mute' : 'unmute'); return; }
     if (RD.menu) { readerClose(); return; }
     if ($('#st-pick').classList.contains('book-bubble')) {

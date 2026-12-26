@@ -102,6 +102,7 @@ export const READER_HTML = `
       <button class="bubble-action arrow" id="reader-next" type="button"></button>
     </div>
     <div id="reader-speeds" role="group" aria-label="读得快慢"></div>
+    <button class="bubble-action" id="reader-film" type="button" hidden></button>
   </div>
   <div id="st-choice" class="book-bubble action-bubble" role="group" aria-label="老师给的选择" hidden>
     <div class="bubble-say" aria-live="polite"></div><div class="bubble-row"></div>
@@ -153,6 +154,7 @@ export const READER_JS = String.raw`
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);
     RD.menu = { title, spot:RD.k < 0 ? readSpot() : undefined };
+    if (title !== undefined) void filmOffer(RD.menu);
     lsShow();
   };
   const readerSign = () => {
@@ -169,6 +171,11 @@ export const READER_JS = String.raw`
       b.setAttribute('aria-label', '老师，轻点' + (choices.open ? '收起' : '打开') + '选择，按住说话');
       b.setAttribute('aria-controls', 'st-choice');
       b.setAttribute('aria-expanded', String(choices.open));
+      return;
+    }
+    if (film) {
+      b.setAttribute('aria-label', '老师，轻点回课本，按住说话');
+      delete b.dataset.reader; b.removeAttribute('aria-expanded'); b.removeAttribute('aria-controls');
       return;
     }
     if (!readerTapOk()) {
@@ -272,6 +279,7 @@ export const READER_JS = String.raw`
     bubbleSay(box, wait && !v.quietWait ? VOICE_SAYS.readWait[0] : done ? '${READ_DONE}' : '');
     box.querySelector('.bubble-row').classList.toggle('pair', done && !!next);
     const p = $('#reader-prev'), n = $('#reader-next'), play = $('#reader-play'), again = $('#reader-again');
+    $('#reader-film').hidden = REEL || state !== 'title' || !RD.menu?.film;
     $('#reader-stop').hidden = !wait;
     p.hidden = play.hidden = $('#reader-speeds').hidden = !controls;
     n.hidden = wait || (done && !next);
@@ -285,12 +293,14 @@ export const READER_JS = String.raw`
     bubbleButton(n, '下一组', next || fallback, !done);
     for (const b of $('#reader-speeds').children) b.setAttribute('aria-pressed', String(Number(b.dataset.r) === d.rate));
   };
+  bubbleButton($('#reader-film'), '画里读');
   bubbleButton($('#reader-stop'), '取消');
   bubbleButton($('#reader-again'), '再听一遍');
   for (const r of [...READ_RATES].reverse()) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r }, r + '×'));
   $('#st-reader').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.disabled || !RD.menu || !readerPage() || !readReady() || performance.now() < e.currentTarget.blockedUntil) return;
+    if (b.id === 'reader-film') { filmOpen(); return; }
     if (b.dataset.r) { chooseRate(Number(b.dataset.r)); return; }
     const state = readerState(), k = readerSpot();
     if (state === 'waiting') {

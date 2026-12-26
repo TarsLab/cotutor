@@ -1,0 +1,47 @@
+/** 题图编稿。所有路段和连线按图中点号验算，点号不依赖屏幕坐标，普通配对的答案只在教师侧。 */
+import { z } from 'zod';
+import { canJoin, edgeKey, networkSteps, roadLength, shortestRoutes, type Links, type Edge } from './book-math-network.ts';
+
+const id = z.int().min(0).max(9);
+const dot = z.strictObject({
+  x: z.int().min(35).max(765), y: z.int().min(34).max(306),
+  name: z.string().trim().min(1).max(9).regex(/^[^\r\n]+$/),
+});
+export const linksShape = {
+  kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match']),
+  dots:z.array(dot).min(2).max(10), split:z.int().min(1).max(9).optional(),
+  unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
+  roads:z.array(z.tuple([id,id,z.int().min(1).max(9999)])).min(1).max(15).optional(),
+};
+
+export function networkDemo(g: Links) {
+  const steps = networkSteps(g);
+  if (g.rule === 'path') {
+    const distances = steps.flat().map(([a,b])=>roadLength(g,a,b)!);
+    return distances.join('+') + '=' + distances.reduce((s,n)=>s+n,0) + '（米）';
+  }
+  const counts = steps.map(row=>row.length);
+  return counts.length > 1 ? counts.join('+') + '=' + steps.flat().length : '共' + steps.flat().length + '条';
+}
+
+export function linkProblem(g: Links, keys: string[]) {
+  const n = g.dots.length;
+  if (g.dots.some(({x,y},i)=>g.dots.slice(0,i).some(p=>Math.hypot(x-p.x,y-p.y) < 60))) return '图中两个点太近';
+  if ((g.rule === 'path') !== !!g.roads || (g.rule === 'match' || g.rule === 'cross') !== !!g.split ||
+      g.split && g.split >= n || g.unique && (g.rule !== 'match' || g.split! * 2 > n) ||
+      g.distinct && g.rule !== 'cross') return '连线的分组、限制或道路与题型不符';
+  if (g.rule === 'match') {
+    if (keys.some(key => {
+      if (!/^[A-J]{2}(,[A-J]{2})*$/.test(key)) return true;
+      const edges: Edge[] = key.split(',').map(s=>[s.charCodeAt(0)-65,s.charCodeAt(1)-65]);
+      return edgeKey(edges) !== key || edges.length !== g.split || edges.some(([a,b],i)=>a !== i || !canJoin(g,a,b)) ||
+        (g.unique && new Set(edges.map(([,b])=>b)).size !== edges.length);
+    })) return '配对须从每一个出发点各连一次';
+    return;
+  }
+  if (g.roads?.some(([a,b],i,r)=>a === b || a >= n || b >= n ||
+      r.slice(0,i).some(([x,y])=>a === x && b === y || a === y && b === x))) return '路段重复或不存在';
+  const expected = g.rule === 'path' ? shortestRoutes(g).map(r=>edgeKey(r.edges)) : [edgeKey(networkSteps(g).flat())];
+  if (!expected.length || expected.length !== keys.length || !expected.every(k=>keys.includes(k)))
+    return '应允许全部最短路线或所有符合条件的连线';
+}

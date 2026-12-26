@@ -1,4 +1,5 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
 import { ShadePaper } from './book-math-pieces.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -76,7 +77,9 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
         return <div key={id} className="bk-math-field" data-blank={blank.kind}>
           <span><Formula text={blank.label}/></span>
-          {blank.kind === 'shade'
+          {blank.kind === 'links'
+            ? <NetworkPaper g={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'shade'
             ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
             : blank.kind === 'choice'
             ? <div className="bk-math-options" data-paper-cell={id} role="group" aria-label={blank.label}>

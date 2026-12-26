@@ -1,0 +1,137 @@
+/**
+ * 描路线和连线共用一张点图。跟学逐步走，答卷只画孩子选的边。操作按钮不截进交卷图，
+ * 不显示最短值或尚未连出的配对。触屏可依次点两端，也可从一个点拖向另一个点。
+ */
+import { useRef, useState, type PointerEvent } from 'react';
+import { capturePencil } from './pencil.tsx';
+import { networkSteps, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
+import type { BookInk } from '../../schema/index.ts';
+
+const ink = '#193f50', selected = '#087565', blue = '#1462aa', orange = '#b45b20';
+function Link({ g, edge, progress=1, road }: { g:Links; edge:Edge; progress?:number; road?:number }) {
+  const [p,q] = edge.map(i=>g.dots[i]);
+  const a = q.x-p.x, b = q.y-p.y;
+  const vertical = Math.abs(a)<Math.abs(b);
+  const x = (p.x+q.x)/2 + (vertical ? 43 : 0), y = (p.y+q.y)/2 + (vertical ? 1 : -16);
+  return <g>
+    <path d={'M'+p.x+' '+p.y+'l'+a*progress+' '+b*progress}
+      stroke={road ? '#cdd5cc' : selected} strokeWidth={road ? 12 : g.rule === 'path' ? 6.5 : 3.5} strokeLinecap="round"/>
+    {road && <text x={x} y={y+2} fill={ink} fontSize="21">{road}米</text>}
+  </g>;
+}
+
+function Net({ g, edges, at, partial }: { g:Links; edges:Edge[]; at?:number; partial?:{row:Edge[];t:number} }) {
+  const route = g.rule === 'path';
+  return <g textAnchor="middle">
+    {g.roads?.map(([a,b,len],i)=><Link key={i} g={g} edge={[a,b]} road={len}/>)}
+    {edges.map((edge,i)=><Link g={g} edge={edge} key={'e'+i}/>)}
+    {partial?.row.map((edge,i)=><Link g={g} edge={edge} progress={Math.min(1,Math.max(0,partial.t*partial.row.length-i))} key={'t'+i}/>)}
+    {g.dots.map(({x,y,name},i)=>{
+      const w = Math.min(142,Math.max(50,name.length*25+22),2*(Math.min(x,800-x)-4));
+      const color = i === at ? orange : edges.some(edge=>edge.includes(i)) ? selected : blue;
+      const label = route && i === 0 ? '起点' : route && i === g.dots.length-1 ? '终点' : '';
+      return <g key={i} data-dot={i}>
+        <rect x={x-w/2} y={y-25} width={w} height="50" rx={w<=52?25:14} fill={i===at?'#fff5df':'#fffef9'} stroke={color} strokeWidth={i===at?4:2.5}/>
+        <text x={x} y={y+8} fill={color} fontSize={Math.min(26,(w-9)/name.length)}>{name}</text>
+        {label && <text x={x} y={y+(y < 170 ? -33 : 49)} fontSize="19" fill={ink}>{label}</text>}
+      </g>;
+    })}
+  </g>;
+}
+
+export function NetworkPicture({ graph:g, step, fraction }: {graph:Links; step:number; fraction:number}) {
+  const lines = networkSteps(g), row = lines[step];
+  return <Net g={g} at={row?.[0][0]} edges={lines.slice(0,step).flat()} partial={row ? {row,t:fraction} : undefined}/>;
+}
+
+type Ink = BookInk['ink'];
+type Props = { g:Links; id:string; ink:Ink; disabled:boolean; onChange(ink:Ink):void };
+type Pointer = PointerEvent<SVGSVGElement>;
+export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
+  const [first, start] = useState<number>();
+  const [to, aim] = useState<Edge>();
+  const gesture = useRef<{id:number; from:number; moved:boolean} | undefined>(undefined);
+  const interrupted = useRef<number | undefined>(undefined);
+  const edges = readLinks(g,ink) ?? [];
+  const path = g.rule === 'path';
+  const at = path ? edges.at(-1)?.[1] ?? 0 : first;
+  const save = (next:Edge[]) => { start(undefined); if (next !== edges) onChange(linkInk(next)); };
+  const select = (i:number) => {
+    if (disabled || i < 0) return;
+    if (at === undefined) start(i);
+    else if (i === at) start(undefined);
+    else {
+      const next = joinDots(g,edges,at,i);
+      if (next === edges && !path) start(i);
+      else save(next);
+    }
+  };
+  function index(e:Pick<Pointer,'currentTarget'|'clientX'|'clientY'>) {
+    const m = e.currentTarget.getScreenCTM();
+    if (!m) return -1;
+    const pos = new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+    let nearest = -1, distance = Infinity;
+    for (const [i,p] of g.dots.entries()) {
+      const dx = Math.abs(p.x-pos.x), dy = Math.abs(p.y-pos.y);
+      const d = Math.hypot(dx,dy);
+      if (dx <= Math.max(39,Math.min(74,p.name.length*13+15)) && dy <= 39 && d < distance) {
+        distance = d; nearest = i;
+      }
+    }
+    return nearest;
+  }
+  const cancel = (e:Pointer) => {
+    const p = gesture.current;
+    if (p?.id !== e.pointerId) return;
+    if (e.pointerType === 'touch' && !p.moved) interrupted.current = p.from;
+    gesture.current = undefined; aim(undefined);
+  };
+  return <div className="bk-net-paper">
+    <svg viewBox="0 0 800 340" data-paper-cell={id} role="group" aria-label={g.label}
+      onPointerDown={e=>{
+        const from = index(e);
+        interrupted.current = undefined;
+        if (disabled || e.button !== 0 || from < 0 || gesture.current) return;
+        capturePencil(e); e.stopPropagation();
+        gesture.current = {id:e.pointerId,from,moved:false};
+      }}
+      onPointerMove={e=>{
+        const p = gesture.current;
+        if (p?.id !== e.pointerId) return;
+        const end = index(e);
+        if (end !== p.from) p.moved = true;
+        if (!p.moved) return;
+        const m = e.currentTarget.getScreenCTM()!;
+        const point = new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+        aim([point.x,point.y]);
+      }}
+      onPointerUp={e=>{
+        const p = gesture.current;
+        if (p?.id !== e.pointerId) return;
+        const end = index(e);
+        gesture.current = undefined; aim(undefined);
+        if (disabled || end < 0) return;
+        if (end !== p.from) save(joinDots(g,edges,p.from,end));
+        else if (!p.moved) select(p.from);
+      }}
+      onPointerCancel={cancel} onLostPointerCapture={cancel}
+      onClick={e=>{
+        const k = interrupted.current;
+        interrupted.current = undefined;
+        if (k !== undefined && k === index(e)) select(k);
+      }}>
+      <Net g={g} edges={edges} at={at}/>
+      {to && gesture.current && <path d={'M'+g.dots[gesture.current.from].x+' '+g.dots[gesture.current.from].y+'L'+to.join(' ')}
+        fill="none" stroke={blue} strokeWidth="4" strokeDasharray="8 4"/>}
+      {g.dots.map(({x,y,name},i)=><circle key={i} cx={x} cy={y} r="30" role="button" aria-label={name}
+        aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
+        onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
+    </svg>
+    <div className="bk-math-options" data-paper-nav="">
+      <span>{path?'从起点沿路依次点选地点':'点两个位置连线，再连一次可取消'}</span>
+      <button type="button" disabled={disabled || !(edges.length || first != null)} onClick={()=>
+        first != null ? start(undefined) : save(edges.slice(0,-1))}>退一步</button>
+      <button type="button" disabled={disabled} onClick={()=>save([])}>重来</button>
+    </div>
+  </div>;
+}

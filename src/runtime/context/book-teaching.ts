@@ -25,6 +25,7 @@ import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { mathSlot } from '../journal/book-math-lesson-grade.ts';
+import { readLinks } from '../../schema/book-math-network.ts';
 import { segmentEnds } from '../../schema/book-math-ruler.ts';
 import { mathMark } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
@@ -271,6 +272,15 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (!slot) return '';
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
+    const graph = slot.blank;
+    if (graph.kind === 'links') {
+      const lines = readLinks(graph,strokes);
+      if (!lines?.length) return position;
+      const name = (i:number) => graph.dots[i].name;
+      const seen = graph.rule === 'path' ? [name(0),...lines.map(([,b])=>name(b))].join('、') :
+        lines.map(([a,b])=>name(a) + '与' + name(b)).join('，');
+      return position + (graph.rule === 'path' ? '按先后经过' : '已经连了') + '「' + seen + '」。';
+    }
     if (slot.part.tool.kind === 'ruler') {
       const ends = segmentEnds(slot.part.tool.limit, strokes);
       const measured = slot.blank.kind === 'segment' && ends

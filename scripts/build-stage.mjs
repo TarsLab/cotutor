@@ -72,9 +72,10 @@ await mkdir(pdfOut, { recursive: true });
 for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) await cp(join(pkgDir('pdfjs-dist'), 'legacy', 'build', f), join(pdfOut, f));
 await cp(join(pkgDir('pdfjs-dist'), 'cmaps'), join(pdfOut, 'cmaps'), { recursive: true });
 await cp(join(pkgDir('pdfjs-dist'), 'standard_fonts'), join(pdfOut, 'standard_fonts'), { recursive: true });
-// JBIG2、JPEG 2000 图的解码件。统编语文题首的粉色圆标是 JBIG2，缺了就画不出来
+// 统编语文圆标需要 JBIG2，带 ICC 配置的数学原图还要用 QCMS 转成屏幕颜色。
 await mkdir(join(pdfOut, 'wasm'));
 for (const f of ['jbig2.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg.wasm', 'openjpeg_nowasm_fallback.js',
+  'qcms_bg.wasm', 'LICENSE_QCMS', 'LICENSE_PDFJS_QCMS',
   'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG']) await cp(join(pkgDir('pdfjs-dist'), 'wasm', f), join(pdfOut, 'wasm', f));
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
 const outs = r.metafile.outputs;

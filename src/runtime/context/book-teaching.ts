@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { rightAt } from '../../schema/book-math-straight.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
@@ -316,6 +317,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     }
     if (graph.kind === 'trace') {
       const line = mathMark(graph, strokes);
+      const tool=slot.part.tool;
+      if(line && tool.kind==='straight' && typeof tool.through!=='string' && line.startsWith('直线')){
+        const count=rightAt(tool,line.slice(2)).length;
+        return position + '孩子画了「' + line + '」。现在图内共有' + count + '个直角。先请孩子指出原有的和新添的各在哪里。';
+      }
       return position + (line ? '孩子画了「' + line + '」。' : '还没画出经过两点的线。');
     }
     if (graph.kind === 'faces') {

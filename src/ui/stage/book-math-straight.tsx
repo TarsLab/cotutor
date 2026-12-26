@@ -3,7 +3,7 @@
  * 只有完成一条线才保存，点另一个位置开始重画时可以退回上一次作图。
  */
 import { useState } from 'react';
-import { along, beyond, between, lineDots, lineTypes, readTrace, traceInk, type Straight, type LineType } from '../../schema/book-math-straight.ts';
+import { along, beyond, between, lineDots, rightAt, lineTypes, readTrace, traceInk, type Straight, type LineType } from '../../schema/book-math-straight.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { DotBoard } from './book-math-points.tsx';
 
@@ -43,22 +43,44 @@ function Names({tool,from,to,mode,active}:{tool:Straight;from?:Point;to?:Point;m
       return Math.min(away,Math.abs(line));
     };
     const side=gap(1)>gap(-1)+1 ? 1 : -1;
+    let dx=vertical?side*35:0,dy=vertical?0:side*35;
+    if(typeof tool.through!=='string'){
+      const center=tool.points.reduce((s,q)=>s+q[1],0)/tool.points.length;
+      dy=y<center?-33:34;
+      dx=from && to && (p===from||p===to) && Math.abs(from[0]-to[0])<.48*Math.abs(from[1]-to[1]) ? 28:0;
+    }
     return <g key={i}>
       {lit && <circle cx={x} cy={y} r="22" stroke={orange} strokeWidth="3" fill="#fff4d9"/>}
       <circle cx={x} cy={y} r={lit || end ? 9 : 6} fill={end ? orange : ink}/>
-      <text x={x+(vertical?side*35:0)} y={y+11+(vertical?0:side*35)} fontSize="31" fontStyle="italic" fill={ink}>{tool.letters[i]}</text>
+      <text x={x+dx} y={y+11+dy} fontSize="31" fontStyle="italic" fill={ink}>{tool.letters[i]}</text>
     </g>;
   })}</g>;
+}
+
+function Outline({tool}:{tool:Straight}){
+  if(typeof tool.through==='string') return null;
+  return <polygon points={tool.points.map(p=>p.join(',')).join(' ')}
+    fill="#eef9f7" stroke={ink} strokeWidth="4" strokeLinejoin="round"/>;
+}
+function RightMarks({tool,pair}:{tool:Straight;pair?:string}){
+  if(typeof tool.through==='string') return null;
+  return <>{rightAt(tool,pair).map(({v,p,q},i)=>{
+    const [x,y]=along(v,p,24/between(p,v)), [u,w]=along(v,q,24/between(q,v));
+    return <path key={i} d={`M${x} ${y} L${x+u-v[0]} ${y+w-v[1]} L${u} ${w}`}
+      fill="none" stroke={orange} strokeWidth="5" strokeLinejoin="round"/>;
+  })}</>;
 }
 
 export function StraightPicture({tool,step,fraction}:{tool:Straight;step:number;fraction:number}){
   const [a,b]=lineDots(tool), progress=step+fraction;
   const last=lineTypes.indexOf(tool.mode)+2;
   return <>
+    <Outline tool={tool}/>
     <Line mode={tool.mode} a={a} b={b} progress={progress} color={green}/>
-    <Names tool={tool} from={a} to={b} active={!step ? tool.letters.indexOf(tool.through[0]) : undefined}
+    {step>0 && <RightMarks tool={tool} pair={step>=last ? [a,b].map(p=>tool.letters[tool.points.indexOf(p)]).join(''):undefined}/>}
+    <Names tool={tool} from={a} to={b} active={!step ? tool.points.indexOf(a) : undefined}
       mode={progress>=last ? tool.mode : undefined}/>
-    {step>=last && <text x="400" y="322" textAnchor="middle" fill={green} fontSize="27">
+    {step>=last && typeof tool.through==='string' && <text x="400" y="322" textAnchor="middle" fill={green} fontSize="27">
       {{线段:'两端都有端点',射线:'从一点出发，向一端无限延伸',直线:'两端都可以无限延伸'}[tool.mode]}</text>}
   </>;
 }
@@ -84,6 +106,7 @@ export function TracePaper({id,tool,ink,disabled,onChange}:{
         onClick={()=>{start(undefined);onChange([]);choose(mode);}}>重画</button>
     </div>
     <DotBoard id={id} points={tool.points} disabled={disabled} name={i=>tool.letters[i]} label="在点图上画线" select={select} join={join}>
+      <Outline tool={tool}/>
       {current && <Line a={a} b={b} mode={current.mode}/>}
       <Names tool={tool} active={first} from={a} to={b} mode={current?.mode}/>
     </DotBoard>

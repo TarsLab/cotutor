@@ -20,7 +20,7 @@ import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusT
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
 import { extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
-import { inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
+import { matchesDivisionPair, inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
@@ -483,6 +483,36 @@ const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', pa
 assert.ok(page?.kind === 'book');
 const root = await mkdtemp(join(tmpdir(), 'cotutor-explore-'));
 try {
+  const pair = { quotient: 6, remainder: 6 };
+  const open = question({ kind: 'clues', cards: ['余数', '除数'] });
+  Object.assign(open.activity.parts[0], { divisionPair: pair, lines: ['_ ÷ _ ＝ 6 …… 6'] });
+  open.activity.keys[0] = [['48', '7']];
+  open.explanation.methods[0].steps[1].write![0].text = '48';
+  const sample = compile(open);
+  assert.ok(matchesDivisionPair(pair, ['54', undefined]));
+  assert.ok(matchesDivisionPair(pair, [undefined, '10']));
+  assert.ok(matchesDivisionPair(pair, ['600000000000000006', '100000000000000000']));
+  for (const row of [['42', '6'], ['48', '8'], ['42', undefined], [undefined, '3'], ['66', '10.0'],
+    ['600000000000000007', '100000000000000000'], ['66', '010'], ['+66', '10'], [undefined, undefined]])
+    assert.equal(matchesDivisionPair(pair, row), false);
+  open.activity.keys[0][0][1] = '8';
+  assert.throws(() => compile(open), /被除数、除数/);
+  open.activity.keys[0][0][1] = '7';
+  delete open.activity.parts[0].joint;
+  assert.throws(() => compile(open), /被除数、除数/);
+  await withBookActivities(practiceSummary(sample, MATH_2B_SOURCE).activities, async () => {
+    const rule = squareRule(sample[0], id)!;
+    const items = pageParts(id)[0].cells.map(cell => ({ cell, strokes: [[[33, 44], [290, 420]]] as [number, number][][] }));
+    await updateSheet(root, MATH_2B_SOURCE, 13, s => { for (const item of items) s.cells[item.cell] = item.strokes; return true; });
+    const paper = { image: { data: Buffer.from('模拟'), mime: 'image/jpeg' as const },
+      fields: items.map(({ cell }, i) => ({ cell, box: [100 + i * 200, 100, 200 + i * 200, 200] as [number, number, number, number] })) };
+    const check = (text: string) => gradeSquares(root, page, '模拟', async () => ({ ok: true, text, ms: 1 }), items, rule, undefined, undefined, paper);
+    for (const reply of ['42\n6', '48\n8', '72\n10']) assert.equal((await check(reply)).verdict, 'retry');
+    // 第二组并未写进题稿，也可以交。擦去一格，两格一起失去批改凭据。
+    assert.equal((await check('66\n10')).medal, true);
+    await updateSheet(root, MATH_2B_SOURCE, 13, s => { delete s.cells[items[1].cell]; return true; });
+    assert.deepEqual((await lessonGrades(root, sample, MATH_2B_SOURCE))[id].passed, []);
+  });
   const box = question({ kind: 'clues', cards: ['比较百位', '试试边界'] });
   Object.assign(box.activity.parts[0], { inequality: '723>7_3' });
   box.activity.parts[0].slots[1].as = 'fact';

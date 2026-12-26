@@ -14,7 +14,7 @@ import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-p
 import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
 import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
-import { inequalityDigits, cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
+import { matchesDivisionPair, inequalityDigits, cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
 const projectKey = z.string().regex(/^[a-z][a-z0-9]{0,13}$/);
@@ -89,6 +89,8 @@ export const exploreMaterial = {
     }).optional(),
     /** 一个方框试填一位数。有第二格时还要列举所有可填的数字。 */
     inequality: z.string().max(11).optional(),
+    /** 横式给定商和余数。前两格是一对被除数、除数，keys 只保留一组示范。 */
+    divisionPair: z.strictObject({ quotient: z.int().min(1).max(9999), remainder: z.int().min(0).max(9999) }).optional(),
     /** 竖式补数逐位留白。顺序为商、除数、被除数、积、余数。 */
     divisionBlanks: z.tuple([oneDigit, oneDigit, twoDigits, twoDigits, oneDigit]).optional(),
     /** 短句内每个下划线放一个答格，按原书先后读写。 */
@@ -164,6 +166,13 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
           supplied.length !== answers.length || supplied.some(([d, list]) => !expected.delete(d) || slots.length === 2 && list !== all))
         return '方框题须列全保持位数和大小关系的数字';
     }
+    if (p.divisionPair) {
+      const choices = a.keys?.[row];
+      if (tool.kind !== 'clues' || p.inequality || p.divisionBlanks || slots.length !== 2 ||
+          slots.some(s => s.as !== 'digits' || s.role) || !p.joint ||
+          choices?.length !== 1 || !matchesDivisionPair(p.divisionPair, choices[0]))
+        return '给定商和余数时须成对填写被除数、除数，并给出一组相符的示范';
+    }
     if (p.divisionBlanks) {
       if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||
           p.divisionBlanks.join('').split('_').length - 1 !== slots.length)
@@ -217,7 +226,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
     }
     const choices = a.keys?.[row], group = a.groups[row++];
     if (!choices?.length || !group || choices.some(v => v.length !== slots.length) ||
-        !!p.joint !== (choices.length > 1 && slots.length > 1)) return '每种填法须覆盖这一行，合用一组条件的格一起核对';
+        !!p.joint !== (!!p.divisionPair || choices.length > 1 && slots.length > 1)) return '每种填法须覆盖这一行，合用一组条件的格一起核对';
     const from = script.methods[0].steps.filter(s => s.hit)[i];
     const start = script.methods[0].steps.indexOf(from);
     if (!from?.hintSteps || !from.partSteps) return '独立作答须有单独的提示停点';

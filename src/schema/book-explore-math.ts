@@ -4,6 +4,18 @@
  */
 import type { ExplorePart, ExploreTool } from './book-explore-source.ts';
 
+/** 已知商和余数，反写被除数、除数。只交一格时要能补成整式，补写或擦改后整行重认。
+ * 识图最多返回 40 个字符，直接用整数核对，避免大数被舍入成另一组。 */
+export function matchesDivisionPair({ quotient, remainder }: { quotient: number; remainder: number },
+  [total, divisor]: (string | undefined)[]) {
+  if (total === undefined && divisor === undefined ||
+      [total, divisor].some(v => v !== undefined && !/^[1-9]\d{0,39}$/.test(v))) return false;
+  const q = BigInt(quotient), r = BigInt(remainder);
+  const d = divisor === undefined ? (BigInt(total!) - r) / q : BigInt(divisor);
+  const n = d * q + r;
+  return d > r && n.toString().length <= 40 && (total === undefined || n === BigInt(total));
+}
+
 export type DivisionTool = Extract<ExploreTool, { kind: 'divide' }>;
 export function distribution({ total, by, mode }: DivisionTool) {
   const q = Math.floor((total - Number(mode === 'limit')) / by), used = q * by;

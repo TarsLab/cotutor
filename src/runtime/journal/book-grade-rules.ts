@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
 import { initialFollow } from '../../schema/book-follow.ts';
@@ -48,7 +49,8 @@ import { trackValues } from '../../schema/book-track-steps.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
-export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; alternatives?: Map<string, string[][]>; feedback?: GuideFeedback };
+export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; alternatives?: Map<string, string[][]>;
+  divisionPairs?: Map<string, NonNullable<ExplorePart['divisionPair']>>; feedback?: GuideFeedback };
 
 export const linkPaper = (zone: string) => illustrationTask(zone) === 'links' || bookPlan(zone)?.layout === 'lotus';
 
@@ -436,11 +438,16 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const source = q.teacher?.activity;
   if (config.layout === 'explore' && source?.layout === 'explore' && source.keys && expected) {
     const alternatives = new Map<string, string[][]>();
+    const divisionPairs = new Map<string, NonNullable<ExplorePart['divisionPair']>>();
+    const parts = source.parts.filter(p => p.slots.length);
     for (const [row, choices] of source.keys.entries()) {
-      if (choices.length > 1) alternatives.set(config.page + '.' + config.groups[row][0], choices);
+      const first = config.page + '.' + config.groups[row][0];
+      const pair = parts[row].divisionPair;
+      if (pair) divisionPairs.set(first, pair);
+      else if (choices.length > 1) alternatives.set(first, choices);
     }
     return { zone, answers: new Map(ids.map((id, i) => [id, expected[i]])), alternatives,
-      edition: jsonDigest([config, source.keys]), feedback };
+      ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
   }
   const edition = originalActivity(zone, config) ? undefined : jsonDigest(config);
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(edition && { edition }), ...(feedback && { feedback }) });

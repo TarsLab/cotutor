@@ -31,7 +31,7 @@ import { readPianoPaper } from './piano-paper.ts';
 import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
 import { checkReasoning, type RowResult } from './book-reasoning-grade.ts';
-import { orderedDigits } from '../../schema/book-explore-math.ts';
+import { matchesDivisionPair, orderedDigits } from '../../schema/book-explore-math.ts';
 import { explorePlan, listOfDigits } from '../../schema/book-activity.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
 import { largePaper, readLargePaper } from './book-large-paper.ts';
@@ -453,6 +453,9 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const choices = rule.alternatives.get(group[0]) ?? [group.map(id => rule.answers.get(id)!)];
           const blurred = group.filter((_, i) => values[i] === '?');
           if (blurred.length) return { verdict: 'unclear', corrections: blurred };
+          const pair = rule.divisionPairs?.get(group[0]);
+          if (pair) return matchesDivisionPair(pair, values)
+            ? { verdict: 'correct' } : { verdict: 'retry', corrections: group.filter(id => submitted.has(id)) };
           // 即使只交了一部分，也须在同一种填法里同时成立。无须指定选哪一种装法。
           const matches = choices.some(row => values.every((v, j) => v === undefined || row[j] === v));
           if (matches) return { verdict: 'correct' };

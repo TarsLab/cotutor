@@ -164,6 +164,8 @@ export interface BookStageProps {
   onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: { view: Box; targets: EnglishTarget[] }): void;
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
   onHear?(id: string, label: string): void;
+  /** 语文朗读气泡要立即知道停在哪一篇，整窗上报仍等手势结束一会儿再发。 */
+  onReadWindow?(page: string, box: Box): void;
   /** 孩子挪完窗停下来的地方(场景坐标 [左, 上, 右, 下]) */
   onView?(box: Box, space?: PhotoSpace): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
@@ -467,7 +469,7 @@ const overlaps = ({ top, sy, box: [l, t, r, b] }: ProseCell, cell: Box) => {
   return x >= l && x <= r && y >= top + sy * t && y <= top + sy * b;
 };
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onReader, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onReader, onReadParts, onHear, onReadWindow, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -1985,6 +1987,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     checkDesk();
     if (!moved.current) return;
     moved.current = false;
+    if (!readonly && readNow.current.on && page?.kind === 'book' && page.layout === 'prose' && geo.current?.key === geoKey) {
+      onReadWindow?.(page.id, viewBox());
+    }
     reportMove();
   };
   const reportMove = (): void => {

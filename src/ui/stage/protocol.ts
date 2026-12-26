@@ -112,6 +112,8 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */
   | { source: typeof STAGE_SOURCE; type: 'reveal'; text: string }
+  /** 语文书停稳时先给朗读气泡当前视口。只在本页用，不写课状态。 */
+  | { source: typeof STAGE_SOURCE; type: 'readWindow'; page: string; box: Box }
   /** 一节课:孩子自己挪了窗、放大了,停下来的地方(场景坐标 [左, 上, 右, 下]);页面报给服务端说成一句给老师 */
   | { source: typeof STAGE_SOURCE; type: 'view'; box: Box; space?: PhotoSpace }
   /** 一节课:窗停下来以后窗里那一块的图(jpeg data URL,长边 1024);页面交给服务端,下一轮附给老师 */

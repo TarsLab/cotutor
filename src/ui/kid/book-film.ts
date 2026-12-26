@@ -1,5 +1,5 @@
 /**
- * 内联进孩子页。题名气泡只查这首作品有没有成片，按下「画里读」才取视频。
+ * 内联进孩子页。点诗题或老师签只查这首作品有没有成片，按下「画里读」才取视频。
  * 成片已含朗读，借用 liveStep 的 reading 让按住说话能打断它。原课本留在舞台中，窗口和笔迹都不换。
  */
 export const FILM_CSS = String.raw`
@@ -42,18 +42,32 @@ export const FILM_HTML = `
 export const FILM_JS = String.raw`
   const filmBox = $('#book-film'), filmToggle = $('#film-toggle');
   let film = null;
-  // 题名块的序号随单篇 / 合篇变化。晚到的结果只认打开它的那一次气泡。
+  // 合篇里可能读停在上一首，又翻到下一首。点老师签按窗内正文找题名，不改「接着读」的断点。
+  const filmTitle = () => {
+    const spot = readSpot(), top = (LS.readWindow || LS.l?.view)?.[1];
+    for (let k = RD.nos.length - 1; k >= 0; k--) {
+      if (RD.nos[k] !== 0 || readKind(k)) continue;
+      // 窗内只剩插画时，readSpot 会回到第 0 块，仍取窗上沿之前最近的题名。
+      if (k <= spot || RD.info[k]?.box?.[1] <= top) return k;
+    }
+    return -1;
+  };
   const filmOffer = async menu => {
     const page = lessonPage(LS.l);
     if (page?.kind !== 'book' || page.layout !== 'prose' || !page.entry) return;
+    const k = menu.title ?? filmTitle();
+    if (menu.filmTitle === k) return;
+    menu.filmTitle = k;
+    menu.film = null;
+    if (k < 0) return;
     const q = new URLSearchParams(bookQuery(page));
-    q.set('k', menu.title);
+    q.set('k', k);
     if (RD.generation) q.set('generation', RD.generation);
     const url = '/api/kid/textbook/film?' + q;
     const info = await api('GET', url).catch(() => null);
-    if (!info?.available || RD.menu !== menu || LS.l?.at !== page.id) return;
+    if (!info?.available || RD.menu !== menu || menu.filmTitle !== k || LS.l?.at !== page.id) return;
     menu.film = url + '&play=1';
-    $('#reader-film').hidden = false;
+    lsShow();
   };
   const filmRemove = () => {
     const v = film;

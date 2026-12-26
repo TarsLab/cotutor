@@ -61,7 +61,19 @@ try {
     await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
     return material.pages;
   };
-  const tapTitle = async (sheets, n, available) => {
+  const menu = async (n, available, at) => {
+    // 滚完就点头像时，第一次查询就要对应当前诗，不能靠后续查询纠正。
+    const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && !r.url().includes('play=1'));
+    if (at) await page.touchscreen.tap(...at);
+    else await page.locator('#cv-hold').tap();
+    const first = await response;
+    assert.equal((await first.json()).available, available, '第 ' + n + ' 页 ' + first.url());
+    await page.locator('#st-reader').waitFor();
+    assert.equal(await page.locator('#reader-play').textContent(), at ? '从头读' : '朗读');
+    await reader.waitFor({ state: available ? 'visible' : 'hidden' });
+    console.log(engine, n, at ? '题名' : '老师签', available ? '有画里读' : '只有朗读');
+  };
+  const locateTitle = async (sheets, n) => {
     const i = sheets.findIndex(p => p.n === n);
     const [l, t, r, b] = pages.find(p => p.page === n).zones.find(z => z.role === 'poem').children[0].rows[0];
     const point = async () => {
@@ -71,13 +83,9 @@ try {
     };
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await point())[1] - 235 });
     await page.waitForTimeout(400);
-    const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && !r.url().includes('play=1'));
-    await page.touchscreen.tap(...await point());
-    assert.equal((await (await response).json()).available, available);
-    await page.locator('#st-reader').waitFor();
-    await reader.waitFor({ state: available ? 'visible' : 'hidden' });
-    console.log(engine, n, available ? '有画里读' : '只有朗读');
+    return point();
   };
+  const tapTitle = async (sheets, n, available) => menu(n, available, await locateTitle(sheets, n));
   const start = async () => {
     await reader.tap();
     await page.waitForFunction(() => document.querySelector('#book-film video')?.currentTime > .35);
@@ -89,6 +97,12 @@ try {
     await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
   };
   const combined = await open('古诗二首', 44);
+  // 只滚动、点老师签，不点题名。来回切换后不能留着另一首的入口。
+  for (const n of [44, 45, 44]) {
+    await locateTitle(combined, n);
+    await menu(n, n === 45);
+    await page.locator('#cv-hold').tap();
+  }
   await tapTitle(combined, 44, false);
   await page.locator('#cv-hold').tap();
   await tapTitle(combined, 45, true);
@@ -106,6 +120,11 @@ try {
   await page.mouse.up();
   await page.locator('#st-x').tap();
   const single = await open('望庐山瀑布', 45);
+  await menu(45, true);
+  await shot('老师签');
+  await start();
+  await page.locator('#film-close').tap();
+  await returned();
   await tapTitle(single, 45, true);
   await shot('题名');
   const paper = stage.locator('.bk-paper');
@@ -136,7 +155,7 @@ try {
   await returned();
   assert.ok(streams.includes(206), '视频支持分段取');
   assert.deepEqual(errors, []);
-  console.log(engine, '合篇、单篇、老师签打断、暂停继续、转屏、重看、回课本、播完收起通过');
+  console.log(engine, '合篇、单篇、题名和老师签入口、老师签打断、暂停继续、转屏、重看、回课本、播完收起通过');
 } catch (e) {
   await shot('排查');
   throw e;

@@ -154,7 +154,6 @@ export const READER_JS = String.raw`
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);
     RD.menu = { title, spot:RD.k < 0 ? readSpot() : undefined };
-    if (title !== undefined) void filmOffer(RD.menu);
     lsShow();
   };
   const readerSign = () => {
@@ -279,7 +278,8 @@ export const READER_JS = String.raw`
     bubbleSay(box, wait && !v.quietWait ? VOICE_SAYS.readWait[0] : done ? '${READ_DONE}' : '');
     box.querySelector('.bubble-row').classList.toggle('pair', done && !!next);
     const p = $('#reader-prev'), n = $('#reader-next'), play = $('#reader-play'), again = $('#reader-again');
-    $('#reader-film').hidden = REEL || state !== 'title' || !RD.menu?.film;
+    if (!REEL && !wait && RD.menu && !RD.intent) void filmOffer(RD.menu);
+    $('#reader-film').hidden = REEL || wait || !RD.menu?.film;
     $('#reader-stop').hidden = !wait;
     p.hidden = play.hidden = $('#reader-speeds').hidden = !controls;
     n.hidden = wait || (done && !next);

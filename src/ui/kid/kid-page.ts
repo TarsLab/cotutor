@@ -1579,6 +1579,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       else readerClose();
       return;
     }
+    if (m.type === 'readWindow') {
+      if (REEL || m.page !== LS.l?.at || !Array.isArray(m.box) || m.box.length !== 4) return;
+      LS.readWindow = m.box;
+      if (RD.menu && RD.menu.title === undefined) lsShow(true);
+      return;
+    }
     // 点读:这一课切好了、轻点了一截
     if (m.type === 'readParts') {
       if (readPartsSet(m)) {

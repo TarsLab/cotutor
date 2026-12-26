@@ -8,6 +8,7 @@ import type { LessonLayout } from './book-lesson-layout.ts';
 import { layout } from './book-lesson-layout.ts';
 import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
+import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -33,6 +34,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   const marks = blanks.find(b => b.kind === 'shade');
   const drawing = layout({ kind: 'mathLesson', tool, ...(marks ? { piece: marks.shape } : {}) });
   switch (tool.kind) {
+    case 'ruler':
+      rulerDrawing(tool, drawing);
+      break;
     case 'fraction':
       fractionDrawing(tool, drawing);
       break;
@@ -66,8 +70,9 @@ export function mathChoice(ink: [number, number][][], choices: string[]) {
   if (Number.isInteger(i) && y === 0 && i > 0 && i <= choices.length) return choices[i - 1];
 }
 
-export const localMathBlank = (blank: MathBlank) => blank.kind === 'choice' || blank.kind === 'shade';
+export const localMathBlank = (blank: MathBlank) => blank.kind === 'choice' || blank.kind === 'shade' || blank.kind === 'segment';
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'segment') return segmentLength(blank.limit, strokes);
   if (blank.kind === 'choice') return mathChoice(strokes, blank.choices);
   if (blank.kind === 'shade') return shadeCount(blank, strokes);
 }

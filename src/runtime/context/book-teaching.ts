@@ -25,6 +25,7 @@ import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { mathSlot } from '../journal/book-math-lesson-grade.ts';
+import { segmentEnds } from '../../schema/book-math-ruler.ts';
 import { mathMark } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
@@ -268,8 +269,17 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (spec?.layout === 'mathLesson') {
     const slot = mathSlot(spec, cell);
     if (!slot) return '';
-    const chosen = mathMark(slot.blank, cells?.[cell] ?? []);
-    return '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。' +
+    const strokes = cells?.[cell] ?? [];
+    const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
+    if (slot.part.tool.kind === 'ruler') {
+      const ends = segmentEnds(slot.part.tool.limit, strokes);
+      const measured = slot.blank.kind === 'segment' && ends
+        ? '孩子的起点和终点在' + ends[0] + '毫米和' + ends[1] + '毫米处，相隔' + Math.abs(ends[1] - ends[0]) + '毫米。'
+        : '';
+      return position + '尺与图一起缩放，用图内刻度数小格。' + measured;
+    }
+    const chosen = mathMark(slot.blank, strokes);
+    return position +
       (chosen && slot.blank.kind === 'shade' ? '孩子涂的数量是「' + chosen + '」' +
         (slot.blank.colors ? '，先红后蓝。' : '。') : chosen ? '孩子选的是「' + chosen + '」。' : '');
   }

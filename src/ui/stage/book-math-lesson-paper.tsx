@@ -1,4 +1,5 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { RulerPaper } from './book-math-ruler.tsx';
 import { ShadePaper } from './book-math-pieces.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { lessonExtras } from '../../schema/book-squares.ts';
@@ -50,6 +51,8 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
+        ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
       {part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
         field={i => field(group, i)} setup={groups[group][0]} carries={lessonExtras(zone, group)[2]}
         {...{ disabled, at, change, note }}/> : part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
@@ -57,7 +60,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1)) return null;
+        if (pair(index-1) || blank.kind === 'segment') return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');

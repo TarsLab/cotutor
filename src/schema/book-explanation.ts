@@ -131,7 +131,8 @@ export const BookPracticePositionSchema = z.object({
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
   key: z.string().min(1).max(160),
   square: z.strictObject({
-    cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(7).optional(), closed: z.boolean().optional(),
+    // 跟学稿最多 64 帧。四位算盘的上、下珠要分步拨，最后几帧也能提出问题。
+    cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(63).optional(), closed: z.boolean().optional(),
     row: z.int().min(1).max(5).optional(), lit: z.int().min(0).max(9).optional(), spoken: z.int().min(0).max(9).optional(),
     reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),

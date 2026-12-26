@@ -14,3 +14,12 @@
   .bk-clock-tools button { padding:4px 7px; }
   .bk-roll-heading .bk-explore-next { padding:3px 7px; margin-inline-start:0; }
 }
+
+/* 上排只拨珠，下排调整整盘。换珠从不可用变为可用时，清盘和藏数留在原位。 */
+.bk-abacus-play .bk-clock-tools { display:grid; grid-template-columns:1.45fr repeat(4,1fr); width:min(100%,36em); max-width:760px; }
+.bk-abacus-play .bk-clock-tools button { font-size:clamp(16px,1.85vw,23px); padding:4px 6px; }
+.bk-abacus-play .bk-clock-tools button:disabled { opacity:.55; }
+@media (max-width:680px) {
+  .bk-abacus-play .bk-clock-tools { gap:4px; }
+  .bk-abacus-play .bk-clock-tools button { white-space:normal; padding:3px; font-size:14px; }
+}

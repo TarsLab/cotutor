@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { abacusFacts, abacusX, beadY } from './book-explore-abacus.ts';
 import { axisFacts, axisX } from './book-explore-axis.ts';
 import { countWidth, placeFacts, placeX } from './book-explore-place.ts';
 import { ratioFacts } from './book-explore-ratio.ts';
@@ -61,6 +62,16 @@ export function exploreSteps(tool: ExploreTool) {
       } else {
         add('move', drag([x, 84], [x, 211]));
         add('count', swipe([left, 211], [left + span, 211]));
+      }
+      break;
+    }
+    case 'abacus': {
+      const { moves } = abacusFacts(tool);
+      add('ready', tap(abacusX(tool.offset), 29));
+      for (const { place, count, half } of moves) {
+        const x = abacusX(tool.offset + place);
+        if (half) add('move', drag([x, beadY(half, count, false)], [x, beadY(half, count, true)]));
+        else add('count', tap(x, 143));
       }
       break;
     }

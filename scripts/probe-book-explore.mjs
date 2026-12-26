@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
 import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
@@ -158,6 +159,53 @@ async function run() {
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];
+  if (tool.kind === 'abacus') {
+    const display = guide.locator('svg[data-abacus]');
+    const controls = guide.getByRole('group', { name: '分档拨珠' });
+    const press = name => controls.getByRole('button', { name, exact: true }).tap();
+    const check = async value => assert.equal(await display.getAttribute('data-abacus'), String(value));
+    await check(tool.amount);
+    await press('换个位');
+    const offset = tool.offset === 0 ? 3 : 0;
+    assert.equal(await display.getAttribute('data-offset'), String(offset));
+    await check(tool.amount);
+    await press('清盘');
+    await check(0);
+    async function finger(place, half, index, entering) {
+      const x = abacusX(offset + place);
+      const [from, to] = await display.evaluate((el, points) => points.map(([a, b]) => {
+        const p = new DOMPoint(a, b).matrixTransform(el.getScreenCTM());
+        const shift = window.frameElement.getBoundingClientRect();
+        return { x: p.x + shift.x, y: p.y + shift.y };
+      }), [[x, beadY(half, index, !entering)], [x, beadY(half, index, entering)]]);
+      await drag(from, to);
+    }
+    await finger(0, 'lower', 3, true);
+    await check(3);
+    await finger(0, 'upper', 1, true);
+    await check(8);
+    await finger(1, 'upper', 1, true);
+    await check(58);
+    await press('拨入下珠');
+    await check(68);
+    await shot('自己拨算盘');
+    await finger(1, 'upper', 1, false);
+    await check(18);
+    await press('拨回下珠');
+    await check(8);
+    await press('藏数');
+    assert.match(await guide.locator('.bk-roll-current .bk-lesson-answer').textContent(), /请你读/);
+    await press('看数');
+    await press('清盘');
+    await finger(1, 'lower', 5, true);
+    await check(50);
+    await press('换珠');
+    await check(50);
+    await press('拨回上珠');
+    await check(0);
+    await press('还原');
+    await check(tool.amount);
+  }
   if (tool.kind === 'axis') {
     const { size, tick } = axisFacts(tool);
     const display = guide.locator('svg[data-axis-play]');

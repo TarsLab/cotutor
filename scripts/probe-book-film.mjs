@@ -280,7 +280,8 @@ async function run() {
     const original = await ink.evaluateHandle(c => c.getContext('2d').getImageData(0, 0, c.width, c.height));
     const rows = pages.find(p => p.page === 45).zones.find(z => z.role === 'poem').children.flatMap(z => z.rows);
     const pageBox = await stage.locator('canvas.bk-page').nth(single.length - 1).boundingBox();
-    const visible = pageBox.height / (await ink.boundingBox()).height;
+    const inkBox = await ink.boundingBox(), highlight = await lit.boundingBox();
+    const visible = pageBox.height / inkBox.height;
     const coverage = await original.evaluate(({ width, height, data }, { rows, visible }) => {
       let count = 0, outside = 0;
       // 课本本身裁掉了原 PDF 最底端的版权行，只查屏上可见部分。
@@ -314,15 +315,16 @@ async function run() {
         return true;
       }, original);
       assert.ok(stable, name + '时原字层发生变化');
+      assert.deepEqual(await ink.boundingBox(), inkBox, name + '时文字或拼音移动');
+      assert.deepEqual(await lit.boundingBox(), highlight, name + '时朗读高亮移动');
       const path = out && join(out, engine + '-原页滑杆' + name + '.png');
       const frame = await loadImage(await page.screenshot({ path }));
       const c = createCanvas(frame.width, frame.height).getContext('2d');
       c.drawImage(frame, 0, 0);
       // iPad mini 竖屏同一视口。取绿色分量区分墨迹和纸色，按字区、村落、瀑布分别比。
       const green = (...box) => c.getImageData(...box).data.filter((_, i) => i % 4 === 1);
-      const paper = green(259, 254, 220, 34);
-      assert.ok(Math.max(...paper) - Math.min(...paper) < 14, name + '时题名与作者间不该透出山壁');
-      samples.push({ text: green(237, 195, 270, 407), roofs: green(100, 817, 525, 130), falls: green(598, 391, 52, 225) });
+      // 取题名和作者之间的空隙，只看字后山石，避开字形与朗读底色。
+      samples.push({ rocks: green(259, 254, 220, 34), roofs: green(100, 817, 525, 130), falls: green(598, 391, 52, 225) });
       console.log(engine, name, actual);
     }
     await original.dispose();
@@ -332,9 +334,9 @@ async function run() {
     const shifts = samples.slice(1).map(s => moved(distant.roofs, s.roofs));
     console.log(engine, '村落原有深色像素移出比例（中、近、复原）', shifts);
     assert.ok(shifts[0] > .25 && shifts[1] > .25 && shifts[2] < .05, '村落应跟随镜头移动，拉远后回到原位');
-    for (const s of [middle, nearView, restored]) {
-      assert.ok(moved(distant.text, s.text) < .01 && moved(s.text, distant.text) < .01, '文字、拼音和高亮不能跟着镜头挪动');
-    }
+    const rocksChanged = s => s.rocks.filter((v, i) => Math.abs(v - distant.rocks[i]) > 15).length / s.rocks.length;
+    assert.ok(rocksChanged(middle) > .1 && rocksChanged(nearView) > .1 && rocksChanged(restored) < .05,
+      '题名和作者间应透出随镜头移动的山石，拉远后回到原位');
     assert.ok(distant.falls.some((v, i) => Math.abs(v - restored.falls[i]) > 12), '朗读暂停时水流继续');
     assert.equal(await position(), paused);
     await sound(2);

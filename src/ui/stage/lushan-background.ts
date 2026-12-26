@@ -18,28 +18,6 @@ function layer(w: number, h: number) {
   return surface;
 }
 
-/** 给题名和四句诗留一片淡雾。让正在移动的岩壁在字附近隐去，绝不透出下面那张静止的画。 */
-function paperMist() {
-  const surface = layer(WIDTH, HEIGHT);
-  const c = surface.getContext('2d')!;
-  const mask = c.createImageData(WIDTH, HEIGHT);
-  for (let y = 45; y < 805; y++) {
-    const dy = Math.max(202 - y, 0, y - 660);
-    const inset = 38 * (1 - ease(266, 387, y));
-    for (let x = 0; x < WIDTH; x++) {
-      const dx = Math.max(244 + inset - x, 0, x - 556 + inset);
-      const r = (x < 400 ? 155 : 97) + 9 * sin(y / 27) + 6 * cos(y / 51);
-      const a = 1 - ease(0, 1, Math.hypot(dx / r, dy / 142));
-      if (!a) continue;
-      const i = (y * WIDTH + x) * 4;
-      mask.data[i] = 255; mask.data[i + 1] = 253; mask.data[i + 2] = 248;
-      mask.data[i + 3] = Math.round(248 * a);
-    }
-  }
-  c.putImageData(mask, 0, 0);
-  return surface;
-}
-
 /** 沿树梢上方的云海分开近景。重叠带在屋顶之上，推近后不会漏出第二排原地不动的屋子。 */
 function villageLayer(ink: HTMLImageElement) {
   const top = 732;
@@ -59,7 +37,7 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
   if (ink.naturalWidth !== 743 || ink.naturalHeight !== 1060) throw new Error('ink');
   canvas.width = WIDTH; canvas.height = HEIGHT;
   const c = canvas.getContext('2d')!;
-  const paper = paperMist(), village = villageLayer(ink);
+  const village = villageLayer(ink);
   const project = (x: number, y: number, z: number) => {
     c.save();
     c.scale(WIDTH / crop.w, HEIGHT / crop.h);
@@ -174,8 +152,6 @@ export function createLandscapePainter(canvas: HTMLCanvasElement, ink: HTMLImage
         } else c.fillRect(px, py, 1.3 + d, 1.4 + e * 2.1);
       }
     }
-    c.globalAlpha = 1;
-    c.drawImage(paper, 0, 0);
     c.restore();
   };
 }

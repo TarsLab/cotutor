@@ -8,7 +8,7 @@ const partition = z.enum(['strip', 'grid', 'circle', 'semi', 'wave', 'cross', 't
 const row = z.int().min(1).max(12);
 const position = z.int().min(0).max(119);
 const role = z.enum(['top', 'bottom', 'value', 'other', 'divisor', 'per', 'total', 'count', 'rest', 'remain', 'left', 'right',
-  'result', 'sign', 'shade', 'second', 'pair', 'free']);
+  'result', 'resultTop', 'sign', 'shade', 'second', 'pair', 'free']);
 
 export const fractionTool = z.strictObject({
   kind: z.literal('fraction'), mode: z.enum(['read', 'add', 'subtract', 'compare', 'of']),
@@ -67,6 +67,13 @@ export function fractionProblem(t: FractionTool, blanks: MathBlank[], demo: stri
     if (what === 'free') continue;
     const v = fractionValue(t, what);
     if (v === undefined || keys[i]?.[0] !== v) return '第' + (i + 1) + '格与分数图或计算结果不符';
+    if (blanks[i].kind === 'fraction') {
+      const [a, n = 1] = v.split('/').map(Number);
+      if (keys[i].some(k => {
+        const [b, d = 1] = k.split('/').map(Number);
+        return !Number.isSafeInteger(b) || !Number.isSafeInteger(d) || b * n !== a * d;
+      })) return '同一分数格的可选写法数值不同';
+    }
     if (what === 'shade' || what === 'second' || what === 'pair') {
       const b = blanks[i];
       if (b.kind !== 'shade' || b.count !== (what === 'second' ? divisor : total ?? bottom) ||

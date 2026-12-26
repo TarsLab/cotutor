@@ -16,6 +16,7 @@ export function fractionValue(t: FractionTool, ask: Ask): string | undefined {
   const result = mode === 'add' ? a + b! : mode === 'subtract' ? a - b! : a;
   switch (ask) {
     case 'top': return String(a);
+    case 'resultTop': return String(result);
     case 'bottom': return String(n);
     case 'other': return b ? String(b) : undefined;
     case 'divisor': return d ? String(d) : undefined;

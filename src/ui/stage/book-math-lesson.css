@@ -26,3 +26,5 @@
 .bk-math-pair { display:flex; flex-direction:column; align-items:center; gap:.24em; }
 .bk-math-pair > svg { width:clamp(68px,12vw,98px); height:auto; }
 .bk-math-pair .bk-blank-target { width:clamp(62px,11vw,90px); }
+.bk-math-field[data-blank=expression] .bk-blank-target { width:min(56vw,calc(var(--blank) * 4.2)); }
+.bk-math-field[data-blank=fraction] .bk-blank-target { height:calc(var(--blank) * 1.32); }

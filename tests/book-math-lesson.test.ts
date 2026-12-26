@@ -162,6 +162,11 @@ try {
     assert.equal(check(0, '8−12'), 'retry');
     assert.equal(check(1, '＝ ３ x ８ - ３'), 'correct');
     assert.equal(check(1, '24−12/4'), 'correct');
+    const middle = (value: string) => gradeMathBlank(plan, calc.cells[1], value, JSON.stringify(['4/4−3/4']));
+    assert.equal(middle('＝ ４／４ - ３／４'), 'correct');
+    assert.equal(middle('4⁄4−¾'), 'correct');
+    assert.equal(middle('4/4−2/4'), 'retry');
+    assert.equal(middle('1/4'), 'retry');
     assert.equal(check(1, '21'), 'retry');
     assert.equal(check(2, '25−4'), 'retry');
     assert.equal(check(3, '?'), 'unclear');

@@ -56,6 +56,10 @@ assert.match(fractionProblem({...circle, offset:4},[],['1/4'],[])!, /等份/);
 assert.match(fractionProblem({...circle, view:'clock'},[],['1/4'],[])!, /等份/);
 
 const field: MathBlank = { kind:'fraction', label:'和或差' };
+const sum: FractionTool = { ...circle, mode:'add', other:1, asks:['result'] };
+assert.equal(fractionProblem(sum,[field],['1/4+1/4=2/4'],[['2/4','1/2']]), undefined);
+assert.match(fractionProblem(sum,[field],['1/4+1/4=2/4'],[['2/4','1/4']])!, /数值不同/);
+assert.equal(fractionValue({...circle,mode:'subtract',top:3,other:2},'resultTop'), '1');
 let tested = 0;
 for (let n = 2; n <= 20; n++) for (let a = 1; a <= n; a++) {
   for (let b = 1; b <= n; b++) for (const mode of ['add','subtract'] as const) {

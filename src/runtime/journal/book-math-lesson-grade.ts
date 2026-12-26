@@ -22,7 +22,11 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   if (blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
   let value = mathText(read);
   if (blank.kind === 'text' && value === '/') value = '÷';
-  if (blank.kind === 'expression') value = value.replace(/^=/, '').replaceAll('/', '÷');
+  if (blank.kind === 'expression' || blank.kind === 'fraction') {
+    value = value.replace(/^=/, '').replaceAll('⁄', '/');
+    // 分数减法的中间式要保留分数线。纯整数算式仍兼容孩子用斜线表示除法。
+    if (blank.kind === 'expression' && !answers.some(v => v.includes('/'))) value = value.replaceAll('/', '÷');
+  }
   if (blank.kind === 'digits' && blank.suffix) {
     if (value.endsWith('(' + blank.suffix + ')')) value = value.slice(0, -blank.suffix.length - 2);
     else if (value.endsWith(blank.suffix)) value = value.slice(0, -blank.suffix.length);

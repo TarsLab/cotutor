@@ -55,7 +55,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         {...{ disabled, at, change, note }}/> : part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
       <div className="bk-math-fields">{part.blanks.map((blank, index) => {
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
-        const pair = (j: number) => asks?.[j] === 'top' && asks[j+1] === 'bottom' ||
+        const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
         if (pair(index-1)) return null;
         const id = groups[group][index];

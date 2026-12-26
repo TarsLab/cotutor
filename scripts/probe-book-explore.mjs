@@ -3,13 +3,16 @@
  * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
  * --unit 页数 会从一级目录点进整单元并核对退出重进的位置。
  * --project 其他题号列表 用逗号隔开，检查沿途能打开同一份作品并接着画。
- * 走临时家庭的首页、实际讲稿和交卷路由，只用本机配音和认图替身，不改孩子的书。
+ * --guide-audio 在临时家庭安装带音包并断网重启，逐句核对普通题跟学录音。不能和点读、交卷合用。
+ * 走临时家庭的首页和实际讲稿，默认用本机配音和认图替身，不改孩子的书。
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { loadWorkspace } from '../src/app/workspace.ts';
+import { installZonePack } from '../src/memory/textbook-install.ts';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { columnChecks, columnFacts } from '../src/schema/book-explore-column.ts';
@@ -22,20 +25,26 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';
 import { MATH_2B_SOURCE, pageGroups, pencilY } from '../src/schema/book-squares.ts';
 import { walkZones } from '../src/schema/zones.ts';
+import { watchExploreAudio } from './_book-guide-audio.mjs';
 import { sendPaper } from './_book-hand-in.mjs';
 import { prepareSquares, touchCue, writeBlank } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const { values: opts } = parseArgs({ options: Object.fromEntries(
-  ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit', 'project'].map(name => [name, { type: 'string' }])) });
+const flags = ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit', 'project'];
+const { values: opts } = parseArgs({ options: {
+  ...Object.fromEntries(flags.map(name => [name, { type: 'string' }])),
+  'guide-audio': { type: 'boolean' },
+} });
+const recorded = opts['guide-audio'];
+if (recorded) assert.ok(!opts.read && !opts.write, '断网验收跟学录音时请单独运行点读和交卷');
 const { pdf, pack, zone, out, browser: engine = 'chromium' } = opts;
 assert.ok(pdf && pack && zone && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--pack、--zone 和 PLAYWRIGHT_CORE');
 assert.ok(['webkit', 'chromium'].includes(engine));
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const raw = readFileSync(pack, 'utf8');
-const { pages, lessons, source, toc } = JSON.parse(raw).content;
+const { content: { pages, lessons, source, toc }, audio } = JSON.parse(raw);
 assert.equal(source.sha256, MATH_2B_SOURCE);
 const activities = lessonActivities(pages, source.sha256);
 bindBookActivities(() => activities);
@@ -49,6 +58,8 @@ let question;
 walkZones(sheet.zones, q => { if (q.id === zone) question = q; });
 const first = plan.starts[Number(opts.entry ?? 1) - 1];
 assert.ok(Number.isInteger(first));
+if (recorded) assert.ok(audio && question.explanation.audio && !plan.parts[plan.starts.indexOf(first)].work?.program?.bundle,
+  '断网验收需要随包录音的普通题');
 const fields = pageGroups(zone).flat(), values = opts.write?.split(',');
 const retry = opts.retry ? Number(opts.retry) - 1 : -1;
 if (opts.retry) assert.ok(values && /^\d+$/.test(values[retry]));
@@ -61,6 +72,7 @@ if (answers) assert.equal(answers.length, fields.length, zone + ' 交卷格数')
 if (out) mkdirSync(out, { recursive: true });
 const service = await pageService(probeDir('cotutor-probe-explore-'), {
   sandbox: true, mathTextbook: resolve(pdf), audioMs: 160, mathPage: opts.unit ? chapter.from : mathPage, mathTitle,
+  ...(recorded && { offlineOnly: true, practiceOnly: true }),
   squareAnswers: answers && [answers.join('\n'), ...(retry >= 0 ? [reread] : [])],
 });
 let browser, page;
@@ -79,9 +91,19 @@ try {
 }
 
 async function run() {
-  const imported = await fetch(service.base + '/api/parent/books/import',
-    { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw });
-  assert.equal(imported.status, 200, await imported.text());
+  if (recorded) {
+    // 整册带音副本可能超过家长页上传上限。只把文件装进临时家庭，沿用家庭服务的完整安装校验。
+    const ws = loadWorkspace(service.workspace);
+    assert.ok(ws.sandbox);
+    const result = await installZonePack(ws, raw);
+    assert.equal(result.pages, pages.length);
+    assert.ok(result.guideAudio?.clips);
+    await service.restartOffline();
+  } else {
+    const imported = await fetch(service.base + '/api/parent/books/import',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw });
+    assert.equal(imported.status, 200, await imported.text());
+  }
   browser = await playwright[engine].launch(engine === 'chromium'
     ? { args: QUIET_ARGS, executablePath: process.env.CHROME_BIN } : { executablePath: process.env.WEBKIT_BIN });
   const [width, height] = (opts.view ?? '1024x768').split('x').map(Number);
@@ -90,6 +112,8 @@ async function run() {
   const failures = [];
   page.on('pageerror', e => failures.push(e.message));
   await prepareSquares(page);
+  const frames = followFrames(zone, first, question.explanation.follow);
+  const trace = recorded ? await watchExploreAudio(page, service, question, audio, first, frames) : undefined;
   // 点读需进入实时老师页。纯作答验收另走保留原笔的 HTTP 通路。
   if (!opts.read) await page.route('**/api/kid/home*', async route => {
     const home = await (await route.fetch()).json();
@@ -174,7 +198,6 @@ async function run() {
   await guide.waitFor();
   if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
   const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + first + '"]';
-  const frames = followFrames(zone, first, question.explanation.follow);
   for (const frame of frames.filter(f => f.action)) {
     const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
     const { from, to } = await touchCue(action, 22000);
@@ -187,6 +210,7 @@ async function run() {
     .evaluate(el => [...el.children].map(line => line.textContent));
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
+  trace?.check(lines.generation);
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];
   if (tool.kind === 'rank' && tool.mode !== 'compare') {
     const cards = guide.locator('svg[data-rank]');
@@ -602,6 +626,7 @@ async function run() {
     await shot('重进');
     console.log(engine, zone, ids.length, '格交卷与重进通过');
   }
+  trace?.offline();
   assert.deepEqual(failures, []);
 }
 

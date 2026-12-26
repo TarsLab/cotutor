@@ -1,5 +1,5 @@
 /**
- * 第 76 页三图的断网跟学验收，供 probe-book-explanation.mjs 的 --guide-audio 使用。
+ * 二上三图及二下逐题断网跟学验收，供两项课本探针的 --guide-audio 使用。
  * 预取和试听都不能证明孩子听到了哪句。跟踪响应字节到 Web Audio 真正启动的音源，保留原始解码与播放时长。
  */
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { bookPlan } from '../src/schema/book-activity.ts';
+import { followCues } from '../src/schema/book-grid-voice.ts';
 import { guideMp3Frames } from '../src/shared/guide-mp3.ts';
 
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -50,9 +51,50 @@ export async function watchGuideAudio(page, service, question, audio) {
       return [starts[i], cues.indexOf(text), clip.sha256];
     });
   });
+  const { offline, played } = await trackAudio(page, service);
+  return () => {
+    offline();
+    const heard = played.filter(p => !p.feedback);
+    assert.ok(heard.every(p => p.ready && p.bound && p.zone === question.id), '从本代讲稿启动每句跟学录音');
+    assert.deepEqual(heard.map(p => p.cue), [...expected, ...expected], '首听、重进重听的每句录音和讲稿包摘要一致');
+    console.log('76-1.3 断网冷启，无家庭配音缓存。首听和重听各', expected.length,
+      '句随包录音，含复用。另播放本机模拟交卷讲评', played.length - heard.length, '次，外网请求 0 次');
+  };
+}
+
+/** 二下跟学按小问取音。进入后切到其他小问时，允许第一问的开场被打断，选定的一问必须完整。 */
+export async function watchExploreAudio(page, service, question, audio, start, frames) {
+  const { follow, audio: { clips } } = question.explanation;
+  const { starts } = bookPlan(question.id);
+  const texts = followCues(follow, starts, start);
+  const expected = frames.flatMap(f => [f.speech, ...f.counts ?? []]).map(text => {
+    const clip = clips.find(c => c.textSha256 === digest(text));
+    assert.ok(clip && texts.includes(text), '讲稿缺少录音 ' + text);
+    assert.equal(digest(Buffer.from(audio[clip.sha256], 'base64')), clip.sha256);
+    return [start, texts.indexOf(text), clip.sha256];
+  });
+  assert.ok(expected.length);
+  const { played, ended, offline } = await trackAudio(page, service);
+  const selected = p => !p.feedback && p.cue[0] === start;
+  return {
+    offline,
+    check(generation) {
+      offline();
+      assert.ok(generation && played.every(p => !p.feedback && p.zone === question.id && p.bound && p.ready &&
+        p.generation === generation &&
+        (p.cue[0] === starts[0] || p.cue[0] === start)), '跟学只能从本题本代录音开始');
+      assert.deepEqual(played.filter(selected).map(p => p.cue), expected, '小问每句的播放次序和录音摘要');
+      assert.deepEqual(ended.filter(selected).map(p => p.cue), expected, '选定小问的每句录音都应播完');
+      console.log(question.id, '起点', start, '断网冷启，完整播放随包录音', expected.length, '句，逐句摘要一致');
+    },
+  };
+}
+
+async function trackAudio(page, service) {
   const cache = join(service.workspace, '.cotutor', 'tts');
   assert.deepEqual(existsSync(cache) ? readdirSync(cache, { recursive: true }) : [], [], '首次进门前不能有家庭配音缓存');
-  const offline = await localOnly(page, service), played = [];
+  const offline = await localOnly(page, service), played = [], ended = [];
+  await page.exposeFunction('guideEnded', record => { ended.push(record); });
   await page.exposeFunction('guideStarted', record => { played.push(record); });
   await page.addInitScript(() => {
     if (window === window.top) return;
@@ -83,23 +125,23 @@ export async function watchGuideAudio(page, service, question, audio) {
         if (query.has('feedback')) void window.guideStarted({ feedback: true });
         else {
           const ready = this.context.state === 'running' && this.buffer.getChannelData(0).some(v => Math.abs(v) > .001);
-          void hash.then(sha => window.guideStarted({
-            ready, zone: query.get('zone'), bound: !!query.get('b') && !!query.get('generation'),
+          const began = this.context.currentTime, duration = this.buffer.duration;
+          const record = hash.then(sha => ({
+            ready, zone: query.get('zone'), generation: query.get('generation'),
+            bound: !!query.get('b') && !!query.get('generation'),
             cue: [Number(query.get('start')), Number(query.get('cue')), sha],
           }));
+          void record.then(r => window.guideStarted(r));
+          // stop() 也会触发 ended。另核对音频时钟，不能把中途切走当作播完。
+          this.addEventListener('ended', () => {
+            if (this.context.currentTime - began >= duration - .04) void record.then(r => window.guideEnded(r));
+          }, { once: true });
         }
       }
       return result;
     };
   });
-  return () => {
-    offline();
-    const heard = played.filter(p => !p.feedback);
-    assert.ok(heard.every(p => p.ready && p.bound && p.zone === question.id), '从本代讲稿启动每句跟学录音');
-    assert.deepEqual(heard.map(p => p.cue), [...expected, ...expected], '首听、重进重听的每句录音和讲稿包摘要一致');
-    console.log('76-1.3 断网冷启，无家庭配音缓存。首听和重听各', expected.length,
-      '句随包录音，含复用。另播放本机模拟交卷讲评', played.length - heard.length, '次，外网请求 0 次');
-  };
+  return { offline, played, ended };
 }
 
 /** 家长按讲法播放一整条。逐步核对题稿、音轨中的 MP3 帧和画面切换，另用浏览器完整解码核对时长。 */

@@ -1795,6 +1795,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!say.length || performance.now() - lastHand.current < READ_IDLE_MS) return;
     const top = Math.min(...say.map((b) => b[1])), bottom = Math.max(...say.map((b) => b[3]));
     const vb = viewBox(), h = vb[3] - vb[1];
+    const withArt = zoom.current === 1 ? landscape.current?.readingTop(top, bottom, h) : undefined;
+    if (withArt !== undefined) {
+      if (Math.abs(vb[1] - withArt) > 1) moveTo(clamp({ ...cam.current, cy: withArt + h / 2 }), true);
+      return;
+    }
     if (top >= vb[1] && bottom <= vb[3] - h * 0.2) return;
     const c = cam.current, [, vh] = vsize();
     // 末段在下一页页首时把高亮放在视口下半部，上面留给井口或城镇。
@@ -1945,7 +1950,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const c = cam.current, hw = geo.current?.hw;
         const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
         const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
-        const framed = flipped ? landscapeCam() : undefined;
+        const artTop = flipped && size[0] > size[1] && zoom.current === 1
+          ? landscape.current?.manualTop(c.cy) : undefined;
+        const framed = artTop !== undefined ? clamp({ ...c, cy: artTop + size[1] / (2 * viewScale(size[0])) })
+          : flipped ? landscapeCam() : undefined;
         if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {
           cam.current = clamp(back!.from);
           back = null;

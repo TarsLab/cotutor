@@ -7,12 +7,14 @@ import { constants, lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
-import { bookLessonKey, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
+import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
 const entries = {
   waterfall: '望庐山瀑布@45', tower: '登鹳雀楼@44',
   peaks: '黄山奇石@47', well: '坐井观天@59', haze: '雾在哪里@89',
+  grass: '敕勒歌@87', stars: '数星星的孩子@37', gifts: '纸船和风筝@103',
+  sword: '刻舟求剑@71', forest: '狐假虎威@112',
 };
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
@@ -55,24 +57,37 @@ export async function readLandscape(file: string, scene?: BookScene) {
 export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number): Promise<{ video?: string; canvas?: string; scene?: BookScene } | null> {
   const sha = index.sha256;
   if (index.layout !== 'prose' || !sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
-  const part = bookReadTexts(pages, zoneBlocks(pages, zones, index.layout), index.layout)[k];
-  if (!part || part.no !== 0 || part.label) return null;
-  const lesson = index.lessons.find(l => (l === entry || (l.parent === entry.title && l.part)) &&
-    l.pages[0] === part.line.n && l.title === part.sents[0]);
-  if (!lesson || /[/:\\\0]/.test(lesson.title)) return null;
+  const garden = entry.kind === 'garden';
+  const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
+  if (!part) return null;
+  const scene = zones.find(p => p.page === part.line.n)?.scene;
+  let key: string;
+  if (garden) {
+    // 园地按题录音。题名是第一截，整题只用原页动景，不从栏目名或其它练习寻找影片。
+    if (sha !== CHINESE_2A || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
+        scene.page < entry.pages[0] || scene.page > entry.pages[1] ||
+        scene.page !== part.line.n || (scene.design.renderer !== 'sword' && scene.design.renderer !== 'forest')) return null;
+    key = entries[scene.design.renderer];
+    if (key !== part.sents[0].replace(/。$/, '') + '@' + part.line.n) return null;
+  } else {
+    if (part.no !== 0 || part.label) return null;
+    const lesson = index.lessons.find(l => (l === entry || (l.parent === entry.title && l.part)) &&
+      l.pages[0] === part.line.n && l.title === part.sents[0]);
+    if (!lesson || /[/:\\\0]/.test(lesson.title)) return null;
+    key = bookLessonKey(lesson);
+  }
   let dir = root;
   for (const segment of ['.cotutor', 'book-films', sha]) {
     dir = join(dir, segment);
     if (!(await lstat(dir).catch(() => null))?.isDirectory()) return null;
   }
-  const key = bookLessonKey(lesson), video = join(dir, key + '.mp4');
-  const st = await lstat(video).catch(() => null);
+  const video = join(dir, key + '.mp4');
+  const st = garden ? null : await lstat(video).catch(() => null);
   const clip = st?.isFile() && st.size ? { video } : null;
   if (sha === CHINESE_2A) {
     // 只有首版庐山包自带分镜。合篇取题名所在张，防止套用邻页的底图及原字过滤方式。
-    const scene = zones.find(p => p.page === part.line.n)?.scene;
-    if (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
-      : key !== entries.waterfall) return clip;
+    if (!garden && (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
+      : key !== entries.waterfall)) return clip;
     const canvas = join(dir, key + '.canvas.json');
     const pack = await lstat(canvas).catch(() => null);
     // 原页动画沿用课本朗读，仅依赖插画和环境声。

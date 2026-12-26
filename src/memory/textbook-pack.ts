@@ -10,7 +10,7 @@ export function guideAnchor(page: PackedPage, zone: PackedZone): string {
   return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions: zone.regions });
 }
 
-/** 编稿、合单元和安装时都要对回原页。合篇的母课可以播放子篇的动景，稿子只挂在单篇。 */
+/** 编稿、合单元和安装时都要对回原页。合篇挂在单篇，园地的独立阅读材料挂在带题名的那一题。 */
 export function checkScene(content: ZonePack['content'], page: PackedPage, scene: BookScene): void {
   if (page.fallback) throw new Error('动景不能写在 fallback 底页：' + page.page);
   const zones = [...page.zones];
@@ -20,8 +20,20 @@ export function checkScene(content: ZonePack['content'], page: PackedPage, scene
     throw new Error('动景的原页或题区已改变，请核对定位：' + scene.zone);
   const entries = content.lessons.filter(l => bookLessonKey(l) === scene.entry);
   const entry = entries[0];
-  if (content.layout !== 'prose' || entries.length !== 1 || entry.kind !== 'lesson' || entry.pages[0] !== page.page ||
+  if (content.layout !== 'prose' || entries.length !== 1 ||
       content.lessons.some(l => l.parent === entry.title && l.pages[0] >= entry.pages[0] && l.pages[0] <= entry.pages[1]))
+    throw new Error('动景须对应语文单篇目录的起始页：' + scene.entry);
+  if (entry.kind === 'garden') {
+    const story = matches[0];
+    if (page.page < entry.pages[0] || page.page > entry.pages[1] ||
+        !page.zones.some(z => z.kind === 'column' && z.children?.includes(story)) ||
+        story.kind !== 'problem' || story.role !== 'exercise' || story.cont || story.rows?.length ||
+        story.children?.[0]?.kind !== 'title' || !story.children[0].rows?.length ||
+        !story.children.some(c => c.kind === 'group' && c.rows?.length))
+      throw new Error('动景须对应本园地有题名和正文的阅读材料：' + scene.zone);
+    return;
+  }
+  if (entry.kind !== 'lesson' || entry.pages[0] !== page.page)
     throw new Error('动景须对应语文单篇目录的起始页：' + scene.entry);
   const bounds = bookPartBounds(entry, page.page);
   if (bounds && (matches[0].box[1] < bounds[0] || matches[0].box[3] > bounds[1]))

@@ -153,7 +153,8 @@ export const READER_JS = String.raw`
   };
   const readerOpen = (title) => {
     if (!readerPage() || !readReady() || LV.model.status === 'holding') return;
-    if (title !== undefined && (!Number.isInteger(title) || title < 0 || RD.nos[title] !== 0 || readKind(title))) return;
+    if (title !== undefined && (!Number.isInteger(title) || title < 0 ||
+        (!RD.info[title]?.storyTitle && (RD.nos[title] !== 0 || readKind(title))))) return;
     choiceClear();
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);

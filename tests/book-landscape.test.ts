@@ -2,15 +2,15 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { LANDSCAPE_JS } from '../src/ui/kid/book-landscape.ts';
-import { landscapeTime, landscapeDepth } from '../src/ui/kid/landscape-clock.ts';
+import { landscapeTime, landscapeDepth, legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
 
-const read = Object.freeze({ menu: { filmTitle: 0, landscape: '/local' }, k: 1, mode: 'playing',
+const read = Object.freeze({ menu: { filmTitle: 0, landscape: '/local' }, k: 1, mode: 'playing', nos: [0, 1], info: [{}, {}],
   times: [[80, 1680], [4000, 7040, 10160, 12880]], end: 15.84 });
 const recording = Object.freeze({ currentTime: 11.52 });
 const requests: Array<() => void> = [];
 const frames: { session: number; time: number; distance: number; ink?: string; off?: boolean }[] = [];
-const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDepth', 'landscapeTime', `
-  const nodes = {}, $ = id => nodes[id] ??= { setAttribute() {} }, readerTapOk = () => true;
+const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDepth', 'landscapeTime', 'legacyLandscape', `
+  const nodes = {}, $ = id => nodes[id] ??= { setAttribute() {}, toggleAttribute() {} }, readerTapOk = () => true;
   const document = { addEventListener() {} }, S = { stage:true }, LS = { on:true, l:{ at:'page' } };
   const REEL = false, film = null, readKind = () => '', zrOn = () => false;
   const LV = { model:{ status:'reading' } };
@@ -29,7 +29,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
     event:(session, type) => landscapeMessage({session, page:'page', type, ok:true, distance:.1}),
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
-`)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime) as {
+`)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
   frame(status?: string): number; water(): void; follow(): void;
 };

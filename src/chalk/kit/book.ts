@@ -209,6 +209,7 @@ export interface BookBlock {
   mathRead?: { refs: BookBlock['refs']; say?: string }[];
   /** 朗读一题时，题干后面接精修稿列出的材料行。 */
   readGroups?: { rows: BookBlock['refs']; kind?: Zone['kind']; role?: Zone['role'] }[];
+  storyTitle?: true;
   /** 这一块自己的框(页的坐标,PDF 的点):照片上认出的题框住整道题(题里的图、要填的空也在里面),比框里那几行的并集大;没有就照 refs 算 */
   area?: { n: number; box: Box };
   /** 老师和孩子怎么叫它(分块的 label:「例 2」「练一练第 3 题」);老师 [[看 …]] 先照它找 */
@@ -312,7 +313,11 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }
       walk(node.kids);
       if (out.length - at > 1) out[at].kids = out.length - at - 1;
-      if (node.z.role === 'exercise' && node.kids.length) out[at].readGroups = materialGroups(node);
+      if (node.z.role === 'exercise' && node.kids.length) {
+        const groups = materialGroups(node);
+        out[at].readGroups = groups;
+        if (node.z.storyTitle && groups[0]?.kind === 'title' && groups.length > 1) out[at].storyTitle = true;
+      }
       if (layout === 'math' && node.z.mathRead) {
         const nodes = [node];
         const collect = (child: Node) => { nodes.push(child); child.kids.forEach(collect); };
@@ -412,6 +417,8 @@ const titleSay = (t: string): string => t.replace(/^[\s*＊]*(?:第\s*\d{1,2}\s*
  */
 export interface ReadText {
   area?: BookBlock['area'];
+  /** 园地里的故事与题名共用一条录音，块号和叫法照旧，只让第一截打开朗读气泡。 */
+  storyTitle?: true;
   no: number;
   sents: string[];
   line: { n: number; i: number };
@@ -527,6 +534,7 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       }
       const spells = rows.map(lineOf).filter(l=>l?.pinyin).map(l=>l!.text);
       return rows.length && sents.length ? [{ no: b.no ?? i + 1, label: b.label, rows, line: rows[0], sents,
+        ...(b.storyTitle ? { storyTitle: true } : {}),
         ...(spells.length ? {phonics:phoneticWords(spells,prompt.includes('记一记'))} : {}) }] : [];
     }
     const rows = b.refs.filter(r => {
@@ -918,6 +926,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
 export interface ReadPartInfo {
+  storyTitle?: true;
   label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box;
 }
 
@@ -935,15 +944,16 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const says = readSays(pages, sheets, x);
     const sheet = x.area && sheetOf(sheets, x.area.n);
     const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
-    return { no: x.no, sents: x.sents, says, info: { ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
+    return { no: x.no, sents: x.sents, says, info: { ...(x.storyTitle ? { storyTitle: true as const } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 
 /** 语文正文的题名整行都能唤出朗读。合篇各有起点，只认正题，署名仍按截点读。
- * 同行有正文或署名时，点在那些字上优先读字。园地等整块读的栏目有 label。 */
+ * 同行有正文或署名时，点在那些字上优先读字。园地只认有动景标记的故事题名。 */
 export function readTitleAt(parts: readonly ReadPart[], x: number, y: number): number | null {
   if (x < 0 || x > BOOK_W) return null;
-  const k = parts.findIndex(pt => pt.no === 0 && !pt.info.label && pt.says[0]?.some(b => y >= b[1] - 8 && y <= b[3] + 8));
+  const k = parts.findIndex(pt => (pt.info.storyTitle || (pt.no === 0 && !pt.info.label)) &&
+    pt.says[0]?.some(b => y >= b[1] - 8 && y <= b[3] + 8));
   if (k < 0) return null;
   const direct = readClauseAt(parts, x, y, 0);
   return !direct || (direct.k === k && direct.s === 0) ? k : null;

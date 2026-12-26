@@ -79,6 +79,8 @@ export interface Zone {
   explanation?: BookExplanation;
   /** 语文的跟学与自己做，和 explanation 二选一（./book-prose.ts） */
   prose?: BookProse;
+  /** 只在下发的园地阅读题上标明第一截能开朗读气泡。由动景绑定派生，不写入源稿。 */
+  storyTitle?: true;
   regions?: ZoneRegion[];
   objects?: z.infer<typeof RegionObjectSchema>[];
   /** 只给老师:练什么、卡住怎么引、答案 */
@@ -327,6 +329,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
+    ...(!review && p.scene?.zone === z.id && z.role === 'exercise' && z.children?.[0]?.kind === 'title' ? { storyTitle: true } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {

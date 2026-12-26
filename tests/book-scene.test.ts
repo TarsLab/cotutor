@@ -118,6 +118,28 @@ try {
   rejectArt(haze, { reveal: [8.5, 9, 9.3, 10, 9.6] });
   rejectArt(haze, { cat: { ...haze.art.cat, tail: 'draw()' } });
 
+  const grass: LandscapeDesign = { ...controls, renderer:'grass', art:{
+    width:747, height:1577, rows:5, blades:165, gust:1, intro:[0,1],
+  }};
+  const stars: LandscapeDesign = { ...controls, renderer:'stars', art:{
+    width:1024, height:1536, pole:[216,229], turn:61, connect:[3,4], point:[5,6],
+  }};
+  const gifts: LandscapeDesign = { ...controls, renderer:'gifts', art:{
+    width:2172, height:724, boat:[1,2], kite:[2,3], quarrel:4, letter:7, reunion:8,
+  }};
+  for (const [page, entry, design] of [[87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts]] as const) {
+    const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
+    assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
+    rejectArt(design, { width: 1 });
+  }
+  rejectArt(grass, { blades: 3000 });
+  rejectArt(grass, { intro: [4,4] });
+  rejectArt(stars, { pole: [500,150] });
+  rejectArt(stars, { connect: [4,6] });
+  rejectArt(gifts, { kite: [1,3] });
+  rejectArt(gifts, { letter: 3 });
+  rejectArt(gifts, { reunion: 7 });
+
   // 题名后两段共五句。段间照样插值，最后从浓雾回到雾散，回拖录音能恢复原来的浓度。
   const times = [[200], [1200, 2200], [3800, 4800, 6400]];
   const at = (ms: number) => landscapeTime(times, 0, 8000, ms, clock);
@@ -138,7 +160,7 @@ try {
   assert.equal(landscapeDepth(1, design.clock), 0.5);
   assert.equal(landscapeGain(0, design.sound.far), 0.25);
   assert.equal(landscapeGain(1, legacyLandscape.sound.near), 0.585);
-  console.log('动景单篇定位、三篇课文图集与随读时钟、原页素材与旧包兼容通过');
+  console.log('动景单篇定位、课文图集与随读时钟、原页素材与旧包兼容通过');
 } finally {
   await rm(dir, {recursive:true, force:true});
 }

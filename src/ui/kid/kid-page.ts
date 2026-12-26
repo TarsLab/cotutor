@@ -3209,7 +3209,10 @@ ${libSource('table-reading')}
     const cover = boxes.findIndex((b) => b && b[1] < v[1] && b[3] > v[1] + vh / 3);
     if (cover >= 0) return cover;
     const top = boxes.findIndex((b) => b && b[1] >= v[1] && b[1] < v[3]);
-    return top >= 0 ? top : 0;
+    if (top >= 0) return top;
+    // 园地末篇的页底可能只露着插图。仍从这个故事起读，以免点老师签跳回第一题。
+    const last = boxes.length - 1;
+    return RD.info[last]?.storyTitle && boxes[last]?.[1] < v[1] ? last : 0;
   };
   /** ▶ / ❚❚(朗读气泡):在读 = 停在这一秒;一个单元读完了 = 再听这一块;停着 = 从淡着的那一截读下去(❚❚ 停在一截中间的从那一秒接着);没读过 = 从窗里那一块读(readSpot) */
   const readToggle = () => {

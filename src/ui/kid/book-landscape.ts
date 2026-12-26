@@ -66,7 +66,7 @@ export const LANDSCAPE_CSS = String.raw`
     }
     #landscape-bar:not([hidden]) { bottom:calc(10dvh + env(safe-area-inset-bottom)); }
   }
-  /* 雾散时要看右下角的小黑猫，竖屏将滑杆与目录并排放在页眉。 */
+  /* 主画面贴近页底时，竖屏将滑杆与目录并排放在页眉。 */
   @media (orientation:portrait) and (min-width:730px) {
     #landscape-bar[data-coast]:not([hidden]) {
       bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:12px;
@@ -190,17 +190,17 @@ export const LANDSCAPE_JS = String.raw`
   };
   // 暂停后保留画面位置，读完全诗才走完收镜。
   const landscapePosition = p => {
-    if (RD.k < p.title || RD.k >= p.limit || readKind(RD.k)) return null;
+    if (RD.k < p.title || RD.k >= p.limit || (p.story ? RD.done : readKind(RD.k))) return null;
     if (!RD.times || RD.mode === 'loading' || zrOn()) return p.time;
     const position = RD.mode === 'paused' ? RD.pausedAt : audioEl.currentTime;
     if (RD.mode === 'paused' && !position) return p.time;
-    return landscapeTime(RD.times, p.title, RD.end * 1000, position * 1000, p.design.clock);
+    return landscapeTime(RD.times, p.title, RD.end * 1000, position * 1000, p.design.clock, p.story);
   };
   const landscapeFrame = (p, now) => {
     if (landscape !== p) return;
     // 合篇可能还露着上一页的页底。开始读下一首就收起前一首的画和声音。
     if (document.hidden || !S.stage || !LS.on || p.page !== LS.l?.at || film || REEL ||
-        (RD.mode === 'playing' && RD.k >= p.limit)) { landscapeClose(); return; }
+        (RD.mode === 'playing' && (RD.k >= p.limit || (p.story && RD.k !== p.title)))) { landscapeClose(); return; }
     p.frame = requestAnimationFrame(t => landscapeFrame(p, t));
     if (now - p.last < 31) return;
     const dt = Math.min(.15, (now - p.last) / 1000);
@@ -233,7 +233,7 @@ export const LANDSCAPE_JS = String.raw`
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
-    landscapeBar.toggleAttribute('data-coast', design.renderer === 'haze');
+    landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);
@@ -265,10 +265,11 @@ export const LANDSCAPE_JS = String.raw`
     if (landscape) landscapeClose();
     const ctx = liveCtxEnsure();
     ctx?.resume().catch(() => {});
-    const next = RD.nos.indexOf(0, menu.filmTitle + 1);
+    const story = !!RD.info[menu.filmTitle]?.storyTitle;
+    const next = story ? menu.filmTitle + 1 : RD.nos.indexOf(0, menu.filmTitle + 1);
     const p = landscape = {
       page:LS.l.at, session:++landscapeSession, title:menu.filmTitle, ctx, request:new AbortController(),
-      limit:next < 0 ? RD.nos.length : next,
+      story, limit:next < 0 ? RD.nos.length : next,
       time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
       sound:true, water:[], buffers:null
     };

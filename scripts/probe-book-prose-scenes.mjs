@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * 临时家庭验语文二上三篇课文的动景。走原书、讲稿导入、点读和跨页高亮，不写家里的教材或缓存。
- * 默认用 pageService 的本机静音配音替身（每字 150ms）。--peaks-words 可带《黄山奇石》的词表和相邻 MP3。
+ * 临时家庭验语文二上课文和园地故事的动景。走原书、讲稿导入、点读和高亮，不写家里的教材或缓存。
+ * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
+ * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch]
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -18,12 +19,22 @@ import { QUIET_ARGS } from './_quiet.mjs';
 
 const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
 const pdf = opt('--pdf'), pack = opt('--pack'), assets = opt('--assets'), out = opt('--out');
-const engine = opt('--browser') ?? 'webkit', words = opt('--peaks-words');
+const engine = opt('--browser') ?? 'webkit';
+const recordings = opt('--recordings') ? JSON.parse(readFileSync(opt('--recordings'), 'utf8')) : { 黄山奇石: opt('--peaks-words') };
 if (!pdf || !pack || !assets || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
   throw new Error('需要 --pdf、--pack、--assets 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const body = readFileSync(pack, 'utf8'), { source, pages } = JSON.parse(body).content;
-const lessons = [
+const garden = process.argv.includes('--garden');
+const batch = process.argv.includes('--batch');
+const lessons = garden ? [
+  { title: '刻舟求剑', n: 71, renderer: 'sword', sides: ['落剑处', '岸边'], sheets: 1, y: .72, read: 7, turn: 13, unit: 8 },
+  { title: '狐假虎威', n: 112, renderer: 'forest', sides: ['老虎看', '百兽看'], sheets: 1, y: .19, read: 22, turn: 31, unit: 7 },
+] : batch ? [
+  { title: '敕勒歌', n: 87, renderer: 'grass', sides: ['风停', '风起'], sheets: 1, y: .77, read: 1, turn: 1 },
+  { title: '数星星的孩子', n: 37, renderer: 'stars', sides: ['入夜', '夜深'], sheets: 2, y: .15, read: 2, turn: 5 },
+  { title: '纸船和风筝', n: 103, renderer: 'gifts', sides: ['山顶', '山脚'], sheets: 2, y: .86, read: 2, turn: 7 },
+] : [
   { title: '黄山奇石', n: 47, renderer: 'peaks', sides: ['远看', '走近'], sheets: 2, y: .82, read: 2, turn: 4 },
   { title: '坐井观天', n: 59, renderer: 'well', sides: ['井底', '井外'], sheets: 1, y: .78, read: 5, turn: 7 },
   { title: '雾在哪里', n: 89, renderer: 'haze', sides: ['雾散', '雾浓'], sheets: 2, y: .21, read: 4, turn: 6 },
@@ -79,13 +90,16 @@ async function run() {
     const name = title + '@' + n + '.canvas.json';
     copyFileSync(join(assets, name), join(dir, name));
   }
-  let recording;
-  if (words) {
+  const expected = new Map();
+  for (const { title } of lessons) {
+    const words = recordings[title];
+    if (!words) continue;
+    assert.match(basename(words), /^[a-f0-9]{24}\.words\.json$/);
     const { audio } = JSON.parse(readFileSync(words, 'utf8'));
     assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
     mkdirSync(ws.dirs.tts, { recursive: true });
     for (const file of [basename(words), audio]) copyFileSync(join(dirname(words), file), join(ws.dirs.tts, file));
-    recording = basename(audio, '.mp3');
+    expected.set(title, basename(audio, '.mp3'));
   }
   browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
   page = await browser.newPage({ viewport: tall, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -136,18 +150,40 @@ async function run() {
     }
     return { alpha, green };
   };
-  for (const { title, n, renderer, sides, sheets, y, read, turn } of lessons) {
+  for (const { title, n, renderer, sides, sheets, y, read, turn, unit } of lessons) {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
-    console.log(engine, title, recording && n === 47 ? '原录音' : '本机静音配音替身');
-    await rememberBook(ws, basename(pdf), title, new Date(), [0, 0, 1000, 1523], title + '@' + n, source.sha256);
+    console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
+    const [lesson, start] = scene.entry.split('@');
+    await rememberBook(ws, basename(pdf), lesson, new Date(), [0, 0, 1000, 1523], scene.entry, source.sha256);
     await page.goto(service.base);
     await page.locator('#tabs .tab[data-tutor="chinese-tutor"]').tap();
     const lines = page.waitForResponse(r => r.ok() && r.url().includes('/api/kid/textbook/lines?'));
     await page.locator('.pc.front[data-tutor="chinese-tutor"] .bt-tile[data-tile="textbook"]').first().tap();
-    assert.equal((await (await lines).json()).pages[0].n, n);
+    const material = await (await lines).json();
+    assert.equal(material.pages[0].n, Number(start));
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();
     await page.locator('#cv-hold[data-reader="朗读"]').tap();
+    if (garden) {
+      // 先看园地第一题不出现开关。翻到末页，题名和老师签都能打开，点读块号仍是这个园地的题序。
+      await page.locator('#st-reader').waitFor();
+      assert.equal(await animation.isVisible(), false);
+      await hold.tap();
+      const story = material.zones.at(-1).zones.flatMap(z => z.children ?? []).find(z => z.storyTitle);
+      assert.equal(story.id, scene.zone);
+      assert.equal(material.zones.at(-1).scene, undefined);
+      const sheet = material.pages.at(-1), paper = stage.locator('canvas.bk-page').first();
+      assert.equal(sheet.n, n);
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await paper.boundingBox()).y });
+      await page.waitForTimeout(500);
+      const box = await paper.boundingBox(), [l, t, r, b] = story.children[0].rows[0];
+      const offer = page.waitForResponse(r => r.url().includes('/textbook/film?') && !r.url().includes('play='));
+      await page.touchscreen.tap(box.x + box.width * (l + r) / 2000, box.y + box.width * sheet.h / sheet.w * (t + b) / 2000);
+      const reply = await offer;
+      assert.equal(new URL(reply.url()).searchParams.get('k'), String(unit));
+      assert.deepEqual(await reply.json(), { available:false, canvas:true });
+      assert.equal(await play.textContent(), '从头读');
+    }
     await animation.waitFor();
     await pressed(animation, false);
     await off();
@@ -161,7 +197,7 @@ async function run() {
     assert.equal(await ink.count(), sheets);
     assert.equal(await art.count(), sheets);
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
-    assert.equal(await sound.textContent(), '环境声');
+    assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
     await loops(2);
     await shot(title + '-开关');
     await sound.tap();
@@ -207,15 +243,26 @@ async function run() {
     await loops(2);
     const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
     await play.tap();
-    const { times, end, audio } = await (await timing).json();
-    if (n === 47 && recording) assert.equal(audio, recording, '需要命中指定录音');
+    const response = await timing;
+    const { times, end, audio } = await response.json();
+    if (garden) {
+      assert.equal(new URL(response.url()).searchParams.get('unit'), String(unit));
+      assert.equal(times.length, 1);
+    }
+    if (expected.has(title)) assert.equal(audio, expected.get(title), '需要命中指定录音');
     const clock = scene.design.clock;
-    assert.equal(times.flat().length + 1, clock.marks.length);
+    // 署名和诗题共用一个分镜。园地的题名和正文在同一块。
+    assert.equal(garden ? times[0].length + 1 : times.slice(1).flat().length + 2, clock.marks.length);
     await page.waitForFunction(() => window.bookReading?.currentTime > .2);
     const seek = async k => {
-      await page.evaluate(t => { window.bookReading.currentTime = t; }, times[k][0] / 1000 + .1);
-      await stage.locator('.bk-say g[data-say^="' + k + '."]:not(.bk-gone)').first().waitFor();
+      const at = garden ? times[0][k] : times[k][0];
+      await page.evaluate(t => { window.bookReading.currentTime = t; }, at / 1000 + .1);
+      await stage.locator('.bk-say g[data-say^="' + (unit ?? k) + '."]:not(.bk-gone)').first().waitFor();
       await page.waitForTimeout(650);
+      if (garden) {
+        const key = await stage.locator('.bk-say g[data-say]:not(.bk-gone)').first().getAttribute('data-say');
+        assert.ok(Number(key.split('.')[1]) >= k, '故事正文的高亮应跟着单题录音移动');
+      }
     };
     await seek(read);
     await hold.tap();
@@ -227,16 +274,18 @@ async function run() {
     await loops(2);
     const paused = await page.evaluate(() => window.bookReading.currentTime);
     await page.waitForTimeout(500);
-    const target = landscapeDepth(landscapeTime(times, 0, end, paused * 1000, clock), clock);
+    const target = landscapeDepth(landscapeTime(times, 0, end, paused * 1000, clock, garden), clock);
     await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value) / 1000 - d) < .02, target);
     await play.tap();
     await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, paused);
     await seek(turn);
     await loops(2);
-    await shot(title + '-跨页');
+    await shot(title + (garden ? '-转折' : '-跨页'));
     if (sheets > 1) {
       const second = art.nth(1), b = await second.boundingBox();
       assert.ok(b.y < tall.height && b.y + b.height > 0, '读到下一页应当看见第二幅画');
+      // 随读可能刚好将滑杆推到左端，先拉开一段，确保触屏收到有效的拖动。
+      if (await distance() < 150) await drag(1000);
       await drag(0);
       const low = await second.evaluate(sample);
       await shot(title + '-次页' + sides[0]);
@@ -246,7 +295,7 @@ async function run() {
       await follow.tap();
     }
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = garden || batch ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -254,7 +303,20 @@ async function run() {
     const last = await art.last().boundingBox();
     assert.ok(last.y + last.height > tall.height * .36 && last.y < tall.height, '跨页后仍要看见插画');
     await shot(title + '-随读');
-    if (n === 59) {
+    if (garden) {
+      await page.locator('#st-reader[data-content="done"]').waitFor();
+      await loops(2);
+      await page.locator('#reader-animation[aria-pressed="true"]').waitFor();
+      await page.waitForFunction(() => performance.now() >= document.querySelector('#st-reader').blockedUntil);
+      await page.locator('#reader-again').tap();
+      // WebKit 先重置音轨，再通知朗读器起播并收起「再听一遍」气泡。
+      await page.locator('#cv-hold[data-reader="朗读中"][aria-expanded="false"]').waitFor();
+      await page.waitForFunction(() => !window.bookReading.paused && window.bookReading.currentTime > .2 && window.bookReading.currentTime < 2);
+      await hold.tap();
+      await page.locator('#st-reader[data-content="reading"] #reader-animation').waitFor();
+      await page.locator('#reader-prev').tap();
+      await off();
+    } else if (n === 59) {
       await page.waitForFunction(() => Number(document.querySelector('#landscape-distance').value) > 960);
     } else if (n === 89) {
       // 从手动最浓处跳到末句，等滑杆缓动到头。
@@ -264,7 +326,7 @@ async function run() {
     await off();
     await page.waitForTimeout(650);
     assert.deepEqual(errors, []);
-    console.log(engine, title, '开关、横滑、转屏、朗读和跨页通过');
+    console.log(engine, title, garden ? '园地题名、老师签、横滑、转屏、逐句朗读及换题退出通过' : '开关、横滑、转屏、朗读和跨页通过');
   }
 }
 try {

@@ -85,7 +85,42 @@ const well = z.strictObject({
 });
 const peaks = z.strictObject({ renderer: z.literal('peaks'), ...controls, art: PeaksArtSchema, sound });
 const haze = z.strictObject({ renderer: z.literal('haze'), ...controls, art: HazeArtSchema, sound });
-export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [waterfall, tower, peaks, well, haze]);
+// 草原的图集按原页的两幅画上下拼接。星空用页宽 1000 的坐标，转角按度计。
+const grass = z.strictObject({
+  renderer: z.literal('grass'), ...controls, sound,
+  art: z.strictObject({
+    width: z.literal(747), height: z.literal(1577), rows: z.int().min(3).max(7),
+    blades: z.int().min(60).max(230), gust: z.number().min(.2).max(2), intro: span,
+  }),
+});
+const stars = z.strictObject({
+  renderer: z.literal('stars'), ...controls, sound,
+  art: z.strictObject({
+    width: z.literal(1024), height: z.literal(1536), pole: z.tuple([pixel.min(211).max(228), pixel.min(212).max(233)]),
+    turn: z.number().min(40).max(66), connect: span, point: span,
+  }).refine(a => a.connect[1] <= a.point[0], '先连勺子再指北极星'),
+});
+const gifts = z.strictObject({
+  renderer: z.literal('gifts'), ...controls, sound,
+  art: z.strictObject({
+    width: z.literal(2172), height: z.literal(724), boat: span, kite: span, quarrel: time, letter: time, reunion: time,
+  }).refine(a => a.boat[1] <= a.kite[0] && a.kite[1] <= a.quarrel && a.quarrel < a.letter && a.letter < a.reunion,
+    '先互送礼物，吵架后送信再和好'),
+});
+// 园地的图集上格是环境，下格是独立主角。分切线落在已核实的留白里。
+const gardenSheet = { width: z.literal(1536), height: z.literal(1024) };
+const sword = z.strictObject({
+  renderer: z.literal('sword'), ...controls, sound,
+  art: z.strictObject({ ...gardenSheet, skyBottom: z.literal(512), drop: span, mark: span })
+    .refine(a => a.drop[1] <= a.mark[0], '落剑之后才能刻舟'),
+});
+const forest = z.strictObject({
+  renderer: z.literal('forest'), ...controls, sound,
+  art: z.strictObject({ ...gardenSheet, skyBottom: z.literal(477), splitX: z.int().min(590).max(680) }),
+});
+export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
+  waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest,
+]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 
 export const BookSceneSchema = z.strictObject({

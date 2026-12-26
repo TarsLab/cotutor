@@ -13,21 +13,33 @@ import { createTowerPainter } from './tower-background.ts';
 import { createPeaksPainter } from './peaks-background.ts';
 import { createWellPainter } from './well-background.ts';
 import { createHazePainter } from './haze-background.ts';
+import { createGrassPainter } from './grass-background.ts';
+import { createStarsPainter } from './stars-background.ts';
+import { createSwordPainter } from './sword-background.ts';
+import { createGiftsPainter } from './gifts-background.ts';
+import { createForestPainter } from './forest-background.ts';
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean) => void;
-function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number): Paint {
+function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number): Paint {
   switch (d.renderer) {
     case 'waterfall': return createLandscapePainter(canvas, ink, d.art);
     case 'tower': return createTowerPainter(canvas, ink, d.art);
     case 'peaks': return createPeaksPainter(canvas, ink, d.art, offset);
     case 'well': return createWellPainter(canvas, ink, d.art);
     case 'haze': return createHazePainter(canvas, ink, d.art, offset);
+    case 'grass': return createGrassPainter(canvas, ink, d.art);
+    case 'stars': return createStarsPainter(canvas, ink, d.art, offset);
+    case 'sword': return createSwordPainter(canvas, ink, d.art);
+    case 'gifts': return createGiftsPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'forest': return createForestPainter(canvas, ink, d.art);
   }
 }
 
 export interface LandscapeHandle {
   update(frame: LandscapeFrame): void;
   framing(): [number, number] | undefined;
+  manualTop(center: number): number | undefined;
+  readingTop(top: number, bottom: number, height: number): number | undefined;
   ending(top: number): boolean;
   begin(x: number, y: number, scale: number, parts: ReadPart[]): ((dx: number) => void) | undefined;
 }
@@ -42,7 +54,8 @@ interface Props {
 // 家庭服务已校验整份稿。舞台再检查首帧用到的时间与手势边界，旧窗口传来的残缺消息不能接管横滑。
 function usableDesign(design: LandscapeDesign | undefined): design is LandscapeDesign {
   const rect = (v: number[]) => Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[0] < v[2] && v[1] < v[3];
-  return !!design && ['waterfall', 'tower', 'peaks', 'well', 'haze'].includes(design.renderer) && Number.isFinite(design.clock?.end) && design.clock.end > 0 &&
+  return !!design && ['waterfall', 'tower', 'peaks', 'well', 'haze', 'grass', 'stars', 'sword', 'gifts', 'forest'].includes(design.renderer) &&
+    Number.isFinite(design.clock?.end) && design.clock.end > 0 &&
     Number.isFinite(design.slider?.dragWidth) && design.slider.dragWidth >= .05 && design.slider.dragWidth <= 1 &&
     rect(design.slider.area) && rect(design.slider.exclude);
 }
@@ -68,7 +81,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const distance = Math.min(1, Math.max(0, m.distance)), time = Math.max(0, m.time);
       if (m.session > latest.current && m.ink !== undefined) {
         latest.current = m.session;
-        const count = m.design?.renderer === 'peaks' || m.design?.renderer === 'haze' ? 2 : 1;
+        const count = ['peaks', 'haze', 'stars', 'gifts'].includes(m.design?.renderer ?? '') ? 2 : 1;
         if (sheets.filter(sh => sh.n >= m.sheet && sh.n < m.sheet + count).length !== count || typeof m.ink !== 'string' || !m.ink.startsWith('data:image/png;base64,') || !usableDesign(m.design)) {
           active.current = undefined;
           setTarget(undefined);
@@ -88,6 +101,30 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const scene = active.current, frame = scene?.frame && scene.design.clock.frame;
       if (sheet && frame && frame.top >= 0 && frame.top < frame.bottom && frame.bottom <= sheet.height)
         return [sheet.top + frame.top, sheet.top + frame.bottom];
+    },
+    manualTop(center) {
+      const scene = active.current;
+      if (!scene?.ready || !scene.manual) return;
+      const sh = pages.find(p => center >= p.top && center < p.top + p.height);
+      if (!sh) return;
+      // 竖屏看全页时窗中心在正文上。转横屏后把手动观察的画面留在窗内。
+      switch (scene.design.renderer) {
+        case 'forest': case 'stars': return sh.top;
+        case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
+      }
+    },
+    readingTop(top, bottom, height) {
+      const scene = active.current;
+      if (!scene?.ready) return;
+      const sh = pages.find(p => top >= p.top && top < p.top + p.height);
+      if (!sh) return;
+      // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
+      // 一屏放得下就一起看，窄窗仍以读到的句子为先。
+      const kind = scene.design.renderer;
+      if (kind !== 'stars' && kind !== 'forest' && kind !== 'gifts') return;
+      const seam = kind === 'gifts' && sh !== sheet;
+      const start = sh.top - (seam ? 352 : 0);
+      if (bottom - start < height * (seam ? .965 : .89)) return start;
     },
     ending(top) {
       // 故事的末句印在下一张纸上。让上一页底部的插图留在窗内。
@@ -186,8 +223,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const render = pg.render({ canvas: null, canvasContext: ctx, viewport, annotationMode: 0, background: 'transparent',
         operationsFilter: (i, ops) => {
           if (first < 0 && ops.fnArray[i] === OPS.beginText) first = i;
-          // 井壁和云海的白底夹在课号、正文和注脚间。雾的次页仍需保留保护页码的衬底。
-          if (ops.fnArray[i] === OPS.paintImageXObject && (scene.design.renderer === 'well' || scene.design.renderer === 'peaks')) return false;
+          // 插图和衬底可能夹在课号、正文和注脚间。最初两首诗与雾的页码沿用原书遮底。
+          if (ops.fnArray[i] === OPS.paintImageXObject && !['waterfall', 'tower', 'haze'].includes(scene.design.renderer)) return false;
           return first >= 0 && i >= first;
         },
       });
@@ -197,7 +234,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     };
     void Promise.all([ink.decode(), ...pages.map(print)]).then(() => {
       if (!valid()) return;
-      paints = canvases.map((cv, i) => painter(cv, ink, scene.design, i));
+      // 雾稿的高度是单格，图集竖排两格。其他画笔的宽高均指整份素材。
+      const { width, height } = scene.design.art;
+      if (ink.naturalWidth !== width || ink.naturalHeight !== height * (scene.design.renderer === 'haze' ? 2 : 1)) throw new Error('atlas');
+      paints = canvases.map((cv, i) => painter(cv, ink, scene.design, i, sheet.height));
       sync();
     }).catch(() => finish(true));
     return () => {

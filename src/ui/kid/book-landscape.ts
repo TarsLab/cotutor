@@ -35,6 +35,13 @@ export const LANDSCAPE_CSS = String.raw`
     font:550 16px system-ui,sans-serif; white-space:nowrap;
   }
   #landscape-bar label { display:flex; align-items:center; gap:11px; flex:1; min-width:0; }
+  /* 中间视点仍是同一条连续的尺，不加需要点准的按钮。 */
+  #landscape-bar label:has(#landscape-middle:not(:empty)) { position:relative; }
+  #landscape-middle:not(:empty) {
+    position:absolute; left:50%; top:0; transform:translateX(-50%); font-size:12px;
+    line-height:14px; color:#406858; pointer-events:none;
+  }
+  #landscape-middle:not(:empty) + input { margin-top:12px; height:32px; }
   #landscape-bar button {
     display:grid; place-items:center; background:transparent; border:none; border-radius:24px;
     font:inherit; color:inherit; height:44px; min-width:44px; padding:0; touch-action:manipulation;
@@ -91,7 +98,7 @@ export const LANDSCAPE_HTML = `
         <path class="quiet" d="m16 10 5 5m0-5-5 5"/>
       </svg>
     </button>
-    <label><span id="landscape-left"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
+    <label><span id="landscape-left"></span><span id="landscape-middle"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
     <button type="button" id="landscape-follow" aria-pressed="true">随朗读</button>
   </div>`;
 
@@ -197,6 +204,8 @@ export const LANDSCAPE_JS = String.raw`
       // 预览跨过江面和银碗，最后停在相互泼水的一段。
       cue = 1 + p.distance * (p.design.art.splash + 7);
     }
+    // 在岸边比较三个视点时，用过河处的水声。回到随读，回家问妈妈时河声仍会退远。
+    if (p.design.renderer === 'ford' && p.manual !== null) cue = p.design.art.crossing[0];
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
   const landscapeWater = () => {
@@ -278,8 +287,10 @@ export const LANDSCAPE_JS = String.raw`
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
-      'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard'].includes(design.renderer));
+      'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
+      'storm', 'starfruit', 'ford', 'marsh'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
+    $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);
     p.distance = p.manual ?? landscapeDepth(0, design.clock);

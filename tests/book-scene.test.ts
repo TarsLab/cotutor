@@ -210,6 +210,53 @@ try {
     assert.equal(await offer({ ...prose, design:other }), null);
     rejectArt(design, { width:1 });
   }
+  // 上下册第 77 张各有一篇。即使手工把同名文件复制到另一本书，也只能由本册题名上的稿打开。
+  const secondSha = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19';
+  const secondFolder = join(dir, '.cotutor', 'book-films', secondSha);
+  await mkdir(secondFolder, { recursive:true });
+  const storm: LandscapeDesign = { ...controls, renderer:'storm', sound:fields.sound,
+    slider:{ ...controls.slider, middle:'雨中' },
+    art:{ width:716, height:699, wind:.1, drop:.2, rain:.33, clear:.75, rainbow:.83, return:.91 } };
+  const starfruit: LandscapeDesign = { ...controls, renderer:'starfruit',
+    art:{ width:582, height:314, angle:82, drawing:[1,3] } };
+  const ford: LandscapeDesign = { ...controls, renderer:'ford', slider:{ ...controls.slider, middle:'小马' },
+    art:{ width:1074, height:656, eyes:[.095,.46,.82], crossing:[7,8] } };
+  const marsh: LandscapeDesign = { ...controls, renderer:'marsh', sound:fields.sound,
+    art:{ width:1429, height:1017, sign:[2,3], grass:.11, water:.33, trees:.56, flowers:.65, path:.72, house:.8, stay:.92 } };
+  for (const [n, title, design] of [
+    [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
+  ] as const) {
+    const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
+    const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
+    const prose = BookSceneSchema.parse({ ...scene, page:n, entry:title + '@' + n, design });
+    const filename = prose.entry + '.canvas.json';
+    const canvas = join(secondFolder, filename);
+    const offer = (scene?: BookScene, book = secondSha) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
+      lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
+    assert.equal(await offer(prose), null);
+    await writeFile(canvas, JSON.stringify(assets));
+    await writeFile(join(folder, filename), JSON.stringify(assets));
+    assert.deepEqual(await offer(prose), { canvas, scene:prose });
+    assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
+    assert.equal(await offer(), null);
+    assert.equal(await offer(prose, sha256), null);
+    assert.equal(await offer({ ...prose, design:festival }), null);
+    assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
+    rejectArt(design, { height:1 });
+  }
+  for (const design of [storm, marsh]) {
+    assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
+  }
+  rejectArt(storm, { return:.81 });
+  rejectArt(storm, { rain:.5 });
+  rejectArt(storm, { clear:.54 });
+  rejectArt(starfruit, { angle:91 });
+  rejectArt(starfruit, { drawing:[2,10] });
+  rejectArt(ford, { eyes:[.1,.8,.7] });
+  rejectArt(ford, { crossing:[7,10] });
+  rejectArt(marsh, { trees:.68 });
+  rejectArt(marsh, { sign:[1,10] });
+  rejectArt(marsh, { stay:.8 });
   rejectArt(grass, { blades: 3000 });
   rejectArt(grass, { intro: [4,4] });
   rejectArt(stars, { pole: [500,150] });

@@ -46,6 +46,10 @@ import { createCourtyardPainter } from './courtyard-background.ts';
 import { createPraisePainter } from './praise-background.ts';
 import { createLamplightPainter } from './lamplight-background.ts';
 import { createFestivalPainter } from './festival-background.ts';
+import { createStormPainter } from './storm-background.ts';
+import { createStarfruitPainter } from './starfruit-background.ts';
+import { createFordPainter } from './ford-background.ts';
+import { createMarshPainter } from './marsh-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
@@ -56,10 +60,13 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   grove:1, fishing:1, grapes:2, thaw:3, rainbow:2,
   counters:1, nines:1, hillside:2, hometown:2,
   clap:2, blossoms:1, praise:3, lamplight:2, festival:3, courtyard:1,
+  storm:1, starfruit:2, ford:3, marsh:3,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
 function artTop(kind: LandscapeDesign['renderer'], index: number) {
+  // 末页的田字格在正文和河岸之间，保留原纸到最后一个格子以下。
+  if (kind === 'ford' && index === 2) return 1105;
   if (kind === 'plum') return 788;
   if (kind === 'nines') return 816;
   if (kind === 'hometown' && index === 0) return 898;
@@ -122,6 +129,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'praise': return createPraisePainter(canvas, ink, d.art, offset);
     case 'lamplight': return createLamplightPainter(canvas, ink, d.art, offset);
     case 'festival': return createFestivalPainter(canvas, ink, d.art, offset);
+    case 'storm': return createStormPainter(canvas, ink, d.art);
+    case 'starfruit': return createStarfruitPainter(canvas, ink, d.art, offset);
+    case 'ford': return createFordPainter(canvas, ink, d.art, offset);
+    case 'marsh': return createMarshPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -211,6 +222,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (!sh) return;
       // 竖屏看全页时窗中心在正文上。转横屏后把手动观察的画面留在窗内。
       switch (scene.design.renderer) {
+        case 'storm': return sh.top + (scene.distance < .34 ? 0 : 756);
+        case 'starfruit': return sh.top + (sh === sheet ? 0 : 436);
+        case 'ford': return sh.top + (sh === pages[1] ? -78 : 756);
+        case 'marsh': return sh.top + 751;
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
         case 'pond': return sh.top + (sh === sheet ? 795 : -92);
@@ -252,6 +267,13 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
+      if (kind === 'starfruit' && sh !== sheet && top > sh.top + 456 && bottom < sh.top + 452 + height * .94)
+        return sh.top + 452;
+      if (kind === 'ford' && sh === pages[1] && bottom - sh.top + 78 < height * .96) return sh.top - 78;
+      if (kind === 'storm' || kind === 'marsh' || (kind === 'ford' && sh === sheet)) {
+        const start = Math.max(0, sh.height - height);
+        if (top - sh.top > start + 84) return sh.top + start;
+      }
       if (kind === 'plum' && top > sh.top + 790 && bottom < sh.top + 724 + height * .94) return sh.top + 724;
       if (kind === 'courtyard' && top >= sh.top + 1350 - height + 68) return sh.top + Math.max(0,1350 - height);
       // 龟和青蛙妈妈都贴在续页顶沿。给目录和滑杆留出上一页的一小段。

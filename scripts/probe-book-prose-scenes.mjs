@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * 临时家庭验语文二上课文和园地故事的动景。走原书、讲稿导入、点读和高亮，不写家里的教材或缓存。
+ * 临时家庭验语文二年级课文和园地故事的动景。走原书、讲稿导入、点读和高亮，不写家里的教材或缓存。
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term]
+ * --second-term 验二下雷雨、画杨桃、小马过河、青蛙卖泥塘。用本册原书和讲稿，录音另传 --recordings。
  * --courtyard 验园地三闻鸡起舞，退回做手工、小儿垂钓。需备好故事和诗的图集。
  * --bloom 验拍手歌、称赞、八角楼上和难忘的泼水节。加 --garden 验十二月花名歌切回数九歌，两篇都需备好图集。
  * 经过分句重配的课文录音用 { words, reading } 指定原词表和重配词表的路径。
@@ -45,7 +46,13 @@ const altitude = process.argv.includes('--altitude');
 const dive = process.argv.includes('--dive');
 const explore = process.argv.includes('--explore');
 const bloom = process.argv.includes('--bloom');
-const lessons = courtyard ? [
+const secondTerm = process.argv.includes('--second-term');
+const lessons = secondTerm ? [
+  { title:'雷雨', n:77, renderer:'storm', sides:['雨前','雨后'], sheets:1, y:.82, read:1 },
+  { title:'画杨桃', n:63, renderer:'starfruit', sides:['同学','我'], sheets:2, y:.16, read:1 },
+  { title:'小马过河', n:66, renderer:'ford', sides:['松鼠','老牛'], sheets:3, y:.79, read:2 },
+  { title:'青蛙卖泥塘', n:95, renderer:'marsh', sides:['烂泥塘','好地方'], sheets:3, y:.76, read:1 },
+] : courtyard ? [
   { title: '闻鸡起舞', n: 43, renderer: 'courtyard', sides: ['寒冬', '酷暑'], sheets: 1, y: .78, read: 2, unit: 6,
     back: { title: '小儿垂钓', n: 42, renderer: 'fishing', unit: 4 } },
 ] : bloom && garden ? [
@@ -118,6 +125,7 @@ function observeAudio() {
   window.singleSounds = [];
   const connect = AudioNode.prototype.connect, start = AudioBufferSourceNode.prototype.start;
   AudioNode.prototype.connect = function (dest, ...args) {
+    if (this instanceof AudioBufferSourceNode && dest instanceof GainNode) this.level = dest.gain;
     if (!(dest instanceof AudioDestinationNode)) return connect.call(this, dest, ...args);
     const mute = this.context.createGain();
     mute.gain.value = 0;
@@ -249,6 +257,7 @@ async function run() {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
     const tracks = scene.design.sound.second ? 4 : 2;
+    if (secondTerm) assert.equal(tracks, ['storm', 'marsh'].includes(renderer) ? 4 : 2);
     if (bloom) assert.equal(tracks, renderer === 'festival' ? 4 : 2);
     console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
     const [lesson, start] = scene.entry.split('@');
@@ -287,6 +296,17 @@ async function run() {
     await animation.waitFor();
     await pressed(animation, false);
     await off();
+    if (secondTerm) {
+      // 老师签和原书题名都要能进入，孩子端的题区不能预先带出讲稿。
+      await hold.tap();
+      const zone = material.zones[0];
+      assert.equal(zone.scene, undefined);
+      const [l,t,r,b] = zone.zones.find(z => z.id === scene.zone).rows[0];
+      const sheet = material.pages[0], pos = await stage.locator('canvas.bk-page').last().boundingBox();
+      await page.touchscreen.tap(pos.x + pos.width * (l+r)/2000, pos.y + pos.width * sheet.h/sheet.w * (t+b)/2000);
+      await animation.waitFor();
+      await pressed(animation, false);
+    }
     const loading = page.waitForResponse(r => r.url().includes('/textbook/film?') && r.url().includes('play=landscape'));
     await animation.tap();
     const data = await (await loading).json();
@@ -297,6 +317,7 @@ async function run() {
     assert.equal(await ink.count(), sheets);
     assert.equal(await art.count(), sheets);
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
+    if (secondTerm) assert.equal(await page.locator('#landscape-middle').textContent(), scene.design.slider.middle ?? '');
     assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
     await loops(tracks);
     await shot(title + '-开关');
@@ -384,11 +405,36 @@ async function run() {
     await page.waitForTimeout(500);
     const target = landscapeDepth(landscapeTime(times, 0, end, paused * 1000, clock, garden), clock);
     await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value) / 1000 - d) < .02, target);
+    if (secondTerm) {
+      // 暂停后还能观察，也能听。左右拉满后再跟读，不能改动原音或把新声源叠在旧声源上。
+      await drag(1000);
+      await pressed(follow, false);
+      await loops(tracks);
+      if (renderer === 'storm') {
+        const heard = index => page.waitForFunction(i => [...window.loops][i]?.level.value > .12, index);
+        await heard(3);
+        const b = await range.boundingBox();
+        await slide(b.x + b.width - 12, b.x + b.width / 2, b.y + b.height / 2);
+        assert.ok(Math.abs(await distance() - 500) < 50, '停在雨中');
+        await heard(1);
+        await drag(0);
+        await page.waitForFunction(() => [...window.loops].slice(1).every(s => s.level.value < .01));
+      }
+      assert.equal(await page.evaluate(() => window.bookReading.currentTime), paused);
+      await follow.tap();
+      await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value)/1000-d)<.02, target);
+      await loops(tracks);
+      // 手指落到滑杆上会收起气泡，重新从老师签调出快慢选项。
+      if (!await play.isVisible()) await hold.tap();
+      await page.locator('#st-reader[data-content="paused"] #reader-animation').waitFor();
+      await page.waitForFunction(() => performance.now() >= document.querySelector('#st-reader').blockedUntil);
+    }
     // 冬天只有几句，半速留出在续页拖到两端的时间。换篇再从气泡切回常速。
-    if (altitude && !garden) await page.locator('#reader-speeds [data-r="' + (n === 28 ? .5 : 1) + '"]').tap();
+    const rate = secondTerm ? { storm:.5, starfruit:1.25, ford:.75, marsh:1 }[renderer] : altitude && !garden ? (n === 28 ? .5 : 1) : null;
+    if (rate) await page.locator('#reader-speeds [data-r="' + rate + '"]').tap();
     await play.tap();
     await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, paused);
-    if (altitude && !garden) assert.equal(await page.evaluate(() => window.bookReading.playbackRate), n === 28 ? .5 : 1);
+    if (rate) assert.equal(await page.evaluate(() => window.bookReading.playbackRate), rate);
     // 把音频定在这一句的中间。高亮、镜头和滚页仍由孩子页驱动，等它们都跟上再取帧。
     const cueFrame = async (k, s, name, ms) => {
       const row = times[unit === undefined ? k : 0];
@@ -471,7 +517,7 @@ async function run() {
       await cueFrame(unit, 21, '起身练武');
       await cueFrame(unit, 22, '入秋', times[0][22]+50);
       await page.evaluate(() => window.bookReading.play());
-    } else if (!explore && !bloom) {
+    } else if (!explore && !bloom && !secondTerm) {
       await seek(turn);
       await loops(tracks);
       await shot(title + (garden ? '-转折' : '-跨页'));
@@ -497,7 +543,54 @@ async function run() {
       await shot(title + '-次页' + sides[1]);
       await follow.tap();
     };
-    if (bloom) {
+    if (secondTerm) {
+      const sentence = async (i, label) => {
+        for (let k = 0; k < times.length; k++) {
+          if (i < times[k].length) return cueFrame(k, i, label);
+          i -= times[k].length;
+        }
+        assert.fail(label);
+      };
+      const seam = async (k,s,sheet) => {
+        const cross = turns?.find(v => v.k === k && v.s === s && v.n === sheet);
+        if (expected.has(title)) assert.ok(cross, title + '原录音应在句中翻页');
+        if (!cross) return;
+        for (const [delta,n] of [[-180,sheet-1],[180,sheet]]) {
+          await cueFrame(k,s,sheet+(delta<0?'翻页前':'翻页后'),cross.at+delta);
+          await stage.locator('.bk-say g[data-say="' + [k,s,n].join('.') + '"]:not(.bk-gone)').first().waitFor();
+        }
+      };
+      if (renderer === 'storm') {
+        for (const [i,name] of [[7,'蜘蛛垂下'],[10,'闪电'],[19,'看不清了'],[29,'彩虹'],[31,'坐在网上']])
+          await sentence(i,name);
+      } else if (renderer === 'starfruit') {
+        await sentence(6,'正对果端');
+        await sentence(9,'落笔');
+        await sentence(13,'同学发笑');
+        await sentence(36,'换座位');
+        await compareSecond();
+        await sentence(44,'五个角');
+      } else if (renderer === 'ford') {
+        await seam(4,6,67);
+        await sentence(34,'老牛眼中');
+        await sentence(49,'松鼠眼中');
+        await compareSecond();
+        await seam(7,16,68);
+        await sentence(93,'河岸');
+        await sentence(96,'蹚过');
+        const clip = await art.last().evaluate(c => c.style.clipPath);
+        assert.match(clip,/^inset\(1105px/, '动景不能覆盖写字格');
+      } else {
+        await sentence(5,'竖牌');
+        await sentence(25,'种草');
+        await sentence(44,'引水');
+        await compareSecond();
+        await seam(10,14,97);
+        await sentence(68,'花开');
+        await sentence(73,'房子');
+      }
+      await page.evaluate(() => window.bookReading.play());
+    } else if (bloom) {
       // 播放中的高亮只往前走。先停在第二页试两端，再到第三页，不用倒拨音频复查。
       const crossSheet = async (k, s) => {
         const cross = turns?.find(t => t.k === k && t.s === s && t.n === n + 1);
@@ -541,7 +634,7 @@ async function run() {
     } else if (sheets > 1 && !rainbow && renderer !== 'hillside') await compareSecond();
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
     const ending = renderer === 'blossoms' ? times[0].at(-1) :
-      garden || batch || first || river || altitude || dive || rainbow || explore || bloom ? times.flat().at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+      garden || batch || first || river || altitude || dive || rainbow || explore || bloom || secondTerm ? times.flat().at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -566,7 +659,7 @@ async function run() {
       await drag(1000);
       assert.notEqual((await art.last().evaluate(sample)).green, low.green);
       assert.deepEqual(await ink.last().evaluate(sample), letters);
-      await shot(title + (n === 61 ? '-寒冬' : n === 92 ? '-末页白云' : n === 100 ? '-末页椅子' : n === 77 ? '-末页水花' : '-荷叶上'));
+      await shot(title + (secondTerm ? '-末页'+sides[1] : n === 61 ? '-寒冬' : n === 92 ? '-末页白云' : n === 100 ? '-末页椅子' : n === 77 ? '-末页水花' : '-荷叶上'));
     }
     if (garden || renderer === 'counters') {
       await page.locator('#st-reader[data-content^="done"]').waitFor();

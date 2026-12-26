@@ -10,7 +10,12 @@ import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
 import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
-const entries = {
+const CHINESE_2B = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19';
+type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
+const secondTerm: Bindings = {
+  storm: '雷雨@77', starfruit: '画杨桃@63', ford: '小马过河@66', marsh: '青蛙卖泥塘@95',
+};
+const firstTerm: Bindings = {
   courtyard:'闻鸡起舞@43',
   clap:'拍手歌@25', blossoms:'十二月花名歌@32', praise:'称赞@100', lamplight:'八角楼上@72', festival:'难忘的泼水节@77',
   counters: '场景歌@21', nines: '数九歌@31', hillside: '去外婆家@35', hometown: '画家乡@57',
@@ -66,17 +71,18 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   const sha = index.sha256;
   if (index.layout !== 'prose' || !sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
   const garden = entry.kind === 'garden';
+  const entries = sha === CHINESE_2A ? firstTerm : sha === CHINESE_2B ? secondTerm : undefined;
   const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
   const scene = zones.find(p => p.page === part.line.n)?.scene;
   let key: string;
   if (garden) {
     // 园地按题录音。题名是第一截，整题只用原页动景，不从栏目名或其它练习寻找影片。
-    if (sha !== CHINESE_2A || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
+    if (entries !== firstTerm || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
         scene.page < entry.pages[0] || scene.page > entry.pages[1] ||
         scene.page !== part.line.n || !['sword', 'forest', 'plum', 'parcel', 'ducks', 'temple', 'fishing', 'nines', 'hometown', 'blossoms', 'courtyard'].includes(scene.design.renderer)) return null;
-    key = entries[scene.design.renderer];
-    if (key !== part.sents[0].replace(/。$/, '') + '@' + part.line.n) return null;
+    key = part.sents[0].replace(/。$/, '') + '@' + part.line.n;
+    if (entries[scene.design.renderer] !== key) return null;
   } else {
     if (part.no !== 0 || part.label) return null;
     const lesson = index.lessons.find(l => (l === entry || (l.parent === entry.title && l.part)) &&
@@ -92,7 +98,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   const video = join(dir, key + '.mp4');
   const st = garden ? null : await lstat(video).catch(() => null);
   const clip = st?.isFile() && st.size ? { video } : null;
-  if (sha === CHINESE_2A) {
+  if (entries) {
     // 只有首版庐山包自带分镜。合篇取题名所在张，防止套用邻页的底图及原字过滤方式。
     if (!garden && (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
       : key !== entries.waterfall)) return clip;

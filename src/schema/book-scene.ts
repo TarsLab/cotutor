@@ -48,7 +48,7 @@ const controls = {
     (!frame || frame.at <= end && frame.bottom > frame.top) &&
     marks.every((v, i) => !i || v > marks[i - 1]) && moves.every(([a, b]) => a < b && b <= end), '分镜时间有误'),
   slider: z.strictObject({
-    label, left: label, right: label, dragWidth: z.number().min(.05).max(1),
+    label, left: label, middle: label.optional(), right: label, dragWidth: z.number().min(.05).max(1),
     // 原书等宽 1000 的页坐标。避开题名、诗句、页边和额外点读框。
     area: z.tuple([pixel, pixel, pixel, pixel]), exclude: z.tuple([pixel, pixel, pixel, pixel]),
   }).refine(s => [s.area, s.exclude].every(([l, t, r, b]) => l < r && t < b && r <= 1000), '滑动区域有误'),
@@ -274,11 +274,35 @@ const festival = z.strictObject({
   art:z.strictObject({width:z.literal(572),height:z.literal(492),petals:time,boats:time,bowl:time,splash:time}),
 }).refine(({art:a,clock}) => 0 < a.petals && a.petals < a.boats && a.boats < a.bowl &&
   a.bowl < a.splash && a.splash < clock.marks.at(-1)!, '依次看花瓣、龙船、银碗和水花');
+// 二下两条可倒看的时间线以滑杆位置分段。手动把画面退回雨前或种草前，朗读位置不跟着倒退。
+const storm = z.strictObject({
+  renderer: z.literal('storm'), ...controls, sound: fourTracks,
+  art: z.strictObject({ width:z.literal(716), height:z.literal(699), wind:unit, drop:unit, rain:unit, clear:unit, rainbow:unit, return:unit }),
+}).refine(({art:a}) => 0 < a.wind && a.wind < a.drop && a.drop < a.rain && a.rain < .5 &&
+  .54 < a.clear && a.clear < a.rainbow && a.rainbow < a.return && a.return < 1, '先起风、蜘蛛垂下，再下雨。放晴后彩虹和蜘蛛先后出现');
+const starfruit = z.strictObject({
+  renderer: z.literal('starfruit'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(582), height:z.literal(314), angle:z.number().min(55).max(90), drawing:span }),
+}).refine(({art,clock}) => art.drawing[1] < clock.marks.at(-1)!, '画好后要留出同学们换座位的时间');
+const ford = z.strictObject({
+  renderer: z.literal('ford'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(1074), height:z.literal(656), crossing:span, eyes:z.tuple([unit,unit,unit]) }),
+}).refine(({art:{eyes,crossing},clock}) => 0 < eyes[0] && eyes[0] < eyes[1] && eyes[1] < eyes[2] &&
+  crossing[0] > 0 && crossing[1] < clock.marks.at(-1)!, '视点依次升高，小马过河后留出比较的时间');
+const marsh = z.strictObject({
+  renderer: z.literal('marsh'), ...controls, sound: fourTracks,
+  art: z.strictObject({
+    width:z.literal(1429), height:z.literal(1017), sign:span,
+    grass:unit, water:unit, trees:unit, flowers:unit, path:unit, house:unit, stay:unit,
+  }),
+}).refine(({art:a,clock}) => a.sign[1] < clock.marks.at(-1)! && 0 < a.grass && a.grass < a.water &&
+  a.water < a.trees && a.trees < a.flowers && a.flowers < a.path && a.path < a.house && a.house < a.stay && a.stay < 1,
+  '先竖牌、种草、引水，随后栽树、种花、修路、盖房，最后收牌');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
   counters, nines, hillside, hometown,
-  clap, blossoms, praise, lamplight, festival, courtyard,
+  clap, blossoms, praise, lamplight, festival, courtyard, storm, starfruit, ford, marsh,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

@@ -7,6 +7,7 @@ import type { mathPart } from './book-math-lesson-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
 import { layout } from './book-lesson-layout.ts';
 import { tap, swipe } from './book-lesson-story.ts';
+import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
 export type MathPart = z.infer<typeof mathPart>;
@@ -30,6 +31,9 @@ export const barY = (i: number, n: number) => 170 + (i - (n - 1) / 2) * 94;
 export function mathDrawing({ tool, lines }: MathPart): LessonLayout {
   const drawing = layout({ kind: 'mathLesson', tool });
   switch (tool.kind) {
+    case 'product':
+      productDrawing(tool, drawing);
+      break;
     case 'order': {
       const { rows } = reduceExpression(tool.expression)!;
       rows.forEach(({ line, op }, i) => drawing.add('ready', tap(calcX(op, line.length), calcY(i, rows.length))));

@@ -1,4 +1,5 @@
 /** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
+import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathTool } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
 
@@ -34,6 +35,7 @@ function Calculation({ expression, step }: { expression: string; step: number })
 export function MathLessonPicture({ tool, step, fraction }: { tool: MathTool; step: number; fraction: number }) {
   const t = Math.max(0, fraction);
   switch (tool.kind) {
+    case 'product': return <ProductPicture tool={tool} step={step} fraction={t}/>;
     case 'order': return <Calculation expression={tool.expression} step={step}/>;
     case 'tiles': {
       const n = tool.items.length, w = 740 / n - 22;

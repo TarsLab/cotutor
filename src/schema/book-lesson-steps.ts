@@ -3,6 +3,7 @@
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
+import { productRevealed } from './book-math-product.ts';
 import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
 import type { PagePart, SquareProgress } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
@@ -285,6 +286,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     const drawing = lessonDrawing(part.zone, part.start);
     if (drawing?.frames[step]?.demo) return part.cells;
     const { tool, blanks, form } = relation.parts[relation.starts.indexOf(part.start)];
+    if (tool.kind === 'product') return productRevealed(tool, step, part.cells);
     if (tool.kind !== 'order') return [];
     if (form) {
       const shown = step - ((drawing?.frames.length ?? 1) - 1 - form.length);

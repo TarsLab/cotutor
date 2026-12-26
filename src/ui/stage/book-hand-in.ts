@@ -124,7 +124,7 @@ function paperLayers(root: HTMLElement) {
       } });
       return;
     }
-    if (node.matches('.bk-math-options button,[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
+    if (node.matches('.bk-math-options button,.bk-product-place,.bk-product-carry,[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
       '.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {

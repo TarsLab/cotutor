@@ -14,6 +14,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
+import { mathRows } from '../../schema/book-math-lesson.ts';
 import { MathLessonPaper } from './book-math-lesson-paper.tsx';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
@@ -134,7 +135,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const math = spec?.layout === 'mathLesson' ? spec : undefined;
-  const actions = new Set(math?.parts.flatMap(p => p.blanks).flatMap((b, i) => b.kind === 'choice' ? [groups.flat()[i]] : []));
+  const maths = math ? mathRows(math.parts) : [];
+  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => b.kind === 'choice' ? [groups[g][i]] : [])));
   const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
   const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
@@ -307,7 +309,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const slot = (g: number, i: number) => {
     const cell = cells.get(groups[g][i])!;
     const kind = answerKind(zone, cell.id);
-    const size: BlankSize = ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';
+    const part = maths[g], tool = part?.tool;
+    const digit = tool?.kind === 'product' && tool.paper === 'digits' &&
+      i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
+    const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';
     return { cell, label: '第 ' + (ids.indexOf(cell.id) + 1) + ' 空', size, strokes: at(cell.id) };
   };
   const fieldAt = (g: number, i: number) => {
@@ -401,7 +406,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
-        : math ? <MathLessonPaper plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+        : math ? <MathLessonPaper zone={zone} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+          note={(id, strokes) => { if (!pending && !pen.current) { edit(); input.save(id, strokes); } }}
           change={(id, strokes) => {
             if (pending || pen.current) return;
             edit(); desk.close(); select(id); input.save(id, strokes);

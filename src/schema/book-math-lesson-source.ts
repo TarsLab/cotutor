@@ -2,6 +2,7 @@
  * 随书数学课的编稿和验算。题图坐标是原页千分比。参考答案及可接受的写法只放在教师侧，
  * 书上已经印着的格按原名绑定，独立思考用的格由附卷补齐。
  */
+import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { firstProducts, mathText, reduceExpression } from './book-math-order.ts';
@@ -12,6 +13,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
+  productTool,
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
   z.strictObject({ kind: z.literal('bars'), rows: z.array(z.strictObject({
@@ -65,6 +67,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         part.form.some(row => !/^=[0-9+−×÷()（）□]*□[0-9+−×÷()（）□]*$/.test(row)) ||
         part.form.join('').split('□').length - 1 !== part.blanks.length))
       return '脱式预印部分与格数不符';
+    if (part.tool.kind === 'product') {
+      const issue = productProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
     if (part.tool.kind === 'order') {
       const calc = reduceExpression(part.tool.expression);
       if (!calc || mathText(demo.join('')) !== part.tool.expression + '=' + calc.result) return '脱式示范与算式不符';

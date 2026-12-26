@@ -2,19 +2,19 @@
 .bk-product-work { --col:clamp(44px,min(8vw,9vh),62px); display:grid; justify-items:center; gap:.45em;
   margin-top:.4em; font-family:ui-rounded,system-ui,sans-serif; }
 .bk-product-work small,.bk-product-help { color:#546b76; font-size:max(16px,.7em); }
-.bk-product-array { font-size:1.22em; line-height:1.25; }
+.bk-product-array { width:max-content; font-size:1.22em; line-height:1.25; }
 .bk-product-digits { display:flex; align-items:center; justify-content:flex-end; margin-bottom:.12em; }
 .bk-product-work button { touch-action:manipulation; }
 .bk-product-digits > * { width:var(--col); display:flex; justify-content:center; align-items:center; box-sizing:border-box; }
 .bk-product-place { min-height:44px; background:#f6faf9; color:#216984; border:2px dashed #b8d2d2; border-radius:7px; font:inherit; }
 .bk-product-place[aria-pressed=true] { background:#e3f3f8; border:2px solid #216984; }
-.bk-product-carry,.bk-product-notes i { min-height:39px; font:600 max(.64em,18px)/1.2 system-ui,sans-serif; color:#94501b; }
+.bk-product-carry,.bk-column-notes i { min-height:44px; font:600 max(.64em,18px)/1.2 system-ui,sans-serif; color:#94501b; }
 .bk-product-carry { border:none; background:radial-gradient(circle at center,#fff0d7 16px,transparent 17px); }
 .bk-product-carry[aria-pressed=true] { background:radial-gradient(circle at center,#fcd397 17px,transparent 18px); }
 .bk-product-result { border-top:2px solid #384f60; padding-top:6px; }
 .bk-product-result .bk-blank-target { width:calc(var(--col) - 3px); height:calc(var(--col) - 3px); }
-.bk-product-line { text-align:right; }
-.bk-product-line .bk-blank-target { width:100%; height:var(--col); max-width:none; }
+.bk-column-total { display:flex; justify-content:flex-end; }
+.bk-column-total .bk-blank-target { width:0; flex:1; height:var(--col); max-width:none; }
 .bk-product-total,.bk-product-pad { display:flex; gap:.35em; align-items:center; justify-content:center; flex-wrap:wrap; }
 .bk-product-pad { max-width:21em; }
 .bk-product-pad button { font:inherit; font-size:max(.82em,18px); color:#23536d; min-width:44px; min-height:44px;

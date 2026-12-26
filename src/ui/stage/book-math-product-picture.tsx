@@ -89,28 +89,32 @@ function Mental({ tool, step, fraction }: Props) {
 function Blocks({ tool, step, fraction }: Props) {
   const { a, b } = tool, rods = Math.floor(a / 10), ones = a % 10;
   const loose = b * ones, tens = rods * b;
-  const t = step < 2 ? 0 : step === 2 ? fraction : 1;
+  const t = step < 2 ? 0 : step === 2 ? Math.max(0, fraction) : 1;
+  // 十连块和散块用同样大小的单位，换捆时只搬动位置。
+  const bundles = Math.floor(loose / 10);
+  const side = Math.min(24, 352 / (11 * Math.max(rods, bundles) - 1));
+  const center = (i: number, n: number) => 210 + (i - (n - 1) / 2) * side * 11;
   const y = (i: number) => 130 + (i - (b - 1) / 2) * 34;
   return <g fill={ink}>
     <text x="210" y="34" fontSize="27">{rods} 个十 × {b}</text>
     <text x="592" y="34" fontSize="27">{ones} 个一 × {b}</text>
     {span(b).map(row => <g key={row}>
-      {span(rods).map(i => <g key={i} transform={'translate(' + (210 + (i - (rods - 1) / 2) * 94 - 41) + ',' + (y(row) - 13) + ')'}>
-        {span(10).map(j => <rect key={j} x={j * 8.2} width="8" height="26" rx="1"
+      {span(rods).map(i => <g key={i} transform={'translate(' + (center(i, rods) - side * 5) + ',' + (y(row) - side / 2) + ')'}>
+        {span(10).map(j => <rect key={j} x={j * side} width={side} height={side} rx="1"
           fill={step || (i + 1) / rods <= fraction ? '#9bd7c5' : '#eff6f2'} stroke={green} strokeWidth="1"/>)}
       </g>)}
       {span(ones).map(i => {
-        const k = row * ones + i, group = Math.floor(k / 10), into = group < Math.floor(loose / 10);
+        const k = row * ones + i, group = Math.floor(k / 10), into = group < bundles;
         const x0 = 592 + (i - (ones - 1) / 2) * 31;
-        const x1 = 210 + (group - (Math.floor(loose / 10) - 1) / 2) * 94 + (k % 10 - 4.5) * 8.2;
+        const x1 = center(group, bundles) + (k % 10 - 4.5) * side;
         const tx = into ? t : 0;
-        return <rect key={i} x={x0 + (x1 - x0) * tx - 12 + 8 * tx} y={y(row) - 12 + (246 - y(row)) * tx}
-          rx="2" width={24 - 16 * tx} height="24" stroke={amber} strokeWidth="1.5"
+        return <rect key={i} x={x0 + (x1 - x0) * tx - side / 2} y={y(row) - side / 2 + (244 - y(row)) * tx}
+          rx="2" width={side} height={side} stroke={amber} strokeWidth="1.5"
           fill={step > 1 || step === 1 && (i + 1) / ones <= fraction ? '#ffcc8e' : '#fff7ea'}/>;
       })}
     </g>)}
     <path d="M400 50V308" stroke="#cadfda" strokeWidth="2" strokeDasharray="6 5"/>
-    {step >= 1 && <text x="210" y="316" fill={green} fontSize="30">{tens + (t === 1 ? Math.floor(loose / 10) : 0)} 个十</text>}
+    {step >= 1 && <text x="210" y="316" fill={green} fontSize="30">{tens + (t === 1 ? bundles : 0)} 个十</text>}
     {step >= 2 && <text x="592" y="316" fill={amber} fontSize="30">{t === 1 ? loose % 10 : loose} 个一</text>}
   </g>;
 }

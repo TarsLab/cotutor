@@ -47,7 +47,7 @@ export function ProductPaper({ tool, count, setup, carries, field, at, change, n
           onClick={() => change(setup, place === names[i] ? [] : [[[i + 1, 0]]])}>
           {place === names[i] && b}</button> : <span key={i}>{i === shift && b}</span>)}
       </div>
-      <div className="bk-product-digits bk-product-notes">
+      <div className="bk-product-digits bk-column-notes">
         {cols.map(i => i <= shift || i < prefill ? <i key={i}/> : given && i === prefill
           ? <i key={i}>{given.carry || ''}</i>
           : <button key={i} type="button" className="bk-product-carry" aria-pressed={where === i}
@@ -57,7 +57,7 @@ export function ProductPaper({ tool, count, setup, carries, field, at, change, n
       {digitPaper ? <div className="bk-product-digits bk-product-result">
         {digits.slice().reverse().map(pos => <span key={pos}>{field(pos - prefill)}</span>)}
         {Array.from({ length: prefill }, (_, j) => <span key={-j - 1}>{byPlace(a * b, prefill - 1 - j)}</span>)}
-      </div> : <div className="bk-product-result bk-product-line">{field(movable ? 1 : 0)}</div>}
+      </div> : <div className="bk-product-result bk-column-total">{field(movable ? 1 : 0)}</div>}
     </div>
     {digitPaper && count > digits.length && <div className="bk-product-total">{a} × {b} ＝ {field(digits.length)}</div>}
     {where === undefined ? <small data-paper-nav>点小圆记进位，也可以心算</small> :

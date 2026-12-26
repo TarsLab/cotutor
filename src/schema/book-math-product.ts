@@ -55,7 +55,7 @@ export function productDrawing(tool: ProductTool, drawing: ReturnType<typeof lay
   if (mode === 'blocks') {
     drawing.add('group', swipe([62, 137], [371, 137]), undefined, '看每行有几个十');
     drawing.add('group', swipe([432, 137], [739, 137]), undefined, '把每行的个位合起来');
-    if (a % 10 * b >= 10) drawing.add('move', drag([581, 261], [211, 261]), undefined, '每十个一换一个十');
+    if (a % 10 * b >= 10) drawing.add('move', drag([581, 235], [211, 235]), undefined, '每十个一换一个十');
   } else if (mode === 'mental') {
     const parts = mentalParts(tool);
     parts.forEach(({ pos }, i) => drawing.add('ready', tap(chunkX(i, parts.length), 124), undefined, '按' + places[pos] + '位口算'));

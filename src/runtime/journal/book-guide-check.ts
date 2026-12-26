@@ -9,7 +9,7 @@ import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-act
 import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
 import { followFrames } from '../../schema/book-follow.ts';
-import { pageParts } from '../../schema/book-squares.ts';
+import { MATH_2B_SOURCE, pageParts } from '../../schema/book-squares.ts';
 import { squareContext } from '../context/book-teaching.ts';
 import { squareRule, guideOnly } from './book-grade-rules.ts';
 
@@ -34,7 +34,8 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));
   };
-  const minimum = content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+  const minimum = content.source.sha256 === MATH_2B_SOURCE ? '0.6.7'
+    : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');

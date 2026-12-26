@@ -32,7 +32,7 @@ import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPl
 import { studyAnswers, studyLocation } from './book-study-grade.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
-import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type MathSource, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { divisionAnswers } from '../../schema/book-division-check.ts';
 import { divisionPlan, isDivision } from '../../schema/book-division.ts';
 import { multipleRows } from '../../schema/book-multiples-check.ts';
@@ -276,8 +276,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
 }
 
 /** 只下发本课通过核对的题面。纯跟学有入口但没有答格，答案、讲评和逐问备课均留在服务端。 */
-export function practiceSummary(pages: readonly ZonePage[]) {
-  const plans = lessonActivities(pages);
+export function practiceSummary(pages: readonly ZonePage[], source?: MathSource) {
+  const plans = lessonActivities(pages, source);
   return withBookActivities(plans, () => {
     const blanks = Object.fromEntries(pages.flatMap(pg => pageZones(pg.page).flatMap(id => {
       const rule = squareRule(pg, id);

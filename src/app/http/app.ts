@@ -14,7 +14,7 @@
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
-import { pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { mathSource, pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
@@ -812,15 +812,17 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         : !zone || q.getAll('zone').length > 1) return invalid;
       if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
-      if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
-          page.notebook?.source !== SQUARES_SOURCE) return changed;
+      if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base')) return changed;
+      const source = page.notebook?.source;
+      if (!mathSource(source)) return changed;
+      if (!all && !q.has('zone') && source !== SQUARES_SOURCE) return invalid;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
-      if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
+      if (!book || book.index.sha256 !== source) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       if (material.revision !== q.get('revision')) return changed;
-      return await withBookActivities(lessonActivities(book.zones), async () => {
-        if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
+      return await withBookActivities(lessonActivities(book.zones, source), async () => {
+        if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones, source), cacheControl: 'no-store' };
         const n = pageNumber(zone);
         if (!pageGroups(zone).length) return invalid;
         if (!page.pages.includes(n)) return changed;
@@ -833,7 +835,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           if (!parsed.success) return invalid;
           const cells = 'cells' in parsed.data ? parsed.data.cells : [parsed.data.cell];
           if (cells.some(cell => !rule.answers.has(cell)) || new Set(cells).size !== cells.length) return invalid;
-          await rememberSquareHelp(ws.root, cells, parsed.data.help, rule);
+          await rememberSquareHelp(ws.root, cells, parsed.data.help, rule, source);
           return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
         }
         let submission, work, oral, paper: AnswerSheet | undefined;
@@ -1160,7 +1162,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      const practice = book.index.sha256 === SQUARES_SOURCE ? practiceSummary(book.zones) : undefined;
+      const practice = mathSource(book.index.sha256) ? practiceSummary(book.zones, book.index.sha256) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
         ...(followZones.length ? { followZones } : {}) } };
     }

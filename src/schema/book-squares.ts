@@ -1,5 +1,5 @@
 /**
- * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
+ * 人教数学原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
 import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
@@ -10,6 +10,11 @@ import { illustrationNotes } from './book-illustration.ts';
 import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells, type CompiledActivity } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
+export const MATH_2B_SOURCE = '5dd2894ca4d2e1fcbdf7b58c217189e74ebf211bc3d0712317d7749c4caa659b';
+export type MathSource = typeof SQUARES_SOURCE | typeof MATH_2B_SOURCE;
+export function mathSource(source?: string): source is MathSource {
+  return source === SQUARES_SOURCE || source === MATH_2B_SOURCE;
+}
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
 export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];

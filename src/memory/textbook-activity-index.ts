@@ -14,7 +14,7 @@ import { activities } from '../schema/book-activity-data.ts';
 import { divisionAnswers } from '../schema/book-division-check.ts';
 import { isDivision } from '../schema/book-division.ts';
 import { followProblems } from '../schema/book-follow.ts';
-import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { mathSource, MATH_2B_SOURCE, paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
@@ -42,13 +42,20 @@ function materialRevision(a: GuideActivity) {
 type Content = ZonePack['content'];
 
 export function interactiveMath(content: Content) {
-  return content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
+  return content.source.sha256 === MATH_2B_SOURCE ||
+    content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
 }
 
 // 制作、安装和打开课页共用同一个编译器。只有制作和安装时能拿到底页印刷页号。
-export function compileActivity(page: number, q: PackedZone, printed?: number | null): CompiledActivity {
+export function compileActivity(page: number, q: PackedZone, printed?: number | null, sourceId: string = SQUARES_SOURCE): CompiledActivity {
   const activity = q.teacher?.activity, script = q.explanation, main = script?.methods[0];
   const normalized = activity && normalizedActivity(q.id, activity);
+  if (sourceId === MATH_2B_SOURCE) {
+    // 二上的旧题号只在原册补条件。二下从第一版起就要有自己的跟学稿、题面和交卷讲评。
+    if (!script?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+    if (normalized !== activity) throw new Error(q.id + '：须在本册题稿中给齐题面参数');
+    if (activity?.groups.length && !q.teacher?.feedback) throw new Error(q.id + '：交卷题缺少讲评');
+  }
   if (normalized?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
   if (normalized?.layout === 'illustration' && printed !== undefined && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
   const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
@@ -80,44 +87,51 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
 }
 
 export function activityIndex(content: Content, whole = true) {
-  if (content.source.sha256 !== SQUARES_SOURCE || content.layout !== 'math') throw new Error('不是对应版本的人教数学二上');
+  const source = content.source.sha256;
+  if (!mathSource(source) || content.layout !== 'math') throw new Error('不是支持互动讲稿的人教数学原件');
+  const lower = source === MATH_2B_SOURCE;
+  const count = lower ? 97 : 100;
+  // 二上的修订号只管旧包向后兼容。新册不允许以较低的本册修订号跳过题面检查。
+  const requireSince = (revision: number) => lower || content.revision >= revision;
   checkCoverage(content);
-  const printed = new Set(content.pages.map(p => p.printed));
-  if (whole && Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
-    throw new Error('请用完整的 100 页讲稿，不能用局部样包发布整册');
+  const printed = new Set(content.pages.filter(p => !p.fallback).map(p => p.printed));
+  if (whole && Array.from({ length: count }, (_, i) => i + 1).some(n => !printed.has(n)))
+    throw new Error('请用完整的 ' + count + ' 页讲稿，不能用局部样包发布整册');
   const rows = new Map<string, CompiledActivity>();
   function visit(q: PackedZone, page: Content['pages'][number]) {
     for (const child of q.children ?? []) visit(child, page);
     const activity = q.teacher?.activity;
     if (!activity) {
-      if (content.revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
+      if (lower && (q.kind === 'problem' || q.kind === 'example')) throw new Error(q.id + '：缺少互动题');
+      if (requireSince(36) && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
       return;
     }
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
-    if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
-    if (content.revision >= 39 && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
+    if (requireSince(37) && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+    if (requireSince(39) && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
       throw new Error(q.id + '：第 39 版起须在题稿中给齐题面参数');
-    if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
-    if (content.revision >= 57 && (
+    if (requireSince(38) && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
+    if (requireSince(57) && (
       activity.layout === 'timesLesson' && isShopTask(activity.task) && !activity.material?.questions ||
       activity.layout === 'relations' && activity.model.kind === 'shop' && !('questions' in activity.model)))
       throw new Error(q.id + '：第 57 版起须在题稿中给齐价签、小问和作答方式');
-    if (content.revision >= 56 && activity.layout === 'practice' && isQuestionTask(activity.task) &&
+    if (requireSince(56) && activity.layout === 'practice' && isQuestionTask(activity.task) &&
         (!activity.material || !('questions' in activity.material) || !activity.material.questions))
       throw new Error(q.id + '：第 56 版起须在题稿中给齐小问和作答方式');
     const required = materialRevision(activity);
-    if (content.revision >= required && normalizedActivity(q.id, activity) !== activity)
+    if (!lower && content.revision >= required && normalizedActivity(q.id, activity) !== activity)
       throw new Error(q.id + '：第 ' + required + ' 版起须在题稿中给齐题面参数');
-    rows.set(q.id, compileActivity(page.page, q, page.printed));
+    rows.set(q.id, compileActivity(page.page, q, page.printed, source));
   }
   // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在发布前发现。
   const interactive = new Set<number>();
   for (const page of content.pages) {
     if (!whole && page.fallback) continue;
+    if (lower && page.printed && page.page !== page.printed + 5) throw new Error('印刷页与二下原件不符：' + page.printed);
     const before = rows.size;
     for (const q of page.zones) visit(q, page);
     if (rows.size > before) interactive.add(page.page);
-    else if (content.revision >= 36 && page.printed && page.printed <= 100)
+    else if (requireSince(36) && page.printed && page.printed <= count)
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
   // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
@@ -146,6 +160,7 @@ export const originalActivity = (zone: string, plan: CompiledActivity) => isDeep
 
 export function checkedActivityIndex(content: Content, whole = true) {
   const index = activityIndex(content, whole);
+  if (content.source.sha256 === MATH_2B_SOURCE) return { ...index, dynamic: true };
   let dynamic = false;
   for (const [zone, plan] of index.rows) {
     if (originalActivity(zone, plan)) continue;

@@ -11,7 +11,7 @@ import { questionPage, questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
 import type { BookExplanation } from '../../schema/book-explanation.ts';
 import { followCues, pageCues } from '../../schema/book-grid-voice.ts';
-import { SQUARES_SOURCE, type PaperFeedback } from '../../schema/book-squares.ts';
+import { mathSource, type PaperFeedback } from '../../schema/book-squares.ts';
 import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import type { RouteResult } from './app.ts';
@@ -41,7 +41,7 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   const b = q.get('b'), generation = q.get('generation');
   if (!b || !generation || !zone) return;
   const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, 'installed', generation);
-  if (index?.sha256 !== SQUARES_SOURCE) return;
+  if (!index || !mathSource(index.sha256)) return;
   const page = await questionPage(index, zone);
   if (!page) return;
   const json = await questionText(ws.root, index, page, zone);

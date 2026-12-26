@@ -23,7 +23,7 @@ import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLess
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
-import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, type MathSource, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { anotherReading, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
@@ -237,9 +237,9 @@ function rememberHelp(sheet: StoredBookInk, cell: string, help?: SquareHelp) {
 }
 
 /** 看讲解不交卷。退出讲解、换设备后再填同一空也保留看过的范围。 */
-export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule = original) {
+export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule = original, source: MathSource = SQUARES_SOURCE) {
   const ids = Array.isArray(cell) ? cell : [cell];
-  return updateSheet(root, SQUARES_SOURCE, pageNumber(rule.zone), sheet => {
+  return updateSheet(root, source, pageNumber(rule.zone), sheet => {
     let changed = false;
     for (const id of ids) if (rule.answers.has(id) && rememberHelp(sheet, id, help)) changed = true;
     return changed;
@@ -247,13 +247,13 @@ export function rememberSquareHelp(root: string, cell: string | string[], help: 
 }
 
 /** 仅供老师。看过讲解不等于理解，识别通过也只证明得数。 */
-export async function squareHistory(root: string, cell: string, pages?: readonly ZonePage[]) {
+export async function squareHistory(root: string, cell: string, pages?: readonly ZonePage[], source: MathSource = SQUARES_SOURCE) {
   const history: { help?: SquareHelp; accepted?: 'direct' | SquareHelp | 'unknown' } = {};
   const n = Number(cell.split('.')[0]), zone = questionAt(n, cell);
   const sheet = pages?.find(p => p.page === n);
   const rule = !pages ? original : sheet && zone && squareRule(sheet, zone);
   if (!rule || !rule.answers.has(cell)) return history;
-  await updateSheet(root, SQUARES_SOURCE, n, stored => {
+  await updateSheet(root, source, n, stored => {
     history.help = stored.squareHelp?.[cell];
     if (accepted(stored, rule, cell)) history.accepted = stored.acceptedHelp?.[cell] ?? 'unknown';
     return false;
@@ -300,12 +300,12 @@ function gradeStatus(rule: SquareRule, stored: StoredBookInk): Result {
 }
 
 /** 同课的题共享一次讲稿核对，每页排队读一次原笔。只恢复与当下题面仍匹配的凭据。 */
-export async function lessonGrades(root: string, sheets: readonly ZonePage[]) {
+export async function lessonGrades(root: string, sheets: readonly ZonePage[], source: MathSource = SQUARES_SOURCE) {
   const grades: Record<string, Result> = {};
   await Promise.all(sheets.map(async sheet => {
     const rules = pageZones(sheet.page).map(zone => squareRule(sheet, zone)).filter(r => r !== undefined);
     if (!rules.length) return;
-    const stored = await readSheet(root, SQUARES_SOURCE, sheet.page);
+    const stored = await readSheet(root, source, sheet.page);
     for (const rule of rules) grades[rule.zone] = gradeStatus(rule, stored);
   }));
   return grades;

@@ -48,7 +48,7 @@ import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { illustrationField } from './illustration-ink.ts';
-import { paperPoint, SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { mathSource, paperPoint } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
 import { proseContext, prosePlace, saidEnough, type ProsePlace } from './context/book-prose.ts';
 import type { AnswerSheet } from './journal/book-hand-in.ts';
@@ -633,7 +633,9 @@ export class Runner {
       const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && paperPoint(p[0], p[1]);
       if (!strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
       if (strokes.some(st => st.some(([x, y]: number[]) => x < 0 || x > CELL_UNIT || y > CELL_UNIT))) {
-        const role = await withWritingActivities(ws.root, Number(id.split('.')[0]), () => illustrationField(id)?.role);
+        const p = lessonPage(await readLesson(ws, tutor, date, thread));
+        if (p?.kind !== 'book' || p.id !== base || !mathSource(p.notebook?.source)) return null;
+        const role = await withWritingActivities(ws.root, p.notebook.source, Number(id.split('.')[0]), () => illustrationField(id)?.role);
         if (role !== 'keysWork' && role !== 'gridWork') return null;
       }
       const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
@@ -855,9 +857,11 @@ export class Runner {
       ? lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry) : null;
     const current = opts.practice && material && x.src.book && paper
       && kidBookLines(x.src.book.index.sha, material, paper.zones).revision === opts.practice.revision;
-    const plans = x.src.book?.index.sha256 === SQUARES_SOURCE && paper ? lessonActivities(paper.zones) : {};
+    const source = x.src.book?.index.sha256;
+    const math = mathSource(source) && page?.kind === 'book' && page.notebook?.source === source ? source : undefined;
+    const plans = math && paper ? lessonActivities(paper.zones, math) : {};
     const square = current && opts.practice?.square && paper && page?.kind === 'book' && page.layout === 'math'
-      && page.notebook?.source === SQUARES_SOURCE && x.src.book?.index.sha256 === SQUARES_SOURCE
+      && math
       ? withBookActivities(plans, () => squareContext(opts.practice!, paper.zones, page.kid.cells)) : undefined;
     const askedAt = current && opts.practice?.prose && paper && page?.kind === 'book'
       ? prosePlace(opts.practice.key, opts.practice.prose, paper.zones) : undefined;
@@ -1009,7 +1013,7 @@ export class Runner {
       if (square && !oral) {
         teacher = square.teacher;
         inked.unshift(square.where);
-        const history = square.cell ? await withBookActivities(plans, () => squareHistory(ws.root, square.cell!, paper!.zones)) : {};
+        const history = square.cell ? await withBookActivities(plans, () => squareHistory(ws.root, square.cell!, paper!.zones, math)) : {};
         const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
         const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
         if (help || passed) inked.push(help + (passed ? '原书已保存的这份作答通过了批改，' + passed + '。' : ''));

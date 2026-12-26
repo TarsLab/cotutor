@@ -108,7 +108,7 @@ const illustration = z.discriminatedUnion('task', [
   z.strictObject({ ...illustrated, task: z.literal('missing'), equations: z.array(name).length(6) }),
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
-  z.strictObject({ ...sequenced, ...mathMaterial, layout: z.literal('mathLesson'),
+  z.strictObject({ ...sequenced, ...mathMaterial, layout: z.literal('mathLesson'), notes: z.array(name).min(1).max(64).optional(),
     groups: z.array(z.array(name).min(1).max(9)).max(64),
     fields: z.array(z.array(z.int().min(0).max(255)).max(9)).min(1).max(64) }),
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
@@ -238,10 +238,13 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
-  if (a.layout === 'campus' || a.layout === 'lengthLesson') {
+  if (a.layout === 'campus' || a.layout === 'lengthLesson' || a.layout === 'mathLesson') {
     const notes = a.notes ?? [];
-    const needed = a.layout === 'lengthLesson' ? distanceLayouts[a.task].notes : a.task === 'record' ? 4 : 0;
-    if (notes.length !== needed || new Set(notes).size !== notes.length ||
+    const needed = a.layout === 'lengthLesson' ? distanceLayouts[a.task].notes :
+      a.layout === 'campus' ? (a.task === 'record' ? 4 : 0) : undefined;
+    if (notes.length && q.explanation?.methods.some(m => m.steps.some(step => step.write?.some(w => notes.includes(w.at)))))
+      errors.push('讲解不能代填实地观察记录');
+    if ((needed !== undefined && notes.length !== needed) || new Set(notes).size !== notes.length ||
         notes.some(id => !isBookCellName(id) || ids.includes(id))) errors.push('实地观察记录应与交卷格分开');
   }
   if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');

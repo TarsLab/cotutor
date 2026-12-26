@@ -91,6 +91,30 @@ reject(x => { x.explanation.methods[0].steps[3].write![0].text = '22'; }, /原�
 reject(x => { x.activity.parts[1].tool.expression = '8×3−12÷4'; }, /脱式示范/);
 reject(x => { x.activity.fields[1].reverse(); }, /小问没有对应/);
 reject(x => { x.activity.pencil = undefined!; }, /入口/);
+// 实测和调查写进原格，不生成标准答案。题稿也不能让讲解覆盖孩子自己的记录。
+const notes = structuredClone(src);
+const notesBase = structuredClone(content);
+const noteId = '3-实测';
+notesBase.pages[0].zones[0].children![0].regions!.push({ id:noteId, kind:'write', label:'自己量的长度',
+  box:[620,315,720,410], cell:'table' });
+Object.assign(notes.activity, { notes:[noteId] });
+notes.anchor = guideAnchor(notesBase.pages[0],notesBase.pages[0].zones[0]);
+const notePages = () => compileGuideUnit(JSON.stringify({v:4,content:notesBase,sha256:jsonDigest(notesBase)}),
+  [{ name:id+'.json',text:JSON.stringify(notes) }]).content.pages as ZonePage[];
+const observed = practiceSummary(notePages(),sha256).activities;
+withBookActivities(observed,()=>{
+  assert.deepEqual(mathLessonPlan(id)!.notes,[noteId]);
+  const rule = squareRule(notePages()[0],id)!;
+  assert.equal(rule.answers.size,4);
+  assert.equal(rule.answers.has('7.'+noteId),false);
+},sha256);
+for (const invalid of [[printed],[noteId,noteId],['不存在的空格']]) {
+  Object.assign(notes.activity,{notes:invalid});
+  assert.throws(notePages,/观察记录|原题不符/);
+}
+Object.assign(notes.activity,{notes:[noteId]});
+notes.explanation.methods[0].steps[3].write!.push({at:noteId,text:'20'});
+assert.throws(notePages,/观察记录|以外的格子/);
 // 原图把中间一步拆成三格，其中减号只有一条横笔。预印一个数时不必重复写。
 const stem = structuredClone(src);
 const split = ['8', '−', '3', '5'];

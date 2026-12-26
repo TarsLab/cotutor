@@ -127,7 +127,15 @@ try {
   const gifts: LandscapeDesign = { ...controls, renderer:'gifts', art:{
     width:2172, height:724, boat:[1,2], kite:[2,3], quarrel:4, letter:7, reunion:8,
   }};
-  for (const [page, entry, design] of [[87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts]] as const) {
+  const pond: LandscapeDesign = { ...controls, renderer:'pond', art:{ width:1512, height:1232 } };
+  const seeds: LandscapeDesign = { ...controls, renderer:'seeds', art:{ width:1490, height:1344, bur:2, fruit:4, pod:8 } };
+  const rain: LandscapeDesign['sound']['near'] = { ...controls.sound.near, gain:0, ramps:[[.5,.6,.25],[.78,.9,-.25]] };
+  const weather: LandscapeDesign = { ...controls, renderer:'weather', art:{ width:746, height:1848 },
+    sound:{ ...controls.sound, near:rain } };
+  for (const [page, entry, design] of [
+    [87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts],
+    [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
+  ] as const) {
     const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
     assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
     rejectArt(design, { width: 1 });
@@ -139,6 +147,13 @@ try {
   rejectArt(gifts, { kite: [1,3] });
   rejectArt(gifts, { letter: 3 });
   rejectArt(gifts, { reunion: 7 });
+  rejectArt(seeds, { fruit:2 });
+  rejectArt(seeds, { pod:clock.end });
+  assert.deepEqual([0,.65,1].map(x => landscapeGain(x,rain)),[0,.25,0]);
+  for (const ramps of [[[.4,.5,-.25],[.6,.9,.25]], [[.2,.6,.7],[.4,.7,.45]]]) {
+    const invalid: unknown = { ...weather, sound:{ ...weather.sound, near:{ ...rain, ramps } } };
+    assert.equal(BookSceneSchema.safeParse({ ...scene, design:invalid }).success, false);
+  }
 
   // 题名后两段共五句。段间照样插值，最后从浓雾回到雾散，回拖录音能恢复原来的浓度。
   const times = [[200], [1200, 2200], [3800, 4800, 6400]];

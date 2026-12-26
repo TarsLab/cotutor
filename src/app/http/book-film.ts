@@ -11,6 +11,8 @@ import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type Book
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
 const entries = {
+  pond: '小蝌蚪找妈妈@6', weather: '我是什么@10', seeds: '植物妈妈有办法@13',
+  plum: '梅花@17', parcel: '企鹅寄冰@19',
   waterfall: '望庐山瀑布@45', tower: '登鹳雀楼@44',
   peaks: '黄山奇石@47', well: '坐井观天@59', haze: '雾在哪里@89',
   grass: '敕勒歌@87', stars: '数星星的孩子@37', gifts: '纸船和风筝@103',
@@ -66,7 +68,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     // 园地按题录音。题名是第一截，整题只用原页动景，不从栏目名或其它练习寻找影片。
     if (sha !== CHINESE_2A || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
         scene.page < entry.pages[0] || scene.page > entry.pages[1] ||
-        scene.page !== part.line.n || (scene.design.renderer !== 'sword' && scene.design.renderer !== 'forest')) return null;
+        scene.page !== part.line.n || !['sword', 'forest', 'plum', 'parcel'].includes(scene.design.renderer)) return null;
     key = entries[scene.design.renderer];
     if (key !== part.sents[0].replace(/。$/, '') + '@' + part.line.n) return null;
   } else {

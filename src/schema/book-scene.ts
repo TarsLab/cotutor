@@ -21,8 +21,18 @@ const track = z.strictObject({
   loop: span, gain: unit, smooth: z.number().positive().max(1),
   // 登楼时河声减弱、风声增强。即使变化区间重叠，两端也不能越界。
   ramps: z.array(z.tuple([unit, unit, delta]).refine(([a, b]) => a < b)).max(8),
-}).refine(t => t.ramps.reduce((n, r) => n + Math.max(0, r[2]), t.gain) <= 1 &&
-  t.ramps.reduce((n, r) => n + Math.min(0, r[2]), t.gain) >= 0, '环境声音量越界');
+}).refine(t => {
+  // 雨声先起再落。按端点分段，区间内只把正在变化的曲线按最不利的方向计入。
+  for (const x of [0, ...t.ramps.flatMap(([a,b]) => [a,b])]) {
+    let lo = t.gain, hi = t.gain;
+    for (const [a,b,d] of t.ramps) {
+      if (x >= b) { lo += d; hi += d; }
+      else if (x >= a) { lo += Math.min(0, d); hi += Math.max(0, d); }
+    }
+    if (lo < -1e-12 || hi > 1 + 1e-12) return false;
+  }
+  return true;
+}, '环境声音量越界');
 
 const controls = {
   // 按题名、逐句和结尾换算成分镜时间，保留读完后的收镜。
@@ -118,8 +128,31 @@ const forest = z.strictObject({
   renderer: z.literal('forest'), ...controls, sound,
   art: z.strictObject({ ...gardenSheet, skyBottom: z.literal(477), splitX: z.int().min(590).max(680) }),
 });
+// 第一单元沿用这版课本的无字插图。分切线、分层轮廓与原图的像素坐标一一对应。
+const pond = z.strictObject({
+  renderer: z.literal('pond'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(1512), height:z.literal(1232) }),
+});
+const weather = z.strictObject({
+  renderer: z.literal('weather'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(746), height:z.literal(1848) }),
+});
+const seeds = z.strictObject({
+  renderer: z.literal('seeds'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(1490), height:z.literal(1344), bur:time, fruit:time, pod:time }),
+}).refine(({art,clock}) => 0 < art.bur && art.bur < art.fruit && art.fruit < art.pod && art.pod < clock.end,
+  '先读蒲公英，再读苍耳、石榴和豌豆');
+const plum = z.strictObject({
+  renderer: z.literal('plum'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(421), height:z.literal(413), flakes:z.int().min(30).max(160), approach:unit }),
+});
+const parcel = z.strictObject({
+  renderer: z.literal('parcel'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(498), height:z.literal(241), mail:time, ship:time, plane:time, back:time }),
+}).refine(({art,clock}) => art.mail < art.ship && art.ship < art.plane && art.plane < art.back && art.back < clock.end,
+  '先装冰，再乘船、坐飞机、退回南极');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
-  waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest,
+  waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

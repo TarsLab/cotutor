@@ -18,6 +18,17 @@ import { createStarsPainter } from './stars-background.ts';
 import { createSwordPainter } from './sword-background.ts';
 import { createGiftsPainter } from './gifts-background.ts';
 import { createForestPainter } from './forest-background.ts';
+import { createPondPainter } from './pond-background.ts';
+import { createWeatherPainter } from './weather-background.ts';
+import { createSeedsPainter } from './seeds-background.ts';
+import { createPlumPainter } from './plum-background.ts';
+import { createParcelPainter } from './parcel-background.ts';
+
+// 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
+const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
+  waterfall:1, tower:1, peaks:2, well:1, haze:2, grass:1, stars:2, sword:1, gifts:2, forest:1,
+  pond:3, weather:2, seeds:2, plum:1, parcel:1,
+};
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean) => void;
 function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number): Paint {
@@ -32,6 +43,11 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'sword': return createSwordPainter(canvas, ink, d.art);
     case 'gifts': return createGiftsPainter(canvas, ink, d.art, offset, firstHeight);
     case 'forest': return createForestPainter(canvas, ink, d.art);
+    case 'pond': return createPondPainter(canvas, ink, d.art, offset);
+    case 'weather': return createWeatherPainter(canvas, ink, d.art, offset);
+    case 'seeds': return createSeedsPainter(canvas, ink, d.art, offset);
+    case 'plum': return createPlumPainter(canvas, ink, d.art);
+    case 'parcel': return createParcelPainter(canvas, ink, d.art);
   }
 }
 
@@ -54,7 +70,7 @@ interface Props {
 // 家庭服务已校验整份稿。舞台再检查首帧用到的时间与手势边界，旧窗口传来的残缺消息不能接管横滑。
 function usableDesign(design: LandscapeDesign | undefined): design is LandscapeDesign {
   const rect = (v: number[]) => Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[0] < v[2] && v[1] < v[3];
-  return !!design && ['waterfall', 'tower', 'peaks', 'well', 'haze', 'grass', 'stars', 'sword', 'gifts', 'forest'].includes(design.renderer) &&
+  return !!design && Object.hasOwn(sheetCounts, design.renderer) &&
     Number.isFinite(design.clock?.end) && design.clock.end > 0 &&
     Number.isFinite(design.slider?.dragWidth) && design.slider.dragWidth >= .05 && design.slider.dragWidth <= 1 &&
     rect(design.slider.area) && rect(design.slider.exclude);
@@ -81,8 +97,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const distance = Math.min(1, Math.max(0, m.distance)), time = Math.max(0, m.time);
       if (m.session > latest.current && m.ink !== undefined) {
         latest.current = m.session;
-        const count = ['peaks', 'haze', 'stars', 'gifts'].includes(m.design?.renderer ?? '') ? 2 : 1;
-        if (sheets.filter(sh => sh.n >= m.sheet && sh.n < m.sheet + count).length !== count || typeof m.ink !== 'string' || !m.ink.startsWith('data:image/png;base64,') || !usableDesign(m.design)) {
+        const count = m.design && sheetCounts[m.design.renderer];
+        if (!count || sheets.filter(sh => sh.n >= m.sheet && sh.n < m.sheet + count).length !== count || typeof m.ink !== 'string' || !m.ink.startsWith('data:image/png;base64,') || !usableDesign(m.design)) {
           active.current = undefined;
           setTarget(undefined);
           notify({ type: 'landscapeReady', page, session: m.session, ok: false });
@@ -111,6 +127,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       switch (scene.design.renderer) {
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
+        case 'pond': return sh.top + (sh === sheet ? 795 : -92);
+        case 'plum': return sh.top + 724;
+        case 'parcel': return sh.top;
+        case 'weather': return sh.top + (sh === sheet ? 0 : 726);
       }
     },
     readingTop(top, bottom, height) {
@@ -121,6 +141,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
+      if (kind === 'plum' && top > sh.top + 790 && bottom < sh.top + 724 + height * .94) return sh.top + 724;
+      // 龟和青蛙妈妈都贴在续页顶沿。给目录和滑杆留出上一页的一小段。
+      if (kind === 'pond' && sh !== sheet && bottom - sh.top + 92 < height * .88) return sh.top - 92;
+      if (kind === 'parcel' && bottom - sh.top < height * .88) return sh.top;
       if (kind !== 'stars' && kind !== 'forest' && kind !== 'gifts') return;
       const seam = kind === 'gifts' && sh !== sheet;
       const start = sh.top - (seam ? 352 : 0);
@@ -136,6 +160,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const hit = pages.find(sh => y >= sh.top && y < sh.top + sh.height);
       if (!scene?.ready || !hit) return;
       const local = y - hit.top;
+      if (scene.design.renderer === 'pond' && hit === pages[2] && local > 720) return;
       // 页宽 1000。只在稿上指定的画面范围横滑，另避开分块包中实际的点读框。
       const { area, exclude, dragWidth } = scene.design.slider;
       const inside = ([l, t, r, b]: typeof area) => x >= l && x <= r && local >= t && local <= b;
@@ -257,8 +282,12 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
   // 插画按未裁底的整页定位。和 PDF 在同一处裁去页底，不能把整幅图压进剩下的高度。
   return <div ref={group} key={session} style={{ display: 'contents' }} aria-hidden="true">{pages.map(sh => {
     const height = sh.h * sh.s;
+    // 《梅花》上方还有书写提示，第三张荷叶下方是生字表。两个局部都让原 PDF 直接透出来。
+    const kind = active.current?.design.renderer;
+    const top = kind === 'plum' ? 788 : 0;
+    const base = kind === 'pond' && sh === pages[2] ? 720 : sh.height;
     const style = { position: 'absolute', left: 0, top: sh.top, width: BOOK_W, height, pointerEvents: 'none', visibility: 'hidden',
-      clipPath: 'inset(0 0 ' + Math.max(0, height - sh.height) + 'px 0)' } as const;
+      clipPath: 'inset(' + top + 'px 0 ' + Math.max(0, height - base) + 'px 0)' } as const;
     return <Fragment key={sh.n}>
       <canvas className="bk-landscape" style={style} />
       <canvas className="bk-landscape-text" style={style} />

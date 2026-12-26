@@ -50,6 +50,8 @@ export const FILM_JS = String.raw`
   // 合篇里可能读停在上一首，又翻到下一首。点老师签按窗内正文找题名，不改「接着读」的断点。
   const filmTitle = () => {
     const spot = readSpot(), top = (LS.readWindow || LS.l?.view)?.[1];
+    // 题名显式选择由调用者优先处理。续读和「再听一遍」要用该题自己的动画。
+    if (RD.info[RD.k]?.storyTitle && (RD.finish === RD.k || !RD.done && RD.mode)) return RD.k;
     // 园地里每题是独立录音，不能越过当前题去借前一题的题名。
     if (RD.info[spot]?.storyTitle) return spot;
     for (let k = RD.nos.length - 1; k >= 0; k--) {

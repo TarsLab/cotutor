@@ -29,16 +29,22 @@ try {
   const folder = join(root, '.cotutor', 'book-films', sha256);
   await mkdir(folder, { recursive: true });
   for (const [garden, n, title, renderer, art] of [
+    ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
+    ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
     ['语文园地八', 112, '狐假虎威', 'forest', { width:1536, height:1024, skyBottom:477, splitX:625 }],
   ] as const) {
-    const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:n-8, to:n-5, pages:[n-3,n] };
+    const last = n === 17 ? 19 : n;
+    const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:last-8, to:last-5, pages:[last-3,last] };
     const page: BookPage = { n, printed:n-5, w:1000, h:1000,
       lines:[row('我爱阅读', 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };
     const index: BookIndex = { sha256, v:BOOK_INDEX_VERSION, layout:'prose', title:'语文', file:'test.pdf', problems:[], sha:'test', toc:[], lessons:[entry], pages:[page] };
     const q = unit('2', 300), col: Zone = { id:'column', kind:'column', label:'我爱阅读', rows:[[100,50,180,70]], box:[100,50,500,420], children:[unit('1', 100),q] };
+    // 两字诗名比故事题名短，题名行框按实际字宽标注。
+    const heading = q.children![0];
+    heading.box[2] = heading.rows![0][2] = page.lines[3].x2;
     const packed: PackedPage = { name:String(n-5), kind:'正文', page:n, printed:n-5, zones:[col], base:jsonDigest(page) };
-    const content: ZonePack['content'] = { layout:'prose', revision:1, source:{ sha256, bytes:1, pages:n },
+    const content: ZonePack['content'] = { layout:'prose', revision:1, source:{ sha256, bytes:1, pages:last },
       extractor:BOOK_INDEX_VERSION, lessons:[entry], toc:[], pages:[packed] };
     const scene = BookSceneSchema.parse({ v:1, page:n, entry:bookLessonKey(entry), zone:q.id, anchor:guideAnchor(packed,q),
       assets:{ink:sha256, far:sha256, near:sha256}, design:{...legacyLandscape, clock, renderer, art} });
@@ -47,7 +53,7 @@ try {
     missing.zones[0].children![1].children!.shift();
     assert.throws(() => checkScene(content, missing, scene), /本园地/);
     assert.throws(() => checkScene(content, packed, { ...scene, zone:col.id, anchor:guideAnchor(packed,col) }), /本园地/);
-    assert.throws(() => checkScene(content, { ...packed, page:n+1 }, { ...scene, page:n+1 }), /本园地/);
+    assert.throws(() => checkScene(content, { ...packed, page:last+1 }, { ...scene, page:last+1 }), /本园地/);
     const zones: ZonePage = { page:n, zones:[col], scene };
     const kid = zonesKidPage(zones);
     assert.equal(kid.scene, undefined);
@@ -67,6 +73,10 @@ try {
     await writeFile(canvas, '{}');
     const offer = (k: number, z = zones) => bookFilm(root, index, entry, [page], [z], k);
     assert.deepEqual(await offer(1), { canvas, scene });
+    if (renderer === 'parcel') {
+      assert.equal(await offer(1, { ...zones, scene:{ ...scene, design:{ ...scene.design, renderer:'plum',
+        art:{ width:421, height:413, flakes:83, approach:.6 } } } }), null, '同一园地的诗和故事不能共用素材');
+    }
     assert.equal(await offer(0), null);
     assert.equal(await offer(1, { ...zones, scene:undefined }), null);
     assert.equal(await offer(1, { ...zones, scene:{ ...scene, entry:'其它园地@1' } }), null);

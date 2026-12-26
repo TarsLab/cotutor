@@ -158,7 +158,10 @@ export const READER_JS = String.raw`
     choiceClear();
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);
-    RD.menu = { title, spot:RD.k < 0 ? readSpot() : undefined };
+    // 同一园地里读完一篇再滑到另一篇，老师签从新题名起读。暂停时仍可接着读旧题。
+    const spot = title === undefined && (RD.k < 0 || RD.done) ? readSpot() : undefined;
+    if (RD.done && spot !== undefined && spot !== RD.k && RD.info[spot]?.storyTitle) title = spot;
+    RD.menu = { title, spot:RD.k < 0 ? spot : undefined };
     lsShow();
   };
   const readerSign = () => {

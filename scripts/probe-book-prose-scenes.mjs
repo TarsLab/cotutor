@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first]
+ * --first 验第一单元三篇正文，加 --garden 验园地一同目录的诗和故事。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -27,7 +28,15 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const body = readFileSync(pack, 'utf8'), { source, pages } = JSON.parse(body).content;
 const garden = process.argv.includes('--garden');
 const batch = process.argv.includes('--batch');
-const lessons = garden ? [
+const first = process.argv.includes('--first');
+const lessons = first && garden ? [
+  { title: '梅花', n: 17, renderer: 'plum', sides: ['遥看', '走近'], sheets: 1, y: .74, read: 3, turn: 5, unit: 4 },
+  { title: '企鹅寄冰', n: 19, renderer: 'parcel', sides: ['南极', '非洲'], sheets: 1, y: .15, read: 19, turn: 29, unit: 6 },
+] : first ? [
+  { title: '小蝌蚪找妈妈', n: 6, renderer: 'pond', sides: ['小蝌蚪', '小青蛙'], sheets: 3, y: .77, read: 2, turn: 3 },
+  { title: '我是什么', n: 10, renderer: 'weather', sides: ['晒太阳', '遇到冷'], sheets: 2, y: .85, read: 2, turn: 4 },
+  { title: '植物妈妈有办法', n: 13, renderer: 'seeds', sides: ['出发', '安家'], sheets: 2, y: .52, read: 2, turn: 4 },
+] : garden ? [
   { title: '刻舟求剑', n: 71, renderer: 'sword', sides: ['落剑处', '岸边'], sheets: 1, y: .72, read: 7, turn: 13, unit: 8 },
   { title: '狐假虎威', n: 112, renderer: 'forest', sides: ['老虎看', '百兽看'], sheets: 1, y: .19, read: 22, turn: 31, unit: 7 },
 ] : batch ? [
@@ -165,16 +174,19 @@ async function run() {
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();
     await page.locator('#cv-hold[data-reader="朗读"]').tap();
     if (garden) {
-      // 先看园地第一题不出现开关。翻到末页，题名和老师签都能打开，点读块号仍是这个园地的题序。
+      // 园地第一题不出现开关。翻到作品所在页，题名和老师签都能打开，点读块号仍是这个园地的题序。
       await page.locator('#st-reader').waitFor();
       assert.equal(await animation.isVisible(), false);
       await hold.tap();
-      const story = material.zones.at(-1).zones.flatMap(z => z.children ?? []).find(z => z.storyTitle);
+      const zone = material.zones.find(p => p.page === n);
+      const story = zone.zones.flatMap(z => z.children ?? []).find(z => z.storyTitle);
       assert.equal(story.id, scene.zone);
-      assert.equal(material.zones.at(-1).scene, undefined);
-      const sheet = material.pages.at(-1), paper = stage.locator('canvas.bk-page').first();
+      assert.equal(zone.scene, undefined);
+      const sheet = material.pages.find(p => p.n === n);
+      const paper = stage.locator('canvas.bk-page').nth(material.pages.at(-1).n - n);
       assert.equal(sheet.n, n);
-      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await paper.boundingBox()).y });
+      const pos = await paper.boundingBox();
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: pos.y + (n === 17 ? pos.width * .724 : 0) });
       await page.waitForTimeout(500);
       const box = await paper.boundingBox(), [l, t, r, b] = story.children[0].rows[0];
       const offer = page.waitForResponse(r => r.url().includes('/textbook/film?') && !r.url().includes('play='));
@@ -207,7 +219,8 @@ async function run() {
     await loops(2);
     await hold.tap();
     await page.locator('#st-reader').waitFor({ state: 'hidden' });
-    if (await distance() === 0) await drag(1000);
+    // 初景可能离左端只有两三个像素，先拉开，避免触屏把短拖当成轻点。
+    if (await distance() < 150) await drag(1000);
     await drag(0);
     await pressed(follow, false);
     const box = await ink.first().boundingBox(), original = await ink.first().evaluate(sample);
@@ -229,7 +242,8 @@ async function run() {
     await follow.tap();
     await pressed(follow, true);
     // 部分横屏分镜锚定插画。回到篇首再点老师签，以免按当前窗口从中间段落起读。
-    const top = (await ink.first().boundingBox()).y;
+    const initial = await ink.first().boundingBox();
+    const top = initial.y + (n === 17 ? initial.width * .724 : 0);
     if (top < 0) {
       await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: top });
       await page.waitForTimeout(450);
@@ -295,7 +309,7 @@ async function run() {
       await follow.tap();
     }
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = garden || batch ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = garden || batch || first ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -303,12 +317,46 @@ async function run() {
     const last = await art.last().boundingBox();
     assert.ok(last.y + last.height > tall.height * .36 && last.y < tall.height, '跨页后仍要看见插画');
     await shot(title + '-随读');
+    if (sheets === 3) {
+      await page.locator('#st-reader[data-content^="done"]').waitFor();
+      await hold.tap();
+      const letters = await ink.last().evaluate(sample);
+      await drag(0);
+      const low = await art.last().evaluate(sample);
+      await drag(1000);
+      assert.notEqual((await art.last().evaluate(sample)).green, low.green);
+      assert.deepEqual(await ink.last().evaluate(sample), letters);
+      await shot(title + '-荷叶上');
+    }
     if (garden) {
-      await page.locator('#st-reader[data-content="done"]').waitFor();
+      await page.locator('#st-reader[data-content^="done"]').waitFor();
       await loops(2);
       await page.locator('#reader-animation[aria-pressed="true"]').waitFor();
       await page.waitForFunction(() => performance.now() >= document.querySelector('#st-reader').blockedUntil);
-      await page.locator('#reader-again').tap();
+      if (n === 17) {
+        // 同一园地的两题共享目录。离开已读完的诗，从老师签打开故事，检查录音和图画都换了。
+        await hold.tap();
+        const lastPage = stage.locator('canvas.bk-page').first();
+        await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY:(await lastPage.boundingBox()).y });
+        await off();
+        await page.waitForTimeout(550);
+        await hold.tap();
+        await animation.waitFor();
+        assert.equal(await play.textContent(), '从头读');
+        const openStory = page.waitForResponse(r => r.url().includes('play=landscape'));
+        await animation.tap();
+        assert.equal((await (await openStory).json()).page, 19);
+        await loops(2);
+        const readStory = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
+        await play.tap();
+        const storyReply = await readStory;
+        assert.equal(new URL(storyReply.url()).searchParams.get('unit'), '6');
+        if (expected.has('企鹅寄冰')) assert.equal((await storyReply.json()).audio, expected.get('企鹅寄冰'));
+        await bar.waitFor();
+        await shot('梅花转企鹅寄冰');
+      } else {
+        await page.locator('#reader-again').tap();
+      }
       // WebKit 先重置音轨，再通知朗读器起播并收起「再听一遍」气泡。
       await page.locator('#cv-hold[data-reader="朗读中"][aria-expanded="false"]').waitFor();
       await page.waitForFunction(() => !window.bookReading.paused && window.bookReading.currentTime > .2 && window.bookReading.currentTime < 2);

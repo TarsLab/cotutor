@@ -198,9 +198,11 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeFrame = (p, now) => {
     if (landscape !== p) return;
+    // 点另一题题名时，旧录音可能还在播。先允许看新图，真正换题后再执行离题收镜。
+    if (RD.k !== p.prior || (RD.mode !== 'playing' && RD.mode !== 'loading')) p.prior = null;
     // 合篇可能还露着上一页的页底。开始读下一首就收起前一首的画和声音。
     if (document.hidden || !S.stage || !LS.on || p.page !== LS.l?.at || film || REEL ||
-        (RD.mode === 'playing' && (RD.k >= p.limit || (p.story && RD.k !== p.title)))) { landscapeClose(); return; }
+        (RD.mode === 'playing' && RD.k !== p.prior && (RD.k >= p.limit || (p.story && RD.k !== p.title)))) { landscapeClose(); return; }
     p.frame = requestAnimationFrame(t => landscapeFrame(p, t));
     if (now - p.last < 31) return;
     const dt = Math.min(.15, (now - p.last) / 1000);
@@ -233,7 +235,7 @@ export const LANDSCAPE_JS = String.raw`
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
-    landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts'].includes(design.renderer));
+    landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather', 'plum', 'parcel'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);
@@ -270,6 +272,7 @@ export const LANDSCAPE_JS = String.raw`
     const p = landscape = {
       page:LS.l.at, session:++landscapeSession, title:menu.filmTitle, ctx, request:new AbortController(),
       story, limit:next < 0 ? RD.nos.length : next,
+      prior:story && RD.k !== menu.filmTitle ? RD.k : null,
       time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
       sound:true, water:[], buffers:null
     };

@@ -32,6 +32,8 @@ const blank = z.discriminatedUnion('kind', [
     .refine(options => new Set(options).size === options.length) }),
 ]);
 export const mathPart = z.strictObject({
+  // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
+  coupled: z.literal(true).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
 });
 export const mathMaterial = {
@@ -55,6 +57,13 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       return '提示、示范或小问停点与题稿不符';
     const writes = steps.flatMap(step => step.write ?? []);
     const expected = fields[i].map(slot => keys[slot]?.[0]);
+    if (part.coupled) {
+      const lists = fields[i].map(index => keys[index]);
+      const size = lists[0]?.length;
+      if (lists.length < 2 || !size || size < 2 || lists.some(v => v?.length !== size)) return '配套答案的格数或组数不符';
+      const solutions = lists[0].map((_, k) => JSON.stringify(lists.map(list => mathText(list[k]))));
+      if (new Set(solutions).size !== size) return '配套解法重复';
+    }
     for (const [j, b] of part.blanks.entries()) {
       const slot = fields[i][j], values = keys[slot], id = cells[slot];
       if (!values?.length || !id) return '答格与核对依据不符';
@@ -64,7 +73,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       }
       if (b.kind === 'fraction' && values.some(v => !/^(?:[01]|\d+\/[1-9]\d*)$/.test(v))) return '分数格的核对依据不符';
       if (b.kind === 'choice' && (printed.includes(id) || values.some(v => !b.choices.includes(v)))) return '选项、原格或作答依据不符';
-      if (new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
+      if (!part.coupled && new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
       if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';
     }

@@ -32,3 +32,27 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
     firstProducts(part.tool.expression)?.lines.includes(value)) return 'correct';
   return 'retry';
 }
+
+/** 配套多解按列对齐。换一格后重验本行的原笔，不能把两组正确解的局部拼成新的凭据。 */
+export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (string | undefined)[], keys: ReadonlyMap<string,string>):
+  { verdict: PaperVerdict; corrections?: string[] } {
+  const field = mathSlot(plan, group[0]);
+  if (!field || group.length !== values.length) return { verdict: 'unclear' };
+  const incomplete = group.filter((_, i) => !values[i] || values[i] === '?');
+  if (incomplete.length) return { verdict: 'unclear', corrections: incomplete };
+  if (!field.part.coupled) {
+    if (group.length !== 1) return { verdict: 'unclear' };
+    const verdict = gradeMathBlank(plan, group[0], values[0]!, keys.get(group[0])!);
+    return verdict === 'correct' ? { verdict } : { verdict, corrections: group };
+  }
+  if (group.length !== field.part.blanks.length || group.some((cell, i) => {
+    const slot = mathSlot(plan, cell);
+    return slot?.part !== field.part || slot.column !== i;
+  })) return { verdict: 'unclear' };
+  const lists: string[][] = group.map(cell => JSON.parse(keys.get(cell)!));
+  const options = lists[0].map((_, k) => group.filter((cell, i) =>
+    gradeMathBlank(plan, cell, values[i]!, JSON.stringify([lists[i][k]])) !== 'correct'));
+  if (options.some(option => !option.length)) return { verdict: 'correct' };
+  const misses = group.filter((cell, i) => gradeMathBlank(plan, cell, values[i]!, keys.get(cell)!) !== 'correct');
+  return { verdict: 'retry', corrections: misses.length ? misses : group };
+}

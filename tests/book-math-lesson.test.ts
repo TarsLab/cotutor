@@ -19,7 +19,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, reduceExpression } from '../src/schema/book-math-order.ts';
-import { pageParts } from '../src/schema/book-squares.ts';
+import { dependsOnRow, pageParts } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 
@@ -126,6 +126,25 @@ assert.doesNotMatch(JSON.stringify([kid, summary]), /"keys"|先乘除|保留减�
 assert.doesNotMatch(JSON.stringify(summary), /24−3|相差二十一/);
 const areas = bookGuideAreas(kid);
 assert.equal(guideHit(areas, 320, 320)?.start, 2);
+// 分母已印在书上，两空中的分子和必须为四。单格各自合法也不能把不同方案拼在一起。
+const pairs = structuredClone(src);
+const firstQuestion = pairs.activity.parts[0];
+Object.assign(pairs.activity.parts[1], {
+  prompt: '哪两个数合成四？', tool:firstQuestion.tool, coupled:true,
+  blanks:[{kind:'digits',label:'第一份'},{kind:'digits',label:'第二份'}],
+});
+pairs.activity.groups = [['配对', printed]];
+pairs.activity.fields[1] = [0,1];
+pairs.activity.keys = [['1','2','3'],['3','2','1']];
+pairs.explanation.methods[0].steps[3].write![0].text = '3';
+pairs.explanation.follow.entries[1].frames = [tap('先想第一份'),tap('再想第二份'),show('还可以换。','1+3=4')];
+const pairPages = compile(pairs).content.pages as ZonePage[];
+const versions = structuredClone(pairs);
+versions.activity.keys[0].pop();
+assert.throws(() => compile(versions), /配套答案/);
+versions.activity.keys = [['1','1'],['3','3']];
+assert.throws(() => compile(versions), /配套解法/);
+
 const root = await mkdtemp(join(tmpdir(), 'cotutor-step-'));
 try {
   await withBookActivities(summary.activities, async () => {
@@ -169,6 +188,31 @@ try {
       assert.equal(calls, i);
       assert.equal(result.medal, i === 3);
     }
+  }, sha256);
+  const checked = practiceSummary(pairPages, sha256);
+  assert.doesNotMatch(JSON.stringify(checked), /"keys"/);
+  await withBookActivities(checked.activities, async () => {
+    const rule = squareRule(pairPages[0], id)!;
+    const cells = pageParts(id)[1].cells;
+    assert.ok(dependsOnRow(id) && dependsOnRow(id,cells[0]));
+    const page = lessonPage(lessonStep(lessonInit(), { t:'act', act:{ k:'翻', page:{
+      kind:'book', id:'试题.pdf#7', src:'试题.pdf', title:'试题', layout:'math', pages:[7], cut:0,
+      pick:false, notebook:{source:sha256,tops:[0]},
+    } } }));
+    assert.ok(page?.kind === 'book');
+    const submit = async (a:number,b:number,one=false) => {
+      const written = cells.map((cell,i) => ({cell,strokes:[[[10,20],[i ? b : a,91]]] as [number,number][][]}));
+      await updateSheet(root,sha256,7,s => { for (const item of written) s.cells[item.cell] = item.strokes; return true; });
+      return gradeSquares(root,page,'模拟',async()=>({ok:true,text:a+'\n'+b,ms:1}),one ? written.slice(0,1) : written,rule,
+        undefined, undefined, { image:{data:Buffer.alloc(0),mime:'image/jpeg'},
+          fields:cells.map((cell,i)=>({cell,box:[50,200*i,800,200*i+160]})) });
+    };
+    for (const a of [1,2,3]) assert.equal((await submit(a,4-a)).medal,true);
+    assert.equal((await submit(2,1,true)).verdict,'pending');
+    const mixed = await submit(2,1);
+    assert.equal(mixed.verdict,'retry');
+    assert.deepEqual(mixed.passed,[]);
+    assert.deepEqual(mixed.corrections,cells);
   }, sha256);
 } finally {
   await rm(root, { recursive: true, force: true });

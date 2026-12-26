@@ -2,7 +2,7 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
-import { gradeMathBlank, mathSlot } from './book-math-lesson-grade.ts';
+import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { localMathBlank, mathMark } from '../../schema/book-math-lesson.ts';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
@@ -445,12 +445,14 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         return [{ verdict: await readPianoPaper(work, answers, cells.map(id => rule.answers.get(id)!), keys, model, look, paper) }];
       }
       const reasoning = reasoningPlan(rule.zone), word = wordPlan(rule.zone);
-      const style = reasoning || word || review || sharing ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
+      const math = mathLessonPlan(rule.zone);
+      const style = math || reasoning || word || review || sharing ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
       const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (math) return gradeMathRow(math, group, values, rule.answers);
         if (length) return checkDistance(group[0], values[0], rule.answers.get(group[0])!);
         if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!), practice.material.words);

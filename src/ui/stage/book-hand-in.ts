@@ -9,12 +9,20 @@ type Layer = { rect: DOMRect; paint(ctx: Context): void };
 
 // 保留图元到屏幕的变换。转动的图尺每个刻度都有自己的原点，数字和刻度线要一起转。
 function vector(ctx: Context, svg: SVGSVGElement) {
-  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,ellipse,circle,text')) {
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,polygon,ellipse,circle,text')) {
     if (el.closest('[data-paper-nav]')) continue;
     const m = el.getScreenCTM();
     if (!m) continue;
     const path = new Path2D(el.getAttribute('d') ?? '');
-    if (el instanceof SVGRectElement) {
+    if (el instanceof SVGPolygonElement) {
+      // 剪开的纸有自己的闭合轮廓，保留实际留下的那一块。
+      for (let i=0; i<el.points.numberOfItems; i++) {
+        const { x, y } = el.points.getItem(i);
+        if (i===0) path.moveTo(x,y);
+        else path.lineTo(x,y);
+      }
+      path.closePath();
+    } else if (el instanceof SVGRectElement) {
       path.roundRect(el.x.baseVal.value, el.y.baseVal.value, el.width.baseVal.value, el.height.baseVal.value, el.rx.baseVal.value);
     } else if (el instanceof SVGCircleElement) {
       path.arc(el.cx.baseVal.value, el.cy.baseVal.value, el.r.baseVal.value, 0, Math.PI * 2);

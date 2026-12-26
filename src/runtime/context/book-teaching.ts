@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
@@ -286,6 +287,13 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'cut') {
+      const s = readCut(strokes);
+      if (!s?.cut) return position + (s?.a!==undefined?'孩子选了剪口的一端。':'');
+      const left = s.side===undefined ? '还没有选要留下的那块。' :
+        '剪掉的一块有'+s.cut.parts[1-s.side].length+'个角，留下的有'+s.cut.parts[s.side].length+'个角。';
+      return position + '孩子的剪口' + (s.cut.mode==='不经过顶点'?'': '经过') + s.cut.mode + '。' + left;
     }
     if (graph.kind === 'tags' && slot.part.tool.kind === 'corners') {
       if (choseNone(strokes)) return position + (graph.mode==='标直角'?'孩子选了没有直角。':'孩子选了没有角。');

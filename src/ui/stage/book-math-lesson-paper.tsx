@@ -1,6 +1,7 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
 import { CompassLab } from './book-math-compass.tsx';
 import { StridePaper } from './book-math-transfer.tsx';
+import { CutPaper } from './book-math-snip.tsx';
 import { TagsPaper } from './book-math-corners.tsx';
 import { AnglePaper } from './book-math-angle-paper.tsx';
 import { TracePaper } from './book-math-straight.tsx';
@@ -89,7 +90,9 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
         return <div key={id} className="bk-math-field" data-blank={blank.kind}>
           <span><Formula text={blank.label}/></span>
-          {blank.kind === 'tags' && part.tool.kind === 'corners'
+          {blank.kind === 'cut'
+            ? <CutPaper {...{ id, disabled }} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'tags' && part.tool.kind === 'corners'
             ? <TagsPaper {...{ id, disabled }} tool={part.tool} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'angles'
             ? <AnglePaper {...{ id, disabled }} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>

@@ -4,7 +4,7 @@
  * 还原后调用方须按发布清单核对完整单元的字节数和摘要，再进入常规整册安装。
  */
 import { createHash } from 'node:crypto';
-import { GuideQuestionPartSchema, ZonePackContentSchema, type GuideParts, type PackedZone, type ZonePack } from '../schema/index.ts';
+import { GUIDE_FILE_BATCH, GuideQuestionPartSchema, ZonePackContentSchema, type GuideParts, type PackedZone, type ZonePack } from '../schema/index.ts';
 import { guideAnchor } from './textbook-guide-pack.ts';
 import { jsonDigest } from './textbook-pack.ts';
 
@@ -62,16 +62,21 @@ export function checkGuideParts(pack: ZonePack, parts: GuideParts) {
 }
 
 /** 只在底页换版时返回空，改取完整单元。已经选用逐题更新后，坏文件或缺题直接拒收。 */
-export async function rebuildGuideUnit(previous: ZonePack, parts: GuideParts, receive: (file: File) => Promise<Buffer>) {
+export async function rebuildGuideUnit(previous: ZonePack, parts: GuideParts, receive: ((file: File) => Promise<Buffer>) & { prepare?: (files: File[]) => Promise<void> }) {
   const { base, slots, baseSha256 } = scan(previous);
   if (baseSha256 !== parts.baseSha256) return;
   checkSlots(slots, parts.questions);
+  const changed = parts.questions.filter(file => !matches(slots.get(key(file))!.data, file));
+  const pending = new Set(changed);
+  let index = 0;
   for (const file of parts.questions) {
-    const { sheet, target, data, original } = slots.get(key(file))!;
-    if (matches(data, file)) {
+    const { sheet, target, original } = slots.get(key(file))!;
+    if (!pending.has(file)) {
       Object.assign(target, original);
       continue;
     }
+    if (index % GUIDE_FILE_BATCH === 0) await receive.prepare?.(changed.slice(index, index + GUIDE_FILE_BATCH));
+    index++;
     const raw = await receive(file);
     if (!matches(raw, file)) throw new Error(file.zone + '：逐题文件校验失败');
     const q = GuideQuestionPartSchema.parse(JSON.parse(raw.toString('utf8')));

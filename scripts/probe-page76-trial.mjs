@@ -9,9 +9,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { play } from './_guide-play.mjs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { memberRequest, MemberRequestError } from '../src/app/member/auth.ts';
 import { downloadPage76Trial, requestPage76Trial } from '../src/app/textbook-download.ts';
@@ -170,37 +170,6 @@ function decoded(data) {
     { input: data, stdio: ['pipe', 'pipe', 'pipe'], timeout: 12000, maxBuffer: 8 * 1024 * 1024 });
   assert.ok(pcm.some(x => x !== 0));
   return Math.round(pcm.length / 48);
-}
-
-async function play(clips) {
-  const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-mock-keychain'] });
-  try {
-    const tab = await browser.newPage({ offline: true, serviceWorkers: 'block' });
-    const count = await tab.evaluate(async parts => {
-      const ctx = new AudioContext();
-      await ctx.resume();
-      let count = 0;
-      for (const part of parts) {
-        const source = ctx.createBufferSource();
-        source.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(part), c => c.charCodeAt(0)).buffer);
-        if (!source.buffer.getChannelData(0).some(v => Math.abs(v) > 0.001)) throw Error('无声');
-        source.connect(ctx.destination);
-        source.playbackRate.value = 8;
-        await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(Error('超时')), 15000);
-          source.onended = () => { clearTimeout(timer); resolve(); };
-          source.start();
-        });
-        count++;
-      }
-      await ctx.close();
-      return count;
-    }, clips.map(data => data.toString('base64')));
-    assert.equal(count, clips.length);
-    return count;
-  } finally { await browser.close(); }
 }
 
 async function offline(root, file, generation, dir, revision, active) {

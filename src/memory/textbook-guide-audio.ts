@@ -6,12 +6,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BookExplanation, GuideClip, GuideRelease, PackedZone, ZonePack } from '../schema/index.ts';
+import { GUIDE_FILE_BATCH } from '../schema/textbook-guides.ts';
 import { guideAudioTexts } from '../schema/book-grid-voice.ts';
 import { checkGuideMp3 } from '../shared/guide-mp3.ts';
 import { guideObjectsDir } from './textbook-disk.ts';
 
 type Remote = NonNullable<GuideRelease['audio']>[number];
-export type ReceiveGuideClip = (file: Remote) => Promise<Buffer>;
+export type ReceiveGuideClip = ((file: Remote) => Promise<Buffer>) & { prepare?: (files: Remote[]) => Promise<void> };
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
 export function guideAudioObjects(content: ZonePack['content']) {
@@ -76,10 +77,10 @@ export async function prepareGuideAudio(root: string, pack: ZonePack, release?: 
   await mkdir(dir, { recursive: true });
   if (!(await lstat(dir)).isDirectory()) throw new Error('录音目录无效');
   const stats = { clips: required.size, reused: 0, writtenBytes: 0 };
-  async function install(clip: GuideClip) {
+  async function install(clip: GuideClip, missing: boolean) {
     const id = clip.sha256, local = inline && Buffer.from(inline[id], 'base64');
     if (local && (local.toString('base64') !== inline![id] || !valid(clip, local))) throw new Error('随包录音校验失败');
-    if (await cached(dir, clip)) { stats.reused++; return; }
+    if (!missing && await cached(dir, clip)) { stats.reused++; return; }
     const data = local ?? await receive!(remote.get(id)!);
     if (!local && !valid(clip, data)) throw new Error('下载的讲稿录音校验失败');
     const tmp = join(dir, randomUUID() + '.tmp');
@@ -91,9 +92,19 @@ export async function prepareGuideAudio(root: string, pack: ZonePack, release?: 
   }
   // 分批等待，某一条失败时不能再发起下一批请求。
   const clips = [...required.values()];
-  for (let i = 0; i < clips.length; i += 4) {
-    for (const result of await Promise.allSettled(clips.slice(i, i + 4).map(install)))
-      if (result.status === 'rejected') throw result.reason;
+  for (let i = 0; i < clips.length; i += GUIDE_FILE_BATCH) {
+    let batch = clips.slice(i, i + GUIDE_FILE_BATCH);
+    const checkFirst = !inline && !!receive?.prepare;
+    if (checkFirst) {
+      const hits = await Promise.all(batch.map(async c => !!await cached(dir, c)));
+      batch = batch.filter((_, j) => !hits[j]);
+      stats.reused += hits.length - batch.length;
+      if (batch.length) await receive!.prepare!(batch.map(c => remote.get(c.sha256)!));
+    }
+    for (let j = 0; j < batch.length; j += 4) {
+      const settled = await Promise.allSettled(batch.slice(j, j + 4).map(c => install(c, checkFirst)));
+      for (const result of settled) if (result.status === 'rejected') throw result.reason;
+    }
   }
   return stats;
 }

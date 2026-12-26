@@ -79,7 +79,9 @@ export async function memberSession(version: string) {
       throw e;
     }
   };
-  const guideRelease = (key: string, current?: number) => guideRequest('/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version), current);
+  const guidePath = (key: string) => '/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version);
+  const guideRelease = (key: string, current?: number) => guideRequest(guidePath(key), current);
+  const guideFiles = (key: string, revision: number, sha256: string[]) => request(guidePath(key), { revision, sha256 });
   const pageGuideRelease = (key: string, revision?: number, current?: number) => {
     const params = new URLSearchParams({ cotutor: version });
     if (revision !== undefined) params.set('revision', String(revision));
@@ -87,5 +89,5 @@ export async function memberSession(version: string) {
   };
   const programRelease = (key: string, check: boolean, current?: number) =>
     guideRequest('/v1/programs/' + key + '?cotutor=' + encodeURIComponent(version) + (check ? '&check=1' : ''), current);
-  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease, pageGuideRelease, programRelease };
+  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease, guideFiles, pageGuideRelease, programRelease };
 }

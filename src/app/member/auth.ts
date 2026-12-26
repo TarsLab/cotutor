@@ -109,7 +109,11 @@ async function call(t: Target, path: string, body?: unknown, token?: string) {
   try {
     res = await fetch(t.base + path, {
       method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(path.startsWith('/v1/items/') ? 30_000 : 12_000),
-      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(!body && path.startsWith('/v1/guides/') ? { 'X-Cotutor-Guide-Delivery': 'batch' } : {}),
+      },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch { throw network(); }

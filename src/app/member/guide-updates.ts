@@ -102,7 +102,7 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
             !await isGuideBlocked(installedZonesDir(ws.root, source), release.revision, local.kind)) {
           if (!await current()) return;
           if (local.kind === 'page') await downloadPage76Trial(ws, release, guard);
-          else await downloadGuideUnits(ws, release, guard);
+          else await downloadGuideUnits(ws, release, guard, session.guideFiles);
         }
       }
       options.checked?.(scope, source, day);

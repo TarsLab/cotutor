@@ -47,15 +47,23 @@ export const GuideQuestionPartSchema = z.strictObject({
   v: z.literal(1), ...slot, source: hash, anchor: hash,
   explanation: BookExplanationSchema, teacher: ZoneFieldsSchema.shape.teacher,
 });
-export const GuidePartsSchema = z.strictObject({
+// 旧清单逐文件给地址。batch 整册先给摘要，家庭端只为缓存里缺的文件申请短链。
+export const GUIDE_FILE_BATCH = 50;
+const address = z.string().min(1).max(8192);
+export const GuideLinksSchema = z.strictObject({
+  revision: positive,
+  files: z.array(z.strictObject({ sha256: hash, url: address })).min(1).max(GUIDE_FILE_BATCH),
+});
+const parts = z.strictObject({
   v: z.literal(1), revision: positive, baseSha256: hash,
   questions: z.array(z.strictObject({
-    ...slot, sha256: hash, bytes: positive.max(2 * 1024 * 1024), url: z.string().min(1).max(8192),
+    ...slot, sha256: hash, bytes: positive.max(2 * 1024 * 1024), url: address.optional(),
   })).min(1).max(1024),
 }).refine(({ questions }) => new Set(questions.map(q => JSON.stringify([q.page, q.zone]))).size === questions.length,
   '单元逐题清单有重复题区')
   .refine(({ questions }) => questions.reduce((n, q) => n + q.bytes, 0) <= 64 * 1024 * 1024, '单元逐题文件过大');
-export type GuideParts = z.infer<typeof GuidePartsSchema>;
+export const GuidePartsSchema = parts.refine(p => p.questions.every(q => q.url), '逐题文件缺少地址');
+export type GuideParts = z.infer<typeof parts>;
 export const GuideReleaseSchema = z
   .strictObject({
     v: z.literal(1),
@@ -66,17 +74,32 @@ export const GuideReleaseSchema = z
     commit: z.string().regex(/^[a-f0-9]{40}$/),
     review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
+    delivery: z.literal('batch').optional(),
     audio: z.array(z.strictObject({
-      sha256: hash, bytes: positive.max(1024 * 1024), url: z.string().min(1),
+      sha256: hash, bytes: positive.max(1024 * 1024), url: address.optional(),
     })).min(1).max(8192).optional(),
     units: z
       .array(
-        z.strictObject({ id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), url: z.string().min(1), parts: GuidePartsSchema.optional() })
+        z.strictObject({ id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), url: address.optional(), parts: parts.optional() })
       )
       .min(1)
       .max(256),
   })
   .refine((b) => new Set(b.units.map((u) => u.id)).size === b.units.length, '单元编号重复')
   .refine(b => b.units.every(u => !u.parts || u.parts.revision <= b.revision && memberCompatible(b.minCotutor, '0.6.7')),
-    '逐题清单的单元修订或播放器版本不符');
+    '逐题清单的单元修订或播放器版本不符')
+  .refine(b => {
+    const batch = b.delivery === 'batch';
+    if (batch && (!memberCompatible(b.minCotutor, '0.6.7') || !b.audio && !b.units.some(u => u.parts))) return false;
+    const seen = new Map<string, number>();
+    const valid = (f: { sha256: string; bytes: number; url?: string }) => {
+      if (batch !== (f.url === undefined) || seen.has(f.sha256) && seen.get(f.sha256) !== f.bytes) return false;
+      seen.set(f.sha256, f.bytes);
+      return true;
+    };
+    const audio = b.audio ?? [];
+    return b.units.every(u => valid(u) && (!u.parts || u.parts.questions.every(valid))) &&
+      audio.every(valid) && new Set(audio.map(a => a.sha256)).size === audio.length &&
+      audio.reduce((sum, a) => sum + a.bytes, 0) <= 512 * 1024 * 1024;
+  }, '讲稿文件地址、摘要或录音大小与交付方式不符');
 export type GuideRelease = z.infer<typeof GuideReleaseSchema>;

@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
 import { BookProseSchema } from './book-prose.ts';
-import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema } from './zones.ts';
-import { MemberId, MemberVersion } from './member.ts';
+import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema, ZoneFieldsSchema } from './zones.ts';
+import { MemberId, MemberVersion, memberCompatible } from './member.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const title = z.string().trim().min(1).max(160);
@@ -41,6 +41,21 @@ export const GuideBookSchema = z
       .max(256),
   })
   .refine((b) => new Set(b.units.map((u) => u.id)).size === b.units.length, '单元编号重复');
+// 单元可另列逐题文件。底页摘要绑定原件、题区和所有讲解位置。revision 是单元自己的修订号。
+const slot = { page: positive, zone: ZoneFieldsSchema.shape.id };
+export const GuideQuestionPartSchema = z.strictObject({
+  v: z.literal(1), ...slot, source: hash, anchor: hash,
+  explanation: BookExplanationSchema, teacher: ZoneFieldsSchema.shape.teacher,
+});
+export const GuidePartsSchema = z.strictObject({
+  v: z.literal(1), revision: positive, baseSha256: hash,
+  questions: z.array(z.strictObject({
+    ...slot, sha256: hash, bytes: positive.max(2 * 1024 * 1024), url: z.string().min(1).max(8192),
+  })).min(1).max(1024),
+}).refine(({ questions }) => new Set(questions.map(q => JSON.stringify([q.page, q.zone]))).size === questions.length,
+  '单元逐题清单有重复题区')
+  .refine(({ questions }) => questions.reduce((n, q) => n + q.bytes, 0) <= 64 * 1024 * 1024, '单元逐题文件过大');
+export type GuideParts = z.infer<typeof GuidePartsSchema>;
 export const GuideReleaseSchema = z
   .strictObject({
     v: z.literal(1),
@@ -56,10 +71,12 @@ export const GuideReleaseSchema = z
     })).min(1).max(8192).optional(),
     units: z
       .array(
-        z.strictObject({ id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), url: z.string().min(1) })
+        z.strictObject({ id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), url: z.string().min(1), parts: GuidePartsSchema.optional() })
       )
       .min(1)
       .max(256),
   })
-  .refine((b) => new Set(b.units.map((u) => u.id)).size === b.units.length, '单元编号重复');
+  .refine((b) => new Set(b.units.map((u) => u.id)).size === b.units.length, '单元编号重复')
+  .refine(b => b.units.every(u => !u.parts || u.parts.revision <= b.revision && memberCompatible(b.minCotutor, '0.6.7')),
+    '逐题清单的单元修订或播放器版本不符');
 export type GuideRelease = z.infer<typeof GuideReleaseSchema>;

@@ -8,7 +8,10 @@ import { basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZon
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
-import { guideObjectsDir } from '../memory/textbook-disk.ts';
+import { guideObjectsDir, installedZonesDir } from '../memory/textbook-disk.ts';
+import { readZoneBook } from '../memory/textbook-zones.ts';
+import { originalPack } from '../memory/textbook-update.ts';
+import { checkGuideParts, rebuildGuideUnit } from '../memory/textbook-guide-parts.ts';
 import { MemberRequestError, memberHttpUrl, memberSession } from './member/client.ts';
 import { textbookCatalog } from './member/textbooks.ts';
 import { syncBookAudio } from './member/grade-audio.ts';
@@ -165,7 +168,19 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
 
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
-/** 会员目录核对原件和播放器后，按摘要复用单元、逐句录音。两者都验证通过才切换整册。 */
+// 只用生效记录指向的原包。家庭改过的活动页和孩子端的逐题对象都不是发布底稿。
+async function previousGuideUnit(root: string, source: string, unit: string) {
+  const meta = await readZoneBook(installedZonesDir(root, source));
+  if (meta?.pack?.sha256 !== source) return;
+  if (!meta.pack.commit) return originalPack(root, meta).then(r => r.pack).catch(() => undefined);
+  const ref = meta.pack.units?.find(item => item.id === unit);
+  if (!ref) return;
+  const file = join(guideObjectsDir(root, source), ref.sha256 + '.zones.json');
+  const bytes = await readFile(file).catch(() => null);
+  if (bytes && digest(bytes) === ref.sha256) return parseZonePack(bytes.toString('utf8'));
+}
+
+/** 会员目录核对原件和播放器后，依次复用完整单元、未改题稿、逐句录音。最后统一切代。 */
 export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
   const sha256 = release.source;
   const dir = guideObjectsDir(ws.root, sha256);
@@ -173,15 +188,29 @@ export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
   const packs = [];
   for (const unit of release.units) {
     const file = join(dir, unit.sha256 + '.zones.json');
-    let bytes = await readFile(file).catch(() => null);
-    if (!bytes || bytes.length !== unit.bytes || digest(bytes) !== unit.sha256) {
-      bytes = await download(unit);
+    const cached = await readFile(file).catch(() => null);
+    const hit = cached && cached.length === unit.bytes && digest(cached) === unit.sha256;
+    let bytes = hit ? cached : undefined;
+    if (!bytes && unit.parts) {
+      const previous = await previousGuideUnit(ws.root, sha256, unit.id);
+      if (previous?.content.layout === 'math' && !previous.audio) {
+        bytes = await rebuildGuideUnit(previous, unit.parts, download);
+        if (bytes && (bytes.length !== unit.bytes || digest(bytes) !== unit.sha256))
+          throw new Error('逐题还原的单元与发布清单不符');
+      }
+    }
+    bytes ??= await download(unit);
+    const pack = parseZonePack(bytes.toString('utf8'));
+    if (pack.audio) throw new Error('会员讲稿单元须单独交付录音');
+    if (unit.parts) {
+      if (!bytes.equals(Buffer.from(JSON.stringify(pack)))) throw new Error('逐题单元须使用规范的字段顺序和编码');
+      checkGuideParts(pack, unit.parts);
+    }
+    if (!hit) {
       const tmp = file + '.' + randomUUID() + '.tmp';
       try { await writeFile(tmp, bytes); await rename(tmp, file); }
       finally { await rm(tmp, { force: true }); }
     }
-    const pack = parseZonePack(bytes.toString('utf8'));
-    if (pack.audio) throw new Error('会员讲稿单元须单独交付录音');
     packs.push(pack);
   }
   const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);

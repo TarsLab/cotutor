@@ -275,6 +275,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind === 'trace') {
+      const line = mathMark(graph, strokes);
+      return position + (line ? '孩子画了「' + line + '」。' : '还没画出经过两点的线。');
+    }
     if (graph.kind === 'faces') {
       const digits = faceMarks(strokes);
       return position + (digits?.some(Boolean) ? '除前面外，孩子在展开图从上往下、从左往右依次标了「' +

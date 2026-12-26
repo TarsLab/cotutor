@@ -112,14 +112,17 @@ function glow(c:Pen,x:number,y:number,r:number,color:string) {
 }
 
 // 手指松开时仍听得到风，外侧花瓣随风离枝。落下的方向不随月份倒转。
-function shower(c:Pen, t:number, color:string, dir:number) {
+function shower(c:Pen, t:number, color:string, dir:number, originY:number) {
   c.save();
   for (let j=0;j<7;j++) {
     const u=(t*.126+j*.414)%1, a=t*1.8+j*37;
     const x=dir*(75+78*u+38*cos(a*.63)),y=-148+u*425+sin(a)*8;
+    // 让飘落的花瓣在注释之前收住。以页上的高度判断，滑到两个月之间也不会跳变。
+    const opacity=ease(1225,1170,originY+y);
+    if(!opacity) continue;
     c.save(); c.translate(x,y); c.rotate(.7*sin(a)+a*.5);
     c.scale(.53+.38*cos(a*1.59),.7+.4*sin(j*1.3));
-    c.globalAlpha*=.44*sin(PI*u);
+    c.globalAlpha*=.44*sin(PI*u)*opacity;
     c.beginPath(); c.moveTo(0,10); c.bezierCurveTo(-7,2,-8,-11,0,-7);
     c.bezierCurveTo(10,-13,6,5,0,10);
     c.fillStyle=color; c.fill();
@@ -150,11 +153,17 @@ export function createBlossomsPainter(canvas:HTMLCanvasElement,ink:HTMLImageElem
     const fade=limb.createRadialGradient(176,176,78,176,176,174);
     fade.addColorStop(0,'#fff'); fade.addColorStop(1,'#fff0');
     limb.fillStyle=fade; limb.fillRect(0,0,352,352);
-    // 本页最下面的石榴枝与注释之间只隔一行，花冠朝下，枝条向两侧展开。
+    // 近枝随镜头伸向正文。只在预切枝条时收掉朝内的一侧，花冠和原字仍是独立图层。
+    // 石榴位于字和注释之间，枝条向左右展开，另外两边的花则把枝条留在页边。
     if(i===4) {
       const bottom=limb.createLinearGradient(0,138,0,177);
       bottom.addColorStop(0,'#fff0'); bottom.addColorStop(1,'#fff');
       limb.fillStyle=bottom; limb.fillRect(0,0,352,352);
+    } else {
+      const side=i<4 ? 1 : -1;
+      const inward=limb.createLinearGradient(176+side*56,0,176+side*(i<4?105:84),0);
+      inward.addColorStop(0,'#fff'); inward.addColorStop(1,'#fff0');
+      limb.fillStyle=inward; limb.fillRect(0,0,352,352);
     }
     // 手动滑到两个月之间停住时，花开程度也会停在半途。只在瓣形变化时重画。
     const flower=layer(288,288);
@@ -204,13 +213,14 @@ export function createBlossomsPainter(canvas:HTMLCanvasElement,ink:HTMLImageElem
       const focusX=X+near*([164,166,176,177,529,831,817,844,857,829,859,858][i]-X);
       const focusY=Y+near*([317,511,733,968,1162,1030,822,744,653,561,409,313][i]-Y);
       c.save(); c.globalAlpha=near;
-      c.translate(focusX+4*sin(t*.95+i),focusY+2*cos(t*1.4+i));
+      const originY=focusY+2*cos(t*1.4+i);
+      c.translate(focusX+4*sin(t*.95+i),originY);
       glow(c,0,0,240,'#fffff9');
       glow(c,0,0,182,color+(i===6 ? 'ae' : '4a'));
       c.save(); c.rotate(.018*sin(t*.95+i));
       c.scale(1.35+.24*near,1.19+.28*near);
       c.drawImage(limb,-176,-176); c.restore();
-      shower(c,t,color,-side);
+      shower(c,t,color,-side,originY);
       c.rotate(.045*sin(t*1.1+i));
       const k=[1.2,.94,1.12,1.42,.79,1.42,1.15,1.09,1.14,1.2,1.06,1.23][i];
       c.scale(k,k*(.82+.12*open));

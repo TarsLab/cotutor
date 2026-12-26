@@ -147,6 +147,7 @@
       "zones": "c2d6eea12ad5510c6f14486d36b371a805af3e983ce72e2d15523e3943104ec5",
       "reading": "6bfc97f6461aa637fbbb4faee96ac6cd9cba84742d151440deeb5c26a7d81130",
       "rows": {
+        "4": "problem:0-4 exercise:5-8 column:9 exercise:10-21",
         "18": "characters:0 note:1 problem:4-6 problem:8 bubble:9 group:10 bubble:11 group:12-15 problem:16-17",
         "21": "bubble:6-7 characters:8 note:9",
         "22": "problem:0-3 group:4-7 bubble:8-15 problem:16 exercise:17-23 note:24",
@@ -162,6 +163,11 @@
       "original": "f155ac1a82e6139b1c0a2c9f7f5456779e7b2277f6befd0b49964a8f34d860b5",
       "reviewed": "e621b265ea8dd3e33a28ad07f6e023b9c1e95cea7f2ff7196edf319f568425ef",
       "proofread": "1ac46ff396f2c9330ecfd43211fcbf533efdfdbc3a30e27c32d4245c4d987755"
+    },
+    "playback": {
+      "pack": "50dccb4fde6ff9bfcc0a93cd5ed6abb53464c2cb5fcbfc309e45625956572306",
+      "zones": "3840f69cc76d9dc04fb9547f1b504ca8e2c05b193e1c95026d8015d00d169c65",
+      "reading": "91ad39f5b034ff9928002ebde7aea18a1d99addd792caf5b45681dd660010deb"
     }
   },
   "b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1": {

@@ -21,6 +21,17 @@ function Lines({ p, group, field }: Row) {
   </div>)}</>;
 }
 
+function FillDivision({ p, field, group }: Row) {
+  let next = 0;
+  return <div className="bk-explore-divide">
+    <div className="bk-explore-column" aria-label="补全除法竖式">
+      {p.divisionBlanks!.map((row, i) => <span key={i}>
+        {[...row].map((c, j) => c === '_' ? <Fragment key={j}>{field(group, next++)}</Fragment> : <b key={j}>{c}</b>)}
+      </span>)}
+    </div>
+  </div>;
+}
+
 function DivisionColumn({ p, field, group }: Row) {
   if (p.tool.kind !== 'divide') return null;
   const byRole = (role: string) => p.slots.map(s => s.role as string | undefined).lastIndexOf(role);
@@ -50,7 +61,7 @@ export function ExplorePaper({ plan, field, illustrate }: {
       return <div className="bk-paper-row" key={group} data-group={group}>
         <div className="bk-explore-prompt">{p.prompt}</div>
         {p.crop && illustrate(group)}
-        {column ? <DivisionColumn p={p} field={field} group={group}/> : <Lines p={p} field={field} group={group}/>}
+        {p.divisionBlanks ? <FillDivision p={p} field={field} group={group}/> : column ? <DivisionColumn p={p} field={field} group={group}/> : <Lines p={p} field={field} group={group}/>}
       </div>;
     })}
   </div>;

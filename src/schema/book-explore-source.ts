@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import { isBookCellName } from './regions.ts';
-import { cycleFacts, cycleValue, divisionResult, divisionValue } from './book-explore-math.ts';
+import { cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
 const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
@@ -16,6 +16,8 @@ const slot = z.strictObject({
   role: z.enum(['total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
     'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare']).optional(),
 });
+const oneDigit = z.string().regex(/^[0-9_]$/u);
+const twoDigits = z.string().regex(/^[0-9_]{1,2}$/u);
 const pos = z.number().min(0).max(1000);
 const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('divide'), total: z.int().min(1).max(99), by: z.int().min(2).max(9),
@@ -31,6 +33,8 @@ const tool = z.discriminatedUnion('kind', [
 
 export const exploreMaterial = {
   parts: z.array(z.strictObject({
+    /** 竖式补数逐位留白。顺序为商、除数、被除数、积、余数。 */
+    divisionBlanks: z.tuple([oneDigit, oneDigit, twoDigits, twoDigits, oneDigit]).optional(),
     /** 短句内每个下划线放一个答格，按原书先后读写。 */
     lines: z.array(z.string().min(1).max(65)).min(1).max(6).optional(),
     prompt: z.string().trim().min(1).max(110), tool, slots: z.array(slot).max(9),
@@ -67,6 +71,15 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
   let row = 0;
   for (const [i, p] of a.parts.entries()) {
     const { tool, slots, crop } = p;
+    if (p.divisionBlanks) {
+      if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||
+          p.divisionBlanks.join('').split('_').length - 1 !== slots.length)
+        return '补竖式须按原题留出每个数字格';
+      const expected = new Set(divisionFillings(p.divisionBlanks).map(v => v.join(',')));
+      const supplied = a.keys?.[row] ?? [];
+      if (!expected.size || supplied.length !== expected.size || supplied.some(v => !expected.delete(v.join(','))))
+        return '补竖式须列全符合预印数字、商和余数条件的写法';
+    }
     if (p.lines && p.lines.join('').split('_').length - 1 !== slots.length) return '答卷留白与答格数不符';
     if (crop && (crop[1] >= crop[3] || crop[2] >= crop[4])) return '原页插图范围无效';
     const follow = script.follow.entries[i];

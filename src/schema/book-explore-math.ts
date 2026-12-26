@@ -44,3 +44,17 @@ export function cycleValue(tool: CycleTool, role: NonNullable<ExplorePart['slots
     case 'total': return String(tool.ordinal);
   }
 }
+
+// 单个商、除数和余数均占一格。原题可能省略除数，必须枚举全部允许的写法。
+// 逐行读出商、除数、被除数、积、余数。空位和原来印出的数字均保留自己的位置。
+export type DivisionBlanks = [string, string, string, string, string];
+export function divisionFillings(mask: DivisionBlanks) {
+  const answers: string[][] = [];
+  for (let by = 1; by <= 9; by++) for (let q = 1; q <= 9; q++) for (let left = 0; left < by; left++) {
+    const values = [q, by, by * q + left, by * q, left].map(String);
+    if (values.some((v, row) => v.length !== mask[row].length || [...v].some((c, i) =>
+      mask[row][i] !== '_' && mask[row][i] !== c))) continue;
+    answers.push([...values.join('')].filter((_, i) => mask.join('')[i] === '_'));
+  }
+  return answers;
+}

@@ -31,6 +31,10 @@ import { createFieldsPainter } from './fields-background.ts';
 import { createLakePainter } from './lake-background.ts';
 import { createHomesPainter } from './homes-background.ts';
 import { createTemplePainter } from './temple-background.ts';
+import { createGrovePainter } from './grove-background.ts';
+import { createFishingPainter } from './fishing-background.ts';
+import { createGrapesPainter } from './grapes-background.ts';
+import { createThawPainter } from './thaw-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
@@ -38,6 +42,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   pond:3, weather:2, seeds:2, plum:1, parcel:1,
   vine:2, snow:1, ducks:1, river:2,
   fields:2, lake:1, homes:3, temple:1,
+  grove:1, fishing:1, grapes:2, thaw:3,
 };
 
 // 插画只覆盖到当前作品的末端。生字格、写话题及其插图留在 PDF，横滑也只在这条线以上生效。
@@ -45,6 +50,8 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'pond' && index === 2) return 720;
   if (kind === 'fields' && index === 1) return 390;
   if (kind === 'temple') return 704;
+  if (kind === 'fishing') return 719;
+  if (kind === 'grapes' && index === 1) return 1058;
   return height;
 }
 
@@ -74,6 +81,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'lake': return createLakePainter(canvas, ink, d.art);
     case 'homes': return createHomesPainter(canvas, ink, d.art, offset);
     case 'temple': return createTemplePainter(canvas, ink, d.art);
+    case 'grove': return createGrovePainter(canvas, ink, d.art);
+    case 'fishing': return createFishingPainter(canvas, ink, d.art);
+    case 'grapes': return createGrapesPainter(canvas, ink, d.art, offset);
+    case 'thaw': return createThawPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -165,7 +176,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'fields': return sh.top + (sh === sheet ? 235 : -90);
         case 'lake': return sh.top + 614;
         case 'homes': return sh.top + (sh === pages[2] ? 750 : 0);
-        case 'temple': return sh.top;
+        // 近枝在树名旁边，转屏时让叶片和树名一起留下。
+        case 'grove': return sh.top + 24;
+        case 'thaw': return sh.top + (sh === sheet ? 717 : 0);
+        case 'grapes': case 'fishing': case 'temple': return sh.top;
       }
     },
     readingTop(top, bottom, height) {
@@ -182,7 +196,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (kind === 'fields' && sh !== sheet && bottom - sh.top + 90 < height * .9) return sh.top - 90;
       // 第二页的两个家都在正文上方，读到入冬和放晴时可以直接比较。
       if (kind === 'homes' && sh === pages[1] && bottom - sh.top < height * .96) return sh.top;
-      if (kind === 'temple' && bottom - sh.top < height * .95) return sh.top;
+      if ((kind === 'fishing' || kind === 'temple' || kind === 'grapes' || kind === 'thaw') && bottom - sh.top < height * .95) return sh.top;
       if (kind === 'parcel' && bottom - sh.top < height * .88) return sh.top;
       if (kind !== 'stars' && kind !== 'forest' && kind !== 'gifts') return;
       const seam = kind === 'gifts' && sh !== sheet;
@@ -287,6 +301,9 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const render = pg.render({ canvas: null, canvasContext: ctx, viewport, annotationMode: 0, background: 'transparent',
         operationsFilter: (i, ops) => {
           if (first < 0 && ops.fnArray[i] === OPS.beginText) first = i;
+          // 梧桐树的叶片是排在树名旁的 35 像素图标，画在原书小圆内，位置跟字走。
+          if (scene.design.renderer === 'grove' && ops.fnArray[i] === OPS.paintImageXObject &&
+              ops.argsArray[i]?.[1] === 35 && ops.argsArray[i]?.[2] === 35) return true;
           // 插图和衬底可能夹在课号、正文和注脚间。最初两首诗与雾的页码沿用原书遮底。
           if (ops.fnArray[i] === OPS.paintImageXObject && !['waterfall', 'tower', 'haze'].includes(scene.design.renderer)) return false;
           return first >= 0 && i >= first;

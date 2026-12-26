@@ -196,9 +196,28 @@ const temple = z.strictObject({
   renderer: z.literal('temple'), ...controls, sound,
   art: z.strictObject({ width:z.literal(743), height:z.literal(799), stars:z.int().min(60).max(320), rise:unit.min(.35).max(.78) }),
 });
+const grove = z.strictObject({
+  renderer:z.literal('grove'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(920), height:z.literal(466), breeze:unit }),
+});
+const grapes = z.strictObject({
+  renderer:z.literal('grapes'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1440), height:z.literal(1120), colors:time, guests:time, drying:time, raisins:time }),
+}).refine(({art:a,clock}) => a.colors < a.guests && a.guests < a.drying && a.drying < a.raisins &&
+  a.raisins < clock.marks.at(-1)!, '先看鲜果、迎客，再进晾房制成葡萄干');
+const thaw = z.strictObject({
+  renderer:z.literal('thaw'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(2097), flakes:z.int().min(30).max(240),
+    melt:time, vapor:time, cloud:time }),
+}).refine(({art:a,clock}) => a.melt < a.vapor && a.vapor < a.cloud && a.cloud < clock.marks.at(-1)!,
+  '先化成水，再变为水汽，最后才成云');
+const fishing = z.strictObject({
+  renderer:z.literal('fishing'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(323), height:z.literal(415), shoal:z.int().min(1).max(10), wave:unit }),
+});
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
-  vine, river, snow, ducks, fields, lake, homes, temple,
+  vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

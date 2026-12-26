@@ -4,15 +4,17 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive]
+ * --dive 验树之歌、葡萄沟和雪孩子，加 --garden 验小儿垂钓。已审年级包用 { manifest, audio } 指定清单和录音号。
  * --altitude 验田家四季歌、日月潭和寒号鸟，加 --garden 验园地七的夜宿山寺。
  * --river 验葫芦、江雪和小河，加 --garden 验园地七的鸭与霞。
  * --first 验第一单元三篇正文，加 --garden 验园地一同目录的诗和故事。
  */
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
+import { audioManifest, verifiedClip } from '../src/app/grade-audio.ts';
 import { loadWorkspace } from '../src/app/workspace.ts';
 import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { landscapeDepth, landscapeTime } from '../src/ui/kid/landscape-clock.ts';
@@ -33,7 +35,14 @@ const batch = process.argv.includes('--batch');
 const first = process.argv.includes('--first');
 const river = process.argv.includes('--river');
 const altitude = process.argv.includes('--altitude');
-const lessons = altitude && garden ? [
+const dive = process.argv.includes('--dive');
+const lessons = dive && garden ? [
+  { title: '小儿垂钓', n: 42, renderer: 'fishing', sides: ['岸上', '水下'], sheets: 1, y: .33, read: 3, turn: 5, unit: 4 },
+] : dive ? [
+  { title: '树之歌', n: 23, renderer: 'grove', sides: ['杨树', '金桂'], sheets: 1, y: .69, read: 1, turn: 1 },
+  { title: '葡萄沟', n: 52, renderer: 'grapes', sides: ['梯田', '凉棚'], sheets: 2, y: .19, read: 1, turn: 3 },
+  { title: '雪孩子', n: 92, renderer: 'thaw', sides: ['雪地', '白云'], sheets: 3, y: .76, read: 2, turn: 4 },
+] : altitude && garden ? [
   { title: '夜宿山寺', n: 98, renderer: 'temple', sides: ['山脚', '星空'], sheets: 1, y: .32, read: 3, turn: 4, unit: 5 },
 ] : altitude ? [
   { title: '田家四季歌', n: 28, renderer: 'fields', sides: ['春天', '冬天'], sheets: 2, y: .76, read: 2, turn: 4 },
@@ -119,8 +128,27 @@ async function run() {
   for (const { title } of lessons) {
     const words = recordings[title];
     if (!words) continue;
+    // 年级包的整篇只有分句时间，没有逐字词表。在临时家庭装入清单和这一篇，走正常的已审录音路径。
+    if (typeof words === 'object') {
+      const from = dirname(words.manifest);
+      const { manifest, hash } = await audioManifest(from, 2);
+      assert.equal(manifest.bookSha256, source.sha256);
+      assert.match(words.audio, /^[a-f0-9]{24}$/);
+      const item = manifest.items.find(v => v.scene === 'read' && v.sha256.startsWith(words.audio));
+      assert.ok(item);
+      const target = join(ws.root, '.cotutor', 'grade-audio', hash);
+      mkdirSync(target, { recursive:true });
+      copyFileSync(join(from, 'manifest.json'), join(target, 'manifest.json'));
+      writeFileSync(join(target, item.sha256 + '.mp3'), await verifiedClip(from, item));
+      const { bookSha256, voice, revision } = manifest;
+      const record = { name:'test-book', bookSha256, voice, revision, count:manifest.items.length, hash };
+      writeFileSync(join(ws.root, '.cotutor', 'shipped.json'), JSON.stringify({ teachingPack:{ grade:2 }, gradeAudio:[record] }));
+      expected.set(title, words.audio);
+      continue;
+    }
     assert.match(basename(words), /^[a-f0-9]{24}\.words\.json$/);
-    const { audio } = JSON.parse(readFileSync(words, 'utf8'));
+    const meta = JSON.parse(readFileSync(words, 'utf8'));
+    const audio = Array.isArray(meta) ? basename(words, '.words.json') + '.mp3' : meta.audio;
     assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
     mkdirSync(ws.dirs.tts, { recursive: true });
     for (const file of [basename(words), audio]) copyFileSync(join(dirname(words), file), join(ws.dirs.tts, file));
@@ -329,7 +357,7 @@ async function run() {
       await follow.tap();
     }
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = garden || batch || first || river || altitude ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = garden || batch || first || river || altitude || dive ? times.flat().at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);
@@ -346,7 +374,7 @@ async function run() {
       await drag(1000);
       assert.notEqual((await art.last().evaluate(sample)).green, low.green);
       assert.deepEqual(await ink.last().evaluate(sample), letters);
-      await shot(title + (n === 61 ? '-寒冬' : '-荷叶上'));
+      await shot(title + (n === 61 ? '-寒冬' : n === 92 ? '-末页白云' : '-荷叶上'));
     }
     if (garden) {
       await page.locator('#st-reader[data-content^="done"]').waitFor();

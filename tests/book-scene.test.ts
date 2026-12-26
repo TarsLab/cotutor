@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { buildGuideUnit, combineGuideUnits, compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
-import { BookSceneSchema, zonesKidPage, zonesReviewPage, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
+import { BookSceneSchema, zonesKidPage, zonesReviewPage, type BookLesson, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
 import { landscapeDepth, landscapeGain, landscapeTime, legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
-import { readFilmCanvas, readLandscape } from '../src/app/http/book-film.ts';
+import { bookFilm, readFilmCanvas, readLandscape } from '../src/app/http/book-film.ts';
 import { tongbianPages } from './_book.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-scene-'));
@@ -150,15 +150,44 @@ try {
     width:746, height:979, build:1, winter:3, thaw:4, blizzard:6, dawn:8,
   }};
   const temple: LandscapeDesign = { ...controls, renderer:'temple', art:{ width:743, height:799, stars:213, rise:.56 } };
+  const grove: LandscapeDesign = { ...controls, renderer:'grove', art:{ width:920, height:466, breeze:.65 } };
+  const grapes: LandscapeDesign = { ...controls, renderer:'grapes', art:{
+    width:1440, height:1120, colors:1, guests:3, drying:4, raisins:8,
+  }};
+  const thaw: LandscapeDesign = { ...controls, renderer:'thaw', art:{
+    width:745, height:2097, flakes:120, melt:3, vapor:4, cloud:6,
+  }};
+  const fishing: LandscapeDesign = { ...controls, renderer:'fishing', art:{ width:323, height:415, shoal:5, wave:.6 } };
   for (const [page, entry, design] of [
     [87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts],
     [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
     [65, '我要的是葫芦@65', vine], [106, '快乐的小河@106', river], [86, '江雪@86', snow], [99, '语文园地七@96', ducks],
     [28, '田家四季歌@28', fields], [50, '日月潭@50', lake], [61, '寒号鸟@61', homes], [98, '语文园地七@96', temple],
+    [42, '语文园地三@40', fishing],
   ] as const) {
     const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
     assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
     rejectArt(design, { width: 1 });
+  }
+  // 借《春雨》的题名和正文行框造单篇。即使同名的素材包存在，错页或换了画笔也不能打开。
+  const sha256 = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
+  const folder = join(dir, '.cotutor', 'book-films', sha256);
+  await mkdir(folder, { recursive:true });
+  for (const [n, title, design, other] of [
+    [23, '树之歌', grove, grapes], [52, '葡萄沟', grapes, thaw], [92, '雪孩子', thaw, snow],
+  ] as const) {
+    const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
+    const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
+    const prose = BookSceneSchema.parse({ ...scene, page:n, entry:title + '@' + n, design });
+    const canvas = join(folder, prose.entry + '.canvas.json');
+    await writeFile(canvas, JSON.stringify(assets));
+    const offer = (s: BookScene) => bookFilm(dir, { ...index, sha256, lessons:[lesson] }, lesson, [sheet],
+      [{ page:n, zones:installed.zones[3].children!, scene:s }], 0);
+    assert.deepEqual(await offer(prose), { canvas, scene:prose });
+    assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
+    assert.equal(await offer({ ...prose, page:n+1 }), null);
+    assert.equal(await offer({ ...prose, design:other }), null);
+    rejectArt(design, { width:1 });
   }
   rejectArt(grass, { blades: 3000 });
   rejectArt(grass, { intro: [4,4] });
@@ -182,6 +211,19 @@ try {
   rejectArt(homes, { dawn:clock.marks.at(-1) });
   rejectArt(temple, { stars:321 });
   rejectArt(temple, { rise:.8 });
+  rejectArt(grove, { breeze:1.01 });
+  rejectArt(grapes, { colors:3 });
+  rejectArt(grapes, { drying:2 });
+  rejectArt(grapes, { raisins:4 });
+  rejectArt(grapes, { raisins:clock.marks.at(-1) });
+  rejectArt(thaw, { flakes:29 });
+  rejectArt(thaw, { flakes:241 });
+  rejectArt(thaw, { vapor:3 });
+  rejectArt(thaw, { cloud:4 });
+  rejectArt(thaw, { cloud:clock.marks.at(-1) });
+  rejectArt(fishing, { shoal:0 });
+  rejectArt(fishing, { shoal:11 });
+  rejectArt(fishing, { wave:1.01 });
   // 春秋共用一份远声，夏冬共用一份近声。同一文件中的循环可以首尾相接，不能重叠。
   const rejectSound = (design: LandscapeDesign, sound: object) => {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound } }).success, false, JSON.stringify(sound));

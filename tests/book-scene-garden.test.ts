@@ -16,8 +16,8 @@ const row = (text: string, y: number) => ({
   text, x1: 100, y1: y, x2: 100 + text.length * 20, y2: y + 20, z: 20, f: 'test',
   chars: [...text].map((c, i) => ({ c, x1: 100 + i * 20, x2: 120 + i * 20 })),
 });
-const unit = (id: string, y: number): Zone => ({
-  id, kind: 'problem', role: 'exercise', rows: [], label: '我爱阅读第 ' + id + ' 题', box: [100,y,500,y+120],
+const unit = (column: string, id: string, y: number): Zone => ({
+  id, kind: 'problem', role: 'exercise', rows: [], label: column + '第 ' + id + ' 题', box: [100,y,500,y+120],
   children: [
     { id: id + '.1', kind: 'title', label: '题名', box: [100,y,180,y+20], rows: [[100,y,180,y+20]] },
     { id: id + '.2', kind: 'group', label: '故事', box: [100,y+100,280,y+120], rows: [[100,y+100,280,y+120]] },
@@ -31,17 +31,19 @@ try {
   for (const [garden, n, title, renderer, art] of [
     ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
     ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
+    ['语文园地三', 42, '小儿垂钓', 'fishing', { width:323, height:415, shoal:5, wave:.6 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
     ['语文园地七', 98, '夜宿山寺', 'temple', { width:743, height:799, stars:213, rise:.56 }],
     ['语文园地七', 99, '分不清是鸭还是霞', 'ducks', { width:743, height:1058, shatter:.72 }],
     ['语文园地八', 112, '狐假虎威', 'forest', { width:1536, height:1024, skyBottom:477, splitX:625 }],
   ] as const) {
-    const last = n === 17 ? 19 : n === 98 ? 99 : n;
+    const last = { 语文园地一:19, 语文园地三:43, 语文园地五:71, 语文园地七:99, 语文园地八:112 }[garden];
+    const column = ['plum','fishing','temple'].includes(renderer) ? '日积月累' : '我爱阅读';
     const entry: BookLesson = { title:garden, no:null, unit:null, kind:'garden', from:last-8, to:last-5, pages:[last-3,last] };
     const page: BookPage = { n, printed:n-5, w:1000, h:1000,
-      lines:[row('我爱阅读', 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };
+      lines:[row(column, 50), row('一棵小树', 100), row('看见风，看见小鸟。', 200), row(title, 300), row('小小船，顺水前行。', 400)] };
     const index: BookIndex = { sha256, v:BOOK_INDEX_VERSION, layout:'prose', title:'语文', file:'test.pdf', problems:[], sha:'test', toc:[], lessons:[entry], pages:[page] };
-    const q = unit('2', 300), col: Zone = { id:'column', kind:'column', label:'我爱阅读', rows:[[100,50,180,70]], box:[100,50,500,420], children:[unit('1', 100),q] };
+    const q = unit(column, '2', 300), col: Zone = { id:'column', kind:'column', label:column, rows:[[100,50,180,70]], box:[100,50,500,420], children:[unit(column, '1', 100),q] };
     // 两字诗名比故事题名短，题名行框按实际字宽标注。
     const heading = q.children![0];
     heading.box[2] = heading.rows![0][2] = page.lines[3].x2;
@@ -75,6 +77,11 @@ try {
     await writeFile(canvas, '{}');
     const offer = (k: number, z = zones) => bookFilm(root, index, entry, [page], [z], k);
     assert.deepEqual(await offer(1), { canvas, scene });
+    if (renderer === 'fishing') {
+      assert.equal(scene.entry, '语文园地三@40');
+      assert.equal(await offer(1, { ...zones, scene:{ ...scene, entry:'小儿垂钓@42' } }), null, '单题的素材键不能代替园地目录键');
+      assert.equal(await offer(1, { ...zones, scene:{ ...scene, page:40 } }), null, '园地起页不能代替诗所在的原页');
+    }
     if (renderer === 'parcel') {
       assert.equal(await offer(1, { ...zones, scene:{ ...scene, design:{ ...scene.design, renderer:'plum',
         art:{ width:421, height:413, flakes:83, approach:.6 } } } }), null, '同一园地的诗和故事不能共用素材');

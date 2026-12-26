@@ -43,6 +43,7 @@ import { pageDomJs } from '../shared/page-dom.ts';
 import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
 import { CHOICES_JS } from './book-choices.ts';
 import { FILM_CSS, FILM_HTML, FILM_JS } from './book-film.ts';
+import { LANDSCAPE_CSS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
@@ -59,6 +60,7 @@ const INLINE = {
   'home-panels': new URL('./home-panels.ts', import.meta.url),
   'english-reading': new URL('./english-reading.ts', import.meta.url),
   'table-reading': new URL('./table-reading.ts', import.meta.url),
+  'landscape-clock': new URL('./landscape-clock.ts', import.meta.url),
   'kid-board': new URL('../../board/presentation.ts', import.meta.url),
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
@@ -466,6 +468,7 @@ __VOICE_CSS__
   }
 ${READER_CSS}
 ${FILM_CSS}
+${LANDSCAPE_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
@@ -484,7 +487,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1470,6 +1473,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
+    if (m.type === 'landscapeReady' || m.type === 'landscapeSlide' || m.type === 'landscapeOff') { landscapeMessage(m); return; }
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
     if ((m.type === 'squareProgress' || m.type === 'proseProgress') && m.page === LS.l?.at && !REEL) {
       LS.square = m;
@@ -3173,7 +3177,7 @@ ${libSource('table-reading')}
       return true;
     }
     if ((englishBook() || wordTable(RD.k)) && RD.at && LV.model.status === 'reading') { readHalt(); liveDispatch({ type: 'readEnded' }); }
-    tableReading.clear();
+    landscapeClose(); tableReading.clear();
     clearEnglish();
     readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.revision = revision; RD.generation = generation; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
@@ -3237,6 +3241,7 @@ ${libSource('table-reading')}
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下) */
   const readForget = () => {
+    landscapeClose();
     filmClose();
     tableReading.clear();
     clearEnglish();
@@ -3332,6 +3337,8 @@ ${libSource('table-reading')}
     lsShow();
   };
 ${FILM_JS}
+${libSource('landscape-clock')}
+${LANDSCAPE_JS}
 ${READER_JS}
 ${EXAMPLE_JS}
 ${CHOICES_JS}

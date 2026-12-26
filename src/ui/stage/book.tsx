@@ -3,6 +3,7 @@
  * 照一节课的状态画(src/schema/lesson.ts,页面一句一句落好了发进来):现在这一页、老师的一层(记号、白纸条)、孩子的一层(笔、揭开)、开放的、老师让看的那一处。
  * 一页可以铺课本的一课(几页 PDF)、课件(许可范围内的原页)、作业照片(几张)、练习册(几页图,文字层和能写的格子是排版时记下的,/api/kid/workbook/)、白纸,都从上往下连成一条(场景坐标:一页宽 1000,src/chalk/kit/book.ts 的 bookSheets),屏幕是看它的一扇窗:
  *  - 窗只有两种大小:页宽铺满、两倍,双击切换;不两指缩放、不滚轮缩放。页宽时手指只上下滚,两倍时上下左右都能挪,松手带惯性。
+ *    《望庐山瀑布》开动画后，页宽时在插画处横滑调整远近，纵滚与点字仍由书页接管。
  *  - 老师「看」了一处(look.n 变了):窗滚到那一块(大小不变,近的滑过去,远的直接到),块里的字一行一行刷上荧光黄(读的顺序,像老师拿荧光笔划一遍)、停一会儿淡掉;
  *    字行是服务端找「看」的那一块时一起给的(look.rows,跨页的段不会把中间的脚注带进来);没给的(照片的第几张、新拍的照片)照框在文字层里挑,
  *    文字层还没拉下来就等它,白纸、照片没认出字的整块铺一层。没看就不动——他眼前的就是老师要讲的。
@@ -48,6 +49,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
+import { BookLandscape, type LandscapeHandle } from './book-landscape.tsx';
 import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
@@ -80,7 +82,7 @@ import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseCell, type ProseOpen, type ProsePlace } from './book-prose.tsx';
 import { useProseStore, type ProseStore } from './book-prose-progress.ts';
-import type { EnglishTarget, GridSession, StageLearned, StagePreview, StageRead, StageRing } from './protocol.ts';
+import type { EnglishTarget, GridSession, LandscapeEvent, LandscapeFrame, StageLearned, StagePreview, StageRead, StageRing } from './protocol.ts';
 import type { BookInkEdit } from '../../schema/index.ts';
 import { CellDesk } from './cell-desk.tsx';
 import { WRITE_INK, WRITE_WIDTH } from './paper-pen.ts';
@@ -88,6 +90,7 @@ import { TIAN } from '../../shared/tian.ts';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
 export interface BookStageHandle {
+  landscape(frame: LandscapeFrame): void;
   submit(): void;
   practiceShot(base: string, key: string): string | undefined;
   peek(): void;
@@ -158,6 +161,7 @@ export interface BookStageProps {
   read?: StageRead | null;
   onEditInk?(page: string, target: string, op: BookInkEdit['op'], strokes?: [number, number][][]): void;
   onReader?(page: string, k?: number): void;
+  onLandscape(event: LandscapeEvent): void;
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
@@ -469,11 +473,12 @@ const overlaps = ({ top, sy, box: [l, t, r, b] }: ProseCell, cell: Box) => {
   return x >= l && x <= r && y >= top + sy * t && y <= top + sy * b;
 };
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onReader, onReadParts, onHear, onReadWindow, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onLandscape, onReader, onReadParts, onHear, onReadWindow, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const sharp = useRef<HTMLCanvasElement>(null);
+  const landscape = useRef<LandscapeHandle>(null);
   const geo = useRef<Geo | null>(null);
   // 一个舞台窗口同时只铺一课。题面跟着已接收的课页切换，迟到的网络响应不会另改题库。
   useEffect(() => bindBookActivities(() => geo.current?.activities), []);
@@ -487,7 +492,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sharpTask = useRef<{ cancel(): void } | null>(null);
   /** 跟踪第一根手指，用按下的位置区分轻点与拖动 */
   const touchId = useRef<number | null>(null);
-  const gesture = useRef<{ kind: 'tap' | 'pan'; dismiss: boolean; x0: number; y0: number; cam0: Cam } | null>(null);
+  const gesture = useRef<{ kind: 'tap' | 'pan' | 'landscape'; dismiss: boolean; x0: number; y0: number; cam0: Cam; slide?: (dx: number) => void } | null>(null);
   const moved = useRef(false);
   /** 窗的大小:页宽铺满(1)、两倍(2) */
   const squareFocus = useRef<number>();
@@ -554,6 +559,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // 「学到这儿」的线:只在它停着的那一页，在那道题下面。改它要从学科页的方砖进(src/ui/kid/learned.ts)
   const learnedSheet = !readonly && learned && page?.kind === 'book' && page.title !== BOOK_TOC && phase === 'ready' && geo.current?.key === geoKey
     ? geo.current.sheets.find((sh) => sh.n === learned.page) : undefined;
+  const landscapeSheet = !readonly && page?.kind === 'book' && page.layout === 'prose' && phase === 'ready' && geo.current?.key === geoKey
+    ? geo.current.sheets.find(sh => sh.n === 45) : undefined;
   const learnedTop = learnedSheet && page?.kind === 'book'
     ? learnedSheet.top + Math.min(learnedSheet.height, learned!.y / 1000 * (learnedSheet.height + (page.cut ?? 0))) : 0;
   const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
@@ -2432,6 +2439,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!g) return;
     const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     if (g.kind === 'tap' && Math.hypot(dx, dy) < TAP_PX) return;
+    // 只在越过轻点范围时决定方向。手指滑过字行仍然只移镜头，竖滚途中也不改成推拉。
+    if (g.kind === 'tap' && landscape.current && e.isPrimary && !longFired.current && zoom.current === 1 &&
+        !latestStrip.current && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      const [x, y] = toScene(g.x0, g.y0);
+      g.slide = landscape.current.begin(x, y, g.cam0.s, readParts.current);
+      if (g.slide) g.kind = 'landscape';
+    }
+    if (g.kind === 'landscape') { g.slide?.(dx); return; }
     // 滚起来了:不是点,按着的那一项拿掉
     if (g.kind === 'tap' && tocNow.current.on) { window.clearTimeout(tocPressTimer.current); if (!tocGoing.current) tocShow(null, 'press'); }
     g.kind = 'pan';
@@ -2805,6 +2820,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [requestPaper?.job, requestPaper?.page, page?.id, phase, geoKey, readonly, onPaper, snapshot]);
 
   useImperativeHandle(ref, () => ({
+    landscape(frame) {
+      if (landscape.current) landscape.current.update(frame);
+      else if (!frame.off && frame.ink) onLandscape({ type: 'landscapeReady', page: frame.page, session: frame.session, ok: false });
+    },
     practiceShot,
     submit() {
       // 「给老师看」:窗里的图这时就交(不等停下来),老师这一轮看到的是他刚写完的样子
@@ -2849,6 +2868,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
             <canvas className="bk-sharp" ref={sharp} />
+            {page && landscapeSheet && <BookLandscape key={page.id} ref={landscape} page={page.id} sheet={landscapeSheet} notify={onLandscape} />}
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>
               <g className="bk-hl" />
               {preview.length > 0 && <g className="bk-read-preview" fill={color ?? TEACHER_INK}>

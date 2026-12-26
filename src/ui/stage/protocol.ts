@@ -38,8 +38,17 @@ export interface StageRead {
   dismiss?: boolean;
 }
 
+/** 课本原页插画。每次开启递增 session，首帧带底图；朗读只驱动诗意变化，水流另计自然时间。 */
+export type LandscapeFrame = { type: 'landscape'; page: string; session: number } & (
+  { off: true } | { off?: false; ink?: string; time: number; distance: number }
+);
+export type LandscapeEvent = { page: string; session: number } & (
+  { type: 'landscapeReady'; ok: boolean } | { type: 'landscapeSlide'; distance: number } | { type: 'landscapeOff' }
+);
+
 /** 页面 → 舞台 */
 export type ToStage =
+  | ({ source: typeof STAGE_SOURCE } & LandscapeFrame)
   | { source: typeof STAGE_SOURCE; type: 'squarePause'; paused: boolean }
   /** 外层正显示老师的字幕，方格练习暂时让出自己的问题，避免同时问两句。 */
   | { source: typeof STAGE_SOURCE; type: 'caption'; visible: boolean }
@@ -92,6 +101,7 @@ export type EnglishTarget = { box: Box } & ({ k: number; s: number } | { z: stri
 
 /** 舞台 → 页面 */
 export type FromStage =
+  | ({ source: typeof STAGE_SOURCE } & LandscapeEvent)
   | { source: typeof STAGE_SOURCE; type: 'ready' }
   /** 小课堂上老师那一段放完了(停在末帧):页面接着念 */
   | { source: typeof STAGE_SOURCE; type: 'phase'; phase: 'done' }

@@ -2,12 +2,13 @@
 /**
  * 在临时家庭验统编语文二上「画里读」。只给《望庐山瀑布》装片，合篇里的另一首不能误用。
  * 加 --canvas 同时装互动包和成片，只进单篇验互动、切换和退出。否则验合篇和单篇的普通视频。
- * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-film.mjs --pdf <原书> --pack <整册分块> --film <MP4> [--canvas <JSON>] [--browser webkit|chromium] [--out <截图目录>]
+ * 同时加 --landscape 验原页动景，指定《望庐山瀑布》单篇录音的 .words.json，配套 MP3 放在旁边。
+ * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-film.mjs --pdf <原书> --pack <整册分块> --film <MP4> [--canvas <JSON> [--landscape <词表>]] [--browser webkit|chromium] [--out <截图目录>]
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { loadWorkspace } from '../src/app/workspace.ts';
 import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { probeDir } from './_guard.mjs';
@@ -16,13 +17,15 @@ import { QUIET_ARGS } from './_quiet.mjs';
 
 const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
 const pdf = opt('--pdf'), pack = opt('--pack'), film = opt('--film'), bundle = opt('--canvas');
-const engine = opt('--browser') ?? 'webkit', out = opt('--out');
+const landscape = opt('--landscape'), engine = opt('--browser') ?? 'webkit', out = opt('--out');
+if (process.argv.includes('--landscape') && (!landscape || !bundle)) throw new Error('原页动画需要 --canvas <JSON> 和 --landscape <词表>');
 if (!pdf || !pack || !film || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
   throw new Error('需要 --pdf、--pack、--film 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const body = readFileSync(pack, 'utf8'), { source, pages } = JSON.parse(body).content;
 const temp = probeDir('cotutor-film-');
-const service = await pageService(temp, { sandbox: true, chineseTextbook: resolve(pdf), textbookPreset: false });
+// 原页用全新临时家庭，试用界面会把 WebKit 的鼠标拖动当作 Apple Pencil 写字。
+const service = await pageService(temp, { sandbox: !landscape, chineseTextbook: resolve(pdf), textbookPreset: false });
 let browser, page;
 async function shot(name) {
   if (!out || !page) return;
@@ -42,12 +45,16 @@ function watchCanvasAudio() {
     return dest;
   };
   const play = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
+  HTMLMediaElement.prototype.play = function () {
+    if (this.src.includes('/textbook/read?')) window.bookReading = this;
+    this.muted = true;
+    return play.call(this);
+  };
   // 只数画面打开时起的循环水声和整篇人声，排除实时通话的短音块。
   const sources = window.filmSources = new Set(), start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
     start.apply(this, args);
-    if (!document.querySelector('#book-film:not([hidden])') || !(this.loop || this.buffer?.duration > 1)) return;
+    if (!document.querySelector('#book-film:not([hidden]), #landscape-bar:not([hidden])') || !(this.loop || this.buffer?.duration > 1)) return;
     sources.add(this);
     this.addEventListener('ended', () => sources.delete(this), { once: true });
   };
@@ -61,7 +68,7 @@ function watchCanvasAudio() {
 async function run() {
   const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
   assert.equal(imported.status, 200, await imported.text());
-  const ws = loadWorkspace(join(temp, 'service', '.sandbox', 'ws'));
+  const ws = loadWorkspace(join(temp, 'service', landscape ? 'ws' : '.sandbox/ws'));
   const dir = join(ws.root, '.cotutor', 'book-films', source.sha256);
   mkdirSync(dir, { recursive: true });
   copyFileSync(film, join(dir, '望庐山瀑布@45.mp4'));
@@ -140,14 +147,197 @@ async function run() {
     assert.equal(await page.locator('#book-film video, #film-canvas').count(), 0, '按住老师签时就要停片');
     await page.mouse.up();
   };
+  const sound = (water, voice = 0) => page.waitForFunction(([water, voice]) => {
+    const active = [...window.filmSources].filter(s => s.context.state !== 'closed');
+    return active.length === water + voice && active.filter(s => s.loop).length === water;
+  }, [water, voice], { timeout: 3000 });
+  if (landscape) {
+    const { audio, words } = JSON.parse(readFileSync(landscape, 'utf8'));
+    assert.match(audio, /^[a-f0-9]{24}\.mp3$/);
+    mkdirSync(ws.dirs.tts, { recursive: true });
+    for (const f of [basename(landscape), audio]) copyFileSync(join(dirname(landscape), f), join(ws.dirs.tts, f));
+    const animation = page.locator('#reader-animation'), water = page.locator('#reader-water'), mute = page.locator('#landscape-mute');
+    const bar = page.locator('#landscape-bar'), follow = page.locator('#landscape-follow'), range = page.locator('#landscape-distance');
+    const overlay = stage.locator('canvas.bk-landscape'), hold = page.locator('#cv-hold'), play = page.locator('#reader-play');
+    const position = () => page.evaluate(() => window.bookReading.currentTime);
+    const distance = async () => Number(await range.inputValue());
+    const pressed = async (button, on) => assert.equal(await button.getAttribute('aria-pressed'), String(on), button.toString());
+    const loaded = [];
+    page.on('request', r => {
+      if (!r.url().includes('/textbook/film?')) return;
+      const mode = new URL(r.url()).searchParams.get('play');
+      if (mode) loaded.push(mode);
+    });
+    const enable = async () => {
+      await pressed(animation, false);
+      assert.ok(await bar.isHidden() && await overlay.isHidden() && await water.isHidden());
+      const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && r.url().includes('play=landscape'));
+      await animation.tap();
+      assert.deepEqual(Object.keys(await (await response).json()).sort(), ['far', 'ink', 'near', 'version']);
+      await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
+      await overlay.waitFor();
+      await sound(2);
+      await pressed(animation, true);
+      await pressed(water, true);
+      await pressed(follow, true);
+    };
+    const off = async () => {
+      await bar.waitFor({ state: 'hidden' });
+      await overlay.waitFor({ state: 'hidden' });
+      await sound(0);
+    };
+    const combined = await open('古诗二首', 44);
+    await menu(44, false);
+    assert.ok(await animation.isHidden());
+    await hold.tap();
+    await locateTitle(combined, 45);
+    await menu(45, true);
+    assert.deepEqual(loaded, [], '打开朗读气泡时不取素材');
+    await enable();
+    await hold.tap();
+    await page.locator('#st-x').tap();
+    await off();
+    const single = await open('望庐山瀑布', 45);
+    await menu(45, true);
+    await enable();
+    await shot('原页动画开关');
+    await water.tap();
+    await sound(0);
+    await pressed(animation, true);
+    assert.equal(await mute.getAttribute('aria-label'), '打开水声');
+    await water.tap();
+    await sound(2);
+    const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
+    await play.tap();
+    const read = await (await timing).json();
+    assert.equal(read.audio, basename(audio, '.mp3'), '必须命中指定录音');
+    assert.deepEqual(read.times.map(row => row.length), [2, 4]);
+    assert.equal(read.end, words.at(-1).end_time);
+    await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+    await page.locator('#st-reader').waitFor({ state: 'hidden' });
+    const lit = stage.locator('.bk-say g:not(.bk-gone)').first();
+    await lit.waitFor();
+    const begin = await position();
+    await mute.tap();
+    await sound(0);
+    await pressed(mute, false);
+    assert.ok(await position() > begin && await lit.isVisible());
+    await mute.tap();
+    await sound(2);
+    assert.equal(await mute.getAttribute('aria-label'), '关闭水声');
+    const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
+    const slide = async (x, to) => {
+      const y = 460;
+      if (cdp) {
+        const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] });
+        await touch('touchStart', x);
+        for (let i = 1; i <= 8; i++) await touch('touchMove', x + (to - x) * i / 8);
+        await touch('touchEnd');
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(to, y, { steps: 8 });
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(100);
+    };
+    const before = await distance();
+    await slide(145, 485);
+    await pressed(follow, false);
+    const close = await distance();
+    assert.ok(close > before);
+    await slide(300, 115);
+    const far = await distance();
+    assert.ok(far < close);
+    assert.ok(await page.evaluate(() => !window.bookReading.paused));
+    console.log(engine, '画上推拉', before, '→', close, '→', far);
+    await follow.tap();
+    await pressed(follow, true);
+    await page.waitForFunction(() => window.bookReading.currentTime > 4.5);
+    await shot('原页横屏朗读');
+    await hold.tap();
+    await play.tap();
+    await page.locator('#cv-hold[data-reader="接着读"]').waitFor();
+    const paused = await position();
+    await sound(2);
+    await page.setViewportSize(tall);
+    await page.waitForTimeout(450);
+    await page.locator('#reader-speeds [data-r="0.5"]').tap();
+    assert.equal(await position(), paused);
+    await overlay.waitFor();
+    await shot('原页竖屏暂停');
+    await hold.tap();
+    await page.locator('#st-reader').waitFor({ state: 'hidden' });
+    await shot('原页竖屏全景');
+    await hold.tap();
+    await play.waitFor();
+    await page.setViewportSize(wide);
+    await page.waitForTimeout(450);
+    await play.tap();
+    await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+    await page.waitForFunction(t => window.bookReading.currentTime > t + .15, paused);
+    assert.ok(await position() < paused + 1, '接着读从原处继续');
+    assert.equal(await page.evaluate(() => window.bookReading.playbackRate), .5);
+    await hold.tap();
+    await page.locator('#reader-speeds [data-r="1.25"]').tap();
+    assert.equal(await page.evaluate(() => window.bookReading.playbackRate), 1.25);
+    await hold.tap();
+    await page.waitForFunction(() => window.bookReading.currentTime > 8.6);
+    const remote = await distance();
+    await page.waitForFunction(() => window.bookReading.currentTime > 12);
+    assert.ok(await distance() > remote + 200, '飞流直下跟随朗读走近');
+    await shot('原页飞流直下');
+    await page.waitForFunction(() => window.bookReading.currentTime > 14.5);
+    await shot('原页银河');
+    await page.locator('#reader-again').waitFor();
+    await hold.tap();
+    await sound(2);
+    const slider = await range.boundingBox();
+    await page.touchscreen.tap(slider.x + slider.width * .7, slider.y + slider.height / 2);
+    await pressed(follow, false);
+    const fixed = await distance();
+    assert.ok(fixed > 500);
+    const paper = stage.locator('canvas.bk-page').nth(single.length - 1);
+    const width = (await paper.boundingBox()).width;
+    await page.touchscreen.tap(240, 460);
+    await page.touchscreen.tap(240, 460);
+    await page.waitForTimeout(500);
+    assert.ok((await paper.boundingBox()).width > width * 1.8, '双击放大');
+    await slide(145, 485);
+    assert.equal(await distance(), fixed, '放大后左右拖动只移动书页');
+    await page.touchscreen.tap(240, 460);
+    await page.touchscreen.tap(240, 460);
+    await page.waitForTimeout(500);
+    await tapTitle(single, 45, true);
+    await play.tap();
+    await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+    await page.waitForFunction(() => window.bookReading.currentTime > .5 && document.querySelector('#st-reader').hidden);
+    // 在原页上直接点「遥看」，沿用课本分块的行框而非动画坐标。
+    const [l, t, r, b] = pages.find(p => p.page === 45).zones.find(z => z.role === 'poem').children[1].rows[1];
+    const box = await paper.boundingBox();
+    const y = box.y + box.width * single[0].h / single[0].w * (t + b) / 2000;
+    assert.ok(y > 0 && y < wide.height, JSON.stringify({ box, y }));
+    await page.touchscreen.tap(box.x + box.width * (l + r) / 2000, y);
+    await stage.locator('.bk-say g[data-say^="1.1"]:not(.bk-gone)').waitFor({ timeout: 2500 });
+    // 先铺高亮，原播放器重装这一课的录音、定位到句首后才开始播放。
+    await page.waitForFunction(t => !window.bookReading.paused && Math.abs(window.bookReading.currentTime - t) < 1,
+      read.times[1][1] / 1000, { timeout: 2500 });
+    await shot('原页点读第二句');
+    await hold.tap();
+    const at = await position();
+    await animation.tap();
+    await off();
+    await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t + .4, at);
+    assert.ok(await lit.isVisible(), '关动画保留朗读和高亮');
+    assert.deepEqual(loaded, ['landscape', 'landscape']);
+    assert.deepEqual(errors, []);
+    console.log(engine, '合篇进出、原页动画、独立水声、原声朗读、高亮、推拉、跟随、变速、转屏、双击放大、原文跳读、关动画保留朗读通过');
+    return;
+  }
   if (bundle) {
     const scene = page.locator('#film-canvas'), canvas = scene.locator('canvas');
     const verses = page.locator('#film-verse button'), toggle = page.locator('#film-toggle'), swap = page.locator('#film-switch');
     const value = key => scene.evaluate((el, k) => Number(el.dataset[k]), key);
-    const sound = (water, voice) => page.waitForFunction(([water, voice]) => {
-      const active = [...window.filmSources].filter(s => s.context.state !== 'closed');
-      return active.length === water + voice && active.filter(s => s.loop).length === water;
-    }, [water, voice], { timeout: 2000 });
     const playing = async () => {
       await page.locator('#film-canvas.ready canvas').waitFor();
       await page.waitForFunction(t => Number(document.querySelector('#film-canvas')?.dataset.time) > t + .2, await value('time') || 0);

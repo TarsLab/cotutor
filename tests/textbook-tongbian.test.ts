@@ -118,6 +118,7 @@ try {
   await writeFile(join(films, second.entry + '.canvas.json'), JSON.stringify(assets));
   assert.deepEqual((await film(second.entry!, '0')).json, { available: true });
   assert.equal((await get('/api/kid/textbook/film', { b: index.file, e: second.entry!, p: '2-2', k: '0', play: 'canvas' })).status, 404);
+  assert.equal((await get('/api/kid/textbook/film', { b: index.file, e: second.entry!, p: '2-2', k: '0', play: 'landscape' })).status, 404);
   const source = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
   const poem = { ...entry, title: '望庐山瀑布', pages: [45, 46] as [number, number] };
   const page = { ...material.pages[0], n: 45, lines: material.pages[0].lines.map(l => l.text === '春雨' ? { ...l, text: poem.title } : l) };
@@ -126,7 +127,7 @@ try {
   const video = join(folder, '望庐山瀑布@45.mp4'), canvas = join(folder, '望庐山瀑布@45.canvas.json');
   await mkdir(folder);
   await writeFile(canvas, JSON.stringify(assets));
-  assert.equal(await scene(), null);
+  assert.deepEqual(await scene(), { canvas });
   await writeFile(video, 'video');
   assert.deepEqual(await scene(), { video, canvas });
   assert.deepEqual(await readFilmCanvas(canvas), assets);

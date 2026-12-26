@@ -29,7 +29,7 @@ export async function readFilmCanvas(file: string) {
   finally { await handle.close(); }
 }
 
-export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number): Promise<{ video: string; canvas?: string } | null> {
+export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number): Promise<{ video?: string; canvas?: string } | null> {
   const sha = index.sha256;
   if (index.layout !== 'prose' || !sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
   const part = bookReadTexts(pages, zoneBlocks(pages, zones, index.layout), index.layout)[k];
@@ -44,11 +44,12 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   }
   const key = bookLessonKey(lesson), video = join(dir, key + '.mp4');
   const st = await lstat(video).catch(() => null);
-  if (!st?.isFile() || !st.size) return null;
+  const clip = st?.isFile() && st.size ? { video } : null;
   if (sha === LUSHAN_BOOK && key === LUSHAN_ENTRY) {
     const canvas = join(dir, key + '.canvas.json');
     const pack = await lstat(canvas).catch(() => null);
-    if (pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT) return { video, canvas };
+    // 原页动画沿用课本朗读，仅依赖插画和水声，不要求家里另有一部成片。
+    if (pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT) return { ...clip, canvas };
   }
-  return { video };
+  return clip;
 }

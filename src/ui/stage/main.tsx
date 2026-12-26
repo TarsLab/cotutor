@@ -40,6 +40,10 @@ function App(): JSX.Element {
       const m = e.data;
       if (!m || m.source !== STAGE_SOURCE) return;
       if (m.type === 'lesson') setLesson(m);
+      else if (m.type === 'landscape' && e.source === window.parent) {
+        if (book.current) book.current.landscape(m);
+        else if (!m.off && m.ink) post({ type: 'landscapeReady', page: m.page, session: m.session, ok: false });
+      }
       else if (m.type === 'squarePause' && e.source === window.parent) setSquarePaused(m.paused);
       else if (m.type === 'caption' && e.source === window.parent) document.documentElement.classList.toggle('stage-caption', m.visible);
       else if (m.type === 'practiceShot' && e.source === window.parent && e.ports[0]) {
@@ -113,7 +117,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} learned={lesson.learned ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onEditInk={onEditInk} onRead={onRead} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onReadWindow={(page, box) => post({ type: 'readWindow', page, box })} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onProseProgress={onProseProgress} onSquareFocus={onSquareFocus} onDeskOpen={onDeskOpen} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} learned={lesson.learned ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onEditInk={onEditInk} onRead={onRead} onLandscape={post} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onReadWindow={(page, box) => post({ type: 'readWindow', page, box })} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onProseProgress={onProseProgress} onSquareFocus={onSquareFocus} onDeskOpen={onDeskOpen} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

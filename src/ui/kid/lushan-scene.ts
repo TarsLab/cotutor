@@ -67,6 +67,37 @@ export const LUSHAN_CSS = String.raw`
 
 export const LUSHAN_JS = String.raw`
 ${LUSHAN_PAINT_JS}
+// 画里读和原页共用同一组水声。调用方单独管理节点，不能暂停或销毁课堂的声音环境。
+const waterFade = (a, b, x) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+const startLushanWater = (ctx, water, far, near) => {
+  for (const buffer of [far, near]) {
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.buffer = buffer;
+    source.loop = true;
+    // 两端留有相同的 240ms 水声，跳过压缩边缘。两轨循环周期不同。
+    source.loopStart = 0.24;
+    source.loopEnd = buffer === far ? 16.44 : 6.24;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(0, source.loopStart);
+    water.push({ source, gain });
+  }
+};
+const mixLushanWater = (ctx, water, distance, gate) => {
+  const far = 0.09 + 0.2 * waterFade(0.06, 0.26, distance);
+  const near = 0.075 * waterFade(0.08, 0.26, distance) + 0.51 * waterFade(0.29, 0.93, distance);
+  for (const [i, track] of water.entries()) {
+    const level = (i ? near : far) * gate;
+    if (level === track.target) continue;
+    track.target = level;
+    track.gain.gain.setTargetAtTime(level, ctx.currentTime, i ? 0.1 : 0.12);
+  }
+};
 const createLushanScene = (root, url, ctx, initial, caption, end, fail) => {
   const holder = h('div', { id: 'film-canvas', role: 'group', 'aria-label': '望庐山瀑布，互动插画' });
   const canvas = h('canvas', { width: 864, height: 1221, 'aria-label': '上滑走近瀑布，下滑回到远处' });
@@ -173,20 +204,9 @@ const createLushanScene = (root, url, ctx, initial, caption, end, fail) => {
       line = active;
       buttons.forEach((b, i) => b.setAttribute('aria-current', String(i === line)));
     }
-    const smooth = (a, b, x) => {
-      const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
-      return k * k * (3 - 2 * k);
-    };
     // 远声随入画缓起，近景叠加水花。只有人声跟随暂停，拉远后水花稍迟消散。
-    const gate = manual != null || paused ? 1 : smooth(0.15, 2.75, t) * (1 - smooth(15.95, 17.97, t));
-    const far = 0.09 + 0.2 * smooth(0.06, 0.26, distance);
-    const near = 0.075 * smooth(0.08, 0.26, distance) + 0.51 * smooth(0.29, 0.93, distance);
-    for (const [i, track] of water.entries()) {
-      const level = (i ? near : far) * gate;
-      if (level === track.target) continue;
-      track.target = level;
-      track.gain.gain.setTargetAtTime(level, ctx.currentTime, i ? 0.1 : 0.12);
-    }
+    const gate = manual != null || paused ? 1 : waterFade(0.15, 2.75, t) * (1 - waterFade(15.95, 17.97, t));
+    mixLushanWater(ctx, water, distance, gate);
   };
   const tick = now => {
     if (request.signal.aborted) return;
@@ -241,20 +261,7 @@ const createLushanScene = (root, url, ctx, initial, caption, end, fail) => {
     paint = createLushanPainter(canvas, sheet, ink);
     voiceBuffer = narration;
     began = ctx.currentTime;
-    for (const buffer of [far, near]) {
-      const source = ctx.createBufferSource(),
-        gain = ctx.createGain();
-      gain.gain.value = 0;
-      source.buffer = buffer;
-      source.loop = true;
-      // 两端留有相同的 240ms 水声，跳过压缩边缘。两轨循环周期不同。
-      source.loopStart = 0.24;
-      source.loopEnd = buffer === far ? 16.44 : 6.24;
-      source.connect(gain);
-      gain.connect(ctx.destination);
-      source.start(0, source.loopStart);
-      water.push({ source, gain });
-    }
+    startLushanWater(ctx, water, far, near);
     if (!paused && ctx.state === 'running') resume();
     else pause();
     draw();

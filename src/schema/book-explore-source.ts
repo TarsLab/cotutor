@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { columnFacts, columnValue, validColumn } from './book-explore-column.ts';
 import { rankFacts, validRank } from './book-explore-rank.ts';
 import { abacusFacts } from './book-explore-abacus.ts';
 import { axisFacts, validAxis } from './book-explore-axis.ts';
@@ -36,6 +37,9 @@ const tool = z.discriminatedUnion('kind', [
     printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
       'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('column'), op: z.enum(['add', 'subtract']),
+    left: z.int().min(0).max(10000), right: z.int().min(0).max(10000),
+    unit: z.union([z.literal(10), z.literal(100), z.literal(1000)]).optional() }),
   z.strictObject({ kind: z.literal('rank'), mode: z.enum(['compare', 'ascending', 'descending']),
     numbers: z.array(z.int().min(0).max(10000)).min(2).max(6) }),
   z.strictObject({ kind: z.literal('abacus'), mode: z.enum(['read', 'build']), amount: z.int().min(0).max(10000),
@@ -141,6 +145,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'column' && (!validColumn(tool) || columnFacts(tool).demo !== last.demo[0] || slots.some(s => !s.role)))
+      return '加减法的数、单位、答格和示范须相符';
     if (tool.kind === 'rank' && (!validRank(tool) || rankFacts(tool).demo !== last.demo[0] ||
         slots.length > 0 && (tool.mode === 'compare' ? slots.length !== 1 || slots[0].role !== 'compare'
           : slots.length !== tool.numbers.length || slots.some((s, i) => s.role !== 'rank' || s.index !== i))))
@@ -192,6 +198,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       const role = s.role;
       if ((s.index !== undefined) !== (role === 'term' || role === 'rank')) return '数列或排序答格须指明位置';
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'column' ? columnValue(tool, role)
         : tool.kind === 'rank' ? role === 'compare' ? rankFacts(tool).sign : String(rankFacts(tool).values[j])
         : tool.kind === 'abacus' ? String(tool.amount)
         : tool.kind === 'axis' ? String(axisFacts(tool).result)

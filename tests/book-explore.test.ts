@@ -12,6 +12,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { columnChecks, columnFacts, columnResult, columnValue, validColumn, type ColumnTool } from '../src/schema/book-explore-column.ts';
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
@@ -86,6 +87,46 @@ printed.activity.parts[0].slots[0].role = 'product';
 printed.activity.keys[0][0][0] = '35';
 printed.explanation.methods[0].steps[1].write![0].text = '35';
 assert.ok(compile(printed));
+const difference: ColumnTool = { kind: 'column', op: 'subtract', left: 5002, right: 374 };
+const through = columnFacts(difference);
+assert.deepEqual(through.changes.filter(c => c.kind === 'borrow').map(c => c.top),
+  [[2, 0, 10, 4], [2, 10, 9, 4], [12, 9, 9, 4]]);
+assert.equal(through.changes.at(-1)!.written.slice().reverse().join(''), '4628');
+assert.equal(columnValue(difference, 'stepCount'), '3');
+assert.equal(columnValue(difference, 'tens'), '2');
+assert.equal(columnValue(difference, 'equation'), '5002-374=4628');
+assert.equal(columnValue(difference, 'tenThousands'), undefined);
+assert.deepEqual(columnChecks(difference).map(c => columnResult(c.tool)), [5002, 374]);
+const plus: ColumnTool = { kind: 'column', op: 'add', left: 9999, right: 1 };
+assert.equal(columnFacts(plus).exchanges, 4);
+assert.equal(columnChecks(plus)[0].tool.left, 1);
+assert.ok(!validColumn({ ...plus, right: 2 }));
+assert.ok(!validColumn({ ...difference, left: 300 }));
+assert.ok(!validColumn({ ...difference, unit: 10 }));
+assert.ok(!validColumn({ ...plus, left: 900, right: 2000, unit: 100 }));
+assert.ok(!validColumn({ ...plus, left: 0, right: 100, unit: 100 }));
+assert.ok(validColumn({ ...plus, left: 900, right: 600, unit: 100 }));
+for (let n = 0; n <= 10000; n++) {
+  const a = n ? (n * 4817 + 9) % (n + 1) : 0;
+  for (const t of [{ ...plus, left: a, right: n - a }, { ...difference, left: n, right: a }]) {
+    const { changes } = columnFacts(t);
+    for (const c of changes) {
+      if (c.kind === 'borrow') assert.equal(rodValue(c.top), t.left);
+      if (c.kind === 'carry') assert.equal(c.carry[c.place + 1], 1);
+      if (c.kind === 'write') assert.ok(c.digit >= 0 && c.digit < 10);
+    }
+    assert.equal(changes.at(-1)!.written.slice().reverse().join(''), String(columnResult(t)));
+  }
+}
+const written = question(difference);
+for (const slot of written.activity.parts[0].slots) slot.role = 'result';
+written.activity.keys[0][0] = ['4628', '4628'];
+written.explanation.methods[0].steps[1].write![0].text = '4628';
+assert.throws(() => compile(written), /加减法/);
+written.explanation.follow.entries[0].frames.at(-1)!.demo = [through.demo];
+assert.ok(compile(written));
+written.activity.keys[0][0][1] = '4728';
+assert.throws(() => compile(written), /题面与核对依据/);
 const pattern: ExploreTool = { kind: 'cycle', icon: 'bead', pattern: ['蓝', '红', '黄', '黄'], ordinal: 28 };
 assert.deepEqual(cycleFacts(pattern), { length: 4, groups: 7, remainder: 0, place: 4, result: '黄', name: '黄', demo: '第28个→组内第4个→黄' });
 assert.equal(cycleFacts({ ...pattern, ordinal: 29 }).place, 1);

@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { columnFacts, columnX } from './book-explore-column.ts';
 import { cardX, digitX, rankFacts } from './book-explore-rank.ts';
 import { abacusFacts, abacusX, beadY } from './book-explore-abacus.ts';
 import { axisFacts, axisX } from './book-explore-axis.ts';
@@ -63,6 +64,27 @@ export function exploreSteps(tool: ExploreTool) {
       } else {
         add('move', drag([x, 84], [x, 211]));
         add('count', swipe([left, 211], [left + span, 211]));
+      }
+      break;
+    }
+    case 'column': {
+      const { changes, result } = columnFacts(tool);
+      if (tool.unit) {
+        add('ready', tap(76, 92));
+        const down = tool.op === 'subtract';
+        const pos = down ? result / tool.unit : tool.left / tool.unit;
+        const upper: Point = [76 + (pos % 10) * 72, 92 + Math.floor(pos / 10) * 60];
+        const lower: Point = [76, 214];
+        add('move', down ? drag(upper, lower) : drag(lower, upper));
+        add('group', swipe([70, 306], [720, 306]));
+      } else {
+        add('ready', drag([667, 165], [columnX(0), 165]));
+        for (const step of changes) {
+          const x = columnX(step.place), prev = columnX(step.place + 1);
+          if (step.kind === 'borrow') add('move', drag([prev, 81], [x, 81]));
+          else if (step.kind === 'carry') add('move', drag([x, 247], [prev + 21, 157]));
+          else add('result', tap(x, 252));
+        }
       }
       break;
     }

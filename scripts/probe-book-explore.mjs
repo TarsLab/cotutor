@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { columnChecks, columnFacts } from '../src/schema/book-explore-column.ts';
 import { rankFacts } from '../src/schema/book-explore-rank.ts';
 import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
@@ -253,6 +254,29 @@ async function run() {
     await shot('自由标数');
     await buttons.getByRole('button', { name: '还原' }).tap();
     await test(value);
+  }
+  if (tool.kind === 'column' && !tool.unit) {
+    const board = guide.locator('svg[data-column-step]');
+    const group = guide.getByRole('group', { name: '回看与验算' });
+    const step = async name => group.getByRole('button', { name, exact: true }).tap();
+    const value = async text => assert.equal(await board.locator('[data-calculation]').getAttribute('data-calculation'), text);
+    await value(String(columnFacts(tool).result));
+    for (const { name, tool: trial } of columnChecks(tool)) {
+      await step(name);
+      await value('');
+      const { changes, result } = columnFacts(trial);
+      for (const c of changes) {
+        await step('下一步');
+        await value(c.written.slice().reverse().join(''));
+      }
+      await step('下一步');
+      await value(String(result));
+      await shot('验算' + name);
+      await step('上一步');
+      assert.equal(await board.getAttribute('data-column-step'), String(changes.length));
+    }
+    await step('原式');
+    await value(String(columnFacts(tool).result));
   }
   if (tool.kind === 'place') {
     const { end, column } = placeFacts(tool);

@@ -21,6 +21,7 @@ import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { RankPlay } from './book-explore-rank.tsx';
 import { AbacusPlay } from './book-explore-abacus.tsx';
 import { AxisPlay } from './book-explore-axis.tsx';
+import { ColumnPlay } from './book-explore-column.tsx';
 import { PlacePlay } from './book-explore-place.tsx';
 import { ClockPlay } from './book-explore-clock.tsx';
 import { StudyTable } from './book-study-guide.tsx';
@@ -86,6 +87,7 @@ function Picture({ frame, paused, finished, count, complete }: {
     if (tool.kind === 'rank' && tool.mode !== 'compare') return <RankPlay tool={tool} {...props}/>;
     if (tool.kind === 'abacus') return <AbacusPlay tool={tool} {...props}/>;
     if (tool.kind === 'axis') return <AxisPlay tool={tool} {...props}/>;
+    if (tool.kind === 'column' && !tool.unit) return <ColumnPlay tool={tool} {...props}/>;
     if (tool.kind === 'place') return <PlacePlay tool={tool} {...props}/>;
     if (tool.kind === 'clock') return <ClockPlay tool={tool} {...props}/>;
   }
@@ -166,7 +168,8 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
   const manual = !!work || picture.kind === 'explore' && (['clock', 'place', 'axis', 'abacus'].includes(picture.tool.kind) ||
-    picture.tool.kind === 'rank' && picture.tool.mode !== 'compare');
+    picture.tool.kind === 'rank' && picture.tool.mode !== 'compare' ||
+    picture.tool.kind === 'column' && !picture.tool.unit);
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';

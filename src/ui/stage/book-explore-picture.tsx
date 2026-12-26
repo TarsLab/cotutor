@@ -7,6 +7,7 @@ import { cluePoint, sourcePoint, trayPoint, type ExplorePicture } from '../../sc
 import type { Point } from '../../schema/book-lesson-story.ts';
 
 import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
+import { Column } from './book-explore-column.tsx';
 import { Ratio } from './book-explore-ratio.tsx';
 import { Rank } from './book-explore-rank.tsx';
 import { Abacus } from './book-explore-abacus.tsx';
@@ -124,6 +125,7 @@ function Division({ tool, step, fraction }: { tool: DivisionTool; step: number; 
 
 export function ExploreIllustration({ picture: { tool }, step, fraction }: ExploreScene) {
   if (tool.kind === 'divide') return <Division tool={tool} step={step} fraction={fraction}/>;
+  if (tool.kind === 'column') return <Column tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'ratio') return <Ratio tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'clock') return <Clock tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'rank') return <Rank tool={tool} step={step} fraction={fraction}/>;

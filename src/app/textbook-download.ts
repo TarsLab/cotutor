@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type GuideRelease, type MemberTextbook, type Workspace } from '../schema/index.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
-import { basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
+import { installPage76Trial, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
+import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
@@ -181,7 +182,7 @@ async function previousGuideUnit(root: string, source: string, unit: string) {
 }
 
 /** 会员目录核对原件和播放器后，依次复用完整单元、未改题稿、逐句录音。最后统一切代。 */
-export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
+async function downloadUnits(ws: Workspace, release: GuideRelease) {
   const sha256 = release.source;
   const dir = guideObjectsDir(ws.root, sha256);
   await mkdir(dir, { recursive: true });
@@ -213,7 +214,41 @@ export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
     }
     packs.push(pack);
   }
-  const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);
+  return combineGuideUnits(packs, sha256, release.extractor, release.revision);
+}
+
+export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
+  const combined = await downloadUnits(ws, release);
   checkGuideRelease(combined, release.minCotutor);
   return installZonePack(ws, JSON.stringify(combined), undefined, release, download);
+}
+
+// 未发版的逐题播放器只在验收入口声明此能力。正常会员目录和整册下载仍用 PACKAGE_VERSION。
+const page76Version = '0.6.7';
+
+/** 只从会员会话取得签名清单。默认取最新，验收时可在空白家庭指定起始修订。 */
+export async function requestPage76Trial(ws: Workspace, file: string, revision?: number) {
+  const pdf = await bookFile(ws.paths.textbooks, file);
+  if (!pdf || (await pdfIdentity(pdf)).sha256 !== SQUARES_SOURCE)
+    throw new Error('请先匹配第 76 页试点使用的人教数学二上原件');
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1))
+    throw new Error('第 76 页试点修订号不符');
+  const session = await memberSession(page76Version);
+  const key = zoneCatalogPath(SQUARES_SOURCE, BOOK_INDEX_VERSION);
+  const result = GuideReleaseSchema.safeParse(await session.pageGuideRelease(key, revision));
+  if (!result.success || revision !== undefined && result.data.revision !== revision)
+    throw new Error('第 76 页试点清单或修订号不符');
+  return result.data;
+}
+
+/** 仅供二上第 76 页会员试点，独立授权。与整册共用下载、原包还原和逐句录音校验。 */
+export async function downloadPage76Trial(ws: Workspace, release: GuideRelease) {
+  const [unit] = release.units;
+  if (release.title !== '数学二上第76页试点' || release.source !== SQUARES_SOURCE || release.extractor !== BOOK_INDEX_VERSION ||
+      release.minCotutor !== page76Version || release.units.length !== 1 || unit.id !== 'math-2a-p76' ||
+      unit.title !== '第76页三图' || unit.parts?.revision !== release.revision || unit.parts.questions.length !== 5 ||
+      unit.parts.questions.some(q => q.page !== 81 || !/^76-1\.[1-5]$/.test(q.zone)) || !release.audio)
+    throw new Error('第 76 页试点清单与原件或播放器不符');
+  const pack = await downloadUnits(ws, release);
+  return installPage76Trial(ws, pack, release, download);
 }

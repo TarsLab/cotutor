@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease, type MemberTextbook, type ZoneBook, type ZonePack } from '../schema/index.ts';
 import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
-import { materializePack, parseZonePack } from './textbook-pack.ts';
+import { jsonDigest, materializePack, parseZonePack } from './textbook-pack.ts';
 import { combineGuideUnits } from './textbook-guide-pack.ts';
 import { checkedActivityIndex, interactiveMath } from './textbook-activity-index.ts';
-import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
+import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { programPatchStatus } from './textbook-program-patch.ts';
 import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
   findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
@@ -108,14 +108,32 @@ export async function updateLocalGuide(ws: Workspace, data: string, backup: () =
   return install(ws, data, pack, { backup });
 }
 
-type Options = { release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
+/** 第 76 页试点只装进空白家庭或本试点的上一代。整册安装始终要求全书覆盖。 */
+export async function installPage76Trial(ws: Workspace, pack: ZonePack, release: GuideRelease, receive: ReceiveGuideClip) {
+  const c = pack.content, [page] = c.pages, [lesson] = c.lessons, [unit] = release.units;
+  const questions = page?.zones[0]?.children ?? [];
+  if (pack.audio || pack.sha256 !== jsonDigest(c) || c.source.sha256 !== SQUARES_SOURCE || c.layout !== 'math' ||
+      release.source !== c.source.sha256 || c.extractor !== release.extractor || release.minCotutor !== '0.6.7' ||
+      c.revision !== release.revision || release.units.length !== 1 || unit.id !== 'math-2a-p76' ||
+      !unit.parts || unit.parts.revision !== c.revision || !release.audio || c.toc.length || c.lessons.length !== 1 ||
+      lesson.title !== '第76页三图' || lesson.from !== 76 || lesson.to !== 76 || lesson.pages[0] !== 81 || lesson.pages[1] !== 81 ||
+      c.pages.length !== 1 || page.page !== 81 || page.printed !== 76 || page.fallback ||
+      page.zones.length !== 1 || page.zones[0].id !== '76-1' || page.zones[0].explanation || page.zones[0].teacher?.activity ||
+      questions.length !== 5 ||
+      questions.some((q, i) => q.id !== '76-1.' + (i + 1) || q.children?.length ||
+        !q.explanation || !!q.explanation.audio !== (i === 2) || q.teacher?.activity?.layout !== 'illustration'))
+    throw new Error('第 76 页试点讲稿与原页不符');
+  return install(ws, JSON.stringify(pack), pack, { release, receive, page76: true });
+}
+
+type Options = { page76?: true; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
   update?: { book:MemberTextbook; token:string; take:number[] } };
 
 async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
   const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
   // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
   if (interactiveMath(c) && (release || c.pages.some(p => p.zones.some(hasGuide))))
-    checkedActivityIndex(c, !!release);
+    checkedActivityIndex(c, !!release && !opts.page76);
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
   const audio = await prepareGuideAudio(ws.root, pack, release, opts.receive);
@@ -131,6 +149,10 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
     if (opts.firstOnly && (current !== root || !await emptyLegacyZones(legacy))) throw new ZoneInstallConflict('本机已有分块或讲稿，已保留原有内容。');
     const active = current === root ? await activeZoneDir(legacy) : current;
     const meta = await readZoneBook(active);
+    if (opts.page76 && (current === root ? !await emptyLegacyZones(legacy) :
+      !meta?.pack?.commit || meta.pack.units?.length !== 1 || meta.pack.units[0].id !== 'math-2a-p76' ||
+      Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81))
+      return conflict('本机已有其他分块或讲稿，请在独立的试点家庭验收第 76 页。');
     if (current !== root && id.sha256 === MATH_2B_SOURCE && (await programPatchStatus(ws, id.sha256))?.rollback)
       return conflict('请先在课本页回退第 61 页转盘，再安装整册。');
     if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');

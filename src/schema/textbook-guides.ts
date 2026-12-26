@@ -51,6 +51,9 @@ export const GuideReleaseSchema = z
     commit: z.string().regex(/^[a-f0-9]{40}$/),
     review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
+    audio: z.array(z.strictObject({
+      sha256: hash, bytes: positive.max(1024 * 1024), url: z.string().min(1),
+    })).min(1).max(8192).optional(),
     units: z
       .array(
         z.strictObject({ id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), url: z.string().min(1) })

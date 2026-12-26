@@ -4,7 +4,7 @@
  */
 import type { BookGridTool } from './book-grid.ts';
 import { gridModes, type GridSeries } from './book-grid-series.ts';
-import type { BookFollow } from './book-explanation.ts';
+import type { BookExplanation, BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide, pageTool } from './book-page-steps.ts';
 import { bookPlan } from './book-activity.ts';
@@ -38,6 +38,13 @@ export function followCues(follow: BookFollow, starts: number[], start?: number)
   const entries = start === undefined ? follow.entries : [follow.entries[at]];
   return [...new Set(entries.flatMap(entry => entry.kind === 'grid' ? entry.cues :
     entry.frames.flatMap(frame => [frame.speech, ...frame.counts ?? []])))];
+}
+
+/** 制稿和家庭安装按相同顺序核对整题。保留计数的每个动作，只有声音按原文去重。 */
+export function guideAudioTexts(script: BookExplanation): string[] {
+  const words = new Set(script.follow ? followCues(script.follow, []) : []);
+  for (const method of script.methods) for (const step of method.steps) words.add(step.say);
+  return [...words];
 }
 
 export function pageCues(zone: string, start?: number, follow?: BookFollow): string[] {

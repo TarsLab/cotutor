@@ -2,7 +2,7 @@
  * 服务的路由层:route(method, path, ctx, body) → {status, json|html},测试不用起端口。
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
- * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
+ * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
@@ -82,6 +82,7 @@ import { parentVaultRoute } from './parent-vault.ts';
 import { PARENT_COURSEWARE_PAGE } from '../../ui/parent/parent-courseware-page.ts';
 import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
 import { sayBookPreview } from './book-preview.ts';
+import { guideTrack } from './guide-track.ts';
 import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
 import { parentMemberRoute } from './parent-member.ts';
@@ -1044,11 +1045,17 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!/^\d{4}-\d+$/.test(job) || !/^[12]$/.test(slot)) return empty;
         const clip = await ctx.runner.homeworkExample(tutor, date, thread, job, Number(slot)).catch(() => null);
         if (!clip) return empty;
-        if (q.get('audio') !== '1') return { status: 200, json: clip, cacheControl: 'no-store' };
-        // 和课本点读用同一个声音与字时间。只合成这几步，拖动音频也听不到后续解法。
-        const voice = cardVoice(ws.config.tutors, tutor);
+        const { recording, ...visible } = clip;
+        if (q.get('audio') !== '1') return { status: 200, json: recording ? { ...visible, recorded: true } : visible, cacheControl: 'no-store' };
+        // 只给借例的几步配音，拖到音频末尾也听不到后续解法。
         const guide = clip.zonePage.zones[0]?.explanation;
-        if (!voice || !guide) return empty;
+        if (!guide) return empty;
+        if (recording) {
+          const track = await guideTrack(ws, recording.source, { ...guide, audio: recording.audio }, guide.methods[0].steps, 'example');
+          return track ? { status: 200, json: { times: [track.times], end: track.end, audio: track.audio }, cacheControl: 'no-store' } : empty;
+        }
+        const voice = cardVoice(ws.config.tutors, tutor);
+        if (!voice) return empty;
         const texts = [{ no: 1, line: { n: clip.zonePage.page, i: -1 }, rows: [], sents: guide.methods[0].steps.map(s => s.say) }];
         const r = await synthesizeTimed({ text: readLessonText(texts), voice }, { cacheDir: ws.dirs.tts, env: process.env });
         return r.file ? { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') }, cacheControl: 'no-store' } : empty;
@@ -1190,7 +1197,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           }
         }
       }
-      return json ? { status: 200, body: Buffer.from(json), contentType: 'application/json' } : { status: 404, json: { error: 'not_found' } };
+      if (!json) return { status: 404, json: { error: 'not_found' } };
+      const { audio: _audio, ...script } = JSON.parse(json);
+      return { status: 200, body: Buffer.from(JSON.stringify(script)), contentType: 'application/json' };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。

@@ -2,7 +2,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type MemberTextbook, type Workspace } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type GuideRelease, type MemberTextbook, type Workspace } from '../schema/index.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
 import { basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
@@ -143,23 +143,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
       const release = GuideReleaseSchema.parse(found);
       if (release.source !== sha256 || release.extractor !== BOOK_INDEX_VERSION || !memberCompatible(PACKAGE_VERSION, release.minCotutor))
         throw new Error('讲稿与选定的原件或播放器版本不符');
-      const dir = guideObjectsDir(ws.root, sha256);
-      await mkdir(dir, { recursive: true });
-      const packs = [];
-      for (const unit of release.units) {
-        const file = join(dir, unit.sha256 + '.zones.json');
-        let bytes = await readFile(file).catch(() => null);
-        if (!bytes || bytes.length !== unit.bytes || digest(bytes) !== unit.sha256) {
-          bytes = await download(unit);
-          const tmp = file + '.' + randomUUID() + '.tmp';
-          try { await writeFile(tmp, bytes); await rename(tmp, file); }
-          finally { await rm(tmp, { force: true }); }
-        }
-        packs.push(parseZonePack(bytes.toString('utf8')));
-      }
-      const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);
-      checkGuideRelease(combined, release.minCotutor);
-      return withBookAudio(ws, sha256, await installZonePack(ws, JSON.stringify(combined), undefined, release));
+      return withBookAudio(ws, sha256, await downloadGuideUnits(ws, release));
     }
     manifest = await session.zoneRelease(key).catch(e => {
       throw locked && e instanceof MemberRequestError && e.status === 404 ? locked : e;
@@ -180,3 +164,27 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
 }
 
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+/** 会员目录核对原件和播放器后，按摘要复用单元、逐句录音。两者都验证通过才切换整册。 */
+export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
+  const sha256 = release.source;
+  const dir = guideObjectsDir(ws.root, sha256);
+  await mkdir(dir, { recursive: true });
+  const packs = [];
+  for (const unit of release.units) {
+    const file = join(dir, unit.sha256 + '.zones.json');
+    let bytes = await readFile(file).catch(() => null);
+    if (!bytes || bytes.length !== unit.bytes || digest(bytes) !== unit.sha256) {
+      bytes = await download(unit);
+      const tmp = file + '.' + randomUUID() + '.tmp';
+      try { await writeFile(tmp, bytes); await rename(tmp, file); }
+      finally { await rm(tmp, { force: true }); }
+    }
+    const pack = parseZonePack(bytes.toString('utf8'));
+    if (pack.audio) throw new Error('会员讲稿单元须单独交付录音');
+    packs.push(pack);
+  }
+  const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);
+  checkGuideRelease(combined, release.minCotutor);
+  return installZonePack(ws, JSON.stringify(combined), undefined, release, download);
+}

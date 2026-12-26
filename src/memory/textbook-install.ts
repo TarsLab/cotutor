@@ -13,13 +13,14 @@ import { programPatchStatus } from './textbook-program-patch.ts';
 import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
   findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
+import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
-export async function installZonePack(ws: Workspace, data: string, expected?: ZoneRelease, release?: GuideRelease) {
+export async function installZonePack(ws: Workspace, data: string, expected?: ZoneRelease, release?: GuideRelease, receive?: ReceiveGuideClip) {
   const pack = parseZonePack(data), c = pack.content;
   if (expected && (expected.source !== c.source.sha256 || expected.revision !== c.revision || expected.extractor !== c.extractor)) throw new Error('下载内容与清单不符');
-  return install(ws, data, pack, { release });
+  return install(ws, data, pack, { release, receive });
 }
 
 // adopt 会在旧目录写入一本没有分块页的 book.json。只有这种登记或完全空白时，才可直接装第一版。
@@ -107,7 +108,7 @@ export async function updateLocalGuide(ws: Workspace, data: string, backup: () =
   return install(ws, data, pack, { backup });
 }
 
-type Options = { release?: GuideRelease; backup?: () => Promise<void>; firstOnly?: boolean;
+type Options = { release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
   update?: { book:MemberTextbook; token:string; take:number[] } };
 
 async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
@@ -117,6 +118,7 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
     checkedActivityIndex(c, !!release);
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
+  const audio = await prepareGuideAudio(ws.root, pack, release, opts.receive);
   index.file = file;
   index.title = file.replace(/\.pdf$/i, '');
   const root = installedZonesDir(ws.root, id.sha256);
@@ -199,7 +201,9 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
         const objects = guideObjectsDir(ws.root, id.sha256);
         await mkdir(objects, { recursive: true });
         const tmp = join(objects, generation + '.tmp');
-        try { await writeFile(tmp, data); await rename(tmp, join(objects, pack.sha256 + '.zones.json')); }
+        // 原包只留带引用的原始 content，保留字段顺序以便复核摘要，避免再存一份 base64。
+        const original = pack.audio ? JSON.stringify({ ...JSON.parse(data), audio: undefined }) : data;
+        try { await writeFile(tmp, original); await rename(tmp, join(objects, pack.sha256 + '.zones.json')); }
         finally { await rm(tmp, { force: true }); }
       }
       // 旧 vault 与 workspace 使用不同的锁。暂存期间旧工具有可能刚写入手校页。
@@ -216,7 +220,7 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
       throw e;
     } finally { await rm(pointer, { force: true }); }
   });
-  return { file, sha256: id.sha256, revision: c.revision, pages: pages.length, ...(rollback ? {rollback,kept:[...kept]} : {}) };
+  return { file, sha256: id.sha256, revision: c.revision, pages: pages.length, ...(audio ? { guideAudio: audio } : {}), ...(rollback ? {rollback,kept:[...kept]} : {}) };
 }
 
 /** 导入、旧下载和本机同步没有冲突选择步骤。覆盖范围内遇到家庭稿或无法核对的来源时停下。 */

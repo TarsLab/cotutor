@@ -66,8 +66,20 @@ export const BookFollowSchema = z.strictObject({
 });
 export type BookFollow = z.infer<typeof BookFollowSchema>;
 
+// 普通数学题按原文摘要复用跟学和不同讲法的录音。这里只带随稿的引用，MP3 不进课页。
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const GuideClipSchema = z.strictObject({
+  textSha256: digest, sha256: digest, bytes: z.int().positive().max(1024 * 1024), durationMs: z.int().positive().max(120_000),
+});
+export type GuideClip = z.infer<typeof GuideClipSchema>;
+const audio = z.strictObject({
+  v: z.literal(1), voice: z.string().trim().min(1).max(100),
+  clips: z.array(GuideClipSchema).min(1).max(512),
+});
+
 export const BookExplanationSchema = z.strictObject({
   follow: BookFollowSchema.optional(),
+  audio: audio.optional(),
   /** 连同小问和图表里的格一起定位。 */
   nested: z.literal(true).optional(),
   /** 旧讲稿里讲解入口的位置，读得进来，不再画。 */

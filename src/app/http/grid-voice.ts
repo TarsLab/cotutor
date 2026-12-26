@@ -1,11 +1,12 @@
 /**
  * GET /api/kid/textbook/grid-voice?tutor&zone&start&cue[&b&generation] 取当前小问的第 cue 句配音，从零编号。
  * GET /api/kid/textbook/grid-voice?tutor&feedback 取刚刚交卷时老师选中的一句，不能按题号遍历讲评。
- * 与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
+ * 有逐句录音的题只读本机，旧题与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
  * 缓存键包含音色，页面地址不含音色，换老师声音后浏览器必须回家庭服务重取。
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { readGuideClip } from '../../memory/textbook-guide-audio.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { questionPage, questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
@@ -46,15 +47,22 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   if (!page) return;
   const json = await questionText(ws.root, index, page, zone);
   if (!json) return;
-  const { methods, follow } = JSON.parse(json) as BookExplanation;
+  const script = JSON.parse(json) as BookExplanation;
+  const { methods, follow } = script;
   const starts = methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-  if (follow) return followCues(follow, starts, Number(start))[Number(cue)];
+  if (!follow) return;
+  const text = followCues(follow, starts, Number(start))[Number(cue)];
+  if (text && script.audio) return { clip: await readGuideClip(ws.root, index.sha256, script, text) };
+  return text;
 }
 
 export async function gridVoice(ws: Workspace, q: URLSearchParams): Promise<RouteResult> {
   const id = q.get('tutor') ?? '', tutor = ws.config.tutors[id];
   const text = tutor?.enabled && canonicalSubject(tutor.subject) === '数学' && await voiceText(ws, id, q);
   if (!text) return { status: 404, json: { error: 'not_found' } };
+  if (typeof text === 'object') return text.clip
+    ? { status: 200, body: text.clip.data, contentType: 'audio/mpeg', cacheControl: 'no-store' }
+    : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
   const voice = cardVoice(ws.config.tutors, id);
   const result = voice && await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, timeoutMs: 8000 });
   return result && result.file

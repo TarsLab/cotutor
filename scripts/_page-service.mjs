@@ -13,6 +13,7 @@ import { PROBE_WAV } from './_quiet.mjs';
 
 export async function pageService(dir, options = {}) {
   const live = options.liveMathBrain || options.liveChineseBrain;
+  if (options.offlineOnly && (live || options.catalog || options.member)) throw new Error('断网探针只支持临时家庭和本机替身');
   if (live) {
     const math = options.liveMathBrain && options.mathTextbook && !options.liveChineseBrain && !options.chineseTextbook;
     const chinese = options.liveChineseBrain && options.chineseTextbook && !options.liveMathBrain && !options.mathTextbook;
@@ -42,6 +43,10 @@ export async function pageService(dir, options = {}) {
       else delete env.COTUTOR_MEMBER_URL;
     }
     const args = [fileURLToPath(import.meta.url), home, JSON.stringify(settings)];
+    if (options.offlineOnly) {
+      delete env.COTUTOR_ZONES_URL;
+      delete env.COTUTOR_MEMBER_URL;
+    }
     if (offline) {
       delete env.COTUTOR_ZONES_URL;
       args.push('', workspace);
@@ -70,7 +75,7 @@ export async function pageService(dir, options = {}) {
     get base() { return base; },
     workspace, squareImages,
     get offlineFetches() { return offlineFetches; },
-    ...((catalog || member) && {
+    ...((catalog || member || options.offlineOnly) && {
       async restartOffline() {
         await stop();
         await start(true);
@@ -108,9 +113,9 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson }, brainHome, offlineRoot) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly }, brainHome, offlineRoot) {
   delete process.env.COTUTOR_WORKSPACE;
-  if (offlineRoot) {
+  if (offlineRoot || offlineOnly) {
     // 冷启动仅保留本机替身。不能让回环地址通过重定向把请求转到外网。
     const request = globalThis.fetch;
     globalThis.fetch = async (input, init) => {

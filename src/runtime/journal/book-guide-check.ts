@@ -5,6 +5,7 @@
 import { legacyRelation } from '../../schema/book-relation-source.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
+import { guideAudioObjects } from '../../memory/textbook-guide-audio.ts';
 import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
 import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
@@ -34,7 +35,7 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));
   };
-  const minimum = content.source.sha256 === MATH_2B_SOURCE ? '0.6.7'
+  const minimum = guideAudioObjects(content).size || content.source.sha256 === MATH_2B_SOURCE ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))

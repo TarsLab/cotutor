@@ -113,7 +113,8 @@ export async function attachHomeworkMethods(ws: Workspace, pack: ContextPack, op
 
 /** 只接受本轮保存的出处。作业本可能留到换书或换包之后，不能用旧的授权去读新版同号题。 */
 export async function homeworkExample(ws: Workspace, tutor: string, now: Date, source: Source):
-  Promise<{ file: string; printed: number; name: string; zonePage: ZonePage } | null> {
+  Promise<{ file: string; printed: number; name: string; zonePage: ZonePage;
+    recording?: { source: string; audio: NonNullable<BookExplanation['audio']> } } | null> {
   const { file, generation, printed, page, zone, method, name, demoSteps } = source;
   if (!demoSteps || !generation || canonicalSubject(ws.config.tutors[tutor]?.subject) !== '数学') return null;
   try {
@@ -133,6 +134,8 @@ export async function homeworkExample(ws: Workspace, tutor: string, now: Date, s
     if (found.length !== 1 || !q.explanation || JSON.stringify(q.explanation) !== await questionText(ws.root, index, page, zone)) return null;
     const explanation = homeworkDemo(q.explanation, method, name);
     if (!explanation || explanation.methods[0].steps.length !== demoSteps) return null;
-    return { file, printed, name, zonePage: { page, zones: [{ id: q.id, kind: q.kind, label: q.label, box: q.box, explanation }] } };
+    const audio = q.explanation.audio;
+    return { file, printed, name, ...(audio && { recording: { source: index.sha256, audio } }),
+      zonePage: { page, zones: [{ id: q.id, kind: q.kind, label: q.label, box: q.box, explanation }] } };
   } catch { return null; }
 }

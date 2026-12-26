@@ -17,6 +17,13 @@ import { ruleZones } from './textbook-zones-rules.ts';
 export function kidBookLines(sha: string, source: readonly BookPage[], picked: readonly ZonePage[]) {
   const pages = source.map(({ cells: _cells, ...page }) => page);
   const zones = picked.map(zonesKidPage);
+  // 录音只在服务端按题取。重录同一句不改变作答对应的题面版本。
+  for (const sheet of zones) walkZones(sheet.zones, q => {
+    if (q.explanation?.audio) {
+      const { audio: _audio, ...script } = q.explanation;
+      q.explanation = script;
+    }
+  });
   const hash = createHash('sha256').update(sha).update(JSON.stringify([pages, zones]));
   // 题面放在 teacher 下，公开题区里看不到。只换参数也要拒绝旧页交卷，单改备课不打断孩子。
   for (const sheet of picked) walkZones(sheet.zones, q => {

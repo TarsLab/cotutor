@@ -337,7 +337,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
   const blank = (text: string) => <span>{text}</span>;
   const gesture = { image, blocked, onSave: storeMove };
-  const number = spec && 'badge' in spec ? spec.badge : undefined;
+  // 题号圆钮只放数字或单字。长栏目名仍由无障碍题名和题干说明。
+  const number = spec?.layout === 'explore' && !/^\d{1,2}$|^.$/u.test(spec.badge)
+    ? '学' : spec && 'badge' in spec ? spec.badge : undefined;
   const headings = illustrated?.headings;
   const title = lessonHeading(zone);
   const question = (ids: string[], group: number) => {

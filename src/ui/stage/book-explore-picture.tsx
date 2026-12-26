@@ -7,6 +7,7 @@ import { cluePoint, sourcePoint, trayPoint, type ExplorePicture } from '../../sc
 import type { Point } from '../../schema/book-lesson-story.ts';
 
 import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
+import { Clock } from './book-explore-clock.tsx';
 import { Cycle, Flower } from './book-explore-cycle.tsx';
 
 export type ExploreScene = { picture: ExplorePicture; step: number; fraction: number };
@@ -118,6 +119,7 @@ function Division({ tool, step, fraction }: { tool: DivisionTool; step: number; 
 
 export function ExploreIllustration({ picture: { tool }, step, fraction }: ExploreScene) {
   if (tool.kind === 'divide') return <Division tool={tool} step={step} fraction={fraction}/>;
+  if (tool.kind === 'clock') return <Clock tool={tool} step={step} fraction={fraction}/>;
   if (tool.kind === 'cycle') return <Cycle tool={tool} step={step} fraction={fraction}/>;
   const n = tool.cards.length, f = progress(step, fraction, 1);
   const from = cluePoint(n, n - 1), to = cluePoint(n, 0);

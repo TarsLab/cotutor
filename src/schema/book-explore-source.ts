@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
 import { cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
@@ -14,7 +15,8 @@ const slot = z.strictObject({
   label, as: z.enum(['digits', 'character', 'unit', 'equation', 'fact']),
   extra: z.literal(true).optional(),
   role: z.enum(['total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
-    'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare']).optional(),
+    'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare',
+    'hour', 'minute', 'elapsedHours', 'elapsedMinutes', 'elapsedSeconds', 'hourMarks', 'ticksPerMark', 'ticks']).optional(),
 });
 const oneDigit = z.string().regex(/^[0-9_]$/u);
 const twoDigits = z.string().regex(/^[0-9_]{1,2}$/u);
@@ -24,6 +26,9 @@ const tool = z.discriminatedUnion('kind', [
     printedQuotient: z.int().min(1).max(9).optional(),
     mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle',
       'cake', 'bread', 'rose', 'coin', 'chick', 'egg', 'apple', 'pear', 'peach']) }),
+  z.strictObject({ kind: z.literal('clock'), mode: z.enum(['read', 'parts', 'ticks', 'hour', 'minute', 'second', 'span']),
+    hour: z.int().min(1).max(12), minute: z.int().min(0).max(59), second: z.int().min(0).max(59).optional(),
+    minutes: z.int().min(1).max(720).optional() }),
   z.strictObject({ kind: z.literal('cycle'), ordinal: z.int().min(1).max(999),
     icon: z.enum(['flag', 'bead', 'light', 'flower', 'shape', 'track']),
     unit: z.enum(['面', '颗', '盏', '朵', '盆', '个', '列']).optional(),
@@ -85,6 +90,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'clock' && ((tool.mode === 'span') !== (tool.minutes !== undefined) ||
+        clockFacts(tool).demo !== last.demo[0])) return '钟面、经过时间和示范须相符';
     if (tool.kind === 'cycle') {
       const set = tool.icon === 'track' ? ['1', '2', '3', '4'] : tool.icon === 'shape' ? ['星', '方', '圆', '三角'] : ['黄', '红', '蓝', '绿', '白'];
       if (tool.pattern.some(item => !set.includes(item)) || cycleFacts(tool).demo !== last.demo[0].replace(/\s/g, ''))
@@ -116,6 +123,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'clock' ? clockValue(tool, role)
         : tool.kind === 'cycle' ? cycleValue(tool, role) : undefined)))
         return '题面与核对依据不符';
     }

@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';
 import { MATH_2B_SOURCE, pageGroups, pencilY } from '../src/schema/book-squares.ts';
@@ -125,6 +126,29 @@ async function run() {
     .evaluate(el => [...el.children].map(line => line.textContent));
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
+  const tool = plan.parts[plan.starts.indexOf(first)].tool;
+  if (tool.kind === 'clock') {
+    const { end } = clockFacts(tool);
+    const buttons = guide.locator('.bk-clock-tools');
+    const face = guide.locator('svg[data-clock-play]');
+    const read = async t => assert.ok((await face.locator('[data-clock]').getAttribute('data-clock')).startsWith(timeLabel(t)));
+    await buttons.getByRole('button', { name: '分针', exact: true }).tap();
+    await read(end);
+    await buttons.getByRole('button', { name: '＋1分' }).tap();
+    await read(end + 60);
+    await buttons.getByRole('button', { name: '−1分' }).tap();
+    const [from, to] = await face.evaluate(el => [[221, 60], [331, 170]].map(([x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM());
+      const offset = window.frameElement.getBoundingClientRect();
+      return { x: p.x + offset.x, y: p.y + offset.y };
+    }));
+    await drag(from, to);
+    await read(end + 900);
+    await shot('自由拨针');
+    await drag(to, from);
+    await read(end);
+    await buttons.getByRole('button', { name: '还原' }).tap();
+  }
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'hidden' });
   console.log(engine, mathTitle, zone, '跟学和示范通过', first, demo);
@@ -148,6 +172,12 @@ async function run() {
       assert.equal(await pad.getAttribute('data-zone'), zone);
     }
     await open();
+    assert.ok(await pad.locator('.bk-paper-number').evaluate(el => {
+      const label = document.createRange();
+      label.selectNodeContents(el);
+      const rect = label.getBoundingClientRect();
+      return rect.height <= el.clientHeight + 2 && rect.width <= el.clientWidth + 2;
+    }), '题号不应挤出圆钮');
     await shot('答卷');
     const ids = fields.map(id => sheet.page + '.' + id);
     const strokes = [];
@@ -175,6 +205,7 @@ async function run() {
     await medal.waitFor({ state: 'attached' });
     await page.locator('#st-x').tap();
     await page.locator('#stage.on').waitFor({ state: 'hidden' });
+    await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
     await tile.tap();
     await medal.waitFor({ state: 'attached' });
     await open();

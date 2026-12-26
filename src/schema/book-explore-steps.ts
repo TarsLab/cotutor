@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { clockFacts, clockPoint } from './book-explore-clock.ts';
 import { distribution, type DivisionTool } from './book-explore-math.ts';
 
 export type ExplorePicture = { kind: 'explore'; tool: ExploreTool };
@@ -44,6 +45,24 @@ export function exploreSteps(tool: ExploreTool) {
         const end = trayPoint(tool, groups - 1);
         if (used > tool.by) add('group', swipe([74, 220], [Math.max(284, end[0]), 220]));
         add('count', tap(...(used < tool.total ? sourcePoint(tool, used) : end)));
+      }
+      break;
+    }
+    case 'clock': {
+      const { start } = clockFacts(tool);
+      if (tool.mode === 'read' || tool.mode === 'parts') {
+        add('ready', tap(...clockPoint(start / 43200, 66)));
+        add('count', tap(...clockPoint(start / 3600, 100)));
+        if (tool.mode === 'parts') add('group', tap(...clockPoint(start / 60, 126)));
+        else add('group', swipe([440, 242], [721, 242]));
+      } else if (tool.mode === 'ticks') {
+        add('ready', tap(...clockPoint(1 / 24, 137)));
+        add('count', swipe([442, 156], [728, 156]));
+        add('group', tap(581, 271));
+      } else {
+        add('ready', tap(...clockPoint(start / 43200, 62)));
+        add('move', drag([442, 239], [589, 239]));
+        add('count', drag([589, 239], [736, 239]));
       }
       break;
     }

@@ -17,6 +17,7 @@ import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import { ClockPlay } from './book-explore-clock.tsx';
 import { StudyTable } from './book-study-guide.tsx';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
 import { quotient } from '../../schema/book-lesson-story.ts';
@@ -74,6 +75,9 @@ function Picture({ frame, paused, finished, count, complete }: {
   const action = !paused && !finished ? frame.action : undefined;
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
+  if (frame.demo && frame.picture.kind === 'explore' && frame.picture.tool.kind === 'clock') {
+    return <ClockPlay tool={frame.picture.tool} title={frame.title} demo={frame.demo} paused={paused}/>;
+  }
   if (frame.picture.kind === 'study' && frame.picture.task === 'hideCell' && frame.picture.index === 1 && frame.demo) {
     return <GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
@@ -141,6 +145,8 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const explore = explorePlan(zone);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
+  // 拨针和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
+  const manual = picture.kind === 'explore' && picture.tool.kind === 'clock';
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
@@ -170,13 +176,15 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
           onChange={e => onChoose(Number(e.currentTarget.value))}>
           {script.entries.map((entry, i) => <option key={entry.hit} value={explore.starts[i]}>{i + 1} · {entry.hit}</option>)}
         </select>}
+      {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
+        disabled={paused} onClick={() => onNext(next)}>下一问</button>}
     </div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>
           <MultiplesIllustration picture={overview.picture} step={overview.step} fraction={1} overview/>
         </svg>}
-      ready={!!ready} onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
+      ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count}
         complete={() => {
           if (voice.isPaused()) return;

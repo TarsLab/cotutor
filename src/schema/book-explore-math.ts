@@ -21,7 +21,7 @@ export function divisionValue(t: DivisionTool, role: NonNullable<ExplorePart['sl
     more: (t.by - left) % t.by, capacity: q + Number(left > 0), maximum: t.by - 1, limit: q,
     cycle: left || t.by, division: '÷', times: '×', plus: '+', result: q, equation: divisionResult(t), compare: '<',
   };
-  return String(answers[role]);
+  if (Object.hasOwn(answers, role)) return String(answers[role as keyof typeof answers]);
 }
 
 // 余零时数到的是最后一个完整组的末项，不能在下一组取第一项。

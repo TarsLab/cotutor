@@ -5,6 +5,7 @@
 import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
 import { shortestRoutes, networkSteps } from './book-math-network.ts';
 import { linksShape, linkProblem, networkDemo } from './book-math-network-source.ts';
+import { cornersTool, cornersProblem, tagsShape } from './book-math-corners-source.ts';
 import { angleTool, angleProblem, angleShape } from './book-math-angle-source.ts';
 import { compassTool, transferTool, compassProblem, strideShape } from './book-math-compass-source.ts';
 import { straightTool, straightProblem, traceShape } from './book-math-straight-source.ts';
@@ -24,7 +25,8 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, z.strictObject({ kind:z.literal('network') }),
+  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool,
+  z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
   z.strictObject({ kind: z.literal('bars'), rows: z.array(z.strictObject({
@@ -39,6 +41,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...shadeShape }),
   z.strictObject({ ...field, ...traceShape }),
   z.strictObject({ ...field, ...angleShape }),
+  z.strictObject({ ...field, ...tagsShape }),
   z.strictObject({ ...field, ...strideShape }),
   z.strictObject({ ...field, ...linksShape }),
   z.strictObject({ ...field, ...serialShape }),
@@ -89,6 +92,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         if (issue || printed.includes(id) || part.coupled) return issue ?? '连线请单独放在作答区';
       }
       if (b.kind === 'strides' && (part.tool.kind !== 'transfer' || printed.includes(id))) return '移取长度请用独立的作图格';
+      if (b.kind === 'tags' && (part.tool.kind !== 'corners' || printed.includes(id))) return '标角请用图形作答';
       if (b.kind === 'angles' && (part.tool.kind !== 'angle' || printed.includes(id))) return '作角请使用独立点子图';
       if (b.kind === 'trace' && (part.tool.kind !== 'straight' || printed.includes(id))) return '点图画线请用独立答格';
       if (b.kind === 'faces' && (part.tool.kind !== 'fold' || printed.includes(id))) return '标面请使用独立展开图';
@@ -119,6 +123,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'compass' || part.tool.kind === 'transfer') {
       const issue = compassProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'corners') {
+      const issue = cornersProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'angle') {

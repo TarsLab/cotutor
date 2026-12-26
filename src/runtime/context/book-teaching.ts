@@ -2,7 +2,8 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
-import { gridOpening, readAngles } from '../../schema/book-math-angle.ts';
+import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
+import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
@@ -285,6 +286,17 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'tags' && slot.part.tool.kind === 'corners') {
+      if (choseNone(strokes)) return position + (graph.mode==='标直角'?'孩子选了没有直角。':'孩子选了没有角。');
+      const tags = readTags(graph, strokes);
+      if (!tags?.size) return position;
+      const tool = slot.part.tool, list = cornerList(tool);
+      return position + '孩子标了' + [...tags].map(([i,k])=>{
+        const w=list[i];
+        return cornerPlace(tool,w) + (k ? '，选作'+angleKinds[k-1] : '') +
+          '，此处' + (w.type?'是'+w.type:'接着弧线');
+      }).join('。') + '。';
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

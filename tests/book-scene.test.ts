@@ -158,6 +158,9 @@ try {
     width:745, height:2097, flakes:120, melt:3, vapor:4, cloud:6,
   }};
   const fishing: LandscapeDesign = { ...controls, renderer:'fishing', art:{ width:323, height:415, shoal:5, wave:.6 } };
+  const rainbow: LandscapeDesign = { ...controls, renderer:'rainbow', sound:fields.sound,
+    clock:{ ...clock, marks:Array.from({length:27}, (_, i) => i), end:27 },
+    art:{ width:804, height:1622, water:7, mirror:12, moon:15, swing:21, cloud:23 } };
   for (const [page, entry, design] of [
     [87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts],
     [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
@@ -174,7 +177,7 @@ try {
   const folder = join(dir, '.cotutor', 'book-films', sha256);
   await mkdir(folder, { recursive:true });
   for (const [n, title, design, other] of [
-    [23, '树之歌', grove, grapes], [52, '葡萄沟', grapes, thaw], [92, '雪孩子', thaw, snow],
+    [23, '树之歌', grove, grapes], [33, '彩虹', rainbow, fields], [52, '葡萄沟', grapes, thaw], [92, '雪孩子', thaw, snow],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -224,15 +227,26 @@ try {
   rejectArt(fishing, { shoal:0 });
   rejectArt(fishing, { shoal:11 });
   rejectArt(fishing, { wave:1.01 });
+  assert.ok(BookSceneSchema.safeParse({ ...scene, design:{ ...rainbow, art:{ ...rainbow.art, water:0 } } }).success);
+  rejectArt(rainbow, { height:811 });
+  rejectArt(rainbow, { water:-1 });
+  rejectArt(rainbow, { mirror:7 });
+  rejectArt(rainbow, { moon:11 });
+  rejectArt(rainbow, { swing:15 });
+  rejectArt(rainbow, { cloud:21 });
+  rejectArt(rainbow, { cloud:rainbow.clock.marks.at(-1) });
   // 春秋共用一份远声，夏冬共用一份近声。同一文件中的循环可以首尾相接，不能重叠。
   const rejectSound = (design: LandscapeDesign, sound: object) => {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound } }).success, false, JSON.stringify(sound));
   };
   rejectSound(fields, controls.sound);
+  rejectSound(rainbow, controls.sound);
   rejectSound(lake, fields.sound);
   const { second } = fields.sound;
   for (const key of ['far','near'] as const) {
-    rejectSound(fields, { ...fields.sound, second:{ ...second, [key]:{ ...second[key], loop:[1.99,4] } } });
+    const overlap = { ...fields.sound, second:{ ...second, [key]:{ ...second[key], loop:[1.99,4] } } };
+    rejectSound(fields, overlap);
+    rejectSound(rainbow, overlap);
   }
   for (const cues of [[[1,0],[4,1]], [[0,0],[4,1],[4,0]], [[0,0],[6,1],[4,0]], [[0,0],[4,1.1]]]) {
     rejectSound(lake, { ...lake.sound, near:{ ...lakeRain, cues } });

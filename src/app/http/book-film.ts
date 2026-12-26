@@ -19,7 +19,7 @@ const entries = {
   sword: '刻舟求剑@71', forest: '狐假虎威@112',
   vine: '我要的是葫芦@65', snow: '江雪@86', ducks: '分不清是鸭还是霞@99', river: '快乐的小河@106',
   grove: '树之歌@23', fishing: '小儿垂钓@42', grapes: '葡萄沟@52', thaw: '雪孩子@92',
-  fields: '田家四季歌@28', lake: '日月潭@50', homes: '寒号鸟@61', temple: '夜宿山寺@98',
+  fields: '田家四季歌@28', lake: '日月潭@50', homes: '寒号鸟@61', temple: '夜宿山寺@98', rainbow: '彩虹@33',
 };
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);

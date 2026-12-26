@@ -35,6 +35,7 @@ import { createGrovePainter } from './grove-background.ts';
 import { createFishingPainter } from './fishing-background.ts';
 import { createGrapesPainter } from './grapes-background.ts';
 import { createThawPainter } from './thaw-background.ts';
+import { createRainbowPainter } from './rainbow-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
@@ -42,7 +43,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   pond:3, weather:2, seeds:2, plum:1, parcel:1,
   vine:2, snow:1, ducks:1, river:2,
   fields:2, lake:1, homes:3, temple:1,
-  grove:1, fishing:1, grapes:2, thaw:3,
+  grove:1, fishing:1, grapes:2, thaw:3, rainbow:2,
 };
 
 // 插画只覆盖到当前作品的末端。生字格、写话题及其插图留在 PDF，横滑也只在这条线以上生效。
@@ -52,6 +53,7 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'temple') return 704;
   if (kind === 'fishing') return 719;
   if (kind === 'grapes' && index === 1) return 1058;
+  if (kind === 'rainbow' && index === 1) return 524;
   return height;
 }
 
@@ -85,6 +87,7 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'fishing': return createFishingPainter(canvas, ink, d.art);
     case 'grapes': return createGrapesPainter(canvas, ink, d.art, offset);
     case 'thaw': return createThawPainter(canvas, ink, d.art, offset);
+    case 'rainbow': return createRainbowPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -179,6 +182,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         // 近枝在树名旁边，转屏时让叶片和树名一起留下。
         case 'grove': return sh.top + 24;
         case 'thaw': return sh.top + (sh === sheet ? 717 : 0);
+        case 'rainbow': return sh.top + (sh === sheet ? 716 : -86);
         case 'grapes': case 'fishing': case 'temple': return sh.top;
       }
     },
@@ -194,6 +198,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 龟和青蛙妈妈都贴在续页顶沿。给目录和滑杆留出上一页的一小段。
       if (kind === 'pond' && sh !== sheet && bottom - sh.top + 92 < height * .88) return sh.top - 92;
       if (kind === 'fields' && sh !== sheet && bottom - sh.top + 90 < height * .9) return sh.top - 90;
+      // 哥哥这一段在页首，稍留上页让开滑杆，能看清系在桥上的秋千绳。
+      if (kind === 'rainbow' && sh !== sheet && bottom - sh.top + 86 < height * .96) return sh.top - 86;
       // 第二页的两个家都在正文上方，读到入冬和放晴时可以直接比较。
       if (kind === 'homes' && sh === pages[1] && bottom - sh.top < height * .96) return sh.top;
       if ((kind === 'fishing' || kind === 'temple' || kind === 'grapes' || kind === 'thaw') && bottom - sh.top < height * .95) return sh.top;

@@ -182,6 +182,7 @@
       "zones": "0bf56b82dce879dce63965c28f4b29182962fb842d975f3d4511eddb8e39f525",
       "reading": "db0efa09b40145c091a486726750930146c6bb287e7b07be78148b5f6d065a86",
       "rows": {
+        "9": "problem:4-6 group:7-10 group:11-13",
         "57": "problem:0 group:1-2 group:3 group:4-5 group:6 problem:7-8 column:9 title:10 group:11-20",
         "69": "bubble:1-8 column:9 problem:10-11 figure:12-13 bubble:14 figure:15 bubble:16 figure:17-22 problem:23-24"
       }
@@ -190,6 +191,11 @@
       "original": "063990e98098eb9fce4f03c77f789fe62befb51b729829d164f372ecef934118",
       "reviewed": "2b32d4d84105315c888913953528a1ce84b7a0c1d5579c42cafc42451551e9e4",
       "proofread": "bb8274961d47874f5852847bd2917b2288afd009f8fe09aa568f7e6b129b34f5"
+    },
+    "playback": {
+      "pack": "710d59b9e6ef883f93cc46c08d78da950db83cffc9bc25aceefca99dc2cf0039",
+      "zones": "2781231592f27e36119939f5c2aa7d2ad1fa94d76540c01c30984a85bcf0ddb4",
+      "reading": "bb8274961d47874f5852847bd2917b2288afd009f8fe09aa568f7e6b129b34f5"
     }
   },
   "86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438": {

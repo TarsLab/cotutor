@@ -12,6 +12,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
@@ -127,6 +128,25 @@ assert.ok(Math.abs(turnDelta(-.49, .49) + .02) < .00001);
 assert.equal(clockFacts({ ...clock, mode: 'span', hour: 11, minute: 58, minutes: 7 }).demo, '11:58→12:05　经过7分');
 for (const [mode, elapsed] of [['hour', 43200], ['minute', 3600], ['second', 60]] as const)
   assert.equal(clockFacts({ ...clock, mode }).elapsed, elapsed);
+// 同一组数据轮流问一份、份数和总量。改一条后，教学示范和答案都要随之改变。
+const line: RatioTool = { kind: 'ratio', ask: 'total', known: [7, 4], names: ['玫瑰', '百合'], unit: '朵' };
+assert.equal(ratioFacts(line).demo, '7×4=28');
+assert.equal(ratioFacts({ ...line, extra: 2 }).result, 30);
+assert.equal(ratioFacts({ ...line, ask: 'factor', known: [28, 7] }).result, 4);
+assert.equal(ratioFacts({ ...line, ask: 'one', known: [28, 4] }).result, 7);
+assert.equal(ratioFacts({ ...line, ask: 'difference', known: [28, 11] }).result, 17);
+assert.equal(validRatio({ ...line, ask: 'one', known: [28, 3] }), false);
+assert.equal(validRatio({ ...line, ask: 'factor', known: [28, 3] }), false);
+assert.equal(validRatio({ ...line, dots: ['red', 'green'] }), false);
+const flowersRatio = question(line);
+const slots = flowersRatio.activity.parts[0].slots;
+slots[0].role = 'unitSize';
+slots[1].role = 'total';
+assert.throws(() => compile(flowersRatio), /倍数或相差数/);
+flowersRatio.explanation.follow.entries[0].frames.at(-1)!.demo = ['7×4=28'];
+assert.throws(() => compile(flowersRatio), /题面与核对依据/);
+flowersRatio.activity.keys[0][0][1] = '28';
+assert.ok(compile(flowersRatio));
 // 计时只跟实际经过的时长走。估计还没按停的时候，哪怕超过目标也要继续。
 assert.deepEqual(measuredTime(16, 60021, 60), { elapsed: 60000, done: true });
 assert.deepEqual(measuredTime(16, 60015, 60), { elapsed: 59999, done: false });

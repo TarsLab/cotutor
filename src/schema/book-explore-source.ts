@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
 import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
 import { cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
@@ -16,11 +17,13 @@ const slot = z.strictObject({
   extra: z.literal(true).optional(),
   role: z.enum(['total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
     'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare',
-    'hour', 'minute', 'elapsedHours', 'elapsedMinutes', 'elapsedSeconds', 'hourMarks', 'ticksPerMark', 'ticks']).optional(),
+    'unitSize', 'factor', 'operator', 'hour', 'minute', 'elapsedHours', 'elapsedMinutes', 'elapsedSeconds', 'hourMarks', 'ticksPerMark', 'ticks']).optional(),
 });
 const oneDigit = z.string().regex(/^[0-9_]$/u);
 const twoDigits = z.string().regex(/^[0-9_]{1,2}$/u);
 const pos = z.number().min(0).max(1000);
+const counter = z.enum(['circle', 'triangle', 'stick', 'red', 'yellow', 'blue', 'green', 'square']);
+const amount = z.int().min(1).max(9999);
 const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('divide'), total: z.int().min(1).max(99), by: z.int().min(2).max(9),
     printedQuotient: z.int().min(1).max(9).optional(),
@@ -29,6 +32,10 @@ const tool = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('clock'), mode: z.enum(['read', 'parts', 'ticks', 'hour', 'minute', 'second', 'span']),
     hour: z.int().min(1).max(12), minute: z.int().min(0).max(59), second: z.int().min(0).max(59).optional(),
     minutes: z.int().min(1).max(720).optional() }),
+  // known 按列式顺序给两个量。求一份给总量和份数，求几倍给总量和一份。
+  z.strictObject({ kind: z.literal('ratio'), ask: z.enum(['factor', 'one', 'total', 'difference']),
+    known: z.tuple([amount, amount]), names: z.tuple([label.max(6), label.max(6)]), unit: label.max(3), firstUnit: label.max(3).optional(),
+    dots: z.tuple([counter, counter]).optional(), extra: amount.optional() }),
   z.strictObject({ kind: z.literal('cycle'), ordinal: z.int().min(1).max(999),
     icon: z.enum(['flag', 'bead', 'light', 'flower', 'shape', 'track']),
     unit: z.enum(['面', '颗', '盏', '朵', '盆', '个', '列']).optional(),
@@ -102,6 +109,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
     if (tool.kind === 'clock' && ((tool.mode === 'span') !== (tool.minutes !== undefined) ||
         clockFacts(tool).demo !== last.demo[0])) return '钟面、经过时间和示范须相符';
+    if (tool.kind === 'ratio' && (!validRatio(tool) || ratioFacts(tool).demo !== last.demo[0]))
+      return '两行数量、一份与倍数或相差数和示范须相符';
     if (tool.kind === 'cycle') {
       const set = tool.icon === 'track' ? ['1', '2', '3', '4'] : tool.icon === 'shape' ? ['星', '方', '圆', '三角'] : ['黄', '红', '蓝', '绿', '白'];
       if (tool.pattern.some(item => !set.includes(item)) || cycleFacts(tool).demo !== last.demo[0].replace(/\s/g, ''))
@@ -133,6 +142,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
       if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
+        : tool.kind === 'ratio' ? ratioValue(tool, role)
         : tool.kind === 'clock' ? clockValue(tool, role)
         : tool.kind === 'cycle' ? cycleValue(tool, role) : undefined)))
         return '题面与核对依据不符';

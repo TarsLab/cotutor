@@ -5,6 +5,7 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
 import type { ExploreTool } from './book-explore-source.ts';
+import { ratioFacts } from './book-explore-ratio.ts';
 import { clockFacts, clockPoint } from './book-explore-clock.ts';
 import { distribution, type DivisionTool } from './book-explore-math.ts';
 
@@ -45,6 +46,19 @@ export function exploreSteps(tool: ExploreTool) {
         const end = trayPoint(tool, groups - 1);
         if (used > tool.by) add('group', swipe([74, 220], [Math.max(284, end[0]), 220]));
         add('count', tap(...(used < tool.total ? sourcePoint(tool, used) : end)));
+      }
+      break;
+    }
+    case 'ratio': {
+      const { part, unit, left, span } = ratioFacts(tool);
+      const x = left + unit / 2;
+      add('ready', tap(part ? left + span / 2 : x, part ? 211 : 84));
+      if (part) {
+        add('group', swipe([left, 211], [left + span, 211]));
+        add('move', drag([x, 211], [x, 84]));
+      } else {
+        add('move', drag([x, 84], [x, 211]));
+        add('count', swipe([left, 211], [left + span, 211]));
       }
       break;
     }

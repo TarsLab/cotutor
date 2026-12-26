@@ -814,14 +814,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         : !zone || q.getAll('zone').length > 1) return invalid;
       if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
-      if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
-          page.notebook?.source !== SQUARES_SOURCE) return changed;
+      if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') || !page.notebook) return changed;
+      const source = page.notebook.source;
+      if (!all && !q.has('zone') && source !== SQUARES_SOURCE) return invalid;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
-      if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
+      if (!book || book.index.layout !== 'math' || book.index.sha256 !== source) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       if (material.revision !== q.get('revision')) return changed;
-      return await withBookActivities(lessonActivities(book.zones), async () => {
+      return await withBookActivities(lessonActivities(book.zones, source), async () => {
         if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
         const n = pageNumber(zone);
         if (!pageGroups(zone).length) return invalid;
@@ -857,7 +858,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const { reason: _reason, ...result } = graded;
         const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
         return { status: 200, json, cacheControl: 'no-store' };
-      });
+      }, source);
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice')
@@ -1162,7 +1163,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      const practice = book.index.sha256 === SQUARES_SOURCE ? practiceSummary(book.zones) : undefined;
+      const practice = book.index.layout === 'math' && book.index.sha256 ? practiceSummary(book.zones, book.index.sha256) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
         ...(followZones.length ? { followZones } : {}) } };
     }

@@ -27,12 +27,12 @@ import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { originalActivity } from '../../memory/textbook-activity-index.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
-import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
+import { activitySource, lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
 import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type CompiledActivity, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { studyAnswers, studyLocation } from './book-study-grade.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
-import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, SQUARES_SOURCE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { divisionAnswers } from '../../schema/book-division-check.ts';
 import { divisionPlan, isDivision } from '../../schema/book-division.ts';
 import { multipleRows } from '../../schema/book-multiples-check.ts';
@@ -276,8 +276,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
 }
 
 /** 只下发本课通过核对的题面。纯跟学有入口但没有答格，答案、讲评和逐问备课均留在服务端。 */
-export function practiceSummary(pages: readonly ZonePage[]) {
-  const plans = lessonActivities(pages);
+export function practiceSummary(pages: readonly ZonePage[], source = SQUARES_SOURCE) {
+  const plans = lessonActivities(pages, source);
   return withBookActivities(plans, () => {
     const blanks = Object.fromEntries(pages.flatMap(pg => pageZones(pg.page).flatMap(id => {
       const rule = squareRule(pg, id);
@@ -292,7 +292,7 @@ export function practiceSummary(pages: readonly ZonePage[]) {
         legacyFollow[q.id] = initialFollow(q.id, q.explanation);
     });
     return { practiceZones, blankSizes: blanks, activities, ...(Object.keys(legacyFollow).length && { legacyFollow }) };
-  });
+  }, source);
 }
 
 export function questionAt(n: number, cell: string) {
@@ -373,7 +373,8 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
-  const normalized = q.teacher?.activity && normalizedActivity(zone, q.teacher.activity);
+  const normalized = q.teacher?.activity && activitySource() === SQUARES_SOURCE
+    ? normalizedActivity(zone, q.teacher.activity) : q.teacher?.activity;
   if (normalized) {
     if (!q.explanation || !q.teacher?.teaching || teachingProblems(q.teacher.teaching, q.explanation).length) return;
     if (activityProblems({ ...q, teacher: { ...q.teacher, activity: normalized } }).length) return;
@@ -429,7 +430,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
   // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
-  const edition = originalActivity(zone, config) ? undefined : jsonDigest(config);
+  const edition = activitySource() === SQUARES_SOURCE && originalActivity(zone, config) ? undefined : jsonDigest(config);
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(edition && { edition }), ...(feedback && { feedback }) });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));
   if (config.layout === 'word') {

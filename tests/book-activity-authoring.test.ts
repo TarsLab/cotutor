@@ -9,14 +9,15 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
-import { squareRule, gradeSquares, lessonGrades } from '../src/runtime/journal/book-grid-grade.ts';
+import { squareRule, gradeSquares, lessonGrades, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
+import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { activityIndex } from '../src/memory/textbook-activity-index.ts';
+import { activityIndex, interactiveMath } from '../src/memory/textbook-activity-index.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
-import { updateSheet } from '../src/runtime/journal/book-ink.ts';
+import { readSheet, updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { pageParts, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageParts, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 
 const id = '76-1.6', method = '看符号', cell = '76-口算', hit = '38+7';
@@ -109,6 +110,58 @@ assert.equal(bookPlan(id), undefined);
 
 const root = await mkdtemp(join(tmpdir(), 'cotutor-new-activity-'));
 try {
+  // 两份新原件与二上三图共用题号、页号，还彼此共用格名。新册从首版就带自己的跟学稿。
+  const books = ['a', 'c'].map(letter => {
+    const content = structuredClone(built);
+    content.source.sha256 = letter.repeat(64);
+    content.revision = 1;
+    content.lessons = [{ title: '新课', unit: null, no: '一', kind: 'lesson', from: 76, to: 76, pages: [81, 81] }];
+    content.pages[0].zones[0].id = SQUARES_ZONE;
+    const pack = { v: 4 as const, content, sha256: jsonDigest(content) };
+    assert.equal(interactiveMath(content), true);
+    assert.equal(checkGuideRelease(pack), '0.6.7');
+    assert.throws(() => checkGuideRelease(pack, '0.6.6'), /低估/);
+    const incomplete = structuredClone(content);
+    const q = incomplete.pages[0].zones[0];
+    delete q.explanation!.follow;
+    assert.throws(() => activityIndex(incomplete), /缺少跟学脚本/);
+    assert.deepEqual(Object.keys(lessonActivities(incomplete.pages as ZonePage[], content.source.sha256)), []);
+    delete q.teacher;
+    assert.deepEqual(Object.keys(lessonActivities(incomplete.pages as ZonePage[], content.source.sha256)), [], '不能回退到二上三图');
+    delete q.explanation;
+    assert.equal(interactiveMath(incomplete), false, '纯分块不触发整册讲稿校验');
+    assert.throws(() => activityIndex(incomplete), /整题缺少/);
+    const partial = structuredClone(content);
+    partial.lessons.push({ title: '另一课', unit: null, no: '二', kind: 'lesson', from: 77, to: 77, pages: [82, 82] });
+    assert.throws(() => activityIndex(partial), /整册缺少/);
+    assert.equal(activityIndex(partial, false).rows.size, 1);
+    return content;
+  });
+  await Promise.all(books.map(({ pages, source: { sha256 } }, i) => {
+    const sheets = pages as ZonePage[];
+    const { activities } = practiceSummary(sheets, sha256);
+    return withBookActivities(activities, async () => {
+      const plan = bookPlan(SQUARES_ZONE);
+      assert.equal(plan?.layout, 'arithmetic');
+      const rule = squareRule(sheets[0], SQUARES_ZONE)!;
+      const key = '81.' + cell;
+      const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+        kind: 'book', id: '新课.pdf#81', src: '新课.pdf', title: '新课', layout: 'math', pages: [81],
+        cut: 0, pick: false, notebook: { source: sha256, tops: [0] },
+      } } }));
+      assert.ok(page?.kind === 'book');
+      const item = { cell: key, strokes: [[[10, 10], [50, 80]]] as [number, number][][] };
+      await updateSheet(root, sha256, 81, s => { s.cells[key] = item.strokes; return true; });
+      await rememberSquareHelp(root, key, i ? 'shown' : 'guided', rule);
+      const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: i ? '44' : '45', ms: 1 }), item, rule);
+      assert.equal(result.medal, !i);
+      assert.equal((await lessonGrades(root, sheets))[SQUARES_ZONE].medal, !i);
+      const history = await squareHistory(root, key, sheets);
+      assert.equal(history.help, i ? 'shown' : 'guided');
+      assert.equal(history.accepted, i ? undefined : 'guided');
+    }, sha256);
+  }));
+  assert.deepEqual((await readSheet(root, SQUARES_SOURCE, 81)).cells, {});
   await withBookActivities(first.activities, async () => {
     const [part] = pageParts(id), [key] = part.cells;
     assert.equal(key, '81.' + cell);

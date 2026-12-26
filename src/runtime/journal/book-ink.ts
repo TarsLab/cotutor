@@ -6,7 +6,6 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
 import { withWritingActivities } from '../../memory/textbook-activities.ts';
-import { SQUARES_SOURCE } from '../../schema/book-squares.ts';
 import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 import { receiptCells } from './book-grade-rules.ts';
 
@@ -88,7 +87,7 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
         const value = b.cells?.[key];
         // 依赖同一份笔迹的凭据一起撤回，独立的格子保留。
         if (stored.accepted && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
-          for (const id of book.source === SQUARES_SOURCE ? receiptCells(n, key, stored.accepted) : [key]) {
+          for (const id of receiptCells(n, key, stored.accepted)) {
             delete stored.accepted[id];
             delete stored.acceptedHelp?.[id];
             delete stored.openAnswers?.[id];
@@ -99,7 +98,7 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
       }
       return true;
     });
-    if (cells.length && book.source === SQUARES_SOURCE) await withWritingActivities(root, n, save);
+    if (cells.length) await withWritingActivities(root, book.source, n, save);
     else await save();
   }));
 }

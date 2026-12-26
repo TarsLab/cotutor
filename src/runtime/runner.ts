@@ -48,7 +48,7 @@ import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { illustrationField } from './illustration-ink.ts';
-import { paperPoint, SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { paperPoint } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
 import { proseContext, prosePlace, saidEnough, type ProsePlace } from './context/book-prose.ts';
 import type { AnswerSheet } from './journal/book-hand-in.ts';
@@ -633,7 +633,9 @@ export class Runner {
       const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && paperPoint(p[0], p[1]);
       if (!strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
       if (strokes.some(st => st.some(([x, y]: number[]) => x < 0 || x > CELL_UNIT || y > CELL_UNIT))) {
-        const role = await withWritingActivities(ws.root, Number(id.split('.')[0]), () => illustrationField(id)?.role);
+        const current = lessonPage(await readLesson(ws, tutor, date, thread));
+        if (current?.kind !== 'book' || current.id !== base || !current.notebook) return null;
+        const role = await withWritingActivities(ws.root, current.notebook.source, Number(id.split('.')[0]), () => illustrationField(id)?.role);
         if (role !== 'keysWork' && role !== 'gridWork') return null;
       }
       const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
@@ -855,10 +857,11 @@ export class Runner {
       ? lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry) : null;
     const current = opts.practice && material && x.src.book && paper
       && kidBookLines(x.src.book.index.sha, material, paper.zones).revision === opts.practice.revision;
-    const plans = x.src.book?.index.sha256 === SQUARES_SOURCE && paper ? lessonActivities(paper.zones) : {};
-    const square = current && opts.practice?.square && paper && page?.kind === 'book' && page.layout === 'math'
-      && page.notebook?.source === SQUARES_SOURCE && x.src.book?.index.sha256 === SQUARES_SOURCE
-      ? withBookActivities(plans, () => squareContext(opts.practice!, paper.zones, page.kid.cells)) : undefined;
+    const mathSource = page?.kind === 'book' && page.layout === 'math' && page.notebook?.source === x.src.book?.index.sha256
+      ? page.notebook?.source : undefined;
+    const plans = mathSource && paper ? lessonActivities(paper.zones, mathSource) : {};
+    const square = current && opts.practice?.square && paper && page?.kind === 'book' && mathSource
+      ? withBookActivities(plans, () => squareContext(opts.practice!, paper.zones, page.kid.cells), mathSource) : undefined;
     const askedAt = current && opts.practice?.prose && paper && page?.kind === 'book'
       ? prosePlace(opts.practice.key, opts.practice.prose, paper.zones) : undefined;
     const prose = askedAt && { ...askedAt, source: x.src.book!.index.sha256 ?? x.src.book!.index.sha };
@@ -1009,7 +1012,7 @@ export class Runner {
       if (square && !oral) {
         teacher = square.teacher;
         inked.unshift(square.where);
-        const history = square.cell ? await withBookActivities(plans, () => squareHistory(ws.root, square.cell!, paper!.zones)) : {};
+        const history = square.cell ? await withBookActivities(plans, () => squareHistory(ws.root, square.cell!, paper!.zones), mathSource) : {};
         const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
         const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
         if (help || passed) inked.push(help + (passed ? '原书已保存的这份作答通过了批改，' + passed + '。' : ''));
@@ -1048,7 +1051,7 @@ export class Runner {
         teacher.push(`最后一张附图是${q.label}的原照片局部。辨不清的数字请孩子读一遍。`);
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
-    const slate = withBookActivities(plans, () => slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) }));
+    const slate = withBookActivities(plans, () => slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) }), mathSource);
     return { slate, notes, told: notes.map((n) => n.id), boards, photoViewBox, ...(prose ? { prose } : {}) };
   }
 

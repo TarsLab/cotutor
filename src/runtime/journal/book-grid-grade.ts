@@ -23,7 +23,8 @@ import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLess
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
-import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { activitySource } from '../../memory/textbook-activities.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { anotherReading, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
@@ -239,7 +240,7 @@ function rememberHelp(sheet: StoredBookInk, cell: string, help?: SquareHelp) {
 /** 看讲解不交卷。退出讲解、换设备后再填同一空也保留看过的范围。 */
 export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule = original) {
   const ids = Array.isArray(cell) ? cell : [cell];
-  return updateSheet(root, SQUARES_SOURCE, pageNumber(rule.zone), sheet => {
+  return updateSheet(root, activitySource(), pageNumber(rule.zone), sheet => {
     let changed = false;
     for (const id of ids) if (rule.answers.has(id) && rememberHelp(sheet, id, help)) changed = true;
     return changed;
@@ -253,7 +254,7 @@ export async function squareHistory(root: string, cell: string, pages?: readonly
   const sheet = pages?.find(p => p.page === n);
   const rule = !pages ? original : sheet && zone && squareRule(sheet, zone);
   if (!rule || !rule.answers.has(cell)) return history;
-  await updateSheet(root, SQUARES_SOURCE, n, stored => {
+  await updateSheet(root, activitySource(), n, stored => {
     history.help = stored.squareHelp?.[cell];
     if (accepted(stored, rule, cell)) history.accepted = stored.acceptedHelp?.[cell] ?? 'unknown';
     return false;
@@ -305,7 +306,7 @@ export async function lessonGrades(root: string, sheets: readonly ZonePage[]) {
   await Promise.all(sheets.map(async sheet => {
     const rules = pageZones(sheet.page).map(zone => squareRule(sheet, zone)).filter(r => r !== undefined);
     if (!rules.length) return;
-    const stored = await readSheet(root, SQUARES_SOURCE, sheet.page);
+    const stored = await readSheet(root, activitySource(), sheet.page);
     for (const rule of rules) grades[rule.zone] = gradeStatus(rule, stored);
   }));
   return grades;

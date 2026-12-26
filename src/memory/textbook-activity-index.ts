@@ -42,13 +42,20 @@ function materialRevision(a: GuideActivity) {
 type Content = ZonePack['content'];
 
 export function interactiveMath(content: Content) {
-  return content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
+  if (content.layout !== 'math') return false;
+  if (content.source.sha256 === SQUARES_SOURCE) return content.revision >= 36;
+  // 纯分块、普通讲解仍可单独安装。新册只要有一道互动题，就按随书协议核对。
+  const hasActivity = (q: PackedZone): boolean =>
+    !!(q.teacher?.activity || q.explanation?.follow || q.children?.some(hasActivity));
+  return content.pages.some(p => p.zones.some(hasActivity));
 }
 
 // 制作、安装和打开课页共用同一个编译器。只有制作和安装时能拿到底页印刷页号。
-export function compileActivity(page: number, q: PackedZone, printed?: number | null): CompiledActivity {
+export function compileActivity(page: number, q: PackedZone, printed?: number | null, sourceId = SQUARES_SOURCE): CompiledActivity {
   const activity = q.teacher?.activity, script = q.explanation, main = script?.methods[0];
-  const normalized = activity && normalizedActivity(q.id, activity);
+  const legacy = sourceId === SQUARES_SOURCE;
+  if (!legacy && !script?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+  const normalized = legacy && activity ? normalizedActivity(q.id, activity) : activity;
   if (normalized?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
   if (normalized?.layout === 'illustration' && printed !== undefined && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
   const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
@@ -80,35 +87,48 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
 }
 
 export function activityIndex(content: Content, whole = true) {
-  if (content.source.sha256 !== SQUARES_SOURCE || content.layout !== 'math') throw new Error('不是对应版本的人教数学二上');
+  if (content.layout !== 'math') throw new Error('请用数学课本讲稿');
   checkCoverage(content);
+  // 修订号只在同一原件内有意义。二上的旧稿按当时的门槛检查，其余册从首版交齐参数。
+  const legacy = content.source.sha256 === SQUARES_SOURCE;
+  const revision = legacy ? content.revision : Infinity;
   const printed = new Set(content.pages.map(p => p.printed));
-  if (whole && Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
+  if (legacy && whole && Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
     throw new Error('请用完整的 100 页讲稿，不能用局部样包发布整册');
+  if (!legacy && whole) {
+    const supplied = new Set(content.pages.filter(p => !p.fallback).map(p => p.page));
+    for (const lesson of content.lessons) {
+      const [from, to] = lesson.pages;
+      for (let n = from; n <= to; n++) if (!supplied.has(n))
+        throw new Error(lesson.title + '：整册缺少第 ' + n + ' 张原页');
+    }
+  }
   const rows = new Map<string, CompiledActivity>();
   function visit(q: PackedZone, page: Content['pages'][number]) {
     for (const child of q.children ?? []) visit(child, page);
     const activity = q.teacher?.activity;
     if (!activity) {
-      if (content.revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
+      if (revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
+      if (!legacy && whole && !q.cont && (q.kind === 'problem' || q.kind === 'example'))
+        throw new Error(q.id + '：整题缺少互动配置');
       return;
     }
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
-    if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
-    if (content.revision >= 39 && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
+    if (revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+    if (revision >= 39 && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
       throw new Error(q.id + '：第 39 版起须在题稿中给齐题面参数');
-    if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
-    if (content.revision >= 57 && (
+    if (revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
+    if (revision >= 57 && (
       activity.layout === 'timesLesson' && isShopTask(activity.task) && !activity.material?.questions ||
       activity.layout === 'relations' && activity.model.kind === 'shop' && !('questions' in activity.model)))
       throw new Error(q.id + '：第 57 版起须在题稿中给齐价签、小问和作答方式');
-    if (content.revision >= 56 && activity.layout === 'practice' && isQuestionTask(activity.task) &&
+    if (revision >= 56 && activity.layout === 'practice' && isQuestionTask(activity.task) &&
         (!activity.material || !('questions' in activity.material) || !activity.material.questions))
       throw new Error(q.id + '：第 56 版起须在题稿中给齐小问和作答方式');
     const required = materialRevision(activity);
-    if (content.revision >= required && normalizedActivity(q.id, activity) !== activity)
+    if (legacy && revision >= required && normalizedActivity(q.id, activity) !== activity)
       throw new Error(q.id + '：第 ' + required + ' 版起须在题稿中给齐题面参数');
-    rows.set(q.id, compileActivity(page.page, q, page.printed));
+    rows.set(q.id, compileActivity(page.page, q, page.printed, content.source.sha256));
   }
   // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在发布前发现。
   const interactive = new Set<number>();
@@ -117,7 +137,7 @@ export function activityIndex(content: Content, whole = true) {
     const before = rows.size;
     for (const q of page.zones) visit(q, page);
     if (rows.size > before) interactive.add(page.page);
-    else if (content.revision >= 36 && page.printed && page.printed <= 100)
+    else if (revision >= 36 && page.printed && (legacy ? page.printed <= 100 : whole))
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
   // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
@@ -146,6 +166,7 @@ export const originalActivity = (zone: string, plan: CompiledActivity) => isDeep
 
 export function checkedActivityIndex(content: Content, whole = true) {
   const index = activityIndex(content, whole);
+  if (content.source.sha256 !== SQUARES_SOURCE) return { ...index, dynamic: true };
   let dynamic = false;
   for (const [zone, plan] of index.rows) {
     if (originalActivity(zone, plan)) continue;

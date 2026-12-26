@@ -63,7 +63,7 @@ import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { illustrationInk } from '../../schema/book-illustration.ts';
-import { decodeOral, paperNotes, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { decodeOral, paperNotes, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -1559,7 +1559,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partsKey]);
-  const guides = gridSession && !readonly && partsReady && page?.kind === 'book' && page.notebook?.source === SQUARES_SOURCE
+  const guides = gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'math' && page.notebook
     ? geo.current?.guides : undefined;
   const practiceZones = geo.current?.practiceZones;
   const available = useMemo(() => guides?.filter(g => practiceZones?.includes(g.id)), [guides, practiceZones]);

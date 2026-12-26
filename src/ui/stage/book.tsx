@@ -65,7 +65,7 @@ import { decodeOral, mathSource, paperNotes, type BlankSize, type SquareProgress
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
+import { explorePlan, bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
@@ -2930,7 +2930,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
-          onNext={paperPlace && (studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
+          onChoose={paperPlace ? undefined : start => learnNumber(part.zone, undefined, start)}
+          onNext={paperPlace && (explorePlan(part.zone) || studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
         : part && voice && !pad ? <PageGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}

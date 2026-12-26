@@ -1,0 +1,59 @@
+/**
+ * 探究题的摆放位置和手势轨迹。图示和点击命中共用坐标。准备动作只看条件，
+ * 孩子亲手摆过第一份才继续分，竖式则按商、乘积、余数逐行揭开。
+ */
+import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
+import { layout } from './book-lesson-layout.ts';
+import type { ExploreTool } from './book-explore-source.ts';
+import { distribution, type DivisionTool } from './book-explore-math.ts';
+
+export type ExplorePicture = { kind: 'explore'; tool: ExploreTool };
+
+export function sourcePoint(t: DivisionTool, i: number): Point {
+  const rows = Math.ceil(t.total / 22), cols = Math.ceil(t.total / rows);
+  return [400 + (i % cols - (cols - 1) / 2) * Math.min(59, 688 / cols), 68 + (Math.floor(i / cols) - (rows - 1) / 2) * 104 / rows];
+}
+export function trayPoint(t: DivisionTool, i: number): Point {
+  const { groups } = distribution(t);
+  return [400 + (i - (groups - 1) / 2) * 712 / groups, 219];
+}
+
+export function cluePoint(n: number, i: number): Point {
+  const cols = n > 4 ? 3 : n > 2 ? 2 : n;
+  const row = Math.floor(i / cols), count = Math.min(cols, n - row * cols);
+  return [400 + (i % cols - (count - 1) / 2) * 740 / cols, n <= 2 ? 155 : 90 + row * 135];
+}
+
+export function exploreSteps(tool: ExploreTool) {
+  const plan = layout({ kind: 'explore', tool });
+  const { add, show } = plan;
+  switch (tool.kind) {
+    case 'divide': {
+      const { groups, used } = distribution(tool);
+      if (tool.mode === 'column') {
+        add('ready', tap(282, 124));
+        add('count', drag([597, 60], [411, 46]));
+        add('multiply', swipe([332, 190], [438, 190]));
+        add('result', tap(410, 267));
+      } else if (tool.mode === 'limit') {
+        add('ready', tap(555, 78));
+        add('count', swipe([98, 210], [698, 210]));
+      } else {
+        add('ready', tap(...(tool.mode === 'deal' ? trayPoint(tool, 0) : sourcePoint(tool, 0))));
+        add('move', drag(sourcePoint(tool, 0), trayPoint(tool, 0)));
+        const end = trayPoint(tool, groups - 1);
+        if (used > tool.by) add('group', swipe([74, 220], [Math.max(284, end[0]), 220]));
+        add('count', tap(...(used < tool.total ? sourcePoint(tool, used) : end)));
+      }
+      break;
+    }
+    case 'clues': {
+      const size = tool.cards.length;
+      add('ready', tap(...cluePoint(size, 0)));
+      add('move', drag(cluePoint(size, size - 1), cluePoint(size, 0)));
+      break;
+    }
+  }
+  show();
+  return plan;
+}

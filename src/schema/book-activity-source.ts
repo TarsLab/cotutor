@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { exploreLayout, exploreMaterial, exploreProblem } from './book-explore-source.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
 import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit, type ItemList, itemLayout, rowLimit as handwritingLimit, validItemFields } from './book-exercise-slots.ts';
@@ -107,6 +108,9 @@ const illustration = z.discriminatedUnion('task', [
   z.strictObject({ ...illustrated, task: z.literal('missing'), equations: z.array(name).length(6) }),
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('explore'), ...exploreMaterial,
+    groups: z.array(z.array(name).min(1).max(handwritingLimit)).max(64),
+    fields: z.array(z.array(z.int().min(0).max(575)).max(handwritingLimit)).min(1).max(64) }),
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
     material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(exerciseLimit).optional(),
     groups: itemGroups, notes: z.array(name).min(1).max(10).optional(),
@@ -188,6 +192,7 @@ type Item = ExerciseTree & Pick<Zone, 'kind' | 'teacher' | 'explanation'>;
 type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
 export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   switch (a?.layout) {
+    case 'explore': return exploreLayout(a);
     case 'lengthLesson':
     case 'sharingLesson': {
       const shape = a.layout === 'lengthLesson' ? distanceLayouts[a.task] : sharingLayouts[a.task];
@@ -224,6 +229,10 @@ export function activityProblems(q: Item): string[] {
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];
+  if (a.layout === 'explore' && q.explanation) {
+    const issue = exploreProblem(a, q.explanation);
+    if (issue) errors.push(issue);
+  }
   if (a.layout === 'illustration') {
     const issue = illustrationProblem(a);
     if (issue) errors.push(issue);
@@ -380,7 +389,7 @@ export function activityProblems(q: Item): string[] {
   const regions = exerciseRegions(q);
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
-    printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))
+    printed.some(id => !regions.some(r => r.id === id && (answerRegion(r) || a.layout === 'explore' && a.notes?.includes(id)))))
     errors.push('作答格与原题不符，附卷需页边入口');
   if (a.layout === 'reasoning') {
     const def = assignments[a.task];

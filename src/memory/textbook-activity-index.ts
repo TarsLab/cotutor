@@ -61,7 +61,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!normalized || !script || !main || !q.teacher?.teaching ||
-      (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem'))
+      (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' && !(q.kind === 'table' && normalized.layout === 'explore')))
     throw new Error(q.id + '：无效的互动题');
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));

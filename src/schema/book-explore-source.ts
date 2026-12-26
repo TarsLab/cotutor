@@ -1,0 +1,101 @@
+/**
+ * 数学探究题逐问编稿。一个入口可以只观察，也可以在原格和附卷上完成同一问。
+ * 书上的圈画、实测和自评留在原页。只有列入 slots 的固定任务才有核对凭据。
+ */
+import { z } from 'zod';
+import type { BookExplanation } from './book-explanation.ts';
+import type { GuideActivity } from './book-activity-source.ts';
+import { isBookCellName } from './regions.ts';
+import { divisionResult, divisionValue } from './book-explore-math.ts';
+
+const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
+const value = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/u);
+const slot = z.strictObject({
+  label, as: z.enum(['digits', 'character', 'unit', 'equation', 'fact']),
+  extra: z.literal(true).optional(),
+  role: z.enum(['total', 'divisor', 'quotient', 'remainder', 'product', 'tens', 'ones', 'more', 'capacity',
+    'maximum', 'limit', 'cycle', 'division', 'times', 'plus', 'result', 'equation', 'compare']).optional(),
+});
+const pos = z.number().min(0).max(1000);
+const tool = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('divide'), total: z.int().min(1).max(99), by: z.int().min(2).max(9),
+    mode: z.enum(['pack', 'deal', 'column', 'limit']), item: z.enum(['stick', 'pencil', 'star', 'berry', 'dot', 'book', 'box', 'sweet', 'triangle']) }),
+  z.strictObject({ kind: z.literal('clues'), cards: z.array(label.max(12)).min(2).max(6) }),
+]);
+
+export const exploreMaterial = {
+  parts: z.array(z.strictObject({
+    /** 短句内每个下划线放一个答格，按原书先后读写。 */
+    lines: z.array(z.string().min(1).max(65)).min(1).max(6).optional(),
+    prompt: z.string().trim().min(1).max(110), tool, slots: z.array(slot).max(9),
+    /** 只有同一行有多组相容写法时，擦改才会使全行待复核。 */
+    joint: z.literal(true).optional(),
+    /** 附卷需要用到原题的一幅图。框里不能含已印出的示范。 */
+    crop: z.tuple([label, pos, pos, pos, pos]).optional(),
+  })).min(1).max(64),
+  notes: z.array(z.string().refine(isBookCellName)).max(128).optional(),
+  // 各行独立；一行的每种可行解必须整体相容。第一种用于核对原页示范。
+  keys: z.array(z.array(z.array(value).min(1).max(9)).min(1).max(128)).max(64).optional(),
+};
+
+export type ExploreTool = z.infer<typeof tool>;
+export type ExplorePart = z.infer<typeof exploreMaterial.parts>[number];
+export type ExploreSource = Extract<GuideActivity, { layout: 'explore' }>;
+
+export function exploreLayout(a: Pick<ExploreSource, 'parts'>) {
+  const groups: number[] = [];
+  let index = 0, printed = 0;
+  const fields = a.parts.map(p => {
+    if (p.slots.length) groups.push(p.slots.length);
+    return p.slots.map(s => { if (!s.extra) printed++; return index++; });
+  });
+  return { fields, groups, printed };
+}
+
+export function exploreProblem(a: ExploreSource, script: BookExplanation) {
+  const notes = a.notes ?? [], ids = a.groups.flat();
+  if (!script.nested || !script.follow || new Set(notes).size !== notes.length || notes.some(id => ids.includes(id)))
+    return '探究题须按原树定位，记录格和交卷格分开';
+  if ((a.keys?.length ?? 0) !== a.groups.length || a.parts.length !== a.fields.length)
+    return '独立作答与核对依据没有一一对应';
+  let row = 0;
+  for (const [i, p] of a.parts.entries()) {
+    const { tool, slots, crop } = p;
+    if (p.lines && p.lines.join('').split('_').length - 1 !== slots.length) return '答卷留白与答格数不符';
+    if (crop && (crop[1] >= crop[3] || crop[2] >= crop[4])) return '原页插图范围无效';
+    const follow = script.follow.entries[i];
+    const last = follow?.kind === 'lesson' && follow.frames.at(-1);
+    if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
+    if (tool.kind === 'divide') {
+      if (tool.total < tool.by || Math.floor(tool.total / tool.by) > 9 || last.demo[0].replace(/\s/g, '') !== divisionResult(tool))
+        return '分组条件、试商或跟学算式不符';
+    }
+    if (!slots.length) {
+      if (p.joint) return '观察步骤不设整行批改';
+      continue;
+    }
+    const choices = a.keys?.[row], group = a.groups[row++];
+    if (!choices?.length || !group || choices.some(v => v.length !== slots.length) ||
+        !!p.joint !== (choices.length > 1 && slots.length > 1)) return '每种填法须覆盖这一行，合用一组条件的格一起核对';
+    const from = script.methods[0].steps.filter(s => s.hit)[i];
+    const start = script.methods[0].steps.indexOf(from);
+    if (!from?.hintSteps || !from.partSteps) return '独立作答须有单独的提示停点';
+    const steps = script.methods[0].steps.slice(start, start + from.partSteps);
+    const writes = steps.flatMap(s => s.write ?? []);
+    if (writes.length !== slots.filter(s => !s.extra).length) return '原格与示范没有一一对应';
+    for (const [j, s] of slots.entries()) {
+      const expected = choices[0][j];
+      if (!s.extra && !writes.some(w => w.at === group[j] && w.text === expected)) return '主讲示范错格或与本行核对依据不符';
+      if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
+      const role = s.role;
+      if (role && (tool.kind !== 'divide' || choices.some(v => v[j] !== divisionValue(tool, role))))
+        return '题面与核对依据不符';
+    }
+  }
+}
+
+export function publicExplore(a: ExploreSource, script: BookExplanation) {
+  if (exploreProblem(a, script)) return;
+  const { keys: _private, ...published } = a;
+  return published;
+}

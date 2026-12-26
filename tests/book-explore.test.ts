@@ -1,0 +1,117 @@
+/**
+ * 换数、换格和换装法的合成探究题。走真实的分块编译、孩子入口、提问、重交和凭据恢复，
+ * 识图只回传本轮指定的手写内容。原书和家庭记录不参与测试。
+ */
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
+import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
+import { exploreSteps } from '../src/schema/book-explore-steps.ts';
+import type { ExploreTool } from '../src/schema/book-explore-source.ts';
+import { distribution, divisionResult } from '../src/schema/book-explore-math.ts';
+import { pageParts, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
+import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { squareContext } from '../src/runtime/context/book-teaching.ts';
+import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
+import { practiceSummary, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
+import { squareRule, gradeSquares, lessonGrades } from '../src/runtime/journal/book-grid-grade.ts';
+import { updateSheet } from '../src/runtime/journal/book-ink.ts';
+
+const id = '8-1', cell = '8-格1', extra = '8-长线', hit = '装一装';
+const sheet: PackedPage = { page: 13, printed: 8, name: '8', kind: '正文', base: 'c'.repeat(64),
+  zones: [{ id, kind: 'problem', label: '装一装', box: [20, 20, 950, 800], children: [
+    { id: id + '.1', kind: 'figure', label: '水果', box: [30, 30, 910, 780], regions: [
+      { id: cell, label: '每筐', kind: 'write', cell: 'blank', box: [110, 200, 190, 250] },
+      { id: '8-记号', label: '摆放', kind: 'circle', box: [110, 50, 880, 150] },
+    ] },
+  ] }] };
+const content = { source: { sha256: MATH_2B_SOURCE, bytes: 100, pages: 106 }, extractor: 20, revision: 5,
+  layout: 'math', toc: [], lessons: [], pages: [sheet] };
+const base = JSON.stringify({ v: 4, content, sha256: jsonDigest(content) });
+const column: ExploreTool = { kind: 'divide', mode: 'column', total: 38, by: 5, item: 'berry' };
+assert.equal(divisionResult({ ...column, mode: 'limit', total: 35 }), '6×5<35');
+assert.equal(divisionResult({ ...column, total: 35 }), '35÷5=7');
+assert.deepEqual(distribution({ ...column, mode: 'deal' }), { q: 7, used: 35, left: 3, groups: 5, size: 7 });
+assert.deepEqual(distribution({ ...column, mode: 'pack' }), { q: 7, used: 35, left: 3, groups: 7, size: 5 });
+function question(tool: ExploreTool) {
+  const method = '整理条件', choices = tool.kind === 'clues';
+  const keys = choices ? [['3', '5'], ['5', '3']] : [['7', '3']];
+  return {
+    page: 13, zone: id, anchor: guideAnchor(sheet, sheet.zones[0], true),
+    activity: { layout: 'explore', heading: '装水果', badge: '1', pencil: 160, groups: [[cell, extra]],
+      fields: [[0, 1]], sequence: [0], notes: ['8-记号'], keys: [keys], parts: [
+        { tool, prompt: '试着装一装。', ...(choices && { joint: true }), lines: ['第一空_，第二空_。'],
+          slots: [{ label: '第一空', as: 'digits', role: choices ? undefined : 'quotient' },
+            { label: '第二空', as: 'digits', extra: true, role: choices ? undefined : 'remainder' }] },
+      ] },
+    prep: [{ method, goal: '说明分法', when: '装不下', needs: '数数', hint: '数一筐', stop: '停在一筐' }],
+    teaching: { intent: '明确每份数', parts: [{ hit, focus: '先认出每一筐', facts: ['一筐是一个整体'], needs: '会分组',
+      difficulty: '说清单位', misconception: '把筐数当作每筐的数量', evidence: '用手指出一筐',
+      approaches: [{ name: method, method, when: '卡住', check: '会装一筐', hint: '圈出一筐', stop: '自己分剩下的' }] }] },
+    feedback: { complete: '每筐都装好了。', retry: '看看每筐装得一样多吗？' },
+    explanation: { nested: true, targets: { [hit]: [[30, 40, 920, 760]] }, methods: [{ id: method, name: method, steps: [
+      { say: '先看每筐有多少。', hit, partSteps: 2, hintSteps: 1 }, { say: '再看还有多少。', write: [{ at: cell, text: keys[0][0] }] },
+    ] }], follow: { v: 1, entries: [{ hit, kind: 'lesson', title: hit,
+      frames: exploreSteps(tool).frames.map(f => ({ phase: f.phase, gesture: f.action?.gesture, ms: 0,
+        speech: '看这一筐。', caption: '看一筐', demo: f.demo ? [choices ? '3×5=15' : '38÷5=7……3'] : undefined })) }] } },
+  };
+}
+function compile(q: ReturnType<typeof question>) {
+  return compileGuideUnit(base, [{ name: id, text: JSON.stringify(q) }]).content.pages as ZonePage[];
+}
+const changed = question({ ...column, total: 37 });
+assert.throws(() => compile(changed), /试商/);
+changed.explanation.follow.entries[0].frames.at(-1)!.demo = ['37÷5=7……2'];
+assert.throws(() => compile(changed), /题面与核对依据/);
+changed.activity.keys[0][0][1] = '2';
+assert.ok(compile(changed));
+const bad = question(column);
+bad.activity.parts[0].lines = ['第一空_。'];
+assert.throws(() => compile(bad), /留白/);
+const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+  kind: 'book', id: '数学.pdf#13', src: '数学.pdf', title: '装一装', layout: 'math', pages: [13],
+  cut: 0, pick: false, notebook: { source: MATH_2B_SOURCE, tops: [0] },
+} } }));
+assert.ok(page?.kind === 'book');
+const root = await mkdtemp(join(tmpdir(), 'cotutor-explore-'));
+try {
+  for (const tool of [column, { kind: 'clues' as const, cards: ['3', '5'] }]) {
+    const choice = tool.kind === 'clues';
+    const zones = compile(question(tool));
+    const { activities } = practiceSummary(zones, MATH_2B_SOURCE);
+    const kid = zonesKidPage(zones[0]);
+    assert.doesNotMatch(JSON.stringify({ kid, activities }), /"keys":|teacher|一筐是一个整体|feedback/);
+    await withBookActivities(activities, async () => {
+      assert.equal(practicePage(bookGuideAreas(kid)).length, 1);
+      const [part] = pageParts(id);
+      assert.deepEqual(part.cells, ['13.' + cell, '13.' + extra]);
+      assert.equal(gradingRows(id).length, choice ? 1 : 2);
+      const frames = followFrames(id, 0, kid.zones[0].explanation!.follow);
+      assert.equal(frames.length, choice ? 3 : 5);
+      const ctx = squareContext({ base: '装水果', revision: '0'.repeat(16), key: part.key,
+        square: { cell: part.cells[1], phase: 'write' } }, zones);
+      assert.match(ctx!.where, /第二空/);
+      const rule = squareRule(zones[0], id)!;
+      const items = part.cells.map(cell => ({ cell, strokes: [[[100, 200], [300, 500]]] as [number, number][][] }));
+      const paper = { image: { data: Buffer.from('模拟'), mime: 'image/jpeg' as const },
+        fields: items.map(({ cell }, i) => ({ cell, box: [100 + i * 200, 100, 200 + i * 200, 200] as [number, number, number, number] })) };
+      await updateSheet(root, MATH_2B_SOURCE, 13, s => { for (const item of items) s.cells[item.cell] = item.strokes; return true; });
+      const check = (text: string) => gradeSquares(root, page, '模拟', async () => ({ ok: true, text, ms: 1 }), items, rule, undefined, undefined, paper);
+      const trial = await check(choice ? '3\n3' : '8\n3');
+      assert.equal(trial.verdict, 'retry');
+      assert.deepEqual(trial.passed, choice ? [] : [part.cells[1]]);
+      assert.equal((await check(choice ? '5\n3' : '7')).medal, true);
+      await updateSheet(root, MATH_2B_SOURCE, 13, s => { delete s.cells[part.cells[0]]; return true; });
+      const restored = await lessonGrades(root, zones, MATH_2B_SOURCE);
+      assert.deepEqual(restored[id].passed, choice ? [] : [part.cells[1]]);
+    });
+  }
+} finally {
+  await rm(root, { recursive: true, force: true });
+}

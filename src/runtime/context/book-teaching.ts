@@ -264,6 +264,13 @@ const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'explore') {
+    const i = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);
+    const p = spec.parts[spec.fields.findIndex(row => row.includes(i))];
+    const slot = spec.parts.flatMap(part => part.slots)[i];
+    if (!p || !slot) return '';
+    return '本问题干「' + p.prompt + '」，正在写「' + slot.label + '」。';
+  }
   if (spec?.layout === 'practice' && isQuestionPlan(spec) ||
       (spec?.layout === 'timesLesson' || spec?.layout === 'relations') && shopping(spec)) {
     const slot = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);

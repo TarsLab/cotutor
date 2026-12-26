@@ -2,6 +2,7 @@
  * 制稿和批改从同一份原图教具取数量。公开索引只保存重画起手图需要的尺寸，
  * 题稿不用另抄一份组数，示范里写出的得数也不能拿来推算题面。
  */
+import { publicExplore } from './book-explore-source.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
@@ -23,6 +24,7 @@ import { product } from './book-lesson-story.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'explore') return publicExplore(a, script);
   if (a.layout === 'study') return publicStudy(a, script);
   if (a.layout === 'connections') return publicConnection(a, script);
   if (a.layout === 'lengthLesson') return publicDistance(a, script);

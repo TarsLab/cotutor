@@ -3,6 +3,7 @@
  * 等老师说完再出现下一次指引。按住头像提问时沿用课本配音的暂停时钟。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { explorePlan } from '../../schema/book-activity.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
@@ -30,6 +31,7 @@ interface Props {
   past?: number[];
   onReview(start?: number): void;
   onNext?(start: number): void;
+  onChoose?(start: number): void;
   onProgress(progress: SquareProgress): void;
   onClose(): void;
 }
@@ -96,7 +98,7 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, script, onProgress, onClose, onNext, past, onReview }: Props) {
+export function LessonGuide({ zone, start, voice, script, onProgress, onClose, onNext, onChoose, past, onReview }: Props) {
   const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = followFrames(zone, start, script).at(-1)!;
@@ -136,6 +138,7 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const ready = frame.demo && spoken === index;
   const next = nextGuideStart(zone, start);
+  const explore = explorePlan(zone);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
@@ -161,7 +164,13 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}</div>
+    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
+      {explore && onChoose && script && explore.starts.length > 1 &&
+        <select className="bk-explore-choose" aria-label="选小问" value={start} disabled={paused}
+          onChange={e => onChoose(Number(e.currentTarget.value))}>
+          {script.entries.map((entry, i) => <option key={entry.hit} value={explore.starts[i]}>{i + 1} · {entry.hit}</option>)}
+        </select>}
+    </div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>

@@ -64,6 +64,11 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  if (plan?.layout === 'explore') {
+    if (!cell) return true;
+    const i = plan.groups.findIndex(row => row.includes(cell.replace(/^\d+\./, '')));
+    return !!plan.parts.filter(p => p.slots.length)[i]?.joint;
+  }
   // 图尺上每次测量、每个勾选和单位可以单独订正。
   if (plan?.layout === 'lengthLesson') return !cell;
   // 相对方向两对可以交换，但四个字合在一起必须刚好各用一次。

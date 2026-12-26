@@ -3,6 +3,7 @@
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
+import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
 import type { PagePart, SquareProgress } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
@@ -37,6 +38,7 @@ export type DivisionPicture =
   | { kind: 'machine'; total: number; each: number; first: boolean }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
+  | ExplorePicture
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
@@ -279,6 +281,15 @@ function dotFacts(rows: number, cols: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
+  if (relation?.layout === 'explore') {
+    const tool = relation.parts[relation.starts.indexOf(part.start)].tool;
+    if (tool.kind === 'divide' && tool.mode === 'column') {
+      const slots = relation.parts[relation.starts.indexOf(part.start)].slots;
+      return part.cells.filter((_, i) => step >= (slots[i].role === 'quotient' ? 2 :
+        ['product', 'tens', 'ones'].includes(slots[i].role ?? '') ? 3 : 4));
+    }
+    return step >= exploreSteps(tool).frames.length - 1 ? part.cells : [];
+  }
   if (relation?.layout === 'lengthLesson') return distanceReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'campus') return campusReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'sorting') return sortingReveal(relation, relation.starts.indexOf(part.start), step);
@@ -406,6 +417,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   const i = plan.starts.indexOf(start);
   if (i < 0) return;
   switch (plan.layout) {
+    case 'explore': return exploreSteps(plan.parts[i].tool);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);
     case 'sorting': return sortingLayoutSteps(plan, i);

@@ -48,7 +48,7 @@ import { trackValues } from '../../schema/book-track-steps.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
-export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
+export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; alternatives?: Map<string, string[][]>; feedback?: GuideFeedback };
 
 export const linkPaper = (zone: string) => illustrationTask(zone) === 'links' || bookPlan(zone)?.layout === 'lotus';
 
@@ -247,6 +247,8 @@ export function gradingRows(zone: string) {
 
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
+  const current = bookPlan(zone);
+  if (current?.layout === 'explore') return current.groups.map(() => 'wide');
   const connection = connectionPlan(zone);
   const practice = practicePlan(zone);
   const relation = relationPlan(zone);
@@ -390,6 +392,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     return checked(divisionAnswers(config, q));
   }
   switch (config.layout) {
+    case 'explore': return normalized?.layout === 'explore' ? checked(normalized.keys?.flatMap(row => row[0]) ?? []) : undefined;
     case 'illustration': return checked(illustrationAnswers(config, q));
     case 'lengthLesson': return checked(distanceAnswers(config, writes(), normalized?.layout === 'lengthLesson' ? normalized.distanceKey : undefined));
     case 'campus': return checked(campusAnswers(config, writes(), normalized?.layout === 'campus' ? normalized.clueAnswers : undefined));
@@ -430,6 +433,15 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
   // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
+  const source = q.teacher?.activity;
+  if (config.layout === 'explore' && source?.layout === 'explore' && source.keys && expected) {
+    const alternatives = new Map<string, string[][]>();
+    for (const [row, choices] of source.keys.entries()) {
+      if (choices.length > 1) alternatives.set(config.page + '.' + config.groups[row][0], choices);
+    }
+    return { zone, answers: new Map(ids.map((id, i) => [id, expected[i]])), alternatives,
+      edition: jsonDigest([config, source.keys]), feedback };
+  }
   const edition = originalActivity(zone, config) ? undefined : jsonDigest(config);
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(edition && { edition }), ...(feedback && { feedback }) });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));

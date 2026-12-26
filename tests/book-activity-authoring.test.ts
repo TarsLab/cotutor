@@ -144,6 +144,8 @@ withBookActivities(practiceSummary(nestedZones, MATH_2B_SOURCE).activities, () =
 });
 sub.regions![0].box[0]++;
 assert.throws(() => nestedCompile(fromTable), /核对定位/);
+sub.kind = 'column';
+assert.equal(exerciseRegions(question, true)[0].id, cell, '例题中回顾栏目内的答格也属于整题');
 sub.kind = 'problem';
 assert.deepEqual(exerciseRegions(question, true), []);
 

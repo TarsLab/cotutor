@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { exerciseRegions } from '../schema/book-regions.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { ZoneRegionSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
 export function guideAnchor(page: PackedPage, zone: PackedZone, nested = zone.explanation?.nested): string {
-  const regions = nested ? exerciseRegions(zone, true) : zone.regions;
+  // 制作端可直接读原始 JSON。先按同一契约排列，避免子块属性书写次序影响定位。
+  const regions = nested ? exerciseRegions(zone, true).map(r => ZoneRegionSchema.parse(r)) : zone.regions;
   return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions });
 }
 

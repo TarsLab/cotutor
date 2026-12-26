@@ -27,7 +27,7 @@ export function practicePage(guides: BookGuideArea[]) {
     if (plan?.page !== page) return [];
     const ids = pageCellNames(plan);
     if (area.regions.length !== ids.length || ids.some(id => !area.regions.some(r =>
-      r.id === id && answerRegion(r, true)))) return [];
+      r.id === id && (answerRegion(r, true) || plan.layout === 'explore' && plan.notes?.includes(id))))) return [];
     const parts = pageParts(zone);
     const steps = area.script.methods[0].steps;
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);

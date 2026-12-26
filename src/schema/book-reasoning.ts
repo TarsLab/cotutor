@@ -161,6 +161,10 @@ export function pageCellNames(p: GuideActivity) {
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {
   if (p.extra) return [];
+  if (p.layout === 'explore') {
+    const slots = p.parts.flatMap(part => part.slots);
+    return p.groups.flat().filter((_, i) => !slots[i]?.extra);
+  }
   if (p.layout === 'sorting') {
     const ids = p.groups.flat();
     return sortingLayouts[p.task].printed.map(i => ids[i]);

@@ -1,4 +1,5 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { ObserveLab } from './book-math-observe.tsx';
 import { FoldPaper } from './book-math-fold.tsx';
 import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
@@ -54,6 +55,7 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
       {part.tool.kind === 'fold' && <FoldPaper tool={part.tool} disabled={disabled} ink={at(groups[group][0])}
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}

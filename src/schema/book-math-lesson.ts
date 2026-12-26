@@ -10,6 +10,7 @@ import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { networkDrawing, markedLinks, type Links } from './book-math-network.ts';
 import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
+import { observeDrawing } from './book-math-observe.ts';
 import { foldDrawing, faceRead } from './book-math-fold.ts';
 import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
@@ -41,6 +42,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   switch (tool.kind) {
     case 'network':
       if (graph) networkDrawing(graph, drawing);
+      break;
+    case 'observe':
+      observeDrawing(tool, drawing);
       break;
     case 'fold':
       foldDrawing(tool, drawing);

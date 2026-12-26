@@ -1,7 +1,9 @@
 /**
- * 内联进孩子页。点诗题或老师签只查这首作品有没有成片，按下「画里读」才取视频。
- * 成片已含朗读，借用 liveStep 的 reading 让按住说话能打断它。原课本留在舞台中，窗口和笔迹都不换。
+ * 内联进孩子页。点诗题或老师签只查这首作品有没有成片，按下「画里读」才取互动素材或视频。
+ * 两种画面都借用 liveStep 的 reading 让按住说话能打断它。原课本留在舞台中，窗口和笔迹都不换。
  */
+import { LUSHAN_CSS, LUSHAN_JS } from './lushan-scene.ts';
+
 export const FILM_CSS = String.raw`
   #book-film:not([hidden]) {
     position:absolute; inset:0; z-index:6; touch-action:none;
@@ -26,6 +28,7 @@ export const FILM_CSS = String.raw`
     #book-film footer { right:calc(env(safe-area-inset-right) + 16px); }
   }
   #book-film #film-toggle { background:var(--bk,var(--accent)); color:white; min-width:100px; }
+  ${LUSHAN_CSS}
   #stage.cv.bp:has(#book-film:not([hidden])) #cv-hold { z-index:7; }
   #stage:has(#book-film:not([hidden])) :is(.top,#cv-type,#st-act) { visibility:hidden; }
 `;
@@ -33,6 +36,7 @@ export const FILM_CSS = String.raw`
 export const FILM_HTML = `
   <div id="book-film" role="group" aria-label="画里读" hidden>
     <button type="button" id="film-close"><span aria-hidden="true">‹</span> 回课本</button>
+    <button type="button" id="film-switch" hidden>看影片</button>
     <footer>
       <button type="button" id="film-toggle">暂停</button>
       <button type="button" id="film-replay">重看</button>
@@ -40,7 +44,8 @@ export const FILM_HTML = `
   </div>`;
 
 export const FILM_JS = String.raw`
-  const filmBox = $('#book-film'), filmToggle = $('#film-toggle');
+  ${LUSHAN_JS}
+  const filmBox = $('#book-film'), filmToggle = $('#film-toggle'), filmSwitch = $('#film-switch');
   let film = null;
   // 合篇里可能读停在上一首，又翻到下一首。点老师签按窗内正文找题名，不改「接着读」的断点。
   const filmTitle = () => {
@@ -66,51 +71,93 @@ export const FILM_JS = String.raw`
     const url = '/api/kid/textbook/film?' + q;
     const info = await api('GET', url).catch(() => null);
     if (!info?.available || RD.menu !== menu || menu.filmTitle !== k || LS.l?.at !== page.id) return;
-    menu.film = url + '&play=1';
+    menu.film = { video:url + '&play=1', canvas:info.canvas ? url + '&play=canvas' : null };
     lsShow();
   };
+  const filmUnload = () => {
+    if (film.scene) { film.scene.destroy(); film.scene = null; }
+    const v = film.video;
+    if (v) {
+      film.video = null;
+      v.onended = v.onerror = v.onloadeddata = v.onplay = v.onpause = null;
+      v.pause(); v.removeAttribute('src'); v.load(); v.remove();
+    }
+  };
   const filmRemove = () => {
-    const v = film;
-    film = null;
+    filmUnload(); film = null;
     filmBox.hidden = true;
     $('#st-frame').inert = false;
-    v.onended = v.onerror = v.onloadeddata = v.onplay = v.onpause = null;
-    v.pause(); v.removeAttribute('src'); v.load(); v.remove();
   };
   const filmClose = () => {
     if (!film) return;
     filmRemove();
     liveDispatch({ type:'readEnded' });
   };
+  const filmCaption = label => { filmToggle.textContent = label; };
+  const filmStart = (interactive, time=0) => {
+    const current = film;
+    filmUnload();
+    filmCaption('暂停');
+    const ctx = interactive && liveCtxEnsure();
+    filmSwitch.hidden = !current.urls.canvas;
+    if (ctx) {
+      filmSwitch.textContent = '看影片';
+      // 在手势里唤醒课堂的声音，加载中离开或换模式时旧请求不能再出声。
+      ctx.resume().catch(()=>{});
+      current.scene = createLushanScene(filmBox, current.urls.canvas, ctx, time, filmCaption, filmClose, () => {
+        if (film !== current) return;
+        current.urls.canvas = null;
+        filmStart(false, time);
+      });
+      return;
+    }
+    filmSwitch.textContent = '玩动画';
+    const v = current.video = h('video', { playsinline:'', disablepictureinpicture:'', src:current.urls.video });
+    filmBox.prepend(v);
+    if (time > 0) v.currentTime = time;
+    v.onloadeddata = () => v.classList.add('ready');
+    v.onended = v.onerror = filmClose;
+    v.onplay = v.onpause = () => filmCaption(v.paused ? '继续' : '暂停');
+    filmPlay();
+  };
   const filmPlay = () => {
-    const v = film;
+    if (film.scene) { film.scene.play(); return; }
+    if (!film.video) { filmStart(Boolean(film.urls.canvas)); return; }
+    const v = film.video;
     v.play().catch(e => {
-      if (v !== film || e.name === 'AbortError') return;
-      // Safari 有时仍要孩子再点一次。保留书页上的继续键。
-      if (e.name === 'NotAllowedError') filmToggle.textContent = '继续';
+      if (film?.video !== v || e.name === 'AbortError') return;
+      if (e.name === 'NotAllowedError') filmCaption('继续');
       else filmClose();
     });
   };
   const filmOpen = () => {
-    const url = RD.menu?.film;
-    if (!url || film || !readerTapOk()) return;
+    const urls = RD.menu?.film;
+    if (!urls || film || !readerTapOk()) return;
     if (LV.model.status === 'reading') liveDispatch({ type:'readStop' });
     readerReset();
-    const v = film = h('video', { playsinline:'', 'disablepictureinpicture':'', src:url });
+    film = { urls, scene:null, video:null };
     $('#st-frame').inert = true;
-    filmBox.prepend(v);
     filmBox.hidden = false;
-    filmToggle.textContent = '暂停';
-    v.onloadeddata = () => v.classList.add('ready');
-    v.onended = v.onerror = filmClose;
-    v.onplay = v.onpause = () => { filmToggle.textContent = v.paused ? '继续' : '暂停'; };
-    // 保持在本次点击里调用 play()。暂停和重看都不让出这条音轨，直到退出或被打断。
     liveDispatch({ type:'read', pending:false });
     lsShow();
   };
   $('#film-close').onclick = filmClose;
-  filmToggle.onclick = () => { if (film) film.paused ? filmPlay() : film.pause(); };
-  $('#film-replay').onclick = () => { if (film) { film.currentTime = 0; filmPlay(); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) film?.pause(); });
+  filmSwitch.onclick = () => {
+    if (film?.urls.canvas) filmStart(!film.scene, (film.scene || film.video).currentTime);
+  };
+  filmToggle.onclick = () => {
+    const player = film?.scene || film?.video;
+    if (player) player.paused ? filmPlay() : player.pause();
+  };
+  $('#film-replay').onclick = () => {
+    if (film?.scene) film.scene.seek(0);
+    else if (film?.video) { film.video.currentTime = 0; filmPlay(); }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    // 切到后台时课堂会销毁音频环境。互动版先断开全部水声和绘制循环。
+    if (film?.scene) filmClose();
+    else film?.video?.pause();
+  });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') filmClose(); });
 `;

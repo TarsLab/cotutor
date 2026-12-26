@@ -2,7 +2,7 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tongbianPages } from './_book.ts';
@@ -24,6 +24,7 @@ writeKeys(home, { payg: 'test-key' });
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
+const { bookFilm, readFilmCanvas } = await import('../src/app/http/book-film.ts');
 const fake = await startFakeTts();
 try {
   process.env.COTUTOR_TTS_ENDPOINT = fake.url;
@@ -111,9 +112,37 @@ try {
     assert.equal((await film(e, k, true)).status, 404);
   }
   assert.equal((await film(second.entry!, '0', true, '3-3')).status, 404);
+  // 同名旁文件不能给别册或别篇打开庐山场景。素材包只带两张原图和三条声音。
+  const still = 'data:image/png;base64,YQ==', mp3 = 'data:audio/mpeg;base64,Yg==';
+  const assets = { version: 1, sheet: still, ink: still, voice: mp3, far: mp3, near: mp3 };
+  await writeFile(join(films, second.entry + '.canvas.json'), JSON.stringify(assets));
+  assert.deepEqual((await film(second.entry!, '0')).json, { available: true });
+  assert.equal((await get('/api/kid/textbook/film', { b: index.file, e: second.entry!, p: '2-2', k: '0', play: 'canvas' })).status, 404);
+  const source = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
+  const poem = { ...entry, title: '望庐山瀑布', pages: [45, 46] as [number, number] };
+  const page = { ...material.pages[0], n: 45, lines: material.pages[0].lines.map(l => l.text === '春雨' ? { ...l, text: poem.title } : l) };
+  const scene = () => bookFilm(root, { ...index, sha256: source, lessons: [poem] }, poem, [page], [{ ...picked.pages[0], page: 45 }], 0);
+  const folder = join(root, '.cotutor', 'book-films', source);
+  const video = join(folder, '望庐山瀑布@45.mp4'), canvas = join(folder, '望庐山瀑布@45.canvas.json');
+  await mkdir(folder);
+  await writeFile(canvas, JSON.stringify(assets));
+  assert.equal(await scene(), null);
+  await writeFile(video, 'video');
+  assert.deepEqual(await scene(), { video, canvas });
+  assert.deepEqual(await readFilmCanvas(canvas), assets);
+  for (const bad of ['<script>', JSON.stringify({ ...assets, voice: 'file:///other.mp3' }), JSON.stringify({ ...assets, script: 'alert(1)' })]) {
+    await writeFile(canvas, bad);
+    assert.equal(await readFilmCanvas(canvas), null);
+  }
+  await truncate(canvas, 8 * 1024 * 1024 + 1);
+  assert.deepEqual(await scene(), { video });
+  assert.equal(await readFilmCanvas(canvas), null);
   if (process.platform !== 'win32') {
     await symlink(clip, join(films, first.entry + '.mp4'));
     assert.equal((await film(first.entry!, '0', true)).status, 404);
+    await rm(canvas);
+    await symlink(clip, canvas);
+    assert.deepEqual(await scene(), { video });
   }
   assert.equal(fake.requests.length, 0);
   const read = (e: string, p = '2-2') => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p, e });

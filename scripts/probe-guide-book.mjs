@@ -8,21 +8,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createHash } from 'node:crypto';
+import { guideSound, offlineBook } from './_book-guide-offline.mjs';
 import { bookMember } from './_book-guide-member.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
 import { PACKAGE_VERSION } from '../src/app/cli/skeleton.ts';
-import { loadWorkspace } from '../src/app/workspace.ts';
-import { guideTrack } from '../src/app/http/guide-track.ts';
 import { installedZonesDir } from '../src/memory/textbook-disk.ts';
-import { bookIndex } from '../src/memory/textbook-pdf.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
-import { questionText } from '../src/memory/textbook-questions.ts';
 import { SQUARES_SOURCE as source, SQUARES_ZONE as changed } from '../src/schema/book-squares.ts';
 import { memberCompatible } from '../src/schema/member.ts';
-import { followCues } from '../src/schema/book-grid-voice.ts';
-import { guideMp3Frames } from '../src/shared/guide-mp3.ts';
 
 const { positionals, values: { previous, damage } } = parseArgs({
   allowPositionals: true, options: { previous: { type: 'string' }, damage: { type: 'boolean' } },
@@ -30,7 +24,6 @@ const { positionals, values: { previous, damage } } = parseArgs({
 const [pdf, base, update] = positionals;
 assert.ok(pdf && base && update && positionals.length === 3, '需要原件、初版和新版三个路径');
 assert.ok(memberCompatible(PACKAGE_VERSION, '0.6.7'), '整册逐题验收须用 0.6.7 或更新的本地构建');
-const hash = data => createHash('sha256').update(data).digest('hex');
 const questions = release => release.units.flatMap(u => u.parts.questions);
 const file = basename(pdf);
 const home = probeDir('cotutor-member-probe-');
@@ -40,69 +33,6 @@ async function request(path, post = false) {
     redirect: 'error', signal: AbortSignal.timeout(post ? 300_000 : 30_000),
     ...(post && { method: 'POST', headers: { origin: service.base, 'content-type': 'application/json' }, body: '{}' }),
   });
-}
-
-async function sound(generation, zone, start, cue, expected) {
-  const params = new URLSearchParams({ b: file, generation, tutor: 'math-tutor', zone, start, cue });
-  const r = await request('kid/textbook/grid-voice?' + params);
-  assert.equal(r.status, 200, zone + ' 跟学声音不可用');
-  const data = Buffer.from(await r.arrayBuffer());
-  assert.equal(hash(data), expected, zone + ' 跟学声音与安装版本不符');
-  return data;
-}
-
-async function offline(dir, release, generation) {
-  const ws = loadWorkspace(service.workspace);
-  const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), file, 'installed', generation);
-  assert.equal(index.sha256, source);
-  let count = 0, entries = 0, spoken = 0, methods = 0, steps = 0;
-  const used = new Set(), samples = [];
-  for (const unit of release.units) {
-    let sampled = false;
-    for (const q of unit.parts.questions) {
-      const raw = readFileSync(join(dir, 'questions', q.sha256 + '.json'));
-      assert.equal(hash(raw), q.sha256);
-      const script = JSON.parse(await questionText(ws.root, index, q.page, q.zone));
-      assert.deepEqual(script, JSON.parse(raw).explanation);
-      count++;
-      const clips = new Map(script.audio.clips.map(c => [c.textSha256, c]));
-      const starts = script.methods[0].steps.flatMap((step, i) => !i || step.hit ? [i] : []);
-      assert.equal(starts.length, script.follow.entries.length);
-      for (const start of starts) {
-        const cues = followCues(script.follow, starts, start);
-        assert.ok(cues.length);
-        entries++;
-        for (const [i, text] of cues.entries()) {
-          const clip = clips.get(hash(text));
-          const data = await sound(generation, q.zone, start, i, clip.sha256);
-          if (!sampled) { samples.push(data); sampled = true; }
-          used.add(clip.sha256);
-          spoken++;
-        }
-      }
-      for (const method of script.methods) {
-        const track = await guideTrack(ws, source, script, method.steps, 'parent');
-        const frames = method.steps.map(({ say }) => {
-          const clip = clips.get(hash(say));
-          used.add(clip.sha256);
-          return guideMp3Frames(readFileSync(join(dir, 'clips', clip.sha256 + '.mp3')), clip.durationMs).frames;
-        });
-        assert.ok(track && readFileSync(track.file).equals(Buffer.concat(frames)), q.zone + ' 连播音轨不符');
-        assert.equal(track.times.length, method.steps.length);
-        steps += method.steps.length;
-        methods++;
-      }
-    }
-  }
-  assert.deepEqual(used, new Set(release.audio.map(c => c.sha256)));
-  assert.equal(count, 294);
-  assert.equal(samples.length, 8);
-  assert.equal(service.offlineFetches, 0);
-  console.log('离线核对', { count, entries, spoken, methods, steps, audio: used.size });
-  if (process.env.PLAYWRIGHT_CORE) {
-    const { play } = await import('./_guide-play.mjs');
-    console.log('Chrome 离线静音播放完成', await play(samples), '个单元');
-  }
 }
 
 try {
@@ -194,7 +124,7 @@ try {
   await advance(200);
   checkFiles([]);
   const oldScript = JSON.parse(readFileSync(join(base, 'questions', original.sha256 + '.json'))).explanation;
-  await sound(old, changed, 0, 0, oldScript.audio.clips[0].sha256);
+  await guideSound(service, file, old, changed, 0, 0, oldScript.audio.clips[0].sha256);
   if (damage) {
     await cloud.withdraw(next.revision);
     await advance(410);
@@ -207,8 +137,8 @@ try {
   await service.restartOffline();
   await visit();
   assert.equal(active(), damage ? old : current);
-  if (damage) await offline(base, first, old);
-  else await offline(update, next, current);
+  if (damage) await offlineBook(service, file, base, first, old);
+  else await offlineBook(service, file, update, next, current);
   console.log('整册首装、逐题自动更新、旧课读取、断网重启通过');
 } finally {
   try { await service?.close(); }

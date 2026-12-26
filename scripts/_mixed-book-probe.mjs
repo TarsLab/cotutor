@@ -27,29 +27,33 @@ const questions = release => release.units.flatMap(u => u.parts.questions);
 let file;
 const firstId = '80-1.1', secondId = '80-1.2';
 let cloud, service;
-async function request(path, params, body) {
-  const r = await fetch(service.base + '/api/' + path + '?' + new URLSearchParams(params), {
-    redirect: 'error', signal: AbortSignal.timeout(body ? 300_000 : 30_000),
-    ...(body && { method: 'POST', headers: { origin: service.base, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  assert.equal(r.status, 200, path + ' ' + r.status + (r.ok ? '' : await r.text()));
-  return r.json();
-}
+let request, tap;
+export function mixedApi(service, file) {
+  async function request(path, params, body) {
+    const r = await fetch(service.base + '/api/' + path + '?' + new URLSearchParams(params), {
+      redirect: 'error', signal: AbortSignal.timeout(body ? 300_000 : 30_000),
+      ...(body && { method: 'POST', headers: { origin: service.base, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    assert.equal(r.status, 200, path + ' ' + r.status + (r.ok ? '' : await r.text()));
+    return r.json();
+  }
 
-async function tap(generation, p, expectTicket) {
-  const data = await request('kid/textbook/guide', { b: file, generation, page: p.page, id: p.zone, program: 1 });
-  assert.equal(!!data.programTicket, expectTicket, p.zone + ' 只给当前代发故障票据');
-  assert.equal(data.programs?.length, 1, p.zone + ' 点题应只返回本题程序');
-  const [entry] = data.programs;
-  assert.equal(entry.id, p.sha256.slice(0, 16));
-  assert.equal(hash(entry.bundle.source), p.sha256);
-  const clips = entry.bundle.clips.map(({ id, text, mp3 }) => ({ id, text, sha256: hash(Buffer.from(mp3, 'base64')) }));
-  assert.deepEqual(clips, p.clips.map(({ id, text, sha256 }) => ({ id, text, sha256 })));
-  return { ticket: data.programTicket, bundle: entry.bundle };
+  async function tap(generation, p, expectTicket) {
+    const data = await request('kid/textbook/guide', { b: file, generation, page: p.page, id: p.zone, program: 1 });
+    assert.equal(!!data.programTicket, expectTicket, p.zone + ' 只给当前代发故障票据');
+    assert.equal(data.programs?.length, 1, p.zone + ' 点题应只返回本题程序');
+    const [entry] = data.programs;
+    assert.equal(entry.id, p.sha256.slice(0, 16));
+    assert.equal(hash(entry.bundle.source), p.sha256);
+    const clips = entry.bundle.clips.map(({ id, text, mp3 }) => ({ id, text, sha256: hash(Buffer.from(mp3, 'base64')) }));
+    assert.deepEqual(clips, p.clips.map(({ id, text, sha256 }) => ({ id, text, sha256 })));
+    return { ticket: data.programTicket, bundle: entry.bundle };
+  }
+  return { request, tap };
 }
 
 // 用正式播放器和隔离 Worker 执行家庭端实际返回的程序。新旧脚本可以共用源码，须核对界面上的动作。
-async function playPrograms(old, next, other) {
+export async function playPrograms(old, next, other, lower = false) {
   const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
   const ui = await build({
     stdin: {
@@ -67,7 +71,9 @@ async function playPrograms(old, next, other) {
   const part = ext => ui.outputFiles.find(f => f.path.endsWith(ext)).text;
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: QUIET_ARGS });
   try {
-    for (const [example, step, back] of [[old, '走一段', false], [next, '走一段', true], [other, '贴一行', false]]) {
+    const runs = lower ? [[old, '小树转第1次', false], [next, '小树转第1次', true]]
+      : [[old, '走一段', false], [next, '走一段', true], [other, '贴一行', false]];
+    for (const [example, step, back] of runs) {
       const tab = await browser.newPage({ offline: true, serviceWorkers: 'block' });
       tab.setDefaultTimeout(7000);
       await tab.setContent('<div id="root" style="height:90vh;display:flex"></div>');
@@ -76,6 +82,16 @@ async function playPrograms(old, next, other) {
       await tab.addScriptTag({ content: part('.js') });
       const button = name => tab.getByRole('button', { name, exact: true });
       const wait = n => tab.locator('.bk-program[aria-busy="false"][data-state="' + n + '"]').waitFor();
+      if (lower) {
+        await wait('');
+        assert.equal(await button('撤回这一转').count(), 0);
+        await button(step).click();
+        await button('小树转第2次').waitFor();
+        assert.equal(await button('撤回这一转').count(), back ? 1 : 0);
+        if (back) { await button('撤回这一转').click(); await wait(''); }
+        await tab.close();
+        continue;
+      }
       await wait(0);
       await button(step).click();
       await wait(1);
@@ -84,7 +100,7 @@ async function playPrograms(old, next, other) {
       await wait(0);
       await tab.close();
     }
-    console.log('离线播放器验证旧题、新玩法和相邻题');
+    console.log(lower ? '离线播放器只在新转盘转过后显示撤回，点按后回到开局' : '离线播放器验证旧题、新玩法和相邻题');
   } finally { await browser.close(); }
 }
 
@@ -115,6 +131,7 @@ export async function check([pdf, base, script, line], { privateKey, publicKey }
     service = await pageService(probeDir('cotutor-probe-mixed-book-'), {
       mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,
     });
+    ({ request, tap } = mixedApi(service, file));
     const root = installedZonesDir(service.workspace, source);
     const active = () => readFileSync(join(root, '.current'), 'utf8');
     const revision = async () => (await readZoneBook(root))?.pack?.revision;

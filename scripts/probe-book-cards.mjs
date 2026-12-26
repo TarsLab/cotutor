@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { loadWorkspace } from '../src/app/workspace.ts';
+import { installZonePack } from '../src/memory/textbook-install.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { walkZones } from '../src/schema/zones.ts';
 import { prepareSquares } from './_book-squares.mjs';
@@ -33,7 +35,7 @@ assert.ok(programs.get(zone)?.bundle);
 if (pack.content.pages.length > 1) assert.ok(programs.get(wheel)?.bundle);
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const service = await pageService(probeDir('cotutor-probe-cards-'), {
-  sandbox: true, offlineOnly: true, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
+  sandbox: true, offlineOnly: true, practiceOnly: true, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
 });
 const landscape = { width: 1024, height: 768 }, portrait = { width: 768, height: 1024 };
 const errors = [];
@@ -69,7 +71,8 @@ async function open(state = '') {
     }
     if (url.pathname === '/api/kid/home') {
       const home = await (await route.fetch()).json();
-      return route.fulfill({ json: { ...home, ready: false } });
+      if (home.ready) errors.push('试课不应开启通话');
+      return route.fulfill({ json: home });
     }
     return route.continue();
   });
@@ -147,10 +150,19 @@ async function paper(note) {
 }
 
 try {
-  const result = await fetch(service.base + '/api/parent/books/import', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: raw,
-  });
-  assert.equal(result.status, 200, await result.text());
+  if (raw.byteLength > 64 * 1024 * 1024) {
+    // 大型带音副本只允许从本机文件导入临时家庭，家长页上传限制不变。
+    const ws = loadWorkspace(service.workspace);
+    assert.ok(ws.sandbox);
+    const result = await installZonePack(ws, raw.toString('utf8'));
+    assert.equal(result.pages, pack.content.pages.length);
+    assert.ok(result.guideAudio?.clips);
+  } else {
+    const result = await fetch(service.base + '/api/parent/books/import', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: raw,
+    });
+    assert.equal(result.status, 200, await result.text());
+  }
   browser = await playwright[engine].launch(engine === 'chromium'
     ? { args: QUIET_ARGS, executablePath: process.env.CHROME_BIN } : { executablePath: process.env.WEBKIT_BIN });
   await open();

@@ -17,10 +17,12 @@ import { withdrawGuide } from '../../cotutor-member/scripts/beta-withdraw-guide.
 import beta from '../../cotutor-member/cloudfunctions/cotutor-beta/index.js';
 import policy from '../../cotutor-member/cloudfunctions/cotutor-beta/guide-withdrawals.js';
 import guides from '../../cotutor-member/cloudfunctions/cotutor-beta/guides.js';
-import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
+import programs from '../../cotutor-member/cloudfunctions/cotutor-beta/programs.js';
+import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 
 // 用同一批源稿重建旧交付格式。旧版只带完整单元，没有逐题和录音文件表。
 async function publishFormer(bucket, commit) {
+  const source = SQUARES_SOURCE;
   const checkout = fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
   const { book, readUnit } = guideSources(checkout, 'books/小学/数学/人教版/二年级上册/' + source, commit);
   const packs = book.units.map(unit => compileGuideUnit(...readUnit(unit)));
@@ -36,7 +38,9 @@ async function publishFormer(bucket, commit) {
   return release;
 }
 
-export async function bookMember(home, dir, previous, localKeyPair) {
+export async function bookMember(home, dir, previous, localKeyPair, trial) {
+  const source = trial?.source ?? SQUARES_SOURCE;
+  if (trial) programs.checked(trial);
   const bucket = memoryGuideBucket();
   const publish = async path => {
     const book = await prepareBookGuide(path, 'd'.repeat(40), undefined, localKeyPair);
@@ -50,7 +54,8 @@ export async function bookMember(home, dir, previous, localKeyPair) {
   const env = 'beta-test', token = randomBytes(32).toString('base64url');
   const stub = 'https://' + env + '.api.tcloudbasegateway.com/v1/storages/object/sign/cotutor-beta/';
   const sign = new Map(), batches = [], downloads = [], checks = [];
-  let base, owned = false, corrupt;
+  let base, owned = false, corrupt, interrupted;
+  const entitlements = trial ? [programs.entitlement] : [];
   bucket.createSignedUrls = async (paths, seconds) => {
     assert.equal(seconds, 900);
     assert.ok(paths.length && paths.length <= 50);
@@ -68,9 +73,10 @@ export async function bookMember(home, dir, previous, localKeyPair) {
       async rpc(action, args) {
         assert.equal(action, 'me');
         assert.ok(args.token === guides.digest(token));
-        return { status: 200, books: owned ? [guides.bookNames.get(source)] : [] };
+        return { status: 200, books: owned ? [...entitlements, guides.bookNames.get(source)] : entitlements };
       },
       async record() {},
+      programManifest: async () => trial,
       withdrawals: (...args) => policy.withdrawals(bucket, ...args),
       guides: guides.reader(bucket, localKeyPair?.publicKey),
       async signGuides(release) {
@@ -102,6 +108,12 @@ export async function bookMember(home, dir, previous, localKeyPair) {
       }
       const bytes = bucket.files.get(key), hash = guides.digest(bytes);
       downloads.push(hash);
+      if (hash === interrupted) {
+        interrupted = undefined;
+        res.writeHead(200, { 'content-length': bytes.length });
+        res.write(bytes.subarray(0, Math.floor(bytes.length / 2)), () => res.destroy());
+        return;
+      }
       if (hash === corrupt) { corrupt = undefined; res.end(Buffer.alloc(bytes.length)); return; }
       res.end(bytes);
       return;
@@ -128,11 +140,12 @@ export async function bookMember(home, dir, previous, localKeyPair) {
       await r.arrayBuffer();
       return r.status;
     };
-    const version = first.programs ? '0.6.8' : '0.6.7';
+    const version = first.minCotutor;
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    assert.equal(await control(previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6', true), 426);
+    const older = trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
+    assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');
     checks.length = 0;
@@ -140,6 +153,7 @@ export async function bookMember(home, dir, previous, localKeyPair) {
       base, first, publish, close, checks, downloads, batches,
       set ownsBook(value) { owned = value; },
       damageOnce(hash) { corrupt = hash; },
+      interruptOnce(hash) { interrupted = hash; },
       async withdraw(revision) {
         const args = ['guides', String(revision), '--source', source, '--extractor', String(first.extractor)];
         const preview = await withdrawGuide(args, bucket, localKeyPair?.publicKey);

@@ -141,7 +141,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides }, brainHome, offlineRoot) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides, practiceOnly }, brainHome, offlineRoot) {
   delete process.env.COTUTOR_WORKSPACE;
   if (offlineRoot || offlineOnly || autoGuides) {
     // 冷启动仅保留本机替身。不能让回环地址通过重定向把请求转到外网。
@@ -321,9 +321,9 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   }
   const upgrade = makeLiveUpgrade({ endpoint: mouth.endpoint });
   let guides, checkGuides;
+  // 整册试课只用随包录音，特别是 Safari 和真机上不应申请麦克风或进入实时通话。
+  if (autoGuides || practiceOnly) ctx.bailian = { ...ctx.bailian, blocked: () => true };
   if (autoGuides) {
-    // 课堂验收只用随包录音，特别是 Safari 和真机上不应申请麦克风或进入实时通话。
-    ctx.bailian = { ...ctx.bailian, blocked: () => true };
     const { guideUpdates, maintainGuides } = await import('../src/app/member/guide-updates.ts');
     await maintainGuides(ctx.ws);
     let now = Date.now(), running;

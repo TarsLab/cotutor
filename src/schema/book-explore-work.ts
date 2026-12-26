@@ -1,0 +1,18 @@
+/**
+ * 数学小调查、时间小书和连环画的手写页。按原题、小问、作品页分别命名，
+ * 随本册原笔回读，记时与画面分开，擦画时不碰实测读数和答卷。
+ */
+import type { ExplorePart } from './book-explore-source.ts';
+
+export function workCells(page: number, zone: string, part: number, work: NonNullable<ExplorePart['work']>) {
+  const prefix = page + '.' + zone.replaceAll('.', '-') + '-作品' + (part + 1) + '-';
+  return work.pages.map((_, i) => ({ drawing: prefix + (i + 1), timer: work.seconds ? prefix + (i + 1) + '-计时' : undefined }));
+}
+
+// 估时活动按孩子按停的时刻读数。看秒针活动走到目标就停，后台节流不能把一分钟拉长。
+export function measuredTime(started: number, now: number, seconds: number, blind?: boolean) {
+  const elapsed = Math.max(0, now - started);
+  const done = !blind && elapsed >= seconds * 1000;
+  return { elapsed: done ? seconds * 1000 : elapsed, done };
+}
+export const showSeconds = (ms: number) => (Math.round(ms / 100) / 10).toFixed(1) + ' 秒';

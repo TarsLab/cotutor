@@ -24,7 +24,7 @@ export class GridVoice {
   private ctx?: AudioContext;
   private cancel?: () => void;
   private paused = false;
-  private readonly holds = new Set<'teacher' | 'review'>();
+  private readonly holds = new Set<'teacher' | 'review' | 'notebook'>();
   private readonly listeners = new Set<() => void>();
 
   private readonly legacy?: Record<string, BookFollow>;
@@ -116,7 +116,7 @@ export class GridVoice {
   };
 
   /** 只挂起这道题自己的配音环境，实时老师仍可说话。恢复时保留正在播放的音频位置和排队顺序。 */
-  pause(hold: boolean, reason: 'teacher' | 'review' = 'teacher') {
+  pause(hold: boolean, reason: 'teacher' | 'review' | 'notebook' = 'teacher') {
     // 回看时可以按住老师签提问。松手或翻回当前页都只能解除自己的暂停。
     if (hold) this.holds.add(reason);
     else this.holds.delete(reason);

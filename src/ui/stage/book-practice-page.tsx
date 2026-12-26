@@ -8,7 +8,7 @@ import { matchGroup, printedMatch } from '../../schema/book-practice-lines.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
-import { usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { explorePlan, usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -53,7 +53,8 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
 }
 
 /** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */
-export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }: {
+export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, mark }: {
+  mark?(id: string, strokes: BookInk['ink']): void;
   questions: Question[]; ink?: BookInk['cells']; written: (zone: string) => boolean; earned: (zone: string) => boolean;
   onLearn: (zone: string, start?: number) => void; onWrite: (zone: string) => void;
 }) {
@@ -64,6 +65,25 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }:
     return connectionPlan(area.id)?.task === 'products' || y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
   }).map(area => area.page));
   return <>
+    {mark && questions.map(({ zone, area }) => {
+      if (!explorePlan(zone)?.flowers) return null;
+      return area.regions.map(r => {
+        const id = area.page + '.' + r.id;
+        const [l, t, right, bottom] = r.box;
+        const picked = !!ink?.[id]?.length;
+        return <button type="button" key={id} className="bk-page-note" data-note={id}
+          aria-label={r.label} aria-pressed={picked}
+          style={{ left: l, top: area.top + area.sy * t, width: right - l, height: (bottom - t) * area.sy }}
+          onPointerDown={e => e.stopPropagation()}
+          onClick={() => mark(id, picked ? [] : [[[500, 500], [501, 501]]])}>
+          {picked && <svg viewBox="-50 -50 100 100" aria-hidden="true">
+            {[0, 72, 144, 216, 288].map(angle => <circle key={angle} cy="-22" r="18"
+              transform={'rotate(' + angle + ')'} fill="#ff9c17"/>)}
+            <circle r="14" fill="#ffdf45"/>
+          </svg>}
+        </button>;
+      });
+    })}
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
       const [x, y] = questionAnchor(area.id, area.box);
       return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}

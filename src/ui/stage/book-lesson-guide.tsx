@@ -17,6 +17,7 @@ import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { ClockPlay } from './book-explore-clock.tsx';
 import { StudyTable } from './book-study-guide.tsx';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
@@ -30,6 +31,7 @@ import './book-study-guide.css';
 interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
+  records?: WorkProps;
   onReview(start?: number): void;
   onNext?(start: number): void;
   onChoose?(start: number): void;
@@ -102,7 +104,7 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, script, onProgress, onClose, onNext, onChoose, past, onReview }: Props) {
+export function LessonGuide({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview }: Props) {
   const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = followFrames(zone, start, script).at(-1)!;
@@ -114,6 +116,12 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const [counted, setCounted] = useState(-1);
   const tally = useRef({ index: -1, n: 0 });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
+  const [writing, setWriting] = useState(false);
+  useLayoutEffect(() => {
+    if (!writing) return;
+    voice.pause(true, 'notebook');
+    return () => voice.pause(false, 'notebook');
+  }, [voice, writing]);
   const frame = frames[index];
   const callbacks = useRef({ onProgress, onClose });
   callbacks.current = { onProgress, onClose };
@@ -146,7 +154,9 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
   // 拨针和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
-  const manual = picture.kind === 'explore' && picture.tool.kind === 'clock';
+  const part = explore?.starts.indexOf(start) ?? -1;
+  const work = explore?.parts[part]?.work;
+  const manual = !!work || picture.kind === 'explore' && picture.tool.kind === 'clock';
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
@@ -176,6 +186,8 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
           onChange={e => onChoose(Number(e.currentTarget.value))}>
           {script.entries.map((entry, i) => <option key={entry.hit} value={explore.starts[i]}>{i + 1} · {entry.hit}</option>)}
         </select>}
+      {work && records && <button type="button" className="bk-work-open" disabled={paused}
+        onClick={() => setWriting(true)}>我的记录</button>}
       {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
         disabled={paused} onClick={() => onNext(next)}>下一问</button>}
     </div>
@@ -193,5 +205,7 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
         }}/>
     </GuideRoll>
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
+    {writing && work && records && explore && <ExploreWork {...records} page={explore.page} zone={zone}
+      part={part} work={work} close={() => setWriting(false)}/>}
   </section>;
 }

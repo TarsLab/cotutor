@@ -2869,6 +2869,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             }} />}
             {!focusArea && questions.length > 0 &&
               <PageMarks questions={questions} ink={page?.kid.cells} written={written}
+                mark={(id, strokes) => onCell?.(id, strokes, null, true, true)}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
                 earned={zone => grades[zone].medal} />}
             {!focusArea && phase === 'ready' && places.length > 0 && <ProseMarks places={places} store={proseStore}
@@ -2929,6 +2930,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+          records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true) }}
           past={learning?.past} onReview={reviewSquare}
           onChoose={paperPlace ? undefined : start => learnNumber(part.zone, undefined, start)}
           onNext={paperPlace && (explorePlan(part.zone) || studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}

@@ -126,7 +126,7 @@ async function run() {
     .evaluate(el => [...el.children].map(line => line.textContent));
   assert.deepEqual(demo, frames.at(-1).demo);
   await shot('示范');
-  const tool = plan.parts[plan.starts.indexOf(first)].tool;
+  const { tool, work } = plan.parts[plan.starts.indexOf(first)];
   if (tool.kind === 'clock') {
     const { end } = clockFacts(tool);
     const buttons = guide.locator('.bk-clock-tools');
@@ -149,9 +149,72 @@ async function run() {
     await read(end);
     await buttons.getByRole('button', { name: '还原' }).tap();
   }
+  const paper = guide.locator('.bk-explore-work'), drawing = paper.locator('svg[data-drawing]');
+  const timer = paper.locator('.bk-work-timer'), time = timer.locator('output');
+  const leave = async () => paper.getByRole('button', { name: '回到讲解' }).tap();
+  let drawn, measured;
+  if (work) {
+    await guide.locator('.bk-work-open').tap();
+    await drawing.waitFor();
+    const { x, y, width, height } = await drawing.boundingBox();
+    await drag({ x: x + width * .2, y: y + height * .4 }, { x: x + width * .6, y: y + height * .65 });
+    drawn = await drawing.locator('path').first().getAttribute('d');
+    if (work.seconds) {
+      await timer.locator('button').tap();
+      await timer.locator('output[data-running=true]').waitFor();
+      if (work.blind) assert.doesNotMatch(await time.textContent(), /[0-9]/);
+      if (work.blind || work.seconds > 1) await timer.locator('button').tap();
+      await timer.locator('output[data-running=false]').waitFor();
+      measured = await time.textContent();
+      assert.match(measured, work.seconds === 1 ? /^本次 1\.0 秒$/ : /^本次 [0-9]+\.\d 秒$/);
+    }
+    await shot('记录');
+    if (work.pages.length > 1) {
+      await paper.getByRole('button', { name: '下一页' }).tap();
+      assert.equal(await drawing.locator('path').count(), 0);
+      await paper.getByRole('button', { name: '上一页' }).tap();
+      assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
+      if (measured) assert.equal(await time.textContent(), measured);
+    }
+    await leave();
+  }
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'hidden' });
   console.log(engine, mathTitle, zone, '跟学和示范通过', first, demo);
+  const tick = plan.flowers && exerciseRegions(question)[plan.starts.indexOf(first) * 3];
+  const note = tick && '[data-note="' + plan.page + '.' + tick.id + '"]';
+  const mark = note && stage.locator(note);
+  const selected = pressed => stage.locator(note + '[aria-pressed=' + pressed + ']').waitFor({ state: 'attached' });
+  if (mark) {
+    await tap(mark);
+    await selected(true);
+    await mark.tap();
+    await selected(false);
+    await mark.tap();
+    await selected(true);
+    await shot('自评');
+  }
+  if (mark || work) {
+    await page.locator('#st-x').tap();
+    await page.locator('#stage.on').waitFor({ state: 'hidden' });
+    await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+    await tile.tap();
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    if (mark) await selected(true);
+    if (work) {
+      await tap(button('.bk-page-number'));
+      if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
+      await guide.locator('.bk-work-open').tap();
+      assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
+      if (measured) assert.equal(await time.textContent(), measured);
+      await paper.getByRole('button', { name: '撤回一笔' }).tap();
+      assert.equal(await drawing.locator('path').count(), 0);
+      if (measured) assert.equal(await time.textContent(), measured);
+      await leave();
+      await guide.locator('.bk-square-exit').tap();
+    }
+    console.log(engine, zone, '个人记录与重进通过');
+  }
   if (answers) {
     // 原页格按 PDF 原始大小换算。放大答卷则用课本页号和格名。
     async function open() {

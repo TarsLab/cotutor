@@ -6,6 +6,7 @@ import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
+import { workCells } from './book-explore-work.ts';
 import { illustrationNotes } from './book-illustration.ts';
 import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells, type CompiledActivity } from './book-activity.ts';
 
@@ -152,7 +153,9 @@ export function lessonExtras(zone: string, group: number, page = pageNumber(zone
 /** 舞台判断是否已动笔、制稿核对同页冲突要用完全相同的格名。分物时每种分法各有一张摆放图。 */
 export function paperNotes(zone: string, plan: CompiledActivity | undefined = question(zone)) {
   if (!plan) return [];
-  const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) : [];
+  const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) :
+    plan.layout === 'explore' ? plan.parts.flatMap((p, i) => p.work
+      ? workCells(plan.page, zone, i, p.work).flatMap(c => c.timer ? [c.drawing, c.timer] : [c.drawing]) : []) : [];
   const rows = plan.layout === 'share' ? plan.parts : plan.groups;
   return special.concat(rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }

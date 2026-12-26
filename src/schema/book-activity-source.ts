@@ -387,6 +387,8 @@ export function activityProblems(q: Item): string[] {
     }
   }
   const regions = exerciseRegions(q);
+  if (a.layout === 'explore' && a.flowers && regions.some(r => r.kind !== 'tick' && r.kind !== 'draw'))
+    errors.push('自评只在勾选或涂色区点花');
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
     printed.some(id => !regions.some(r => r.id === id && (answerRegion(r) || a.layout === 'explore' && a.notes?.includes(id)))))

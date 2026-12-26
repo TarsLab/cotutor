@@ -38,6 +38,12 @@ const tool = z.discriminatedUnion('kind', [
 
 export const exploreMaterial = {
   parts: z.array(z.strictObject({
+    /** 个人记录没有参考答案。估计时长时，按停之前不报已经过了几秒。 */
+    work: z.strictObject({
+      pages: z.array(z.string().trim().min(1).max(48)).min(1).max(12),
+      seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
+      blind: z.literal(true).optional(),
+    }).optional(),
     /** 竖式补数逐位留白。顺序为商、除数、被除数、积、余数。 */
     divisionBlanks: z.tuple([oneDigit, oneDigit, twoDigits, twoDigits, oneDigit]).optional(),
     /** 短句内每个下划线放一个答格，按原书先后读写。 */
@@ -48,6 +54,8 @@ export const exploreMaterial = {
     /** 附卷需要用到原题的一幅图。框里不能含已印出的示范。 */
     crop: z.tuple([label, pos, pos, pos, pos]).optional(),
   })).min(1).max(64),
+  /** 自评表一行一个入口，三朵花分别点亮。花在底页上可以是勾选或涂色区。 */
+  flowers: z.literal(true).optional(),
   notes: z.array(z.string().refine(isBookCellName)).max(128).optional(),
   // 各行独立；一行的每种可行解必须整体相容。第一种用于核对原页示范。
   keys: z.array(z.array(z.array(value).min(1).max(9)).min(1).max(128)).max(64).optional(),
@@ -69,6 +77,7 @@ export function exploreLayout(a: Pick<ExploreSource, 'parts'>) {
 
 export function exploreProblem(a: ExploreSource, script: BookExplanation) {
   const notes = a.notes ?? [], ids = a.groups.flat();
+  if (a.flowers && (ids.length || notes.length !== a.parts.length * 3)) return '自评每行三朵花，不能交卷';
   if (!script.nested || !script.follow || new Set(notes).size !== notes.length || notes.some(id => ids.includes(id)))
     return '探究题须按原树定位，记录格和交卷格分开';
   if ((a.keys?.length ?? 0) !== a.groups.length || a.parts.length !== a.fields.length)
@@ -76,6 +85,7 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
   let row = 0;
   for (const [i, p] of a.parts.entries()) {
     const { tool, slots, crop } = p;
+    if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
     if (p.divisionBlanks) {
       if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||
           p.divisionBlanks.join('').split('_').length - 1 !== slots.length)

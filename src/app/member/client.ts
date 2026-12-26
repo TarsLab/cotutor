@@ -71,5 +71,7 @@ export async function memberSession(version: string) {
   const textbookPreview = (sha256: string) => request('/v1/textbooks/' + sha256 + '/preview');
   const zoneRelease = (key: string) => request('/v1/zones/' + key);
   const guideRelease = (key: string) => request('/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version));
-  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease };
+  const programRelease = (key: string, check: boolean) =>
+    request('/v1/programs/' + key + '?cotutor=' + encodeURIComponent(version) + (check ? '&check=1' : ''));
+  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease, programRelease };
 }

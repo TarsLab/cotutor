@@ -8,9 +8,10 @@ import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZ
 import { materializePack, parseZonePack } from './textbook-pack.ts';
 import { combineGuideUnits } from './textbook-guide-pack.ts';
 import { checkedActivityIndex, interactiveMath } from './textbook-activity-index.ts';
-import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
+import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
+import { programPatchStatus } from './textbook-program-patch.ts';
 import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
-  loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
+  findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
@@ -36,9 +37,6 @@ type BasicStatus = {
   editedPages?: number;
   rollback?: { revision:number; token:string };
 };
-
-const sourceCache = (ws: Workspace, source: string) => join(ws.root, '.cotutor', 'textbooks', 'original', source);
-const layoutTitle = (layout: BookIndex['layout']) => ({ prose: '课文', math: '数学', science: '科学', english: '英语' })[layout];
 
 /** 清单只给出远端版本。只有可还原旧包并核对生效页的同一教材才提供更新。 */
 export async function basicZoneStatus(ws: Workspace, book: MemberTextbook, sha: string): Promise<BasicStatus> {
@@ -69,19 +67,6 @@ export async function basicZoneStatus(ws: Workspace, book: MemberTextbook, sha: 
 
 export async function installBasicZonePack(ws: Workspace, data: string, book: MemberTextbook) {
   return install(ws, data, checkedBasic(data, book), { firstOnly: true });
-}
-
-async function findSource(ws: Workspace, pack: ZonePack) {
-  const c = pack.content;
-  for (const file of await textbookFiles(ws.paths.textbooks)) {
-    const pdf = join(ws.paths.textbooks, file), before = await stat(pdf);
-    if (before.size !== c.source.bytes) continue;
-    const id = await pdfIdentity(pdf);
-    if (id.sha256 !== c.source.sha256) continue;
-    const base = await indexBookFile(pdf, sourceCache(ws, id.sha256), layoutTitle(c.layout), false, id.sha);
-    return {file, pdf, id, base, before};
-  }
-  return conflict('教材目录中没有与分块包 SHA-256 相符的 PDF，请核对原件。');
 }
 
 async function review(ws: Workspace, active: string, meta: ZoneBook | null, base: BookIndex, book: MemberTextbook, next: ReturnType<typeof materializePack>) {
@@ -144,6 +129,8 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
     if (opts.firstOnly && (current !== root || !await emptyLegacyZones(legacy))) throw new ZoneInstallConflict('本机已有分块或讲稿，已保留原有内容。');
     const active = current === root ? await activeZoneDir(legacy) : current;
     const meta = await readZoneBook(active);
+    if (current !== root && id.sha256 === MATH_2B_SOURCE && (await programPatchStatus(ws, id.sha256))?.rollback)
+      return conflict('请先在课本页回退第 61 页转盘，再安装整册。');
     if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
     if (backup) {
       if (active !== legacy && !meta) throw new Error('读不到当前的分块记录');
@@ -242,8 +229,14 @@ async function guardReplacement(ws: Workspace, active: string, legacy: string, m
   }
   if (meta.pack?.commit && !opts.release) conflict('本机已有会员讲稿，不能用基础分块覆盖。');
   const files = new Set(await zonePageFiles(active));
-  if (files.size && !meta.pack) return stop();
-  if (!meta.pack) return;
+  if (!meta.pack) {
+    if (!files.size) return;
+    // 只装过转盘的家庭没有整册底稿。若签名或回退记录损坏，仍允许用普通包替换唯一且未手校的试点页。
+    const page = meta.pages['61'], name = zoneFile('61');
+    if (active !== legacy && next.content.source.sha256 === MATH_2B_SOURCE && files.size === 1 && files.has(name) &&
+        replaced.has(66) && page?.pdf === 66 && page.by === 'pack' && page.digest === hash(await readFile(join(active, name)))) return;
+    return stop();
+  }
   let original: ReturnType<typeof materializePack> | undefined;
   let restore: { stamp:string; revision:number } | undefined;
   if (meta.pack.commit && Object.values(meta.pages).some(p => !p.digest)) {

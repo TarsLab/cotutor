@@ -2,28 +2,38 @@
  * 二下第 61 页转盘的换包验收。--pdf 原书 --a 十次版 --b 五次版 [--out 截图目录] [--browser chromium|webkit]。
  * 同一个临时家庭和服务进程走家长导入、孩子开书、跟学和重进，区分换稿与重启服务。
  * 加 --publish-trial 才向相邻 cotutor-member 的私有试用区上传并走家长下载，最后离线冷启动。
+ * --member-fixtures 签名目录用回环会员服务，读取已签的 A.json、B.json。--member 临时HOME 用已登录的云端试点家庭。
+ * 真云先上架 A，日志出现「等待发布」后上架 B，再创建 --out 目录下的 release-B。--member-latest 临时HOME 只验 B。
+ * 会员模式使用独立的普通家庭，探针不读取凭据、不签名、不发布。家长课本页完成安装，断网重启后检查续玩和回退。
  * 保留本机笔迹保存，拦截外站和按句取音。prepareSquares 静音但仍记录真实 Web Audio 播放。
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { activityIndex } from '../src/memory/textbook-activity-index.ts';
 import { activeZoneDir, installedZonesDir, guideObjectsDir } from '../src/memory/textbook-disk.ts';
+import { verifyProgramPatch } from '../src/schema/program-patch.ts';
 import { parseArgs } from 'node:util';
 import { prepareSquares } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
+import { fakeMember } from '../tests/_fake-member.ts';
 
-const { values: { pdf, a, b, out, browser: engine = 'chromium', 'publish-trial': publish } } = parseArgs({
+const { values: { pdf, a, b, out, browser: engine = 'chromium', 'publish-trial': publish,
+  member: live, 'member-latest': latest, 'member-fixtures': fixtures } } = parseArgs({
   options: { 'publish-trial': { type: 'boolean' },
-    ...Object.fromEntries(['pdf', 'a', 'b', 'out', 'browser'].map(name => [name, { type: 'string' }])) },
+    ...Object.fromEntries(['pdf', 'a', 'b', 'out', 'browser', 'member', 'member-latest', 'member-fixtures'].map(name => [name, { type: 'string' }])) },
 });
-assert.ok(pdf && a && b && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--a、--b 和 PLAYWRIGHT_CORE');
+assert.ok(pdf && (a || latest) && b && process.env.PLAYWRIGHT_CORE, '需要 --pdf、--a、--b 和 PLAYWRIGHT_CORE');
 assert.ok(['chromium', 'webkit'].includes(engine));
+assert.ok([publish, live, latest, fixtures].filter(Boolean).length <= 1, '请选择一种发布或会员验收模式');
+const signal = out && join(out, 'release-B');
+if (live) assert.ok(signal && !existsSync(signal), '先指定没有 release-B 的 --out 目录');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const zone = '61-1.4', failures = [];
 function stageDigest() {
@@ -54,9 +64,11 @@ async function cloud() {
   return { ...channel, publishFile: path => channel.publish(files.get(path)) };
 }
 const trial = publish ? await cloud() : null;
+const fake = fixtures && await fakeMember();
+const member = fake ? { url: fake.url } : live || latest ? { home: resolve(live || latest) } : undefined;
 const service = await pageService(probeDir('cotutor-probe-program-'), {
-  sandbox: true, catalog: trial?.catalog, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
-}).catch(async e => { await trial?.close(); throw e; });
+  sandbox: !member, member, catalog: trial?.catalog, mathTextbook: resolve(pdf), mathPage: 61, mathTitle: '万以内数的认识',
+}).catch(async e => { await trial?.close(); await fake?.close(); throw e; });
 let browser, page, stage, game;
 const shot = async name => {
   if (out && page) await page.screenshot({ path: resolve(out, [engine, zone, name].join('-') + '.png') });
@@ -67,7 +79,106 @@ const starts = () => stage.locator('.bk-board').evaluate(() => window.lessonStar
 const heard = before => page.waitForFunction(n => document.querySelector('#st-frame').contentWindow.lessonStarts > n,
   before, { timeout: 5000 });
 
+const book = new URLSearchParams({ file: basename(pdf) });
+async function post(path, body = {}, expected = 200) {
+  const res = await fetch(service.base + '/api/parent/' + path, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: service.base }, body: JSON.stringify(body),
+  });
+  assert.equal(res.status, expected);
+  return res.json();
+}
+
+async function checkMember() {
+  if (fake) {
+    const check = 'books/program-check?' + book;
+    await post(check, {}, 401);
+    const { attemptId } = await post('member/login/start', { label: '转盘验收' });
+    assert.ok((await post('member/login/poll', { attemptId })).loggedIn);
+    fake.textbooks.locked = true;
+    await post(check, {}, 403);
+    fake.textbooks.locked = false;
+    assert.ok(!fake.calls.some(c => c.store));
+    console.log(engine, '回环会员未登录 401，未开通 403，都没有取文件');
+  }
+  const { session } = await (await fetch(service.base + '/api/parent/member')).json();
+  assert.ok(session.loggedIn, '请先在独立的临时 HOME 登录试点家庭');
+  console.log(engine, fake ? '回环会员' : '云端会员', '已登录，普通临时家庭');
+}
+
+// 仅在回环服务模拟旧弹窗、确认时失去授权、签名失效与文件损坏。恢复正常后仍用原弹窗安装。
+async function failedUpdates(info) {
+  const path = 'books/program-install?' + book;
+  const root = installedZonesDir(service.workspace, fake.textbooks.program.source);
+  const active = await activeZoneDir(root);
+  const old = JSON.parse(readFileSync(join(active, '.program.json')));
+  const choice = ({ revision, sha256 }) => ({ revision, sha256 });
+  await post(path, choice(old), 400);
+  fake.textbooks.locked = true;
+  await post(path, choice(info), 403);
+  fake.textbooks.locked = false;
+  const signed = fake.textbooks.program;
+  fake.textbooks.program = { ...signed, bytes: signed.bytes + 1 };
+  await post(path, choice(info), 400);
+  fake.textbooks.program = signed;
+  assert.equal(fake.calls.filter(c => c.store).length, 1, '旧弹窗、撤权或坏签名不能触发下载');
+  const file = 'program.zones.json';
+  fake.state.interrupt = file;
+  await post(path, choice(info), 400);
+  delete fake.state.interrupt;
+  const data = fake.content[file];
+  fake.content[file] = Buffer.alloc(data.length);
+  await post(path, choice(info), 400);
+  fake.content[file] = data;
+  assert.equal(await activeZoneDir(root), active);
+  const raw = readFileSync(join(active, '.program.zones.json'));
+  assert.equal(verifyProgramPatch(raw, JSON.parse(readFileSync(join(active, '.program.json')))).sha256, old.sha256);
+  console.log(engine, '旧弹窗、撤权、坏签名、下载中断和等长坏文件均保留已安装的 A 版');
+}
+
+async function memberPack(file, rollback = false) {
+  const raw = readFileSync(file);
+  const { content: { source: { sha256: source }, revision } } = parseZonePack(raw.toString());
+  if (fake && !rollback) {
+    fake.textbooks.program = JSON.parse(readFileSync(join(fixtures, file === a ? 'A.json' : 'B.json')));
+    fake.content['program.zones.json'] = raw;
+  }
+  const parent = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1120, height: 820 } });
+  const press = async (action, name) => {
+    const [res] = await Promise.all([
+      parent.waitForResponse(r => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname === '/api/parent/books/program-' + action, { timeout: 90000 }),
+      parent.getByRole('button', { name, exact: true }).click({ timeout: 15000 }),
+    ]);
+    assert.equal(res.status(), 200, name + ' 未成功');
+    const result = await res.json();
+    assert.equal(result.revision, revision);
+    assert.ok(!/https?:\/\/|signature|Bearer|refreshToken/.test(JSON.stringify(result)));
+    return result;
+  };
+  try {
+    await parent.goto(service.base + '/parent/books?' + book);
+    if (rollback) await press('rollback', '回退第 61 页');
+    else {
+      const info = await press('check', '检查第 61 页更新');
+      assert.equal(info.bytes, raw.length);
+      assert.equal(info.sha256, digest(raw));
+      if (fake && file === b) await failedUpdates(info);
+      await press('install', '安装第 ' + revision + ' 版');
+    }
+    await parent.getByText(rollback ? '第 61 页已回退' : '第 61 页已安装', { exact: true }).waitFor({ timeout: 5000 });
+    if (out) await parent.screenshot({ path: resolve(out, engine + (rollback ? '-回退-' : '-安装-') + revision + '.png') });
+  } finally { await parent.close(); }
+  const dir = await activeZoneDir(installedZonesDir(service.workspace, source));
+  const installed = readFileSync(join(dir, '.program.zones.json'));
+  const manifest = verifyProgramPatch(installed, JSON.parse(readFileSync(join(dir, '.program.json'))));
+  assert.equal(manifest.revision, revision);
+  assert.ok(raw.equals(installed));
+  if (out && !rollback) writeFileSync(resolve(out, engine + '-' + revision + '.zones.json'), installed);
+  console.log(engine, rollback ? '离线回退' : '会员安装', revision, '本机验签及逐字节复核通过', installed.length, digest(installed));
+}
+
 async function install(file) {
+  if (member) return memberPack(file);
   if (trial) {
     const info = await trial.publishFile(file);
     const { revision, source, bytes, sha256 } = info;
@@ -114,6 +225,12 @@ async function open(expected = '') {
     page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]').tap(),
   ]);
   const lines = await material.json();
+  if (member) {
+    assert.equal(lines.pages.length, 23, '单题安装不应替换原单元目录');
+    const column = lines.zones.find(p => p.page === 66)?.zones.find(z => z.id === '61-1');
+    assert.equal(column?.children?.length, 4, '同页其余题仍应可见');
+    console.log(engine, '保留原单元 23 页和本页 4 道题');
+  }
   assert.ok(lines.practiceZones?.includes(zone), '首屏未下发转盘入口');
   assert.ok(!/"mp3"\s*:/.test(JSON.stringify(lines)), '首屏提前下载了录音');
   const summary = lines.activities[zone].parts.find(p => p.work?.program)?.work.program;
@@ -197,7 +314,7 @@ async function startBrowser() {
 async function enter() {
   page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true,
     reducedMotion: 'reduce', serviceWorkers: 'block' });
-  page.setDefaultTimeout(9500);
+  page.setDefaultTimeout(member ? 25000 : 9500);
   page.on('pageerror', e => failures.push(e.message));
   page.on('websocket', ws => { if (new URL(ws.url()).host !== new URL(service.base).host) failures.push(ws.url()); });
   await prepareSquares(page);
@@ -218,8 +335,7 @@ async function enter() {
   game = stage.locator('.bk-program');
 }
 
-try {
-  await startBrowser();
+async function firstVersion() {
   await install(a);
   await enter();
   const first = await open();
@@ -232,8 +348,18 @@ try {
   assert.equal((await open(saved)).id, first.id);
   await close();
   assert.equal(stageDigest(), initial);
-  await install(b);
-  const second = await open();
+  if (live) {
+    console.log(engine, '等待发布 B，发布完成后创建 --out 目录下的 release-B');
+    const deadline = Date.now() + 240000;
+    while (!existsSync(signal)) {
+      if (Date.now() > deadline) throw Error('等待发布 B 超时');
+      await delay(500);
+    }
+  }
+  return { ...first, saved };
+}
+
+async function checkPrevious(first, second) {
   assert.notEqual(second.id, first.id);
   assert.notEqual(second.generation, first.generation);
   assert.notEqual(second.source, first.source);
@@ -242,15 +368,37 @@ try {
   const [prior] = (await old.json()).programs;
   assert.equal(prior.id, first.id);
   assert.equal(prior.bundle.source, first.source);
-  if (trial) {
+}
+
+try {
+  if (member) await checkMember();
+  await startBrowser();
+  const first = latest ? null : await firstVersion();
+  await install(b);
+  if (latest) await enter();
+  const second = await open();
+  if (first) await checkPrevious(first, second);
+  if (trial || member) {
     await shot('更新后六格');
     const turns = await spinTo(2, true);
     await close();
     // 退出课本会并发刷新首页。等拦截器处理完再关闭浏览器，避免取消尚未读完的首页请求。
     await page.unrouteAll({ behavior: 'wait' });
     await browser.close();
-    await trial.close();
+    await trial?.close();
+    if (fake) {
+      const checks = fake.calls.filter(c => c.url.startsWith('/v1/programs/v4/20/') && c.url.includes('&check=1'));
+      assert.equal(checks.length, 3, '未开通、A、B 分别查过一次目录');
+      assert.ok(checks.every(c => c.auth));
+      assert.equal(fake.calls.filter(c => c.store).length, 4, '只下载 A、中断和损坏的 B 以及重试的 B');
+      assert.ok(!fake.calls.some(c => c.store && c.auth));
+    }
     await service.restartOffline();
+    if (member) {
+      const { session } = await (await fetch(service.base + '/api/parent/member')).json();
+      assert.equal(session.loggedIn, false, '断网重启验收应在未登录的家庭运行');
+      console.log(engine, '断网重启后未登录会员');
+    }
     await startBrowser();
     await enter();
     const cold = await open(turns);
@@ -258,20 +406,30 @@ try {
     assert.equal(cold.generation, second.generation);
     assert.equal(await game.locator('svg path').count(), 9);
     await shot('断网重进');
-    console.log(engine, '关闭目录并重启家庭服务和浏览器，断网读取本地 B 版、录音和两次落点');
+    console.log(engine, '重启家庭服务和浏览器，断网读取本地 B 版、录音和两次落点');
   }
   await play('B', 10);
   await action('reset').tap();
   await state('');
   await close();
+  if (member && first) {
+    await memberPack(a, true);
+    const rolled = await open(first.saved);
+    assert.equal(rolled.id, first.id);
+    assert.equal(rolled.generation, first.generation);
+    assert.equal(rolled.source, first.source);
+    await shot('离线回退');
+    await close();
+    console.log(engine, '离线回退 A 版并恢复更新前的两次落点');
+  }
   assert.deepEqual(failures, []);
-  if (trial) {
+  if (trial || member) {
     assert.equal(service.offlineFetches, 0);
     console.log(engine, '冷启动后家庭进程外部 fetch 次数', service.offlineFetches);
   }
   assert.equal(stageDigest(), initial);
   console.log(engine, '换包前后舞台摘要一致', initial);
-  console.log(engine, zone, '同服务换包、保存重进、进度隔离、旧代回读和随包录音通过，孩子页未请求外网或 grid-voice');
+  console.log(engine, zone, latest ? '会员 B 版首次安装和离线重进通过' : '同服务换包、保存重进、进度隔离、旧代回读和随包录音通过，孩子页未请求外网或 grid-voice');
 } catch (e) {
   console.error('现场', failures, await game?.getAttribute('data-state', { timeout: 500 }).catch(() => undefined));
   await shot('现场').catch(() => {});
@@ -281,4 +439,5 @@ try {
   await browser?.close();
   await service.close();
   await trial?.close();
+  await fake?.close();
 }

@@ -97,7 +97,9 @@ import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import { learnedRoute } from './learned.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
-import type { BookProgram } from '../../schema/book-program.ts';
+import type { Zone } from '../../schema/zones.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId } from '../../memory/textbook-disk.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
@@ -627,7 +629,7 @@ export interface RouteClient {
 // 课本页也能动用这台电脑的会员登录，和会员页共用 PIN、同源及 JSON 请求检查。
 function isMemberRequest({ pathname, searchParams }: URL) {
   return pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/') ||
-    pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
+    pathname.startsWith('/api/parent/books/program-') || pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
 }
 
 /** who:请求是谁发的(createHandler 按来源地址与 cookie 算);直接调 route 的测试与 CLI 缺省 local = 本机免密 */
@@ -1173,17 +1175,20 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const q = url.searchParams, generation = q.get('generation');
       const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
       const json = index && await questionText(ws.root, index, Number(q.get('page')), q.get('id') ?? '');
-      // 未签名的随题程序只供试用副本。仍按打开的那一代、这一页、这一题取，绝不展开 teacher。
-      if (index && json && ws.sandbox && q.get('program') === '1') {
+      // 普通家庭只交付本代签名覆盖的题稿。未签名或校验失败仍可打开原来的跟学和记录纸。
+      if (index && json && q.get('program') === '1') {
         const page = Number(q.get('page'));
         const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), index, [page], true);
-        const programs: BookProgram[] = [];
-        walkZones(zones.vault[page]?.zones ?? [], z => {
-          const a = z.teacher?.activity;
-          if (z.id === q.get('id') && a?.layout === 'explore')
-            for (const p of a.parts) if (p.work?.program) programs.push(p.work.program);
-        });
-        return { status: 200, json: { ...JSON.parse(json), programs } };
+        const matches: Zone[] = [];
+        walkZones(zones.vault[page]?.zones ?? [], z => { if (z.id === q.get('id')) matches.push(z); });
+        const [zone] = matches, activity = zone?.teacher?.activity;
+        if (matches.length === 1 && activity?.layout === 'explore') {
+          const explanation = JSON.parse(json);
+          if (ws.sandbox || (isDeepStrictEqual(zone.explanation, explanation) && await verifiedProgramPatch(index, page, zone))) {
+            const programs = activity.parts.flatMap(p => p.work?.program ?? []);
+            return { status: 200, json: { ...explanation, programs } };
+          }
+        }
       }
       return json ? { status: 200, body: Buffer.from(json), contentType: 'application/json' } : { status: 404, json: { error: 'not_found' } };
     }
@@ -1515,7 +1520,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const model = '/api/parent/books/guides?' + new URLSearchParams({ file: url.searchParams.get('file') ?? '', lesson: url.searchParams.get('lesson') ?? '' });
       return { status: 200, html: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>随书讲稿</title><link rel="stylesheet" href="/stage/guide-review.css"><div id="root" data-model="${esc(model)}"></div><script type="module" src="/stage/guide-review.js"></script></html>` };
     }
-    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
+    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload, body);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;
     const blr = await bailianRoute(method, p, ctx, body, who); if (blr) return blr;

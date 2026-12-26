@@ -1,8 +1,9 @@
 /** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题、语文问字验收可单独启用真脑。 */
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { cpSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawn } from './_guard.mjs';
 import { fileURLToPath } from 'node:url';
 import { startFakeTeacher } from '../tests/_fake-teacher.ts';
@@ -19,15 +20,27 @@ export async function pageService(dir, options = {}) {
         || options.scienceTextbook || options.textbook || options.homePage || options.tutor)
       throw new Error('真脑验收仅限 --live-brain 指定的数学交题或语文认字课本沙盒');
   }
-  const { catalog, ...settings } = options;
+  const { catalog, member, ...settings } = options;
   if (catalog && (live || !options.sandbox || !options.mathTextbook))
     throw new Error('云端样包只在数学课本试用副本验收');
+  // 正式会员路径必须用单独登录的临时 HOME。只让在线子进程使用，离线重启不带任何会员登录。
+  const memberHome = member?.home && realpathSync(member.home);
+  if (member && (catalog || live || options.sandbox || !options.mathTextbook ||
+      memberHome && (dirname(memberHome) !== realpathSync(tmpdir()) || !/^cotutor-member-probe-[A-Za-z0-9]+$/.test(basename(memberHome)))))
+    throw new Error('会员探针需要临时家庭和独立的 cotutor-member-probe- 开头的临时 HOME');
   const home = join(dir, 'service');
   mkdirSync(home);
   const squareImages = [];
   let child, exit, base, workspace, offlineFetches = 0;
   async function start(offline = false) {
-    const env = { ...process.env, HOME: home, USERPROFILE: home };
+    const userHome = (!offline && memberHome) || home;
+    const env = { ...process.env, HOME: userHome, USERPROFILE: userHome };
+    if (member) {
+      delete env.COTUTOR_ZONES_URL;
+      delete env.COTUTOR_PROGRAM_KEY;
+      if (!offline && member.url) env.COTUTOR_MEMBER_URL = member.url;
+      else delete env.COTUTOR_MEMBER_URL;
+    }
     const args = [fileURLToPath(import.meta.url), home, JSON.stringify(settings)];
     if (offline) {
       delete env.COTUTOR_ZONES_URL;
@@ -57,7 +70,7 @@ export async function pageService(dir, options = {}) {
     get base() { return base; },
     workspace, squareImages,
     get offlineFetches() { return offlineFetches; },
-    ...(catalog && {
+    ...((catalog || member) && {
       async restartOffline() {
         await stop();
         await start(true);

@@ -14,6 +14,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
 import { pencilY, questionAnchor } from '../../schema/book-squares.ts';
+import { PrintedColors } from './book-explore-paint.tsx';
 import './book-practice-page.css';
 
 // 书上把「□○□＝□」印成四个格子。整行共用一支笔，触摸等号或任一格都落到同一答题框。
@@ -65,6 +66,8 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
     return connectionPlan(area.id)?.task === 'products' || y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
   }).map(area => area.page));
   return <>
+    {questions.map(({ zone, area }) => explorePlan(zone)?.parts.map(p => p.work?.paint &&
+      <PrintedColors key={p.work.paint.cell} area={area} paint={p.work.paint} ink={ink}/>))}
     {mark && questions.map(({ zone, area }) => {
       if (!explorePlan(zone)?.flowers) return null;
       return area.regions.map(r => {

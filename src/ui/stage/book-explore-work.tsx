@@ -7,6 +7,8 @@ import type { BookInk } from '../../schema/index.ts';
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { measuredTime, showSeconds, workCells } from '../../schema/book-explore-work.ts';
 import { decodeOral, encodeOral } from '../../schema/book-squares.ts';
+import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
+import { Coloring } from './book-explore-paint.tsx';
 import { KidInk } from './tian.tsx';
 import { PencilButton } from './pencil.tsx';
 import { usePaperPen } from './paper-pen.ts';
@@ -14,6 +16,7 @@ import './book-explore-work.css';
 
 export interface WorkProps {
   ink?: BookInk['cells'];
+  image?: PaperImage;
   save(id: string, strokes: BookInk['ink']): void;
 }
 type Work = NonNullable<ExplorePart['work']>;
@@ -65,7 +68,7 @@ function Timer({ work, before, onTime, lock }: {
   </div>;
 }
 
-export function ExploreWork({ page, zone, part, work, ink, save, close }: WorkProps & {
+export function ExploreWork({ page, zone, part, work, ink, save, close, image }: WorkProps & {
   page: number; zone: string; part: number; work: Work; close(): void;
 }) {
   const ids = workCells(page, zone, part, work);
@@ -76,6 +79,8 @@ export function ExploreWork({ page, zone, part, work, ink, save, close }: WorkPr
   const input = usePaperPen({ written: ink, pending: false, targets: [drawing], onActive() { setFull(false); },
     onFull() { setFull(true); }, onSave: save });
   const strokes = input.ink[drawing] ?? ink?.[drawing] ?? [];
+  const paint = work.paint && page + '.' + work.paint.cell;
+  const [label, l, t, r, b] = work.background ?? ['', 0, 0, 0, 0];
   const stored = timer && decodeOral(input.stored(timer));
   return <section className="bk-explore-work" aria-label="我的记录" data-zone={zone}>
     <div className="bk-work-bar">
@@ -85,13 +90,16 @@ export function ExploreWork({ page, zone, part, work, ink, save, close }: WorkPr
     </div>
     {timer && <Timer key={timer} work={work} before={stored || undefined} lock={lock}
       onTime={text => input.save(timer, encodeOral(text))}/>}
-    <div className="bk-work-paper">
+    {paint && work.paint && <Coloring count={work.paint.count} stored={input.stored(paint)}
+      save={value => input.save(paint, value)}/>}
+    <div className="bk-work-paper"><div className="bk-work-surface">
+      {label && image && <PaperCrop {...image} label={label} box={[l, t, r, b]}/>}
       <svg viewBox="0 0 1000 600" aria-label="写一写，画一画" data-drawing={drawing}
         onPointerDown={e => input.down(e, drawing)} onPointerMove={input.move} onPointerUp={input.end}
         onLostPointerCapture={input.end} onPointerCancel={input.end}>
         <KidInk strokes={strokes} width={4.8}/>
       </svg>
-    </div>
+    </div></div>
     <div className="bk-work-bar">
       <button type="button" disabled={!strokes.length} onClick={() => {
         if (!input.pen.current) input.save(drawing, strokes.slice(0, -1));

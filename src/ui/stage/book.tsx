@@ -2930,7 +2930,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
-          records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true) }}
+          records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
+            image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}
           past={learning?.past} onReview={reviewSquare}
           onChoose={paperPlace ? undefined : start => learnNumber(part.zone, undefined, start)}
           onNext={paperPlace && (explorePlan(part.zone) || studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}

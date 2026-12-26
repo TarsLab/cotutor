@@ -50,6 +50,10 @@ export const exploreMaterial = {
       pages: z.array(z.string().trim().min(1).max(48)).min(1).max(12),
       seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
       blind: z.literal(true).optional(),
+      background: z.tuple([label, pos, pos, pos, pos]).optional(),
+      /** 原区常包括边框和左右留白。centers 是左端圆心横坐标、右端圆心横坐标和共同纵坐标。 */
+      paint: z.strictObject({ cell: z.string().refine(isBookCellName), count: z.int().min(2).max(36),
+        centers: z.tuple([pos, pos, pos]) }).optional(),
     }).optional(),
     /** 竖式补数逐位留白。顺序为商、除数、被除数、积、余数。 */
     divisionBlanks: z.tuple([oneDigit, oneDigit, twoDigits, twoDigits, oneDigit]).optional(),
@@ -89,9 +93,17 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
     return '探究题须按原树定位，记录格和交卷格分开';
   if ((a.keys?.length ?? 0) !== a.groups.length || a.parts.length !== a.fields.length)
     return '独立作答与核对依据没有一一对应';
+  const painted = new Set<string>();
   let row = 0;
   for (const [i, p] of a.parts.entries()) {
     const { tool, slots, crop } = p;
+    const background = p.work?.background, paint = p.work?.paint;
+    if (background && (background[1] >= background[3] || background[2] >= background[4])) return '记录页底图范围无效';
+    if (paint) {
+      if (!notes.includes(paint.cell) || painted.has(paint.cell) || a.flowers || p.work?.pages.length !== 1)
+        return '涂色条须独占一个原图记录区和一张纸';
+      painted.add(paint.cell);
+    }
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
     if (p.divisionBlanks) {
       if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||

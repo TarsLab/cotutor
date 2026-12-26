@@ -20,9 +20,13 @@
 .bk-work-bar button[aria-pressed=true],.bk-work-timer button { background:#08756d; color:#fff; }
 .bk-work-bar button:disabled { opacity:.52; }
 .bk-work-paper { flex:1; min-height:100px; display:grid; place-items:center; container-type:size; }
-.bk-work-paper svg {
-  display:block; width:min(100cqw,166.66cqh); height:auto; max-height:100%; touch-action:none; user-select:none;
-  background:white; box-shadow:0 3px 17px #194f4515; border-radius:6px; cursor:crosshair;
+.bk-work-surface {
+  position:relative; width:min(100cqw,166.66cqh); aspect-ratio:5/3;
+  background:white; box-shadow:0 3px 17px #194f4515; border-radius:6px;
+}
+.bk-work-surface .bk-lesson-crop { position:absolute; inset:4%; width:92%; height:92%; object-fit:contain; }
+.bk-work-surface svg {
+  position:absolute; inset:0; width:100%; height:100%; touch-action:none; user-select:none; cursor:crosshair;
 }
 .bk-work-timer svg { height:clamp(54px,13vh,132px); }
 .bk-work-timer output { font-weight:650; min-width:6em; font-size:1.35em; font-variant-numeric:tabular-nums; }

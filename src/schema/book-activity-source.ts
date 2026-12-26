@@ -387,6 +387,14 @@ export function activityProblems(q: Item): string[] {
     }
   }
   const regions = exerciseRegions(q);
+  if (a.layout === 'explore') for (const p of a.parts) {
+    const paint = p.work?.paint;
+    if (!paint) continue;
+    const [x, end, y] = paint.centers;
+    if (!regions.some(({ id, kind, box: [l, t, r, b] }) =>
+      id === paint.cell && kind === 'draw' && l <= x && x < end && end <= r && t <= y && y <= b))
+      errors.push('涂色条两端的圆心须在原图绘图区内');
+  }
   if (a.layout === 'explore' && a.flowers && regions.some(r => r.kind !== 'tick' && r.kind !== 'draw'))
     errors.push('自评只在勾选或涂色区点花');
   const printed = pageCellNames(a);

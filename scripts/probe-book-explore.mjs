@@ -156,6 +156,19 @@ async function run() {
   if (work) {
     await guide.locator('.bk-work-open').tap();
     await drawing.waitFor();
+    if (work.background) await paper.locator('canvas.bk-lesson-crop[data-ready]').waitFor();
+    if (work.paint) {
+      const pens = paper.locator('.bk-color-pens button'), circles = paper.locator('.bk-color-circles button');
+      assert.equal(await circles.count(), work.paint.count);
+      await circles.first().tap();
+      await pens.nth(2).tap();
+      await circles.last().tap();
+      await pens.first().tap();
+      await circles.first().tap();
+      assert.equal(await circles.first().getAttribute('data-color'), '0');
+      await pens.nth(1).tap();
+      await circles.first().tap();
+    }
     const { x, y, width, height } = await drawing.boundingBox();
     await drag({ x: x + width * .2, y: y + height * .4 }, { x: x + width * .6, y: y + height * .65 });
     drawn = await drawing.locator('path').first().getAttribute('d');
@@ -202,10 +215,22 @@ async function run() {
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();
     if (mark) await selected(true);
     if (work) {
+      if (work.paint) {
+        const printed = stage.locator('[data-paint="' + work.paint.cell + '"]');
+        await printed.locator('span:first-child[data-color="1"]').waitFor({ state: 'attached' });
+        await printed.locator('span:last-child[data-color="2"]').waitFor({ state: 'attached' });
+        await scroll((await printed.boundingBox()).y);
+        await shot('涂色');
+      }
       await tap(button('.bk-page-number'));
       if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
       await guide.locator('.bk-work-open').tap();
       assert.equal(await drawing.locator('path').first().getAttribute('d'), drawn);
+      if (work.paint) {
+        const items = paper.locator('.bk-color-circles button');
+        assert.equal(await items.first().getAttribute('data-color'), '1');
+        assert.equal(await items.last().getAttribute('data-color'), '2');
+      }
       if (measured) assert.equal(await time.textContent(), measured);
       await paper.getByRole('button', { name: '撤回一笔' }).tap();
       assert.equal(await drawing.locator('path').count(), 0);

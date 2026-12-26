@@ -16,3 +16,9 @@ export function measuredTime(started: number, now: number, seconds: number, blin
   return { elapsed: done ? seconds * 1000 : elapsed, done };
 }
 export const showSeconds = (ms: number) => (Math.round(ms / 100) / 10).toFixed(1) + ' 秒';
+
+// 留白也占位置。恢复时整行校验，避免改过圆的总数后把上次的颜色挪给另一个圆。
+export function colorRow(count: number, stored: string) {
+  return stored.length === count && /^[012]+$/u.test(stored)
+    ? [...stored].map(Number) : Array.from({ length: count }, () => 0);
+}

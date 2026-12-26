@@ -1,0 +1,18 @@
+/* 记录上的圆独立可点。原图上的色层只复现颜色，不挡点读和圈画。 */
+.bk-color-pens,.bk-color-circles,.bk-printed-colors { display:flex; align-items:center; justify-content:center; }
+.bk-printed-colors { position:absolute; pointer-events:none; z-index:2; }
+.bk-printed-colors span::after {
+  display:block; content:""; width:64%; aspect-ratio:1; border-radius:100%; margin:auto; background:currentColor;
+}
+.bk-coloring { width:100%; align-self:center; }
+.bk-color-pens { gap:.6em; flex-wrap:wrap; }
+.bk-color-circles { flex-wrap:wrap; padding-top:.35em; }
+.bk-coloring button {
+  display:flex; align-items:center; justify-content:center; gap:.3em; color:#224f5d;
+  background:transparent; border:none; font:inherit; min-height:44px; padding:0; touch-action:manipulation;
+}
+.bk-coloring .bk-color-pens button { padding:0 .6em; border-radius:12px; border:2px solid transparent; }
+.bk-color-pens button[aria-pressed=true] { background:#fff; border-color:#08756d; }
+.bk-color-circles button { width:clamp(34px,4.7vw,64px); aspect-ratio:1; }
+.bk-coloring button span { width:1em; aspect-ratio:1; border:1.5px solid #547880; border-radius:100%; }
+.bk-color-circles button span { width:78%; }

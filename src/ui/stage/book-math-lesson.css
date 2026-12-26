@@ -16,3 +16,13 @@
 .bk-math-options button { border:2px solid #a4c6c7; color:#214b58; font:inherit; padding:.12em .52em;
   background:white; border-radius:.5em; min-height:44px; min-width:46px; touch-action:manipulation; }
 .bk-math-options button[aria-pressed=true] { color:#175ca0; border-color:#2877b7; background:#e6f2ff; }
+.bk-math-field[data-blank=shade] { flex-direction:column; width:100%; }
+.bk-shade-paper { display:flex; flex-direction:column; align-items:center; gap:.4em; width:100%; }
+.bk-shade-paper svg { max-width:100%; height:auto; touch-action:manipulation; }
+.bk-lesson-paper .bk-shade-paper path[data-piece-index] { pointer-events:all; cursor:pointer; outline-offset:2px; }
+.bk-shade-paper small { font-size:max(16px,.68em); color:#55707b; }
+.bk-shade-paper path[data-piece-index]:focus:not(:focus-visible) { outline:none; }
+.bk-math-ratio { display:inline-block; width:auto; height:1.72em; vertical-align:middle; margin:0 .09em; }
+.bk-math-pair { display:flex; flex-direction:column; align-items:center; gap:.24em; }
+.bk-math-pair > svg { width:clamp(68px,12vw,98px); height:auto; }
+.bk-math-pair .bk-blank-target { width:clamp(62px,11vw,90px); }

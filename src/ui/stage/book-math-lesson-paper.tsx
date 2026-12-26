@@ -1,4 +1,5 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { ShadePaper } from './book-math-pieces.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { lessonExtras } from '../../schema/book-squares.ts';
 import { mathRows, mathChoice } from '../../schema/book-math-lesson.ts';
@@ -18,6 +19,20 @@ interface Props extends PaperImage {
   note(id: string, ink: Ink): void;
 }
 
+/** 用原书的上下排法显示分数。线和字都是卷面图元，老师看到的交卷图也有分数线。 */
+function Formula({ text }: { text: string }) {
+  return <>{text.split(/(\d+\/[1-9]\d*)/).map((token, i) => {
+    if (i % 2 === 0) return token;
+    const [a, b] = token.split('/'), w = Math.max(a.length, b.length) * 14 + 8;
+    return <svg key={i} className="bk-math-ratio" role="img" aria-label={b + '分之' + a}
+      viewBox={'0 0 ' + w + ' 54'} textAnchor="middle" fill="#193f50" fontSize="22">
+      <text x={w/2} y="21">{a}</text>
+      <path d={'M0 27H' + w} stroke="#193f50" strokeWidth="1.6"/>
+      <text x={w/2} y="50">{b}</text>
+    </svg>;
+  })}</>;
+}
+
 /** 保留原书行间的等号、括号等印刷内容，数字格、运算符和末行的单位分别存笔。 */
 function Working({ rows, field }: { rows: string[]; field(index: number): React.ReactNode }) {
   let index = 0;
@@ -32,18 +47,35 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
-        <span>{part.prompt}</span>
+        <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
       {part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
         field={i => field(group, i)} setup={groups[group][0]} carries={lessonExtras(zone, group)[2]}
         {...{ disabled, at, change, note }}/> : part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
       <div className="bk-math-fields">{part.blanks.map((blank, index) => {
+        const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
+        const pair = (j: number) => asks?.[j] === 'top' && asks[j+1] === 'bottom' ||
+          asks?.[j] === 'other' && asks[j+1] === 'divisor';
+        if (pair(index-1)) return null;
         const id = groups[group][index];
+        if (pair(index)) {
+          const name = blank.label.replace(/分子$/, '');
+          return <div key={id} className="bk-math-field">
+            {name && <span>{name}</span>}
+            <div className="bk-math-pair">
+              {field(group,index)}
+              <svg viewBox="0 0 100 3"><path d="M0 1.5H100" stroke="#193f50" strokeWidth="2"/></svg>
+              {field(group,index+1)}
+            </div>
+          </div>;
+        }
         const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
-        return <div key={id} className="bk-math-field">
-          <span>{blank.label}</span>
-          {blank.kind === 'choice'
+        return <div key={id} className="bk-math-field" data-blank={blank.kind}>
+          <span><Formula text={blank.label}/></span>
+          {blank.kind === 'shade'
+            ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'choice'
             ? <div className="bk-math-options" data-paper-cell={id} role="group" aria-label={blank.label}>
               {blank.choices.map((label, i) => <button key={i} type="button" aria-pressed={label === selected}
                 disabled={disabled} onClick={() => change(id, label === selected ? [] : [[[i + 1, 0]]])}>{label}</button>)}

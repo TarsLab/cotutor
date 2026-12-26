@@ -56,9 +56,41 @@ export function writeFormula(text: string, left: number[], top: number, scale: n
   return { ink, lengths, lift, total };
 }
 
+type DemoMark = { width: number; height: number; ink: Point[][] };
+
+/** 两层数字居中。先写分数线和分母，再写分子，旁边的运算符仍对着分数线。 */
+function fractionInk(text: string): DemoMark | undefined {
+  const parts = text.split(/(\d+\/[1-9]\d*)/);
+  if (parts.length === 1) return;
+  const ink: Point[][] = [];
+  let x = 3;
+  const place = (mark: DemoMark, left: number, top: number) => {
+    for (const line of mark.ink) ink.push(line.map(([u,v]) => [u + left, v + top]));
+  };
+  for (const part of parts) {
+    if (!part) continue;
+    if (/^\d+\/[1-9]\d*$/.test(part)) {
+      const [a, b] = part.split('/').map(v => demoInk(v)!);
+      const span = Math.max(a.width, b.width) + 8;
+      ink.push([[x,43],[x+span,42]]);
+      place(b, x + (span - b.width) / 2, 44);
+      place(a, x + (span - a.width) / 2, 0);
+      x += span + 6;
+    } else {
+      if (part.includes('/')) return;
+      const plain = demoInk(part);
+      if (!plain) return;
+      place(plain, x, 21);
+      x += plain.width + 6;
+    }
+  }
+  return { width: x - 3, height: 86, ink };
+}
+
 /** 算式中相邻数字挨近，运算符两侧稍留白。单位和答句里的汉字保留印刷体。 */
-export function demoInk(text: string) {
+export function demoInk(text: string): DemoMark | undefined {
   const chars = text.replaceAll(' ', '');
+  if (chars.includes('/')) return fractionInk(chars);
   if (!/^[0-9÷×+=−-]+$/.test(chars)) return;
   let width = 4;
   const offsets = [...chars].map((c, i) => {

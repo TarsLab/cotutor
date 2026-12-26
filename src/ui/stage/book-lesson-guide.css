@@ -23,6 +23,8 @@
 .bk-lesson-answer svg {
   display:inline-block; height:1.13em; width:auto; vertical-align:middle; color:#1b5ca7;
 }
+.bk-lesson-answer svg[data-fraction] { height:1.68em; }
+.bk-lesson-guide[data-demo-lines="2"] .bk-lesson-answer svg[data-fraction] { height:1.4em; }
 /* 三项示范把口诀或乘法居中，另两式并列。四项示范中乘法和除法各一行。 */
 .bk-lesson-guide:is([data-demo-lines="3"],[data-demo-lines="4"]) .bk-lesson-answer {
   display:grid; grid-template-columns:repeat(2,max-content); column-gap:1.4em; font-size:min(.94em,4.7vw);

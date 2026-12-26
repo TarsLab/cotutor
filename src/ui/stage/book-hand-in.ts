@@ -98,7 +98,8 @@ function paperLayers(root: HTMLElement) {
     if (!(node instanceof Element) || node.matches('.bk-paper-number,[data-paper-nav],[hidden]')) return;
     const rect = node.getBoundingClientRect();
     const { x, y, width: w, height: h } = rect;
-    if (node instanceof HTMLElement && node.dataset.paperCell) cells.set(node.dataset.paperCell, rect);
+    const field = node.getAttribute('data-paper-cell');
+    if (field) cells.set(field, rect);
     if (node instanceof SVGSVGElement || node instanceof HTMLInputElement) {
       // WebKit 对零宽 SVG 仍可能返回未缩放的坐标变换，不能把隐藏的旧笔铺到整张卷上。
       if (!w || !h) return;

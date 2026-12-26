@@ -14,7 +14,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
-import { mathRows } from '../../schema/book-math-lesson.ts';
+import { mathRows, localMathBlank } from '../../schema/book-math-lesson.ts';
 import { MathLessonPaper } from './book-math-lesson-paper.tsx';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
@@ -136,7 +136,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const math = spec?.layout === 'mathLesson' ? spec : undefined;
   const maths = math ? mathRows(math.parts) : [];
-  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => b.kind === 'choice' ? [groups[g][i]] : [])));
+  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
   const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
   const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);

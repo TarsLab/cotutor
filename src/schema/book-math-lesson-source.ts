@@ -2,6 +2,7 @@
  * 随书数学课的编稿和验算。题图坐标是原页千分比。参考答案及可接受的写法只放在教师侧，
  * 书上已经印着的格按原名绑定，独立思考用的格由附卷补齐。
  */
+import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -13,7 +14,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  productTool,
+  productTool, fractionTool,
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
   z.strictObject({ kind: z.literal('bars'), rows: z.array(z.strictObject({
@@ -25,6 +26,7 @@ const tool = z.discriminatedUnion('kind', [
 ]);
 const field = { label: text(40), suffix: text(12).optional() };
 const blank = z.discriminatedUnion('kind', [
+  z.strictObject({ ...field, ...shadeShape }),
   z.strictObject({ ...field, kind: z.enum(['digits', 'expression', 'text', 'fraction']) }),
   z.strictObject({ ...field, kind: z.literal('choice'), choices: z.array(text(22)).min(2).max(10)
     .refine(options => new Set(options).size === options.length) }),
@@ -56,6 +58,11 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     for (const [j, b] of part.blanks.entries()) {
       const slot = fields[i][j], values = keys[slot], id = cells[slot];
       if (!values?.length || !id) return '答格与核对依据不符';
+      if (b.kind === 'shade') {
+        const issue = shadeProblem(b, values);
+        if (issue || printed.includes(id)) return issue ?? '涂色请放在独立作答区';
+      }
+      if (b.kind === 'fraction' && values.some(v => !/^(?:[01]|\d+\/[1-9]\d*)$/.test(v))) return '分数格的核对依据不符';
       if (b.kind === 'choice' && (printed.includes(id) || values.some(v => !b.choices.includes(v)))) return '选项、原格或作答依据不符';
       if (new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
@@ -67,6 +74,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         part.form.some(row => !/^=[0-9+−×÷()（）□]*□[0-9+−×÷()（）□]*$/.test(row)) ||
         part.form.join('').split('□').length - 1 !== part.blanks.length))
       return '脱式预印部分与格数不符';
+    if (part.tool.kind === 'fraction') {
+      const issue = fractionProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
     if (part.tool.kind === 'product') {
       const issue = productProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;

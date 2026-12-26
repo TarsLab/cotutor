@@ -3,7 +3,7 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { gradeMathBlank, mathSlot } from './book-math-lesson-grade.ts';
-import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { localMathBlank, mathMark } from '../../schema/book-math-lesson.ts';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
@@ -92,8 +92,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const kind = answerKind(zone, cells[i]);
     const blank = math && mathSlot(math, cells[i])?.blank;
-    if (blank?.kind === 'choice') {
-      result[i] = mathChoice(strokes, blank.choices) ?? '?';
+    if (blank && localMathBlank(blank)) {
+      result[i] = mathMark(blank, strokes) ?? '?';
       return [];
     }
     if (style === 'reasoning' && kind === 'finger') {

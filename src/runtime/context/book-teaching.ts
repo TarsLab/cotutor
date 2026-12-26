@@ -25,7 +25,7 @@ import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { mathSlot } from '../journal/book-math-lesson-grade.ts';
-import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { mathMark } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
@@ -268,9 +268,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (spec?.layout === 'mathLesson') {
     const slot = mathSlot(spec, cell);
     if (!slot) return '';
-    const chosen = slot.blank.kind === 'choice' && mathChoice(cells?.[cell] ?? [], slot.blank.choices);
+    const chosen = mathMark(slot.blank, cells?.[cell] ?? []);
     return '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。' +
-      (chosen ? '孩子选的是「' + chosen + '」。' : '');
+      (chosen && slot.blank.kind === 'shade' ? '孩子涂的数量是「' + chosen + '」' +
+        (slot.blank.colors ? '，先红后蓝。' : '。') : chosen ? '孩子选的是「' + chosen + '」。' : '');
   }
   if (spec?.layout === 'practice' && isQuestionPlan(spec) ||
       (spec?.layout === 'timesLesson' || spec?.layout === 'relations') && shopping(spec)) {

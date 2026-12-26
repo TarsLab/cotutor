@@ -7,6 +7,7 @@ import type { mathPart } from './book-math-lesson-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
 import { layout } from './book-lesson-layout.ts';
 import { tap, swipe } from './book-lesson-story.ts';
+import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -31,6 +32,9 @@ export const barY = (i: number, n: number) => 170 + (i - (n - 1) / 2) * 94;
 export function mathDrawing({ tool, lines }: MathPart): LessonLayout {
   const drawing = layout({ kind: 'mathLesson', tool });
   switch (tool.kind) {
+    case 'fraction':
+      fractionDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -59,4 +63,10 @@ export function mathChoice(ink: [number, number][][], choices: string[]) {
   if (ink.length !== 1 || ink[0].length !== 1) return;
   const [i, y] = ink[0][0];
   if (Number.isInteger(i) && y === 0 && i > 0 && i <= choices.length) return choices[i - 1];
+}
+
+export const localMathBlank = (blank: MathBlank) => blank.kind === 'choice' || blank.kind === 'shade';
+export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'choice') return mathChoice(strokes, blank.choices);
+  if (blank.kind === 'shade') return shadeCount(blank, strokes);
 }

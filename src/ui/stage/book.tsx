@@ -69,6 +69,7 @@ import { explorePlan, bindBookActivities, type BookActivities, connectionPlan, a
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
+import type { BookProgram } from '../../schema/book-program.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
@@ -1446,9 +1447,22 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             const entry = g.guides?.find(e => e.id === id);
             if (!entry) return Promise.resolve();
             const q = new URLSearchParams({ b: p.src, generation: j.generation!, page: String(entry.page), id });
+            const plan = g.activities?.[id];
+            const programs = plan?.layout === 'explore' ? plan.parts.flatMap(p => p.work?.program ?? []) : [];
+            if (programs.length) q.set('program', '1');
             const task = fetch('/api/kid/textbook/guide?' + q).then(async res => {
               if (!res.ok) throw new Error('讲稿读取失败');
-              const script: BookExplanation = await res.json();
+              const script: BookExplanation & { programs?: BookProgram[] } = await res.json();
+              if (script.programs?.length) {
+                // 问题加载后即使断开家庭服务，也能开局、重玩和重听。
+                await import('./book-program-runtime.ts').catch(() => undefined);
+                // 两问可能复用同一段脚本，各问仍有自己的录音。引擎缺失时照常播放录音。
+                for (const [i, p] of programs.entries()) {
+                  const incoming = script.programs[i];
+                  if (incoming?.id === p.id) p.bundle = incoming.bundle;
+                }
+                delete script.programs;
+              }
               if (g !== geo.current) return;
               const zone = { id, kind: 'problem' as const, label: entry.label, box: entry.box, regions: entry.regions, explanation: script };
               const [full] = pageGuides([{ page: entry.page, zones: [zone] }], g.sheets, g.base, doc);

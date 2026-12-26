@@ -2,6 +2,7 @@
  * 整册数学互动题的来源和安装约束。公开题面从本代讲稿编译，旧包仍要核对内置讲词适配的题面。
  * 本地可单独导入一课。会员整册必须覆盖全部正文，部分包里的底页不能代替将要更新的题。
  */
+import { createHash } from 'node:crypto';
 import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -63,6 +64,11 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   if (!normalized || !script || !main || !q.teacher?.teaching ||
       (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' && !(q.kind === 'table' && normalized.layout === 'explore')))
     throw new Error(q.id + '：无效的互动题');
+  if (normalized.layout === 'explore') for (const part of normalized.parts) {
+    const program = part.work?.program;
+    if (program?.bundle && createHash('sha256').update(program.bundle.source).digest('hex').slice(0, 16) !== program.id)
+      throw new Error(q.id + '：程序版本与脚本不符');
+  }
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);

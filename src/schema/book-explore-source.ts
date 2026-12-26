@@ -3,6 +3,7 @@
  * 书上的圈画、实测和自评留在原页。只有列入 slots 的固定任务才有核对凭据。
  */
 import { z } from 'zod';
+import { BookProgramSchema } from './book-program.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import { columnFacts, columnValue, validColumn } from './book-explore-column.ts';
@@ -71,6 +72,7 @@ export const exploreMaterial = {
     /** 个人记录没有参考答案。估计时长时，按停之前不报已经过了几秒。 */
     work: z.strictObject({
       pages: z.array(z.string().trim().min(1).max(48)).min(1).max(12),
+      program: BookProgramSchema.optional(),
       play: z.enum(['cards', 'spinner']).optional(),
       seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
       blind: z.literal(true).optional(),
@@ -130,7 +132,13 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
         return '涂色条须独占一个原图记录区和一张纸';
       painted.add(paint.cell);
     }
-    if (p.work?.play && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
+    if (p.work?.program) {
+      const bundle = p.work.program.bundle, entry = script.follow.entries[i];
+      if (!bundle || p.work.play || entry?.kind !== 'lesson' ||
+        entry.frames.some(f => [f.speech, ...f.counts ?? []].some(s => !bundle.clips.some(c => c.text === s))))
+        return '随题程序须独占记录纸，配齐本问跟学录音';
+    }
+    if ((p.work?.play || p.work?.program) && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
       return '两人活动须单独使用一张记录纸，不设答格';
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
     if (p.inequality !== undefined) {
@@ -225,5 +233,9 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation) {
 export function publicExplore(a: ExploreSource, script: BookExplanation) {
   if (exploreProblem(a, script)) return;
   const { keys: _private, ...published } = a;
-  return published;
+  return { ...published, parts: published.parts.map((p): ExplorePart => {
+    if (!p.work?.program) return p;
+    const { bundle: _assets, ...program } = p.work.program;
+    return { ...p, work: { ...p.work, program } };
+  }) };
 }

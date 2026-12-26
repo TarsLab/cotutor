@@ -1,0 +1,16 @@
+/* 书里的记录纸和离线播放器共用一张画布。低矮窗口可滚动到按钮，保留可触摸高度。 */
+.bk-program {
+  flex:1; min-height:260px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:clamp(6px,1.5vh,18px); padding:1.3vw; box-sizing:border-box; color:#17394b; border-radius:22px;
+  background:#fffcf5; font:600 clamp(16px,2.25vw,26px)/1.35 -apple-system,"PingFang SC",sans-serif;
+}
+.bk-program > svg { display:block; flex:1; min-height:135px; width:100%; max-width:1100px; height:0; }
+.bk-program > p { text-align:center; margin:0; font:inherit; line-height:1.35; }
+.bk-program > div { display:flex; flex-wrap:wrap; justify-content:center; gap:.7em; }
+.bk-program button {
+  font:inherit; padding:.45em 1.25em; min-height:46px; color:#136357; border:2px solid #9ccfc4;
+  background:white; border-radius:16px; cursor:pointer; touch-action:manipulation;
+}
+.bk-program button:first-child { color:white; background:#097863; border-color:#097863; min-width:9em; }
+.bk-program button:disabled { opacity:.6; cursor:default; }
+.bk-program button:active { transform:translateY(1px); }

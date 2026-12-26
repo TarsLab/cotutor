@@ -3,6 +3,8 @@
  * 识图只回传本轮指定的手写内容。原书和家庭记录不参与测试。
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { ProgramFrameSchema } from '../src/schema/book-program.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -368,6 +370,41 @@ Object.assign(notebook.activity.parts[0], { work: cardWork });
 assert.throws(() => compile(notebook), /不设答格/);
 assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 1, cardWork)[0].play);
 assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 0, { ...cardWork, play: 'spinner' })[0].play);
+// 有程序的观察题按实际脚本区分笔迹和局面，首屏只带摘要与入口，不带程序和录音。
+const authored = question({ kind: 'clues', cards: ['观察', '说说看'] });
+const source = '() => ({})', mp3 = 'SUQz' + 'A'.repeat(128);
+const program = { v: 1 as const, id: createHash('sha256').update(source).digest('hex').slice(0, 16),
+  label: '一起玩', bundle: { source, clips: [{ id: 'start', text: '看这一筐。', mp3 }] } };
+const gameWork = { pages: ['我的记录'], program };
+Object.assign(authored, { feedback: undefined });
+Object.assign(authored.activity, { groups: [], fields: [[]], notes: [cell, '8-记号'], keys: undefined, pencil: undefined,
+  anchor: [40, 80] });
+Object.assign(authored.activity.parts[0], { work: gameWork, slots: [], lines: undefined, joint: undefined });
+Object.assign(authored.explanation.methods[0].steps[1], { write: undefined });
+const summary = practiceSummary(compile(authored), MATH_2B_SOURCE).activities![id];
+assert.equal(summary.layout, 'explore');
+assert.deepEqual(summary.parts[0].work?.program, { v: 1, id: program.id, label: '一起玩' });
+assert.ok(!JSON.stringify(summary).includes(mp3));
+const first = workCells(13, id, 0, gameWork)[0];
+const updated = workCells(13, id, 0, { ...gameWork, program: { ...program, id: 'f'.repeat(16) } })[0];
+assert.notEqual(first.play, updated.play);
+assert.notEqual(first.drawing, updated.drawing);
+program.bundle.source += ' + 1';
+assert.throws(() => compile(authored), /程序版本/);
+program.bundle.source = source;
+program.bundle.clips[0].text = '另一句';
+assert.throws(() => compile(authored), /跟学录音/);
+program.bundle.clips[0].mp3 = 'https://example.invalid/voice.mp3';
+assert.throws(() => compile(authored), /mp3/);
+
+const frame = { state: '1', shapes: [{ kind: 'circle', cx: 20, cy: 50, r: 10, fill: '#103253' }],
+  cue: 'start', message: '请观察', buttons: [{ id: 'next', label: '再试' }] };
+assert.ok(ProgramFrameSchema.safeParse(frame).success);
+for (const invalid of [{ state: 'a'.repeat(121) }, { buttons: [...frame.buttons, ...frame.buttons] },
+  { shapes: Array(101).fill(frame.shapes[0]) }, { shapes: [{ ...frame.shapes[0], onclick: 'go' }] },
+  { shapes: [{ ...frame.shapes[0], fill: 'url(file)' }] }, { shapes: [{ kind: 'foreignObject' }] }])
+  assert.ok(!ProgramFrameSchema.safeParse({ ...frame, ...invalid }).success);
+
 assert.equal(shuffle(() => 0), '1234567890');
 let dealt = readCards('0123456789///');
 for (const i of [4, 0, 1, 3, 9, 7, 2, 6]) dealt = flipCard(dealt, i);

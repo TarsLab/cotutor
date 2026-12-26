@@ -5,11 +5,12 @@
  * 孩子提问时下载可以继续，播放、保底时钟和演示一起暂停，收起后迟到的音频一律丢弃。
  */
 import type { BookFollow } from '../../schema/book-explanation.ts';
+import { explorePlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 
-/** query 空着的一句不取配音 */
-export interface VoiceClip { text: string; query?: Record<string, string> }
+/** 随题录音在本地解码。没有录音且没有 query 时只留节拍。 */
+export interface VoiceClip { text: string; mp3?: string; query?: Record<string, string> }
 
 export class GridVoice {
   private readonly tutor: string;
@@ -43,7 +44,10 @@ export class GridVoice {
    */
   prepare(zone: string, start: number, firstCue = 0, script?: BookFollow) {
     const fromBook = script && script !== this.legacy?.[zone];
-    const clips = pageCues(zone, start, script).map((text, cue): VoiceClip => ({ text,
+    const plan = explorePlan(zone);
+    const bundle = plan?.parts[plan.starts.indexOf(start)]?.work?.program?.bundle;
+    const clips = pageCues(zone, start, script).map((text, cue): VoiceClip => bundle
+      ? { text, mp3: bundle.clips.find(c => c.text === text)?.mp3 } : ({ text,
       ...(fromBook && !this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...(fromBook && this.source) } }) }));
     this.open(zone + '/' + start, clips, firstCue, script);
   }
@@ -69,7 +73,13 @@ export class GridVoice {
 
   private preload(at: number) {
     if (!this.lesson || at < 0) return;
-    for (const { text, query } of this.lesson.clips.slice(at, at + 3)) if (query) this.load(text, query);
+    for (const { text, query, mp3 } of this.lesson.clips.slice(at, at + 3)) {
+      const ctx = this.ctx;
+      if (mp3 && ctx && !this.clips.has(text)) {
+        this.clips.set(text, Promise.resolve().then(() =>
+          ctx.decodeAudioData(Uint8Array.from(atob(mp3), c => c.charCodeAt(0)).buffer)).catch(() => undefined));
+      } else if (query) this.load(text, query);
+    }
   }
 
   feedback({ text, voice }: PaperFeedback) {

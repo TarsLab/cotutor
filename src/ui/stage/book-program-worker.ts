@@ -1,0 +1,29 @@
+/**
+ * 舞台和单文件预览共用的独立 Worker 入口。每个动作新建 QuickJS 上下文，
+ * 只交换 JSON 字符串，不给讲稿绑定宿主函数，不保留跨动作的全局对象。
+ */
+import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import type { ProgramInput } from '../../schema/book-program.ts';
+
+const engine = newQuickJSWASMModuleFromVariant(variant);
+self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput }>) => {
+  try {
+    const module = await engine;
+    const ctx = module.newContext();
+    try {
+      ctx.runtime.setMemoryLimit(4 * 1024 * 1024);
+      ctx.runtime.setMaxStackSize(256 * 1024);
+      const until = performance.now() + 80;
+      ctx.runtime.setInterruptHandler(() => performance.now() > until);
+      const result = ctx.evalCode('JSON.stringify((\n' + data.source + '\n)(' + JSON.stringify(data.input) + '))',
+        'lesson.js', { type: 'global', strict: true });
+      if (result.error) {
+        result.error.dispose();
+        throw new Error();
+      }
+      const raw = result.value.consume(v => ctx.typeof(v) === 'string' ? ctx.getString(v) : '');
+      self.postMessage(raw.length <= 32768 ? raw : '');
+    } finally { ctx.dispose(); }
+  } catch { self.postMessage(''); }
+};

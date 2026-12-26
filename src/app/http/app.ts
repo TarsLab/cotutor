@@ -97,6 +97,7 @@ import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import { learnedRoute } from './learned.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
+import type { BookProgram } from '../../schema/book-program.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId } from '../../memory/textbook-disk.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
@@ -1172,6 +1173,18 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const q = url.searchParams, generation = q.get('generation');
       const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
       const json = index && await questionText(ws.root, index, Number(q.get('page')), q.get('id') ?? '');
+      // 未签名的随题程序只供试用副本。仍按打开的那一代、这一页、这一题取，绝不展开 teacher。
+      if (index && json && ws.sandbox && q.get('program') === '1') {
+        const page = Number(q.get('page'));
+        const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), index, [page], true);
+        const programs: BookProgram[] = [];
+        walkZones(zones.vault[page]?.zones ?? [], z => {
+          const a = z.teacher?.activity;
+          if (z.id === q.get('id') && a?.layout === 'explore')
+            for (const p of a.parts) if (p.work?.program) programs.push(p.work.program);
+        });
+        return { status: 200, json: { ...JSON.parse(json), programs } };
+      }
       return json ? { status: 200, body: Buffer.from(json), contentType: 'application/json' } : { status: 404, json: { error: 'not_found' } };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,

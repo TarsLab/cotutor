@@ -9,6 +9,7 @@ import { measuredTime, showSeconds, workCells } from '../../schema/book-explore-
 import { decodeOral, encodeOral } from '../../schema/book-squares.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
 import { Play, GameNumbers } from './book-explore-play.tsx';
+import { ProgramPlayer } from './book-program-player.tsx';
 import { Coloring } from './book-explore-paint.tsx';
 import { KidInk } from './tian.tsx';
 import { PencilButton } from './pencil.tsx';
@@ -77,7 +78,9 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
   const [busy, lock] = useState(false);
   const [full, setFull] = useState(false);
   const { drawing, timer, play } = ids[index];
-  const [playing, setPlaying] = useState(!!play);
+  const [failed, fail] = useState(false);
+  const bundle = !failed && work.program?.bundle;
+  const [playing, setPlaying] = useState(!!play && !!(bundle || work.play));
   const input = usePaperPen({ written: ink, pending: false, targets: [drawing], onActive() { setFull(false); },
     onFull() { setFull(true); }, onSave: save });
   const strokes = input.ink[drawing] ?? ink?.[drawing] ?? [];
@@ -89,12 +92,14 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
     <div className="bk-work-bar">
       <button type="button" disabled={busy} onClick={() => { if (!input.pen.current) close(); }}>回到讲解</button>
       <strong>{work.pages[index]}</strong>
-      {play && <button type="button" disabled={busy} onClick={() => {
+      {play && (bundle || work.play) && <button type="button" disabled={busy} onClick={() => {
         if (!input.pen.current) setPlaying(!playing);
       }}>{playing ? '记一记' : '回到游戏'}</button>}
       {!playing && <PencilButton pencil={input.pencil}/>}
     </div>
-    {play && work.play && playing ? <Play kind={work.play} saved={game} busy={busy} lock={lock}
+    {play && bundle && playing ? <ProgramPlayer bundle={bundle} saved={game}
+      save={s => input.save(play, encodeOral(s))} fallback={() => { fail(true); setPlaying(false); }}/>
+      : play && work.play && playing ? <Play kind={work.play} saved={game} busy={busy} lock={lock}
       save={s => input.save(play, encodeOral(s))}/> : <>
     {work.play && <GameNumbers kind={work.play} saved={game}/>}
     {timer && <Timer key={timer} work={work} before={stored || undefined} lock={lock}

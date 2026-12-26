@@ -18,6 +18,7 @@
  * 跑法:pnpm run build:stage(prepublishOnly 也跑);开发时缺了 doctor 点名。
  */
 import { build } from 'esbuild';
+import { programDefine } from './book-program-build.mjs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,7 +41,7 @@ const r = await build({
   minify: true,
   sourcemap: false,
   jsx: 'automatic',
-  define: { __COTUTOR_STAGE__: 'true', 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
+  define: { ...await programDefine(), __COTUTOR_STAGE__: 'true', 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
   loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'dataurl', '.png': 'dataurl' },
   alias: { react: pkgDir('react'), 'react-dom': pkgDir('react-dom'), '@excalidraw/excalidraw': pkgDir('@excalidraw/excalidraw') },
   logLevel: 'warning',

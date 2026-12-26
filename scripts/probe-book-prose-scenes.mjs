@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river]
+ * --river 验葫芦、江雪和小河，加 --garden 验园地七的鸭与霞。
  * --first 验第一单元三篇正文，加 --garden 验园地一同目录的诗和故事。
  */
 import assert from 'node:assert/strict';
@@ -29,7 +30,14 @@ const body = readFileSync(pack, 'utf8'), { source, pages } = JSON.parse(body).co
 const garden = process.argv.includes('--garden');
 const batch = process.argv.includes('--batch');
 const first = process.argv.includes('--first');
-const lessons = first && garden ? [
+const river = process.argv.includes('--river');
+const lessons = river && garden ? [
+  { title: '分不清是鸭还是霞', n: 99, renderer: 'ducks', sides: ['天上霞', '水中鸭'], sheets: 1, y: .75, read: 4, turn: 6, unit: 7 },
+] : river ? [
+  { title: '我要的是葫芦', n: 65, renderer: 'vine', sides: ['只看果', '看整株'], sheets: 2, y: .43, read: 1, turn: 2 },
+  { title: '江雪', n: 86, renderer: 'snow', sides: ['千山', '孤舟'], sheets: 1, y: .76, read: 1, turn: 1 },
+  { title: '快乐的小河', n: 106, renderer: 'river', sides: ['山脚', '远方'], sheets: 2, y: .16, read: 2, turn: 7 },
+] : first && garden ? [
   { title: '梅花', n: 17, renderer: 'plum', sides: ['遥看', '走近'], sheets: 1, y: .74, read: 3, turn: 5, unit: 4 },
   { title: '企鹅寄冰', n: 19, renderer: 'parcel', sides: ['南极', '非洲'], sheets: 1, y: .15, read: 19, turn: 29, unit: 6 },
 ] : first ? [
@@ -309,7 +317,7 @@ async function run() {
       await follow.tap();
     }
     // 结尾在下一页时仍要看见插画。黄山验日出，井边验最后一次抬升，海岸验猫露面。
-    const ending = garden || batch || first ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
+    const ending = garden || batch || first || river ? times.at(-1).at(-2) : n === 47 ? times[5][2] : n === 59 ? times[7][5] : times[9].at(-1);
     await page.evaluate(at => { window.bookReading.currentTime = at / 1000; }, ending);
     await page.waitForFunction(t => window.bookReading.currentTime >= t, ending / 1000 + (n === 59 ? 1.22 : .6));
     await page.waitForTimeout(300);

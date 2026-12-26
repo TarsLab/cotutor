@@ -132,9 +132,16 @@ try {
   const rain: LandscapeDesign['sound']['near'] = { ...controls.sound.near, gain:0, ramps:[[.5,.6,.25],[.78,.9,-.25]] };
   const weather: LandscapeDesign = { ...controls, renderer:'weather', art:{ width:746, height:1848 },
     sound:{ ...controls.sound, near:rain } };
+  const vine: LandscapeDesign = { ...controls, renderer:'vine', art:{
+    width:1540, height:1180, fruit:1, aphids:2, spread:4, yellow:5, fall:6,
+  }};
+  const river: LandscapeDesign = { ...controls, renderer:'river', art:{ width:746, height:1060, bend:.23, spring:.48, falls:.73 } };
+  const snow: LandscapeDesign = { ...controls, renderer:'snow', art:{ width:747, height:2074, flakes:130, approach:4 } };
+  const ducks: LandscapeDesign = { ...controls, renderer:'ducks', art:{ width:743, height:1058, shatter:.72 } };
   for (const [page, entry, design] of [
     [87, '敕勒歌@87', grass], [37, '数星星的孩子@37', stars], [103, '纸船和风筝@103', gifts],
     [6, '小蝌蚪找妈妈@6', pond], [10, '我是什么@10', weather], [13, '植物妈妈有办法@13', seeds],
+    [65, '我要的是葫芦@65', vine], [106, '快乐的小河@106', river], [86, '江雪@86', snow], [99, '语文园地七@96', ducks],
   ] as const) {
     const prose = BookSceneSchema.parse({ ...scene, page, entry, design });
     assert.deepEqual(await readLandscape(path, prose), { ...assets, page, design });
@@ -149,6 +156,11 @@ try {
   rejectArt(gifts, { reunion: 7 });
   rejectArt(seeds, { fruit:2 });
   rejectArt(seeds, { pod:clock.end });
+  rejectArt(vine, { spread:5 });
+  rejectArt(vine, { fall:clock.marks.at(-1) });
+  rejectArt(river, { spring:.75 });
+  rejectArt(snow, { flakes:1000 });
+  rejectArt(ducks, { shatter:1 });
   assert.deepEqual([0,.65,1].map(x => landscapeGain(x,rain)),[0,.25,0]);
   for (const ramps of [[[.4,.5,-.25],[.6,.9,.25]], [[.2,.6,.7],[.4,.7,.45]]]) {
     const invalid: unknown = { ...weather, sound:{ ...weather.sound, near:{ ...rain, ramps } } };

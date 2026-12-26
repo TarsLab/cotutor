@@ -23,11 +23,16 @@ import { createWeatherPainter } from './weather-background.ts';
 import { createSeedsPainter } from './seeds-background.ts';
 import { createPlumPainter } from './plum-background.ts';
 import { createParcelPainter } from './parcel-background.ts';
+import { createVinePainter } from './vine-background.ts';
+import { createSnowPainter } from './snow-background.ts';
+import { createDucksPainter } from './ducks-background.ts';
+import { createRiverPainter } from './river-background.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   waterfall:1, tower:1, peaks:2, well:1, haze:2, grass:1, stars:2, sword:1, gifts:2, forest:1,
   pond:3, weather:2, seeds:2, plum:1, parcel:1,
+  vine:2, snow:1, ducks:1, river:2,
 };
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean) => void;
@@ -48,6 +53,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'seeds': return createSeedsPainter(canvas, ink, d.art, offset);
     case 'plum': return createPlumPainter(canvas, ink, d.art);
     case 'parcel': return createParcelPainter(canvas, ink, d.art);
+    case 'vine': return createVinePainter(canvas, ink, d.art, offset);
+    case 'snow': return createSnowPainter(canvas, ink, d.art);
+    case 'ducks': return createDucksPainter(canvas, ink, d.art);
+    case 'river': return createRiverPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -131,6 +140,11 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'plum': return sh.top + 724;
         case 'parcel': return sh.top;
         case 'weather': return sh.top + (sh === sheet ? 0 : 726);
+        case 'vine': return sh.top + (sh === sheet ? 152 : 765);
+        case 'snow': return sh.top + 570;
+        case 'ducks': return sh.top + 247;
+        // 首页转弯、泉口和瀑布在半页高处，次页三股水在脚下汇流。
+        case 'river': return sh.top + (sh === sheet ? 252 : 674);
       }
     },
     readingTop(top, bottom, height) {

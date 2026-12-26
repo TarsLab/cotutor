@@ -235,7 +235,8 @@ export const LANDSCAPE_JS = String.raw`
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
-    landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather', 'plum', 'parcel'].includes(design.renderer));
+    landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
+      'plum', 'parcel', 'vine', 'river', 'snow', 'ducks'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-right').textContent = slider.right;
     landscapeRange.setAttribute('aria-label',slider.label);

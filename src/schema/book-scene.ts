@@ -151,8 +151,30 @@ const parcel = z.strictObject({
   art: z.strictObject({ width:z.literal(498), height:z.literal(241), mail:time, ship:time, plane:time, back:time }),
 }).refine(({art,clock}) => art.mail < art.ship && art.ship < art.plane && art.plane < art.back && art.back < clock.end,
   '先装冰，再乘船、坐飞机、退回南极');
+// 叶虫和落果用句子的时间。山、泉、瀑布与霞的倒影则按手指走过的位置取景。
+const vine = z.strictObject({
+  renderer: z.literal('vine'), ...controls, sound,
+  art: z.strictObject({
+    width:z.literal(1540), height:z.literal(1180), fruit:time, aphids:time, spread:time, yellow:time, fall:time,
+  }),
+}).refine(({art:a,clock}) => a.fruit < a.aphids && a.aphids < a.spread && a.spread < a.yellow &&
+  a.yellow < a.fall && a.fall < clock.marks.at(-1)!, '先结果，再发现蚜虫，最后变黄、落果');
+const river = z.strictObject({
+  renderer: z.literal('river'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(746), height:z.literal(1060), bend:unit, spring:unit, falls:unit })
+    .refine(a => 0 < a.bend && a.bend < a.spring && a.spring < a.falls && a.falls < 1, '转过山脚、遇见泉水和瀑布后再汇流'),
+});
+const snow = z.strictObject({
+  renderer: z.literal('snow'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(747), height:z.literal(2074), flakes:z.int().min(40).max(240), approach:z.number().min(2).max(5) }),
+});
+const ducks = z.strictObject({
+  renderer: z.literal('ducks'), ...controls, sound,
+  art: z.strictObject({ width:z.literal(743), height:z.literal(1058), shatter:unit.min(.61).max(.88) }),
+});
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
+  vine, river, snow, ducks,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

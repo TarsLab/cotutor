@@ -32,6 +32,7 @@ try {
     ['语文园地一', 17, '梅花', 'plum', { width:421, height:413, flakes:83, approach:.6 }],
     ['语文园地一', 19, '企鹅寄冰', 'parcel', { width:498, height:241, mail:1, ship:2, plane:3, back:5 }],
     ['语文园地五', 71, '刻舟求剑', 'sword', { width:1536, height:1024, skyBottom:512, drop:[4.24,5.05], mark:[5.28,5.92] }],
+    ['语文园地七', 99, '分不清是鸭还是霞', 'ducks', { width:743, height:1058, shatter:.72 }],
     ['语文园地八', 112, '狐假虎威', 'forest', { width:1536, height:1024, skyBottom:477, splitX:625 }],
   ] as const) {
     const last = n === 17 ? 19 : n;

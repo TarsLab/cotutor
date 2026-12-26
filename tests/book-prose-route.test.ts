@@ -82,6 +82,7 @@ try {
   assert.equal(first.cacheControl, 'no-store');
   assert.deepEqual(first.json, { '6.w': blank, '7.l': blank, '8.o': blank });
   assert.equal((await call('GET', { revision: '0'.repeat(16) })).status, 409);
+  assert.equal((await call('GET', { generation: '00000000-0000-4000-8000-000000000000' })).status, 409, '旧代缺失时不能串用当前课');
   assert.equal((await call('GET', { base: '别的书#1' })).status, 409);
   assert.equal((await call('GET', { thread: '../x' })).status, 400);
   assert.equal((await call('GET', { tutor: 'math-tutor' })).status, 404);

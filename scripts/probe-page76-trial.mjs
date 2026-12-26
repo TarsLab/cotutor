@@ -1,6 +1,7 @@
 /**
  * 第 76 页会员试点。node scripts/probe-page76-trial.mjs <原件.pdf> <E2首版目录> <E2更新目录>。
  * 使用独立 HOME 中已有的试点会话，另建临时教材目录。仅汇总请求数与字节，禁止打印令牌、短链或错误正文。
+ * 首装用指定旧版，随后只唤醒家庭服务的自动更新，验证同日去重与次日复查。
  * 安装后由冷启动子进程禁网复核两代。提供 PLAYWRIGHT_CORE 时，另在静音 Chromium 里实际播放整段。
  */
 import assert from 'node:assert/strict';
@@ -13,6 +14,8 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { memberRequest, MemberRequestError } from '../src/app/member/auth.ts';
 import { downloadPage76Trial, requestPage76Trial } from '../src/app/textbook-download.ts';
+import { guideUpdates } from '../src/app/member/guide-updates.ts';
+import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { gridVoice } from '../src/app/http/grid-voice.ts';
 import { guidePreview, guideReadPreview } from '../src/app/http/book-preview.ts';
 import { guideTrack } from '../src/app/http/guide-track.ts';
@@ -71,12 +74,12 @@ async function controls(manifestUrl, release, request) {
   return { anonymous, oldVersion, unsigned };
 }
 
-async function install(ws, file, request, report, mode, results) {
-  const suffix = endpoint + path + (mode === 'repeat' ? '' : '&revision=' + report.revision);
+async function install(ws, file, request, report, mode, results, updater) {
+  const suffix = endpoint + path + (mode === 'first' ? '&revision=' + report.revision : '');
   const stats = Object.fromEntries(['manifest', 'unit', 'question', 'audio'].map(key => [key, { requests: 0, bytes: 0 }]));
   const allowed = new Map();
   const downloaded = { unit: [], question: [], audio: [] };
-  let manifestUrl;
+  let manifestUrl, release;
   phase = mode + ' · 获取会员清单';
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -97,12 +100,34 @@ async function install(ws, file, request, report, mode, results) {
     }
     const response = await live(input, init);
     // 逐句下载会并发。等本次响应读完再累加，避免跨 await 保存的旧值覆盖其他请求。
-    const size = (await response.clone().arrayBuffer()).byteLength;
+    const body = await response.clone().arrayBuffer();
     stats[kind].requests++;
-    stats[kind].bytes += size;
+    stats[kind].bytes += body.byteLength;
+    if (kind === 'manifest') {
+      release = JSON.parse(Buffer.from(body).toString('utf8'));
+      const [unit] = release.units;
+      const files = { unit: [unit], question: unit.parts.questions, audio: release.audio };
+      for (const [type, list] of Object.entries(files)) for (const file of list) {
+        const url = new URL(file.url).href;
+        assert.ok(!allowed.has(url));
+        allowed.set(url, { kind: type, sha256: file.sha256 });
+      }
+    }
     return response;
   };
-  const release = await requestPage76Trial(ws, file, mode === 'repeat' ? undefined : report.revision);
+  if (mode === 'first') {
+    const first = await requestPage76Trial(ws, file, report.revision);
+    phase = '首装并统计请求';
+    const { guideAudio } = await downloadPage76Trial(ws, first);
+    assert.equal(guideAudio.reused, 0);
+    assert.equal(guideAudio.writtenBytes, stats.audio.bytes);
+  } else {
+    phase = mode + ' · 自动更新';
+    await Promise.all([updater.check(), updater.check()]);
+    await updater.check();
+  }
+  globalThis.fetch = live;
+  assert.equal((await readZoneBook(installedZonesDir(ws.root, source)))?.pack?.revision, report.revision);
   assert.equal(release.source, source);
   assert.equal(release.revision, report.revision);
   assert.equal(release.units.length, 1);
@@ -112,28 +137,21 @@ async function install(ws, file, request, report, mode, results) {
   const descriptor = ({ sha256, bytes }) => sha256 + '/' + bytes;
   assert.deepEqual(files.question.map(descriptor).sort(), report.questions.map(descriptor).sort());
   assert.deepEqual(files.audio.map(descriptor).sort(), report.clips.map(descriptor).sort());
-  for (const [kind, list] of Object.entries(files)) for (const file of list) {
-    const url = new URL(file.url).href;
-    assert.ok(!allowed.has(url));
-    allowed.set(url, { kind, sha256: file.sha256 });
-  }
-  phase = mode + ' · 安装并统计请求';
-  const { guideAudio } = await downloadPage76Trial(ws, release);
-  globalThis.fetch = live;
   const changed = report.questions.find(q => q.zone === zone);
   const wanted = mode === 'first' ? { unit: [unit.sha256], question: [], audio: report.clips.map(q => q.sha256) }
     : mode === 'update' ? { unit: [], question: [changed.sha256], audio: report.delta.added }
     : { unit: [], question: [], audio: [] };
   assert.equal(stats.manifest.requests, 1);
   for (const kind of Object.keys(wanted)) assert.deepEqual(downloaded[kind].sort(), wanted[kind].sort());
-  assert.equal(guideAudio.reused, 37 - wanted.audio.length);
-  assert.equal(guideAudio.writtenBytes, stats.audio.bytes);
+  const requested = new Set(downloaded.audio);
+  const reused = report.clips.filter(clip => !requested.has(clip.sha256)).length;
+  assert.equal(stats.audio.bytes, report.clips.reduce((sum, clip) => sum + (requested.has(clip.sha256) ? clip.bytes : 0), 0));
   if (mode === 'update') {
     assert.equal(stats.audio.requests, 1);
     assert.equal(stats.question.bytes, changed.bytes);
     stats.question.zone = zone;
   }
-  results[mode] = { ...stats, reused: guideAudio.reused, totalBytes: Object.values(stats).reduce((sum, v) => sum + v.bytes, 0) };
+  results[mode] = { ...stats, reused, totalBytes: Object.values(stats).reduce((sum, v) => sum + v.bytes, 0) };
   if (mode === 'first') {
     phase = '匿名请求、低版本和去签名对象';
     results.controls = await controls(manifestUrl, release, request);
@@ -279,9 +297,13 @@ async function run(pdf, base, update) {
     const first = await install(ws, file, request, original, 'first', results);
     phase = '首版断网冷启';
     results.before = cold(ws, file, first, base, 58, true);
-    const second = await install(ws, file, request, next, 'update', results);
+    let now = Date.now();
+    const updater = guideUpdates(() => ws, () => false, () => now);
+    const second = await install(ws, file, request, next, 'update', results, updater);
     assert.notEqual(second, first);
-    assert.equal(await install(ws, file, request, next, 'repeat', results), second);
+    now += 24 * 60 * 60_000;
+    assert.equal(await install(ws, file, request, next, 'repeat', results, updater), second);
+    updater.stop();
     phase = '新版与旧代断网冷启';
     results.after = cold(ws, file, second, update, 59, true);
     const retained = cold(ws, file, first, base, 58, false);

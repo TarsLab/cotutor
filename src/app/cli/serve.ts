@@ -23,6 +23,7 @@ import { createContext, createHandler, type AppContext } from '../http/app.ts';
 import { liveUpgrade } from '../ws/route.ts';
 import { startDailyBackups } from './backup.ts';
 import { syncLocalTeaching } from './local-teaching.ts';
+import { guideUpdates } from '../member/guide-updates.ts';
 import { BUILD } from '../build.ts';
 import { AUTO_BOOKKEEP_EVERY_MS, autoBookkeep } from '../../runtime/auto-bookkeep.ts';
 import { USER_CERT_DIR, expandPath, loadWorkspace, type ResolveOptions, type Workspace } from '../workspace.ts';
@@ -168,8 +169,10 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
   const port = opts.port ?? ws.config.server.port;
   const ctx = createContext(ws);
   ctx.openCalls = () => liveUpgrade.openCalls();
-  // 端口确实归本进程后才更新。先到的页面和通话等同一次检查完成，避免同一节课拿到两版资料。
-  const handle = createHandler(ctx);
+  const busy = () => liveUpgrade.openCalls() > 0 || Object.keys(ctx.ws.config.tutors).some(t => ctx.runner.running(t) !== null);
+  const guides = guideUpdates(() => ctx.ws, busy);
+  const handle = createHandler(ctx, guides.check);
+  // 页面和通话等本机备课更新完成。会员讲稿在响应后另行检查。
   const handler: RequestListener = async (req, res) => {
     await ready;
     if (!res.destroyed) handle(req, res);
@@ -224,8 +227,9 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
     version: BUILD.version,
   });
   server.once('close', stopBackups);
+  server.once('close', guides.stop);
   if (opts.awake !== false) {
-    const stop = holdAwake(() => liveUpgrade.openCalls() > 0 || Object.keys(ctx.ws.config.tutors).some((t) => ctx.runner.running(t) !== null));
+    const stop = holdAwake(busy);
     server.once('close', stop);
   }
   if (tls && !certCovers(tls.cert, localName())) warnings.push(`证书不含 ${localName()}:多半是电脑名变了(改过名,或局域网里有同名设备时 macOS 会自动加 -2),扫码打开会报「不安全」。重跑 cotutor cert 再重启服务,平板重新扫码`);

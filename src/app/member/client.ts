@@ -1,4 +1,4 @@
-/** CLI 和家长端主动调用的家庭会员操作。仅目录和下载清单使用 Bearer，取对象存储的文件另发请求。 */
+/** 家庭端的会员操作，供 CLI、家长页面和已装讲稿自动更新使用。仅目录和下载清单使用 Bearer，取对象存储的文件另发请求。 */
 import { MemberCatalogSchema, MemberDownloadSchema, MemberId, memberBook, memberCompatible } from '../../schema/member.ts';
 import { MemberTextbooksSchema } from '../../schema/zone-pack.ts';
 import { EDITIONS } from '../../schema/editions.ts';

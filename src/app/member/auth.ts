@@ -43,7 +43,7 @@ async function readCredential(t: Target): Promise<Credential | null> {
   const parsed = saved.safeParse(await readRecord(t.file));
   return parsed.success && parsed.data.base === t.base ? parsed.data : null;
 }
-/** 只给本机目录缓存区分登录。新设备会话按同一登录的固定标识区分，兼容没有设备标识的老凭据。 */
+/** 本机目录缓存和后台更新用它区分登录。新设备会话按同一登录的固定标识区分，兼容没有设备标识的老凭据。 */
 export async function memberCacheScope() {
   const login = await readCredential(target());
   if (!login) return null;

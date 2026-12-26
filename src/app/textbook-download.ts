@@ -1,10 +1,10 @@
-/** 课本目录与本地状态匹配。只有家长主动操作才下载样课、分块包。 */
+/** 课本目录与本地状态匹配。样课、基础分块和首次获取由家长发起，已装会员讲稿也供后台更新。 */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type GuideRelease, type MemberTextbook, type Workspace } from '../schema/index.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
-import { installPage76Trial, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
+import { type GuideUpdateGuard, installPage76Trial, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
@@ -217,14 +217,14 @@ async function downloadUnits(ws: Workspace, release: GuideRelease) {
   return combineGuideUnits(packs, sha256, release.extractor, release.revision);
 }
 
-export async function downloadGuideUnits(ws: Workspace, release: GuideRelease) {
+export async function downloadGuideUnits(ws: Workspace, release: GuideRelease, guard?: GuideUpdateGuard) {
   const combined = await downloadUnits(ws, release);
   checkGuideRelease(combined, release.minCotutor);
-  return installZonePack(ws, JSON.stringify(combined), undefined, release, download);
+  return installZonePack(ws, JSON.stringify(combined), undefined, release, download, guard);
 }
 
 // 未发版的逐题播放器只在验收入口声明此能力。正常会员目录和整册下载仍用 PACKAGE_VERSION。
-const page76Version = '0.6.7';
+export const page76Version = '0.6.7';
 
 /** 只从会员会话取得签名清单。默认取最新，验收时可在空白家庭指定起始修订。 */
 export async function requestPage76Trial(ws: Workspace, file: string, revision?: number) {
@@ -242,7 +242,7 @@ export async function requestPage76Trial(ws: Workspace, file: string, revision?:
 }
 
 /** 仅供二上第 76 页会员试点，独立授权。与整册共用下载、原包还原和逐句录音校验。 */
-export async function downloadPage76Trial(ws: Workspace, release: GuideRelease) {
+export async function downloadPage76Trial(ws: Workspace, release: GuideRelease, guard?: GuideUpdateGuard) {
   const [unit] = release.units;
   if (release.title !== '数学二上第76页试点' || release.source !== SQUARES_SOURCE || release.extractor !== BOOK_INDEX_VERSION ||
       release.minCotutor !== page76Version || release.units.length !== 1 || unit.id !== 'math-2a-p76' ||
@@ -250,5 +250,5 @@ export async function downloadPage76Trial(ws: Workspace, release: GuideRelease) 
       unit.parts.questions.some(q => q.page !== 81 || !/^76-1\.[1-5]$/.test(q.zone)) || !release.audio)
     throw new Error('第 76 页试点清单与原件或播放器不符');
   const pack = await downloadUnits(ws, release);
-  return installPage76Trial(ws, pack, release, download);
+  return installPage76Trial(ws, pack, release, download, guard);
 }

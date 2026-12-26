@@ -159,8 +159,9 @@ export function pageGrades(url: string, questions: { zone: string }[], refresh: 
 }
 
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
-  questions: { zone: string }[]) {
-  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
+  questions: { zone: string }[], generation?: string) {
+  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision,
+    ...(generation ? { generation } : {}) }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
   const grades = useMemo(() => pageGrades(url, questions, refresh), [url, questions]);
   useEffect(grades.load, [grades]);

@@ -1568,7 +1568,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   const proseOn = !!gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'prose';
   const places = useMemo(() => proseOn ? prosePlaces(geo.current?.zones ?? [], geo.current?.sheets ?? []) : [], [proseOn, geoKey, geo.current?.revision]);
-  const { store: proseStore, query: proseQuery } = useProseStore(gridSession, page?.id, geo.current?.revision, places.length > 0);
+  const { store: proseStore, query: proseQuery } = useProseStore(gridSession, page?.id, geo.current?.revision, places.length > 0, geo.current?.generation);
   proseWork.current = { places, store: proseStore };
   const [proseOpen, setProseOpen] = useState<ProseOpen>();
   const proseAt = places.find(p => p.key === proseOpen?.key);
@@ -1584,7 +1584,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return () => player.dispose();
   }, [squareTutor, voicePath, geoKey]);
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
-  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions);
+  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, geo.current?.generation);
   const groupEl = useRef<HTMLDivElement>(null);
   const [learning, setLearning] = useState<{ key: string; past?: number[] }>();
   const squares = currentSquares(questions, pad?.id, learning?.key);

@@ -17,10 +17,13 @@ import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
-export async function installZonePack(ws: Workspace, data: string, expected?: ZoneRelease, release?: GuideRelease, receive?: ReceiveGuideClip) {
+/** 后台取包不能一直占用册锁。准备写入时确认原来那一代仍在用，临切换再复核家庭登录和课堂状态。 */
+export type GuideUpdateGuard = { active: string; current: () => Promise<boolean> };
+
+export async function installZonePack(ws: Workspace, data: string, expected?: ZoneRelease, release?: GuideRelease, receive?: ReceiveGuideClip, guard?: GuideUpdateGuard) {
   const pack = parseZonePack(data), c = pack.content;
   if (expected && (expected.source !== c.source.sha256 || expected.revision !== c.revision || expected.extractor !== c.extractor)) throw new Error('下载内容与清单不符');
-  return install(ws, data, pack, { release, receive });
+  return install(ws, data, pack, { release, receive, guard });
 }
 
 // adopt 会在旧目录写入一本没有分块页的 book.json。只有这种登记或完全空白时，才可直接装第一版。
@@ -109,7 +112,7 @@ export async function updateLocalGuide(ws: Workspace, data: string, backup: () =
 }
 
 /** 第 76 页试点只装进空白家庭或本试点的上一代。整册安装始终要求全书覆盖。 */
-export async function installPage76Trial(ws: Workspace, pack: ZonePack, release: GuideRelease, receive: ReceiveGuideClip) {
+export async function installPage76Trial(ws: Workspace, pack: ZonePack, release: GuideRelease, receive: ReceiveGuideClip, guard?: GuideUpdateGuard) {
   const c = pack.content, [page] = c.pages, [lesson] = c.lessons, [unit] = release.units;
   const questions = page?.zones[0]?.children ?? [];
   if (pack.audio || pack.sha256 !== jsonDigest(c) || c.source.sha256 !== SQUARES_SOURCE || c.layout !== 'math' ||
@@ -123,10 +126,10 @@ export async function installPage76Trial(ws: Workspace, pack: ZonePack, release:
       questions.some((q, i) => q.id !== '76-1.' + (i + 1) || q.children?.length ||
         !q.explanation || !!q.explanation.audio !== (i === 2) || q.teacher?.activity?.layout !== 'illustration'))
     throw new Error('第 76 页试点讲稿与原页不符');
-  return install(ws, JSON.stringify(pack), pack, { release, receive, page76: true });
+  return install(ws, JSON.stringify(pack), pack, { release, receive, page76: true, guard });
 }
 
-type Options = { page76?: true; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
+type Options = { guard?: GuideUpdateGuard; page76?: true; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
   update?: { book:MemberTextbook; token:string; take:number[] } };
 
 async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
@@ -145,6 +148,7 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
   let kept = new Set<number>();
   await withZoneWrite(root, async () => {
     const current = await activeZoneDir(root);
+    if (opts.guard && (current !== opts.guard.active || !await opts.guard.current())) return conflict();
     // 下载和提取原件期间可能装进了随书讲稿或手校页，拿到册锁后再核一次。
     if (opts.firstOnly && (current !== root || !await emptyLegacyZones(legacy))) throw new ZoneInstallConflict('本机已有分块或讲稿，已保留原有内容。');
     const active = current === root ? await activeZoneDir(legacy) : current;
@@ -236,6 +240,7 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: Option
         if (await generationHash(active) !== restore.stamp || await activeZoneDir(root) !== active) conflict();
       }
       await writeFile(pointer, generation);
+      if (opts.guard && !await opts.guard.current()) return conflict();
       await rename(pointer, join(root, '.current'));
     } catch (e) {
       await rm(target, { recursive: true, force: true });

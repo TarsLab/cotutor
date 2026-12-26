@@ -5,7 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
@@ -820,7 +820,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const source = page.notebook?.source;
       if (!mathSource(source)) return changed;
       if (!all && !q.has('zone') && source !== SQUARES_SOURCE) return invalid;
+      // 讲稿可能已在后台换版。本节课继续按打开时的题面批改，仍要核对原件、课页和题面摘要。
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
+        ...(q.has('generation') ? { generation: q.get('generation')! } : {}),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
       if (!book || book.index.sha256 !== source) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
@@ -1603,7 +1605,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 /** 这个进程的启动号:每个 JSON 响应都带(x-cotutor-boot)。页面轮询时见它变了 = 服务重起过(多半是换了新代码),空下来就自己重载——iPad 上下拉刷新常拉不到位 */
 const BOOT = Date.now().toString(36);
 
-export function createHandler(ctx: AppContext): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHandler(ctx: AppContext, checkGuides?: () => void): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     void (async () => {
       let r: RouteResult;
@@ -1629,6 +1631,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
+        // 只在家庭实际使用后唤醒后台，不让检查讲稿拖慢首屏、登录或打开课本。
+        if (checkGuides && r.status === 200 && req.headers['sec-fetch-site'] !== 'cross-site' &&
+            (req.method === 'GET' && (pathname === '/api/kid/home' || pathname === '/api/parent/books' ||
+              pathname === '/api/kid/textbook/lines' && !url.searchParams.has('generation')) ||
+             req.method === 'POST' && pathname === '/api/parent/member/login/poll'))
+          res.once('finish', checkGuides);
       } catch (err) {
         r = err instanceof UsageError ? { status: 400, json: { error: 'usage', message: err.message } } : { status: 500, json: { error: 'internal', message: err instanceof Error ? err.message : String(err) } };
         if (r.status === 500) console.error(err);

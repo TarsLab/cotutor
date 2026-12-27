@@ -29,4 +29,7 @@ assert.deepEqual(rankWork(metricRankTool.parse(mixed)).order,[2,0,1]);
 assert.equal(metricRankTool.safeParse({...mixed,to:'千克'}).success,false);
 mixed.items[0].cm=50;
 assert.equal(metricRankTool.safeParse(mixed).success,false);
+const race={kind:'metricRank',items:['10.01','8.50','9.23','8.92'].map((value,i)=>({value,name:'图'+(i+1),unit:'秒'})),to:'秒',ascending:true};
+assert.deepEqual(rankWork(metricRankTool.parse(race)).order,[1,3,2,0]);
+assert.equal(metricRankTool.safeParse({...race,to:'米/秒'}).success,false);
 console.log('实名次与五张卡的全部排法过关');

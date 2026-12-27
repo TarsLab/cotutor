@@ -2,7 +2,7 @@
  * 孩子首页里每位老师的纸面，按入口身份保留格子和滚动位置。家长预览内联同一份。
  * 图和续页会随轮询变化，只有可用纸幅或件的读序、格型、档变化才交给分格重排。
  */
-import { panelSpread, type PanelCell, type PanelFrame, type PanelItem } from '../../shared/panels.ts';
+import { PANEL_SHAPES, panelSpread, type PanelCell, type PanelFrame, type PanelItem } from '../../shared/panels.ts';
 
 export interface HomeEntry extends PanelItem {
   section?: 'shelf' | 'lecture';
@@ -10,6 +10,15 @@ export interface HomeEntry extends PanelItem {
   make: () => HTMLElement;
 }
 interface HomeAnchor { id: string; fraction: number }
+
+// 常竖封面的实际高度是档边长除以宽高比的平方根。矮屏若连大档下限都放不下，
+// 分格会按可无限下滚处理首件，把左下角的题签推走。只放宽下限，仍遵守最小短边。
+export function homePaperFrame(width: number, height: number): PanelFrame {
+  const sizes: NonNullable<PanelFrame['sizes']> = width < 500 ? [120, 145, 195] :
+    width < 840 ? [120, 190, 275] : [120, 250, 325];
+  const min = Math.min(.7, height * Math.sqrt(PANEL_SHAPES.常竖) / sizes[2]);
+  return { width, height, margin: 0, gap: 18, sizes, scaleRange: [min, 1.5] };
+}
 
 export class HomePaper {
   page: HTMLElement;
@@ -82,8 +91,7 @@ export class HomePaper {
       return;
     }
     const items = this.entries.map(({ id, tier, shape }) => ({ id, tier, shape, minShort: Math.min(76, width / 2) }));
-    const paper: PanelFrame = { width, height, margin: 0, gap: 18,
-      sizes: width < 500 ? [120, 145, 195] : width < 840 ? [120, 190, 275] : [120, 250, 325] };
+    const paper = homePaperFrame(width, height);
     this.placed = this.entries;
     const previous = this.cells;
     const anchor = sameFrame ? this.readAnchor() : this.anchor;
@@ -96,7 +104,7 @@ export class HomePaper {
     this.cells = [];
     parts.forEach((part, i) => {
       if (!part.length) return;
-      const layout = panelSpread(part, i === 1 ? { ...paper, scaleRange: [0.7, 1] } : paper);
+      const layout = panelSpread(part, i === 1 ? { ...paper, scaleRange: [paper.scaleRange![0], 1] } : paper);
       if (top) top += paper.gap!;
       for (const group of layout.groups) for (const cell of group.cells) {
         this.cells.push({ ...cell, rect: { ...cell.rect, y: cell.rect.y + top }, content: { ...cell.content, y: cell.content.y + top } });

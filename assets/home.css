@@ -25,7 +25,7 @@
 .home-panels > .bt { position:absolute; container-type:inline-size; display:block; min-height:0; margin:0; padding:0; appearance:none; border:0; overflow:hidden; border-radius:3px 5px 5px 3px; background:#fffdf6; box-shadow:0 1px 2px #46321624, 0 10px 22px #46321617; color:#2f2a25; text-decoration:none; text-align:start; }
 .home-panels > .bt:focus-visible { outline:2px solid var(--sc); outline-offset:3px; }
 .home-face { position:absolute; inset:0; display:flex; overflow:hidden; border-radius:inherit; pointer-events:none; }
-body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5; }
+body.offline .home-face, body.gated .bt:not([data-local-book]) .home-face { filter:grayscale(1); opacity:.5; }
 .home-caption { position:absolute; z-index:3; left:0; bottom:0; display:flex; flex-direction:column; align-items:flex-start; gap:1px; max-width:calc(100% - 12px); padding:8px 15px 9px 12px; border-radius:0 10px 0 0; background:#fdf6e3; box-shadow:1px -1px 0 #d6c8ab; font-size:clamp(14px,7cqw,18px); font-weight:650; line-height:1.2; letter-spacing:.08em; }
 .home-caption .btx { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; max-width:100%; overflow:hidden; overflow-wrap:anywhere; }
 .home-caption small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(10px,4.6cqw,12px); font-weight:500; letter-spacing:.04em; color:#7a6e5c; }

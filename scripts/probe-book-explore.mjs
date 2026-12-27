@@ -126,9 +126,24 @@ async function run() {
   const tile = page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]');
   await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
   const stage = page.frameLocator('#st-frame');
-  const material = page.waitForResponse(r => r.url().includes('/api/kid/textbook/lines?'));
-  await tile.tap();
-  let lines = await (await material).json();
+  // 手机横屏换页时，课本已挂入页面，老师的整张纸可能还在滑动。
+  await page.waitForFunction(() => {
+    const shelf = document.querySelector('#pages'), panel = shelf.querySelector('.pc.front[data-tutor="math-tutor"]');
+    return panel && Math.abs(panel.offsetLeft - shelf.firstElementChild.offsetLeft - shelf.scrollLeft) < 2;
+  });
+  await tile.waitFor();
+  if (height <= 465 && width > height) {
+    await shot('横屏书架');
+    assert.ok(await tile.evaluate(el => {
+      const paper = el.closest('.pc').getBoundingClientRect(), book = el.getBoundingClientRect();
+      const caption = el.querySelector('.home-caption').getBoundingClientRect();
+      return Math.min(book.bottom, paper.bottom) - Math.max(book.top, paper.top) >= 76 &&
+        caption.top >= paper.top - 1 && caption.bottom <= paper.bottom + 1 &&
+        getComputedStyle(el.querySelector('.home-face')).filter === 'none';
+    }), '手机横屏时从首页能看到并点到本地课本');
+  }
+  const [material] = await Promise.all([page.waitForResponse(r => r.url().includes('/api/kid/textbook/lines?')), tile.tap()]);
+  let lines = await material.json();
   if (opts.unit) {
     const first = lines.pages[0];
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();

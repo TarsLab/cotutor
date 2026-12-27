@@ -8,7 +8,7 @@ import { bookPlan, activityPlan, usesFullPaper } from '../../schema/book-activit
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { answerRegion, pageCellNames } from '../../schema/book-reasoning.ts';
+import { answerRegion, nestedCells, pageCellNames } from '../../schema/book-reasoning.ts';
 import { pageParts, pageGroups, type PagePart } from '../../schema/book-squares.ts';
 
 /** 三幅图照题目配置里核对过的尺寸摆。按实际作答区绑定，缺一个空或换了题形就不开。 */
@@ -25,9 +25,9 @@ export function practicePage(guides: BookGuideArea[]) {
     const { id: zone, page } = area;
     const plan = bookPlan(zone);
     if (plan?.page !== page) return [];
-    // 和编稿时的 activityProblems 取同一层。逐问教具可以认领子图里的格，其他教具只认本层。
+    // 取格范围与编稿时的 activityProblems 一致。
     // 讲稿按题异步补在原 area 上，不能用展开运算复制一份。
-    const regions = plan.layout === 'mathLesson' ? area.regions : area.ownRegions ?? area.regions;
+    const regions = nestedCells(plan) ? area.regions : area.ownRegions ?? area.regions;
     const ids = pageCellNames(plan);
     if ((plan.layout !== 'mathLesson' && regions.length !== ids.length) || ids.some(id => !regions.some(r =>
       r.id === id && answerRegion(r, true)))) return [];

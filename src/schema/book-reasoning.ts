@@ -152,6 +152,11 @@ export function answerRegion(r: ZoneRegion, kid = false) {
     (!r.cell && !r.tian && (kid || r.src === 'measured')));
 }
 
+// 逐问教具和分到子表格的自评记录按整棵题区找格子，制包与孩子端用同一范围。
+export function nestedCells(p:GuideActivity) {
+  return p.layout==='mathLesson' || p.layout==='relations' && p.model.kind==='reflection' && !!p.notes;
+}
+
 /** 实测长度和自己观察的景物只在书上记。对照题区要算上这些格，启用交卷和分配评分凭据时要排除。 */
 export function pageCellNames(p: GuideActivity) {
   const ids = printedCells(p);

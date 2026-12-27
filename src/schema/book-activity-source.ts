@@ -33,7 +33,7 @@ import { box, checkDemos, reasoningMaterial, reviewMaterial, trackMaterial } fro
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
-import { answerRegion, assignments, pageCellNames, tasks } from './book-reasoning.ts';
+import { answerRegion, assignments, pageCellNames, nestedCells, tasks } from './book-reasoning.ts';
 
 const position = z.number().min(0).max(1000);
 const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
@@ -137,7 +137,9 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: itemGroups, fields: itemFields(4) })
     .refine(a => a.material === undefined || validSharingMaterial(a.task, a.material), '平均分与求商的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('relations'), model: relationModel,
-    groups: itemGroups, fields: itemFields(5) }),
+    groups: itemGroups, fields: itemFields(5), notes:z.array(name).min(1).max(11).optional() })
+    .refine(a=>!a.notes || a.model.kind==='reflection' && 'rows' in a.model && a.notes.length===a.model.rows.length,
+      '自评表每行对应一个自己记录的格子'),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).min(1).max(exerciseLimit).optional(),
     fields: itemFields(5) }),
@@ -238,7 +240,7 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
-  if (a.layout === 'campus' || a.layout === 'lengthLesson' || a.layout === 'mathLesson') {
+  if (a.layout === 'campus' || a.layout === 'lengthLesson' || a.layout === 'mathLesson' || a.layout === 'relations' && a.notes) {
     const notes = a.notes ?? [];
     const needed = a.layout === 'lengthLesson' ? distanceLayouts[a.task].notes :
       a.layout === 'campus' ? (a.task === 'record' ? 4 : 0) : undefined;
@@ -393,7 +395,14 @@ export function activityProblems(q: Item): string[] {
   function allRegions(node: Item): NonNullable<Item['regions']> {
     return [...node.regions ?? [], ...(node.children ?? []).flatMap(allRegions)];
   }
-  const regions = a.layout === 'mathLesson' ? allRegions(q) : q.regions ?? [];
+  const regions = nestedCells(a) ? allRegions(q) : q.regions ?? [];
+  if(a.layout==='relations' && a.notes && a.model.kind==='reflection' && 'rows' in a.model) {
+    const {rows}=a.model;
+    if(a.notes.some((id,i)=>{
+      const r=regions.find(v=>v.id===id);
+      return !r || !rows[i] || rows[i].y<r.box[1] || rows[i].y>r.box[3];
+    })) errors.push('自评原格必须按行与回忆卡对齐');
+  }
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || (a.layout !== 'mathLesson' && regions.length !== printed.length) ||
     printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))

@@ -3,6 +3,7 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { rightAt } from '../../schema/book-math-straight.ts';
+import { readFleet, fleetName } from '../../schema/book-math-rental.ts';
 import { tripTicks } from '../../schema/book-math-meeting.ts';
 import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
@@ -290,6 +291,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'fleet' && slot.part.tool.kind === 'rental') {
+      const data=readFleet(graph,strokes);
+      if (!data) return position;
+      const records=data.rows.length?'孩子已记下'+data.rows.map(fleetName).join('。')+'。':'还没记下方案。';
+      return position+records+(data.draft.some(Boolean)?'正在试摆'+fleetName(data.draft)+'。':'');
     }
     if (graph.kind === 'trip' && slot.part.tool.kind === 'meeting') {
       const ns=tripTicks(graph,strokes);

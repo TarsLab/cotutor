@@ -10,6 +10,7 @@ import { tap, swipe } from './book-lesson-story.ts';
 import { fractionDrawing, shadeCount } from './book-math-fraction.ts';
 import { networkDrawing, markedLinks, type Links } from './book-math-network.ts';
 import { rulerDrawing, segmentLength } from './book-math-ruler.ts';
+import { rentalDrawing, fleetMark } from './book-math-rental.ts';
 import { meetingDrawing, tripMark } from './book-math-meeting.ts';
 import { wallDrawing, brickMark } from './book-math-wall.ts';
 import { tangramDrawing } from './book-math-tangram.ts';
@@ -56,6 +57,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'transfer':
       transferDrawing(tool, drawing);
+      break;
+    case 'rental':
+      rentalDrawing(tool,drawing);
       break;
     case 'meeting':
       meetingDrawing(tool,drawing);
@@ -131,6 +135,7 @@ export const localMathBlank = (blank: MathBlank) =>
   blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'strides') return strideMark(blank, strokes);
+  if (blank.kind === 'fleet') return fleetMark(blank, strokes);
   if (blank.kind === 'trip') return tripMark(blank, strokes);
   if (blank.kind === 'bricks') return brickMark(blank, strokes);
   if (blank.kind === 'cut') return cutMark(strokes);

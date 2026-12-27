@@ -50,6 +50,7 @@ import { decimalLineDrawing } from './book-math-decimal-line.ts';
 import { decimalOrderDrawing } from './book-math-decimal-order.ts';
 import { overlapDrawing } from './book-math-overlap.ts';
 import { decimalCardsDrawing } from './book-math-decimal-cards.ts';
+import { studyMapDrawing } from './book-math-study-map.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -220,6 +221,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'decimalCards':
       decimalCardsDrawing(tool, drawing);
+      break;
+    case 'studyMap':
+      studyMapDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

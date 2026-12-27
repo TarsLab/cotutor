@@ -3,7 +3,7 @@
  * 任何方向都能起笔。回到起点才闭合，误连时允许逐点退回。
  */
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { boardCols, boardRows, closes, maxDots, polygonPlot, type Polygon, type Outline } from '../../schema/book-math-polygon.ts';
+import { twoOutlines, boardCols, boardRows, closes, maxDots, polygonPlot, type Polygon, type Outline } from '../../schema/book-math-polygon.ts';
 import { along, between } from '../../schema/book-math-straight.ts';
 import { DotBoard } from './book-math-points.tsx';
 
@@ -63,7 +63,7 @@ export function PolygonPicture({tool,step,fraction}:{tool:Polygon;step:number;fr
 const project=([x,y]:Point):Point=>[35+70*x,35+70*y];
 export function OutlinePaper({blank,id,ink:strokes,disabled,onChange}:{blank:Outline;id:string;ink:Point[][];
   disabled:boolean;onChange(p:Point[][]):void}){
-  const count=blank.task==='不同图形'||blank.task==='两种平行四边形'?2:1;
+  const count=twoOutlines(blank.task)?2:1;
   const seed=blank.given??[],size=seed.length;
   const row=strokes.at(-1), done=row&&closes(row), full=done&&strokes.length>=count;
   const point=(i:number,j?:number)=>{

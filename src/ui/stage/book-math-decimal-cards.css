@@ -1,0 +1,8 @@
+/* 试摆卡和已记下的数分行放置，窄屏允许按钮换行。 */
+.bk-decimal-cards { margin:.5em auto; max-width:620px; text-align:center; color:#1d5468; font-size:clamp(16px,2.1vw,22px); }
+.bk-decimal-cards>div { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:.35em 0; }
+.bk-decimal-cards button { font:inherit; color:inherit; min-width:44px; min-height:44px; touch-action:manipulation;
+  padding:.22em .48em; border-radius:9px; background:#f0fafb; border:1.5px solid #77a9b7; }
+.bk-decimal-cards>div:nth-child(2) button { font-size:1.45em; font-weight:600; color:#076453; }
+.bk-decimal-cards button:disabled { opacity:.5; }
+.bk-decimal-cards output { display:block; font:600 1.6em/1.45 ui-monospace,monospace; letter-spacing:.25em; color:#124d69; }

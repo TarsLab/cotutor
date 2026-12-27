@@ -44,6 +44,7 @@ import { DecimalUnitsPicture } from './book-math-decimal-units.tsx';
 import { DecimalLinePicture } from './book-math-decimal-line.tsx';
 import { DecimalOrderPicture } from './book-math-decimal-order.tsx';
 import { OverlapPicture } from './book-math-overlap.tsx';
+import { DecimalCardsPicture } from './book-math-decimal-cards.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -128,6 +129,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'decimalLine': return <DecimalLinePicture tool={tool} step={step} fraction={t}/>;
     case 'decimalOrder': return <DecimalOrderPicture tool={tool} step={step} fraction={t}/>;
     case 'overlap': return <OverlapPicture tool={tool} step={step} fraction={t}/>;
+    case 'decimalCards': return <DecimalCardsPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

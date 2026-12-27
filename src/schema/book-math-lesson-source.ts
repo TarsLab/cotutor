@@ -93,6 +93,7 @@ import { paperAngleTool, paperAngleProblem, paperArcShape } from './book-math-pa
 import { tunnelTool, tunnelProblem } from './book-math-tunnel-source.ts';
 import { cageTool, cageProblem, legPairsShape } from './book-math-cage-source.ts';
 import { cageTableTool, cageTableProblem } from './book-math-cage-source.ts';
+import { areaStripTool, areaStripProblem } from './book-math-area-strip-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -115,7 +116,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -648,6 +649,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'cageTable') {
       const issue = cageTableProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'areaStrip') {
+      const issue = areaStripProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

@@ -97,6 +97,7 @@ import { paperAngleDrawing, paperArcMark } from './book-math-paper-angle.ts';
 import { tunnelDrawing } from './book-math-tunnel.ts';
 import { cageDrawing, legPairsMark } from './book-math-cage.ts';
 import { cageTableDrawing } from './book-math-cage.ts';
+import { areaStripDrawing } from './book-math-area-strip.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -401,6 +402,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'cageTable':
       cageTableDrawing(tool, drawing);
+      break;
+    case 'areaStrip':
+      areaStripDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

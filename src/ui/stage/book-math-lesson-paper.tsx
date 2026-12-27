@@ -31,6 +31,7 @@ import { ZooMapLab } from './book-math-zoo-map.tsx';
 import { PaperAngleLab } from './book-math-paper-angle.tsx';
 import { TunnelLab } from './book-math-tunnel.tsx';
 import { CageLab, CageTablePaper } from './book-math-cage.tsx';
+import { AreaStripLab } from './book-math-area-strip.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -146,7 +147,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const sideRoom = new Set<MathTool['kind']>([
-  'pace', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
   'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
@@ -228,6 +229,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         ink={at(lessonExtras(zone,group)[2])} onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
       {part.tool.kind === 'cage' && <CageLab tool={part.tool} id={groups[group][0]} ink={at(groups[group][0])}
         disabled={disabled} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'areaStrip' && <AreaStripLab tool={part.tool} disabled={disabled}
+        ink={at(lessonExtras(zone,group)[2])} onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'basket' && <BasketLab tool={part.tool} id={groups[group][0]}

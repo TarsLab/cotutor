@@ -1,0 +1,6 @@
+/* 窄屏也能单独操作两次扩建。拖动只在图内接管，图外仍可翻动答卷。 */
+.bk-area-strip { width: min(100%, 34rem); text-align: center; margin: .4rem auto; }
+.bk-area-strip svg { width: 100%; touch-action: pinch-zoom; user-select: none; display: block; }
+.bk-area-strip div { display: flex; gap: .35rem; }
+.bk-area-strip button { min-height: 44px; background: white; color: #185b54; border: 2px solid #94c6bd; font: inherit; border-radius: 10px; padding: 2px 5px; flex: 1; }
+.bk-area-strip button[aria-pressed=true] { color: white; background: #136b60; border-color: #136b60; }

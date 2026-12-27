@@ -53,10 +53,17 @@ export function playOutbox() {
         if (key === prefix + b.batch) { pending.set(b.batch, b); stored.add(b.batch); }
       }
     } catch { /* 浏览器可能禁用存储 */ }
+    // WebKit 18 的无痕窗口里，写到一半就重载的批次会在库里留下只有编号的空壳（2026-12-27 实测）。
+    // 回调里读它会抛错并中止整个事务，排在后面的批次每次开页都读不出来。跳过空壳，读完再删。
+    const hollow: IDBValidKey[] = [];
     await store('readonly', s => { const r = s.openCursor(); r.onsuccess = () => {
       const c = r.result;
-      if (c) { const b = c.value as PlayBatch; pending.set(b.batch, b); stored.add(b.batch); c.continue(); }
+      if (!c) return;
+      const b = c.value as PlayBatch | undefined;
+      if (b) { pending.set(b.batch, b); stored.add(b.batch); } else hollow.push(c.primaryKey);
+      c.continue();
     }; });
+    if (hollow.length) void store('readwrite', s => { for (const key of hollow) s.delete(key); });
   })();
   const url = (b: PlayBatch) => '/api/kid/conversations/' + encodeURIComponent(b.tutor) + '/play';
   const body = (b: PlayBatch) => JSON.stringify({ batch: b.batch, date: b.date, thread: b.thread, reelId: b.reelId, records: b.records, sentAt: Date.now() });

@@ -82,10 +82,15 @@ export function createLotusPainter(canvas: HTMLCanvasElement, ink: HTMLImageElem
   const c=brush(canvas),paper=grain(c),ridge=distance();
   const pads=Array.from({length:6},(_,i)=>pad(i));
   const bloom=liftPaper(cut(ink,280,775,210,151,
-    'M2 91L38 67L58 19L103 24L136 2L159 8L174 38L207 28L196 86L153 112Q107 90 61 135L52 149L25 130L32 119Z'),187,227);
+    'M3 96Q13 60 49 64Q43 10 100 30Q130 -11 164 28L164 42L198 27Q194 80 141 105Q97 123 50 119Q12 122 3 96Z'),187,227);
   const darkLeaf=liftPaper(cut(ink,324,857,346,125,
-    'M0 80L39 41L98 16L166 20L252 1L336 17L345 89L281 115L210 114L161 110L70 124L16 121Z'),164,211);
-  const side=liftPaper(cut(ink,0,470,213,498,'M0 0H213L205 261L186 338L163 357L210 464L79 475L0 498Z'),188,232);
+    'M20 80Q11 10 104 15Q141 19 166 20C296 -26 356 27 319 63C350 96 306 116 253 109Q200 123 148 109C96 133 18 126 20 80Z'),164,211);
+  // 原画左上是水里的倒影。花、花苞、墨叶各取实物，花梗下端藏到近叶后面。
+  const side=liftPaper(cut(ink,0,615,218,195,
+    'M0 0Q83 10 96 56Q197 11 217 132Q158 203 0 195Z'),177,226);
+  const pink=liftPaper(cut(ink,47,816,144,130,
+    'M12 84Q-5 13 66 11Q83 1 96 37Q129 14 128 62L102 84L140 102Q117 131 88 105Q24 118 12 84Z'),189,228);
+  const bud=liftPaper(cut(ink,219,732,53,48,'M4 44Q-1 -5 47 11Q51 41 30 46Z'),196,235);
   const sky=wash(c,0,1414,'#e2f0ea','#f9fbf4','#fff9e9','#c5e1db');
   const halo=c.createRadialGradient(808,590,23,808,590,232);
   halo.addColorStop(0,'#fff1c4'); halo.addColorStop(1,'#fff1c400');
@@ -118,23 +123,49 @@ export function createLotusPainter(canvas: HTMLCanvasElement, ink: HTMLImageElem
         c.rotate(.085*sin(t+seed(n+21)*6.2)*z);
         dot(c,0,b*.55,r*.86,b*.64,'#2d796247');
         c.drawImage(pads[n%6],-r,-b,2*r,2*b);
-        if(seed(n+74)>.913) {
-          stroke(c,'M0 0L4 -'+r,'#385f43ad',2);
-          c.drawImage(bloom,-r*.47,-r*1.4,r*1.05,r*.76);
+        if(seed(n+74)>.923) {
+          c.rotate(.39*(seed(n+523)-.5));
+          const height=r*(.57+.81*seed(n+247));
+          stroke(c,'M0 0Q-4 '+(-height*.55)+' 3 '+(-height),'#385f43ad',1.8);
+          c.translate(3,-height); c.scale(seed(n+233)>.5?1:-1,1);
+          if(n%4===0) c.drawImage(bud,-r*.22,-r*.35,r*.44,r*.4);
+          else if(n%4===1) c.drawImage(pink,-r*.41,-r*.53,r*.85,r*.74);
+          else c.drawImage(bloom,-r*.47,-r*.49,r,r*.72);
         }
         c.restore();
       }
     }
     for(let i=0;i<8;i++) ring(c,94+837*seed(i),1210+173*seed(i+43),88,16,.26*t+seed(i),'#fbffffd6');
-    const sideWidth=427-107*d;
-    c.drawImage(side,-85-78*d+4*wind,682+195*d,sideWidth,sideWidth*2.338);
-    const size=506-306*d, bx=538+166*d+7*wind, by=1001+158*d+5*cos(t);
+    c.save();
+    c.translate(116-106*d,1060+146*d);
+    const scale=1-.38*d;
+    c.scale(scale,scale);
+    stroke(c,'M-68 317Q-100 202 7 -11M71 304Q42 174 122 15','#476d54bd',5);
+    c.drawImage(pink,-124+4*wind,-116,225,204);
+    c.drawImage(bud,84+5*wind,-55,75,73);
+    c.drawImage(side,-158+3*wind,11,335,312);
+    c.restore();
+    const size=486-286*d, bx=548+156*d+7*wind, by=1007+153*d+5*cos(t);
     c.save(); c.translate(bx,by);
-    stroke(c,'M-31 470Q-69 222 3 46','#507969c4',9-4*d);
-    c.rotate(.024*wind); c.drawImage(bloom,-.5*size,-.34*size,size,.72*size);
+    stroke(c,'M-31 470Q-69 222 3 26','#507969c4',9-4*d);
+    c.rotate(.024*wind); c.scale(size/210,size/210);
+    c.drawImage(bloom,-105,-70);
+    for(let j=0;j<9;j++) {
+      const a=3.42+.28*j;
+      dot(c,-10+19*cos(a),6+20*sin(a),2,1.8,j%2?'#e4af47':'#ffe2a4');
+    }
     c.restore();
     const w=688-316*d, lx=662+177*d;
-    c.drawImage(darkLeaf,lx-.5*w,1046+138*d+8*sin(t*.8),w,w*.39);
+    const ly=1053+138*d+8*sin(t*.8);
+    c.save(); c.translate(lx,ly); c.scale(w/346,w/346);
+    c.rotate(.013*wind); c.drawImage(darkLeaf,-173,0);
+    for(let i=0;i<3;i++) {
+      const x=39+17*i+4*wind,y=60-9*i,r=8-2*i;
+      dot(c,x,y+1,r+1,r*.82,'#103b348c');
+      dot(c,x,y-1,r,r*.86,'#c2e4c2c9');
+      dot(c,x-2+sin(t),y-3,r*.38,r*.25,'#fffef2');
+    }
+    c.restore();
     c.save(); c.translate(91-153*d,1294+82*d); c.rotate(.34+.04*wind);
     c.drawImage(pads[3],-291,-164,582,375); c.restore();
     c.save(); c.translate(672+64*d+103*sin(t*.69),by-.33*size-18+25*cos(t*1.39));

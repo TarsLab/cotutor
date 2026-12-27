@@ -4,7 +4,7 @@
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
 import { ease } from './garden-art.ts';
-import { brush, cut, dot, grain, leaf, liftPaper, ring, seed, shape, stroke, wash, willow, type Pen } from './scene-watercolor.ts';
+import { brush, cut, dot, grain, leaf, liftPaper, ring, seed, shape, songbird, stroke, wash, willow, type Pen } from './scene-watercolor.ts';
 
 type Art = Extract<LandscapeDesign, { renderer:'sprouts' }>['art'];
 const { sin, cos, PI } = Math;
@@ -25,9 +25,9 @@ function petals(c: Pen, x: number, y: number, r: number, a: number, hue: string)
 
 function twig(c: Pen,t: number,d: number,bud: number) {
   c.save();
-  c.translate(1003,4+13*d);
+  c.translate(1003,31+13*d);
   c.rotate(sin(t*1.06)*.013);
-  shape(c,'M4 4Q-26 51 -70 79L-142 105Q-198 149 -291 121Q-231 132 -186 118L-158 98L-74 68L-34 36L-49 -4L-22 -6L-20 21L4 -28Z',
+  shape(c,'M16 -40Q4 48 -70 79L-142 105Q-198 149 -291 121Q-231 132 -186 118L-158 98L-74 68L-34 36L-73 -13L-119 -34L-135 -60L-69 -28L-23 16L-5 -65Z',
     wash(c,0,125,'#624d3e','#7d4c35','#9c774a'));
   stroke(c,'M-76 71Q-161 83 -180 34M-100 85L-130 170L-174 204M-149 99Q-221 55 -270 67M-120 142L-82 162',
     '#77523ccb',4);
@@ -43,7 +43,56 @@ function twig(c: Pen,t: number,d: number,bud: number) {
     dot(c,x,y,4+3*k,2+3*k,k>.3?'#b8be44':'#835842',angle);
     petals(c,x,y,open*(14+seed(i)*9),.22*i+.06*sin(t),i%3?'#ef8e8eda':'#ffeddb');
   }
+  // 从看见嫩芽到听见鸟叫之间先留出一段，鸟脚最后落在同一根枝条上。
+  for(const i of [0,1]) {
+    const land=ease(.902+i*.026,.949+i*.022,d);
+    if(!land) continue;
+    c.save();
+    c.translate((1-land)*372-(i?85:224),(i?82:126)+66*sin(PI*land));
+    c.scale(-.88,.88);
+    songbird(c,i?'cuckoo':'magpie',t+.36*i,1-ease(.67,1,land));
+    c.restore();
+  }
   c.restore();
+}
+
+// 水由右上流入。冰先沿裂缝分开，再绕石头退去，水纹始终向下游走。
+function brook(c: Pen,t: number,thaw: number) {
+  for(let i=0;i<7;i++) {
+    const x=489+i*93+21*sin(i*7),y=1390-26*i+17*sin(i*7.7);
+    dot(c,x,y+7,35,8,'#48757462',-.09);
+    dot(c,x,y,20+13*seed(i),9+7*seed(i+4),wash(c,y-14,y+12,'#e0dcb9','#8b9b8e','#57736b'),-.12);
+    ring(c,x-18,y+6,57,10,t*.55+seed(i), '#f6fff5');
+  }
+  if(thaw<1) for(let i=0;i<12;i++) {
+    const q=i/11;
+    const melt=ease(.37*(1-q),.63+.37*(1-q),thaw);
+    if(melt===1) continue;
+    const x=169+i*81-41*melt, y=1428-183*q*q+27*sin(i*6.9);
+    c.save(); c.translate(x,y); c.rotate(-.2+sin(i*3.6)*(.16+.46*melt));
+    c.scale(1-melt,1-melt);
+    const ice=new Path2D();
+    for(let j=0;j<8;j++) {
+      const a=j*PI/4, r=.78+.4*seed(i*8+j);
+      ice.lineTo(83*r*cos(a),139*r*sin(a));
+    }
+    ice.closePath();
+    shape(c,ice,wash(c,-135,105,'#cde4e0','#e9f3ed','#bbdbd9'),'#fbfff9',3.2);
+    c.clip(ice);
+    stroke(c,'M-46 -121L-21 -36L7 -23L-9 27L43 73L17 132M7 -23L69 -55M-9 27L-68 12','#b3d0cf',1.9);
+    stroke(c,'M-48 -121L-23 -35L4 -22L-11 29L40 76','#fffef6',1.35);
+    c.restore();
+  }
+  if(thaw>.35) {
+    c.save(); c.globalAlpha=ease(.35,.8,thaw);
+    for(let i=0;i<4;i++) {
+      const q=(t*.103+seed(i+9))%1;
+      const x=1043-810*q,y=1242+244*q+13*sin(i+q*9);
+      dot(c,x,y+1,23,3,'#f7fff3a1');
+      dot(c,x,y,10,4,i%2?'#ed977f':'#fbe5b8',-.25+.41*sin(t*1.7+i));
+    }
+    c.restore();
+  }
 }
 
 export function createSproutsPainter(canvas: HTMLCanvasElement, ink: HTMLImageElement, art: Art) {
@@ -89,15 +138,7 @@ export function createSproutsPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
       dot(c,xx,yy+3*sin(t*2+i),17+19*seed(i+23),1.5,'#f9fffacb',-.09);
       if(i%4===0) ring(c,xx,yy,55,8,.48*t+seed(i),'#ffffffbf');
     }
-    for(let i=0;i<11;i++) {
-      const width=108*(1-ease(i*.03,.68+i*.03,thaw));
-      if(width<1) continue;
-      c.save(); c.translate(131+i*93+11*sin(i),1407+22*sin(i*.6)-i*17);
-      c.scale(width/100,1);
-      shape(c,'M-90 5L-47 -68L16 -87L73 -74L91 -7L64 66L-53 96Z','#e4f2e8ee','#f9fff8',3);
-      stroke(c,'M15 -87L23 -41L-12 -3L4 31M23 -41L70 -21','#b7d6cd',1.7);
-      c.restore();
-    }
+    brook(c,t,thaw);
     c.restore();
     for(let i=0;i<39;i++) {
       const bx=19+326*seed(i),by=1219+20*seed(i+49);

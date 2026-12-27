@@ -4,18 +4,19 @@
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
 import { ease, layer } from './garden-art.ts';
-import { brush, cut, dot, grain, liftPaper, seed, shape, stroke, wash, type Pen } from './scene-watercolor.ts';
+import { brush, cut, dot, grain, liftPaper, mix, seed, shape, stroke, wash, type Pen } from './scene-watercolor.ts';
 
 type Art = Extract<LandscapeDesign, { renderer:'cocoon' }>['art'];
 const { sin, cos, PI }=Math;
 
+const rim = (q: number) => 46-29*sin(q*PI)+7*sin(2*q*PI);
 function blade() {
   const p=layer(398,182);
   const path=new Path2D();
   path.moveTo(0,43);
   for(let i=1;i<=58;i++){
     const q=i/58;
-    path.lineTo(397*q,46-29*sin(q*PI)+7*sin(2*q*PI)-4*(i%2));
+    path.lineTo(397*q,rim(q)-4*(i%2));
   }
   for(let i=57;i>=0;i--) {
     const q=i/58;
@@ -33,30 +34,53 @@ function blade() {
   return p.canvas;
 }
 
-function larva(c: Pen,progress: number,t: number) {
-  const phase=progress*22.3;
-  const wave=sin(phase)**2;
+// 先定住胸足收腹，再定住腹足伸头。两片叶子各自摆动，足点取较高的那片叶缘。
+function larva(c: Pen,progress: number,t: number,wind: number,weave: number) {
+  const phase=progress*8, step=Math.floor(phase), part=phase-step;
+  const rear=8+28*(step+ease(.03,.55,part)), front=109+28*(step+ease(.48,1,part));
+  const arch=1-(front-rear-73)/28;
+  const floor=(x: number)=>{
+    const a=x+112, b=x-123;
+    return Math.min(a<278 ? -14+(rim(a/278)-3)*121/182+a*.023*wind : Infinity,
+      b>=0 ? -9+(rim(b/298)-3)*135/182+b*(-.036+.017*wind) : Infinity);
+  };
+  const turn=ease(0,.45,weave);
+  let chin=[0,0];
   for(let j=0;j<10;j++) {
-    const k=j/9, x=(k-.5)*(101-22*wave);
-    const y=-4-22*wave*sin(k*PI)-5*k-1.6*sin(t*2.5)*k;
+    const k=j/9, x=mix(mix(rear,front,k),255+58*k,turn);
     const r=10+5*sin(k*2.5);
+    const foot=floor(x), y=foot-r-2-19*arch*sin(k*PI)-k**5*(2+1.5*sin(t*2.5)+turn*(11+7*sin(weave*39)));
     if(j===0 || (j>=2 && j<=5) || j>=7) {
-      const a=sin(phase*2+j*.55);
-      stroke(c,'M'+x+' '+y+'l'+(2*a)+' '+(r+3)+'l4 1','#4d7428',3);
+      const a=sin(phase*2*PI+j*.55);
+      const z=Math.min(foot+1,y+r+3);
+      stroke(c,'M'+x+' '+y+'L'+(x+3*a)+' '+z+'l4 1','#4d7428',3);
     }
     dot(c,x,y,r*.78,r,wash(c,y-r,y+r,'#d4d74b','#a7c62a','#4f9d2f','#4b8723'));
     dot(c,x,y-1,1.8,1.25,'#c76b29');
     dot(c,x-2,y-5,1.3,1.3,'#f5ef85');
     if(j===9) {
+      chin=[x+8,y+6];
       dot(c,x+2,y,9,12,'#dfd33d',.42);
       dot(c,x+5,y+2,7,10,'#6a4b27',.36);
       dot(c,x+7,y-1,2.1,2.3,'#232417');
       dot(c,x+7,y-2,.8,1,'#fff');
     }
   }
+  return chin;
 }
 
-// 茧的轮廓由每圈丝的落点定。密织之后仍看得见一缕缕丝，停在中间能安静等候。
+// 手动回滑需要逐圈退丝。先在叶面两端牵起疏网，再把交错的丝圈逐层包在虫身外。
+function strands() {
+  return Array.from({length:84},(_,i)=>{
+    const q=i/84, a=i*2.4;
+    const x=(5+q*48)*sin(a), y=-10-.1*x;
+    const w=70-Math.abs(x)*.93, h=(23+15*ease(0,.52,q))*Math.sqrt(1-(x/73)**2);
+    const loop=new Path2D();
+    loop.ellipse(x,y,w,h,.36*sin(3.4*a),0,2*PI);
+    return {loop,x,y,h};
+  });
+}
+
 function silk() {
   const p=layer(338,200);
   p.translate(169,102);
@@ -107,10 +131,11 @@ function moth(c: Pen,fore: HTMLCanvasElement,hind: HTMLCanvasElement,spread: num
     c.save(); c.scale(sign,1);
     for(let i=0;i<3;i++) stroke(c,'M2 0L16 '+(7*i-8)+'L26 '+(12*i-11),'#764535',1.6);
     const phase=t*14+sign*.15;
-    const flap=(1-spread)*1.24+angle*(.44+.56*sin(phase));
+    const flap=angle*(.44+.56*sin(phase));
     for(const [j,p] of [hind,fore].entries()) {
-      c.save(); c.rotate((1-spread)*.91+.10*fly*sin(phase)-.035);
-      c.scale(Math.max(.12,cos(flap+.13*(1-j))),.97);
+      // 刚钻出时，翅尖还垂在身后，等胸部越过茧口再往两侧伸展。
+      c.save(); c.scale((.26+.74*spread)*cos(flap+.13*(1-j)),.48+.49*spread);
+      c.rotate((1-spread)*1.86+.10*fly*sin(phase)-.035);
       c.drawImage(p,-4,j?-84:-69,148,127.5); c.restore();
     }
     c.restore();
@@ -137,7 +162,7 @@ export function createCocoonPainter(canvas: HTMLCanvasElement, ink: HTMLImageEle
   const garden=index ? cut(ink,716,0,716,1018) : cut(ink,0,0,716,779,'M0 102L174 67L260 0H716V779H0Z');
   const branch=index?undefined:liftPaper(cut(ink,0,779,442,297,'M0 0H442V263H173L145 199L121 181L56 166L0 239Z'),196,247);
   const bee=index?undefined:liftPaper(cut(ink,442,779,142,79),194,249);
-  const leaf=blade(),shell=silk(),fore=wing(true),hind=wing(false);
+  const leaf=blade(),shell=silk(),threads=strands(),fore=wing(true),hind=wing(false);
   const sky=wash(c,0,1414,'#d9edf3','#e5f2f6','#d1e7ed','#accfd9');
   return (time: number,t: number,d: number,manual: boolean) => {
     const crawl=ease(.02,art.weave,d), weave=ease(art.weave,art.rest,d);
@@ -175,44 +200,56 @@ export function createCocoonPainter(canvas: HTMLCanvasElement, ink: HTMLImageEle
     c.drawImage(leaf,0,0,278,121); c.restore();
     c.save(); c.translate(123,-9); c.rotate(-.036+.017*wind);
     c.drawImage(leaf,0,0,298,135); c.restore();
-    const walkX=59+224*crawl,walkY=-10+17*sin(PI*crawl)**4;
-    c.translate(walkX,walkY);
+    const restY=-10+2.72*wind;
+    let mouthX=0, mouthY=0;
     if(weave<1) {
-      c.save(); c.scale(1-.32*weave,1-.26*weave);
-      larva(c,crawl,t); c.restore();
+      c.save(); c.globalAlpha=1-ease(.35,.82,weave);
+      [mouthX,mouthY]=larva(c,crawl,t,wind,weave);
+      c.restore();
     }
+    c.translate(283,restY);
     if(weave>0) {
       c.save();
-      c.globalAlpha=ease(0,.39,weave);
-      c.beginPath(); c.rect(-89,-64,179*weave,135); c.clip();
+      c.globalAlpha=ease(.15,.96,weave);
       c.drawImage(shell,-85,-59,169,100);
       c.restore();
       if(weave<1) {
-        const endX=138*weave-68;
-        for(let j=0;j<8;j++) {
-          const needle=weave*55+.37*j;
-          stroke(c,'M'+(endX-17)+' -38Q'+(endX+22)+' '+(10*sin(needle))+' '+endX+' 18','#fffce7ec',1.25);
+        c.save();
+        const last=weave*threads.length, opacity=1-ease(.74,1,weave);
+        for(let i=0;i<last;i++) {
+          c.globalAlpha=opacity*Math.min(1,last-i);
+          stroke(c,threads[i].loop,i%3?'#fffbeddf':'#bf96558f',i%3?1.25:.86);
         }
-        stroke(c,'M'+endX+' -36Q61 -72 42 -11','#c59951',1.5);
-        stroke(c,'M'+endX+' -36Q61 -71 42 -11','#fff7d4',1.1);
+        const {x,y,h}=threads[Math.floor(last)];
+        c.globalAlpha=opacity*ease(0,.03,weave);
+        const strand=new Path2D();
+        strand.moveTo(mouthX-283,mouthY-restY);
+        strand.quadraticCurveTo(65,-59,x,y-h);
+        stroke(c,strand,'#b48c4b',2.2); stroke(c,strand,'#fffdf2',1.65);
+        c.restore();
       }
     }
     if(hatch>0) {
       dot(c,15,-29,26*hatch,13*hatch,'#7d5638',-.35);
       c.save();
-      c.globalAlpha=(1-fade)*ease(.12,.52,hatch);
+      c.globalAlpha=(1-fade)*ease(.06,.28,hatch);
       const dx=fly*(index?302:769)+23*sin(fly*PI)+fly*12*wind;
+      // 先露触角、再探头，身子留在茧里直到钻过破口。
+      if(open<.65)
+        c.clip(new Path2D('M-110 -185H132V25Q121 -39 41 -27L25 -23L17 -21L0 -20L-26 -31Q-87 -32 -110 14Z'));
       // 首页的课题在两片叶子右上方，从题名下穿过。续页则沿课文结尾右侧升高。
       const dy=(index?-122*fly:8*fly+68*sin(PI*fly))+fly*10*sin(t*1.48);
-      c.translate(12+dx,-16-54*hatch+dy);
+      c.translate(12+dx,16-86*hatch-19*ease(.03,.59,open)*(1-fly)+dy);
       c.rotate(.1*sin(t*1.72)+.42*fly);
-      const radius=(.22+.72*hatch)*(1-(manual?.33:.78)*fly)*(1-.54*fade);
+      const radius=(.77+.17*hatch)*(1-(manual?.33:.78)*fly)*(1-.54*fade);
       c.scale(radius,radius);
       moth(c,fore,hind,open,fly,t);
       c.restore();
       // 破口的近沿盖住刚钻出来的腹部，展翅后空茧留在原来的叶片上。
+      c.save(); c.translate(15,-22); c.scale(hatch,hatch); c.translate(-15,22);
       shape(c,'M-13 -17L-3 -28L4 -21L14 -27L21 -24L33 -33L43 -29L36 -16L17 -8Z',
         wash(c,-30,-8,'#fff7d9','#eed9a2'));
+      c.restore();
     }
     c.restore();
     c.fillStyle=paper; c.fillRect(0,0,1000,1414);

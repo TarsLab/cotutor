@@ -3,11 +3,11 @@
  * 镜头沿线抬升。柳梢、燕尾和绷紧的线都随同一阵东风摆动。
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
-import { layer } from './garden-art.ts';
-import { brush, cut, dot, grain, liftPaper, mix, seed, shape, stroke, wash, willow, type Pen } from './scene-watercolor.ts';
+import { ease, layer } from './garden-art.ts';
+import { brush, cut, dot, grain, liftPaper, mix, seed, shape, songbird, stroke, wash, willow, type Pen } from './scene-watercolor.ts';
 
 type Art = Extract<LandscapeDesign, { renderer:'kite' }>['art'];
-const { sin, cos } = Math;
+const { sin, cos, PI } = Math;
 
 // 纸鸢两翼对称，面上的花纹跟竹骨一同倾侧，飘带另算。
 function swallow() {
@@ -56,7 +56,7 @@ export function createKitePainter(canvas: HTMLCanvasElement, ink: HTMLImageEleme
   // 从原画两根线下方沿堤岸取景，把旧的纸鸢留在裁框外。
   const bank = liftPaper(cut(ink,0,0,715,911,'M0 332H446L460 681L534 672L596 662L642 567V394H715V911H0Z'),180,233);
   const sky = wash(c,0,1400,'#d8eae7','#f7f3ea','#f8f4ed','#d9e5d0');
-  return (_time: number,t: number,d: number) => {
+  return (time: number,t: number,d: number,manual: boolean) => {
     const wind = .68*sin(1.37*t)+.31*cos(2.7*t);
     c.fillStyle=sky; c.fillRect(0,0,1000,1414);
     c.save();
@@ -98,6 +98,20 @@ export function createKitePainter(canvas: HTMLCanvasElement, ink: HTMLImageEleme
       willow(c,j*39,123-38*(j/9)**2,235+seed(j+2)*278,54+39*w-7*j,1.28+.37*seed(j),j+t);
     }
     c.restore();
+    // 第一句先看莺从岸边飞向近柳，末句才追着纸鸢抬头。回滑可沿原路找莺。
+    const flight=manual?ease(0,.4,d):ease(.94,2.12,time);
+    const branch=236+129*d+6*wind, perch=200-35*d+5*wind;
+    const twig=new Path2D();
+    twig.moveTo(-4,branch-54); twig.quadraticCurveTo(102,branch+16,perch,branch);
+    twig.lineTo(perch+34,branch-6);
+    stroke(c,twig,'#626544dc',3.6);
+    willow(c,perch+32,branch-6,94,15+15*wind,1.06,t);
+    c.save();
+    c.translate(mix(-60,perch,flight)+57*sin(flight*PI),mix(660,branch,flight)-92*sin(flight*PI)+9*sin(t*6)*(1-flight));
+    c.rotate(-.37*sin(flight*PI));
+    const scale=.78+.54*flight;
+    c.scale(scale,scale);
+    songbird(c,'warbler',t,1-ease(.84,1,flight)); c.restore();
     for(let i=0;i<13;i++) dot(c,(seed(i+21)*1020+22*t)%1050-25,
       376+seed(i+75)*624+24*sin(i+t),3.8,1.8,'#fbf9d8ce',t+i);
     c.fillStyle=texture; c.fillRect(0,0,1000,1414);

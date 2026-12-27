@@ -160,3 +160,39 @@ export function willow(c: Pen, x: number, y: number, length: number, bend: numbe
   stroke(c,branch,'#69763eae',1.4*size);
   c.restore();
 }
+
+// 柳梢、桃枝和雪松上方的小鸟。以落脚处为原点，收翅时足尖不离枝，振翅时前后翅错相。
+export function songbird(c: Pen, kind: 'warbler'|'magpie'|'cuckoo'|'blue', t: number, flight: number) {
+  const [back,breast,wing,edge]={
+    warbler:['#c99735','#ffe497','#656545','#4d5035'],
+    magpie:['#20384e','#fff9ed','#2f586a','#1c3546'],
+    cuckoo:['#727885','#eee5cb','#50596c','#424f5c'],
+    blue:['#327e9f','#f4de8e','#195b80','#294c66'],
+  }[kind];
+  const beat=t*16, spread=sin(beat);
+  c.save(); c.translate(0,-19);
+  for(const x of [-5,4]) stroke(c,'M'+x+' 5l'+(-3*flight)+' '+(14-14*flight)+'h4',edge,1.8);
+  c.rotate(-.25+.24*flight);
+  c.save(); c.translate(-12,3); c.rotate(.07*sin(t*3)+.13*flight);
+  c.scale(kind==='magpie'?1.67:1,1);
+  shape(c,'M0 0L-33 -1L-27 4L-33 7L-1 9Z',wing,edge,.94);
+  stroke(c,'M-26 4L-4 4','#ffffff80',1); c.restore();
+  if(flight>0) {
+    c.save(); c.scale(flight,flight*(.23+.76*sin(beat-.49)));
+    shape(c,'M4 0Q5 -31 -18 -45L-17 -39L-22 -42Q-23 -16 -12 1Z',wing,edge,.9);
+    c.restore();
+  }
+  shape(c,'M-26 6Q-6 -14 15 -10Q26 -9 20 5Q13 18 -11 10Z',
+    wash(c,-10,11,back,back,breast,breast),edge,.94);
+  if(kind==='cuckoo') stroke(c,'M6 3Q13 7 19 4M2 7Q10 11 15 8',edge,1.26);
+  c.save(); c.translate(14,-7); c.rotate(.095*sin(t*3.25)+.21);
+  dot(c,0,0,10,10,back);
+  shape(c,'M8 -1L21 2L8 4Z',kind==='magpie'?edge:'#c67c33');
+  dot(c,3,-1,3,3,'#ffeec6'); dot(c,3,-1,2.2,2.2,'#252630'); dot(c,3.5,-2,.78,.78,'#fff');
+  c.restore();
+  c.save(); c.translate(2,-6); c.rotate(flight*(.36+1.07*spread));
+  c.scale(1+.59*flight,1+.38*flight);
+  shape(c,'M4 2Q-5 -8 -16 -1L-28 9L-24 9L-28 12Q-1 12 4 2Z',wing,edge,1);
+  stroke(c,'M-23 8L-7 3M-18 9L-4 5',kind==='magpie'?'#f7f7e4':'#e6e0abbd',1.5);
+  c.restore(); c.restore();
+}

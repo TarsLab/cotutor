@@ -26,7 +26,7 @@ function egret(c: Pen,x: number,y: number,s: number,phase: number) {
   c.restore();
 }
 
-// 窗棂只从两侧进入，横梁在题名、页码以外。
+// 窗棂只从两侧进入，上下沿跟着窗棂合拢，避开书眉、页码和诗句。
 function lattice() {
   const p=layer(112,1414);
   const wood=p.createLinearGradient(0,0,112,0);
@@ -41,6 +41,46 @@ function lattice() {
   }
   for(let i=0;i<80;i++) dot(p,seed(i)*22,i*18,1,17,'#4e321f44',.04);
   return p.canvas;
+}
+
+function casement(c: Pen,window: HTMLCanvasElement,open: number,edge: number) {
+  for(const right of [false,true]) {
+    c.save();
+    if(right) { c.translate(1000,0); c.scale(-1,1); }
+    c.drawImage(window,edge-110,0);
+    if(open>0) {
+      c.globalAlpha=open;
+      c.translate(edge,0);
+      for(const top of [true,false]) {
+        // 下沿在页码下方，孩子页裁底后仍看得见窗台。
+        c.save(); c.translate(0,top?79:1342);
+        if(!top) c.scale(1,-1);
+        const length=502-edge;
+        c.fillStyle=wash(c,-14,8,'#633f2e','#b58360','#865030','#583b2c');
+        c.fillRect(-9,-11,length+10,17);
+        stroke(c,'M0 1H'+length,'#f1c292',2);
+        if(top) {
+          stroke(c,'M0 112V78H22V52H48V26H78V3M4 85Q18 26 92 5','#754b35',6);
+          stroke(c,'M4 114V83H27V57H53V31H83V7','#b5754f',2.5);
+        }
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+}
+
+// 以原画的两处爪尖为支点，黄鹂交替低头、抬头。柳枝留在爪下。
+function perched(tree: HTMLCanvasElement,x: number,y: number,outline: string) {
+  const p=layer(88,86), path=new Path2D(outline);
+  p.translate(44-x,43-y); p.clip(path); p.drawImage(tree,0,0);
+  const base=tree.getContext('2d')!;
+  shape(base,path,'#adc663');
+  return (c: Pen,angle: number)=>{
+    c.save(); c.translate(x,y); c.rotate(angle);
+    c.drawImage(p.canvas,-44,-43);
+    c.restore();
+  };
 }
 
 function ridge() {
@@ -62,17 +102,22 @@ function ridge() {
 export function createOriolesPainter(canvas: HTMLCanvasElement, ink: HTMLImageElement, art: Art) {
   const c=brush(canvas),paper=grain(c),peak=ridge(),window=lattice();
   const sky=cut(ink,0,0,424,277);
+  const skyEdge=sky.getContext('2d')!;
+  skyEdge.globalCompositeOperation='destination-in';
+  skyEdge.fillStyle=wash(skyEdge,161,276,'#fff','#ffffff00'); skyEdge.fillRect(0,0,424,277);
   const tree=liftPaper(cut(ink,0,385,427,515,'M0 0L135 8L204 68Q268 80 295 206L307 316L346 363L401 515H0Z'),198,243);
+  const above=perched(tree,138,241,'M128 241L128 207L136 213L140 193L153 191L157 217L151 235L152 261L142 253Z');
+  const below=perched(tree,196,318,'M174 318L182 306L177 293L199 303L237 318L228 326L209 324L195 352L187 334L187 321L178 327Z');
   const bank=liftPaper(cut(ink,263,542,453,358,
     'M41 9H261L253 157L270 158L279 191L266 205L283 210L302 232L362 238L453 251V358H0L44 173L37 82Z'),194,243);
   const boats=liftPaper(cut(ink,533,602,183,171,'M0 0H183V145L105 165L6 163L0 126Z'),189,245);
   const air=wash(c,0,1414,'#b3d9ec','#fffef8','#f9fbf2','#c3d9d4');
   return (_time: number,t: number,d: number) => {
-    const lift=ease(art.flight,art.window,d), frame=ease(art.window,art.boats,d), sail=ease(art.boats,1,d);
+    const lift=ease(art.flight,art.window,d), frame=ease(art.window,mix(art.window,art.boats,.59),d), sail=ease(art.boats,1,d);
     const river=ease(0,.217,d)*.12+.19*lift+.69*sail;
     c.fillStyle=air; c.fillRect(0,0,1000,1414);
     c.drawImage(sky,-10-16*d,0,1040,558);
-    const summit=866-171*frame+33*sail;
+    const summit=866-124*frame+33*sail;
     c.save(); c.globalAlpha=.75;
     c.drawImage(peak,-47-28*d,summit,1180,472);
     c.restore();
@@ -82,26 +127,37 @@ export function createOriolesPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
       const x=290+758*seed(j)+12*sin(.6*t+j);
       dot(c,x,1126+211*seed(j+14),11+48*seed(j+33),1.6,j%3?'#fffde5aa':'#739ca066');
     }
-    const sBank=1.42+1.04*river, bankX=mix(371,-115,river), bankY=918+51*lift-207*sail;
+    const sBank=1.42+1.04*river, bankX=mix(371,-115,river), bankY=918-17*lift-139*sail;
     const bx=bankX+264*sBank,by=bankY+60*sBank+4*sin(t*1.32);
-    c.drawImage(boats,bx,by,183*sBank,171*sBank);
+    c.save(); c.translate(bx,by); c.scale(sBank,sBank);
+    // 只倒映船底，越向下越碎。船身仍系在岸边。
+    for(let j=0;j<10;j++) {
+      c.globalAlpha=.27*(1-j/10);
+      c.drawImage(boats,3,155-j*3,176,3,3+3*sin(t*2+j),160+j*1.7,176,1.7);
+    }
+    c.globalAlpha=1;
+    c.translate(61,159); c.rotate(.013*sin(1.53*t)); c.drawImage(boats,-61,-159);
+    c.restore();
     for(let i=0;i<6;i++) ring(c,bx+sBank*(48+seed(i)*120),by+(164+seed(i+2)*16)*sBank,65,8,t*.4+seed(i),'#fffceb');
     c.drawImage(bank,bankX,bankY,453*sBank,358*sBank);
     const s=1.82-.32*lift+.15*frame;
     const x=-157-273*sail-41*lift, y=613+79*lift+52*frame;
     c.drawImage(tree,x,y,427*s,515*s);
+    c.save(); c.translate(x,y); c.scale(s,s);
+    above(c,.07*sin(t*1.62)+.18*Math.max(0,sin(t*3.5))**3);
+    below(c,.046*sin(t*1.96)-.16*Math.max(0,-sin(t*3.5))**3);
+    c.restore();
     for(let i=0;i<6;i++) {
       const a=i<3?65:128;
       willow(c,x+(a+i%3*32)*s,y+(i<3?78:124)*s,(116+seed(i)*105)*s,29+29*sin(t*1.5+i*.23),.85,t+i);
     }
     for(let i=0;i<6;i++) {
-      const px=182+695*lift-i*88+15*sin(t*.49);
+      const px=182+633*lift-i*88+15*sin(t*.49);
       const py=133+332*(1-ease(7,379,px))+17*sin(i*.61)+6*cos(t*1.5+i);
       egret(c,px,py,1.03+.13*sin(i),t*4.05+i*1.02);
     }
-    const border=72*(frame-sail)+18*(1-lift);
-    c.drawImage(window,border-110,0);
-    c.save(); c.translate(1110-border,0); c.scale(-1,1); c.drawImage(window,0,0); c.restore();
+    const visible=frame*(1-sail);
+    casement(c,window,visible,69*visible+18*(1-lift));
     c.fillStyle=paper; c.fillRect(0,0,1000,1414);
   };
 }

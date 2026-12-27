@@ -5,7 +5,7 @@
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
  *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave]
- * --second-wave 验二下第二批八篇，包括古诗子题、跨页同句和结茧等待。
+ * --second-wave 验二下第二批八篇，包括古诗子题、跨页同句和暂停时回滑观察。
  * --second-term 验二下雷雨、画杨桃、小马过河、青蛙卖泥塘。用本册原书和讲稿，录音另传 --recordings。
  * --courtyard 验园地三闻鸡起舞，退回做手工、小儿垂钓。需备好故事和诗的图集。
  * --bloom 验拍手歌、称赞、八角楼上和难忘的泼水节。加 --garden 验十二月花名歌切回数九歌，两篇都需备好图集。
@@ -328,6 +328,11 @@ async function run() {
     await ink.first().waitFor();
     assert.equal(await ink.count(), sheets);
     assert.equal(await art.count(), sheets);
+    if (secondWave) {
+      const toc = await page.locator('#st-toc').boundingBox();
+      const panel = await bar.boundingBox();
+      assert.ok(toc && toc.x + toc.width + 6 <= panel.x, title + '目录与环境声按钮要能分开点');
+    }
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
     if (secondTerm) assert.equal(await page.locator('#landscape-middle').textContent(), scene.design.slider.middle ?? '');
     assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
@@ -357,6 +362,11 @@ async function run() {
     await page.setViewportSize(wide);
     await page.waitForTimeout(850);
     assert.equal(await distance(), 1000);
+    if (renderer === 'sprouts') {
+      const b = await art.first().boundingBox();
+      const y = b.y + b.width * .15;
+      assert.ok(y > 65 && y < wide.height, '找到春天后横屏要看见桃枝和鸟');
+    }
     if (courtyard || (explore && garden)) {
       // 竖屏能看见下篇的文字。横过来仍需看见刚才横滑的冰河或海滩。
       const b = await art.first().boundingBox();
@@ -422,6 +432,46 @@ async function run() {
       await drag(1000);
       await pressed(follow, false);
       await loops(tracks);
+      if (secondWave) {
+        // 两端都看不到的中间动作。用手指从右端拉回，停住时再检查原字和声音。
+        const [at, action, focus] = {
+          kite:[.22,'莺飞',313], sprouts:[.75,'冰裂',1281], trail:[.392,'空盒',1149], crayons:[.046,'彩铅跃起',1100],
+          nest:[.56,'探头',183], orioles:[.70,'窗含雪岭',795], lotus:[.38,'花与莲叶',1070], cocoon:[.37,'织茧',262],
+        }[renderer];
+        const inspectWide = async (name, y) => {
+          const held = await distance();
+          await page.setViewportSize(wide);
+          await page.waitForTimeout(850);
+          const rect = await art.first().boundingBox();
+          const point = rect.y + rect.width*y/1000;
+          assert.ok(point > 65 && point < wide.height, title + '横屏观察' + name + '，纵坐标 ' + point);
+          await shot(title + '-横屏' + name);
+          await page.setViewportSize(tall);
+          await page.waitForTimeout(750);
+          assert.equal(await distance(), held);
+        };
+        const slideBack = async (fraction, name) => {
+          const b = await range.boundingBox();
+          await slide(b.x + b.width - 12, b.x + 12 + (b.width - 24)*fraction, b.y + b.height/2);
+          assert.ok(Math.abs(await distance()/1000 - fraction) < .035, title + '手动回看' + name);
+        };
+        const fixed = await ink.first().evaluate(sample);
+        await slideBack(at, action);
+        await shot(title + '-手动' + action);
+        await inspectWide(action, focus);
+        if (renderer === 'nest') {
+          await drag(0);
+          await inspectWide('渡船',1281);
+        }
+        if (renderer === 'crayons') {
+          await drag(1000);
+          await slideBack(.77, '太阳');
+          await inspectWide('太阳',688);
+        }
+        assert.deepEqual(await ink.first().evaluate(sample), fixed);
+        await loops(tracks);
+        await drag(1000);
+      }
       if (renderer === 'storm') {
         const heard = index => page.waitForFunction(i => [...window.loops][i]?.level.value > .12, index);
         await heard(3);

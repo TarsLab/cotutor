@@ -4,7 +4,7 @@
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
 import { ease, layer } from './garden-art.ts';
-import { brush, cut, dot, grain, mix, seed, shape, stroke, wash, type Pen } from './scene-watercolor.ts';
+import { brush, cut, dot, grain, mix, seed, shape, songbird, stroke, wash, type Pen } from './scene-watercolor.ts';
 
 type Art = Extract<LandscapeDesign, { renderer:'crayons' }>['art'];
 const { sin, cos, PI } = Math;
@@ -86,6 +86,20 @@ function pencil(c: Pen,x: number,y: number,angle: number,hue: string) {
   c.restore();
 }
 
+// 标题读完先见一把长短不一的笔。“打开”时它们依次跃起，留下最先涂草地的那一支。
+function handful(c: Pen,q: number,hues: string[]) {
+  if(q>=1) return;
+  for(let j=0;j<5;j++) {
+    const out=ease(.36+.052*j,.79+.052*j,q), hop=sin(PI*out);
+    const x=368+23*j+47*seed(j)+335*out, y=725+49*j-85*hop;
+    c.save(); c.translate(x,y); c.rotate(.35-j*.12+.23*hop);
+    c.scale(.79+.2*seed(11+j),.85);
+    dot(c,143,26+7*hop,131,6,'#8d693129');
+    pencil(c,0,0,0,hues[[2,4,3,1,5][j]]);
+    c.restore();
+  }
+}
+
 // 按笔尖经过的那条边裁出笔迹。先去、再回，天空由下往上铺色。
 function trace(c: Pen, pass: number, k: number) {
   const edge=new Path2D();
@@ -95,7 +109,7 @@ function trace(c: Pen, pass: number, k: number) {
   const front=mix(start,vertical?(reverse?-12:1032):reverse?-8:724,k);
   edge.moveTo(vertical?0:start,vertical?start:0);
   for(let i=0; i<=(vertical?720:1020); i+=4) {
-    const v=front+5*sin(i*.051)+4*seed(i+1);
+    const v=front+(vertical?14:7)*sin(i*.051)+7*seed(i+1)+3*sin(i*.237);
     edge.lineTo(vertical?i:v,vertical?v:i);
   }
   edge.lineTo(vertical?720:start,vertical?start:1020);
@@ -123,6 +137,19 @@ export function createCrayonsPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
       }
       c.drawImage(p.canvas,0,p.y); c.restore();
     }
+    // 雪松间的小鸟落在树梢，和笔尖分开走，避免继续涂上小屋时把它一笔擦掉。
+    if(d>.604) {
+      const land=ease(.604,.68,d), leave=ease(.84,.931,d);
+      c.save();
+      const perch=index?211:250;
+      if(index===0)
+        stroke(c,'M220 719Q244 743 268 731','#38613d',2.5);
+      c.translate(perch-(44+perch)*(1-land)+590*leave,
+        (index?724:734)-21*sin(PI*land)-24*leave-149*ease(.44,1,leave));
+      c.scale(.9,.9);
+      songbird(c,'blue',t,1-ease(.74,1,land)+ease(0,.18,leave));
+      c.restore();
+    }
     if(amounts[5]>0) {
       c.save();
       if(index) {
@@ -135,7 +162,12 @@ export function createCrayonsPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
       for(let i=0;i<22;i++) {
         const u=(t*.22+seed(i))%1;
         const x=index?161+63*ease(0,.64,u):502+sin(3*u)*43;
-        dot(c,x+u*(seed(i+1)-.5)*(index?16:44),801+u*222,.85,1.6+3*u,'#ffffffc9',-.19+.47*u);
+        const px=x+u*(seed(i+1)-.5)*(index?16:44),py=801+u*222;
+        dot(c,px,py,.85,1.6+3*u,'#ffffffc9',-.19+.47*u);
+        if(i%4===0) {
+          dot(c,px,py,2+4*u,3+4*u,'#8459b4bf',-.19+.47*u);
+          dot(c,px-1,py-2,1.4,1.9,'#edd8f9');
+        }
       }
       c.restore();
     }
@@ -149,7 +181,8 @@ export function createCrayonsPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
       }
       c.restore();
     }
-    if(d<.974) {
+    handful(c,d/art.green,hues);
+    if(amounts[5]<1) {
       const i=amounts.findIndex(k=>k<1), k=amounts[i];
       const tip=[
         [16+681*k,825+16*sin(32*k),-.28],
@@ -159,8 +192,14 @@ export function createCrayonsPainter(canvas: HTMLCanvasElement, ink: HTMLImageEl
         [50+113*k,489+106*k,2.64],
         [index?159+63*ease(0,.64,k):507+41*sin(3*k),781+k*237,index?2.95:.32],
       ][i];
-      const lift=i===0 && !k?31*Math.abs(sin(65*d)):0;
-      pencil(c,tip[0]+5*cos(2*t),tip[1]-lift+4*sin(3*t),tip[2]+.048*sin(2*t),hues[i]);
+      const lift=i===0 && !k?37*sin(PI*ease(.03,art.green,d)):0;
+      const enter=[0,art.red,art.blue,.54,art.sun,.861][i];
+      const exit=[art.red,art.blue,.54,art.sun,.812,.994][i];
+      const contact=(i?ease(enter,enter+.012,d):1)*(1-ease(exit-.013,exit,d));
+      c.save();
+      c.globalAlpha=contact;
+      pencil(c,tip[0]+5*cos(2*t),tip[1]-lift+4*sin(3*t)-32*(1-contact),tip[2]+.048*sin(2*t),hues[i]);
+      c.restore();
     }
     c.restore();
     c.fillStyle=paper; c.fillRect(0,0,1000,1414);

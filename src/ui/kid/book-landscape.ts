@@ -75,9 +75,24 @@ export const LANDSCAPE_CSS = String.raw`
   }
   /* 主画面贴近页底时，竖屏将滑杆与目录并排放在页眉。 */
   @media (orientation:portrait) and (min-width:730px) {
+    #stage { --landscape-width:clamp(320px,100vw - 420px,448px); }
     #landscape-bar[data-coast]:not([hidden]) {
       bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:12px;
-      left:auto; translate:none; width:min(448px,calc(100vw - 398px)); gap:3px; padding-inline:4px;
+      left:auto; translate:none; width:var(--landscape-width); gap:3px; padding-inline:4px;
+    }
+    /* 目录在滑杆上层。给两个控件分别留位，长课名沿用原来的省略规则。 */
+    @media (max-width:944px) {
+      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) .top { right:calc(var(--landscape-width) + 4px); gap:6px; }
+      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) .top .ttl { font-size:16px; }
+      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) #st-toc { padding-inline:8px; }
+      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) #st-toc svg { display:none; }
+    }
+    /* 目录旁给滑杆留够行程，避免从终点回拉到太阳时手指还没移出点按范围。 */
+    @media (max-width:800px) {
+      #landscape-bar[data-coast]:not([hidden]) { font-size:15px; }
+      #landscape-bar[data-coast] #landscape-middle:empty { display:none; }
+      #landscape-bar[data-coast] label { gap:6px; }
+      #landscape-bar[data-coast] #landscape-follow { padding-inline:5px; }
     }
   }
   @media (max-width:600px), (max-height:430px) {

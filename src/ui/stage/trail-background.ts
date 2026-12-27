@@ -9,18 +9,27 @@ import { brush, cut, dot, grain, leaf, mix, seed, shape, stroke, wash, type Pen 
 type Art = Extract<LandscapeDesign, { renderer:'trail' }>['art'];
 const { sin, cos, PI } = Math;
 
-function parcel(c: Pen, x: number, y: number, open: number, grains: number) {
+function parcel(c: Pen,x: number,y: number,open: number,grains: number,inspect: number) {
   c.save(); c.translate(x,y);
-  dot(c,-10,-22,42,6,'#77473238');
-  c.translate(-14,-46); c.rotate(.07+.14*open);
-  shape(c,'M-31 -20L18 -15L38 -23L32 13L18 24L-30 15Z','#916041','#835438',1.4);
-  shape(c,'M-31 -20L18 -15V24L-33 14Z',wash(c,-20,21,'#f7d48f','#d39654'),'#9a683d',1.6);
-  shape(c,'M-31 -20L-14 -31L38 -23L18 -15Z','#755030','#8f6138',1.3);
-  for (let i=0;i<17*grains;i++) dot(c,-13+35*seed(i),-22-6*seed(i+12),3.2,2.1,'#dda543',i);
-  c.save(); c.translate(-31,-20); c.rotate(-1.24*open);
-  shape(c,'M0 0L17 -11L69 -3L49 5Z','#ffe3a5','#af753e',1.2);
+  dot(c,-21,21,42+14*inspect,6,'#77473238');
+  // 以漏口为原点。到了路的另一端掀起盒底，孩子能看见里面已经空了。
+  c.rotate(.08+.14*open-.25*inspect); c.scale(1+.26*inspect,1+.19*inspect);
+  c.translate(-25,-11);
+  const lip=-15+14*inspect, rear=-31-10*inspect;
+  shape(c,'M-31 '+(lip-5)+'L18 '+lip+'L38 '+(rear+8)+'L32 13L18 24L-30 15Z','#916041','#835438',1.4);
+  shape(c,'M-31 '+(lip-5)+'L18 '+lip+'V24L-33 14Z',wash(c,-20,21,'#f7d48f','#d39654'),'#9a683d',1.6);
+  shape(c,'M-31 '+(lip-5)+'L-14 '+rear+'L38 '+(rear+8)+'L18 '+lip+'Z',
+    wash(c,rear,lip,'#634022','#b48147','#e1b678'),'#8f6138',1.3);
+  stroke(c,'M-14 '+rear+'L-13 '+(lip-8)+'L18 '+(lip-4)+'M-13 '+(lip-8)+'L-27 '+(lip-5),'#885738',1.3);
+  for(let i=0;i<17*grains;i++) {
+    const x=-15+35*seed(i), y=-24+5*seed(i+12)+x*.12;
+    dot(c,x,y,3.5,3.1,'#884521',i); dot(c,x-1,y-1,1.9,1.4,'#ffd370',i);
+  }
+  c.save(); c.translate(-31,lip-5); c.rotate(-(.77+.42*inspect)*open);
+  shape(c,'M0 0L17 '+(rear-lip+5)+'L69 '+(rear-lip+13)+'L49 5Z','#ffe3a5','#af753e',1.2);
+  stroke(c,'M4 0L49 5','#edc179',2);
   c.restore();
-  stroke(c,'M-10 -17L-12 18M19 -3L31 -8L35 -10M-30 -5L17 2','#ffdfad',2.6);
+  stroke(c,'M-10 '+(lip-2)+'L-12 18M19 5L34 -3M-30 0L17 6','#ffdfad',2.5);
   shape(c,'M19 11L22 5L27 10L33 4L30 15L24 18Z','#644027');
   c.restore();
 }
@@ -108,19 +117,21 @@ export function createTrailPainter(canvas: HTMLCanvasElement, ink: HTMLImageElem
       front.lineTo(0,280); c.clip(front); c.drawImage(summer,0,0); c.restore();
     }
     const leaked=ease(art.spill,art.spring-.08,d);
-    const pos=mix(172,765,leaked);
+    const pos=mix(195,646,leaked);
     for(let j=0;j<21;j++) {
-      const q=j/21, x=next?21+683*q:173+530*q;
+      const q=j/21, x=next?21+683*q:mix(195,646,q);
       if(next && ((x>329 && x<423) || (x>542 && x<670))) continue;
       const y=line(x)+12*seed(j+42)+5;
       const k=ease(.04+.72*q,.24+.76*q,growth);
       if(leaked>q && k<.9) {
-        const h=1-ease(q,q+.07,leaked);
+        // 颗粒从漏口落到地面，轻弹一下。停稳的位置也是来年花茎的根部。
+        const u=Math.min(1,(leaked-q)*22);
+        const fall=u<.7?(1-(u/.7)**2)*(y-line(x)+12):4*sin(PI*(u-.7)/.3);
         dot(c,x,y,5,1.8,'#87563259');
-        dot(c,x+7*h,y-h*41,4.4,3.5,'#864d2b',j);
-        dot(c,x-1+7*h,y-1-h*41,2,1.2,'#edb65d',j);
+        dot(c,x,y-fall,4.4,3.5,'#864d2b',j+3*u);
+        dot(c,x-1,y-1-fall,2,1.2,'#edb65d',j);
       }
-      if(k>0) bloom(c,x,y,k*(.62+.49*seed(j+80)),j,breeze);
+      if(k>0) bloom(c,x,y,k*(.75+.55*seed(j+80)),j,breeze);
     }
     if(next) {
       const jump=manual?ease(.6,.97,d):ease(49,50,time)*(1-ease(52,53.5,time));
@@ -132,7 +143,11 @@ export function createTrailPainter(canvas: HTMLCanvasElement, ink: HTMLImageElem
         c.drawImage(actors[i],-mid,-159-i*6);
         c.restore();
       }
-    } else if(d<art.spring-.045) parcel(c,pos-21,line(pos)+28,ease(.086,.153,d),1-leaked);
+    } else if(d<art.spring) {
+      c.save(); c.globalAlpha=1-ease(art.spring-.016,art.spring,d);
+      parcel(c,pos,line(pos)-12-3*sin(PI*leaked)*sin(26*leaked),ease(.086,.14,d),1-leaked,ease(.351,.386,d));
+      c.restore();
+    }
     c.restore();
     // 近坡随镜头多走一段，页下注释始终留在浅草色上。
     shape(c,'M0 1242Q180 1221 410 1246Q702 1265 1004 1231V1416H0Z',pasture);

@@ -243,11 +243,24 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'starfruit': return sh.top + (sh === sheet ? 0 : 436);
         case 'ford': return sh.top + (sh === pages[1] ? -78 : 756);
         case 'marsh': return sh.top + 751;
-        case 'kite': return sh.top + 635 * (1 - scene.distance);
-        case 'orioles': return sh.top + (scene.distance > .32 && scene.distance < .64 ? 60 : 671);
-        case 'sprouts': case 'trail': case 'lotus': return sh.top + 708;
-        case 'crayons': return sh.top + (scene.distance > .36 && scene.distance < .61 ? 0 : 658);
-        case 'cocoon': case 'nest': return sh.top + (sh === sheet ? 0 : 718);
+        // 这些画的两个观察点分居上下半页。只在手动观察时转横屏取景，横滑本身不滚正文。
+        case 'kite': return sh.top + Math.max(0, 635 - 2600 * scene.distance);
+        case 'orioles': {
+          const { flight, window, boats } = scene.design.art;
+          if (scene.distance >= flight && scene.distance < window) return sh.top;
+          if (scene.distance >= window && scene.distance < boats) return sh.top + 455;
+          return sh.top + 671;
+        }
+        case 'sprouts': {
+          const { buds, brook } = scene.design.art;
+          return sh.top + ((scene.distance >= buds && scene.distance < brook) || scene.distance > .88 ? 0 : 708);
+        }
+        case 'trail': case 'lotus': return sh.top + 708;
+        case 'crayons':
+          if (scene.distance >= scene.design.art.sun && scene.distance < .82) return sh.top + 380;
+          return sh.top + (scene.distance > .44 && scene.distance < .54 ? 0 : 658);
+        case 'nest': return sh.top + (sh === sheet && scene.distance > .27 ? 0 : 718);
+        case 'cocoon': return sh.top + (sh === sheet ? 0 : 718);
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
         case 'pond': return sh.top + (sh === sheet ? 795 : -92);

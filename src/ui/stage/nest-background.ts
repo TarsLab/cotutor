@@ -1,6 +1,6 @@
 /**
  * 《枫树上的喜鹊》原页。树荫随视点上升滑到身后，窝沿分前后两层挡住雏鸟的脚。
- * 母子开口跟着四组原声，脱离随读时只观察巢和日出，不另加一声鸟叫。
+ * 近处的小船随抬头退出下沿。母子开口跟着四组原声，横滑只观察巢、展翅和日出。
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
 import { ease, layer } from './garden-art.ts';
@@ -17,6 +17,31 @@ function maple() {
   stroke(p,'M5 31Q-1 -46 0 -123M-3 -34L-39 -92M0 -24L-77 -57M2 -21L75 -60M0 -53L30 -93','#edf097be',2.7);
   for(let i=0;i<40;i++) dot(p,68*seed(i)-34,-16-54*seed(71+i),4,1.6,'#3057344d',i);
   return p.canvas;
+}
+
+// 船系在岸桩上，船头随水微微起伏，倒影只在船底以下闪动。
+function ferry(c: Pen,t: number) {
+  const bob=1.9*sin(t*1.28), x=5*sin(t*.84);
+  c.save(); c.translate(x,bob); c.rotate(.018*sin(t*1.28));
+  dot(c,0,5,88,7,'#3b595a64');
+  for(let j=0;j<9;j++) {
+    const width=(76-j*5)*(.8+.18*sin(t*1.6+j));
+    dot(c,3*sin(j+t),6+2.6*j,width,1.3,j%2?'#f3dfab85':'#56655773');
+  }
+  shape(c,'M-92 -19Q-34 -11 46 -14L90 -22L73 -8L55 1Q5 9 -69 0Z',
+    wash(c,-18,2,'#c59053','#745334','#4d3724'),'#544028',1.6);
+  stroke(c,'M-88 -18Q-4 -6 85 -20','#f6d58d',2.6);
+  shape(c,'M-44 -14Q-35 -52 -21 -52L20 -52Q38 -48 39 -15Z',
+    wash(c,-53,-14,'#e5c894','#c4a767','#90613d'),'#66492e',1.4);
+  for(let i=0;i<5;i++)
+    stroke(c,'M'+(-19+i*8)+' -51q12 2 17 35','#73533688',1.6);
+  shape(c,'M-41 -14Q-22 -82 -8 -14Z','#523f2d','#eed2a0',1.9);
+  stroke(c,'M18 -11L96 -66','#6f4c37',2.6);
+  c.restore();
+  stroke(c,'M'+(x+82)+' '+(bob-15)+'Q117 2 143 -24','#6b5c40',1.45);
+  shape(c,'M137 -28L147 -29L148 11L139 11Z','#706044');
+  ring(c,144,13,33,5,t*.38,'#fbf4ce');
+  ring(c,x-71,6,48,6,t*.38+.4,'#ffffffcb');
 }
 
 function basket(front: boolean) {
@@ -36,15 +61,32 @@ function basket(front: boolean) {
   return p.canvas;
 }
 
-function head(c: Pen,adult: boolean,gape: number) {
+function head(c: Pen,adult: boolean,gape: number,turn=0) {
   const beak=adult?'#28303a':'#f4ac48';
   dot(c,0,0,32,31,adult?'#172535':'#4c5663');
+  // 转头看日出时先露出另一只眼，喙从侧面收至正面再伸向右边。
+  const side=Math.abs(1-2*turn);
+  if(turn>.5) c.scale(-1,1);
+  c.save(); c.scale(.78+.22*side,1); c.globalAlpha*=ease(0,.5,side);
   shape(c,'M-28 -5Q-19 -32 12 -27L26 -32L22 -23L32 -25L26 -14Q9 -6 -28 -5Z',
     adult?'#27425a':'#697782');
   shape(c,'M-26 14Q-3 28 19 4L31 20L12 37L-16 31Z',adult?'#182635':'#dfdcc7');
-  dot(c,-13,-5,6.8,7,adult?'#506b7d':'#f1d695');
-  dot(c,-13,-5,5.4,5.5,'#151518');
-  dot(c,-14,-7,2,1.8,'#fcfded');
+  c.restore();
+  for(const sign of [-1,1]) {
+    if(sign===1 && side>=.76) continue;
+    c.save();
+    c.translate(sign*16+(sign===1?17:3)*side,-5);
+    if(sign===1) c.scale(1-ease(.16,.76,side),1);
+    dot(c,0,0,6.8,7,adult?'#506b7d':'#f1d695');
+    dot(c,-side,0,5.4,5.5,'#151518');
+    dot(c,-side-1,-2,2,1.8,'#fcfded');
+    c.restore();
+  }
+  if(side<.65) {
+    shape(c,'M-10 1L0 14L10 1L0 -3Z',beak,'#112133');
+  }
+  if(side<.04) return;
+  c.scale(side,1);
   const len=adult?62:56;
   shape(c,'M-25 3L-'+len+' '+(7-14*gape)+'L-24 11L-'+len+' '+(8+19*gape)+'L-22 16Z','#b45736');
   c.save(); c.translate(-24,8); c.rotate(.34*gape);
@@ -55,7 +97,7 @@ function head(c: Pen,adult: boolean,gape: number) {
   c.restore();
 }
 
-function mother(c: Pen,t: number,speak: number,look: number,high: boolean) {
+function mother(c: Pen,t: number,speak: number,look: number,point: number,high: boolean) {
   c.save(); c.translate(129,-9);
   for (const j of [-1,1]) {
     c.save(); c.translate(12*j,0);
@@ -68,27 +110,30 @@ function mother(c: Pen,t: number,speak: number,look: number,high: boolean) {
   dot(c,6,-63,57,43,'#152337',.52);
   shape(c,'M-45 -77Q-26 -48 -2 -75L48 -40Q-1 10 -45 -43Z',
     wash(c,-74,-18,'#fdfdf8','#f3f1e3','#b2c6ce'));
+  c.save(); c.translate(-10,-91); c.rotate(-.81*point); c.scale(1+.38*point,1); c.translate(10,91);
   shape(c,'M-14 -99C36 -120 39 -62 99 -27Q-9 -41 -14 -99Z',
     wash(c,-111,-37,'#1b2537','#1a5278','#347489','#141e31'),'#263041',1.7);
   shape(c,'M-16 -93Q-4 -112 14 -100L36 -74Q18 -82 9 -63Z','#fffaf0');
   for(let i=0;i<5;i++) stroke(c,'M'+(19+4*i)+' '+(-67-i*2)+'Q48 -46 '+(72+4*i)+' '+(-31-i*1.2),'#80b6beae',1.4);
-  c.translate(-27,-103+3*sin(t*1.8)+3*speak);
-  c.rotate(.05*sin(t*1.2)-.37+.65*look);
-  if(look>.5) c.scale(-1,1);
-  head(c,true,speak); c.restore();
+  c.restore();
+  c.translate(-27+13*look,-103+3*sin(t*1.8)+3*speak-9*look);
+  c.rotate(.05*sin(t*1.2)-.37+.24*look);
+  head(c,true,speak,look); c.restore();
 }
 
-function family(c: Pen,t: number,reveal: number,mum: number,answer: number,look: number,high: boolean) {
-  mother(c,t,mum,look,high);
+function chicks(c: Pen,t: number,reveal: number,answer: number,look: number) {
   for(let i=0;i<3;i++) {
+    const rise=ease(.11*i,.78+.11*i,reveal);
+    if(!rise) continue;
     c.save();
+    c.globalAlpha=rise;
     const open=answer*(.93+.07*sin(i+t*8));
-    const lift=47*reveal+3*sin(t*2.35+i)+open*12;
+    const lift=47*rise+3*sin(t*2.35+i)+open*12+look*(6-2*i);
     c.translate(-87+i*61,20-lift-(i===1?12:0));
     c.scale(-.72,.72);
     dot(c,4,32,34,43, wash(c,0,67,'#87909b','#fff9db','#adb7bd'));
     dot(c,26,32,11,26,'#4c5b6d',-.46);
-    c.rotate(.29+.39*open+.1*sin(i+t*1.5));
+    c.rotate(.35+.39*open+.1*sin(i+t*1.5)-.28*look);
     head(c,false,open);
     c.restore();
   }
@@ -149,6 +194,10 @@ export function createNestPainter(canvas: HTMLCanvasElement, ink: HTMLImageEleme
       dot(c,x+6*sin(1.8*t+j),y,6+9*seed(j+84),.78,x>428&&rise>.2?'#fff6acbd':'#effcf9aa');
     }
     ring(c,447,213,54,6,t*.32,'#f7ffffcf');
+    if(!index && zoom<.67) {
+      c.save(); c.translate(504-62*zoom,189+26*zoom); c.globalAlpha=1-ease(.18,.67,zoom);
+      ferry(c,t); c.restore();
+    }
     c.restore();
     // 河面在插图下沿之外也继续，不随翻页切成一条白边。
     const end=waterY+(index?1.56:1.48)*263;
@@ -173,10 +222,13 @@ export function createNestPainter(canvas: HTMLCanvasElement, ink: HTMLImageEleme
     dot(c,0,-1,115,26,'#382619bc');
     c.save(); c.beginPath(); c.rect(-190,-225,580,276); c.clip();
     const talk=art.calls.map((span,i)=>manual?0:call(time,i,span));
-    if(show>0) {
-      c.globalAlpha=show;
-      family(c,t,show,talk[0]+talk[2],talk[1]+talk[3],ease(.79,.939,d),!!tree);
+    const look=ease(.805,.93,d);
+    if(d>.27) {
+      c.save(); c.globalAlpha=ease(.27,.364,d);
+      mother(c,t,talk[0]+talk[2],look,ease(.91,.955,d)*(manual?1:1-ease(.968,.994,d)),!!tree);
+      c.restore();
     }
+    if(show>0) chicks(c,t,show,talk[1]+talk[3],look);
     c.restore();
     c.drawImage(rim,-171,-43);
     c.restore();

@@ -100,6 +100,10 @@
 .bk-lesson-paper[data-task=discs] .bk-lesson-picture { --picture-size:16vh; margin:0 auto; }
 .bk-lesson-paper[data-task=reverse] .bk-calculation > span { font-size:.64em; max-width:6.5em; }
 @media (max-width:550px) {
+  /* 小屏的问句也要给老师签和交卷键留出一列，尤其是滑到句末后回看开头时。 */
+  .bk-lesson-paper .bk-pose { margin-left:calc(var(--gutter) - 10px); }
+  .kt-hand-left .bk-lesson-paper .bk-pose { margin-left:0; margin-right:calc(var(--gutter) - 10px); }
+  .bk-lesson-paper .bk-pose .bk-reason-line:nth-child(2):not(:has(input)) .bk-blank-target { width:calc(100% - 1.6em); }
   .bk-review-facts { flex-direction:column-reverse; gap:2vh; --picture-size:22vh; }
   .bk-review-facts > div:first-child { width:62%; margin-left:var(--gutter); }
   .bk-review-given .bk-lesson-picture { max-width:31%; }

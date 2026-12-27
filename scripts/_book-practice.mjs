@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { pageNumber } from '../src/schema/book-squares.ts';
 import { handIn } from './_book-hand-in.mjs';
+import { tapBlank } from './_book-paper-scroll.mjs';
 import { writeBlank } from './_book-squares.mjs';
 
 const life = {
@@ -63,6 +64,71 @@ async function rotate(page, pad, check) {
     assert.equal(await fields.count(), before, '转屏保留笔迹');
     if (check) await check();
   }
+}
+
+// 第 95 页的自拟问题。两段在白板同一位置落笔，回到卷面应一左一右。
+async function longQuestion({ page, pad, eraser, shot }, id) {
+  const forward = pad.locator('.bk-blank-forward'), back = pad.locator('.bk-blank-back');
+  assert.equal(await forward.count(), 0, '填得数不用横滑');
+  const field = pad.locator('.bk-page-field[data-cell="' + id + '"]');
+  await tapBlank(field.locator('..'));
+  const zoom = pad.locator('.bk-blank-zoom[data-cell="' + id + '"]');
+  const left = () => zoom.evaluate(el => el.viewBox.baseVal.x);
+  const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  const box = await zoom.boundingBox();
+  const x = box.x + box.width * .76, y = box.y + box.height / 2;
+  const cdp = page.context().browser().browserType().name() === 'chromium' && await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  try {
+    if (cdp) {
+      await touch('touchStart', { x, y: y - 40 });
+      await touch('touchMove', { x, y: y + 40 });
+      await touch('touchEnd');
+    } else {
+      await page.mouse.move(x, y - 40);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 40);
+      await page.mouse.up();
+    }
+    const first = await paths(field);
+    assert.equal(first.length, 1);
+    // 第一指碰到旧笔，第二指接上时要撤销刚才的书写或擦除预览。
+    if (cdp) for (const erase of [false, true]) {
+      if (erase) await eraser.tap();
+      for (let i = 0; i <= 5; i++) {
+        const u = x - box.width * .06 * i;
+        await touch(i ? 'touchMove' : 'touchStart', { x: u, y, id: 1 }, { x: u + 54, y, id: 2 });
+      }
+      await touch('touchEnd');
+      assert.ok(await left() > 0, '双指向左滑出右侧空白');
+      assert.deepEqual(await paths(field), first, '双指横滑不留笔、不擦字');
+      if (erase) await eraser.tap();
+      await back.tap();
+      assert.equal(await left(), 0);
+    }
+  } finally { if (cdp) await cdp.detach(); }
+  await forward.tap();
+  assert.ok(await left() > 0);
+  await page.mouse.move(x - 35, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 35, y);
+  await page.mouse.up();
+  const both = await paths(field);
+  assert.equal(both.length, 2);
+  assert.ok(await field.evaluate(el => el.lastElementChild.getBBox().x > el.firstElementChild.getBBox().x + 1),
+    '滑动后新笔落在原笔右边');
+  await rotate(page, pad, async () => {
+    assert.ok(await left() > 0, '转屏留在续写位置');
+    assert.deepEqual(await paths(zoom), both);
+  });
+  await shot('95-1-续写问题');
+  await back.tap();
+  assert.equal(await left(), 0);
+  assert.deepEqual(await paths(field), both, '回看不改笔');
+  await forward.tap();
+  await pad.locator('.bk-blank-clear').tap();
+  assert.equal(await left(), 0);
+  assert.deepEqual(await paths(field), []);
 }
 
 async function measure(page, pad, shot, row) {
@@ -174,6 +240,7 @@ export async function practicePaper(args) {
     await writeBlank(page, pad, fields[i], value);
   }
   if (open) {
+    if (zone === '95-1') await longQuestion(args, ids.at(-2));
     const question = pad.locator('.bk-lesson-oral');
     await question.fill(open.question);
     await question.press('Enter');

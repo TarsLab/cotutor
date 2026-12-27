@@ -122,7 +122,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
       close();
       dismiss();
     },
-    onFocusCapture(e) { if (e.target instanceof HTMLInputElement) close(); },
+    onFocusCapture(e) { if (e.target instanceof HTMLInputElement && e.target.type !== 'range') close(); },
     onKeyDown(e) { if (e.key === 'Escape' && !busy()) { close(); dismiss(); } },
   };
   return { zoom, question, handlers, close, reveal, open };

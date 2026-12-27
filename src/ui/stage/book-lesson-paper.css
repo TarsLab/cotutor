@@ -127,6 +127,57 @@
 }
 .kt-hand-left .bk-blank-clear { left:calc(100% + 14px); right:auto; }
 .bk-blank-clear:active { background:#e0f5f0; }
+/* 问句的移动键不占纸面。横屏平板放在擦掉上方，窄屏放在纸下。 */
+.bk-blank-scroll {
+  position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; justify-content:space-between; width:min(100%,260px);
+  font:500 15px/1.25 -apple-system,"PingFang SC",sans-serif; color:#45636a;
+}
+.bk-blank-scroll button {
+  flex:none; width:46px; height:46px; border-radius:50%; cursor:pointer; padding:0 0 4px;
+  border:1px solid #b9dfd5; background:#e0f5ef; color:#0b5f5a; font:500 34px/1 -apple-system,sans-serif;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.bk-blank-scroll button:disabled { cursor:default; opacity:.36; }
+.bk-blank-scroll button:active { background:#c9ebe2; }
+.bk-blank-scroll label { display:grid; min-width:0; margin:0 8px; text-align:center; white-space:nowrap; }
+.bk-blank-scroll input {
+  min-width:0; width:100%; height:26px; margin:0; accent-color:#087b7a; touch-action:none;
+}
+.bk-blank-scroll input::-webkit-slider-runnable-track { background:#c9dfdc; border-radius:3px; height:6px; }
+.bk-blank-scroll input::-webkit-slider-thumb {
+  -webkit-appearance:none; width:20px; height:20px; margin-top:-7px; border-radius:50%;
+  border:2px solid white; background:#087b7a; box-shadow:0 1px 4px #18484745;
+}
+@supports selector(::-webkit-slider-thumb) {
+  .bk-blank-scroll input { -webkit-appearance:none; background:transparent; }
+}
+@media (max-width:849px), (max-height:519px), (orientation:portrait) {
+  .bk-blank-frame[data-question=true] {
+    margin-bottom:54px; width:min(100% - var(--clear-space),var(--ratio) * min(100cqh - 54px,var(--zoom-h)));
+  }
+  .bk-blank-scroll { min-width:168px; }
+}
+@media (max-width:640px) and (orientation:portrait) {
+  .bk-blank-frame[data-question=true] {
+    aspect-ratio:2.2; width:min(100% - var(--clear-space),2.2 * (100cqh - 54px));
+  }
+}
+@media (max-width:360px) {
+  .bk-blank-scroll label { margin:0 4px; font-size:13px; }
+}
+@media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
+  .bk-blank-scroll {
+    left:auto; right:calc(100% + 14px); top:40%; transform:translateY(-50%);
+    width:clamp(184px,18vw,230px);
+  }
+  .kt-hand-left .bk-blank-scroll { left:calc(100% + 14px); right:auto; }
+}
+/* 两侧合计要让开交卷键、橡皮和白板边缘，窄平板把滑条放到箭头上面。 */
+@media (orientation:landscape) and (min-width:850px) and (max-width:1019px) and (min-height:520px) {
+  .bk-blank-scroll { width:124px; display:grid; grid-template-columns:46px 46px; gap:6px; }
+  .bk-blank-scroll label { grid-column:1 / -1; grid-row:1; margin:0; }
+}
 @media (max-width:900px) {
   .bk-blank-desk { --clear-space:54px; }
   .bk-blank-clear { right:calc(100% + 10px); width:44px; height:44px; font-size:15px; }

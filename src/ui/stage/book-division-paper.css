@@ -67,5 +67,5 @@
   .bk-division-machines { gap:4vw; font-size:18px; }
   .bk-division-machines > div > div > span:nth-child(2) { width:1.5em; }
   .bk-division-game .bk-blank-target { width:42vw; height:13vw; }
-  .bk-lesson-paper:has(.bk-blank-zoom[data-size=long]) .bk-blank-desk { padding-inline:12px; }
+  .bk-lesson-paper:has(.bk-blank-frame:not([data-question=true]) .bk-blank-zoom[data-size=long]) .bk-blank-desk { padding-inline:12px; }
 }

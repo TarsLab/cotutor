@@ -703,16 +703,21 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return g && (p?.kind === 'book' || p?.kind === 'workbook') ? joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones) : [];
   };
   /** 原书和老师看到的窗图共用回显坐标。长短不同的答题横线按实际笔迹居中。 */
-  const cellPaths = (c: WritingCell, strokes: [number, number][][]): [number, number][][] => {
-    if (c.checkbox && !readCheck(strokes)) return [];
-    if (c.equation || c.response) return equationPaths(c.box, strokes);
+  const cellPaths = (c: WritingCell, strokes: [number, number][][]) => {
     const [x1, y1, x2, y2] = c.box, k = Math.max(x2 - x1, y2 - y1) / CELL_UNIT;
-    return strokes.map((st) => st.map(([x, y]) => [x1 + x * k, y1 + y * k] as [number, number]));
+    const width = Math.min(x2 - x1, y2 - y1) * (inSheet(c.id) ? WRITE_WIDTH : TIAN.pen);
+    if (c.checkbox && !readCheck(strokes)) return { paths: [], width };
+    if (c.equation || c.response) {
+      const question = c.response === 'question';
+      const { paths, unit } = equationPaths(c.box, strokes, question);
+      return { paths, width: question ? unit * WRITE_WIDTH : width };
+    }
+    const paths = strokes.map(st => st.map(([x, y]) => [x1 + x * k, y1 + y * k] as [number, number]));
+    return { paths, width };
   };
   /** 数学答卷上的格用答卷那支铅笔,别的格是孩子在书上写的字 */
   const inSheet = (id: string): boolean => !!squares?.cells.includes(id) || questions.some(q => q.groups.some(g => g.includes(id)));
   const cellInk = (c: SceneCell): string => inSheet(c.id) ? WRITE_INK : TIAN.kid;
-  const cellWidth = (c: SceneCell): number => Math.min(c.box[2] - c.box[0], c.box[3] - c.box[1]) * (inSheet(c.id) ? WRITE_WIDTH : TIAN.pen);
   // 输入法听写与手写共用横线。文字编码不能当作笔尖点列画回课本。
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
     const oral = c.response === 'question' && decodeOral(strokes);
@@ -744,8 +749,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const [l, t, r, b] = c.box;
         out.push(el('rect', { x: String(l - 2), y: String(t - 2), width: String(r - l + 4), height: String(b - t + 4), fill: '#fff' }));
       }
-      const w = String(cellWidth(c));
-      for (const pts of cellPaths(c, st)) out.push(el('path', { d: pathD(pts.length === 1 ? [pts[0], [pts[0][0] + 0.1, pts[0][1]]] : pts), fill: 'none', stroke: cellInk(c), 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'data-cell': c.id }));
+      const { paths, width } = cellPaths(c, st);
+      for (const pts of paths) out.push(el('path', { d: pathD(pts.length === 1 ? [pts[0], [pts[0][0] + 0.1, pts[0][1]]] : pts), fill: 'none', stroke: cellInk(c), 'stroke-width': String(width), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'data-cell': c.id }));
     }
     layer.replaceChildren(...out);
   };
@@ -2613,8 +2618,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const [l, t, r, b] = c.box;
         ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(l - 2, t - 2, r - l + 4, b - t + 4); ctx.restore();
       }
-      ctx.lineWidth = cellWidth(c);
-      for (const st of cellPaths(c, written[c.id])) drawStroke(ctx, st);
+      const { paths, width } = cellPaths(c, written[c.id]);
+      ctx.lineWidth = width;
+      for (const st of paths) drawStroke(ctx, st);
     }
     if (proseWork.current) drawProseInk(ctx, proseWork.current.places, proseWork.current.store);
   }

@@ -3,8 +3,8 @@
  * 细长横线、近方框和竖括号都应容得下新笔，也不能把以前写在两端的原笔截掉。
  */
 import assert from 'node:assert/strict';
-import { blankBox, blankPoint, blankPreview, equationPaths } from '../src/ui/stage/blank-box.ts';
-import { CELL_UNIT } from '../src/schema/index.ts';
+import { blankBox, blankPoint, blankPreview, equationPaths, questionInk, questionWindow } from '../src/ui/stage/blank-box.ts';
+import { BookInkSchema, CELL_UNIT, SquareGradeSchema, type BookInk } from '../src/schema/index.ts';
 
 for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
   const cell = [120, 145, 120 + w, 145 + h];
@@ -52,7 +52,7 @@ const row = [200, 350, 410, 382];
 for (const [x, y, w, h] of [[180, 45, 320, 64], [0, 0, 1000, 152], [523, 38, 0, 0]]) {
   const ink: [number, number][][] = [[[x, y]], [[x + w, y + h]]];
   const original = structuredClone(ink);
-  const [[[left, top]], [[right, bottom]]] = equationPaths(row, ink);
+  const [[[left, top]], [[right, bottom]]] = equationPaths(row, ink).paths;
   assert.deepEqual(ink, original);
   assert.ok(left > row[0] && right < row[2] && top > row[1] && bottom < row[3]);
   assert.ok(Math.abs(left + right - row[0] - row[2]) < .001);
@@ -69,3 +69,46 @@ assert.deepEqual(blankPoint([0, 0, 100, 100], rect, 110, 80), { x: 25, y: 25, sx
 assert.equal(blankPoint([0, 0, 100, 100], rect, 18, 80)?.x, 0);
 assert.equal(blankPoint([0, 0, 100, 100], rect, 18, 80, true)?.x, -21, '橡皮移到框外时不擦边缘');
 assert.equal(blankPoint([0, 0, 100, 100], { ...rect, height: 0 }, 30, 58), undefined);
+
+// 自拟问题一整句写在同一格。屏幕只显示局部，题面、原书和交卷仍按整行取笔。
+{
+  const board = { left: 357, top: 424, width: 753, height: 274 };
+  const ratio = board.width / board.height;
+  const first = questionWindow(ratio, []);
+  assert.equal(first.frame[0], 0);
+  assert.equal(questionWindow(ratio, [], -100).frame[0], 0);
+  assert.equal(questionWindow(ratio, [], 2000).frame[0], first.max);
+  const strokes: BookInk['ink'] = [];
+  for (let i = 0; i < 200; i++) {
+    const { frame } = questionWindow(ratio, strokes, i / 199 * first.max);
+    strokes.push([.1, .45, .9].map(t => {
+      const x = board.left + board.width * t, y = board.top + board.height * t;
+      const point = blankPoint(frame, board, x, y)!;
+      assert.ok(Math.abs((point.x - frame[0]) * point.sx - board.width * t) < 1);
+      assert.ok(Math.abs(point.y * point.sy - board.height * t) < 1);
+      return [point.x, point.y];
+    }));
+  }
+  assert.equal(questionInk(strokes), strokes);
+  const cell = '100.95-答11';
+  assert.ok(BookInkSchema.safeParse({ ink: [], cells: { [cell]: strokes } }).success);
+  assert.ok(SquareGradeSchema.safeParse({ cell, strokes }).success);
+  const { frame } = questionWindow(ratio, strokes);
+  assert.ok(frame[0] > 0 && strokes.at(-1)!.every(([x]) => x >= frame[0] && x <= frame[0] + frame[2]));
+  assert.equal(questionWindow(3.2, strokes, 500).frame[0], 500, '转屏保留正在看的地方');
+  const line = blankPreview(row, 'long', strokes, true);
+  assert.equal(line.unit, blankPreview(row, 'long', strokes.slice(0, 1), true).unit, '写到末尾不加粗');
+  assert.ok(strokes.flat().every(([x, y]) => x > line.frame[0] && x < line.frame[0] + line.frame[2] &&
+    y > line.frame[1] && y < line.frame[1] + line.frame[3]));
+  const original = equationPaths(row, strokes, true);
+  assert.ok(original.paths.flat().every(([x, y]) => x > row[0] && x < row[2] && y > row[1] && y < row[3]));
+  assert.ok(original.unit < row[3] - row[1]);
+
+  const previous: BookInk['ink'] = [[[0, 325], [500, 650], [1000, 325]]];
+  const kept = structuredClone(previous), extended = questionInk(previous);
+  assert.deepEqual(previous, kept, '只打开旧字不改原笔');
+  assert.equal(questionInk(extended), extended, '接着写只换一次坐标');
+  assert.ok(extended[0].every(([x, y]) => x >= 0 && x < CELL_UNIT / 8 && y >= 0 && y <= frame[3]));
+  const [[x, y], [u, v]] = extended[0];
+  assert.ok(Math.abs((v - y) / (u - x) - .65) < .01);
+}

@@ -8,7 +8,7 @@ import { STAGE_SOURCE, type FromStage } from './protocol.ts';
 import { PAPER_INK_LIMIT } from '../../schema/book-squares.ts';
 import { capturePencil, usePencil, usePencilCancel } from './pencil.tsx';
 import { eraseStrokes, type PencilPoint } from './pencil-stroke.ts';
-import { blankPoint, type BlankFrame } from './blank-box.ts';
+import { blankPoint, questionInk, type BlankFrame } from './blank-box.ts';
 
 /** 数学答卷上孩子的铅笔色，和笔画粗细占格子短边的几分之几 */
 export const WRITE_INK = '#4a5260', WRITE_WIDTH = .045;
@@ -92,14 +92,14 @@ export function usePaperPen({ written, pending, targets, readOnly, editOnDown, r
   };
   usePencilCancel(pen, cancel);
   useEffect(() => () => trace(null), []);
-  const down = (e: Pen, id: string, frame?: BlankFrame) => {
+  const down = (e: Pen, id: string, frame?: BlankFrame, question = false) => {
     if (pending || (readOnly && !editOnDown) || (e.button !== 0 && !(e.pointerType === 'pen' && (e.buttons & 1)))) return;
     // 新的笔尖按下可以接管手掌或已经失去抬笔事件的旧笔，第二根手指不能抢笔。
     const prev = pen.current;
     if (prev && e.pointerType !== 'pen' && (prev.type === 'pen' || prev.pointer !== e.pointerId)) return;
     if (prev) cancel();
     if (readOnly) editOnDown?.(id);
-    const original = stored(id);
+    const original = question ? questionInk(stored(id)) : stored(id);
     const eraseHere = pencil.erasing;
     const base = !eraseHere && replace?.(id) ? [] : original;
     if (!eraseHere && base.length >= LESSON_CELL_STROKES) { onFull(); return; }
@@ -123,6 +123,11 @@ export function usePaperPen({ written, pending, targets, readOnly, editOnDown, r
     const { sx, sy } = local;
     if (p.erase) {
       pencil.point(e);
+      // 笔尖被捕获后还能划出白板。长纸两边有看不见的字，不能顺着框外的轨迹擦过去。
+      if (p.frame && (local.x < p.frame[0] || local.x > p.frame[0] + p.frame[2])) {
+        p.previous = undefined;
+        return;
+      }
       const kept = eraseStrokes(p.strokes, local, p.previous);
       p.previous = local;
       if (kept === p.strokes) return;
@@ -158,5 +163,5 @@ export function usePaperPen({ written, pending, targets, readOnly, editOnDown, r
     if (pen.current || pending || readOnly) return;
     save(id, []);
   };
-  return { ink, down, move, end, pen, clear, pencil, stored, save };
+  return { ink, down, move, end, cancel, pen, clear, pencil, stored, save };
 }

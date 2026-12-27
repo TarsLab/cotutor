@@ -64,9 +64,9 @@ export const LESSON_INK_POINTS = 120;
 export const LESSON_PICK_MAX = 30;
 export const LESSON_MARKS_MAX = 24;
 export const STRIP_ITEMS_MAX = 8;
-/** 田字格和填空共用一块白板。造句横线一次交整句，笔数上限与一页自由书写相同。 */
+/** 田字格和填空共用一块白板。自拟问题可横滑续写，给三十来个汉字留出笔数。 */
 export const LESSON_CELLS_MAX = 120;
-export const LESSON_CELL_STROKES = LESSON_INK_MAX;
+export const LESSON_CELL_STROKES = 320;
 /** 格内坐标从左上角起，长边为 CELL_UNIT。 */
 export const CELL_UNIT = 1000;
 

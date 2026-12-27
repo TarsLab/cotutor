@@ -313,7 +313,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const digit = tool?.kind === 'product' && tool.paper === 'digits' &&
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
     const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';
-    return { cell, label: '第 ' + (ids.indexOf(cell.id) + 1) + ' 空', size, strokes: at(cell.id) };
+    return { cell, label: '第 ' + (ids.indexOf(cell.id) + 1) + ' 空', size, strokes: at(cell.id), question: kind === 'question' };
   };
   const fieldAt = (g: number, i: number) => {
     const id = groups[g][i];
@@ -449,7 +449,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         : multiples || track || review ? question(groups[0], 0) : groups.map(question)}
     </div>
     <PaperReply bottom={!sheet && !cake} reply={reply} resume={resume} send={send}/>
-    {zoom && <BlankZoom {...slot(groupOf(zoom), groups[groupOf(zoom)].indexOf(zoom))} input={input} pending={blocked}/>}
+    {zoom && <BlankZoom key={zoom} {...slot(groupOf(zoom), groups[groupOf(zoom)].indexOf(zoom))} input={input} pending={blocked}/>}
     {sheet && writtenTask && <AnswerSheet plan={writtenTask} ids={ids} at={at} input={input} correction={correction}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>

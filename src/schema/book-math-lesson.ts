@@ -84,6 +84,7 @@ import { creaseDrawing } from './book-math-crease.ts';
 import { quadDrawing } from './book-math-quad.ts';
 import { shapeHuntDrawing, shapeLoopsMark } from './book-math-shape-hunt.ts';
 import { paperSliceDrawing, sliceLinesMark } from './book-math-paper-slice.ts';
+import { quadChangeDrawing } from './book-math-quad-change.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -349,6 +350,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'paperSlice':
       paperSliceDrawing(tool, drawing);
+      break;
+    case 'quadChange':
+      quadChangeDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

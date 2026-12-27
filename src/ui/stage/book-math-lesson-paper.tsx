@@ -30,6 +30,7 @@ import { JoinShapesLab } from './book-math-join.tsx';
 import { AreaGridLab } from './book-math-area-grid.tsx';
 import { UnitGridLab } from './book-math-unit-grid.tsx';
 import { TallyLab } from './book-math-tally.tsx';
+import { StatFields, StatSource, StatTableLab } from './book-math-stat-table.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -77,13 +78,16 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
-  return <div className="bk-lesson-stem bk-math-paper">
+  return <div className="bk-lesson-stem bk-math-paper"
+    data-side-room={rows.some(p=>p.tool.kind==='statTable'||p.tool.kind==='tally')||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
         <span><Formula text={part.prompt}/></span>
       </div>
-      {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.crop && (part.tool.kind === 'statTable' && part.tool.from !== undefined ?
+        <StatSource tool={part.tool}><PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/></StatSource> :
+        <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
       {part.tool.kind === 'mirror' && <MirrorLab tool={part.tool}/>}
       {part.tool.kind === 'overlay' && part.blanks[0]?.kind==='choice' &&
         <OverlayPaper tool={part.tool} blank={part.blanks[0]} disabled={disabled}
@@ -101,6 +105,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'areaGrid' && <AreaGridLab tool={part.tool}/>}
       {part.tool.kind === 'unitGrid' && <UnitGridLab tool={part.tool}/>}
       {part.tool.kind === 'tally' && <TallyLab tool={part.tool}/>}
+      {part.tool.kind === 'statTable' && part.tool.from === undefined && <StatTableLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
@@ -108,7 +113,10 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
-      {part.tool.kind === 'overlay' || part.tool.kind === 'turnSeries' ? null : part.tool.kind === 'placeSum' && part.tool.paper ?
+      {part.tool.kind === 'statTable' && part.tool.from !== undefined ?
+        <StatFields title={part.tool.rows[part.tool.from].name} items={part.tool.items} vertical={part.tool.vertical}
+          field={i=>field(group,i)}/> :
+      part.tool.kind === 'overlay' || part.tool.kind === 'turnSeries' ? null : part.tool.kind === 'placeSum' && part.tool.paper ?
         <PlaceSumPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}/> :
       part.tool.kind === 'divisionPuzzle' ? <PuzzlePaper tool={part.tool} field={i => field(group,i)}/> :
       part.tool.kind === 'longDivision' && part.tool.paper === 'digits' ?

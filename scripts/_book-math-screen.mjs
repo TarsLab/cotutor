@@ -77,6 +77,15 @@ function paper({id:zone,sizes},errors) {
     mount.classList.toggle('kt-hand-left',left);
     const prefix=zone+' '+innerWidth+' '+(left?'左手':'右手');
     if (container.scrollWidth>container.clientWidth+2) errors.push(prefix+' 答卷溢出 '+(container.scrollWidth-container.clientWidth));
+    // 头像和交卷键固定在舞台的页边。滚动后每一格都有可能经过它们，只在承诺留边的题型检查。
+    const side=innerWidth<=640||innerHeight<=465?86:110;
+    for(const el of paper.querySelectorAll('[data-side-room] :is(button,.bk-blank-target,th,td,.bk-math-prompt)')){
+      const r=el.getBoundingClientRect();
+      if(r.width>0&&(left?innerWidth-r.right:r.left)<side){
+        errors.push(prefix+' 页边压住 '+(el.textContent.slice(0,24)||el.className));
+        break;
+      }
+    }
     const b=paper.querySelector('.bk-lesson-heading').getBoundingClientRect();
     const close=paper.querySelector('.bk-page-close').getBoundingClientRect();
     const title=paper.querySelector('.bk-paper-number').getBoundingClientRect();

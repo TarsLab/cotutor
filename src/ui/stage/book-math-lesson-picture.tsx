@@ -33,6 +33,7 @@ import { JoinShapesPicture } from './book-math-join.tsx';
 import { AreaGridPicture } from './book-math-area-grid.tsx';
 import { UnitGridPicture } from './book-math-unit-grid.tsx';
 import { TallyPicture } from './book-math-tally.tsx';
+import { StatTablePicture } from './book-math-stat-table.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -106,6 +107,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'areaGrid': return <AreaGridPicture tool={tool} step={step} fraction={t}/>;
     case 'unitGrid': return <UnitGridPicture tool={tool} step={step} fraction={t}/>;
     case 'tally': return <TallyPicture tool={tool} step={step} fraction={t}/>;
+    case 'statTable': return <StatTablePicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

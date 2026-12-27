@@ -428,9 +428,21 @@ try {
     width:1432, height:826, canal:.08, cattle:.168, calf:.225, far:.299, herd:.376, run:.437, field:.514, milk:.585, evening:.645, boat:.728, gone:.81, twilight:.876, beacon:.967 } };
   const nile: LandscapeDesign = { ...controls, renderer:'nile', art:{
     width:716, height:1017, field:.127, river:.201, float:.285, source:.378, road:.475, foot:.601, face:.714, name:.793, evening:.892, last:.978 } };
+  const sixthAutumnSha = 'e148a13518a9f081d1faa296c88f349ebceb81d426aa3d357958e93cbe752bd4';
+  const sixthAutumnFolder = join(dir, '.cotutor', 'book-films', sixthAutumnSha);
+  await mkdir(sixthAutumnFolder, { recursive:true });
+  const grassland: LandscapeDesign = { ...controls, renderer:'grassland', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:1492, height:894, plain:.083, flock:.154, crest:.193, dip:.232, past:.288, hush:.342, bird:.376, ribbon:.412, herd:.451, welcome:.491, approach:.562, turn:.622, lead:.673, camp:.736, tea:.807, dance:.866, sunset:.949, part:.983 } };
+  const lakesquall: LandscapeDesign = { ...controls, renderer:'lakesquall', art:{
+    width:744, height:344, cloud:.154, ink:.266, shore:.332, pearl:.402, rain:.488, wind:.61, split:.715, clear:.821, glass:.953 } };
+  const bamboodoll: LandscapeDesign = { ...controls, renderer:'bamboodoll', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:786, height:509, poles:.055, torso:.112, arms:.179, string:.231, desk:.268, slit:.314, pull:.36, pose:.405, swing:.472, pair:.532, jam:.575, gear:.627, shell:.67, loose:.708, ring:.748, screen:.79, down:.834, empty:.858, glass:.911, teacher:.96, quiet:.987 } };
+  const draftmark: LandscapeDesign = { ...controls, renderer:'draftmark', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:746, height:341, empty:.099, elephant:.183, board:.287, deep:.391, mark:.471, back:.546, rise:.627, load:.721, line:.848, equal:.931, repeat:.973 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
-    [fifthSpringFolder,fifthSpringSha]] as const;
+    [fifthSpringFolder,fifthSpringSha],
+    [sixthAutumnFolder,sixthAutumnSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -460,6 +472,10 @@ try {
     [92,'跳水',mast],
     [102,'牧场之国',polder],
     [104,'金字塔夕照',nile],
+    [7,'草原',grassland],
+    [13,'六月二十七日望湖楼醉书',lakesquall],
+    [37,'竹节人',bamboodoll],
+    [104,'曹冲称象',draftmark],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -479,7 +495,8 @@ try {
       'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(design.renderer);
     const fifthSpring = ['icedisc','reedmoon','mistfleet','curtainfall','silkites','mast','polder','nile',
       'gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
-    const [shelf, edition] = shelves[fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const sixthAutumn = ['grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
+    const [shelf, edition] = shelves[sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -591,6 +608,10 @@ try {
   rejectArt(mast, { safe:.914 });
   rejectArt(polder, { beacon:.876 });
   rejectArt(nile, { last:.892 });
+  rejectArt(grassland, { part:.949 });
+  rejectArt(lakesquall, { glass:.821 });
+  rejectArt(bamboodoll, { quiet:.96 });
+  rejectArt(draftmark, { repeat:.931 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

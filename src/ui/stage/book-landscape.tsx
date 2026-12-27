@@ -122,6 +122,10 @@ import { createSilkitesPainter } from './silkites-background.ts';
 import { createMastPainter } from './mast-background.ts';
 import { createPolderPainter } from './polder-background.ts';
 import { createNilePainter } from './nile-background.ts';
+import { createGrasslandPainter } from './grassland-background.ts';
+import { createLakesquallPainter } from './lakesquall-background.ts';
+import { createBamboodollPainter } from './bamboodoll-background.ts';
+import { createDraftmarkPainter } from './draftmark-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -155,6 +159,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   earlygrass:1, firstsnow:2, finch:2, pyramid:2,
   gondola:2, honeybee:3, racehorse:2, oxbow:1,
   icedisc:1, reedmoon:2, mistfleet:3, curtainfall:3, silkites:3, mast:2, polder:2, nile:1,
+  grassland:3, lakesquall:1, bamboodoll:4, draftmark:1,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -358,6 +363,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'mast': return createMastPainter(canvas, ink, d.art, offset);
     case 'polder': return createPolderPainter(canvas, ink, d.art, offset);
     case 'nile': return createNilePainter(canvas, ink, d.art, offset);
+    case 'grassland': return createGrasslandPainter(canvas, ink, d.art, offset);
+    case 'lakesquall': return createLakesquallPainter(canvas, ink, d.art, offset);
+    case 'bamboodoll': return createBamboodollPainter(canvas, ink, d.art, offset);
+    case 'draftmark': return createDraftmarkPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

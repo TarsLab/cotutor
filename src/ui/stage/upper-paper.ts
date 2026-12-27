@@ -65,6 +65,20 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
     { anchor:753, keep:[333,1123], carry:353, avoid:(_x,local) => local>288 && local<1125, fold:(_local,lower) => 1-ease(990,1222,lower) },
   ],
   nile:[{ anchor:129, below:[821,1344], avoid:(x,local) => local < 310 || (local > 1221 && x<565), fold:(local) => ease(383,535,local) }],
+  // 六上第一批
+  grassland:[
+    { anchor:687, below:[598,1297], avoid:(x,local) => (local>1182 && local<1281 && x<579), fold:(_local,lower) => 1-ease(793,1098,lower) },
+    { anchor:687, carry:69, below:[591,1306], fold:(_local,lower) => 1-ease(836,1119,lower) },
+    { anchor:0, bottom:567, carry:408, below:[379,562] },
+  ],
+  lakesquall:[{ anchor:688, top:669, avoid:(x,local) => local >= 998 && local < 1168 && x>571 }],
+  bamboodoll:[
+    { anchor:721, below:[625,1248], avoid:(x,local) => local>221 && local<514 || (local>1195 && x>126), fold:(_local,lower) => 1-ease(825,1081,lower) },
+    { anchor:0, below:[682,1361], fold:(local) => ease(217,429,local) },
+    { anchor:683, below:[669,1343], fold:(_local,lower) => 1-ease(859,1201,lower) },
+    { anchor:0, bottom:430, carry:247 },
+  ],
+  draftmark:[{ anchor:719, keep:[651,1114], avoid:(x,local) => (local>=270 && x>655 && local<837) || (local>=638 && local<1115), fold:(_local,lower) => 1-ease(1094,1307,lower) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

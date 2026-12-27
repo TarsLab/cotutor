@@ -812,6 +812,34 @@ const nile = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.field,a.river,a.float,a.source,a.road,.5,a.foot,a.face,a.name,a.evening,a.last,1),
   '先看河岸的几种金色汇成一片，靠近塔身分辨石块，再退回夕照');
 
+// 六上第一批。原画尺寸与观察顺序逐篇校验。
+const grassland = z.strictObject({
+  renderer:z.literal('grassland'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(894),
+    plain:unit, flock:unit, crest:unit, dip:unit, past:unit, hush:unit, bird:unit, ribbon:unit, herd:unit, welcome:unit, approach:unit, turn:unit, lead:unit, camp:unit, tea:unit, dance:unit, sunset:unit, part:unit }),
+}).refine(({art:a}) => inOrder(0,a.plain,a.flock,a.crest,a.dip,a.past,a.hush,a.bird,a.ribbon,a.herd,a.welcome,.5,a.approach,a.turn,a.lead,a.camp,a.tea,a.dance,a.sunset,a.part,1),
+  '同一片近草、远丘和河带量出远近。先见羊群上下，行过寂静地带才见远马和来客');
+const lakesquall = z.strictObject({
+  renderer:z.literal('lakesquall'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(744), height:z.literal(344),
+    cloud:unit, ink:unit, shore:unit, pearl:unit, rain:unit, wind:unit, split:unit, clear:unit, glass:unit }),
+}).refine(({art:a}) => inOrder(0,a.cloud,a.ink,a.shore,a.pearl,a.rain,.5,a.wind,a.split,a.clear,a.glass,1),
+  '一重山和船头留在原处作参照，先云后雨，横风掀开之后才看见水天相接');
+const bamboodoll = z.strictObject({
+  renderer:z.literal('bamboodoll'), ...controls, clock:readingClock(320), sound:threeAccents,
+  art:z.strictObject({ width:z.literal(786), height:z.literal(509),
+    poles:unit, torso:unit, arms:unit, string:unit, desk:unit, slit:unit, pull:unit, pose:unit, swing:unit, pair:unit, jam:unit, gear:unit, shell:unit, loose:unit, ring:unit, screen:unit, down:unit, empty:unit, glass:unit, teacher:unit, quiet:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.poles,a.torso,a.arms,a.string,a.desk,a.slit,a.pull,a.pose,a.swing,.5,a.pair,a.jam,a.gear,a.shell,a.loose,a.ring,a.screen,a.down,a.empty,a.glass,a.teacher,a.quiet,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '一节身体、八节四肢和一根鞋线分别定位。脚落在桌缝边，线一松一紧才带动关节');
+const draftmark = z.strictObject({
+  renderer:z.literal('draftmark'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(341),
+    empty:unit, elephant:unit, board:unit, deep:unit, mark:unit, back:unit, rise:unit, load:unit, line:unit, equal:unit, repeat:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.empty,a.elephant,a.board,a.deep,a.mark,.5,a.back,a.rise,a.load,a.line,a.equal,a.repeat,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '水线固定，刻痕在船身上，载重改变时跟随船身。待刻痕再次齐平再比较');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -830,6 +858,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   pinebrook, egret, osmanthus, peanut, tunnel, speed, solar, sewing,
   gondola, honeybee, racehorse, oxbow,
   icedisc, reedmoon, mistfleet, curtainfall, silkites, mast, polder, nile,
+  grassland, lakesquall, bamboodoll, draftmark,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

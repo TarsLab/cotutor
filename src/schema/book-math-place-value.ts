@@ -78,7 +78,13 @@ export function putPlace(text:string,p:number,key:string) {
   return digits.join('').replace(/^□+/,'');
 }
 export const isHeader=(t:PlaceValue)=>t.mode==='数位'||t.mode==='单位';
-export const rackValue=(t:PlaceValue)=>t.mode==='写数'&&t.reading?parseLarge(t.reading)!:t.n??0;
+// 算盘给出从左到右各档靠梁的上、下珠数，最高一档留空。计数器只用普通的十进位珠。
+export const beadDigit=([up,down]:[number,number])=>5*up+down;
+export const rackValue=(t:PlaceValue)=>t.beads?Number(t.beads.map(beadDigit).join('')):
+  t.mode==='写数'&&t.reading?parseLarge(t.reading)!:t.n??0;
+export const loadedRods=(n:number)=>Array.from(String(n),(_,j)=>String(n).length-1-j).filter(p=>digitAt(n,p));
+export const beamX=(p:number)=>730-55*p;
+export const abacusGroups=(n:number)=>Array.from({length:Math.ceil(String(n).length/4)},(_,i)=>i).reverse();
 export function countTo(t:{ n?:number; place?:number; count?:number; down?:boolean },i=t.count!):number {
   return t.n!+(t.down?-1:1)*10**t.place!*i;
 }
@@ -93,6 +99,7 @@ export function placeAnswers(t:PlaceValue):string[] {
   const n=rackValue(t),p=t.place??0;
   switch(t.mode) {
     case '数位':case '单位':return Array.from({length:t.count!},(_,j)=>units[p+j]+(t.mode==='数位'?'位':''));
+    case '算盘':case '拨数':return [String(n)];
     case '读数':return [readLarge(n)];
     case '写数':return [String(n)];
     case '数数':return [String(countTo(t))];
@@ -125,7 +132,17 @@ export function placeLayout(t:PlaceValue) {
 export function placeValueDrawing(t:PlaceValue,plan:ReturnType<typeof layout>){
   const {groups,x,columns,n}=placeLayout(t),p=t.place??0;
   const segment=(g:number,y:number)=>swipe([x(g*4+3)-16,y],[x(g*4)+16,y]);
-  if(isHeader(t)) {
+  if(t.mode==='算盘') {
+    plan.add('ready',tap(beamX(0),34),undefined,'标明个位的那一档在右边');
+    const first=beamX(String(n).length-1);
+    plan.add('group',swipe([first,69],[first,225]),undefined,'只数靠梁的珠子，上珠一颗算五，下珠一颗算一');
+    for(const g of abacusGroups(n)) plan.add('group',swipe([beamX(g*4+3),281],[beamX(g*4),281]),
+      undefined,ranks[g]+'的四档一起读');
+  } else if(t.mode==='拨数'){
+    plan.add('ready',swipe([x(0),62],[x(columns-1),62]),undefined,'从个位向左分级，先找最高位');
+    for(const i of loadedRods(n)) plan.add('move',swipe([x(i),83],[x(i),220]),undefined,
+      units[i]+'位拨'+digitAt(n,i)+'颗');
+  } else if(isHeader(t)) {
     plan.add('ready',tap(x(p),72),undefined,'从右边数到这一列');
     for(const [i,name] of placeAnswers(t).entries()) plan.add('group',tap(x(p+i),185),undefined,'对应名称是'+name);
   } else if(t.mode==='数数') {

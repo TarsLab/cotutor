@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { mathMark, toggleChoice, type MathBlank } from '../../schema/book-math-lesson.ts';
-import { countTo, digitAt, isHeader, leadingDifference, maxPlace, placeInk, placeLayout, placeEntry, putPlace, ranks,
+import { Abacus, AbacusPicture } from './book-math-abacus.tsx';
+import { countTo, digitAt, loadedRods, isHeader, leadingDifference, maxPlace, placeInk, placeLayout, placeEntry, putPlace, ranks,
   readKeys, units, type PlaceValue } from '../../schema/book-math-place-value.ts';
 import './book-math-place-value.css';
 
@@ -14,10 +15,14 @@ const shown=(n:number,p:number)=>String(n).at(-1-p)??'';
 const stack=(label:string,x:number,y:number,size:number,fill:string)=>
   Array.from(label,(ch,i)=><text key={i} x={x} y={y+(i-(label.length-1)/2)*size} fill={fill} fontSize={size}>{ch}</text>);
 export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:number;fraction:number}) {
+  if(t.beads) return <AbacusPicture tool={t} step={step} fraction={fraction}/>;
   const {n,x,groups,places,pitch}=placeLayout(t),p=t.place??0, time=step+fraction;
-  const k=Math.floor(time+.13),count=t.mode==='数数',head=isHeader(t);
-  const before=count?countTo(t,Math.min(t.count!,Math.max(0,step-1))):n;
-  const after=count?countTo(t,Math.min(t.count!,Math.max(0,step))):n;
+  const placing=t.mode==='拨数', rods=placing?loadedRods(n):[];
+  const partial=(k:number)=>rods.slice(0,Math.max(0,k)).reduce((v,i)=>v+digitAt(n,i)*10**i,0);
+  const k=Math.floor(time+.13),count=t.mode==='数数'||placing,head=isHeader(t);
+  const rod=placing?rods[step-1]:p;
+  const before=placing?partial(step-1):count?countTo(t,Math.min(t.count!,Math.max(0,step-1))):n;
+  const after=placing?partial(step):count?countTo(t,Math.min(t.count!,Math.max(0,step))):n;
   const current=count && step>0 && fraction>.64 ? after:before;
   const compare=t.mode==='比较',diff=compare?leadingDifference(n,t.other!):-1;
   const trim=t.mode==='改写'||t.mode==='近似';
@@ -31,7 +36,7 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
       const g=Math.floor(i/4),u=x(i),v=shown(current,i),other=compare?shown(t.other!,i):'';
       const inGroup=i>=p && i<p+t.count!;
       const bright=head?inGroup && i-p+1===Math.max(step,1):compare?step>0 && i===diff:
-        count?i===p || change>p && i<=change && i>p:trim?i===p || step>=2 && i===p-1:
+        count?i===rod || !placing && change>p && i<=change && i>p:trim?i===p || step>=2 && i===p-1:
         t.mode==='位值'?i===p:step>0 && groups[step-1]===g;
       const label=units[i]+(count || t.mode==='单位'?'':'位');
       const textPosition=compare?195:234;
@@ -47,7 +52,7 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
         </>:count?<>
           <path d={'M'+u+' 87V235'} stroke={tones[g]} strokeWidth="4"/>
           {Array.from({length:digitAt(current,i)},(_,j)=><rect key={j} x={u-16} y={216-14*j} width="32" height="12" rx="6" fill={tones[g]}/>)}
-          {step>0 && fraction<=.64 && i===p && before!==after &&
+          {step>0 && fraction<=.64 && i===rod && before!==after &&
             <rect x={u-16} y={81+(t.down?1-fraction/.64:fraction/.64)*(135-14*digitAt(t.down?after:before,i))} width="32" height="12" rx="6" fill="#c3611d"/>}
           <text x={u} y="248" fontSize="22">{v}</text>
         </>:<>
@@ -95,8 +100,8 @@ export function PlaceValueLab(props:Props) {
   const [locate,position]=useState(false);
   if(isHeader(t)) return <Header {...props}/>;
   const current=b.kind==='placeKeys'?placeEntry(b,at(id))??'':'';
-  const counting=t.mode==='数数',reading=t.mode==='读数',writing=t.mode==='写数';
-  const value=counting?Number(current||t.n):t.n!;
+  const placing=t.mode==='拨数',counting=t.mode==='数数'||placing,reading=t.mode==='读数',writing=t.mode==='写数'||!!t.beads;
+  const value=counting?Number(current||(placing?0:t.n)):t.n!;
   const {groups}=placeLayout(t);
   const width=writing?(t.listen??3):counting?Math.max(groups.length,Math.ceil(String(value).length/4)):groups.length;
   const gs=Array.from({length:width},(_,i)=>width-1-i);
@@ -104,6 +109,8 @@ export function PlaceValueLab(props:Props) {
   const dial=(sign:number)=>value+sign*10**selected;
   const keys=reading?readKeys:'1234567890', max=reading?30:width*4;
   return <div className="bk-place" data-paper-cell={b.kind==='placeKeys'?id:undefined}>
+    {t.beads&&<Abacus beads={t.beads} selected={selected} disabled={disabled}
+      select={i=>{choose(i);position(true);}}/>}
     <div className="bk-place-groups">{gs.map(g=><div key={g} style={{color:tones[g],background:fills[g]}}>
       <div className="bk-place-rank">{ranks[g]}</div>
       <div className="bk-place-cols">
@@ -124,7 +131,9 @@ export function PlaceValueLab(props:Props) {
     {counting && <div className="bk-math-options">
       <button type="button" disabled={disabled || dial(-1)<0} onClick={()=>put(String(dial(-1)))}>退一颗</button>
       <button type="button" disabled={disabled || dial(1)>maxPlace} onClick={()=>put(String(dial(1)))}>拨一颗</button>
-      <button type="button" disabled={disabled || !current} onClick={()=>{put('');choose(t.place!);}}>回到起数</button>
+      <button type="button" disabled={disabled || !current} onClick={()=>{put('');choose(t.place??0);}}>{placing?'清空计数器':'回到起数'}</button>
+      {placing && <button type="button" disabled={disabled||!digitAt(value,selected)}
+        onClick={()=>put(String(value-digitAt(value,selected)*10**selected))}>清这一档</button>}
     </div>}
     {(reading||writing) && <>
       <div className="bk-place-answer" aria-live="polite">{current||(reading?'照读的顺序摆字':'从最高位开始写')}</div>

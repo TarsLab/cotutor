@@ -19,3 +19,9 @@
 .bk-place-answer { min-height:2em; font-size:1em; line-height:1.5; border-bottom:2px solid #689d9d; overflow-wrap:anywhere; }
 .bk-place .bk-math-options,.bk-place-head .bk-math-options { max-width:548px; margin:.55em auto 0; gap:7px; }
 .bk-place .bk-math-options button { min-width:47px; }
+/* 先看全盘，再把所选一档单独放大。左右按钮在窄屏上也能逐档走。 */
+.bk-abacus > svg { display:block; width:min(100%,680px); margin:.5em auto; }
+.bk-abacus [role=button] { cursor:pointer; }
+.bk-abacus-zoom { display:flex; gap:.8em; justify-content:center; align-items:center; font-size:max(16px,.8em); margin:.5em auto; }
+.bk-abacus-zoom svg { flex:0 0 62px; width:62px; height:182px; }
+.bk-abacus-zoom .bk-math-options button { padding:.3em .5em; }

@@ -104,7 +104,20 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool, productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool, quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool, paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool, treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool, cageTableTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool,
+  borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool,
+  tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool,
+  decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool,
+  studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool,
+  puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool,
+  placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool,
+  productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool,
+  quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
+  paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
+  treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
+  cageTableTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
+  wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),

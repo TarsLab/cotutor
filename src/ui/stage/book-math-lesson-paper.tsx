@@ -92,7 +92,7 @@ import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { divisionDraft } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { mathRows, mathSelections, toggleChoice } from '../../schema/book-math-lesson.ts';
+import { mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-lesson.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
@@ -144,10 +144,32 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
   </div>;
 }
 
+// 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
+const sideRoom = new Set<MathTool['kind']>([
+  'pace', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'quantity', 'basket',
+  'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
+  'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
+  'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
+  'decimalLine', 'decimalOrder', 'overlap', 'decimalCards',
+]);
+function needsSideRoom({ tool, blanks, calculator }: MathPart) {
+  return calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
+    blanks.some(b => b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && longPairs(b));
+}
+
+// 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
+const writtenByTool = new Set<MathBlank['kind']>([
+  'legPairs', 'paperArc', 'zooTrip', 'ownNumber', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
+  'edgeGroups', 'setLine', 'pairPlot', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
+  'barHeights', 'ray', 'segment', 'faces',
+]);
+
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quadChange'||p.tool.kind==='paperBand'||p.tool.kind==='headingDial'||p.tool.kind==='campusMap'||p.tool.kind==='topicTree'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='tileAssembly'||p.tool.kind==='treasurePlan'||p.tool.kind==='numberWorkshop'||p.tool.kind==='zooMap'||p.tool.kind==='paperAngle'||p.tool.kind==='tunnel'||p.tool.kind==='cage'||p.tool.kind==='cageTable'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(needsSideRoom) || undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -297,7 +319,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1) || blank.kind === 'legPairs' || blank.kind === 'paperArc' || blank.kind === 'zooTrip' || blank.kind === 'ownNumber' || blank.kind === 'landmarks' || blank.kind === 'assembly' || blank.kind === 'sliceLines' || blank.kind === 'shapeLoops' || blank.kind === 'edgeGroups' || blank.kind === 'setLine' || blank.kind === 'pairPlot' || blank.kind === 'terms' || blank.kind === 'baskets' || blank.kind === 'cardMaximum' || blank.kind === 'deal' || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
+        if (pair(index - 1) || writtenByTool.has(blank.kind)) return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');
@@ -355,7 +377,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
                 disabled={disabled} onClick={() => change(id, toggleChoice(blank, at(id), i))}>{label}</button>)}
             </div>
             : field(group, index)}
-          {blank.suffix && <span>{blank.suffix}</span>}
+          {'suffix' in blank && blank.suffix && <span>{blank.suffix}</span>}
         </div>;
       })}</div>}
       {(part.tool.kind === 'longDivision' && divisionDraft(part.tool) || part.tool.kind === 'longProduct' && productDraft(part.tool)) &&

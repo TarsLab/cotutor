@@ -62,7 +62,8 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!normalized || !script || !main || !q.teacher?.teaching ||
       (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' &&
-        !(normalized.layout === 'mathLesson' && (q.kind === 'group' || q.kind === 'figure' || q.kind === 'note'))))
+        !(normalized.layout === 'mathLesson' && (q.kind === 'group' || q.kind === 'figure' || q.kind === 'note')) &&
+        !(q.kind === 'group' && normalized.layout === 'relations' && normalized.model.kind === 'reflection')))
     throw new Error(q.id + '：无效的互动题');
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));

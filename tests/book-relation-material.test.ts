@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { compileActivity } from '../src/memory/textbook-activity-index.ts';
 import { checkRelation } from '../src/runtime/journal/book-relation-grade.ts';
 import { checkWord } from '../src/runtime/journal/book-word-grade.ts';
 import { guideOnly, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
@@ -149,6 +150,13 @@ try {
     fields += p.groups.flat().length;
     assert.notDeepEqual(pictures, original.starts.map((_, i) => board(original, i)), zone);
     if (p.layout === 'relations' && p.model.kind === 'reflection') {
+      // 有的册把涂花自评单独编成题组，仍按每行一个入口播放，不给个人感受配答案。
+      const group = mathLesson(zone, original, []).zones[0];
+      group.explanation!.follow = initialFollow(zone, group.explanation!);
+      const compiled = compileActivity(original.page, { ...group, kind:'group' }, null, 'a'.repeat(64));
+      assert.deepEqual(compiled.starts, original.starts);
+      assert.deepEqual(compiled.groups, []);
+      assert.throws(() => compileActivity(original.page, { ...group, kind:'figure' }, null, 'a'.repeat(64)), /无效的互动题/);
       const first = pictures[1];
       assert.ok(first.kind === 'relations' && first.display === 'memory' && first.thought === '我数了……');
     } else {

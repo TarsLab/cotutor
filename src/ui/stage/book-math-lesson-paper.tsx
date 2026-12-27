@@ -36,6 +36,7 @@ import { SumGridLab } from './book-math-sum-grid.tsx';
 import { MakeFormulaLab } from './book-math-make-formula.tsx';
 import { CubeViewsLab } from './book-math-cube-views.tsx';
 import { LawExamplePaper } from './book-math-operation-law.tsx';
+import { PairCards } from './book-math-regroup.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -153,7 +154,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -385,6 +386,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <NetworkPaper g={blank} pictures={part.tool.kind==='cubeViews'?part.tool.pictures:undefined} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
             : blank.kind === 'shade'
             ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'choice' && part.tool.kind==='regroup'
+            ? <PairCards tool={part.tool} disabled={disabled} id={id} field={blank} ink={at(id)} onChange={ink=>change(id,ink)}/>
             : blank.kind === 'choice'
             ? <div className="bk-math-options" data-paper-cell={id} role="group" aria-label={blank.label}>
               {blank.choices.map((label, i) => <button key={i} type="button" aria-pressed={selected.includes(label)}

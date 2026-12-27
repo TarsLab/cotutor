@@ -17,6 +17,9 @@ export function mathSlot(plan: MathLessonPlan, cell: string) {
   return { part, column, blank: part.blanks[column] };
 }
 
+// 简便计算只核对数值，允许末尾补零。按十进制字符比较，长小数也不会因舍入而相等。
+const stripZeros=(s:string)=>s.replace(/^0+(?=\d)/,'').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+
 export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string, key: string): PaperVerdict {
   const field = mathSlot(plan, cell);
   if (!field || !read || read === '?') return 'unclear';
@@ -38,6 +41,8 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
     if (value.endsWith('(' + blank.suffix + ')')) value = value.slice(0, -blank.suffix.length - 2);
     else if (value.endsWith(blank.suffix)) value = value.slice(0, -blank.suffix.length);
   }
+  if (part.tool.kind==='regroup' && blank.kind==='expression' && /^\d+(?:\.\d+)?$/.test(value) &&
+      answers.some(v=>stripZeros(v)===stripZeros(value)))return 'correct';
   if (answers.some(v => mathText(v) === value)) return 'correct';
   // 算完小括号后，书上保留的中括号也可以改写成小括号。不能省掉这一层。
   if (part.tool.kind === 'order' && blank.kind === 'expression' &&

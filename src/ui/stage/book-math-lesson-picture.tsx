@@ -94,6 +94,7 @@ import { SumGridPicture } from './book-math-sum-grid.tsx';
 import { MakeFormulaPicture } from './book-math-make-formula.tsx';
 import { CubeViewsPicture } from './book-math-cube-views.tsx';
 import { OperationLawPicture } from './book-math-operation-law.tsx';
+import { RegroupPicture } from './book-math-regroup.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -171,6 +172,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'makeFormula': return <MakeFormulaPicture tool={tool} step={step} fraction={t}/>;
     case 'cubeViews': return <CubeViewsPicture tool={tool} step={step} fraction={t}/>;
     case 'operationLaw': return <OperationLawPicture tool={tool} step={step} fraction={t}/>;
+    case 'regroup': return <RegroupPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

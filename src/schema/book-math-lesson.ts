@@ -37,6 +37,7 @@ import { stepShapeDrawing } from './book-math-step-shape.ts';
 import { joinShapesDrawing } from './book-math-join.ts';
 import { areaGridDrawing } from './book-math-area-grid.ts';
 import { unitGridDrawing } from './book-math-unit-grid.ts';
+import { tallyDrawing } from './book-math-tally.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -168,6 +169,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'unitGrid':
       unitGridDrawing(tool, drawing);
+      break;
+    case 'tally':
+      tallyDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

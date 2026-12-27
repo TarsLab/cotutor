@@ -1,9 +1,9 @@
 /**
  * 每条船画出固定的座位，孩子可以增减船只，把想留下的组合逐行记到答卷。
- * 没记下的组合可继续试摆。交给老师时只呈现已经记录的方案。
+ * 找全租法时交已记录的行，比租金时交当前选择并保留试过的方案。
  */
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { cost, fleetInk, fleetName, readFleet, rentals, seats, trials, type Boats, type Fleet, type Rental } from '../../schema/book-math-rental.ts';
+import { compareRows, transportName, cost, fleetInk, fleetName, readFleet, rentals, seats, trials, type Boats, type Fleet, type Rental } from '../../schema/book-math-rental.ts';
 
 const ink='#1b4154',blue='#1765a2',teal='#087665';
 function Deck({t,boats}:{t:Rental;boats:Boats}){
@@ -23,6 +23,28 @@ function Deck({t,boats}:{t:Rental;boats:Boats}){
   })}</>;
 }
 export function RentalPicture({tool:t,step,fraction}:{tool:Rental;step:number;fraction:number}){
+  if(t.compare){
+    const list=compareRows(t),p=list[Math.min(step,list.length-1)],n=seats(t,p);
+    if(step>=list.length)return <g textAnchor="middle" fontSize="30">
+      {list.map((row,i)=>{
+        const y=170+(i-(list.length-1)/2)*62;
+        return <g key={i} fill={ink}>
+          <rect x="55" y={y-27} width="690" height="54" rx="12" fill={i%2?'#e3f4ef':'#e7f0ff'}/>
+          <text x="221" y={y+10}>{transportName(t,row)}</text>
+          <text x="458" y={y+10}>{seats(t,row)}座</text>
+          <text x="633" y={y+10} fill={teal}>{cost(t,row)}元</text>
+        </g>;
+      })}
+    </g>;
+    return <g textAnchor="middle" fontSize="35" fill={ink}>
+      <text x="400" y="62">{transportName(t,p)}</text>
+      <rect x="61" y="90" width="678" height="68" rx="12" fill="#e7f0ff"/>
+      <text x="400" y="135">{p[0]}×{t.big}＋{p[1]}×{t.small}＝{n}（座）</text>
+      <rect x="61" y="190" width="678" height="68" rx="12" fill="#e3f4ef"/>
+      <text x="400" y="236">{p[0]}×{t.fee![0]}＋{p[1]}×{t.fee![1]}＝{fraction>=1?cost(t,p):'？'}（元）</text>
+      <text x="400" y="310" fill={teal}>{t.people}人，空{n-t.people}座</text>
+    </g>;
+  }
   const list=t.fee?rentals(t):trials(t), done=step>=list.length;
   const p=list[Math.min(step,list.length-1)],sum=seats(t,p);
   if(done) return <g textAnchor="middle">
@@ -60,6 +82,32 @@ export function FleetPaper({id,tool:t,field,ink:strokes,disabled,onChange}:{
     store(rows,next);
   };
   const same=rows.some(([a,b])=>a===draft[0] && b===draft[1]);
+  if(t.compare){
+    const unit=t.compare==='车'?'辆':'条',count=seats(t,draft);
+    return <div className="bk-net-paper" data-paper-cell={id}>
+      <div data-paper-nav className="bk-math-options">
+        {['大','小'].map((s,i)=><span key={s}>
+          <button type="button" disabled={disabled||!draft[i]} aria-label={'少一'+unit+s+t.compare} onClick={()=>change(i,-1)}>−</button>
+          {' '+s+t.compare+' '+draft[i]+' '}
+          <button type="button" disabled={disabled||draft[i]>=(i?field.little:field.large)}
+            aria-label={'多一'+unit+s+t.compare} onClick={()=>change(i,1)}>＋</button>
+        </span>)}
+      </div>
+      <div>当前选择　{transportName(t,draft)}</div>
+      <div>{count} 座　{count<t.people?'还差 '+(t.people-count)+' 座':'空 '+(count-t.people)+' 座'}　{cost(t,draft)} 元</div>
+      <div className="bk-math-options" data-paper-nav>
+        <button type="button" disabled={disabled||same||!count||rows.length>=9}
+          onClick={()=>store([...rows,draft],draft)}>记下以便比较</button>
+        <button type="button" disabled={disabled||!count} onClick={()=>store(rows,[0,0])}>重新摆</button>
+      </div>
+      {rows.map((row,i)=><div key={row.join(',')} className="bk-math-options" data-paper-nav>
+        <button type="button" aria-pressed={draft.join()===row.join()} disabled={disabled} onClick={()=>store(rows,row)}>
+          {transportName(t,row)}　{seats(t,row)} 座　{cost(t,row)} 元
+        </button>
+        <button type="button" disabled={disabled} aria-label={'去掉第'+(i+1)+'行'} onClick={()=>store(rows.filter((_,k)=>k!==i),draft)}>去掉</button>
+      </div>)}
+    </div>;
+  }
   return <div className="bk-net-paper" data-paper-cell={id}>
     <div data-paper-nav="">
       <svg viewBox="0 0 800 205" role="img" aria-label={fleetName(draft)} style={{touchAction:'pan-y'}}>

@@ -154,7 +154,7 @@ const sideRoom = new Set<MathTool['kind']>([
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
-  'decimalLine', 'decimalOrder', 'overlap', 'decimalCards',
+  'decimalLine', 'decimalOrder', 'overlap', 'decimalCards', 'rental',
 ]);
 function needsSideRoom({ tool, blanks, calculator }: MathPart) {
   return calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||

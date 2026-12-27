@@ -1,6 +1,6 @@
 /**
  * 按大船条数从零起试，剩下的人再坐小船。比较价格时也检查未坐满的租法。
- * 作答时保存草稿和已经记下的方案，只核对记下的船数，记录顺序不影响结果。
+ * 找全租法时核对记下的行。选最省的方案时允许有空座，只核对孩子选中的当前组合。
  */
 import type { MathTool,MathBlank } from './book-math-lesson.ts';
 import { tap, swipe, type Point } from './book-lesson-story.ts';
@@ -25,12 +25,25 @@ export function cheapest(t:Rental) {
   return possible.filter(p=>cost(t,p)===min);
 }
 export const fleetName=([a,b]:Boats)=>'大船'+a+'条，小船'+b+'条';
+export function transportName(t:Rental,[a,b]:Boats) {
+  return t.compare==='车'?'大车'+a+'辆，小车'+b+'辆':fleetName([a,b]);
+}
+// 示范只比较几种有代表性的租法，验算仍穷举每种大车数对应的最少小车数。
+export function compareRows(t:Rental){
+  const n=Math.ceil(t.people/t.big);
+  return [...new Set([n,n-1,Math.max(n-2,0),cheapest(t)[0][0],0])].map((a):Boats=>
+    [a,Math.max(0,Math.ceil((t.people-a*t.big)/t.small))]);
+}
 export function fleetDemo(t:Rental) {
   if(!t.fee) return '坐满有'+rentals(t).length+'种租法';
   const best=cheapest(t)[0];
-  return fleetName(best)+'，共'+cost(t,best)+'元';
+  return transportName(t,best)+'，共'+cost(t,best)+'元';
 }
 export function rentalDrawing(t:Rental,plan:ReturnType<typeof layout>) {
+  if(t.compare){
+    for(const _ of compareRows(t))plan.add('group',swipe([206,225],[594,225]),undefined,'先比较人数和座位，再把两笔租金相加');
+    return;
+  }
   for(const [big] of t.fee?rentals(t):trials(t)){
     if(t.fee) plan.add('group',swipe([213,240],[590,240]),undefined,'把大小船的租金合起来');
     else plan.add('ready',tap(400,147),undefined,big?'再多租一条大船，剩下的人怎样坐':'先从只租小船试起');
@@ -62,5 +75,6 @@ export function readFleet(field:Fleet,ink:Point[][]){
 }
 export function fleetMark(field:Fleet,ink:Point[][]){
   const data=readFleet(field,ink);
+  if(field.current)return data?.draft.some(Boolean)?fleetKey([data.draft]):undefined;
   if(data?.rows.length) return fleetKey(data.rows);
 }

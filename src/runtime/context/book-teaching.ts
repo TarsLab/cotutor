@@ -25,7 +25,7 @@ import { longDigits } from '../../schema/book-math-calculator.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
 import { rightAt } from '../../schema/book-math-straight.ts';
-import { readFleet, fleetName } from '../../schema/book-math-rental.ts';
+import { readFleet, fleetName, transportName, seats, cost } from '../../schema/book-math-rental.ts';
 import { tripTicks } from '../../schema/book-math-meeting.ts';
 import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
@@ -423,6 +423,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind === 'fleet' && slot.part.tool.kind === 'rental') {
       const data=readFleet(graph,strokes);
       if (!data) return position;
+      const t=slot.part.tool;
+      if(t.compare){
+        const show=(p:[number,number])=>transportName(t,p)+'，共'+seats(t,p)+'个座位，'+cost(t,p)+'元。';
+        return position+(data.draft.some(Boolean)?'孩子选了'+show(data.draft):'还没有选择。')+
+          (data.rows.length?'另有试摆记录。'+data.rows.map(show).join(''):'');
+      }
       const records=data.rows.length?'孩子已记下'+data.rows.map(fleetName).join('。')+'。':'还没记下方案。';
       return position+records+(data.draft.some(Boolean)?'正在试摆'+fleetName(data.draft)+'。':'');
     }

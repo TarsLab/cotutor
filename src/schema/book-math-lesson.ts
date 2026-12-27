@@ -130,6 +130,7 @@ import { decimalColumnDrawing, columnSeatMark } from './book-math-decimal-column
 import { decimalMixDrawing } from './book-math-decimal-mix.ts';
 import { runningScoresDrawing } from './book-math-running-scores.ts';
 import { shoppingSlipDrawing } from './book-math-shopping-slip.ts';
+import { rideRoutesDrawing } from './book-math-ride-routes.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -530,6 +531,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'shoppingSlip':
       shoppingSlipDrawing(tool, drawing);
+      break;
+    case 'rideRoutes':
+      rideRoutesDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

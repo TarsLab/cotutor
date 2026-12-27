@@ -105,6 +105,7 @@ import { DecimalProofPicture } from './book-math-decimal-proof.tsx';
 import { DecimalRewritePicture } from './book-math-decimal-rewrite.tsx';
 import { DecimalComparePicture } from './book-math-decimal-compare.tsx';
 import { MetricRankPicture } from './book-math-metric-rank.tsx';
+import { DecimalShiftPicture } from './book-math-decimal-shift.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -193,6 +194,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'decimalRewrite': return <DecimalRewritePicture tool={tool} step={step} fraction={t}/>;
     case 'decimalCompare': return <DecimalComparePicture tool={tool} step={step} fraction={t}/>;
     case 'metricRank': return <MetricRankPicture tool={tool} step={step} fraction={t}/>;
+    case 'decimalShift': return <DecimalShiftPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

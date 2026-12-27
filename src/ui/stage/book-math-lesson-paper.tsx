@@ -18,6 +18,7 @@ import { EdgeSortLab } from './book-math-edge-sort.tsx';
 import { QuadChangeLab } from './book-math-quad-change.tsx';
 import { PaperBandLab } from './book-math-paper-band.tsx';
 import { HeadingDialLab } from './book-math-heading-dial.tsx';
+import { CampusMapLab } from './book-math-campus-map.tsx';
 import { QuadLab } from './book-math-quad.tsx';
 import { CreasePreview } from './book-math-crease.tsx';
 import { ShapeHuntLab } from './book-math-shape-hunt.tsx';
@@ -139,7 +140,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quadChange'||p.tool.kind==='paperBand'||p.tool.kind==='headingDial'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='tileAssembly'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quadChange'||p.tool.kind==='paperBand'||p.tool.kind==='headingDial'||p.tool.kind==='campusMap'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='tileAssembly'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -174,6 +175,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'paperBand' && <PaperBandLab tool={part.tool}/>}
       {part.tool.kind === 'headingDial' && part.blanks[0]?.kind==='choice' &&
         <HeadingDialLab tool={part.tool} blank={part.blanks[0]} ink={at(groups[group][0])} disabled={disabled}
+          choose={i=>{const b=part.blanks[0];if(b.kind==='choice')change(groups[group][0],toggleChoice(b,at(groups[group][0]),i));}}/>}
+      {part.tool.kind === 'campusMap' && part.blanks[0]?.kind==='choice' &&
+        <CampusMapLab tool={part.tool} blank={part.blanks[0]} ink={at(groups[group][0])} disabled={disabled}
           choose={i=>{const b=part.blanks[0];if(b.kind==='choice')change(groups[group][0],toggleChoice(b,at(groups[group][0]),i));}}/>}
       {part.tool.kind === 'quad' && <QuadLab tool={part.tool}/>}
       {part.tool.kind === 'crease' && <CreasePreview tool={part.tool} ink={groups[group].map(at)}/>}

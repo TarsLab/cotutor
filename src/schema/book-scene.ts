@@ -894,6 +894,33 @@ const reflections = z.strictObject({
   && accentsFit(s,clock.marks.at(-1)!),
   '岸上和倒影由同一幅画生成，拨水后红花与云影只在水中交织，平复时才合拢');
 
+// 六下第一批。原画尺寸与观察顺序逐篇校验。
+const gander = z.strictObject({
+  renderer:z.literal('gander'), ...controls, clock:readingClock(320), sound:threeAccents,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(1783),
+    mirror:unit, small:unit, latch:unit, yard:unit, chicken:unit, surround:unit, feline:unit, crouch:unit, bristle:unit, leap:unit, calm:unit, cattle:unit, close:unit, leave:unit, wall:unit, garden:unit, flock:unit, call:unit, attempt:unit, fall:unit, return:unit, boy:unit, jump:unit, hold:unit, up:unit, high:unit, ride:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.mirror,a.small,a.latch,a.yard,a.chicken,a.surround,a.feline,a.crouch,a.bristle,a.leap,a.calm,.5,a.cattle,a.close,a.leave,a.wall,a.garden,a.flock,a.call,a.attempt,a.fall,a.return,a.boy,a.jump,a.hold,a.up,a.high,a.ride,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '镜子与房门留作身高的尺度，越过门边才看见猫和牛。第一次扑翅落回地上，抱住雄鹅才一起越过屋顶');
+const dayflow = z.strictObject({
+  renderer:z.literal('dayflow'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(1009),
+    gone:unit, return:unit, bare:unit, willow:unit, petals:unit, pink:unit, ask:unit, palm:unit, bead:unit, goneDrop:unit, light:unit, slant:unit, basin:unit, rice:unit, gaze:unit, hand:unit, night:unit, foot:unit, morning:unit, shadow:unit, smoke:unit, mist:unit, again:unit }),
+}).refine(({art:a}) => inOrder(0,a.gone,a.return,a.bare,a.willow,a.petals,a.pink,a.ask,a.palm,a.bead,a.goneDrop,a.light,a.slant,a.basin,.5,a.rice,a.gaze,a.hand,a.night,a.foot,a.morning,a.shadow,a.smoke,a.mist,a.again,1),
+  '窗外花开叶落能往复，斜光只往前走；水滴和大海融为一处时，风声也要退出');
+const springnight = z.strictObject({
+  renderer:z.literal('springnight'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(675), height:z.literal(914),
+    arrival:unit, rain:unit, dark:unit, night:unit, damp:unit, path:unit, lamp:unit, reflect:unit, morning:unit, wet:unit, heavy:unit }),
+}).refine(({art:a}) => inOrder(0,a.arrival,a.rain,a.dark,a.night,a.damp,.5,a.path,a.lamp,a.reflect,a.morning,a.wet,a.heavy,1),
+  '用同一段野径和船身对照明暗，入夜不移动船灯的位置，晨光落在被水压弯的花梗上');
+const distantgrass = z.strictObject({
+  renderer:z.literal('distantgrass'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(631), height:z.literal(545),
+    roof:unit, drops:unit, green:unit, lane:unit, close:unit, stems:unit, back:unit, spring:unit, willow:unit }),
+}).refine(({art:a}) => inOrder(0,a.roof,a.drops,a.green,a.lane,.5,a.close,a.stems,a.back,a.spring,a.willow,1),
+  '投影同一片泥地上的每一株草，距离拉近只改变遮挡与占地面积。远望有绿意，脚下可以逐株找');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -914,6 +941,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   icedisc, reedmoon, mistfleet, curtainfall, silkites, mast, polder, nile,
   grassland, lakesquall, bamboodoll, draftmark,
   lilac, nightpath, palace, planet, fieldgate, gears, melon, reflections,
+  gander, dayflow, springnight, distantgrass,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

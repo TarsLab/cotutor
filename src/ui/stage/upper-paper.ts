@@ -112,6 +112,21 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
     { anchor:727, below:[649,1354], avoid:(x,local) => local>1111 && local<1274 && x<819, fold:(_local,lower) => 1-ease(833,1145,lower) },
     { anchor:728, carry:237, below:[653,1353], avoid:(x,local) => local>1114 && local<1260 && x<694, fold:(_local,lower) => 1-ease(846,1134,lower) },
   ],
+  // 六下第一批
+  gander:[
+    { anchor:0, below:[659,1317], avoid:(x,local) => (local>257 && local<464 && x>155 && x<927) || (local>1189 && x>117 && x<847), fold:(local) => ease(189,398,local) },
+    { anchor:672, carry:63, below:[605,1339], fold:(_local,lower) => 1-ease(737,1091,lower) },
+    { anchor:710, carry:89, below:[642,1342], fold:(_local,lower) => 1-ease(876,1135,lower) },
+    { anchor:0, carry:66, below:[673,1342], fold:(local) => ease(198,384,local) },
+    { anchor:723, carry:62, below:[613,1330], fold:(_local,lower) => 1-ease(878,1131,lower) },
+    { anchor:722, carry:40, below:[622,1337], fold:(_local,lower) => 1-ease(861,1131,lower) },
+  ],
+  dayflow:[
+    { anchor:0, below:[631,1331], avoid:(x,local) => local>1181 && x<598, fold:(local) => ease(178,399,local) },
+    { anchor:0, bottom:737, carry:51 },
+  ],
+  springnight:[{ anchor:685, below:[287,1322], avoid:(x,local) => x>673 && local<635, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
+  distantgrass:[{ anchor:667, below:[287,1341], avoid:(x,local) => x>611 && local<596, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

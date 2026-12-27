@@ -762,6 +762,17 @@ async function run() {
       await follow.tap();
       await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value)/1000-d)<.02, target);
       await loops(tracks);
+      if (renderer === 'distantgrass') {
+        // 署名到第一句之间可能先转屏再接着读。这时还没收到新的高亮，不该把上一句留在窗外。
+        await page.setViewportSize(wide);
+        await page.waitForTimeout(730);
+        const lit = await stage.locator('.bk-say g[data-say]:not(.bk-gone)').first().boundingBox();
+        assert.ok(lit && lit.y > 45 && lit.y + lit.height < wide.height, title+'暂停转屏仍应看见停下的那句 '+JSON.stringify(lit));
+        assert.equal(await page.evaluate(() => window.bookReading.currentTime), paused);
+        await shot(title + '-暂停转屏');
+        await page.setViewportSize(tall);
+        await page.waitForTimeout(730);
+      }
       // 手指落到滑杆上会收起气泡，重新从老师签调出快慢选项。
       if (!await play.isVisible()) await hold.tap();
       await page.locator('#st-reader[data-content="paused"] #reader-animation').waitFor();
@@ -1096,6 +1107,9 @@ async function run() {
           else await sentence(i,name);
           if (wideCue) {
             const [index, y] = wideCue, bounds = await art.nth(index).boundingBox();
+            // 短声所在句会在随读平移途中转横屏。旧帧若把纸缩回竖屏宽，即使句子露出也算失败。
+            if (task) assert.ok(Math.abs(bounds.width-wide.width)<2,
+              title+'横屏后的页宽应保持在 '+wide.width+'，实际 '+bounds.width+'，'+name);
             const visible = bounds.y + bounds.width * y / 1000;
             assert.ok(visible > 45 && visible < wide.height, title + '横屏随读' + name + '，纵坐标 ' + visible);
             if (springWave || fourth || fifthAutumn || upper) {

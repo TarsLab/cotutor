@@ -339,6 +339,7 @@ export const LANDSCAPE_JS = String.raw`
       'icedisc', 'reedmoon', 'mistfleet', 'curtainfall', 'silkites', 'mast', 'polder', 'nile',
       'grassland', 'lakesquall', 'bamboodoll', 'draftmark',
       'lilac', 'nightpath', 'palace', 'planet', 'fieldgate', 'gears', 'melon', 'reflections',
+      'gander', 'dayflow', 'springnight', 'distantgrass',
       'pinebrook', 'egret', 'osmanthus', 'peanut', 'tunnel', 'speed', 'solar', 'sewing'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';

@@ -1976,7 +1976,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           artTop = landscape.current.manualTop(c.cy, previous![1] / c.s);
           // 同一句中途转屏不会触发下一次高亮。用新窗的高度重新找这一句旁边的画。
           const { on, read } = readNow.current;
-          if (artTop === undefined && on && read?.mode === 'playing' && !gesture.current &&
+          // 刚点“接着读”时，转屏可能先于播放状态到达。暂停在句中也要把原来的高亮留在窗内。
+          const paused = read?.mode === 'paused' && read.reader?.state !== 'done' && !read.whole;
+          if (artTop === undefined && on && (read?.mode === 'playing' || paused) && !gesture.current &&
               performance.now() - lastHand.current >= READ_IDLE_MS) {
             const say = speakingBoxes(read);
             if (say.length) artTop = landscape.current.readingTop(Math.min(...say.map(b => b[1])),
@@ -1985,6 +1987,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         }
         const framed = artTop !== undefined ? clamp({ ...c, cy: artTop + size[1] / (2 * viewScale(size[0])) })
           : flipped ? landscapeCam() : undefined;
+        // 随读平移还没走完就转屏时，旧帧仍带着竖屏的比例和页顶，不能盖回刚取好的横屏画面。
+        if (framed) cancelAnimationFrame(glide.current);
         if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {
           cam.current = clamp(back!.from);
           back = null;

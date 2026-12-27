@@ -455,10 +455,22 @@ try {
     width:744, height:492, moon:.062, fruit:.107, boy:.159, dodge:.196, year:.257, visit:.336, silver:.381, talk:.418, snow:.464, patch:.502, birds:.549, shore:.605, shell:.653, night:.691, rustle:.735, pass:.795, tide:.844, jump:.874, walls:.926, leave:.964, gift:.988 } };
   const reflections: LandscapeDesign = { ...controls, renderer:'reflections', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
     width:1490, height:1039, light:.069, dim:.126, dream:.188, shore:.247, pagoda:.305, mirror:.389, paddle:.449, wide:.48, blend:.525, restore:.563, float:.612, flower:.659, shred:.701, ribbon:.742, weave:.791, clear:.823, again:.854, shake:.897, shard:.929, room:.966, recall:.988 } };
+  const sixthSpringSha = '878f8d7fba64b1f1277be9a5729952ecccbe1cb2c4ba135f9eb668724d20a683';
+  const sixthSpringFolder = join(dir, '.cotutor', 'book-films', sixthSpringSha);
+  await mkdir(sixthSpringFolder, { recursive:true });
+  const gander: LandscapeDesign = { ...controls, renderer:'gander', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:1432, height:1783, mirror:.052, small:.096, latch:.132, yard:.186, chicken:.243, surround:.287, feline:.321, crouch:.371, bristle:.407, leap:.438, calm:.479, cattle:.525, close:.561, leave:.595, wall:.638, garden:.674, flock:.714, call:.752, attempt:.803, fall:.827, return:.847, boy:.872, jump:.897, hold:.916, up:.949, high:.969, ride:.989 } };
+  const dayflow: LandscapeDesign = { ...controls, renderer:'dayflow', art:{
+    width:1432, height:1009, gone:.052, return:.098, bare:.142, willow:.176, petals:.209, pink:.241, ask:.273, palm:.302, bead:.343, goneDrop:.374, light:.401, slant:.436, basin:.484, rice:.546, gaze:.591, hand:.639, night:.718, foot:.757, morning:.798, shadow:.847, smoke:.891, mist:.939, again:.981 } };
+  const springnight: LandscapeDesign = { ...controls, renderer:'springnight', art:{
+    width:675, height:914, arrival:.122, rain:.202, dark:.309, night:.397, damp:.474, path:.552, lamp:.653, reflect:.713, morning:.811, wet:.877, heavy:.955 } };
+  const distantgrass: LandscapeDesign = { ...controls, renderer:'distantgrass', art:{
+    width:631, height:545, roof:.146, drops:.224, green:.338, lane:.433, close:.551, stems:.667, back:.761, spring:.866, willow:.961 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
-    [sixthAutumnFolder,sixthAutumnSha]] as const;
+    [sixthAutumnFolder,sixthAutumnSha],
+    [sixthSpringFolder,sixthSpringSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -500,6 +512,10 @@ try {
     [105,'表里的生物',gears],
     [115,'少年闰土',melon],
     [119,'好的故事',reflections],
+    [32,'骑鹅旅行记（节选）',gander],
+    [49,'匆匆',dayflow],
+    [118,'春夜喜雨',springnight],
+    [119,'早春呈水部张十八员外',distantgrass],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -521,7 +537,8 @@ try {
       'gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
     const sixthAutumn = ['lilac','nightpath','palace','planet','fieldgate','gears','melon','reflections',
       'grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
-    const [shelf, edition] = shelves[sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const sixthSpring = ['gander','dayflow','springnight','distantgrass'].includes(design.renderer);
+    const [shelf, edition] = shelves[sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -645,6 +662,10 @@ try {
   rejectArt(gears, { wonder:.952 });
   rejectArt(melon, { gift:.964 });
   rejectArt(reflections, { recall:.966 });
+  rejectArt(gander, { ride:.969 });
+  rejectArt(dayflow, { again:.939 });
+  rejectArt(springnight, { heavy:.877 });
+  rejectArt(distantgrass, { willow:.866 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

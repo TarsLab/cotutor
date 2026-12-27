@@ -8,7 +8,7 @@ import { mathGroupLimit, mathPart } from '../src/schema/book-math-lesson-source.
 const tool = (a: number, b: number, options: Partial<LongProduct> = {}): LongProduct =>
   ({ kind: 'longProduct', mode: 'column', paper: 'digits', a, b, ...options });
 let count = 0;
-for (let a = 10; a <= 999; a++) for (let b = 11; b < 100; b++) {
+for (let a = 10; a <= 9999; a++) for (let b = 11; b < 100; b++) {
   if (!(b % 10)) continue;
   const { entries, turns } = longProductWork(tool(a,b));
   const sums = [0,0,0];
@@ -56,7 +56,18 @@ assert.equal(longProductWork(tool(106,63)).partials.join(), '318,636');
 assert.equal(longProductWork(tool(160,60,{ mode:'short' })).zeros,2);
 assert.equal(longProductProblem(tool(15,10,{ mode:'short',paper:'answer' }),[digit],['15×10=150'],[['150']]),undefined);
 assert.match(longProductProblem(tool(20,10),[],[],[])!,/末尾零/);
-assert.ok(!longProductTool.safeParse(tool(1000,99)).success && !longProductTool.safeParse(tool(10,100)).success);
+assert.ok(!longProductTool.safeParse(tool(10000,99)).success && !longProductTool.safeParse(tool(10,100)).success);
+const wide=tool(7003,78,{paper:'align'});
+const six=longProductWork(wide);
+assert.equal(six.result,546234);
+assert.equal(six.entries.filter(e=>e.row===2).length,6);
+const widest=tool(9999,99,{paper:'align'}),full=longProductWork(widest);
+const sixBlanks=[choice,...full.fields.map(()=>digit),digit];
+const sixKeys=[['十位'],...full.fields.map(e=>[String(e.digit)]),['989901']];
+assert.equal(sixBlanks.length,18);
+assert.equal(longProductProblem(widest,sixBlanks,['9999×99=989901'],sixKeys),undefined);
+assert.ok(mathPart.safeParse({...part,tool:widest,blanks:sixBlanks}).success);
+assert.equal(longProductWork(tool(2005,85)).result,170425);
 const array = tool(12,13,{ mode:'array',paper:undefined });
 assert.deepEqual(mathDrawing({...part, tool:array,blanks:[]}).frames.map(f=>f.action?.gesture),['swipe','tap','tap','swipe',undefined]);
 assert.match(longProductProblem({...array,a:21},[],[],[])!,/点阵/);

@@ -7,7 +7,7 @@ import type { layout } from './book-lesson-layout.ts';
 import { drag, swipe, tap } from './book-lesson-story.ts';
 
 export type ProductTool = Extract<MathTool, { kind: 'product' }>;
-export const places = ['个', '十', '百', '千', '万'];
+export const places = ['个', '十', '百', '千', '万', '十万'];
 export const placeX = (i: number) => 351 - i * 65;
 export const byPlace = (n: number, pos: number) => Math.floor(n / 10 ** pos) % 10;
 export const alignment = (n: number) => places.slice(0, String(n).length).map(x => x + '位');

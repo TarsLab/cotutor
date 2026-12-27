@@ -66,13 +66,13 @@ function ColumnView({ tool, step, fraction }: Props) {
     note = seen ? out ? '写 ' + written + '，进 ' + out : '写 ' + value : carry ? '别忘了加进位' : '从这一列算起';
   }
   return <g>
-    {Array.from({ length: 5 }, (_, i) => <g key={i}>
+    {Array.from({ length: a >= 1000 ? 6 : 5 }, (_, i) => <g key={i}>
       <rect x={x(i)-26} y="8" width="52" height="318" rx="10" fill={i === active?.pos ? '#fff0d6' : '#f0f6f6'}/>
       {i < String(a).length && <text x={x(i)} y="53">{byPlace(a,i)}</text>}
       {i < 2 && <text x={x(i)} y="111" fill={i === row && (shift || active) ? rust : ink}>{byPlace(b,i)}</text>}
     </g>)}
     <text x={x(String(a).length)} y="111">×</text>
-    <path d="M51 125H365M51 253H365" stroke={ink} strokeWidth="3"/>
+    <path d={a>=1000?"M14 125H365M14 253H365":"M51 125H365M51 253H365"} stroke={ink} strokeWidth="3"/>
     {entries.map(({ row:r,pos,after,digit }, i) => after <= n &&
       <text key={i} x={x(pos + Number(r === 1))} y={partialY[r] + 15} fill={[blue,teal,ink][r]}>{digit}</text>)}
     {shift && <g>

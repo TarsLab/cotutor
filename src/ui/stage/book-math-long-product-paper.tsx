@@ -49,7 +49,7 @@ export function LongProductPaper({ tool, count, field, setup, carries, disabled,
       </div>
     </div>;
   });
-  return <div className="bk-product-work bk-two-rows">
+  return <div className="bk-product-work bk-two-rows" data-wide={width===4||undefined}>
     {choose && <div className="bk-math-options" data-paper-cell={setup} role="group" aria-label="第二行末位">
       <small>第二行末位对齐</small>
       {offsets.map((v,i) => <button key={v} type="button" disabled={disabled} aria-pressed={selected === v}

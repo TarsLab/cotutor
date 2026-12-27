@@ -5,7 +5,7 @@ import { byDigit, longProductWork, offsets, type LongProduct } from './book-math
 import { mathText } from './book-math-order.ts';
 
 export const longProductTool = z.strictObject({
-  kind: z.literal('longProduct'), a: z.int().min(1).max(999), b: z.int().min(10).max(99),
+  kind: z.literal('longProduct'), a: z.int().min(1).max(9999), b: z.int().min(10).max(99),
   mode: z.enum(['array', 'column', 'short']),
   paper: z.enum(['digits', 'align', 'work', 'answer']).optional(),
   given: z.literal(true).optional(), verify: z.literal(true).optional(),

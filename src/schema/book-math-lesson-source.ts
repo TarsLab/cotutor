@@ -118,7 +118,8 @@ const blank = z.discriminatedUnion('kind', [
     many: z.literal(true).optional(), onPage: z.literal(true).optional(), unmarked: text(22).optional() }),
 ]);
 // 单行手写最多九格。竖式按位补写，分行排部分积、余数及横式，仍属同一问。
-export const mathGroupLimit = 15;
+// 最大一行五位部分积、第二行五位、合计六位，再加对齐选项和横式得数。
+export const mathGroupLimit = 18;
 export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
   coupled: z.literal(true).optional(),

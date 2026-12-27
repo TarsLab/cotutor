@@ -1,6 +1,12 @@
 /* 指尖先落在起点，停一拍，再沿图中路线带一次。减少动态效果时，起点、手和终点同时可见。 */
 .bk-touch-cue { pointer-events:none; }
 .bk-touch-finger { filter:drop-shadow(0 2px 1px #19354838); }
+/* 竖式需要同时看两行与进位。用空心圆圈住要点的数字，位置和大小随数位缩放。 */
+.bk-column-product + .bk-touch-cue[data-gesture=tap] .bk-touch-motion,
+.bk-column-product + .bk-touch-cue[data-gesture=tap] .bk-touch-pulse { display:none; }
+.bk-column-product + .bk-touch-cue[data-gesture=tap] .bk-touch-origin {
+  fill:none; stroke:#e45b0b; stroke-width:5px; r:24px;
+}
 @media (prefers-reduced-motion:no-preference) {
   .bk-touch-pulse { animation:bk-touch-pulse 2.35s ease-out infinite; }
   .bk-touch-cue[data-gesture=tap] .bk-touch-finger { animation:bk-touch-press 2.35s ease-in-out infinite; }

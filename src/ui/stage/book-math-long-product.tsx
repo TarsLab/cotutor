@@ -2,6 +2,8 @@
 import { arrayMetrics, longProductWork, partialX as x, partialY, type LongProduct } from '../../schema/book-math-long-product.ts';
 import { byPlace, places, trailing } from '../../schema/book-math-product.ts';
 
+// 进位落在下一列左缘，下一步仍留在原处，不压住第二个乘数。
+const carryX = (col: number) => x(col) - 24;
 const ink = '#193f50', blue = '#12668c', rust = '#a44c1a', teal = '#067560';
 type Props = { tool: LongProduct; step: number; fraction: number };
 function ArrayView({ tool: { a, b }, step, fraction }: Props) {
@@ -86,15 +88,16 @@ function ColumnView({ tool, step, fraction }: Props) {
     {sum && <path d={'M451 235h' + 264 * fraction} stroke={rust} strokeWidth="5" strokeLinecap="round"/>}
     <text x="586" y={sum ? 278 : col?.kind === 'carry' ? 215 : 248} fontSize="31" fill={rust}>{note}</text>
     {col?.kind === 'multiply' && !!active?.carry &&
-      <text x={x(active.pos)-17} y="78" fontSize="23" fill={rust}>{active.carry}</text>}
-    {col?.kind === 'carry' && active && <g transform={'translate(' + (589 + (x(active.pos + 1)-17-589)*fraction) + ' ' + (260-190*fraction) + ')'}>
-      <circle r="18" fill="#ffe0a9"/><text y="8" fill={rust} fontSize="24">{active.out}</text>
+      <text x={carryX(active.pos)} y="78" fontSize="23" fill={rust}>{active.carry}</text>}
+    {col?.kind === 'carry' && active && <g transform={'translate(' + (589 + (carryX(active.pos + 1)-589)*fraction) + ' ' + (260-190*fraction) + ')'}>
+      <circle r="16" fill="#ffe0a9"/><text y="8" fill={rust} fontSize="24">{active.out}</text>
     </g>}
   </g>;
 }
 
 export function LongProductPicture(props: Props) {
-  return <g fontSize="40" fill={ink} fontFamily="ui-rounded, system-ui, sans-serif" textAnchor="middle">
+  return <g className={props.tool.mode === 'column' ? 'bk-column-product' : undefined}
+    fontSize="40" fill={ink} fontFamily="ui-rounded, system-ui, sans-serif" textAnchor="middle">
     {props.tool.mode === 'array' ? <ArrayView {...props}/> : props.tool.mode === 'short' ? <ShortView {...props}/> : <ColumnView {...props}/>}
   </g>;
 }

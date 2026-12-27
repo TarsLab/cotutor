@@ -222,6 +222,12 @@ async function follow() {
           count++;
           if (frame.demo) notes(where, errors);
           if (frame.action) {
+            if (frame.phase==='multiply' && frame.picture.kind==='mathLesson' &&
+                frame.picture.tool.kind==='longProduct' && frame.picture.tool.mode==='column') {
+              const dot=host.querySelector('.bk-touch-origin'), hand=host.querySelector('.bk-touch-motion');
+              if (!dot || getComputedStyle(dot).fill!=='none' || hand?.getBoundingClientRect().width)
+                errors.push(where+' 乘法竖式的操作提示遮住了数字');
+            }
             if (!gesture(host, frame.action, where+' 第 '+(k+1)+' 帧', errors)) {
               errors.push(where+' 第 '+(k+1)+' 帧的手势起点被挡住');
               break;

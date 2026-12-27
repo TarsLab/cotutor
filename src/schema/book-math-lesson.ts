@@ -119,6 +119,7 @@ import { metricChangeDrawing } from './book-math-metric-change.ts';
 import { bookPriceDrawing } from './book-math-book-price.ts';
 import { decimalApproxDrawing } from './book-math-decimal-approx.ts';
 import { triangleHeightDrawing, altitudeMark } from './book-math-triangle-height.ts';
+import { triangleSortDrawing } from './book-math-triangle-sort.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -486,6 +487,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'triangleHeight':
       triangleHeightDrawing(tool, drawing);
+      break;
+    case 'triangleSort':
+      triangleSortDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

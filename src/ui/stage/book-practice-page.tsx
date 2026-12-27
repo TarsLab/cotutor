@@ -9,6 +9,7 @@ import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
 import { usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import type { MathBlank } from '../../schema/book-math-lesson.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -17,7 +18,8 @@ import { pencilY, questionAnchor } from '../../schema/book-squares.ts';
 import './book-practice-page.css';
 
 // 书上把「□○□＝□」印成四个格子。整行共用一支笔，触摸等号或任一格都落到同一答题框。
-export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind; checkbox?: boolean };
+export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind; checkbox?: boolean;
+  option?: Extract<MathBlank, { kind:'choice' }> };
 export function joinEquations(cells: SceneCell[], zones: string[] = []): WritingCell[] {
   const lines = zones.flatMap(zone => {
     const plan = multiplesPlan(zone);
@@ -26,20 +28,27 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
   const blanks = zones.flatMap(zone => {
     const plan = bookPlan(zone);
     if (!plan || !usesFullPaper(plan.layout) && plan.layout !== 'reasoning') return [];
-    return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
+    const options = new Map<string, WritingCell['option']>();
+    if (plan.layout === 'mathLesson') {
+      const ids = plan.groups.flat();
+      plan.parts.forEach((part, i) => part.blanks.forEach((blank, j) => {
+        if (blank.kind === 'choice' && blank.onPage) options.set(ids[plan.fields[i][j]], blank);
+      }));
+    }
+    return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id), option: options.get(id),
       checkbox: sharingOperation(zone) === 'check' || distanceMove(zone) === 'check',
       lengthUnit: plan.layout === 'lengthLesson' ? answerKind(zone, id) === 'unit' : plan.layout === 'practice' && plan.task === 'lengthUnits' }));
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
-  for (const { id, response, lengthUnit, checkbox } of blanks) {
+  for (const { id, response, lengthUnit, checkbox, option } of blanks) {
     const cell = byId.get(id);
     if (!cell) continue;
     // 印刷括号的文字框可能只覆盖半行，按原中心给两个字留出同样的位置。
     if (lengthUnit) {
       const [l, t, r, b] = cell.box, x = (l + r) / 2, y = (t + b) / 2;
       byId.set(id, { ...cell, response, box: [x - 22.5, y - 15.5, x + 22.5, y + 15.5] });
-    } else byId.set(id, { ...cell, response, ...(checkbox && { checkbox }) });
+    } else byId.set(id, { ...cell, response, ...(option && { option }), ...(checkbox && { checkbox }) });
   }
   for (const line of lines) {
     if (!line.every(id => byId.has(id))) continue;

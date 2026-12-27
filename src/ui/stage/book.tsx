@@ -69,6 +69,7 @@ import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
+import { mathMark } from '../../schema/book-math-lesson.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
@@ -706,7 +707,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const cellPaths = (c: WritingCell, strokes: [number, number][][]) => {
     const [x1, y1, x2, y2] = c.box, k = Math.max(x2 - x1, y2 - y1) / CELL_UNIT;
     const width = Math.min(x2 - x1, y2 - y1) * (inSheet(c.id) ? WRITE_WIDTH : TIAN.pen);
-    if (c.checkbox && !readCheck(strokes)) return { paths: [], width };
+    if (c.option || c.checkbox && !readCheck(strokes)) return { paths: [], width };
     if (c.equation || c.response) {
       const question = c.response === 'question';
       const { paths, unit } = equationPaths(c.box, strokes, question);
@@ -718,11 +719,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 数学答卷上的格用答卷那支铅笔,别的格是孩子在书上写的字 */
   const inSheet = (id: string): boolean => !!squares?.cells.includes(id) || questions.some(q => q.groups.some(g => g.includes(id)));
   const cellInk = (c: SceneCell): string => inSheet(c.id) ? WRITE_INK : TIAN.kid;
-  // 输入法听写与手写共用横线。文字编码不能当作笔尖点列画回课本。
+  // 听写和原格选择用孩子自己的文字回显。选项序号不能当作笔尖点列画回课本。
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
-    const oral = c.response === 'question' && decodeOral(strokes);
+    const oral = c.option ? mathMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
     if (!oral) return;
-    const text = oral.replace(/[?？]$/, '') || oral;
+    const text = c.option ? oral : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
     return { text, x: (l + r) / 2, y: (t + b) / 2, size: Math.min((b - t) * .8, (r - l) / text.length) };
   };

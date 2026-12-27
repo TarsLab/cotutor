@@ -17,7 +17,7 @@ import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { mathChoice } from '../src/schema/book-math-lesson.ts';
+import { mathChoice, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, reduceExpression } from '../src/schema/book-math-order.ts';
 import { dependsOnRow, pageParts } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
@@ -35,6 +35,15 @@ for (const bad of ['1(1+2)', '(1+2)1', '(1+2)(3+4)', '1+(2+(3−1))', '-5+6', '0
 assert.equal(mathChoice([[[2, 0]]], ['甲', '乙']), '乙');
 for (const pt of [0, 1.5, 3]) assert.equal(mathChoice([[[pt, 0]]], ['甲', '乙']), undefined);
 assert.equal(mathChoice([[[1, 0], [1, 0]]], ['甲', '乙']), undefined);
+
+const select = { kind:'choice' as const, label:'哪些可以', choices:['一','二','三'], many:true as const };
+const both = toggleChoice(select,toggleChoice(select,[],2),0);
+assert.deepEqual(both,[[[1,0]],[[3,0]]]);
+assert.equal(mathMark(select,both.slice().reverse()),'一、三');
+assert.equal(mathMark(select,toggleChoice(select,both,0)),'三');
+assert.equal(mathMark(select,[[[2,0]],[[2,0]]]),undefined);
+assert.equal(mathMark(select,[[[1,0]],[[3,2]]]),undefined);
+assert.equal(mathMark({...select,many:undefined},both),undefined);
 
 const sha256 = 'e'.repeat(64), id = '3-2', method = '拆成两项', hit = '比一比', printed = '3-结果';
 const sheet: PackedPage = {
@@ -165,6 +174,18 @@ pairs.activity.keys = [['1','2','3'],['3','2','1']];
 pairs.explanation.methods[0].steps[3].write![0].text = '3';
 pairs.explanation.follow.entries[1].frames = [tap('先想第一份'),tap('再想第二份'),show('还可以换。','1+3=4')];
 const pairPages = compile(pairs).content.pages as ZonePage[];
+// 多选可以与另一格配套。只有题稿明确标为原格时，才在原书填入文字。
+const written = structuredClone(pairs);
+const options = { ...select, onPage:true, choices:['1','2','3'] };
+Object.assign(written.activity.parts[1].blanks[1],options);
+written.activity.keys[1] = ['1、3','2','1'];
+written.explanation.methods[0].steps[3].write![0].text = '1、3';
+compile(written);
+written.activity.keys[1][1] = '3、2';
+assert.throws(() => compile(written), /按题面顺序/);
+written.activity.keys[1][1] = '2';
+Object.assign(written.activity.parts[1].blanks[1],{onPage:undefined});
+assert.throws(() => compile(written), /选项与原格/);
 const versions = structuredClone(pairs);
 versions.activity.keys[0].pop();
 assert.throws(() => compile(versions), /配套答案/);

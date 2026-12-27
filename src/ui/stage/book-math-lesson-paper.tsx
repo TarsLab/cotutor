@@ -19,7 +19,7 @@ import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { divisionDraft } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { mathRows, mathChoice } from '../../schema/book-math-lesson.ts';
+import { mathRows, mathSelections, toggleChoice } from '../../schema/book-math-lesson.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
@@ -98,9 +98,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             </div>
           </div>;
         }
-        const selected = blank.kind === 'choice' && mathChoice(at(id), blank.choices);
+        const selected = blank.kind === 'choice' ? mathSelections(at(id), blank.choices, blank.many) : [];
         return <div key={id} className="bk-math-field" data-blank={blank.kind}>
-          <span><Formula text={blank.label}/></span>
+          <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>
           {blank.kind === 'fleet' && part.tool.kind === 'rental'
             ? <FleetPaper {...{ id, disabled }} tool={part.tool} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'trip' && part.tool.kind === 'meeting'
@@ -125,8 +125,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
             : blank.kind === 'choice'
             ? <div className="bk-math-options" data-paper-cell={id} role="group" aria-label={blank.label}>
-              {blank.choices.map((label, i) => <button key={i} type="button" aria-pressed={label === selected}
-                disabled={disabled} onClick={() => change(id, label === selected ? [] : [[[i + 1, 0]]])}>{label}</button>)}
+              {blank.choices.map((label, i) => <button key={i} type="button" aria-pressed={selected.includes(label)}
+                disabled={disabled} onClick={() => change(id, toggleChoice(blank, at(id), i))}>{label}</button>)}
             </div>
             : field(group, index)}
           {blank.suffix && <span>{blank.suffix}</span>}

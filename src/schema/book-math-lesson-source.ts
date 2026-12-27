@@ -61,7 +61,8 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, kind: z.literal('segment'), limit: rulerLimit }),
   z.strictObject({ ...field, kind: z.enum(['digits', 'expression', 'text', 'fraction']) }),
   z.strictObject({ ...field, kind: z.literal('choice'), choices: z.array(text(22)).min(2).max(10)
-    .refine(options => new Set(options).size === options.length) }),
+    .refine(options => new Set(options).size === options.length),
+    many: z.literal(true).optional(), onPage: z.literal(true).optional() }),
 ]);
 // 单行手写最多九格。三位数长除法可纵排三行积、落数、余数及横式，仍属同一问。
 export const mathGroupLimit = 15;
@@ -122,7 +123,14 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         if (issue || printed.includes(id)) return issue ?? '涂色请放在独立作答区';
       }
       if (b.kind === 'fraction' && values.some(v => !/^(?:[01]|\d+\/[1-9]\d*)$/.test(v))) return '分数格的核对依据不符';
-      if (b.kind === 'choice' && (printed.includes(id) || values.some(v => !b.choices.includes(v)))) return '选项、原格或作答依据不符';
+      if (b.kind === 'choice') {
+        if (printed.includes(id) !== !!b.onPage) return '选项与原格不符';
+        if (b.many && b.choices.some(v => v.includes('、'))) return '多选项内不能再用顿号';
+        for (const value of values) {
+          const selected = b.many ? value.split('、') : [value];
+          if (b.choices.filter(v => selected.includes(v)).join('、') !== value) return '选项或作答依据不符，请按题面顺序填写';
+        }
+      }
       if (!part.coupled && new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
       if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';

@@ -100,10 +100,13 @@ reject(x => { x.explanation.methods[0].steps[3].write![0].text = '22'; }, /原�
 reject(x => { x.activity.parts[1].tool.expression = '8×3−12÷4'; }, /脱式示范/);
 reject(x => { x.activity.fields[1].reverse(); }, /小问没有对应/);
 reject(x => { x.activity.pencil = undefined!; }, /入口/);
-// 教材说明和独立表格仅在挂上逐问讲稿后提供跟学入口。
-for (const kind of ['note', 'table'] as const) {
+// 教材说明、独立表格和人物对话仅在挂上逐问讲稿后提供跟学入口。
+for (const kind of ['note', 'table', 'bubble'] as const) {
   const explainer = structuredClone(content);
   explainer.pages[0].zones[0].kind = kind;
+  withBookActivities({},()=>{
+    assert.equal(practicePage(bookGuideAreas(zonesKidPage(explainer.pages[0] as ZonePage))).length,0);
+  },sha256);
   const illustrated = { ...src, anchor:guideAnchor(explainer.pages[0],explainer.pages[0].zones[0]) };
   const asReading = compileGuideUnit(JSON.stringify({v:4,content:explainer,sha256:jsonDigest(explainer)}),
     [{ name:id+'.json',text:JSON.stringify(illustrated) }]).content.pages as ZonePage[];

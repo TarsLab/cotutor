@@ -50,6 +50,7 @@ import { BraceFrameLab } from './book-math-brace-frame.tsx';
 import { PolygonFanLab } from './book-math-polygon-fan.tsx';
 import { JoinCornersLab } from './book-math-join-corners.tsx';
 import { CountTrianglesLab } from './book-math-count-triangles.tsx';
+import { DecimalProductLab, DotPaper } from './book-math-decimal-product.tsx';
 import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx';
 import { RideRoutesLab } from './book-math-ride-routes.tsx';
 import { FallIntervalsLab } from './book-math-fall-intervals.tsx';
@@ -184,7 +185,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const sideRoom = new Set<MathTool['kind']>([
-  'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
   'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
@@ -219,6 +220,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
       {part.tool.kind === 'placeValue' && part.tool.listen &&
         <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
+      {part.tool.kind === 'decimalProduct' && (part.tool.work || part.tool.mode === '变倍' || part.tool.mode === '验算') &&
+        <DecimalProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
         ids={groups[group]} {...{ disabled, at, change }}/> }
       {part.tool.kind === 'placeValue' && part.tool.round && <div className="bk-math-fields">
@@ -489,6 +492,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             : blank.kind==='decimalKeys'
             ? <DecimalKeys cell={blank} id={id} ink={at(id)} onChange={ink=>change(id,ink)} disabled={disabled}
               open={typing===id} toggle={()=>setTyping(typing===id?'':id)}/>
+            : blank.kind === 'choice' && part.tool.kind==='decimalProduct' && part.tool.mode==='点位'
+            ? <DotPaper choices={blank.choices} selected={selected} id={id} disabled={disabled}
+              choose={i=>change(id,toggleChoice(blank,at(id),i))}/>
             : blank.kind === 'choice' && part.tool.kind==='regroup'
             ? <PairCards tool={part.tool} disabled={disabled} id={id} field={blank} ink={at(id)} onChange={ink=>change(id,ink)}/>
             : blank.kind === 'choice'

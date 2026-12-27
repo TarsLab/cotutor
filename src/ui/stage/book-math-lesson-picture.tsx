@@ -140,6 +140,7 @@ import { DoubleCheckPicture } from './book-math-double-check.tsx';
 import { RectangleCountPicture } from './book-math-rectangle-count.tsx';
 import { CashBookPicture } from './book-math-cash-book.tsx';
 import { DecimalPuzzlePicture } from './book-math-decimal-puzzle.tsx';
+import { DecimalProductPicture } from './book-math-decimal-product.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -263,6 +264,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'rectangleCount': return <RectangleCountPicture tool={tool} step={step} fraction={t}/>;
     case 'cashBook': return <CashBookPicture tool={tool} step={step} fraction={t}/>;
     case 'decimalPuzzle': return <DecimalPuzzlePicture tool={tool} step={step} fraction={t}/>;
+    case 'decimalProduct': return <DecimalProductPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

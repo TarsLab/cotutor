@@ -149,6 +149,7 @@ import { doubleCheckDrawing } from './book-math-double-check.ts';
 import { rectangleCountDrawing } from './book-math-rectangle-count.ts';
 import { cashBookDrawing } from './book-math-cash-book.ts';
 import { decimalPuzzleDrawing } from './book-math-decimal-puzzle.ts';
+import { decimalProductDrawing } from './book-math-decimal-product.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -606,6 +607,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'decimalPuzzle':
       decimalPuzzleDrawing(tool, drawing);
+      break;
+    case 'decimalProduct':
+      decimalProductDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

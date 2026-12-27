@@ -117,6 +117,7 @@ import { metricRankDrawing, rankCardsMark } from './book-math-metric-rank.ts';
 import { decimalShiftDrawing } from './book-math-decimal-shift.ts';
 import { metricChangeDrawing } from './book-math-metric-change.ts';
 import { bookPriceDrawing } from './book-math-book-price.ts';
+import { decimalApproxDrawing } from './book-math-decimal-approx.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -478,6 +479,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'bookPrice':
       bookPriceDrawing(tool, drawing);
+      break;
+    case 'decimalApprox':
+      decimalApproxDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

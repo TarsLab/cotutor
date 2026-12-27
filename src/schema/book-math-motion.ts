@@ -1,6 +1,6 @@
 /**
- * 运动的跟学与试摆共用同一组位姿。比较两件物体时只能改变位置，
- * 防止拖动过程替孩子旋转或翻面，错把转过方向的图形算作平移。
+ * 运动的跟学与试摆共用同一组位置与朝向。平移只改位置，旋转只改方向，两种都不翻面。
+ * 三角板的转向用一圈的二十分之一作试摆单位，纸上不要求孩子读角度。
  */
 import type { MathTool } from './book-math-lesson.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
@@ -32,9 +32,25 @@ export function motionDrawing(t:Motion, plan:LessonLayout) {
 }
 
 export const partners=(t:Overlay)=>t.poses.map((_,i)=>i).filter(i=>i!==t.from);
+export const turnStep=18;
+export function overlayMatches(t:Overlay){
+  const base=t.poses[t.from];
+  return partners(t).filter(i=>{
+    const other=t.poses[i];
+    return other.flip===base.flip&&(t.turn?other.angle!==base.angle:other.angle===base.angle);
+  });
+}
+// 旋转比较时副本在待比图上原地转。朝向相同的用一小步展示转动怎样打破重合。
+export function trialTurn(source:Pose,target:Pose){
+  const delta=(target.angle-source.angle+360)%360;
+  return delta>180?delta-360:delta||turnStep;
+}
 export function overlayDrawing(t:Overlay, plan:LessonLayout) {
   const start = origin(t.poses[t.from]);
   plan.frames.push({phase:'ready', action:tap(...start), note:'记住原图的朝向和细节'});
-  for (const i of partners(t)) plan.frames.push({phase:'move', action:drag(start,origin(t.poses[i])),
-    note:'保持方向，平移到第'+(i+1)+'个位置比较'});
+  for (const i of partners(t)) {
+    const at=origin(t.poses[i]);
+    plan.frames.push({phase:'move',action:t.turn?tap(...at):drag(start,at),
+      note:t.turn?'在第'+(i+1)+'个位置试转，比较长边、短边和圆孔':'保持方向，平移到第'+(i+1)+'个位置比较'});
+  }
 }

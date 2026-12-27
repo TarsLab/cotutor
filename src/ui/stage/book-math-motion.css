@@ -4,3 +4,5 @@
 .bk-overlap-pad svg { display:block; width:100%; touch-action:none; background:#f7fbfb; border-radius:14px; }
 .bk-overlap-pad button { color:#20576c; background:#fff; border:1.5px solid #a4c6c7;
   padding:.2em .55em; font-size:max(.8em,16px); min-height:44px; border-radius:11px; }
+.bk-overlay-try { margin-top:6px; display:flex; justify-content:center; flex-wrap:wrap; gap:5px; }
+.bk-overlay-try button { touch-action:manipulation; }

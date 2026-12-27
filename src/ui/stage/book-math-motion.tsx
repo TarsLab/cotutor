@@ -1,6 +1,6 @@
-/** 运动跟学保留起点和两个标记。试摆纸允许孩子把副本平移过去比轮廓，点选涂色另记一笔。 */
+/** 运动跟学保留起点和两个标记。拖动试摆副本不翻面。旋转题可以自己转向，点选涂色另记一笔。 */
 import { useState } from 'react';
-import { moving, origin, partners, travel, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
+import { moving, origin, partners, travel, trialTurn, turnStep, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
 import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-lesson.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { DotBoard } from './book-math-points.tsx';
@@ -83,7 +83,10 @@ function Piece({item,pose,source=false,on=false,ghost=false}:{item:Overlay['item
   const color=source?'#ed765c':on?'#7dd4c7':'#fbfcf9', line=source?'#aa3d30':on?green:ink;
   return <g transform={translate([x,y])+' rotate('+angle+') scale('+(flip?-1:1)+' 1)'} opacity={ghost ? .54 : 1}
     strokeWidth="3.2" strokeLinejoin="round">
-    {item==='fish'?<>
+    {item==='triangle'?<>
+      <path d="M-28 45H28V-45Z" fill={color} stroke={line}/>
+      <circle cx="12" cy="17" r="9" fill="white" stroke={line} strokeWidth="2.5"/>
+    </>:item==='fish'?<>
       <path d="M-25 0Q-45 -3 -61 -21L-56 0L-61 21Q-42 7 -25 0M-17 -11Q-8 -33 15 -32L20 -15M0 14L16 32L24 11"
         fill={color} stroke={line}/>
       <path d="M-35 0Q20 -48 62 0Q20 47 -35 0Z" fill={color} stroke={line}/>
@@ -106,6 +109,10 @@ function Arrangement({tool,picked=[]}:{tool:Overlay;picked?:string[]}) {
 }
 export function OverlayPicture({tool,step,fraction}:{tool:Overlay;step:number;fraction:number}) {
   const src=tool.poses[tool.from], from=origin(src), to=tool.poses[partners(tool)[step-1]];
+  if(tool.turn&&to)return <>
+    <Arrangement tool={tool}/>
+    <Piece item={tool.item} source ghost pose={{...src,x:to.x,y:to.y,angle:src.angle+fraction*trialTurn(src,to)}}/>
+  </>;
   const [x,y]=to?moving(from,origin(to),fraction):from;
   return <>
     <Arrangement tool={tool}/>
@@ -118,18 +125,28 @@ export function OverlayPicture({tool,step,fraction}:{tool:Overlay;step:number;fr
 export function OverlayPaper({tool,blank,ink,disabled,id,onChange}:{tool:Overlay;blank:Extract<MathBlank,{kind:'choice'}>;
   ink:Point[][];disabled:boolean;id:string;onChange(ink:Point[][]):void}) {
   const [over,apply]=useState<number>();
+  const [angle,rotate]=useState(0);
+  function turn(by:number){rotate(a=>(a+by+360)%360)}
   const pick=mathSelections(ink,blank.choices,true), from=tool.from;
   const ghost=(i:number,p:Point)=><g data-paper-nav><Piece item={tool.item} source ghost
-    pose={{...tool.poses[i],x:p[0],y:p[1]}}/></g>;
+    pose={{...tool.poses[i],x:p[0],y:p[1],angle:tool.poses[i].angle+angle}}/></g>;
   return <div className="bk-overlap-pad">
-    <p data-paper-nav>拖红色图形比一比。点其他图形涂色，再点一次取消。</p>
+    <p data-paper-nav>{tool.turn?'把红板拖到另一块上，转动副本比一比。点图形选编号。':'拖红色图形比一比。点其他图形涂色，再点一次取消。'}</p>
     <DotBoard id={id} label={blank.label} points={tool.poses.map(origin)} disabled={disabled} radius={66}
       name={i=>i===from?'原图，点按收回副本':'图形'+(i+1)} pressed={i=>i===from?undefined:pick.includes(String(i+1))}
       preview={(i,p)=>i===from?ghost(i,p):null} join={(i,j)=>apply(i===from?j:undefined)}
-      select={i=>{apply(undefined);if(i!==from)onChange(toggleChoice(blank,ink,partners(tool).indexOf(i)));}}>
+      select={i=>{apply(undefined);rotate(0);if(i!==from)onChange(toggleChoice(blank,ink,partners(tool).indexOf(i)));}}>
       <Arrangement tool={tool} picked={pick}/>
       {over!==undefined && ghost(from,origin(tool.poses[over]))}
     </DotBoard>
-    {over!==undefined && <button type="button" data-paper-nav onClick={()=>apply(undefined)}>收回副本</button>}
+    {over!==undefined && <div className="bk-overlay-try" data-paper-nav>
+      {tool.turn&&<>
+        <button type="button" onClick={()=>turn(-turnStep)}>向左转</button>
+        <button type="button" onClick={()=>turn(turnStep)}>向右转</button>
+        <button type="button" onClick={()=>turn(180)}>转半圈</button>
+        <button type="button" onClick={()=>rotate(0)}>摆正</button>
+      </>}
+      <button type="button" onClick={()=>{apply(undefined);rotate(0)}}>收回副本</button>
+    </div>}
   </div>;
 }

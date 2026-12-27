@@ -17,6 +17,7 @@ import './book-explore-material.css';
 
 export interface TryDraft {
   scratch?: Scratch;
+  resume?: number;
   moves?: number[];
   cards?: number[];
   pin?: number;

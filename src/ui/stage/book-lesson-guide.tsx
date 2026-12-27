@@ -4,6 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { explorePlan } from '../../schema/book-activity.ts';
+import { pageCues } from '../../schema/book-grid-voice.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
@@ -122,25 +123,31 @@ function Picture({ frame, paused, finished, count, complete }: {
 
 // 每个入口按小问键重新挂载。只有选择跟学后才计算教具、预取声音和恢复上一问的板书。
 export function LessonGuide(props: Props) {
-  const [started, setStarted] = useState(false);
+  const [from, begin] = useState<number>();
   const [draft, setDraft] = useState<TryDraft>(() => props.attempts.get(props.start) ?? {});
   const change = (next: TryDraft) => {
     props.attempts.set(props.start, next);
     setDraft(next);
   };
   const plan = explorePlan(props.zone);
-  if (plan && !started) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={() => setStarted(true)}/>;
-  return <Guided {...props} onPrompt={plan ? () => setStarted(false) : undefined}/>;
+  if (plan && from === undefined) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
+  // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
+  function bookmark(resume: number) {
+    if ((draft.resume ?? 0) !== resume) change({ ...draft, resume });
+  }
+  return <Guided {...props} from={from ?? 0} bookmark={plan ? bookmark : undefined}
+    onPrompt={plan ? () => begin(undefined) : undefined}/>;
 }
 
-function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite }:
-  Props & { onPrompt?(): void }) {
+function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
+  Props & { from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = followFrames(zone, start, script).at(-1)!;
     return { start, last, content: <Blackboard frame={last}/> };
   }), [zone, past, script]);
-  const [index, setIndex] = useState(0);
+  const initial = frames[from]?.action ? from : 0;
+  const [index, setIndex] = useState(initial);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
   const [counted, setCounted] = useState(-1);
@@ -153,16 +160,21 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     return () => voice.pause(false, 'notebook');
   }, [voice, writing]);
   const frame = frames[index];
-  const callbacks = useRef({ onProgress, onClose });
-  callbacks.current = { onProgress, onClose };
+  const callbacks = useRef({ onProgress, onClose, bookmark });
+  callbacks.current = { onProgress, onClose, bookmark };
   useEffect(() => {
-    voice.prepare(zone, start, 0, script);
+    // 数数片段也占录音位置，重复的词只占一次。续做时按原句定位，不能把画面序号当录音序号。
+    const cue = initial ? pageCues(zone, start, script).indexOf(frames[initial].speech) : 0;
+    voice.prepare(zone, start, Math.max(0, cue), script);
     return () => voice.stop();
-  }, [zone, start, voice, script]);
+  }, [zone, start, voice, script, initial, frames]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onClose();
-    else callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
-  }, [frame]);
+    else {
+      callbacks.current.bookmark?.(frame.action ? index : 0);
+      callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
+    }
+  }, [frame, index]);
   useEffect(() => {
     if (!frame) return;
     let stopped = false, cancel: () => void;
@@ -236,6 +248,7 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
       <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count} complete={complete}/>
     </GuideRoll>
     {picture.kind === 'explore' && <div className="bk-explore-speech">
+      <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>
       {cards && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}
         onClick={complete}>{frames[index + 1]?.demo ? '看示范' : '下一步'}</button>}

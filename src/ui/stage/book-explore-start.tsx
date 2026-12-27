@@ -32,7 +32,7 @@ export function ExploreChoice({ plan, start, paused, choose }: {
 interface Props extends Omit<TryProps, 'paused'> {
   zone: string; start: number; voice: GridVoice; records?: WorkProps; plan: ExplorePlan; peek?: string;
   onProgress(progress: SquareProgress): void;
-  onClose(): void; onGuide(): void; onWrite?(): void; onChoose?(start: number): void;
+  onClose(): void; onGuide(from: number): void; onWrite?(): void; onChoose?(start: number): void;
 }
 
 export function ExploreStart({ zone, start, voice, plan, records, peek, onProgress, onChoose, onWrite, onClose, onGuide, draft, change }: Props) {
@@ -92,7 +92,7 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
           </button>}
           {question}
         </div>
-        <TryMaterial part={item} draft={draft} change={next => change({ ...next, scratch: draft.scratch })}
+        <TryMaterial part={item} draft={draft} change={next => change({ ...next, scratch: draft.scratch, resume: draft.resume })}
           paused={paused || !!sheet}/>
       </div>
     </div>
@@ -118,7 +118,10 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
           {peek && <button type="button" aria-expanded={hint} disabled={paused} onClick={() => setHint(!hint)}>
             {hint ? '收起提示' : '给点提示'}
           </button>}
-          <button type="button" className="bk-try-guide" disabled={paused} onClick={onGuide}>跟老师做</button>
+          {draft.resume ? <button type="button" className="bk-try-restart" disabled={paused}
+            onClick={() => onGuide(0)}>从头做</button> : null}
+          <button type="button" className="bk-try-guide" disabled={paused}
+            onClick={() => onGuide(draft.resume ?? 0)}>{draft.resume ? '接着做' : '跟老师做'}</button>
         </div>
       </div>
     </div>

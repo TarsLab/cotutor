@@ -51,9 +51,9 @@ window.mount = items => {
   window.items = items;
   bindBookActivities(() => Object.fromEntries(items.map(x => [x.zone, x.plan])));
 };
-window.show = ({ zone, plan, hints }, start, i) => flushSync(() => root.render(
+window.show = ({ zone, plan, hints }, start, i, resume) => flushSync(() => root.render(
   <ExploreStart zone={zone} key={zone+'/'+i} plan={plan} start={start} peek={hints[i]} records={records}
-    voice={voice} draft={{}} change={noop} onChoose={noop} onProgress={noop} onGuide={noop}
+    voice={voice} draft={{resume}} change={noop} onChoose={noop} onProgress={noop} onGuide={noop}
     onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/>));
 window.peek = b => flushSync(() => b.click());
 `;
@@ -115,6 +115,10 @@ function check() {
     require(button && hints[i], '缺观察句入口');
     window.peek(button);
     require(main.querySelector('.bk-try-hint')?.textContent === hints[i], '提示串问');
+    measure();
+    window.show(item, start, i, 1);
+    require(main.querySelector('.bk-try-restart') && main.querySelector('.bk-try-guide').textContent === '接着做',
+      '跟学返回后可重来或继续');
     measure();
     count++;
   }

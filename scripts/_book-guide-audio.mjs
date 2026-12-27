@@ -91,6 +91,14 @@ export async function watchExploreAudio(page, service, question, audio, start, f
       assert.equal(digest(Buffer.from(audio[clip.sha256], 'base64')), clip.sha256);
       offline();
     },
+    async repeatStep(index) {
+      // 先等这一句真的播完。回题面再续做，应只重播这一句，数数从续做后的手势开始。
+      const at = frames.slice(0, index).reduce((n, frame) => n + 1 + (frame.counts?.length ?? 0), 0);
+      const until = Date.now() + 30000;
+      while (ended.filter(selected).length <= at && Date.now() < until) await page.waitForTimeout(100);
+      assert.deepEqual(ended.filter(selected).map(p => p.cue), expected.slice(0, at + 1), '回题前每句按序播完');
+      expected.splice(at + 1, 0, expected[at]);
+    },
     check(generation) {
       offline();
       assert.ok(generation && played.every(p => !p.feedback && p.zone === question.id && p.bound && p.ready &&

@@ -81,6 +81,9 @@
   font:500 clamp(16px,min(2.65vw,3.35vh),26px)/1.48 -apple-system,sans-serif;
   border-top:1px solid #dce5e3; color:#244d58;
 }
+.bk-explore-speech > small {
+  flex:none; font-size:.8em; font-variant-numeric:tabular-nums; color:#486e69; white-space:nowrap;
+}
 .bk-explore-speech > span {
   max-width:33em; max-height:min(6em,21vh); overflow:auto; overscroll-behavior:contain;
   overflow-wrap:anywhere; text-wrap:pretty; text-align:start;

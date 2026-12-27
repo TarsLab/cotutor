@@ -3,7 +3,7 @@
  * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
  * --unit 页数 会从一级目录点进整单元并核对退出重进的位置。
  * --project 其他题号列表 用逗号隔开，检查沿途能打开同一份作品并接着画。
- * --try 读题后直接写、回到本问，转屏再读一次提示。默认也核对读题和单句提示不会进入示范。
+ * --try 看大图、打草稿、独立操作和作答，转屏再读提示，跟学中途回题并续做。默认也核对读题和单句提示不会进入示范。
  * --guide-audio 在临时家庭安装带音包并断网重启，逐句核对普通题跟学录音。不能和点读、交卷合用。
  * 走临时家庭的首页和实际讲稿，默认用本机配音和认图替身，不改孩子的书。
  */
@@ -22,6 +22,7 @@ import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
 import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
+import { followCues } from '../src/schema/book-grid-voice.ts';
 import { guidePeek } from '../src/schema/book-explanation.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';
@@ -299,9 +300,42 @@ async function run() {
   await intro.locator('.bk-try-guide').tap();
   const spoken = guide.locator('.bk-explore-speech');
   const flip = spoken.locator('button');
+  const afterCount = frames.findIndex((frame, i) => frame.action && frames[i - 1]?.counts?.length);
+  const pauseAt = afterCount > 0 ? afterCount : 1;
   for (const frame of frames.filter(f => f.action)) {
     const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
-    const { from, to } = await touchCue(action, 22000);
+    const i = frames.indexOf(frame);
+    let { from, to } = await touchCue(action, 22000);
+    if (opts.try && i === pauseAt) {
+      await trace?.repeatStep(i);
+      await guide.locator('.bk-try-back').tap();
+      await inspect(false);
+      const resume = intro.locator('.bk-try-guide');
+      assert.equal(await resume.textContent(), '接着做');
+      assert.equal(await intro.locator('.bk-try-restart').textContent(), '从头做');
+      const before = cues.length;
+      await shot('回看题目');
+      assert.equal(cues.length, before, '回题面不自动走到示范');
+      const nextVoice = trace && page.waitForRequest(req => req.url().includes('/grid-voice?'));
+      await resume.tap();
+      ({ from, to } = await touchCue(action, 22000));
+      if (trace) {
+        const words = followCues(question.explanation.follow, plan.starts, first);
+        assert.equal(new URL((await nextVoice).url()).searchParams.get('cue'), String(words.indexOf(frame.speech)), '从当前画面的讲词取音');
+      }
+      await shot('接着做');
+      if (!recorded && item.tool.kind === 'clues') {
+        await guide.locator('.bk-try-back').tap();
+        await intro.locator('.bk-try-restart').tap();
+        for (const earlier of frames.slice(0, i)) {
+          await touchCue(stage.locator(at + '[data-step="' + earlier.step + '"] .bk-page-action'), 22000);
+          assert.equal(await spoken.locator('span').textContent(), earlier.speech, '从头做重新走过当前问');
+          await flip.tap();
+        }
+        await touchCue(action, 22000);
+      }
+    }
+    assert.equal(await spoken.locator('small').textContent(), (i + 1) + ' / ' + frames.length);
     assert.equal(await action.getAttribute('aria-label'), frame.speech);
     assert.equal(await spoken.locator('span').textContent(), frame.speech, '当前只给这一句');
     const cards = item.tool.kind === 'clues';
@@ -583,6 +617,7 @@ async function run() {
     } else {
       await guide.locator('.bk-try-back').tap();
       await inspect(false);
+      assert.equal(await intro.locator('.bk-try-guide').textContent(), '跟老师做', '示范结束回题后不跳到答案');
       if (checkAttempt && !item.slots.length) await checkAttempt();
     }
   }

@@ -63,6 +63,7 @@ import { divisionDrawing } from './book-math-division.ts';
 import { longProductDrawing } from './book-math-long-product.ts';
 import { protractorDrawing, rayMark } from './book-math-protractor.ts';
 import { placeValueDrawing, placeMark } from './book-math-place-value.ts';
+import { barChartDrawing, barMark } from './book-math-bar-chart.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -266,6 +267,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'placeValue':
       placeValueDrawing(tool, drawing);
       break;
+    case 'barChart':
+      barChartDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -329,6 +333,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'cut') return cutMark(strokes);
   if (blank.kind === 'tags') return tagMark(blank, strokes);
   if (blank.kind === 'placeKeys') return placeMark(blank, strokes);
+  if (blank.kind === 'barHeights') return barMark(blank, strokes);
   if (blank.kind === 'ray') return rayMark(blank, strokes);
   if (blank.kind === 'angles') return angleMark(blank, strokes);
   if (blank.kind === 'trace') return traceMark(blank, strokes);

@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
 import { rightAt } from '../../schema/book-math-straight.ts';
 import { readFleet, fleetName } from '../../schema/book-math-rental.ts';
 import { tripTicks } from '../../schema/book-math-meeting.ts';
@@ -288,6 +289,17 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (slot.part.tool.kind === 'barChart' && (graph.kind === 'barHeights' || slot.part.tool.ask === '调查')) {
+      const chart=slot.part.tool, survey=chart.ask==='调查';
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      const data=survey?cells?.[lessonExtras(zone,group,spec.page)[2]]??[]:strokes;
+      const slots=chartSlots(chart).filter(s=>!s.given);
+      const values=barValues(slots.length,survey?999:topOfChart(chart),data);
+      if(!values) return position;
+      return position + (survey?'调查人数由孩子记录，允许并列。':'所画直条，不含书上已给的。') +
+        slots.map(({item,name},i)=>item+(chart.series.length>1?'的'+name:'')+
+          (values[i]===undefined?'未画':values[i]+chart.unit)).join('，')+'。';
+    }
     if (graph.kind === 'strides' && slot.part.tool.kind === 'transfer') {
       const pts = readStrides(graph, strokes);
       if (!pts) return position;

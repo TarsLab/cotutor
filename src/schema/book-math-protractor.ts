@@ -43,7 +43,8 @@ export function protractorDemo(t:Protractor){
 export function meterLayout(t:Protractor,lab=false) {
   const spin=t.mode==='转角', base=baseline(t);
   const moving=t.mode!=='读角' && !spin;
-  const skew=moving ? (t.clockwise?16:-16) : 0;
+  // 跟学缩到手机宽度后仍需一段足够长的手势。斜放接近竖直时半径最小。
+  const skew=moving ? (t.clockwise?1:-1)*(lab?16:22) : 0;
   const width=lab?660:800;
   const dots=[0,skew].flatMap(offset=>Array.from({length:181},(_,i)=>polar([0,0],1,base+offset+i)));
   if(spin) dots.push([-1,0],[1,0],[0,1],[0,-1]);
@@ -52,7 +53,7 @@ export function meterLayout(t:Protractor,lab=false) {
   const radius=lab ? 256 : Math.min(238,548/(r-l),245/(d-u));
   const height=lab ? Math.ceil((d-u)*radius)+116 : 340;
   const c:Point=[(width-(l+r)*radius)/2,(height-(u+d)*radius)/2+(moving?12:0)];
-  const from:Point=moving?[c[0]+(t.clockwise?-1:1)*radius*.22,c[1]-radius*.15]:c;
+  const from:Point=moving?[c[0]+(t.clockwise?-1:1)*radius*(lab ? .22 : .31),c[1]-radius*.15]:c;
   const at=(angle:number,size=1)=>polar(c,radius*size,angle);
   const first=at(t.start,.92),last=at(toward(t),.99);
   return { width,height,radius,c,from,first,last,base,skew,at };
@@ -61,7 +62,8 @@ export function protractorDrawing(t:Protractor,plan:ReturnType<typeof layout>) {
   const {c,from,skew,first,last,at}=meterLayout(t);
   if(t.mode==='转角') {
     plan.add('ready',tap(...c),undefined,'固定顶点，留下起始边');
-    plan.add('turn',swipe(first,at(toward(t,Math.min(90,t.opening)),.92)),undefined,'看射线扫过的部分');
+    const end=at(toward(t,Math.min(90,t.opening)),.92);
+    plan.add('turn',t.opening<20?tap(...end):swipe(first,end),undefined,'看射线扫过的部分');
     plan.add('ready',tap(...at(toward(t,t.opening/2),.54)),undefined,'用转过的量判别角');
     return;
   }

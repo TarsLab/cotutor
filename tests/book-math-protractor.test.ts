@@ -24,6 +24,9 @@ for(const clockwise of [true,undefined] as const) for(let start=0;start<360;star
   for(const lab of [true,false]){
     const t={...draw,start,clockwise};
     const {width,height,c,at,first,last}=meterLayout(t,lab);
+    if(!lab) for(const a of mathDrawing({tool:t,blanks:[b],prompt:'画角',lines:1}).frames.map(f=>f.action)) {
+      if(a && a.gesture!=='tap') assert.ok(Math.hypot(a.from[0]-a.to[0],a.from[1]-a.to[1])>=38);
+    }
     assert.equal(bearing(c,first),start);
     assert.equal(bearing(c,last),toward(t));
     for(let n=0;n<=180;n++){
@@ -48,4 +51,5 @@ const moves=(tool:Protractor)=>mathDrawing({tool,blanks:[slot2],prompt:'试试�
 assert.deepEqual(moves(draw),['drag','swipe','tap','tap','swipe',undefined]);
 assert.deepEqual(moves(read),['tap','swipe','tap','swipe',undefined]);
 assert.deepEqual(moves(full),['tap','swipe','tap',undefined]);
+assert.equal(moves({...full,opening:8})[1],'tap');
 console.log('129600 组起边和转向、双圈刻度、短边、整周及不完整的画角核对通过');

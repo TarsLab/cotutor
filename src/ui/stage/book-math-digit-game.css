@@ -1,0 +1,13 @@
+/* 十万位和万位在小屏也对齐。放好的牌保留原色，空位只在当前一行可以点。 */
+.bk-digit-game { max-width:580px; margin:.5em auto; color:#173e50; }
+.bk-dg-play { display:flex; align-items:center; gap:.45em; min-height:55px; flex-wrap:wrap; }
+.bk-dg-play button, .bk-dg-hand { color:white; background:#126b64; border:0; padding:.3em .6em; border-radius:.4em; font:inherit; min-height:44px; }
+.bk-dg-hand { font-size:1.2em; color:#633603; background:#ffe3a5; }
+.bk-dg-title { font-size:.82em; margin:.55em 0 .2em; }
+.bk-dg-row { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(2px,.5vw,6px); }
+.bk-dg-row button { font:inherit; font-weight:bold; min-height:50px; padding:0; border-radius:6px; color:#183d50; border:2px solid #0f7068; background:#d4f0e9; }
+.bk-dg-row button:disabled { border:1.5px solid #79939d; opacity:1; background:#fff; -webkit-text-fill-color:#183d50; }
+.bk-dg-row button[data-fixed=true] { background:#e8eeef; }
+.bk-dg-compare { margin:.65em auto; font-variant-numeric:tabular-nums; text-align:center; font-size:clamp(17px,4vw,25px); }
+.bk-dg-compare span { display:inline-block; min-width:1.5em; }
+.bk-dg-compare .bk-math-options { justify-content:center; }

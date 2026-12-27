@@ -4,6 +4,7 @@
  */
 import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
+import { dealText, readDeal } from '../../schema/book-math-digit-game.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
 import { rightAt } from '../../schema/book-math-straight.ts';
@@ -301,6 +302,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const text=wheelText(data,String(slot.part.tool.n).length);
       return position+'原题只核对书上示例的读法。'+(text?'孩子自己按顺序转出'+text+'，另作口头读写练习。':'');
+    }
+    if (graph.kind==='deal') {
+      const deal=readDeal(strokes);
+      return position+(deal?'按孩子实际摆的两行比较。'+dealText(deal)+'。最高位若为零，要按实际位数读。':'');
     }
     if (graph.kind === 'commands') {
       const p=readCommands(strokes);

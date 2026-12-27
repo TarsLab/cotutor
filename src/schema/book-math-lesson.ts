@@ -65,6 +65,7 @@ import { protractorDrawing, rayMark } from './book-math-protractor.ts';
 import { placeValueDrawing, placeMark } from './book-math-place-value.ts';
 import { barChartDrawing, barMark } from './book-math-bar-chart.ts';
 import { courierDrawing, commandMark } from './book-math-courier.ts';
+import { digitGameDrawing, dealMark } from './book-math-digit-game.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -277,6 +278,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'courier':
       courierDrawing(tool, drawing);
       break;
+    case 'digitGame':
+      digitGameDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -340,6 +344,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'cut') return cutMark(strokes);
   if (blank.kind === 'tags') return tagMark(blank, strokes);
   if (blank.kind === 'placeKeys') return placeMark(blank, strokes);
+  if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);
   if (blank.kind === 'ray') return rayMark(blank, strokes);

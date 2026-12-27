@@ -61,6 +61,7 @@ import { protractorTool, protractorProblem, rayShape } from './book-math-protrac
 import { placeValueTool, placeValueProblem, placeKeysShape } from './book-math-place-value-source.ts';
 import { barChartTool, barChartProblem, barHeightsShape } from './book-math-bar-chart-source.ts';
 import { courierTool, courierProblem, commandsShape } from './book-math-courier-source.ts';
+import { digitGameTool, digitGameProblem, dealShape } from './book-math-digit-game-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -72,7 +73,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -96,6 +97,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...rayShape }),
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
+  z.strictObject({ ...field, ...dealShape }),
   z.strictObject({ ...field, ...placeKeysShape }),
   z.strictObject({ ...field, ...angleShape }),
   z.strictObject({ ...field, kind: z.literal('cut') }),
@@ -171,6 +173,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'tags' && (part.tool.kind !== 'corners' || printed.includes(id))) return '标角请用图形作答';
       if (b.kind === 'placeKeys' && b.entry==='自选' && printed.includes(id)) return '自选大数请单独留格';
       if (b.kind === 'placeKeys' && part.tool.kind !== 'placeValue') return '组读数或按位拨珠请用数位表';
+      if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
       if (b.kind === 'ray' && (part.tool.kind !== 'protractor' || printed.includes(id))) return '画指定度数的角请用独立量角器';
@@ -440,6 +443,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'courier') {
       const issue = courierProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'digitGame') {
+      const issue = digitGameProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

@@ -2,6 +2,7 @@
 import { LongProductPaper } from './book-math-long-product-paper.tsx';
 import { byDigit, productDraft } from '../../schema/book-math-long-product.ts';
 import { ProtractorLab } from './book-math-protractor.tsx';
+import { PlaceValueLab } from './book-math-place-value.tsx';
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
 import { MosaicPaper } from './book-math-mosaic.tsx';
@@ -97,7 +98,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -106,6 +107,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.crop && (part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatSource tool={part.tool}><PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/></StatSource> :
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
+      {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
+        ids={groups[group]} {...{ disabled, at, change }}/> }
       {part.tool.kind === 'protractor' && <ProtractorLab tool={part.tool}
         id={part.blanks[0]?.kind==='ray'?groups[group][0]:undefined}
         disabled={disabled} ink={part.blanks[0]?.kind==='ray'?at(groups[group][0]):[]}
@@ -155,6 +158,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatFields title={part.tool.rows[part.tool.from].name} items={part.tool.items} vertical={part.tool.vertical}
           field={i=>field(group,i)}/> :
+      part.tool.kind === 'placeValue' && (part.blanks[0]?.kind === 'placeKeys' ||
+        part.tool.mode === '数位' || part.tool.mode === '单位') ? null :
       part.tool.kind === 'overlay' || part.tool.kind === 'turnSeries' ? null : part.tool.kind === 'placeSum' && part.tool.paper ?
         <PlaceSumPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}/> :
       part.tool.kind === 'divisionPuzzle' ? <PuzzlePaper tool={part.tool} field={i => field(group,i)}/> :

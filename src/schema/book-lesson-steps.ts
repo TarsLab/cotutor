@@ -7,6 +7,7 @@ import { sumRevealed } from './book-math-place-sum.ts';
 import { puzzleRevealed } from './book-math-division-puzzle.ts';
 import { divisionRevealed } from './book-math-division.ts';
 import { longProductRevealed } from './book-math-long-product.ts';
+import { placeValueRevealed } from './book-math-place-value.ts';
 import { productRevealed } from './book-math-product.ts';
 import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
 import type { PagePart, SquareProgress } from './book-squares.ts';
@@ -294,6 +295,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     if (tool.kind === 'divisionPuzzle') return puzzleRevealed(tool, step, part.cells);
     if (tool.kind === 'longDivision') return divisionRevealed(tool, step, part.cells);
     if (tool.kind === 'longProduct') return longProductRevealed(tool, step, part.cells);
+    if (tool.kind === 'placeValue') return placeValueRevealed(tool, step, part.cells);
     if (tool.kind === 'product') return productRevealed(tool, step, part.cells);
     if (tool.kind !== 'order') return [];
     if (form) {

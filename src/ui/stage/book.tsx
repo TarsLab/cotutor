@@ -727,6 +727,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const text = c.option ? oral : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
     const x = (l + r) / 2, y = (t + b) / 2;
+    // 数位表内的名称有时竖印在很窄的一列，孩子填的词和书上同向。
+    if (c.option?.kind === 'choice' && b-t>1.65*(r-l) && /^[个十百千万亿]+位?$/.test(text)) {
+      const pitch = Math.min((r-l)*.7, (b-t)*.92/text.length);
+      return Array.from(text, (char,i)=>({ text:char,x,y:y+(i-(text.length-1)/2)*pitch,size:pitch*.9 }));
+    }
     if (c.option?.kind === 'integers') {
       const rows = integerRows(readRing(c.option, strokes) ?? []);
       const pitch = (b - t) * .84 / rows.length;

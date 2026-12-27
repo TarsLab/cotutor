@@ -1,0 +1,40 @@
+/** 逐问制包检查。全册按同一套数位、位值和四舍五入规则重算，不允许写数题同时下发阿拉伯数字。 */
+import { z } from 'zod';
+import type { MathBlank } from './book-math-lesson.ts';
+import { countTo, isHeader, maxPlace, parseLarge, placeAnswers, placeDemo, type PlaceValue } from './book-math-place-value.ts';
+
+const n=z.int().min(0).max(maxPlace);
+export const placeValueTool=z.strictObject({
+  kind:z.literal('placeValue'), mode:z.enum(['读数','写数','数数','位值','比较','改写','近似','数位','单位']),
+  n:n.optional(), other:n.optional(), reading:z.string().min(1).max(30).optional(),
+  place:z.int().min(0).max(11).optional(), count:z.int().min(1).max(12).optional(), down:z.literal(true).optional()
+}).refine(t=>{
+  const head=t.mode==='数位'||t.mode==='单位', count=t.mode==='数数';
+  if((t.n===undefined)!==(head||t.mode==='写数') || (t.reading!==undefined)!==(t.mode==='写数') ||
+    (t.other!==undefined)!==(t.mode==='比较') || (t.count!==undefined)!==(head||count) ||
+    (t.place!==undefined)!==(head||count||t.mode==='位值'||t.mode==='改写'||t.mode==='近似') || t.down && !count) return false;
+  if(head) return t.count!<=4 && Math.floor(t.place!/4)===Math.floor((t.place!+t.count!-1)/4);
+  if(count) return t.n! % 10**t.place! === 0 && countTo(t)>=0 && countTo(t)<=maxPlace;
+  if(t.reading) return parseLarge(t.reading)!==undefined;
+  if(t.mode==='近似'||t.mode==='改写') return (t.place===4||t.place===8) && (t.mode==='近似'||t.n!%10**t.place===0);
+  return t.mode!=='位值'||t.place!<String(t.n).length;
+},'数位越级、数数超界、中文读法或所给数与任务不符');
+export const placeKeysShape={kind:z.literal('placeKeys'),entry:z.enum(['读数','写数','数数'])};
+export function placeValueProblem(t:PlaceValue,blanks:MathBlank[],demo:string[],keys:string[][]) {
+  if(demo.length!==1 || demo[0]!==placeDemo(t)) return '数级、位值、进位或大数示范不符';
+  const answers=placeAnswers(t);
+  if(!blanks.length && !isHeader(t)) return;
+  if(blanks.length!==answers.length || keys.length!==answers.length) return '按本问实际的数位数目留格';
+  for(const [i,value] of answers.entries()){
+    const b=blanks[i];
+    if(isHeader(t)) {
+      if(b.kind!=='choice' || b.many || !b.onPage || keys[i].length!==1 || keys[i][0]+(b.suffix??'')!==value)
+        return '数位表请从本级的低位向高位依次补名称';
+    } else {
+      if(keys[i]?.length!==1 || keys[i][0]!==value) return '大数作答与各数位重新计算的结果不符';
+      if(t.mode==='读数'||t.mode==='写数'||t.mode==='数数'){
+        if(b.kind!=='placeKeys' || b.entry!==t.mode) return '请使用对应的读数、写数或拨珠键盘';
+      }else if(t.mode==='比较'?b.kind!=='choice'||b.many:b.kind!=='digits') return '比较大小选符号，其余用一个数字格';
+    }
+  }
+}

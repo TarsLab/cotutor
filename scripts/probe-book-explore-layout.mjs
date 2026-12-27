@@ -59,6 +59,9 @@ window.show = ({ zone, plan, hints }, start, i, resume) => flushSync(() => root.
     voice={voice} draft={{resume}} change={noop} onChoose={noop} onProgress={noop} onGuide={noop}
     onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/>));
 window.peek = b => flushSync(() => b.click());
+window.trial = ({ zone, plan, script }) => flushSync(() => root.render(
+  <LessonGuide key={'trial/'+zone} zone={zone} start={plan.starts[0]} script={script} voice={voice}
+    onReview={noop} onProgress={noop} onClose={noop}/>));
 window.lesson = ({ zone, plan, script }, start, i) => flushSync(() => root.render(
   <LessonGuide key={zone+'/'+i} zone={zone} start={start} script={script} records={records} voice={voice}
     attempts={new Map()} onReview={noop} onChoose={noop} onProgress={noop} onNext={noop}
@@ -225,6 +228,16 @@ try {
   await page.addStyleTag({ path: resolve(root, 'dist/stage/stage.css') });
   await page.addScriptTag({ content: result.outputFiles.find(f => f.path.endsWith('.js')).text });
   await page.evaluate(items => window.mount(items), items);
+  if (values.follow) {
+    // 制稿台没有家庭端草稿、答卷和题图。点击跟学后直接展示选题首步，字幕由台上画面负责。
+    const direct = await page.evaluate(() => {
+      const item = window.items.find(item => item.zone === '61-1.4') ?? window.items[0];
+      window.trial(item);
+      return document.querySelector('.bk-lesson-guide')?.dataset.phase === item.script.entries[0].frames[0].phase &&
+        !document.querySelector('.bk-explore-start, .bk-explore-speech, .bk-try-back');
+    });
+    assert.ok(direct, '制稿台预览应直接跟学');
+  }
   for (const [width, height] of [[1024,768], [768,1024], [390,844], [844,390], [320,568], [568,320]]) {
     await page.setViewportSize({ width, height });
     if (values.follow) {

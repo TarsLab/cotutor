@@ -40,7 +40,8 @@ interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
   records?: WorkProps;
-  attempts: Map<number, TryDraft>;
+  // 家庭端传入整题的临时尝试。制稿台已点过「跟着学」，直接走跟学步骤并使用台上的逐句字幕。
+  attempts?: Map<number, TryDraft>;
   peek?: string;
   onWrite?(): void;
   onReview(start?: number): void;
@@ -124,12 +125,12 @@ function Picture({ frame, paused, finished, count, complete }: {
 // 每个入口按小问键重新挂载。只有选择跟学后才计算教具、预取声音和恢复上一问的板书。
 export function LessonGuide(props: Props) {
   const [from, begin] = useState<number>();
-  const [draft, setDraft] = useState<TryDraft>(() => props.attempts.get(props.start) ?? {});
+  const [draft, setDraft] = useState<TryDraft>(() => props.attempts?.get(props.start) ?? {});
   const change = (next: TryDraft) => {
-    props.attempts.set(props.start, next);
+    props.attempts?.set(props.start, next);
     setDraft(next);
   };
-  const plan = explorePlan(props.zone);
+  const plan = props.attempts && explorePlan(props.zone);
   if (plan && from === undefined) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
   // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
   function bookmark(resume: number) {
@@ -249,7 +250,7 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count} complete={complete}/>
     </GuideRoll>
-    {picture.kind === 'explore' && <div className="bk-explore-speech">
+    {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>
       {cards && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}

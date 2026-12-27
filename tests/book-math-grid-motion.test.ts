@@ -9,7 +9,11 @@ const house:GridSpec={width:19,height:7,paths:[[[4,1],[1,3],[4,3]],[[2,3],[2,6],
 assert.deepEqual(gridWork(half).other[0],[[1,1],[6,2],[9,5],[9,9]]);
 assert.deepEqual(gridWork(flag).translations[1].target[0],[[13,9],[13,6],[15,8],[13,8]]);
 assert.deepEqual(gridWork(house).translations[0].target[3],[[16,3],[16,6],[14,6]]);
-for(const map of [half,flag,house]){
+const blank:GridSpec={width:13,height:20,paths:[[[1,1],[1,5],[4,5],[1,1]]],moves:[[7,0],[0,12]]};
+assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map:blank,freeSheet:true}).success,true);
+assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map:{...blank,height:21}}).success,false);
+assert.deepEqual(gridWork(blank).translations[1].target[0],[[8,13],[8,17],[11,17],[8,13]]);
+for(const map of [half,flag,house,blank]){
   const tool=gridMotionTool.parse({kind:'gridMotion',map});
   const {lines,translations,demo,pairs}=gridWork(map),b={kind:'latticeTrace' as const,map,label:'画图'};
   const blanks=map.dotted?[b,{kind:'digits' as const,label:'格数'}]:[b];

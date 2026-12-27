@@ -54,7 +54,8 @@ export function GridMotionPicture({tool:{map:m},step,fraction}:{tool:GridMotion;
   </>;
 }
 
-export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange}:{
+export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange,free=false}:{
+  free?:boolean;
   tool:GridMotion;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void
 }){
   const [start,choose]=useState<number>(),[cursor,aim]=useState<number>();
@@ -74,10 +75,10 @@ export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange}:{
   const empty=!edges.length&&start===undefined;
   return <div style={{width:'100%',maxWidth:Math.min(785,n*48)}}>
     <p data-paper-nav>点两个交点或拖动连线，重复连可擦掉。需要微调时用方向键。</p>
-    <DotBoard label="方格作图" id={id} points={points} width={m.width*36+48} height={m.height*36+48}
+    <DotBoard label={free?'自由画方格纸':'方格作图'} id={id} points={points} width={m.width*36+48} height={m.height*36+48}
       radius={23} disabled={disabled} name={i=>'左上角往右'+i%n+'格，往下'+Math.floor(i/n)+'格'}
       join={connect} pressed={i=>start===i} select={i=>cursor===undefined?select(i):aim(i)}>
-      <Sheet m={m} at={at}/>
+      <Sheet m={free?{width:m.width,height:m.height,paths:[]}:m} at={at}/>
       <Lines paths={edges} at={at} color={green}/>
       {start!==undefined&&<Mark at={points[start]}/>}
       {cursor!==undefined&&<circle cx={points[cursor][0]} cy={points[cursor][1]} r="12" stroke={rust} strokeWidth="4" fill="none"/>}

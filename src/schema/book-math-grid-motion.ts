@@ -12,13 +12,14 @@ export const gridEdges=(paths:Point[][])=>paths.flatMap(p=>p.slice(1).map((q,i)=
 const same=(a:Point,b:Point)=>a[0]===b[0]&&a[1]===b[1];
 const gcd=(a:number,b:number):number=>b===0?a:gcd(b,a%b);
 function fragments(lines:Point[][]){
+  // 单点横坐标占五位，纵坐标也占五位，二十行方格纸下端的点号会超过 511。
   const out=new Set<number>();
   for(const [[x,y],[u,v]] of lines){
     const n=gcd(Math.abs(u-x),Math.abs(v-y));
     const at=(i:number)=>x+(u-x)*i/n+32*(y+(v-y)*i/n);
     for(let k=0;k<n;k++){
       const a=at(k),b=at(k+1);
-      out.add(Math.min(a,b)*512+Math.max(a,b));
+      out.add(Math.min(a,b)*1024+Math.max(a,b));
     }
   }
   return out;

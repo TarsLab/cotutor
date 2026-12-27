@@ -302,6 +302,11 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'fallIntervals' && <FallIntervalsLab tool={part.tool}/>}
       {part.tool.kind === 'symmetryAxes' && <SymmetryAxesLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'gridMotion' && part.tool.freeSheet && <details style={{width:'100%',maxWidth:670}}>
+        <summary data-paper-nav style={{lineHeight:'46px',cursor:'pointer'}}>自由画方格纸（另存，不计入练习）</summary>
+        <GridMotionLab tool={part.tool} free disabled={disabled} id={lessonExtras(zone,group)[2]}
+          ink={at(lessonExtras(zone,group)[2])} onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>
+      </details>}
       {part.tool.kind === 'gridMotion' && <GridMotionLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'axisDistance' && <AxisDistanceLab tool={part.tool}/>}

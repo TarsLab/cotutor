@@ -2,10 +2,10 @@
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {gridWork,insideGrid,gridAnswer,type GridMotion} from './book-math-grid-motion.ts';
-const dot=z.tuple([z.int().min(0).max(22),z.int().min(0).max(12)]);
-const change=z.tuple([z.int().min(-22).max(22),z.int().min(-12).max(12)]).refine(([x,y])=>!!x!==!!y);
+const dot=z.tuple([z.int().min(0).max(22),z.int().min(0).max(20)]);
+const change=z.tuple([z.int().min(-22).max(22),z.int().min(-20).max(20)]).refine(([x,y])=>!!x!==!!y);
 const spec=z.strictObject({
-  width:z.int().min(4).max(22),height:z.int().min(4).max(12),
+  width:z.int().min(4).max(22),height:z.int().min(4).max(20),
   paths:z.array(z.array(dot).min(2).max(14)).min(1).max(4),
   axis:z.union([z.int().min(1).max(21),z.literal('斜')]).optional(),
   moves:z.array(change).min(1).max(2).optional(),
@@ -22,7 +22,7 @@ const map=spec.refine(m=>{
     w.translations.every(({from,to})=>Math.hypot(from[0]-to[0],from[1]-to[1])*w.scale>=56);
 },'方格里的原图、折线及移动后的位置须合理并在格内');
 export const latticeTraceShape={kind:z.literal('latticeTrace'),map};
-export const gridMotionTool=z.strictObject({kind:z.literal('gridMotion'),map});
+export const gridMotionTool=z.strictObject({kind:z.literal('gridMotion'),map,freeSheet:z.literal(true).optional()});
 export function gridMotionProblem(t:GridMotion,blanks:MathBlank[],demo:string[],keys:string[][]){
   const w=gridWork(t.map),b=blanks[0],d=blanks[1];
   if(b?.kind!=='latticeTrace'||JSON.stringify(b.map)!==JSON.stringify(t.map)||keys[0].join()!==gridAnswer||

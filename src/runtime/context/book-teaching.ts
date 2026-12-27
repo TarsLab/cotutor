@@ -418,7 +418,13 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='diagonals') return position+describeDiagonals(graph,strokes);
     if (graph.kind==='columnSeat') return position+seatDescription(graph,strokes);
     if (graph.kind==='axisMarks') return position+describeAxes(graph,strokes);
-    if (graph.kind==='latticeTrace') return position+describeGridLines(graph,strokes);
+    if (graph.kind==='latticeTrace') {
+      const work=position+describeGridLines(graph,strokes);
+      if(slot.part.tool.kind!=='gridMotion'||!slot.part.tool.freeSheet)return work;
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      const free=cells?.[lessonExtras(zone,group,spec.page)[2]];
+      return work+(free?.length?'另在空白纸上自由画了'+free.length+'条线段，按孩子的意图讨论，不按平移练习核对。':'');
+    }
     if (graph.kind==='shiftPath') return position+describeShift(graph,strokes);
     if (graph.kind==='pourMoves') return position+describePour(graph,strokes);
     if (slot.part.tool.kind==='lunchTray') {

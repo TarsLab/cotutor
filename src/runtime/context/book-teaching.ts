@@ -10,6 +10,7 @@ import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
 import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.ts';
 import { tileRead, tileContour, mat, stampNames } from '../../schema/book-math-mosaic.ts';
+import { edgeParts, readPaint } from '../../schema/book-math-border.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
@@ -349,6 +350,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         '从左上起，按每块外框的左上格定位。'+ss.map(([i,r,x,y])=>
           names[i]+'在第'+(y+1)+'行第'+(x+1)+'列'+(r>=4?'，翻过面':'')+'，顺时针转了'+(r%4)+'次四分之一圈').join('。')+
         '。当前拼图'+(c.issue??'外面一圈有'+c.corners.length+'条边')+'。';
+    }
+    if (graph.kind === 'paint') {
+      const list=readPaint(graph,strokes)??[],n=edgeParts(graph.shape).length;
+      const missing=edgeParts(graph.shape).flatMap((_,i)=>list.includes(i)?[]:[i+1]);
+      return position+(missing.length?'从图上起点顺着边看，还没描到第'+missing.join('、')+'段。':'外面一周已经描完。')+
+        (graph.surface?(list.includes(n)?'内部已经涂色。':'内部还没涂色。'):'');
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

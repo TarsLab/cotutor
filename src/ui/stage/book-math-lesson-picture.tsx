@@ -25,6 +25,7 @@ import { TurnPicture } from './book-math-turn-series.tsx';
 import { PolygonPicture } from './book-math-polygon.tsx';
 import { MosaicPicture } from './book-math-mosaic.tsx';
 import { CraftPicture } from './book-math-paper-craft.tsx';
+import { BorderPicture } from './book-math-border.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -90,6 +91,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'polygon': return <PolygonPicture tool={tool} step={step} fraction={t}/>;
     case 'mosaic': return <MosaicPicture tool={tool} step={step} fraction={t}/>;
     case 'paperCraft': return <CraftPicture tool={tool} step={step} fraction={t}/>;
+    case 'border': return <BorderPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

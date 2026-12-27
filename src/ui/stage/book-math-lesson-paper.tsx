@@ -2,6 +2,7 @@
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
 import { MosaicPaper } from './book-math-mosaic.tsx';
+import { BorderPaper } from './book-math-border.tsx';
 import { StridePaper } from './book-math-transfer.tsx';
 import { FleetPaper } from './book-math-rental.tsx';
 import { TripPaper } from './book-math-meeting.tsx';
@@ -136,6 +137,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <OutlinePaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'mosaicTiles'
             ? <MosaicPaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'paint'
+            ? <BorderPaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'strides' && part.tool.kind === 'transfer'
             ? <StridePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'trace' && part.tool.kind === 'straight'

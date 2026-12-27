@@ -28,7 +28,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   })));
   ${LANDSCAPE_JS}
   return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
-    courtyard:() => {
+    sounds:(bird=false) => {
       const starts = [];
       const ctx = { ...landscape.ctx, createBufferSource:() => ({
         connect(){}, disconnect(){}, start(...a){ starts.push(a); }, stop(){ this.onended(); }
@@ -37,6 +37,18 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
         renderer:'courtyard',art:{ calls:[10,20], rain:[19,21] },
         sound:{ gain:.8,crow:{ clip:[19,23],gain:.25 } }
       }};
+      if (bird) {
+        p.design = { renderer:'kingfisher',art:{ splash:6 },sound:{ gain:.8,splash:{ clip:[19,20.5],gain:.12 } } };
+        for (const [manual,limit] of [[1,2],[null,1],[null,2]]) {
+          p.manual=manual;
+          p.limit=limit;
+          for (const t of [0,6.1,5.9,6.008,5.99,6.01,6.08,6.08,6.3]) {
+            p.time=t;
+            landscapeMix(p);
+          }
+        }
+        return [starts,cue];
+      }
       for (const t of [9.9,10,10,10.1,19.9,20,9.9,10.1,0,20.1]) {
         p.time = t;
         landscapeMix(p);
@@ -55,7 +67,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
-  courtyard(): [number[][],number];
+  sounds(bird?: boolean): [number[][],number];
   preview(renderer:'counters' | 'festival', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
@@ -79,7 +91,9 @@ try {
   assert.deepEqual([0,.5,1].map(d=>run.preview('festival',d,0)), [1,18,35]);
   assert.equal(run.preview('festival',1,12.5), 12.5);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
-  assert.deepEqual(run.courtyard(), [Array(3).fill([0,19,4]),21]);
+  assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);
+  // 翠鸟只在读到本篇入水处响一次。手动拖过、读到别篇、直接跳过和停留不能补响。
+  assert.deepEqual(run.sounds(true), [[[0,19,1.5]],6.3]);
   run.event(2, 'landscapeSlide');
   assert.equal(run.frame(), 1);
   assert.equal(frames.at(-1)?.distance, .1);

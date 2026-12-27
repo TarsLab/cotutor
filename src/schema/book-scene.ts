@@ -340,12 +340,41 @@ const cocoon = z.strictObject({
   art:z.strictObject({ width:z.literal(1432), height:z.literal(1165), weave:unit, rest:unit, hatch:unit, flight:unit, fade:span }),
 }).refine(({art:a,clock}) => 0 < a.weave && a.weave < a.rest && a.rest < .5 && .5 < a.hatch && a.hatch < a.flight &&
   a.flight < 1 && a.fade[1] <= clock.marks.at(-1)!, '茧中静候后才破茧、展翅，读完前飞远');
+
+// 三上。手动观察始终能走完全程，吹茸毛、雨落船篷等叙事动作另取本篇的朗读时标。
+const meadow = z.strictObject({
+  renderer:z.literal('meadow'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(758), height:z.literal(956), blows:span, observe:span, open:unit, close:unit }),
+}).refine(({art:a,clock}) => a.blows[1] < a.observe[0] && a.observe[1] < clock.marks.at(-1)! &&
+  a.open > 0 && a.open < .5 && a.close > .5 && a.close < 1, '先吹茸毛，再观察同一朵花早晚合拢、中午张开');
+const kingfisher = z.strictObject({
+  renderer:z.literal('kingfisher'), ...controls,
+  sound:fourTracks.safeExtend({ splash:z.strictObject({ clip:span, gain:unit }) }),
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(1057), rain:span, splash:time, takeoff:unit,
+    dive:unit, rise:unit, land:unit, swallow:unit }),
+}).refine(({art:a,sound:s,clock}) => s.second.far.loop[1] <= s.splash.clip[0] &&
+  a.rain[1] < a.splash && a.splash < clock.marks.at(-1)! && 0 < a.takeoff && a.takeoff < a.dive && a.dive < .5 &&
+  .5 < a.rise && a.rise < a.land && a.land < a.swallow && a.swallow < 1,
+  '翠鸟入水、衔鱼、落脚后才吞鱼，入水声另存于循环之后');
+const tianmen = z.strictObject({
+  renderer:z.literal('tianmen'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(1046), bend:unit, pass:unit, sail:unit }),
+}).refine(({art:a}) => 0 < a.bend && a.bend < a.pass && a.pass < a.sail && a.sail < 1,
+  '船过江湾、望见两岸，再看日边孤帆');
+const cricket = z.strictObject({
+  renderer:z.literal('cricket'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(661), height:z.literal(283), hide:unit, mouth:unit, first:unit,
+    second:unit, return:unit, release:unit }),
+}).refine(({art:a}) => 0 < a.hide && a.hide < a.mouth && a.mouth < a.first && a.first < .5 &&
+  .5 < a.second && a.second < a.return && a.return < a.release && a.release < 1,
+  '经过两个胃室，先见光，回到牛嘴后才随草团脱险');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
   counters, nines, hillside, hometown,
   clap, blossoms, praise, lamplight, festival, courtyard, storm, starfruit, ford, marsh,
   kite, sprouts, trail, crayons, nest, orioles, lotus, cocoon,
+  meadow, kingfisher, tianmen, cricket,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

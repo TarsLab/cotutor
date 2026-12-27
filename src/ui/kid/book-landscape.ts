@@ -144,9 +144,9 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapePost = (p, extra) => postStage({ type:'landscape', page:p.page, session:p.session, ...extra });
   const landscapeQuiet = (p, fade) => {
-    if (p.crow) {
-      p.crow.stop();
-      p.crow = null;
+    if (p.oneShot) {
+      p.oneShot.stop();
+      p.oneShot = null;
     }
     for (const {source, gain} of p.water.splice(0)) {
       const disconnect = () => { source.disconnect(); gain.disconnect(); };
@@ -171,13 +171,11 @@ export const LANDSCAPE_JS = String.raw`
     landscapePost(p, {off:true});
     landscapeControls();
   };
-  // 两次鸡叫共用同一段原声。暂停时让这一声自然落下，跳读不补播，重读可以再次经过。
-  const courtyardSound = (p, previous) => {
-    if (RD.mode !== 'playing' || RD.k !== p.title || p.time - previous > .35 ||
-        !p.design.art.calls.some(at => previous < at && at <= p.time)) return;
-    p.crow?.stop();
-    const { clip, gain } = p.design.sound.crow;
-    const source = p.crow = p.ctx.createBufferSource(), level = p.ctx.createGain();
+  // 短音跟着朗读经过相应的动作响一次。暂停时让这一声自然落下，跳读不补播。
+  const landscapeOneShot = (p, previous, at, { clip, gain }) => {
+    if (RD.mode !== 'playing' || !(previous < at && at <= p.time) || p.time - previous > .35) return;
+    p.oneShot?.stop();
+    const source = p.oneShot = p.ctx.createBufferSource(), level = p.ctx.createGain();
     source.buffer = p.buffers[0];
     level.gain.value = gain * p.design.sound.gain;
     source.connect(level);
@@ -185,14 +183,15 @@ export const LANDSCAPE_JS = String.raw`
     source.onended = () => {
       source.disconnect();
       level.disconnect();
-      if (p.crow === source) p.crow = null;
+      if (p.oneShot === source) p.oneShot = null;
     };
     source.start(0, clip[0], clip[1] - clip[0]);
   };
   // 老师讲话、孩子开麦和查字发音期间让出声音，不改变孩子选的水声开关。
   const landscapeMix = p => {
     const previous = p.lastCue ?? p.time;
-    p.lastCue = p.time;
+    // 调速或定位后的短暂时钟回摆不能重复击中同一声。真正回读仍从新位置算。
+    p.lastCue = previous - p.time > .12 ? p.time : Math.max(previous, p.time);
     const quiet = LV.model.open || LV.model.hearing || S.pending || S.gated || zrOn() ||
       (LV.model.status !== 'quiet' && LV.model.status !== 'reading');
     if (!p.ready || !p.sound || !p.buffers || quiet) {
@@ -204,10 +203,13 @@ export const LANDSCAPE_JS = String.raw`
     // 课本原声比样片的人声轻。全程给朗读留出余量，停读时水声也不突然变大。
     let cue = p.time;
     if (p.design.renderer === 'courtyard') {
-      courtyardSound(p, previous);
+      if (RD.k === p.title) for (const at of p.design.art.calls) landscapeOneShot(p, previous, at, sound.crow);
       // 手动看四季时始终能听到所选季节，原朗读和鸡叫仍在各自的时刻。
       if (p.manual !== null) cue = p.design.art.rain[1];
     }
+    // 手动观察渔船时，能看到涟漪，但不随来回拖动重复溅水。
+    if (p.design.renderer === 'kingfisher' && p.manual === null && RD.k >= p.title && RD.k < p.limit)
+      landscapeOneShot(p, previous, p.design.art.splash, sound.splash);
     // 《场景歌》开读前横滑一次能走过四节。让港湾和溪流随预览换景，不能改动朗读位置。
     if (p.design.renderer === 'counters' && p.manual !== null && p.time < 1) {
       const { art, clock } = p.design;
@@ -304,7 +306,7 @@ export const LANDSCAPE_JS = String.raw`
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
       'storm', 'starfruit', 'ford', 'marsh', 'kite', 'sprouts', 'trail', 'crayons',
-      'nest', 'orioles', 'lotus', 'cocoon'].includes(design.renderer));
+      'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;
@@ -322,7 +324,8 @@ export const LANDSCAPE_JS = String.raw`
       const buffers = await Promise.all([decode(data.far),decode(data.near)]);
       if (p !== landscape) return;
       const last = sound.second ?? sound;
-      if (buffers[0].duration < (sound.crow?.clip[1] ?? last.far.loop[1]) || buffers[1].duration < last.near.loop[1]) throw new Error('duration');
+      const farEnd = sound.crow?.clip[1] ?? sound.splash?.clip[1] ?? last.far.loop[1];
+      if (buffers[0].duration < farEnd || buffers[1].duration < last.near.loop[1]) throw new Error('duration');
       p.buffers = buffers;
     } catch {
       if (p !== landscape) return;

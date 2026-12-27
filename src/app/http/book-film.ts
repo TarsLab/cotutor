@@ -11,7 +11,11 @@ import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type Book
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
 const CHINESE_2B = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19';
+const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
+const thirdAutumn: Bindings = {
+  cricket:'在牛肚子里旅行@54', kingfisher:'搭船的鸟@65', meadow:'金色的草地@67', tianmen:'望天门山@89',
+};
 const secondTerm: Bindings = {
   storm: '雷雨@77', starfruit: '画杨桃@63', ford: '小马过河@66', marsh: '青蛙卖泥塘@95',
   kite:'村居@7', sprouts:'找春天@9', trail:'开满鲜花的小路@11', crayons:'彩色的梦@47',
@@ -73,7 +77,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   const sha = index.sha256;
   if (index.layout !== 'prose' || !sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
   const garden = entry.kind === 'garden';
-  const entries = sha === CHINESE_2A ? firstTerm : sha === CHINESE_2B ? secondTerm : undefined;
+  const entries = sha === CHINESE_2A ? firstTerm : sha === CHINESE_2B ? secondTerm : sha === CHINESE_3A ? thirdAutumn : undefined;
   const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
   const scene = zones.find(p => p.page === part.line.n)?.scene;

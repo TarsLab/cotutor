@@ -239,30 +239,47 @@ try {
     art:{ width:718, height:1020, rows:9, horizon:812 } };
   const cocoon: LandscapeDesign = { ...controls, renderer:'cocoon', slider:{...controls.slider,middle:'茧中'},
     art:{ width:1432, height:1165, weave:.26, rest:.48, hatch:.58, flight:.82, fade:[8,10] } };
+  const thirdSha = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3';
+  const thirdFolder = join(dir, '.cotutor', 'book-films', thirdSha);
+  await mkdir(thirdFolder, { recursive:true });
+  const meadow: LandscapeDesign = { ...controls, renderer:'meadow',
+    art:{ width:758, height:956, blows:[1,2], observe:[4,5], open:.09, close:.9 } };
+  const kingfisher: LandscapeDesign = { ...controls, renderer:'kingfisher',
+    sound:{ ...fields.sound, splash:{ clip:[4.2,5], gain:.2 } },
+    art:{ width:1492, height:1057, rain:[1,3], splash:6, takeoff:.23, dive:.395, rise:.55, land:.78, swallow:.89 } };
+  const tianmen: LandscapeDesign = { ...controls, renderer:'tianmen',
+    art:{ width:746, height:1046, bend:.25, pass:.57, sail:.765 } };
+  const cricket: LandscapeDesign = { ...controls, renderer:'cricket', sound:fields.sound,
+    art:{ width:661, height:283, hide:.119, mouth:.272, first:.438, second:.62, return:.798, release:.908 } };
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
     [53,'枫树上的喜鹊',nest], [74,'绝句',orioles], [75,'晓出净慈寺送林子方',lotus], [99,'小毛虫',cocoon],
+    [54,'在牛肚子里旅行',cricket], [65,'搭船的鸟',kingfisher], [67,'金色的草地',meadow], [89,'望天门山',tianmen],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
     const prose = BookSceneSchema.parse({ ...scene, page:n, entry:title + '@' + n, design });
     const filename = prose.entry + '.canvas.json';
-    const canvas = join(secondFolder, filename);
-    const offer = (scene?: BookScene, book = secondSha) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
+    const third = ['meadow','kingfisher','tianmen','cricket'].includes(design.renderer);
+    const canvas = join(third ? thirdFolder : secondFolder, filename);
+    const offer = (scene?: BookScene, book = third ? thirdSha : secondSha) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
     assert.equal(await offer(prose), null);
     await writeFile(canvas, JSON.stringify(assets));
+    await writeFile(join(third ? secondFolder : thirdFolder, filename), JSON.stringify(assets));
     await writeFile(join(folder, filename), JSON.stringify(assets));
     assert.deepEqual(await offer(prose), { canvas, scene:prose });
     assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
     assert.equal(await offer(), null);
     assert.equal(await offer(prose, sha256), null);
+    assert.equal(await offer(prose, third ? secondSha : thirdSha), null);
+    assert.equal(await offer({ ...prose, page:n+1 }), null);
     assert.equal(await offer({ ...prose, design:festival }), null);
     assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
     rejectArt(design, { height:1 });
   }
-  for (const design of [storm, marsh, sprouts, trail, crayons]) {
+  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(storm, { return:.81 });
@@ -289,6 +306,19 @@ try {
   rejectArt(cocoon, { rest:.53 });
   rejectArt(cocoon, { hatch:.45 });
   rejectArt(cocoon, { fade:[8,11] });
+  rejectArt(meadow, { open:.51 });
+  rejectArt(meadow, { observe:[2,4] });
+  rejectArt(meadow, { observe:[5,11] });
+  rejectArt(kingfisher, { rain:[3,6] });
+  rejectArt(kingfisher, { rise:.48 });
+  rejectArt(kingfisher, { land:.9 });
+  rejectArt(kingfisher, { splash:10 });
+  assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...kingfisher,
+    sound:{ ...fields.sound, splash:{ clip:[3,5],gain:.2 } } } }).success, false);
+  rejectArt(tianmen, { sail:.56 });
+  rejectArt(cricket, { first:.51 });
+  rejectArt(cricket, { second:.44 });
+  rejectArt(cricket, { return:.93 });
   rejectArt(grass, { blades: 3000 });
   rejectArt(grass, { intro: [4,4] });
   rejectArt(stars, { pole: [500,150] });

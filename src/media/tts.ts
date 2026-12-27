@@ -42,6 +42,8 @@ export interface TtsOptions {
   timeoutMs?: number;
   /** 英语课本独立点读的单词、句子才检查过短的音频。 */
   englishTap?: boolean;
+  /** 批量制作在每次实际合成请求前预留用量。缓存命中不调用，重试重新预留，拒绝后不再发送。 */
+  beforeSynthesis?: (text: string) => Promise<void>;
 }
 
 const MODEL_OF = new Map(TTS_VOICES.map((v) => [v.voice, v.model]));
@@ -143,6 +145,10 @@ async function fetchAudio(model: string, say: Say, file: string, opts: TtsOption
   let last = '';
   for (let attempt = 1; attempt <= attempts; attempt++) {
     if (attempt > 1) await sleep(1500 * (attempt - 1));
+    if (opts.beforeSynthesis) {
+      try { await opts.beforeSynthesis(say.text); }
+      catch (e) { return fail(e instanceof Error ? e.message : '未能预留配音用量'); }
+    }
     try {
       const res = await fetch(target.url, {
         method: 'POST',
@@ -252,6 +258,10 @@ async function fetchTimed(model: string, say: TimedSay, meta: string, opts: TtsO
   let last = '';
   for (let attempt = 1; attempt <= attempts; attempt++) {
     if (attempt > 1) await sleep(1500 * (attempt - 1));
+    if (opts.beforeSynthesis) {
+      try { await opts.beforeSynthesis(say.text); }
+      catch (e) { return fail(e instanceof Error ? e.message : '未能预留配音用量'); }
+    }
     try {
       const res = await fetch(target.url, {
         method: 'POST',

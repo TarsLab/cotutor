@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { needsReadingRepair, readingGroups, readingTakes, synthesizeReading, uniformReading } from '../src/media/tts-reading.ts';
-import { synthesizeTimed } from '../src/media/tts.ts';
+import { synthesize, synthesizeTimed } from '../src/media/tts.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';
 
@@ -50,7 +50,18 @@ const opts = (name: string, url: string) => ({ cacheDir: join(home,name), env: {
 const say = {text:'初夏\n风穿过树梢。\n湖水映着晚霞。',voice:'longanlingxin_v3.1'};
 try {
   const o=opts('good',good.url);
-  const original=await synthesizeTimed(say,o);
+  const debits: string[] = [];
+  const guarded = { ...o, beforeSynthesis: async (text: string) => {
+    debits.push(text);
+    if (debits.length > 1) throw Error('预算不足');
+  } };
+  const original=await synthesizeTimed(say,guarded);
+  assert.deepEqual(await synthesizeTimed(say,guarded),original);
+  assert.deepEqual(debits,[say.text]);
+  assert.equal((await synthesizeTimed({...say,text:'新录音'},guarded)).error,'预算不足');
+  assert.equal((await synthesize({...say,text:'新录音'},guarded)).error,'预算不足');
+  assert.deepEqual(debits,[say.text,'新录音','新录音']);
+  assert.equal(good.requests.length,1);
   const results=await Promise.all(Array.from({length:6},()=>synthesizeReading(say,o)));
   const first=results[0];
   assert.equal(good.requests.length,4);

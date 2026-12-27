@@ -6,7 +6,12 @@ import type {layout} from './book-lesson-layout.ts';
 
 export type TriangleHeight=Extract<MathTool,{kind:'triangleHeight'}>;
 export type Altitude=Extract<MathBlank,{kind:'altitude'}>;
-type Shape=Pick<Altitude,'points'>;
+type Shape={points:[Point,Point,Point];base?:'BC'|'CA'};
+export const heightNames=(base?:Shape['base'])=>base==='BC'?'BCA':base==='CA'?'CAB':'ABC';
+export function heightExample(t:Shape){
+  const [a,b,c]=heightNames(t.base);
+  return '从'+c+'向底'+a+b+'作垂线段，标直角。';
+}
 export const divisions=40;
 export function heightPlot(t:Shape){
   const xs=t.points.map(p=>p[0]),ys=t.points.map(p=>p[1]);
@@ -21,7 +26,7 @@ export function heightPlot(t:Shape){
   const at=(k:number)=>along(a,end,k/divisions);
   const dots=points.concat(Array.from({length:divisions-1},(_,i)=>at(i+1)));
   const snaps=(k:number)=>Math.abs(k-ratio*divisions)<=1.25+1e-9;
-  return {points,a,end,c,length,axis,normal,ratio,height,foot,at,dots,snaps};
+  return {names:heightNames(t.base),points,a,end,c,length,axis,normal,ratio,height,foot,at,dots,snaps};
 }
 export const altitudeInk=(from:number,at?:number):Point[][]=>[[[from+1,1],...(at===undefined?[]:[[at,2] as Point])]];
 export function altitudeRead(ink:Point[][]){
@@ -40,8 +45,8 @@ export function altitudeMark(t:Shape,ink:Point[][]){
 export function altitudeDescription(t:Shape,ink:Point[][]){
   const value=altitudeRead(ink);
   if(!value)return '还没有标出起点。';
-  const start='从顶点'+('ABC'[value.from])+'出发，';
-  return start+(value.k===undefined?'还未落到底上。':'底边落点从A朝B约走了全长的'+Math.round(value.k*100/divisions)+'%，'+altitudeMark(t,ink)+'。');
+  const names=heightNames(t.base),start='从顶点'+names[value.from]+'出发，';
+  return start+(value.k===undefined?'还未落到底上。':'底边落点从'+names[0]+'朝'+names[1]+'约走了全长的'+Math.round(value.k*100/divisions)+'%，'+altitudeMark(t,ink)+'。');
 }
 export function triangleHeightDrawing(t:TriangleHeight,plan:ReturnType<typeof layout>){
   const {a,end,c,foot,ratio}=heightPlot(t);

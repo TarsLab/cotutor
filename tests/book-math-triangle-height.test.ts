@@ -14,6 +14,10 @@ for(const points of [[[56,242],[280,242],[198,91]],[[400,243],[603,111],[603,243
   assert.equal(altitudeMark(b,altitudeInk(2,20)),'落点偏离垂足');
   assert.equal(altitudeMark(b,altitudeInk(2)),undefined);
   assert.match(altitudeDescription(b,ink),/顶点C/);
+  const bc={...tool,base:'BC' as const},bcField={...b,base:'BC' as const};
+  assert.match(altitudeDescription(bcField,ink),/顶点A.*从B朝C/);
+  assert.equal(triangleHeightProblem(bc,[bcField],['从A向底BC作垂线段，标直角。'],[[key]]),undefined);
+  assert.ok(triangleHeightProblem(bc,[b],['从A向底BC作垂线段，标直角。'],[[key]]));
   for(let i=0;i<3;i++)for(let j=0;j<=divisions;j++)
     assert.equal(altitudeMark(b,altitudeInk(i,j))===key,i===2&&Math.abs(j-ratio*divisions)<=1.25+1e-9);
   for(const bad of [altitudeInk(1.1,20),altitudeInk(2,-1),altitudeInk(2,41),[...ink,...ink]])

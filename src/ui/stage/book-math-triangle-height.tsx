@@ -8,7 +8,7 @@ import {DotBoard} from './book-math-points.tsx';
 const blue='#235578',orange='#a5490b',green='#007669';
 type Plot=ReturnType<typeof heightPlot>;
 function Shape({plot,base,vertex}:{plot:Plot;base:boolean;vertex?:number}){
-  const {points,a,end}=plot;
+  const {names,points,a,end}=plot;
   const mid=along(along(a,end,.5),points[2],1/3);
   return <>
     <polygon points={points.join(' ')} stroke={blue} fill="#eef6ff" strokeWidth="4" strokeLinejoin="round"/>
@@ -17,7 +17,7 @@ function Shape({plot,base,vertex}:{plot:Plot;base:boolean;vertex?:number}){
       const theta=Math.atan2(y-mid[1],x-mid[0]);
       return <g key={i}>
         <circle cx={x} cy={y} r={vertex===i?12:7} fill={vertex===i?green:blue}/>
-        <text x={x+33*Math.cos(theta)} y={y+32*Math.sin(theta)+10} fontSize="30" fill={blue} textAnchor="middle">{'ABC'[i]}</text>
+        <text x={x+33*Math.cos(theta)} y={y+32*Math.sin(theta)+10} fontSize="34" fill={blue} textAnchor="middle">{names[i]}</text>
       </g>;
     })}
   </>;
@@ -48,7 +48,7 @@ export function TriangleHeightLab({tool,ink,disabled,id,onChange}:{
   tool:TriangleHeight;ink:Point[][];disabled:boolean;id:string;onChange(x:Point[][]):void
 }){
   const [guide,show]=useState(false);
-  const plot=heightPlot(tool),{points,dots,at,foot,ratio,snaps}=plot;
+  const plot=heightPlot(tool),{names,points,dots,at,foot,ratio,snaps}=plot;
   const state=altitudeRead(ink),from=state?.from,k=state?.k;
   const land=k===undefined?undefined:snaps(k)?foot:at(k);
   const place=(i:number)=>i<2?i*divisions:i-2;
@@ -61,13 +61,13 @@ export function TriangleHeightLab({tool,ink,disabled,id,onChange}:{
     onChange(altitudeInk(from,Math.min(divisions,Math.max(0,k+n))));
   };
   return <div style={{width:'100%',maxWidth:630}}>
-    <p data-paper-nav>橙色的 AB 是底。从一个顶点拖到底上，也可以先点顶点再点底边。</p>
+    <p data-paper-nav>橙色的 {names.slice(0,2)} 是底。从一个顶点拖到底上，也可以先点顶点再点底边。</p>
     <DotBoard label="向底边画高" id={id} points={dots} disabled={disabled} join={draw} radius={48}
       select={i=>{
         if(i<3&&(from===undefined||state?.k!==undefined||i===2))onChange(altitudeInk(i));
         else if(from!==undefined)draw(from,i);
       }}
-      name={i=>i<3?'顶点'+'ABC'[i]:'从A向B第'+place(i)+'格'} pressed={i=>i<3?from===i:k===place(i)}>
+      name={i=>i<3?'顶点'+names[i]:'从'+names[0]+'向'+names[1]+'第'+place(i)+'格'} pressed={i=>i<3?from===i:k===place(i)}>
       <Shape plot={plot} base vertex={from}/>
       {guide&&k!==undefined&&<Square plot={plot} f={snaps(k)?ratio:k/divisions} guide/>}
       {land&&from!==undefined&&<>
@@ -76,8 +76,8 @@ export function TriangleHeightLab({tool,ink,disabled,id,onChange}:{
       </>}
     </DotBoard>
     <div className="bk-math-options" data-paper-nav>
-      <button type="button" disabled={disabled||k===undefined||!k} onClick={()=>adjust(-1)}>向 A 移</button>
-      <button type="button" disabled={disabled||k===undefined||k===divisions} onClick={()=>adjust(1)}>向 B 移</button>
+      <button type="button" disabled={disabled||k===undefined||!k} onClick={()=>adjust(-1)}>向 {names[0]} 移</button>
+      <button type="button" disabled={disabled||k===undefined||k===divisions} onClick={()=>adjust(1)}>向 {names[1]} 移</button>
       <button type="button" disabled={disabled||k===undefined} onClick={()=>show(!guide)}>{guide?'收起直角尺':'放上直角尺'}</button>
       <button type="button" disabled={disabled||!state} onClick={()=>onChange([])}>重新画</button>
     </div>

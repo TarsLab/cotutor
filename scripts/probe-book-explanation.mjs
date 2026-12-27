@@ -125,7 +125,10 @@ async function probe() {
   await compare.click();
   assert.equal(await review.locator('.side.before .cap-line').innerText(), '旧版第二步。');
   assert.notEqual(await review.locator('.side.now .cap-line').innerText(), '旧版第二步。');
-  assert.match(await review.locator('.steps .step.cur .say del').first().innerText(), /旧版第二步/);
+  // 新稿可能也有「第二」，对照时这两个字留在共同部分，旧句要连同共同部分一起读。
+  const changes = review.locator('.steps .step.cur .say');
+  assert.match(await changes.locator('del').first().innerText(), /旧版/);
+  assert.equal((await changes.locator('del, span').allTextContents()).join(''), '旧版第二步。');
   assert.match(await review.locator('.steps .step[data-step="1"] .tags').innerText(), /待复核/);
   assert.match(await review.locator('.rail .change').first().innerText(), /待复核/);
   if (interactive) {

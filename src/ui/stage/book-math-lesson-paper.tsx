@@ -35,7 +35,7 @@ import { AreaStripLab } from './book-math-area-strip.tsx';
 import { SumGridLab } from './book-math-sum-grid.tsx';
 import { MakeFormulaLab } from './book-math-make-formula.tsx';
 import { CubeViewsLab } from './book-math-cube-views.tsx';
-import { LawExamplePaper } from './book-math-operation-law.tsx';
+import { LawExamplePaper, DecimalExamplePreview } from './book-math-operation-law.tsx';
 import { PairCards } from './book-math-regroup.tsx';
 import { SplitProductLab } from './book-math-split-product.tsx';
 import { DecimalKeys } from './book-math-decimal-keys.tsx';
@@ -341,10 +341,12 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
+      {part.tool.kind==='operationLaw'&&part.tool.decimal&&!part.tool.numbers&&
+        <DecimalExamplePreview tool={part.tool} inks={groups[group].map(at)}/>}
       {part.tool.kind === 'frequency' && (part.tool.ask==='分组'||part.tool.ask==='合计') ?
         <StatFields title={part.tool.ask==='合计'?'合计人数':part.tool.groups[0].name+'人数'}
           items={binNames(part.tool)} field={i=>field(group,i)}/> :
-      part.tool.kind === 'operationLaw' && !part.tool.numbers ? <LawExamplePaper tool={part.tool} field={i=>field(group,i)}/> :
+      part.tool.kind === 'operationLaw' && !part.tool.numbers && !part.tool.decimal ? <LawExamplePaper tool={part.tool} field={i=>field(group,i)}/> :
       part.tool.kind === 'cageTable' ? <CageTablePaper tool={part.tool} field={i=>field(group,i)}/> :
       part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatFields title={part.tool.rows[part.tool.from].name} items={part.tool.items} vertical={part.tool.vertical}

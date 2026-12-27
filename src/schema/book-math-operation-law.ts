@@ -1,5 +1,7 @@
 /** 以数的身份对齐等式两侧。举例时不预填数字，交换强调换位置，结合强调只挪括号。 */
 import type {MathPart,MathTool} from './book-math-lesson.ts';
+import {columnWork} from './book-math-decimal-column.ts';
+import {decimalCanonical,decimalKeyValue} from './book-math-decimal-keys.ts';
 import {swipe,tap} from './book-lesson-story.ts';
 import type {layout} from './book-lesson-layout.ts';
 export type OperationLaw=Extract<MathTool,{kind:'operationLaw'}>;
@@ -24,7 +26,7 @@ export const lawOrder=(t:OperationLaw)=>lawForms(t).join('').replace(/[^abc]/g,'
 export const lawIndex=(c:string)=>'abc'.indexOf(c);
 export function lawWork(t:OperationLaw){
   const forms=lawForms(t),count=forms[0].includes('c')?3:2;
-  const example=t.law==='连减'?(t.other?[36,9,11]:[20,3,7]):
+  const example=t.decimal?(count===2?[1.25,.75]:[.6,1.25,.75]):t.law==='连减'?(t.other?[36,9,11]:[20,3,7]):
     t.law==='连除'?(t.other?[240,6,5]:[72,3,4]):(t.other?[8,6,4]:[3,7,5]);
   const numbers=t.numbers??example.slice(0,count);
   const [first,last]=forms.map(s=>s.replace(/[abc]/g,x=>String(numbers[lawIndex(x)])));
@@ -34,6 +36,18 @@ export function lawWork(t:OperationLaw){
 // 两边都由孩子填写，不能假设一定是左侧抄错或右侧抄错。
 export function lawMismatches(t:OperationLaw,values:string[]) {
   const order=lawOrder(t);
+  if(t.decimal){
+    const n=order.length,terms=values.slice(0,n);
+    if(values.length!==n+1)return;
+    const invalid=values.flatMap((s,i)=>decimalKeyValue('等值',s)?[]:[i]);
+    if(invalid.length)return invalid;
+    if(!terms.some(s=>s.includes('.')))return terms.map((_,i)=>i);
+    const mismatch=terms.flatMap((v,i)=>terms.some((u,j)=>order[i]===order[j]&&
+      decimalCanonical(u)!==decimalCanonical(v))?[i]:[]);
+    if(mismatch.length)return mismatch;
+    const sum=columnWork({values:terms.slice(0,n/2),sign:'+'}).result;
+    return decimalCanonical(values[n])===sum?[]:[n];
+  }
   if(values.length!==order.length||values.some(v=>!/^\d+$/.test(v)))return;
   const clean=values.map(v=>v.replace(/^0+(?=\d)/,''));
   const mismatch=clean.flatMap((v,i)=>clean.some((u,j)=>order[i]===order[j]&&u!==v)?[i]:[]);

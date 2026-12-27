@@ -61,3 +61,24 @@ for(const law of ['连减','连除']){
     }
   }
 }
+
+for(const law of ['加法交换律','加法结合律']){
+  const tool=operationLawTool.parse({kind:'operationLaw',law,decimal:true});
+  const {first,last,count,values}=lawWork(tool);
+  const example=[...values.map(String),count===2?'2':'2.6'];
+  const blanks=example.map((_,i)=>({kind:'decimalKeys' as const,mode:'等值' as const,label:'第'+i+'项'}));
+  assert.equal(operationLawProblem(tool,blanks,[first+'＝'+last,'和是'+example.at(-1)],example.map(s=>[s]),false),undefined);
+  const group=example.map((_,i)=>'格'+i);
+  const plan={groups:[group],fields:[group.map((_,i)=>i)],parts:[{tool,blanks}]} as MathLessonPlan;
+  const row=(v:string[])=>gradeMathRow(plan,group,v,new Map());
+  const good=count===2?['0.10','0.2','0.20','0.1','0.3']:['0.1','0.2','3','0.10','0.2','3.000','3.300'];
+  assert.equal(row(good).verdict,'correct');
+  assert.deepEqual(row([...good.slice(0,-1),'0.30000001']),{verdict:'retry',corrections:group.slice(-1)});
+  assert.equal(row(good.map((v,i)=>!i?'1.2':v)).verdict,'retry');
+  assert.equal(row(good.map((v,i)=>!i?'1..2':v)).verdict,'retry');
+  assert.equal(row(good.map(()=> '0')).verdict,'retry');
+}
+for(const t of [{decimal:true,law:'乘法交换律'},{law:'加法结合律',numbers:[.2,.4,1]},
+  {law:'加法交换律',decimal:true,numbers:[1.2345,2]}])
+  assert.ok(!operationLawTool.safeParse({kind:'operationLaw',...t}).success);
+console.log('小数运算律自拟两边、末尾零及同步验算通过');

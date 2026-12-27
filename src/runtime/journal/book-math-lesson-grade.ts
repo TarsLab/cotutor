@@ -5,6 +5,7 @@
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import { isAboveHundredMillion, isNumberTable } from '../../schema/book-math-number-workshop.ts';
+import { formulaMatches } from '../../schema/book-math-make-formula.ts';
 import { mathText, independentSteps } from '../../schema/book-math-order.ts';
 
 export function mathSlot(plan: MathLessonPlan, cell: string) {
@@ -21,6 +22,9 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   const { part, column, blank } = field;
   if (isNumberTable(part)) return 'unclear';
   const answers: string[] = JSON.parse(key);
+  if (part.tool.kind === 'makeFormula' && blank.kind === 'formulaKeys') {
+    return formulaMatches(part.tool, read) ? 'correct' : 'retry';
+  }
   if (blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
   let value = mathText(read);
   if (blank.kind === 'text' && value === '/') value = '÷';

@@ -1,0 +1,5 @@
+/* 四张牌和四个运算符各一行。手机竖屏允许算式换行，空心牌和实心牌沿用题面区别。 */
+.bk-make-formula { text-align:center; }
+.bk-make-formula .bk-math-options { margin:.32em auto; gap:5px; font-size:clamp(18px,2.5vw,28px); }
+.bk-make-formula .bk-math-options button:disabled { opacity:.48; }
+.bk-built-formula { color:#166b62; padding:.35em .15em; background:#f0f8f6; margin:.4em auto; font-size:1.2em; overflow-wrap:anywhere; }

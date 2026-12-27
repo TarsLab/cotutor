@@ -6,9 +6,10 @@ export const regroupTool=z.strictObject({kind:z.literal('regroup'),expression:z.
   .refine(s=>(groupWork(s)?.choices.length??0)>1,'请给三到五个可重组的加减项、因数或连续除数')});
 export function regroupProblem(t:Regroup,blanks:MathBlank[],demo:string[],keys:string[][],paired:boolean){
   const {choices,pairs,best,total,digits}=groupWork(t.expression)!;
-  const [p,b,c]=blanks,kind=digits?'expression':'digits';
+  const [p,b,c]=blanks;
+  const numeric=(x:MathBlank)=>digits?x.kind==='expression'||x.kind==='decimalKeys'&&x.mode==='等值':x.kind==='digits';
   if(!paired||blanks.length!==3||p.kind!=='choice'||p.many||p.choices.join()!==choices.join()||
-    b.kind!==kind||c.kind!==kind||keys[0].length!==choices.length||keys[0][0]!==best.line||
+    !numeric(b)||!numeric(c)||b.kind!==c.kind||keys[0].length!==choices.length||keys[0][0]!==best.line||
     demo.join('|')!==regroupDemo(t.expression).join('|'))return '检查所选算式、这一步的数和最后得数';
   if(!choices.every(s=>keys[0].includes(s))||keys[0].some((s,i)=>keys[1][i]!==pairs.find(v=>v.line===s)?.value||
       keys[2][i]!==total))return '每种可行的首步都应配上相应的小计和总数';

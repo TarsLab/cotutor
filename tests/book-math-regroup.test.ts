@@ -8,14 +8,19 @@ import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 
 const group=['首步','中间值','总值'];
 for(const expression of ['528−53−47','169−25−25−50','672−36+64','672+36−64','487−187−139−61','3200÷4÷25',
-  '125×13×8','250×13×4','25×4×8','13+46+55+54+87','5+137+45+63+50','2.17+0.59+0.83','14.5−3.24−1.76']){
+  '125×13×8','250×13×4','25×4×8','13+46+55+54+87','5+137+45+63+50','2.17+0.59+0.83','14.5−3.24−1.76','0.6+7.91+3.4+0.09','4.02−3.5+0.98','5.17−1.8−3.2']){
   const tool=regroupTool.parse({kind:'regroup',expression}),w=groupWork(expression)!;
   const keys=[...new Set([w.best.line,...w.choices])].map(s=>[s,w.pairs.find(p=>p.line===s)!.value,w.total]);
   const columns=group.map((_,i)=>keys.map(row=>row[i]));
   const kind=w.digits?'expression':'digits';
   const blanks=[{kind:'choice' as const,choices:w.choices,label:'先算'},{kind,label:'小计'},{kind,label:'得数'}] as const;
   assert.equal(regroupProblem(tool,[...blanks],regroupDemo(expression),columns,true),undefined);
-  const plan={groups:[group],parts:[{tool,blanks,coupled:true}],fields:[[0,1,2]]} as unknown as MathLessonPlan;
+  const padBlanks=[blanks[0],...group.slice(1).map(label=>({kind:'decimalKeys' as const,mode:'等值' as const,label}))];
+  if(w.digits){
+    assert.equal(regroupProblem(tool,padBlanks,regroupDemo(expression),columns,true),undefined);
+    assert.ok(regroupProblem(tool,[blanks[0],blanks[1],padBlanks[2]],regroupDemo(expression),columns,true));
+  }else assert.ok(regroupProblem(tool,padBlanks,regroupDemo(expression),columns,true));
+  const plan={groups:[group],parts:[{tool,blanks:w.digits?padBlanks:blanks,coupled:true}],fields:[[0,1,2]]} as unknown as MathLessonPlan;
   const row=(values:string[])=>gradeMathRow(plan,group,values,new Map(group.map((s,i)=>[s,JSON.stringify(columns[i])]))).verdict;
   for(const v of w.pairs){
     if(w.digits){

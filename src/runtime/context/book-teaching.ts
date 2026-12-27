@@ -14,6 +14,7 @@ import { readAssembly, assemblyName, pieceNames } from '../../schema/book-math-t
 import { readLandmarks, describeMap } from '../../schema/book-math-treasure-plan.ts';
 import { describeNumber, numberFromTable } from '../../schema/book-math-number-workshop.ts';
 import { readZoo, describeZoo } from '../../schema/book-math-zoo-map.ts';
+import { describeArc } from '../../schema/book-math-paper-angle.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -362,6 +363,9 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='zooTrip') {
       const route=readZoo(graph.mode,strokes);
       return position+(route?describeZoo(route):'');
+    }
+    if (graph.kind==='paperArc') {
+      return position+describeArc(graph.mode,strokes);
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

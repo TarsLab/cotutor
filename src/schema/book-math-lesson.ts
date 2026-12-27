@@ -93,6 +93,7 @@ import { treasurePlanDrawing, landmarksMark } from './book-math-treasure-plan.ts
 import { topicTreeDrawing } from './book-math-topic-tree.ts';
 import { numberWorkshopDrawing, ownNumberMark } from './book-math-number-workshop.ts';
 import { zooMapDrawing, zooTripMark } from './book-math-zoo-map.ts';
+import { paperAngleDrawing, paperArcMark } from './book-math-paper-angle.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -386,6 +387,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'zooMap':
       zooMapDrawing(tool, drawing);
       break;
+    case 'paperAngle':
+      paperAngleDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -461,6 +465,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'landmarks') return landmarksMark(blank.mode,strokes);
   if (blank.kind === 'ownNumber') return ownNumberMark(blank.mode,strokes);
   if (blank.kind === 'zooTrip') return zooTripMark(blank.mode,strokes);
+  if (blank.kind === 'paperArc') return paperArcMark(blank.mode,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

@@ -15,7 +15,7 @@ import './book-explore-start.css';
 
 export function workLabel(work: NonNullable<ExplorePart['work']>) {
   return work.project?.title ?? (work.program?.bundle ? work.program.label : work.play === 'cards' ? '一起翻卡'
-    : work.play ? '一起转盘' : work.seconds ? '去计时' : work.paint ? '涂一涂' : '我的记录');
+    : work.play ? '一起转盘' : work.seconds ? '去计时' : work.paint ? '涂一涂' : work.background ? '在图上画' : '我的记录');
 }
 
 // 触点名可含解法或得数，选问菜单只用本题内的顺序。
@@ -41,6 +41,8 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
   // 只呈现题面本有的缺数算式或数列。解应用题时不能从答卷补一条解法到题面。
   const blanks = lines && lines.every(s => /^[\d\s_＋＝－、×÷＜＞…-]+$/u.test(s)) && lines.some(s => /\d/.test(s));
   const vertical = lines?.length === 3 && lines[2].startsWith('＝');
+  // 教材里已经有补格竖式时，不再把同一道竖式叠印第二遍。形状各异的空格也不能全换成方框。
+  const showLines = blanks && !(crop && records?.image?.crop && (vertical || prompt.includes('□')));
   const next = nextGuideStart(zone, start);
   const [writing, setWriting] = useState(false);
   const [hint, setHint] = useState(false);
@@ -70,18 +72,24 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
     </div>
     <div className="bk-try-body">
       <div className="bk-try-content">
-        {crop && image && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>}
-        <p className="bk-try-prompt">{prompt}</p>
-        {blanks && <div className="bk-try-lines" data-vertical={vertical || undefined}>
-          {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
-        </div>}
+        <div className="bk-try-question">
+          {crop && image && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>}
+          <p className="bk-try-prompt">{prompt}</p>
+          {showLines && <div className="bk-try-lines" data-vertical={vertical || undefined}>
+            {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
+          </div>}
+        </div>
         <TryMaterial part={item} draft={draft} change={change} paused={paused || writing}/>
-        {hint && <div className="bk-try-hint" role="status">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-            <path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8ZM10 21h4M12 17v-5L9 9m3 3 3-3"/>
-          </svg>
-          <span>{peek}</span>
-        </div>}
+      </div>
+    </div>
+    <div className="bk-try-bottom">
+      {hint && <div className="bk-try-hint" role="status">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8ZM10 21h4M12 17v-5L9 9m3 3 3-3"/>
+        </svg>
+        <span>{peek}</span>
+      </div>}
+      <div className="bk-try-actions">
         {(work && records || onWrite) && <div className="bk-try-tools">
           {work && records && <button type="button" className="bk-work-open" disabled={paused}
             onClick={() => { voice.stop(); setWriting(true); }}>{workLabel(work)}</button>}

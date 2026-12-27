@@ -94,7 +94,7 @@ export function TryMaterial({ part, ...props }: TryProps & { part: ExplorePart }
   }
   if (tool.kind === 'rank' && tool.mode !== 'compare')
     return <RankPlay tool={tool} trial={props} paused={props.paused}/>;
-  if (tool.kind === 'place' && (tool.mode === 'exchange' || tool.mode === 'build' && !part.crop))
+  if (tool.kind === 'place' && (tool.mode === 'exchange' || tool.mode === 'build'))
     return <CounterTry tool={tool} {...props}/>;
   if (tool.kind === 'axis' && !part.crop)
     return <AxisPlay tool={tool} trial={props} paused={props.paused}/>;

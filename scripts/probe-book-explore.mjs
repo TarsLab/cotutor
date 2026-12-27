@@ -221,6 +221,14 @@ async function run() {
       const r = b.getBoundingClientRect();
       return r.left >= -1 && r.right <= innerWidth + 1 && r.width >= 42 && r.height >= 42;
     })), '读题操作要能点到');
+    assert.ok(await intro.evaluate(el => {
+      const body = el.querySelector('.bk-try-body');
+      const controls = el.querySelectorAll('.bk-try-hint,.bk-try-actions button');
+      return body.scrollWidth <= body.clientWidth + 1 && [...controls].every(b => {
+        const r = b.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight + 1 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+    }), '展开提示、转屏后仍能看到当前提示和作答、跟学按钮');
   };
   await inspect(false);
   await shot('读题');
@@ -789,6 +797,7 @@ async function tryMaterial(intro, item) {
     el.dataset.abacus, el.dataset.rank, el.dataset.axisPlay, el.querySelector('[data-clock]')?.dataset.clock,
     el.querySelector('[data-rods]')?.dataset.rods,
   ]);
+  if (item.tool.kind === 'place' && item.tool.mode === 'build') assert.equal(await toy.count(), 1, '有原图也能从空盘试拨');
   if (await toy.count()) {
     const t = item.tool, before = await rememberToy();
     switch (t.kind) {

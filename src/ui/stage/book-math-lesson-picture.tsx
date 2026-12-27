@@ -2,6 +2,7 @@
 import { NetworkPicture } from './book-math-network.tsx';
 import { CompassPicture } from './book-math-compass.tsx';
 import { TransferPicture } from './book-math-transfer.tsx';
+import { MeetingPicture } from './book-math-meeting.tsx';
 import { WallPicture } from './book-math-wall.tsx';
 import { TangramPicture } from './book-math-tangram.tsx';
 import { SnipPicture } from './book-math-snip.tsx';
@@ -53,6 +54,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;
+    case 'meeting': return <MeetingPicture tool={tool} step={step} fraction={t}/>;
     case 'wall': return <WallPicture tool={tool} step={step} fraction={t}/>;
     case 'tangram': return <TangramPicture tool={tool} step={step} fraction={t}/>;
     case 'snip': return <SnipPicture tool={tool} step={step} fraction={t}/>;

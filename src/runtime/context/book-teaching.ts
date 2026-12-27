@@ -3,6 +3,7 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { rightAt } from '../../schema/book-math-straight.ts';
+import { tripTicks } from '../../schema/book-math-meeting.ts';
 import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
@@ -289,6 +290,14 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'trip' && slot.part.tool.kind === 'meeting') {
+      const ns=tripTicks(graph,strokes);
+      if (!ns?.length) return position;
+      const t=slot.part.tool, records=ns.flatMap((n,i)=>i%2?[]:[
+        '再过'+(i/2+1)*t.minutes+'分钟，王叔叔距左端'+n+'格，'+
+        (ns[i+1]===undefined?'还没标李叔叔':('李叔叔距右端'+(t.parts-ns[i+1])+'格'))]);
+      return position + '孩子从题图已有的位置起接着画。' + records.join('。') + '。';
     }
     if (graph.kind === 'bricks') {
       const ns=readBricks(graph,strokes);

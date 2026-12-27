@@ -5,6 +5,7 @@
 import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
 import { shortestRoutes, networkSteps } from './book-math-network.ts';
 import { linksShape, linkProblem, networkDemo } from './book-math-network-source.ts';
+import { meetingTool, meetingProblem, tripShape } from './book-math-meeting-source.ts';
 import { wallTool, wallProblem, bricksShape } from './book-math-wall-source.ts';
 import { tangramTool, tangramProblem } from './book-math-tangram-source.ts';
 import { snipTool, snipProblem } from './book-math-snip-source.ts';
@@ -28,7 +29,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool,
+  productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -45,6 +46,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...traceShape }),
   z.strictObject({ ...field, ...angleShape }),
   z.strictObject({ ...field, kind: z.literal('cut') }),
+  z.strictObject({ ...field, ...tripShape }),
   z.strictObject({ ...field, ...bricksShape }),
   z.strictObject({ ...field, ...tagsShape }),
   z.strictObject({ ...field, ...strideShape }),
@@ -97,6 +99,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         if (issue || printed.includes(id) || part.coupled) return issue ?? '连线请单独放在作答区';
       }
       if (b.kind === 'strides' && (part.tool.kind !== 'transfer' || printed.includes(id))) return '移取长度请用独立的作图格';
+      if (b.kind === 'trip' && (part.tool.kind !== 'meeting' || printed.includes(id))) return '两人的位置请用独立的路程图';
       if (b.kind === 'bricks' && (part.tool.kind !== 'wall' || printed.includes(id))) return '选分数砖请用独立的分数墙';
       if (b.kind === 'cut' && (part.tool.kind !== 'snip' || printed.includes(id))) return '剪纸请用独立的纸片';
       if (b.kind === 'tags' && (part.tool.kind !== 'corners' || printed.includes(id))) return '标角请用图形作答';
@@ -130,6 +133,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'compass' || part.tool.kind === 'transfer') {
       const issue = compassProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'meeting') {
+      const issue = meetingProblem(part.tool, part.blanks, demo, fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'wall') {

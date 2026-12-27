@@ -8,6 +8,7 @@ import { tripTicks } from '../../schema/book-math-meeting.ts';
 import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
+import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
@@ -329,6 +330,15 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         return cornerPlace(tool,w) + (k ? '，选作'+angleKinds[k-1] : '') +
           '，此处' + (w.type?'是'+w.type:'接着弧线');
       }).join('。') + '。';
+    }
+    if (graph.kind === 'outline') {
+      return position + strokes.map((row,i)=>{
+        const head='第'+(i+1)+'幅';
+        if (!closes(row)) return head+'点了'+row.length+'个点，还没有回到起点。';
+        const corners=vertices(row), sides=rectangleSize(row);
+        return head + (sides ? '相邻两边各长'+sides.map(n=>Number(n.toFixed(2))).join('格和')+'格，四个角都是直角。' :
+          corners ? '封闭图形有'+corners.length+'条边。' : '可以请孩子检查有没有交叉或原路折返。');
+      }).join('');
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

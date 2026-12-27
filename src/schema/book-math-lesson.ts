@@ -27,6 +27,7 @@ import { mirrorDrawing } from './book-math-mirror.ts';
 import { motionDrawing, overlayDrawing } from './book-math-motion.ts';
 import { paperCutDrawing } from './book-math-paper-cut.ts';
 import { turnDrawing } from './book-math-turn-series.ts';
+import { polygonDrawing, outlineMark } from './book-math-polygon.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -129,6 +130,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'turnSeries':
       turnDrawing(tool, drawing);
       break;
+    case 'polygon':
+      polygonDrawing(tool, drawing);
+      break;
     case 'placeSum':
       sumDrawing(tool, drawing);
       break;
@@ -188,6 +192,7 @@ export function toggleChoice(blank: Option, ink: [number, number][][], index: nu
 export const localMathBlank = (blank: MathBlank) =>
   blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'outline') return outlineMark(blank, strokes);
   if (blank.kind === 'strides') return strideMark(blank, strokes);
   if (blank.kind === 'fleet') return fleetMark(blank, strokes);
   if (blank.kind === 'trip') return tripMark(blank, strokes);

@@ -73,6 +73,7 @@ import { productPuzzleDrawing } from './book-math-product-puzzle.ts';
 import { latticeDrawing } from './book-math-lattice.ts';
 import { productPatternDrawing } from './book-math-product-pattern.ts';
 import { productCardsDrawing, cardMaximumMark } from './book-math-product-cards.ts';
+import { boundProductDrawing } from './book-math-bound-product.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -305,6 +306,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'productCards':
       productCardsDrawing(tool, drawing);
+      break;
+    case 'boundProduct':
+      boundProductDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -1,0 +1,15 @@
+/* 每张记录保留原编号，选中的类别用文字和底色共同标出，避免单靠颜色辨认。 */
+.bk-frequency,.bk-frequency-more { width:min(100%,780px); margin:.55em auto; font-size:max(.78em,17px); text-align:center; }
+.bk-frequency-more { text-align:left; }
+.bk-frequency-more summary { cursor:pointer; color:#14645c; padding:.5em; }
+.bk-frequency>div { display:flex; align-items:center; flex-wrap:wrap; gap:5px; justify-content:center; margin:.45em auto; }
+.bk-frequency>div>span { background:#eaf4f6; padding:.32em; }
+.bk-frequency button { color:#17455a; padding:4px .48em; min-height:44px; min-width:44px; font:inherit;
+  border:2px solid #c3d7d9; border-radius:9px; background:#f9fbfc; touch-action:manipulation; }
+.bk-frequency button[aria-pressed=true] { border-color:#0b7168; }
+.bk-frequency>div:not(.bk-frequency-data) button[aria-pressed=true] { box-shadow:inset 0 -4px #0b7168; }
+.bk-frequency small { color:#36576a; font-size:max(15px,.75em); display:block; line-height:1.18; }
+.bk-frequency .bk-frequency-data { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(84px,100%),1fr)); }
+.bk-frequency-data button { padding:3px; min-height:72px; }
+.bk-frequency-data button small:last-child:not(:first-child) { font-size:15px; color:#164e46; }
+.bk-frequency>div:last-child { font-size:max(16px,.86em); }

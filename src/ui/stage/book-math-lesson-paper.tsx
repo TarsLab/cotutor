@@ -31,6 +31,8 @@ import { AreaGridLab } from './book-math-area-grid.tsx';
 import { UnitGridLab } from './book-math-unit-grid.tsx';
 import { TallyLab } from './book-math-tally.tsx';
 import { StatFields, StatSource, StatTableLab } from './book-math-stat-table.tsx';
+import { binNames } from '../../schema/book-math-frequency.ts';
+import { FrequencyLab } from './book-math-frequency.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -79,7 +81,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='statTable'||p.tool.kind==='tally')||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency')||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -106,6 +108,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'unitGrid' && <UnitGridLab tool={part.tool}/>}
       {part.tool.kind === 'tally' && <TallyLab tool={part.tool}/>}
       {part.tool.kind === 'statTable' && part.tool.from === undefined && <StatTableLab tool={part.tool}/>}
+      {part.tool.kind === 'frequency' && <FrequencyLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
@@ -113,7 +116,10 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
-      {part.tool.kind === 'statTable' && part.tool.from !== undefined ?
+      {part.tool.kind === 'frequency' && (part.tool.ask==='分组'||part.tool.ask==='合计') ?
+        <StatFields title={part.tool.ask==='合计'?'合计人数':part.tool.groups[0].name+'人数'}
+          items={binNames(part.tool)} field={i=>field(group,i)}/> :
+      part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatFields title={part.tool.rows[part.tool.from].name} items={part.tool.items} vertical={part.tool.vertical}
           field={i=>field(group,i)}/> :
       part.tool.kind === 'overlay' || part.tool.kind === 'turnSeries' ? null : part.tool.kind === 'placeSum' && part.tool.paper ?

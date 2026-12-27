@@ -37,7 +37,7 @@ export function bookLesson(index: BookIndex, name: string | BookLesson | null): 
 }
 
 /** 只有旧版实际用过的铺页上限，才可能是截短的数学单元。 */
-export const oldMathPageCount = (count: number) => count === 13 || count === 18;
+export const oldMathPageCount = (count: number) => count === 13 || count === 18 || count === 20;
 
 /** 续课和旧录像只接受从单元首页起，按原顺序铺满旧上限的整段。 */
 export function oldMathPrefix(saved: readonly number[], full: readonly number[]): boolean {

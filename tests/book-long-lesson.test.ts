@@ -1,4 +1,4 @@
-/** 按二上三个长单元的实际页数合成课本，核对从旧版 13、18 页续课、原页笔迹和旧录像的文字层。 */
+/** 按二上、三下和最长单元的实际页数合成课本，核对从旧版 13、18、20 页续课、原页笔迹和旧录像的文字层。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -24,7 +24,7 @@ try {
   const ws = loadWorkspace(root), ctx = createContext(ws);
   const file = '数学二年级上册.pdf', pdf = join(ws.paths.textbooks, file), cache = join(root, '.cotutor', 'textbooks');
   await mkdir(ws.paths.textbooks, { recursive: true });
-  await writeFile(pdf, makePdf(Array.from({ length: 90 }, (_, i) => [String(i + 1)])));
+  await writeFile(pdf, makePdf(Array.from({ length: 158 }, (_, i) => [String(i + 1)])));
   const { sha256, bytes } = await pdfIdentity(pdf);
   const base = (await bookIndex(ws.paths.textbooks, cache, file))!;
   const content: ZonePack['content'] = {
@@ -33,6 +33,8 @@ try {
       { title: '表内乘法', kind: 'lesson', unit: null, no: null, from: 10, to: 29, pages: [10, 29] },
       { title: '表内除法', kind: 'lesson', unit: null, no: null, from: 30, to: 48, pages: [30, 48] },
       { title: '乘除法', kind: 'lesson', unit: null, no: null, from: 73, to: 90, pages: [73, 90] },
+      { title: '除数是一位数的除法', kind: 'lesson', unit: null, no: null, from: 91, to: 119, pages: [91, 119] },
+      { title: '最长单元', kind: 'lesson', unit: null, no: null, from: 120, to: 158, pages: [120, 158] },
     ],
     pages: base.pages.map(p => ({ page: p.n, printed: p.n, name: String(p.n), kind: '正文', base: jsonDigest(p),
       zones: [{ id: p.n + '-1', kind: 'problem', label: '第 1 题', box: [40, 100, 600, 300] }] })),
@@ -45,15 +47,16 @@ try {
     assert.deepEqual(full.pages, Array.from({ length }, (_, i) => first + i), title + '要从单元入口铺到最后一页');
     const lines = (from: number, count: number) => route('GET', '/api/kid/textbook/lines?' +
       new URLSearchParams({ b: file, e: entry, p: from + '-' + (from + count - 1) }), ctx);
-    for (const count of new Set([13, 18, length])) {
+    const history = [13, 18, 20].filter(n => n < length);
+    for (const count of [...history, length]) {
       const r = await lines(first, count);
       assert.equal(r.status, 200);
       assert.equal((r.json as { pages: unknown[] }).pages.length, count);
     }
-    for (const count of [12, 14, 17, 19, 21]) {
+    for (const count of [12, 14, 17, 19, 21, 28, 29, 38, 40]) {
       if (count !== length) assert.equal((await lines(first, count)).status, 404);
     }
-    for (const count of [13, 18]) {
+    for (const count of [...history, length]) {
       assert.equal((await lines(first + 1, count)).status, 404);
       if (count === length) continue;
       const old = { ...full, pages: full.pages.slice(0, count), notebook: { source: sha256, tops: full.notebook!.tops.slice(0, count) } };

@@ -28,7 +28,8 @@ export const BOOK_ASPECT = 1.413;
 export const BOOK_TOC = '目录';
 /** 常规单课的页数和底图预算。数学长单元需要连续铺到整理复习，页码解析也要接受同一范围。 */
 export const BOOK_STANDARD_PAGES = 13;
-export const BOOK_MAX_PAGES = 20;
+/** 2026-12-27 核对人教数学十二册，三下的除法有 29 页，最长单元有 39 页。 */
+export const BOOK_MAX_PAGES = 39;
 
 type Box = [number, number, number, number];
 

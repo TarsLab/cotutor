@@ -17,7 +17,11 @@ export function operationLawProblem(t:OperationLaw,blanks:MathBlank[],demo:strin
       return '运算律举例应按两边从左到右依次给出示范数';
     return;
   }
-  if(blanks.some((f,i)=>keys[i].length!==1||(f.kind==='digits'?keys[i][0]!==String(a.result):
-    f.kind!=='choice'||!['＝',t.law==='左分配'?'乘法分配律':t.law].includes(keys[i][0]))))
-    return '比较、得数或运算律的名称与示范不符';
+  if(blanks.some((f,i)=>{
+    const answers=keys[i];
+    if(f.kind==='expression')return !answers.length||answers.some(s=>s!==last&&s!==last+'='+a.result);
+    if(answers.length!==1)return true;
+    if(f.kind==='digits')return answers[0]!==String(a.result);
+    return f.kind!=='choice'||!['＝',t.law==='左分配'?'乘法分配律':t.law].includes(answers[0]);
+  }))return '比较、变换后的算式、得数或运算律的名称与示范不符';
 }

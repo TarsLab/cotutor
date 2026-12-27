@@ -36,3 +36,8 @@ console.log('自举例、等值错位、按整行复核和分配验算通过');
 const reversed=operationLawTool.parse({kind:'operationLaw',law:'乘法结合律',other:true,reverse:true});
 assert.equal(lawWork(reversed).first,'8×(6×4)');
 assert.equal(lawWork(reversed).last,'(8×6)×4');
+const check=operationLawTool.parse({kind:'operationLaw',law:'加法交换律',numbers:[56,89]});
+const swapped=(keys:string[])=>operationLawProblem(check,[{kind:'expression',label:'交换后列式'}],
+  ['56+89＝89+56'],[keys],false);
+assert.equal(swapped(['89+56','89+56=145']),undefined);
+for(const wrong of [['56+89'],['89+56','89+56=146'],['90+55'],['145'],[]]) assert.ok(swapped(wrong));

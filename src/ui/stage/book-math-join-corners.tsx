@@ -23,7 +23,7 @@ function Pieces({tool,order,progress,result}:{tool:JoinCorners;order:number[];pr
         <g transform={'translate('+ps[i]+') rotate('+start*180/Math.PI+')'}>
           <path d={sector} fill={palette[i]} fillOpacity=".09" stroke={palette[i]} strokeWidth="2" strokeDasharray="4 4"/>
         </g>
-        <text x={ps[i][0]+dx} y={ps[i][1]+dy+8} fill={palette[i]}>{i+1}</text>
+        {k>.4&&<text x={ps[i][0]+dx} y={ps[i][1]+dy+8} fill={palette[i]}>{i+1}</text>}
         <path d={sector} transform={'translate('+cx+' '+cy+') rotate('+rotation*180/Math.PI+')'}
           fill={palette[i]} stroke="white" strokeWidth="2"/>
         <text x={cx+tx} y={cy+ty+8} fill="white">{i+1}</text>

@@ -137,6 +137,7 @@ import { gridMotionDrawing, latticeTraceMark } from './book-math-grid-motion.ts'
 import { axisDistanceDrawing } from './book-math-axis-distance.ts';
 import { foldStripDrawing } from './book-math-fold-strip.ts';
 import { shiftBoardDrawing, shiftPathMark } from './book-math-shift-board.ts';
+import { movePieceDrawing } from './book-math-move-piece.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -558,6 +559,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'shiftBoard':
       shiftBoardDrawing(tool, drawing);
+      break;
+    case 'movePiece':
+      movePieceDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

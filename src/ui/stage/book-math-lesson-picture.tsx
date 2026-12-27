@@ -128,6 +128,7 @@ import { GridMotionPicture } from './book-math-grid-motion.tsx';
 import { AxisDistancePicture } from './book-math-axis-distance.tsx';
 import { FoldStripPicture } from './book-math-fold-strip.tsx';
 import { ShiftBoardPicture } from './book-math-shift-board.tsx';
+import { MovePiecePicture } from './book-math-move-piece.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -239,6 +240,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'axisDistance': return <AxisDistancePicture tool={tool} step={step} fraction={t}/>;
     case 'foldStrip': return <FoldStripPicture tool={tool} step={step} fraction={t}/>;
     case 'shiftBoard': return <ShiftBoardPicture tool={tool} step={step} fraction={t}/>;
+    case 'movePiece': return <MovePiecePicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

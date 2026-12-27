@@ -58,6 +58,7 @@ import { GridMotionLab } from './book-math-grid-motion.tsx';
 import { AxisDistanceLab } from './book-math-axis-distance.tsx';
 import { FoldStripLab } from './book-math-fold-strip.tsx';
 import { ShiftBoardLab } from './book-math-shift-board.tsx';
+import { MovePieceLab } from './book-math-move-piece.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -175,7 +176,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -297,6 +298,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'foldStrip' && <FoldStripLab tool={part.tool}/>}
       {part.tool.kind === 'shiftBoard' && <ShiftBoardLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'movePiece' && <MovePieceLab tool={part.tool}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'basket' && <BasketLab tool={part.tool} id={groups[group][0]}

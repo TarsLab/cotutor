@@ -37,16 +37,19 @@ const track = z.strictObject({
   return true;
 }, '环境声音量越界');
 
-const controls = {
-  // 按题名、逐句和结尾换算成分镜时间，保留读完后的收镜。
-  clock: z.strictObject({
-    marks: z.array(time).min(3).max(128), end: time, initial: unit,
+// 按题名、逐句和结尾换算成分镜时间。长篇保留原来的每一截，不拼接或删掉短句来压缩分镜。
+function readingClock(limit: number) {
+  return z.strictObject({
+    marks: z.array(time).min(3).max(limit), end: time, initial: unit,
     moves: z.array(z.tuple([time, time, delta])).max(64),
     // 横屏时把正文和插画放进同一窗。上下沿以页宽 1000 计。
     frame: z.strictObject({ at: time, top: pixel, bottom: pixel }).optional(),
   }).refine(({ marks, end, moves, frame }) => marks[0] === 0 && marks.at(-1)! <= end &&
     (!frame || frame.at <= end && frame.bottom > frame.top) &&
-    marks.every((v, i) => !i || v > marks[i - 1]) && moves.every(([a, b]) => a < b && b <= end), '分镜时间有误'),
+    marks.every((v, i) => !i || v > marks[i - 1]) && moves.every(([a, b]) => a < b && b <= end), '分镜时间有误');
+}
+const controls = {
+  clock: readingClock(128),
   slider: z.strictObject({
     label, left: label, middle: label.optional(), right: label, dragWidth: z.number().min(.05).max(1),
     // 原书等宽 1000 的页坐标。避开题名、诗句、页边和额外点读框。
@@ -729,6 +732,33 @@ const sewing = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.door,a.rows,a.lamp,a.call,a.back,a.turn,.5,a.eyes,a.roll,a.palm,a.sit,a.bend,a.lean,a.sew,a.book,1),
   '喊母亲后停机，递钱后四次立刻连贯收紧');
 
+// 五下第一批。原画尺寸与观察顺序逐篇校验。
+const gondola = z.strictObject({
+  renderer:z.literal('gondola'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(714), height:z.literal(744),
+    skiff:unit, seat:unit, arch:unit, clear:unit, traffic:unit, turn:unit, port:unit, show:unit, disperse:unit, reflection:unit, sleep:unit }),
+}).refine(({art:a}) => inOrder(0,a.skiff,a.seat,a.arch,a.clear,a.traffic,.5,a.turn,a.port,a.show,a.disperse,a.reflection,a.sleep,1),
+  '先入艇过桥再看两岸退后，船散了才留下月影');
+const honeybee = z.strictObject({
+  renderer:z.literal('honeybee'), ...controls, clock:readingClock(320), sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1454), height:z.literal(1017),
+    hover:unit, rest:unit, tree:unit, breeze:unit, light:unit, hats:unit, weeds:unit, ears:unit, dragonfly:unit, water:unit, drops:unit, growth:unit, cloud:unit, nap:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.hover,a.rest,a.tree,a.breeze,a.light,a.hats,a.weeds,.5,a.ears,a.dragonfly,a.water,a.drops,a.growth,a.cloud,a.nap,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '蜂先悬停再落花，分清两穗后才扬水，云过草帽收镜');
+const racehorse = z.strictObject({
+  renderer:z.literal('racehorse'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(265), height:z.literal(343),
+    line:unit, ready:unit, pair:unit, first:unit, reset:unit, second:unit, swap:unit, third:unit, after:unit }),
+}).refine(({art:a}) => inOrder(0,a.line,a.ready,a.pair,a.first,a.reset,.5,a.second,a.swap,a.third,a.after,1),
+  '每一场换一对马，三场依次前进，出过场的马不能重复上场');
+const oxbow = z.strictObject({
+  renderer:z.literal('oxbow'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(717), height:z.literal(861),
+    pond:unit, sink:unit, lip:unit, mirror:unit, rider:unit, reed:unit, home:unit }),
+}).refine(({art:a}) => inOrder(0,a.pond,a.sink,a.lip,.5,a.mirror,a.rider,a.reed,a.home,1),
+  '先有山衔落日再见水中寒漪，牛背和牧童坐在同一处');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -745,6 +775,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   porter, butterfly, afterrain, goose, farm, springwater, emerald, frostbirch,
   earlygrass, firstsnow, finch, pyramid,
   pinebrook, egret, osmanthus, peanut, tunnel, speed, solar, sewing,
+  gondola, honeybee, racehorse, oxbow,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

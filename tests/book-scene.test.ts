@@ -396,8 +396,25 @@ try {
   const sewing: LandscapeDesign = { ...controls, renderer:'sewing', art:{
     width:735, height:1059, door:.09, rows:.183, lamp:.26, call:.352, back:.405, turn:.463,
     eyes:.527, roll:.643, palm:.749, sit:.786, bend:.818, lean:.853, sew:.891, book:.973 } };
+  const fifthSpringSha = '8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47';
+  const fifthSpringFolder = join(dir, '.cotutor', 'book-films', fifthSpringSha);
+  await mkdir(fifthSpringFolder, { recursive:true });
+  const gondola: LandscapeDesign = { ...controls, renderer:'gondola', art:{
+    width:714, height:744, skiff:.113, seat:.216, arch:.29, clear:.369, traffic:.442, turn:.568, port:.664, show:.738, disperse:.82, reflection:.904, sleep:.987 } };
+  const honeybee: LandscapeDesign = { ...controls, renderer:'honeybee', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:1454, height:1017, hover:.102, rest:.157, tree:.226, breeze:.267, light:.319, hats:.397, weeds:.468, ears:.529, dragonfly:.616, water:.689, drops:.75, growth:.839, cloud:.921, nap:.982 } };
+  const racehorse: LandscapeDesign = { ...controls, renderer:'racehorse', art:{
+    width:265, height:343, line:.105, ready:.204, pair:.249, first:.389, reset:.456, second:.615, swap:.695, third:.858, after:.952 } };
+  const oxbow: LandscapeDesign = { ...controls, renderer:'oxbow', art:{
+    width:717, height:861, pond:.176, sink:.32, lip:.421, mirror:.572, rider:.726, reed:.856, home:.976 } };
+  // 《祖父的园子》184 截须保留题名到收镜的全部位置。短诗仍服从原先的上限。
+  const longClock = (n:number) => ({ ...controls.clock, end:n, marks:Array.from({ length:n+1 }, (_,i) => i) });
+  assert.ok(BookSceneSchema.safeParse({ ...scene, design:{ ...honeybee, clock:longClock(184) } }).success);
+  for (const [sample,n] of [[honeybee,320],[oxbow,128]] as const)
+    assert.ok(!BookSceneSchema.safeParse({ ...scene, design:{ ...sample, clock:longClock(n) } }).success);
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
-    [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha]] as const;
+    [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
+    [fifthSpringFolder,fifthSpringSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -415,6 +432,10 @@ try {
     [7,'宿新市徐公店',butterfly], [9,'乡下人家',farm], [15,'三月桃花水',springwater], [43,'绿',emerald],
     [45,'白桦',frostbirch], [47,'在天晴了的时候',afterrain], [59,'白鹅',goose], [119,'挑山工',porter],
     [98,'早春呈水部张十八员外',earlygrass], [99,'第一场雪',firstsnow], [12,'珍珠鸟',finch], [73,'金字塔',pyramid],
+    [99,'威尼斯的小艇',gondola],
+    [9,'祖父的园子',honeybee],
+    [90,'田忌赛马',racehorse],
+    [8,'村晚',oxbow],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -432,7 +453,8 @@ try {
       'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(design.renderer);
     const fifth = ['earlygrass','firstsnow','finch','pyramid',
       'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(design.renderer);
-    const [shelf, edition] = shelves[fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const fifthSpring = ['gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
+    const [shelf, edition] = shelves[fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -532,6 +554,10 @@ try {
   rejectArt(speed, { dive:.67 });
   rejectArt(solar, { cloud:.471 });
   rejectArt(solar, { rain:.625 });
+  rejectArt(gondola, { sleep:.904 });
+  rejectArt(honeybee, { nap:.921 });
+  rejectArt(racehorse, { after:.858 });
+  rejectArt(oxbow, { home:.856 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

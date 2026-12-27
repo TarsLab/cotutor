@@ -109,6 +109,11 @@ import { createPeanutPainter } from './peanut-background.ts';
 import { createTunnelPainter } from './tunnel-background.ts';
 import { createSpeedPainter } from './speed-background.ts';
 import { createSolarPainter } from './solar-background.ts';
+import { upperPaper, upperReading } from './upper-paper.ts';
+import { createGondolaPainter } from './gondola-background.ts';
+import { createHoneybeePainter } from './honeybee-background.ts';
+import { createRacehorsePainter } from './racehorse-background.ts';
+import { createOxbowPainter } from './oxbow-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -140,11 +145,14 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   cave:3, skylight:2, sunrise:2, amber:3,
   porter:3, butterfly:1, afterrain:2, goose:3, farm:3, springwater:1, emerald:2, frostbirch:1,
   earlygrass:1, firstsnow:2, finch:2, pyramid:2,
+  gondola:2, honeybee:3, racehorse:2, oxbow:1,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
 function artTop(kind: LandscapeDesign['renderer'], index: number) {
+  const top = upperPaper[kind]?.[index]?.top;
+  if (top !== undefined) return top;
   // 末页的田字格在正文和河岸之间，保留原纸到最后一个格子以下。
   if (kind === 'ford' && index === 2) return 1105;
   if (kind === 'plum') return 788;
@@ -164,6 +172,8 @@ function artTop(kind: LandscapeDesign['renderer'], index: number) {
 
 // 插画只覆盖到当前作品的末端。生字格、写话题及其插图留在 PDF，横滑也只在这条线以上生效。
 function artBottom(kind: LandscapeDesign['renderer'], index: number, height: number) {
+  const bottom = upperPaper[kind]?.[index]?.bottom;
+  if (bottom !== undefined) return bottom;
   if (kind === 'pond' && index === 2) return 720;
   if (kind === 'fields' && index === 1) return 390;
   if (kind === 'temple') return 704;
@@ -216,6 +226,8 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
 
 // 插画被原书的旁批或生字栏分成两处。透明字、动景和手势一起跳过这段。
 function paperBand(kind: LandscapeDesign['renderer'] | undefined, index: number) {
+  const keep = kind && upperPaper[kind]?.[index]?.keep;
+  if (keep) return keep;
   if (kind === 'millpond' && index === 3) return [816,990];
   if (kind === 'yihe' && index === 1) return [904,1176];
   if (kind === 'echo' && index === 2) return [476,1017];
@@ -325,6 +337,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'firstsnow': return createFirstsnowPainter(canvas, ink, d.art, offset);
     case 'finch': return createFinchPainter(canvas, ink, d.art, offset);
     case 'pyramid': return createPyramidPainter(canvas, ink, d.art, offset);
+    case 'gondola': return createGondolaPainter(canvas, ink, d.art, offset);
+    case 'honeybee': return createHoneybeePainter(canvas, ink, d.art, offset);
+    case 'racehorse': return createRacehorsePainter(canvas, ink, d.art, offset);
+    case 'oxbow': return createOxbowPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);
@@ -428,6 +444,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       }
       const sh = pages.find(p => center >= p.top && center < p.top + p.height);
       if (!sh) return;
+      const anchor = upperPaper[kind]?.[pages.indexOf(sh)]?.anchor;
+      if (anchor !== undefined) return sh.top + (typeof anchor === 'number' ? anchor : anchor(scene.distance));
       // 竖屏看全页时窗中心在正文上。转横屏后把手动观察的画面留在窗内。
       switch (scene.design.renderer) {
         case 'storm': return sh.top + (scene.distance < .34 ? 0 : 756);
@@ -541,6 +559,11 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
+      const paper = upperPaper[kind]?.[pages.indexOf(sh)];
+      if (paper) {
+        if ((rotated && scene.manual) || bottom > sh.top + sh.height) return;
+        return sh.top + upperReading(paper, top - sh.top, bottom - sh.top, height, sh.height);
+      }
       if (rotated && (scene.manual || !['sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders',
         'tide','xilin','creeper','yihe','stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart',
         'cave','skylight','sunrise','amber','porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch',
@@ -722,6 +745,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (local < artTop(kind,i) || local > artBottom(kind,i,hit.height)) return;
       const band = paperBand(kind, i);
       if (band && local >= band[0] && local <= band[1]) return;
+      if (upperPaper[kind]?.[i]?.avoid?.(x, local)) return;
       if (kind === 'finch' && i === 1 && local >= 1193) return;
       if (kind === 'pinebrook' && x > 600 && local > 327 && local < 638) return;
       if (kind === 'osmanthus' && (i ? x < 568 && local > 953 : x < 623 && local > 1203)) return;
@@ -767,7 +791,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const valid = () => active.current === scene;
     const kind = scene.design.renderer;
     const heading = kind === 'pangu' || kind === 'rampart' || kind === 'stargaze';
-    const passage = ['cave','skylight','amber','sunrise','porter','farm','goose','firstsnow','finch','pyramid',
+    const passage = !!upperPaper[kind] || ['cave','skylight','amber','sunrise','porter','farm','goose','firstsnow','finch','pyramid',
       'egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(kind);
     const continuous = passage || heading || kind === 'cricket' || kind === 'kingfisher' || kind === 'meadow' || kind === 'birch' || kind === 'sunset' || kind === 'sparrow';
     const followsView = ['zhaozhou','sunset','deepsea','prawns','whisker','soap','wonders','gust','tide','creeper','yihe',
@@ -811,7 +835,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
             const local = top - pages[i].top;
             // 林间小路与住宅的原画在页脚。横屏读上半页时，改用字旁的空地。
             const lower = local + window.innerHeight * scale;
-            const foot = kind === 'sunrise' && i === 0 ? 1 - ease(1074,1240,lower) :
+            const foot = upperPaper[kind]?.[i]?.fold?.(local, lower) ?? (kind === 'sunrise' && i === 0 ? 1 - ease(1074,1240,lower) :
               // 看不到整页时，将同一座屋檐、同一张书桌交到可见的空白处。
               kind === 'earlygrass' ? 1-ease(1196,1365,lower) :
               kind === 'firstsnow' ? 1-ease(i ? 1266 : 1184,1373,lower) :
@@ -836,7 +860,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
               kind === 'wonders' && (scene.manual ? scene.distance <= .5 : i === 0) ? ease(300,470,local) :
               kind === 'wonders' || kind === 'whisker' ?
                 ease(-340,-132,local) * (1 - ease(pages[i].height-201,pages[i].height-37,local+window.innerHeight*scale)) :
-              followsView || (kind === 'cricket' && i === 1) ? ease(150, 378, local) : 0;
+              followsView || (kind === 'cricket' && i === 1) ? ease(150, 378, local) : 0);
             paint(scene.time, (now - start) / 1000, scene.distance, !!scene.manual, presence, foot, local);
             canvases[i].style.visibility = texts[i].style.visibility = 'visible';
           }

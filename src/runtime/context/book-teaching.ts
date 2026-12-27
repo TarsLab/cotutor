@@ -7,6 +7,7 @@ import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
 import { readPairPlot, pairType } from '../../schema/book-math-line-pair.ts';
 import { squareRecord } from '../../schema/book-math-set-square.ts';
+import { readEdges, edgeName } from '../../schema/book-math-edge-sort.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -323,6 +324,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     }
     if (graph.kind==='setLine') {
       return position+squareRecord(graph.mode,strokes);
+    }
+    if (graph.kind==='edgeGroups'&&slot.part.tool.kind==='edgeSort') {
+      const v=readEdges(graph.size,graph.paint,strokes),t=slot.part.tool;
+      return position+(v?'孩子标出的组有'+(v.groups.map(ns=>ns.map(i=>edgeName(t,i)).join('和')).join('，')||'零组')+
+        '。'+(v.draft!==undefined?'还选了'+edgeName(t,v.draft)+'。':''):'');
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

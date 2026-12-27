@@ -79,6 +79,7 @@ import { quantityDrawing, termMark } from './book-math-quantity.ts';
 import { paceDrawing } from './book-math-pace.ts';
 import { linePairDrawing, pairPlotMark } from './book-math-line-pair.ts';
 import { setSquareDrawing, setLineMark } from './book-math-set-square.ts';
+import { edgeSortDrawing, edgeGroupsMark } from './book-math-edge-sort.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -330,6 +331,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'setSquare':
       setSquareDrawing(tool, drawing);
       break;
+    case 'edgeSort':
+      edgeSortDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -398,6 +402,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'terms') return termMark(blank.family,strokes);
   if (blank.kind === 'pairPlot') return pairPlotMark(strokes);
   if (blank.kind === 'setLine') return setLineMark(blank.mode,strokes);
+  if (blank.kind === 'edgeGroups') return edgeGroupsMark(blank.size,blank.paint,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

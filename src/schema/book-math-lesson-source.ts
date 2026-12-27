@@ -74,6 +74,7 @@ import { quantityTool, quantityProblem, termsShape } from './book-math-quantity-
 import { paceTool, paceProblem } from './book-math-pace-source.ts';
 import { linePairTool, linePairProblem, pairPlotShape } from './book-math-line-pair-source.ts';
 import { setSquareTool, setSquareProblem, setLineShape } from './book-math-set-square-source.ts';
+import { edgeSortTool, edgeSortProblem, edgeGroupsShape } from './book-math-edge-sort-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -85,7 +86,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool, productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool, quantityTool, paceTool, linePairTool, setSquareTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool, productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool, quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -110,6 +111,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, ...edgeGroupsShape }),
   z.strictObject({ ...field, ...setLineShape }),
   z.strictObject({ ...field, ...pairPlotShape }),
   z.strictObject({ ...field, ...termsShape }),
@@ -197,6 +199,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'terms' && (part.tool.kind !== 'quantity'||part.coupled)) return '拼数量关系请用相应的数量图';
       if (b.kind === 'pairPlot' && (part.tool.kind !== 'linePair' || printed.includes(id))) return '请在对应的作图题中独立操作';
       if (b.kind === 'setLine' && (part.tool.kind !== 'setSquare' || printed.includes(id))) return '请在对应的作图题中独立操作';
+      if (b.kind === 'edgeGroups' && (part.tool.kind !== 'edgeSort' || printed.includes(id))) return '请在对应的作图题中独立操作';
       if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
@@ -520,6 +523,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'setSquare') {
       const issue = setSquareProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'edgeSort') {
+      const issue = edgeSortProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

@@ -62,6 +62,14 @@ import { createMeadowPainter } from './meadow-background.ts';
 import { createKingfisherPainter } from './kingfisher-background.ts';
 import { createTianmenPainter } from './tianmen-background.ts';
 import { createCricketPainter } from './cricket-background.ts';
+import { createDongtingPainter } from './dongting-background.ts';
+import { createWestlakePainter } from './westlake-background.ts';
+import { createAvenuePainter } from './avenue-background.ts';
+import { createPalettePainter } from './palette-background.ts';
+import { createGeesePainter } from './geese-background.ts';
+import { createReefPainter } from './reef-background.ts';
+import { createBirchPainter } from './birch-background.ts';
+import { createConcertPainter } from './concert-background.ts';
 import { ease } from './garden-art.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
@@ -76,6 +84,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   storm:1, starfruit:2, ford:3, marsh:3,
   kite:1, sprouts:1, trail:2, crayons:2, nest:2, orioles:1, lotus:1, cocoon:2,
   meadow:2, kingfisher:2, tianmen:1, cricket:3,
+  dongting:1, westlake:1, avenue:2, palette:2, geese:2, reef:2, birch:2, concert:2,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -87,6 +96,8 @@ function artTop(kind: LandscapeDesign['renderer'], index: number) {
   if (kind === 'hometown' && index === 0) return 898;
   // 《望天门山》上方的《鹿柴》与两首之间的山林仍取自原书。
   if (kind === 'tianmen') return 825;
+  // 《水泥道》的第二幅画印在写字格下方，末段和格子之间仍是原纸。
+  if (kind === 'avenue' && index === 1) return 740;
   return 0;
 }
 
@@ -105,6 +116,11 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'meadow' && index === 1) return 434;
   if (kind === 'kingfisher' && index === 1) return 503;
   if (kind === 'cricket' && index === 2) return 608;
+  if (kind === 'dongting') return 693;
+  if (kind === 'westlake') return 532;
+  if (kind === 'palette' && index === 1) return 475;
+  if (kind === 'geese' && index === 1) return 1114;
+  if (kind === 'concert' && index === 1) return 622;
   return height;
 }
 
@@ -165,6 +181,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'kingfisher': return createKingfisherPainter(canvas, ink, d.art, offset);
     case 'tianmen': return createTianmenPainter(canvas, ink, d.art);
     case 'cricket': return createCricketPainter(canvas, ink, d.art, offset);
+    case 'dongting': return createDongtingPainter(canvas, ink, d.art);
+    case 'westlake': return createWestlakePainter(canvas, ink, d.art);
+    case 'avenue': return createAvenuePainter(canvas, ink, d.art, offset);
+    case 'palette': return createPalettePainter(canvas, ink, d.art, offset);
+    case 'geese': return createGeesePainter(canvas, ink, d.art, offset);
+    case 'reef': return createReefPainter(canvas, ink, d.art, offset);
+    case 'birch': return createBirchPainter(canvas, ink, d.art, offset);
+    case 'concert': return createConcertPainter(canvas, ink, d.art, offset);
   }
 }
 
@@ -279,6 +303,12 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'meadow': case 'kingfisher': return sh.top + (sh === sheet ? 704 : -90);
         case 'cricket': return sh.top + (sh === sheet ? (scene.distance < scene.design.art.hide ? 0 : 710) : -68);
         case 'tianmen': return sh.top + 763;
+        case 'dongting': case 'westlake': return sh.top;
+        case 'avenue': case 'reef': return sh.top + 726;
+        case 'palette': return sh.top + (sh === sheet ? (scene.distance < .318 || (scene.distance > .522 && scene.distance < .744) ? 0 : 746) : -78);
+        case 'geese': return sh.top + (sh === sheet && scene.distance < .62 ? 720 : 0);
+        case 'birch': return sh.top + (sh === sheet ? 735 : -32);
+        case 'concert': return sh.top + (sh === sheet ? 740 : 0);
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
         case 'pond': return sh.top + (sh === sheet ? 795 : -92);
@@ -320,6 +350,11 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
+      if ((kind === 'dongting' || kind === 'westlake') && bottom - sh.top < height * .97) return sh.top;
+      if (kind === 'avenue' && sh !== sheet && bottom - sh.top + 290 < height * .97) return sh.top - 290;
+      if (kind === 'birch' && sh !== sheet && bottom - sh.top < height * .96) return sh.top;
+      if ((kind === 'palette' || kind === 'concert' || kind === 'geese') && sh !== sheet &&
+          bottom - sh.top < height * .96) return sh.top;
       if (kind === 'tianmen' && top >= sh.top + 825 && bottom - sh.top < 762 + height * .96) return sh.top + 762;
       if ((kind === 'kingfisher' || kind === 'meadow' || kind === 'cricket') &&
           sh !== sheet && bottom - sh.top + 88 < height * .95) return sh.top - 88;
@@ -329,6 +364,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (kind === 'storm' || kind === 'marsh' || (kind === 'ford' && sh === sheet) ||
           kind === 'trail' || kind === 'sprouts' || kind === 'crayons' || kind === 'lotus' ||
           ((kind === 'kingfisher' || kind === 'meadow') && sh === sheet) ||
+          (['avenue','palette','birch','concert','geese'].includes(kind) && sh === sheet) || kind === 'reef' ||
           (kind === 'cricket' && sh !== pages[2] && top - sh.top > 751) ||
           ((kind === 'nest' || kind === 'cocoon') && sh !== sheet)) {
         const start = Math.max(0, sh.height - height);
@@ -400,7 +436,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const start = performance.now();
     const valid = () => active.current === scene;
     const kind = scene.design.renderer;
-    const continuous = kind === 'cricket' || kind === 'kingfisher' || kind === 'meadow';
+    const continuous = kind === 'cricket' || kind === 'kingfisher' || kind === 'meadow' || kind === 'birch';
     const finish = (error = false) => {
       if (!valid()) return;
       active.current = undefined;
@@ -414,7 +450,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (now - last >= 32) {
         last = now;
         try {
-          // 竖屏同时露出两张纸。把同一只翠鸟、同一片草叶交给靠近视口中心的画，江水和草丛仍连着。
+          // 竖屏同时露出两张纸。把同一只翠鸟、同一片草叶或同一棵白桦交给靠近视口中心的画，江水和草丛仍连着。
           // 在一帧内只量一次原页，按纸张间的实际间隔换算，横屏滚到页脚时再显出回程近景。
           const rect = continuous ? canvases[0].getBoundingClientRect() : null;
           const scale = rect?.width ? BOOK_W / rect.width : 0;

@@ -75,6 +75,10 @@ const waterFade = (a, b, x) => {
 const startLushanWater = (ctx, water, far, near, sound = legacyLandscape.sound) => {
   const tracks = [[far, sound.far], [near, sound.near]];
   if (sound.second) tracks.push([far, sound.second.far], [near, sound.second.near]);
+  if (sound.woods) {
+    const { wind, birds, insects, frogs } = sound.woods;
+    tracks.push([far, wind], [far, birds], [near, insects], [near, frogs]);
+  }
   for (const [buffer, track] of tracks) {
     const source = ctx.createBufferSource(),
       gain = ctx.createGain();

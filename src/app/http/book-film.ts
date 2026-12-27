@@ -15,6 +15,8 @@ const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a55
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const thirdAutumn: Bindings = {
   cricket:'在牛肚子里旅行@54', kingfisher:'搭船的鸟@65', meadow:'金色的草地@67', tianmen:'望天门山@89',
+  dongting:'望洞庭@19', avenue:'铺满金色巴掌的水泥道@21', palette:'秋天的雨@24', geese:'听听，秋的声音@27',
+  reef:'富饶的西沙群岛@75', birch:'美丽的小兴安岭@80', westlake:'饮湖上初晴后雨@90', concert:'大自然的声音@91',
 };
 const secondTerm: Bindings = {
   storm: '雷雨@77', starfruit: '画杨桃@63', ford: '小马过河@66', marsh: '青蛙卖泥塘@95',

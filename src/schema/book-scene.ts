@@ -368,6 +368,52 @@ const cricket = z.strictObject({
 }).refine(({art:a}) => 0 < a.hide && a.hide < a.mouth && a.mouth < a.first && a.first < .5 &&
   .5 < a.second && a.second < a.return && a.return < a.release && a.release < 1,
   '经过两个胃室，先见光，回到牛嘴后才随草团脱险');
+
+const dongting = z.strictObject({
+  renderer:z.literal('dongting'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(744), height:z.literal(545), reflection:unit, island:unit }),
+}).refine(({art:a}) => a.reflection > 0 && a.reflection < .5 && .5 < a.island && a.island < 1,
+  '先看湖中月光，拉远后才看清君山在湖中的大小');
+const westlake = z.strictObject({
+  renderer:z.literal('westlake'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(1046), shower:unit, veil:unit }),
+}).refine(({art:a}) => 0 < a.shower && a.shower < .5 && .5 < a.veil && a.veil < 1,
+  '晴光、初雨、雨中远山依次显现');
+const avenue = z.strictObject({
+  renderer:z.literal('avenue'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(710), pool:unit, leaf:unit, boots:span }),
+}).refine(({art:a,clock}) => 0 < a.pool && a.pool < .5 && .5 < a.leaf && a.leaf < 1 &&
+  a.boots[1] < clock.marks.at(-1)!, '由路尽头看到水洼、落叶，篇末之前走过雨靴');
+const palette = z.strictObject({
+  renderer:z.literal('palette'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(966), maple:unit, field:unit, fruit:unit, flowers:unit }),
+}).refine(({art:a}) => 0 < a.maple && a.maple < a.field && a.field < .5 && .5 < a.fruit &&
+  a.fruit < a.flowers && a.flowers < 1, '银杏、枫叶、田野、果树、菊花按段落顺序入画');
+const geese = z.strictObject({
+  renderer:z.literal('geese'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1490), height:z.literal(1057), field:unit, sky:unit, quiet:span }),
+}).refine(({art:a,clock}) => 0 < a.field && a.field < .5 && .5 < a.sky && a.sky < 1 &&
+  a.quiet[1] <= clock.marks.at(-1)!, '先听近处，再抬头望雁，结尾渐远');
+const reef = z.strictObject({
+  renderer:z.literal('reef'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(867), surface:unit, coral:unit, school:unit, shore:span }),
+}).refine(({art:a,clock}) => 0 < a.surface && a.surface < .5 && .5 < a.coral && a.coral < a.school &&
+  a.school < 1 && a.shore[1] < clock.marks.at(-1)!, '从海面潜到礁石，再到鱼群，读到鸟时回到岸上');
+const birch = z.strictObject({
+  renderer:z.literal('birch'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(832), summer:unit, autumn:unit, snow:unit, mist:span }),
+}).refine(({art:a,clock}) => 0 < a.summer && a.summer < .5 && .5 < a.autumn && a.autumn < a.snow &&
+  a.snow < 1 && a.mist[1] < clock.marks.at(-1)!, '春枝、夏雾、秋叶和冬雪依次变化');
+// 两个文件各装四段。滑杆只比较水声。其余的声源按正文时标出入，不叠在水声上循环。
+const concert = z.strictObject({
+  renderer:z.literal('concert'), ...controls,
+  sound:fourTracks.safeExtend({ woods:z.strictObject({ wind:track, birds:track, insects:track, frogs:track }) }),
+  art:z.strictObject({ width:z.literal(1490), height:z.literal(325), brook:unit, sea:unit, gust:span, water:span }),
+}).refine(({art:a,clock,sound:{second:s,woods:w}}) =>
+  0 < a.brook && a.brook < .5 && .5 < a.sea && a.sea < 1 && a.gust[1] < a.water[0] &&
+  a.water[1] < clock.marks.at(-1)! && s.far.loop[1] <= w.wind.loop[0] && w.wind.loop[1] <= w.birds.loop[0] &&
+  s.near.loop[1] <= w.insects.loop[0] && w.insects.loop[1] <= w.frogs.loop[0],
+  '风、水、动物分段出现，树林和水流的循环不能重叠');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -375,6 +421,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   clap, blossoms, praise, lamplight, festival, courtyard, storm, starfruit, ford, marsh,
   kite, sprouts, trail, crayons, nest, orioles, lotus, cocoon,
   meadow, kingfisher, tianmen, cricket,
+  dongting, avenue, palette, geese, reef, birch, westlake, concert,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

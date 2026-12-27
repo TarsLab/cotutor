@@ -251,17 +251,38 @@ try {
     art:{ width:746, height:1046, bend:.25, pass:.57, sail:.765 } };
   const cricket: LandscapeDesign = { ...controls, renderer:'cricket', sound:fields.sound,
     art:{ width:661, height:283, hide:.119, mouth:.272, first:.438, second:.62, return:.798, release:.908 } };
+  const dongting: LandscapeDesign = { ...controls, renderer:'dongting',
+    art:{ width:744, height:545, reflection:.263, island:.746 } };
+  const westlake: LandscapeDesign = { ...controls, renderer:'westlake',
+    art:{ width:746, height:1046, shower:.345, veil:.864 } };
+  const avenue: LandscapeDesign = { ...controls, renderer:'avenue',
+    art:{ width:746, height:710, pool:.386, leaf:.82, boots:[4,7] } };
+  const palette: LandscapeDesign = { ...controls, renderer:'palette',
+    art:{ width:745, height:966, maple:.223, field:.416, fruit:.591, flowers:.795 } };
+  const geese: LandscapeDesign = { ...controls, renderer:'geese', sound:fields.sound,
+    art:{ width:1490, height:1057, field:.382, sky:.717, quiet:[8,10] } };
+  const reef: LandscapeDesign = { ...controls, renderer:'reef', sound:fields.sound,
+    art:{ width:1492, height:867, surface:.306, coral:.592, school:.758, shore:[6,8] } };
+  const birch: LandscapeDesign = { ...controls, renderer:'birch', sound:fields.sound,
+    art:{ width:746, height:832, summer:.333, autumn:.667, snow:.852, mist:[3,4] } };
+  const concert: LandscapeDesign = { ...controls, renderer:'concert', sound:{ ...fields.sound, woods:{
+    wind:{ ...fields.sound.far, loop:[4,6] }, birds:{ ...fields.sound.far, loop:[6,9] },
+    insects:{ ...fields.sound.near, loop:[5,8] }, frogs:{ ...fields.sound.near, loop:[8,10] },
+  } }, art:{ width:1490, height:325, brook:.316, sea:.777, gust:[1,2], water:[3,8] } };
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
     [53,'枫树上的喜鹊',nest], [74,'绝句',orioles], [75,'晓出净慈寺送林子方',lotus], [99,'小毛虫',cocoon],
     [54,'在牛肚子里旅行',cricket], [65,'搭船的鸟',kingfisher], [67,'金色的草地',meadow], [89,'望天门山',tianmen],
+    [19,'望洞庭',dongting], [21,'铺满金色巴掌的水泥道',avenue], [24,'秋天的雨',palette], [27,'听听，秋的声音',geese],
+    [75,'富饶的西沙群岛',reef], [80,'美丽的小兴安岭',birch], [90,'饮湖上初晴后雨',westlake], [91,'大自然的声音',concert],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
     const prose = BookSceneSchema.parse({ ...scene, page:n, entry:title + '@' + n, design });
     const filename = prose.entry + '.canvas.json';
-    const third = ['meadow','kingfisher','tianmen','cricket'].includes(design.renderer);
+    const third = ['meadow','kingfisher','tianmen','cricket','dongting','avenue','palette','geese',
+      'reef','birch','westlake','concert'].includes(design.renderer);
     const canvas = join(third ? thirdFolder : secondFolder, filename);
     const offer = (scene?: BookScene, book = third ? thirdSha : secondSha) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -279,8 +300,24 @@ try {
     assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
     rejectArt(design, { height:1 });
   }
-  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher]) {
+  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
+  }
+  rejectArt(dongting, { reflection:.72 });
+  rejectArt(westlake, { veil:.24 });
+  rejectArt(avenue, { boots:[3,11] });
+  rejectArt(palette, { field:.16 });
+  rejectArt(geese, { quiet:[9,11] });
+  rejectArt(reef, { school:.52 });
+  rejectArt(reef, { shore:[6,11] });
+  rejectArt(birch, { snow:.65 });
+  rejectArt(birch, { mist:[4,11] });
+  rejectArt(concert, { water:[2,7] });
+  rejectArt(concert, { brook:.77 });
+  for (const k of ['wind','birds','insects','frogs'] as const) {
+    const woods: typeof concert.sound.woods = structuredClone(concert.sound.woods);
+    woods[k].loop = [3,8];
+    assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...concert, sound:{ ...concert.sound, woods } } }).success, false);
   }
   rejectArt(storm, { return:.81 });
   rejectArt(storm, { rain:.5 });

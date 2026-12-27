@@ -223,6 +223,12 @@ export const LANDSCAPE_JS = String.raw`
     }
     // 在岸边比较三个视点时，用过河处的水声。回到随读，回家问妈妈时河声仍会退远。
     if (p.design.renderer === 'ford' && p.manual !== null) cue = p.design.art.crossing[0];
+    // 横滑时只听正在看的声源。读到风或动物也可以单独比较四种水声。
+    if (p.manual !== null) {
+      if (p.design.renderer === 'concert') cue = (p.design.art.water[0] + p.design.art.water[1]) / 2;
+      if (p.design.renderer === 'geese') cue = p.design.art.quiet[0] - .5;
+      if (p.design.renderer === 'reef' || p.design.renderer === 'avenue') cue = 0;
+    }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
   const landscapeWater = () => {
@@ -306,7 +312,8 @@ export const LANDSCAPE_JS = String.raw`
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
       'storm', 'starfruit', 'ford', 'marsh', 'kite', 'sprouts', 'trail', 'crayons',
-      'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket'].includes(design.renderer));
+      'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket',
+      'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;
@@ -324,8 +331,9 @@ export const LANDSCAPE_JS = String.raw`
       const buffers = await Promise.all([decode(data.far),decode(data.near)]);
       if (p !== landscape) return;
       const last = sound.second ?? sound;
-      const farEnd = sound.crow?.clip[1] ?? sound.splash?.clip[1] ?? last.far.loop[1];
-      if (buffers[0].duration < farEnd || buffers[1].duration < last.near.loop[1]) throw new Error('duration');
+      const farEnd = sound.crow?.clip[1] ?? sound.splash?.clip[1] ?? sound.woods?.birds.loop[1] ?? last.far.loop[1];
+      const nearEnd = sound.woods?.frogs.loop[1] ?? last.near.loop[1];
+      if (buffers[0].duration < farEnd || buffers[1].duration < nearEnd) throw new Error('duration');
       p.buffers = buffers;
     } catch {
       if (p !== landscape) return;

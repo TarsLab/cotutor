@@ -57,7 +57,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     },
     event:(session, type) => landscapeMessage({session, page:'page', type, ok:true, distance:.1}),
     preview:(renderer,distance,time) => {
-      const design = { ...landscape.design, renderer, art:{ paddy:5, bridge:9, team:13, splash:27 },
+      const design = { ...landscape.design, renderer, art:{ paddy:5, bridge:9, team:13, splash:27, water:[21,44], quiet:[26,30] },
         clock:{ marks:[0,1,5,9,13,17] } };
       const p = { ...landscape, design, distance, manual:distance, time };
       landscapeMix(p);
@@ -68,7 +68,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
   sounds(bird?: boolean): [number[][],number];
-  preview(renderer:'counters' | 'festival', distance:number, time:number): number;
+  preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -90,6 +90,11 @@ try {
   assert.equal(run.preview('counters',.85,6.3), 6.3);
   assert.deepEqual([0,.5,1].map(d=>run.preview('festival',d,0)), [1,18,35]);
   assert.equal(run.preview('festival',1,12.5), 12.5);
+  // 暂停在其他段落也能听所选的水声、雁声。拖动不把课文里的脚步和海鸟带回来。
+  assert.deepEqual([0,.5,1].map(d=>run.preview('concert',d,46)), [32.5,32.5,32.5]);
+  assert.equal(run.preview('geese',.82,4),25.5);
+  assert.equal(run.preview('reef',.08,45),0);
+  assert.equal(run.preview('avenue',.67,34),0);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
   assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);
   // 翠鸟只在读到本篇入水处响一次。手动拖过、读到别篇、直接跳过和停留不能补响。

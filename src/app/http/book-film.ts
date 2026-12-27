@@ -24,6 +24,8 @@ const fourthSpring: Bindings = {
 };
 const fifthAutumn: Bindings = {
   earlygrass:'早春呈水部张十八员外@98', firstsnow:'第一场雪@99', finch:'珍珠鸟@12', pyramid:'金字塔@73',
+  pinebrook:'山居秋暝@97', egret:'白鹭@101', osmanthus:'桂花雨@7', peanut:'落花生@10',
+  tunnel:'冀中的地道战@19', speed:'什么比猎豹的速度更快@27', solar:'太阳@71', sewing:'慈母情深@81',
 };
 const fourthAutumn: Bindings = {
   tide:'观潮@7', xilin:'题西林壁@39', creeper:'爬山虎的脚@41', yihe:'颐和园@82',

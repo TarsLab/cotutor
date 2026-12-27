@@ -675,6 +675,60 @@ const pyramid = z.strictObject({
     base:unit, returning:unit }),
 }).refine(({art:a}) => inOrder(0,a.side,a.measure,a.high,.5,a.turn,a.base,a.returning,1), '侧面比高度，转到正上方看塔基');
 
+// 五上第二批。画面先后的约束与互相独立的远近声轨都在装入课本前检查。
+const pinebrook = z.strictObject({
+  renderer:z.literal('pinebrook'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(483), dusk:unit, moon:unit, rocks:unit, rustle:unit,
+    returning:unit, lotus:unit, bow:unit, rest:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.dusk,a.moon,a.rocks,.5,a.rustle,a.returning,a.lotus,a.bow,a.rest,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '竹林先有响动才见归人，莲叶先分开才见船头');
+const egret = z.strictObject({
+  renderer:z.literal('egret'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(767), height:z.literal(354), quill:unit, field:unit, frame:unit, dawn:unit,
+    perch:unit, evening:unit, skim:unit, quiet:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.quill,a.field,a.frame,a.dawn,.5,a.perch,a.evening,a.skim,a.quiet,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '水田、清晨树梢、黄昏低飞分开取景');
+const osmanthus = z.strictObject({
+  renderer:z.literal('osmanthus'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(1059), leaf:unit, hidden:unit, bloom:unit, yard:unit,
+    grip:unit, shake:unit, fall:unit, shower:unit, earth:unit, tin:unit, tea:unit, home:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.leaf,a.hidden,a.bloom,a.yard,a.grip,.5,a.shake,a.fall,a.shower,a.earth,a.tin,a.tea,a.home,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '看到叶间小花再摇，花落后才收进铁盒');
+const peanut = z.strictObject({
+  renderer:z.literal('peanut'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(645), plant:unit, moon:unit, fruit:unit, high:unit,
+    low:unit, wait:unit, dig:unit, pods:unit, still:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.plant,a.moon,a.fruit,.5,a.high,a.low,a.wait,a.dig,a.pods,a.still,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先看枝头，再等花生长成，挖起后才能看见荚果');
+const tunnel = z.strictObject({
+  renderer:z.literal('tunnel'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(320), height:z.literal(269), plain:unit, earth:unit, bend:unit, field:unit,
+    room:unit, lamp:unit, light:unit, wheel:unit, back:unit }),
+}).refine(({art:a}) => inOrder(0,a.plain,a.earth,a.bend,a.field,a.room,.5,a.lamp,a.light,a.wheel,a.back,1),
+  '先交代庄稼和厚土，再见洞中灯火和纺车');
+const speed = z.strictObject({
+  renderer:z.literal('speed'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(948), ready:unit, start:unit, half:unit, finish:unit,
+    sky:unit, dive:unit, far:unit }),
+}).refine(({art:a}) => inOrder(0,a.ready,a.start,a.half,.5,a.finish,a.sky,a.dive,a.far,1),
+  '两条路在同一时刻起止，游隼另起一景');
+const solar = z.strictObject({
+  renderer:z.literal('solar'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(230), height:z.literal(205), fire:unit, shore:unit, heat:unit, vapour:unit,
+    cool:unit, cloud:unit, rain:unit, wind:unit, clear:unit }),
+}).refine(({art:a}) => inOrder(0,a.fire,a.shore,a.heat,a.vapour,.5,a.cool,a.cloud,a.rain,a.wind,a.clear,1),
+  '水蒸气先散在空中，遇冷成云，雨落回水面');
+const sewing = z.strictObject({
+  renderer:z.literal('sewing'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(735), height:z.literal(1059), door:unit, rows:unit, lamp:unit, call:unit,
+    back:unit, turn:unit, eyes:unit, roll:unit, palm:unit, sit:unit, bend:unit, lean:unit, sew:unit, book:unit }),
+}).refine(({art:a}) => inOrder(0,a.door,a.rows,a.lamp,a.call,a.back,a.turn,.5,a.eyes,a.roll,a.palm,a.sit,a.bend,a.lean,a.sew,a.book,1),
+  '喊母亲后停机，递钱后四次立刻连贯收紧');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -690,6 +744,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   cave, skylight, sunrise, amber,
   porter, butterfly, afterrain, goose, farm, springwater, emerald, frostbirch,
   earlygrass, firstsnow, finch, pyramid,
+  pinebrook, egret, osmanthus, peanut, tunnel, speed, solar, sewing,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

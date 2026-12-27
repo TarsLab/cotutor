@@ -102,6 +102,14 @@ import { createEarlygrassPainter } from './earlygrass-background.ts';
 import { createFirstsnowPainter } from './firstsnow-background.ts';
 import { createFinchPainter } from './finch-background.ts';
 import { createPyramidPainter } from './pyramid-background.ts';
+import { createPinebrookPainter } from './pinebrook-background.ts';
+import { createEgretPainter } from './egret-background.ts';
+import { createOsmanthusPainter } from './osmanthus-background.ts';
+import { createPeanutPainter } from './peanut-background.ts';
+import { createTunnelPainter } from './tunnel-background.ts';
+import { createSpeedPainter } from './speed-background.ts';
+import { createSolarPainter } from './solar-background.ts';
+import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
 import { createAfterrainPainter } from './afterrain-background.ts';
@@ -132,6 +140,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   cave:3, skylight:2, sunrise:2, amber:3,
   porter:3, butterfly:1, afterrain:2, goose:3, farm:3, springwater:1, emerald:2, frostbirch:1,
   earlygrass:1, firstsnow:2, finch:2, pyramid:2,
+  pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -195,6 +204,13 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'finch' && index === 1) return 1244;
   // 尺寸、注释和尺寸线在不同绘制层，整幅侧视图连同标注一起留在原纸上。
   if (kind === 'pyramid' && index === 0) return 636;
+  // 石泉落在下一首题名右边。收完石岸再交还原页，手势只到上半首的莲叶。
+  if (kind === 'pinebrook') return 895;
+  if (kind === 'egret' && index === 1) return 582;
+  if (kind === 'peanut' && index === 1) return 572;
+  if (kind === 'tunnel' && index === 2) return 685;
+  if (kind === 'solar' && index === 1) return 645;
+  if (kind === 'sewing' && index === 3) return 314;
   return height;
 }
 
@@ -309,6 +325,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'firstsnow': return createFirstsnowPainter(canvas, ink, d.art, offset);
     case 'finch': return createFinchPainter(canvas, ink, d.art, offset);
     case 'pyramid': return createPyramidPainter(canvas, ink, d.art, offset);
+    case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
+    case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
+    case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);
+    case 'peanut': return createPeanutPainter(canvas, ink, d.art, offset);
+    case 'tunnel': return createTunnelPainter(canvas, ink, d.art, offset);
+    case 'speed': return createSpeedPainter(canvas, ink, d.art, offset);
+    case 'solar': return createSolarPainter(canvas, ink, d.art, offset);
+    case 'sewing': return createSewingPainter(canvas, ink, d.art, offset);
     case 'porter': return createPorterPainter(canvas, ink, d.art, offset);
     case 'butterfly': return createButterflyPainter(canvas, ink, d.art);
     case 'afterrain': return createAfterrainPainter(canvas, ink, d.art, offset);
@@ -439,6 +463,13 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'sparrow': return sh.top + 683;
         case 'cave': case 'skylight': case 'springwater': return sh.top;
         case 'earlygrass': case 'pyramid': return sh.top;
+        case 'pinebrook': return sh.top + (scene.distance < scene.design.art.rocks ? 0 : 148);
+        case 'egret': case 'speed': return sh.top + (sh === sheet ? 678 : 0);
+        case 'osmanthus': return sh.top + (scene.distance < .45 || scene.distance > .71 ? 0 : 643);
+        case 'peanut': return sh.top + (sh === sheet && scene.distance >= .514 ? 658 : 0);
+        case 'tunnel': return sh.top + (sh === sheet ? 548 : sh === pages[1] ? 94 : 0);
+        case 'solar': return sh.top + (sh === sheet ? 488 : 0);
+        case 'sewing': return sh.top + (sh === sheet ? 703 : sh === pages[1] ? 219 : 0);
         case 'finch': return sh.top + (sh === sheet ? 0 : 658);
         case 'firstsnow': return sh.top + (sh === sheet && scene.distance >= .45 ? 701 : 0);
         case 'butterfly': return sh.top + 690;
@@ -513,7 +544,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (rotated && (scene.manual || !['sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders',
         'tide','xilin','creeper','yihe','stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart',
         'cave','skylight','sunrise','amber','porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch',
-        'earlygrass','firstsnow','finch','pyramid'].includes(kind))) return;
+        'earlygrass','firstsnow','finch','pyramid',
+        'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(kind))) return;
       if ((kind === 'dongting' || kind === 'westlake') && bottom - sh.top < height * .97) return sh.top;
       if (kind === 'avenue' && sh !== sheet && bottom - sh.top + 290 < height * .97) return sh.top - 290;
       if (kind === 'xilin' && top >= sh.top + 853 && bottom <= sh.top + 754 + .96*height) return sh.top + 754;
@@ -538,10 +570,27 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         if (top - sh.top >= base && bottom - sh.top < base + height * .96) return sh.top + base;
       }
       if (kind === 'butterfly' && top >= sh.top + 698 && bottom <= sh.top + 682 + .96*height) return sh.top + 682;
-      if (['earlygrass','firstsnow','finch','pyramid','porter','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(kind)) {
+      if (['pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing',
+        'earlygrass','firstsnow','finch','pyramid','porter','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(kind)) {
         // 朗读过页缝时交给课本，等整句都在续页再取景。末页只剩一小段时尽量留下上一页的饭罐、瓜架。
         if (bottom > sh.top + sh.height) return;
         const start = top - sh.top, end = bottom - sh.top;
+        if (kind === 'pinebrook' && end > 521)
+          return sh.top + Math.max(0,Math.min(start-78,770-height*.96));
+        // 猎豹和白鹭的第一幅画在脚注附近。横屏先留朗读行，再尽量露出下方完整的两条路或水田。
+        if (sh === sheet && (kind === 'speed' || kind === 'egret') && start > 495 && height < 1272)
+          return sh.top + Math.min(start-57, Math.max(0,(kind === 'speed' ? 1231 : 1329)-height*.96));
+        if (kind === 'solar' && sh === sheet && start > 518 && end < 970 && height < 990)
+          return sh.top + Math.max(0,Math.min(start-70,963-height));
+        if (kind === 'tunnel' && sh === pages[1] && end < 670)
+          return sh.top + Math.max(0,Math.min(start-62,679-height));
+        // 读完“我的母亲的眼睛”仍能看见抬眼。数钱和递钱在下一页，分别在上方与下方的空处。
+        if (kind === 'sewing' && sh === pages[1] && start > 471)
+          return sh.top + Math.max(0, Math.min(start-74, end-height*.91));
+        if (kind === 'sewing' && sh === pages[2] && start > 461 && start < 693)
+          return sh.top + Math.max(0, end-height*.91);
+        if (kind === 'sewing' && sh === pages[2] && start >= 693 && end < 996 && height < 1117)
+          return sh.top + Math.max(0,Math.min(start-73,1156-height));
         if (kind === 'finch' && sh !== sheet && height < 1092) {
           // 桌角在第二页页眉，给滑杆留出一截上一页。读到后半段，换到原杯子所在的右下角。
           if (end + 102 < height*.95) return sh.top - 102;
@@ -674,6 +723,14 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       const band = paperBand(kind, i);
       if (band && local >= band[0] && local <= band[1]) return;
       if (kind === 'finch' && i === 1 && local >= 1193) return;
+      if (kind === 'pinebrook' && x > 600 && local > 327 && local < 638) return;
+      if (kind === 'osmanthus' && (i ? x < 568 && local > 953 : x < 623 && local > 1203)) return;
+      if (kind === 'egret' && !i && x < 595 && local > 1227 && local < 1288) return;
+      if (kind === 'peanut' && !i && local > 1193 && local < 1294) return;
+      if (kind === 'tunnel' && (i === 1 ? local > 652 && local < 715 && x > 726 : !i && local > 1225)) return;
+      if (kind === 'speed' && !i && local > 1228 && local < 1291) return;
+      if (kind === 'solar' && !i && local > 1231) return;
+      if (kind === 'sewing' && (!i ? local > 1219 : i === 1 && x < 455 && local > 788 && local < 936)) return;
       if (kind === 'earlygrass' && x > 648 && local < 516) return;
       if (kind === 'firstsnow' && (i ? x > 752 && local < 586 : x < 241 && local > 212 && local < 366)) return;
       if (kind === 'echo' && i === 1 && x < 257 && local > 682 && local < 1095) return;
@@ -710,7 +767,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const valid = () => active.current === scene;
     const kind = scene.design.renderer;
     const heading = kind === 'pangu' || kind === 'rampart' || kind === 'stargaze';
-    const passage = ['cave','skylight','amber','sunrise','porter','farm','goose','firstsnow','finch','pyramid'].includes(kind);
+    const passage = ['cave','skylight','amber','sunrise','porter','farm','goose','firstsnow','finch','pyramid',
+      'egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(kind);
     const continuous = passage || heading || kind === 'cricket' || kind === 'kingfisher' || kind === 'meadow' || kind === 'birch' || kind === 'sunset' || kind === 'sparrow';
     const followsView = ['zhaozhou','sunset','deepsea','prawns','whisker','soap','wonders','gust','tide','creeper','yihe',
       'stargaze','echo','burrow','pangu','sparrow','rampart','springwater','earlygrass'].includes(kind);
@@ -758,6 +816,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
               kind === 'earlygrass' ? 1-ease(1196,1365,lower) :
               kind === 'firstsnow' ? 1-ease(i ? 1266 : 1184,1373,lower) :
               kind === 'finch' ? (i === 0 ? ease(92,334,local) : ease(890,1158,lower)) :
+              kind === 'egret' && !i ? 1-ease(938,1157,lower) :
+              kind === 'peanut' && !i ? ease(206,553,local)*ease(1100,1236,lower) :
+              kind === 'tunnel' && !i ? ease(156,558,local) :
+              kind === 'sewing' && i === 2 ? ease(344,519,local)*ease(1018,1131,lower) :
               kind === 'porter' ? (i === 0 ? ease(147,447,local)*ease(980,1198,lower) : 1-ease(1160,1324,lower)) :
               kind === 'goose' ? (i === 0 ? ease(352,570,local)*ease(1037,1234,lower) : 1-ease(814,1147,lower)) :
               kind === 'farm' ? 1-ease(842,1200,lower) :

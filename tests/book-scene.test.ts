@@ -372,6 +372,30 @@ try {
     sip:.618, paper:.669, nib:.731, home:.801, shoulder:.888, still:.903, sleep:.951, write:.983 } };
   const pyramid: LandscapeDesign = { ...controls, renderer:'pyramid', art:{
     width:746, height:378, side:.161, measure:.335, high:.492, turn:.628, base:.806, returning:.888 } };
+  const pinebrook: LandscapeDesign = { ...controls, renderer:'pinebrook', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:745, height:483, dusk:.131, moon:.276, rocks:.445, rustle:.539, returning:.627, lotus:.693,
+    bow:.791, rest:.895 } };
+  const egret: LandscapeDesign = { ...controls, renderer:'egret', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:767, height:354, quill:.153, field:.298, frame:.39, dawn:.491, perch:.555, evening:.673,
+    skim:.814, quiet:.886 } };
+  const osmanthus: LandscapeDesign = { ...controls, renderer:'osmanthus', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:1492, height:1059, leaf:.106, hidden:.184, bloom:.24, yard:.342, grip:.46, shake:.522,
+    fall:.569, shower:.649, earth:.705, tin:.774, tea:.822, home:.954 } };
+  const peanut: LandscapeDesign = { ...controls, renderer:'peanut', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:746, height:645, plant:.14, moon:.253, fruit:.419, high:.532, low:.625, wait:.686,
+    dig:.735, pods:.815, still:.893 } };
+  const tunnel: LandscapeDesign = { ...controls, renderer:'tunnel', art:{
+    width:320, height:269, plain:.095, earth:.231, bend:.345, field:.401, room:.487, lamp:.557,
+    light:.63, wheel:.722, back:.894 } };
+  const speed: LandscapeDesign = { ...controls, renderer:'speed', art:{
+    width:745, height:948, ready:.117, start:.187, half:.433, finish:.679, sky:.766, dive:.853,
+    far:.956 } };
+  const solar: LandscapeDesign = { ...controls, renderer:'solar', art:{
+    width:230, height:205, fire:.165, shore:.321, heat:.412, vapour:.478, cool:.56, cloud:.658,
+    rain:.725, wind:.796, clear:.888 } };
+  const sewing: LandscapeDesign = { ...controls, renderer:'sewing', art:{
+    width:735, height:1059, door:.09, rows:.183, lamp:.26, call:.352, back:.405, turn:.463,
+    eyes:.527, roll:.643, palm:.749, sit:.786, bend:.818, lean:.853, sew:.891, book:.973 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha]] as const;
   for (const [n, title, design] of [
@@ -391,6 +415,8 @@ try {
     [7,'宿新市徐公店',butterfly], [9,'乡下人家',farm], [15,'三月桃花水',springwater], [43,'绿',emerald],
     [45,'白桦',frostbirch], [47,'在天晴了的时候',afterrain], [59,'白鹅',goose], [119,'挑山工',porter],
     [98,'早春呈水部张十八员外',earlygrass], [99,'第一场雪',firstsnow], [12,'珍珠鸟',finch], [73,'金字塔',pyramid],
+    [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
+    [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -404,7 +430,8 @@ try {
       'stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart'].includes(design.renderer);
     const lower = ['skylight','amber','sunrise','cave',
       'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(design.renderer);
-    const fifth = ['earlygrass','firstsnow','finch','pyramid'].includes(design.renderer);
+    const fifth = ['earlygrass','firstsnow','finch','pyramid',
+      'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(design.renderer);
     const [shelf, edition] = shelves[fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -494,6 +521,19 @@ try {
   rejectArt(finch, { home:.941 });
   rejectArt(pyramid, { base:.61 });
   rejectArt(pyramid, { high:.611 });
+  rejectArt(pinebrook, { bow:.627 });
+  rejectArt(pinebrook, { returning:.528 });
+  rejectArt(egret, { perch:.46 });
+  rejectArt(osmanthus, { fall:.51 });
+  rejectArt(osmanthus, { tin:.693 });
+  rejectArt(peanut, { pods:.717 });
+  rejectArt(tunnel, { wheel:.58 });
+  rejectArt(speed, { start:.551 });
+  rejectArt(speed, { dive:.67 });
+  rejectArt(solar, { cloud:.471 });
+  rejectArt(solar, { rain:.625 });
+  rejectArt(sewing, { palm:.634 });
+  rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });

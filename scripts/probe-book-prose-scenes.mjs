@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave|--fourth-autumn|--fourth-autumn-wave|--fourth-spring|--fourth-spring-wave|--fifth-autumn]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave|--fourth-autumn|--fourth-autumn-wave|--fourth-spring|--fourth-spring-wave|--fifth-autumn|--fifth-autumn-wave]
+ * --fifth-autumn-wave 验五上后八篇，检查六处跨页、原画与手势、同组诗和缝纫机的远近声。
  * --fifth-autumn 验五上四篇，含单首和合篇、同一块草地、两次咯吱、落肩停笔与原尺寸图。
  * --fourth-spring-wave 验四下第二批八篇，含同页古诗、三处句内翻页、抖落露水、涉溪和三次鹅叫。
  * --fourth-spring 验四下四篇，含仰卧过孔隙、句内换页、窗外远雷、日出两处云和松脂封存。
@@ -66,11 +67,21 @@ const fourthAutumn = autumnWave || process.argv.includes('--fourth-autumn');
 const fourthSpringWave = process.argv.includes('--fourth-spring-wave');
 const fourthSpring = fourthSpringWave || process.argv.includes('--fourth-spring');
 const fourth = fourthAutumn || fourthSpring;
-const fifthAutumn = process.argv.includes('--fifth-autumn');
+const fifthWave = process.argv.includes('--fifth-autumn-wave');
+const fifthAutumn = fifthWave || process.argv.includes('--fifth-autumn');
 const grade = fifthAutumn ? 5 : fourth ? 4 : thirdAutumn || thirdWave || thirdSpring ? 3 : 2;
 const observe = grade >= 3 || secondWave;
 const chapters = observe || process.argv.includes('--second-term');
-const lessons = fifthAutumn ? [
+const lessons = fifthWave ? [
+  { title:'山居秋暝', n:97, renderer:'pinebrook', sides:['空山','莲舟'], sheets:1, y:.122, read:0 },
+  { title:'白鹭', n:101, renderer:'egret', sides:['水田','低飞'], sheets:2, y:.122, read:1 },
+  { title:'桂花雨', n:7, renderer:'osmanthus', sides:['叶里','回想'], sheets:2, y:.126, read:1 },
+  { title:'落花生', n:10, renderer:'peanut', sides:['茅亭','土下'], sheets:2, y:.125, read:1 },
+  { title:'冀中的地道战', n:19, renderer:'tunnel', sides:['地上','回望'], sheets:3, y:.25, read:1 },
+  { title:'什么比猎豹的速度更快', n:27, renderer:'speed', sides:['并排','俯冲'], sheets:2, y:.786, read:1 },
+  { title:'太阳', n:71, renderer:'solar', sides:['日光','云雨'], sheets:2, y:.126, read:1 },
+  { title:'慈母情深', n:81, renderer:'sewing', sides:['进门','又忙'], sheets:4, y:.126, read:1 },
+] : fifthAutumn ? [
   { title:'早春呈水部张十八员外', n:98, renderer:'earlygrass', sides:['檐下','细芽'], sheets:1, y:.889, read:0 },
   { title:'第一场雪', n:99, renderer:'firstsnow', sides:['风起','麦田'], sheets:2, y:.356, read:1 },
   { title:'珍珠鸟', n:12, renderer:'finch', sides:['垂蔓','肩头'], sheets:2, y:.113, read:1 },
@@ -443,7 +454,7 @@ async function run() {
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
     if (chapters) assert.equal(await page.locator('#landscape-middle').textContent(), scene.design.slider.middle ?? '');
     assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
-    const quietStart = renderer === 'pyramid';
+    const quietStart = renderer === 'pyramid' || renderer === 'speed';
     if (quietStart) {
       await pressed(sound, false);
       await loops(0);
@@ -534,7 +545,7 @@ async function run() {
     };
     // 等朗读气泡时，短句可能已读到下一行。高亮只往前走，先定在首句，气泡就绪再恢复。
     const holdOpening = renderer === 'rampart' || renderer === 'frostbirch';
-    if (renderer === 'xilin' || renderer === 'butterfly' || renderer === 'earlygrass') {
+    if (renderer === 'xilin' || renderer === 'butterfly' || renderer === 'earlygrass' || renderer === 'pinebrook') {
       // 署名很短，读到第一句再倒寻音频不会让高亮退回题名。先在署名中间核对同一镜头。
       const author = (times[0][1] + times[1][0])/2;
       await page.evaluate(ms => {
@@ -572,6 +583,10 @@ async function run() {
       if (observe) {
         // 两端都看不到的中间动作。用手指从右端拉回，停住时再检查原字和声音。
         const [at, action, focus] = {
+          pinebrook:[.824,'莲后见舟',698], egret:[.541,'晨树',1097],
+          osmanthus:[.206,'拨开叶片',195], peanut:[.801,'提起秧苗',1138],
+          tunnel:[.7,'洞里纺车',893], speed:[.433,'同一时刻',1171],
+          solar:[.621,'水面成云',749], sewing:[.17,'穿过厂房',1106],
           earlygrass:[.914,'俯身',351], firstsnow:[.37,'雪夜',191],
           finch:[.278,'垂蔓探头',119], pyramid:[.624,'转向塔基',482],
           porter:[.276,'同一段石阶',165], butterfly:[.581,'追黄蝶',932], afterrain:[.275,'小白菊',735],
@@ -672,6 +687,10 @@ async function run() {
             else if (renderer === 'wonders' && pos === 1) assert.ok(levels[3]>0 && levels.every(v=>v<.005));
             else if (renderer === 'firstsnow' && pos > .34 && pos < .42)
               assert.ok(levels[0] > .01 && levels[0] < .02 && Math.abs(levels[1])<.001, '雪夜的寒风已停');
+            else if (renderer === 'speed' && pos===1)
+              assert.ok(levels.every(v=>v>.014 && v<.02), '空中只剩两层很轻的风声');
+            else if (renderer === 'sewing' && (pos<.02 || pos>.98))
+              assert.ok(levels[0]<.01 && Math.abs(levels[1])<.001, '走出厂房时不再听见近机');
             else assert.ok(levels.some(v=>v>.02));
             await page.waitForFunction(v => v.every((goal,i) =>
               Math.abs([...window.loops][i].level.value-goal)<.006), levels);
@@ -740,6 +759,7 @@ async function run() {
     // 冬天只有几句，半速留出在续页拖到两端的时间。换篇再从气泡切回常速。
     const rate = chapters ? { dongting:.5, westlake:.75, avenue:1, palette:1.25, geese:.75, reef:1.25, birch:.5, concert:1,
       tide:.75, xilin:.5, creeper:1, yihe:1.25,
+      pinebrook:.5, egret:.75, osmanthus:1, peanut:1.25, tunnel:1, speed:1.25, solar:.75, sewing:.5,
       earlygrass:.5, firstsnow:1.25, finch:.75, pyramid:1,
       porter:1.25, butterfly:.5, afterrain:.75, goose:1, farm:1.25, springwater:.75, emerald:1, frostbirch:.5,
       cave:.75, skylight:1, sunrise:.5, amber:1.25,
@@ -919,6 +939,17 @@ async function run() {
       };
       if (observe) {
         const stops = {
+          pinebrook:[[2,'雨后空山'],[4,'月照松间'],[5,'石上清泉'],[6,'竹喧归来'],[7,'莲动渔舟'],[9,'自可留']],
+          egret:[[12,'蓑毛'],[20,'清水田'],[22,'镜匣'],[24,'立在树顶'],[26,'悠然'],[7,4,102],[30,'黄昏低飞'],[35,'不会唱歌'],[40,'韵在骨子里']],
+          osmanthus:[[15,'树叶'],[18,'细找小花'],[37,'花熟'],[59,'抱树'],[60,'摇枝'],[62,'花落'],[65,'满头满身'],
+            [5,20,8],[67,'好香的雨'],[71,'铁盒'],[72,'花茶'],[87,'家乡的花'],[90,'又想起']],
+          peanut:[[19,'茅亭'],[39,'埋在地里'],[43,'挂在枝头'],[45,'矮矮的秧'],[10,10,11],[47,'仍看不出'],[48,'挖起来'],[49,'看见花生'],[57,'有用的人']],
+          tunnel:[[13,'平原'],[35,'弯腰'],[37,'上面种庄稼'],[40,'洞中支撑'],[51,'灯火'],[4,22,20],[54,'漏进日光'],
+            [60,'老太太'],[61,'地下纺线'],[66,'还原油画'],[6,16,21],[121,'人民的智慧'],[125,'地上生产']],
+          speed:[[8,'同一起点'],[10,'两段路程'],[11,'同样长的时间'],[13,'游隼下冲'],[18,'喷气机'],[5,4,28],[22,'空中'],[54,'光速']],
+          solar:[[22,'体积'],[28,'日面'],[59,'岸石'],[61,'吸热'],[62,'水蒸气'],[65,'小水滴'],[67,'聚成云'],[69,'落回水面'],[77,'空气流动'],[94,'日光']],
+          sewing:[[18,'屋梁'],[24,'排灯'],[39,'走过机台'],[43,'灯下'],[45,'喊妈'],[47,'我的母亲'],[49,'转身'],[52,'母亲的眼睛'],
+            [67,'纸卷'],[68,'数钱'],[82,'塞在手里'],[87,'坐下'],[88,'弯背'],[89,'俯头'],[90,'重回机板'],[109,'第一本长篇小说']],
           earlygrass:[[2,'街雨'],[3,'遥看近却无'],[4,'春好'],[5,'烟柳']],
           firstsnow:[[10,'寒风'],[13,'风停'],[14,'大雪'],[22,'夜静'],[24,'枯枝'],[29,'日出'],[40,'银条'],[43,'松枝'],
             [47,'雪末'],[49,'雪后彩虹'],[51,'踩雪'],[67,'麦田']],
@@ -992,6 +1023,10 @@ async function run() {
         };
         // 翻过页眉继续随读。横屏只容下半页，桥洞、花间、乌贼和云形也须在当前句旁。
         const wideCues = {
+          月照松间:[0,127], 莲动渔舟:[0,702], 清水田:[0,1151], 黄昏低飞:[1,365], 细找小花:[0,232], 好香的雨:[1,329],
+          挂在枝头:[0,1136], 看见花生:[1,323], 弯腰:[0,962], 地下纺线:[1,539],
+          同样长的时间:[0,1144], 聚成云:[1,478], 落回水面:[1,508],
+          母亲的眼睛:[1,461], 数钱:[2,385], 重回机板:[2,1075],
           遥看近却无:[0,421], 枯枝:[0,896], 银条:[0,1015], 雪后彩虹:[1,127],
           小脑袋:[0,1311], 喝茶:[1,75], 停笔:[1,1112], 五十层:[1,312], 整座塔基:[1,334],
           换肩:[0,1244], 红背心:[1,1266], 起身:[2,1220], 急走:[0,1065], 抬起头:[0,745], 翅纹展开:[1,285],
@@ -1036,6 +1071,8 @@ async function run() {
             await page.waitForTimeout(670);
           }
           if (sheet) await seam(i,name,sheet);
+          // 莲动在前半句，等读到“舟”再看船头是否留在横屏中。
+          else if (name === '莲动渔舟') await cueFrame(1,5,name,times[1][5]+.89*(times[1][6]-times[1][5]));
           // 在入水之前停一次，再正常读到“不见了”，避免回拨已经读过的这一句。
           else if (name === '俯冲') await cueFrame(4,1,name,times[4][1]+.285*(times[4][2]-times[4][1]));
           // 半句时还在说“窝里已经”，读到“小喜鹊”再看探头。
@@ -1086,7 +1123,8 @@ async function run() {
         if (renderer==='earlygrass') assert.match(await art.first().evaluate(c => c.style.clipPath), /^polygon\(.*563px.*1059px/);
         if (renderer==='firstsnow') assert.match(await art.last().evaluate(c => c.style.clipPath), /^polygon\(.*856px.*1242px/);
         if (renderer==='pyramid') assert.match(await art.last().evaluate(c => c.style.clipPath), /^polygon\(.*703px.*1092px/);
-        const bottom = { finch:1244, farm:431, goose:489, emerald:357, cave:617, amber:680, stargaze:239, burrow:196, pangu:587, jingwei:468, rampart:302, tide:928, creeper:929, sanqu:550, swallows:523, prawns:1170, whisker:576, gust:489,
+        const bottom = { pinebrook:895, egret:582, peanut:572, tunnel:685, solar:645, sewing:314,
+          finch:1244, farm:431, goose:489, emerald:357, cave:617, amber:680, stargaze:239, burrow:196, pangu:587, jingwei:468, rampart:302, tide:928, creeper:929, sanqu:550, swallows:523, prawns:1170, whisker:576, gust:489,
           zhaozhou:548, deepsea:457, dongting:693, westlake:532, palette:475, geese:1114, concert:622, cricket:608, kingfisher:503, meadow:434 }[renderer];
         if (bottom) {
           const end = await art.last().evaluate(c => [parseFloat(c.style.height),c.style.clipPath]);
@@ -1288,7 +1326,7 @@ async function run() {
       renderer === 'counters' ? '开关、横滑、转屏、四节朗读和重听通过' : '开关、横滑、转屏、朗读和跨页通过');
   }
   // 从两组《古诗三首》的实际题名进入。第一页有两首，第二页只有末首，点读块号仍按整组计算。
-  const poems = fifthAutumn ? [[97,98,5]] : fourthSpringWave ? [[7,7,3,'2-3.1']] : autumnWave ? [[12,12,1]] : fourthAutumn ? [[39,39,3,'34-3.1']] : springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
+  const poems = fifthWave ? [[97,97,1,'92-16.1']] : fifthAutumn ? [[97,98,5]] : fourthSpringWave ? [[7,7,3,'2-3.1']] : autumnWave ? [[12,12,1]] : fourthAutumn ? [[39,39,3,'34-3.1']] : springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
   for (const [first,n,k,plain] of poems) {
     const lesson = fourthSpringWave ? '古诗词三首' : autumnWave ? '现代诗二首' : '古诗三首', scene = pages.find(p => p.page === n).scene;
     const { stage, hold, play, animation, ink, loops, off, leaveBook, material } =

@@ -95,7 +95,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     'tide' | 'xilin' | 'creeper' | 'yihe' | 'burrow' | 'sparrow' | 'echo' | 'pangu' |
     'cave' | 'skylight' | 'sunrise' | 'amber' |
     'porter' | 'butterfly' | 'afterrain' | 'goose' | 'farm' | 'springwater' | 'emerald' | 'frostbirch' |
-    'earlygrass' | 'firstsnow' | 'finch' | 'pyramid', distance:number, time:number): number;
+    'earlygrass' | 'firstsnow' | 'finch' | 'pyramid' |
+    'pinebrook' | 'egret' | 'osmanthus' | 'peanut' | 'tunnel' | 'speed' | 'solar' | 'sewing', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -139,7 +140,8 @@ try {
   // 拖回外洞、菜花和饭罐时不改动朗读时标，也不补放短雷声、鹅叫或水声。
   for (const r of ['cave','skylight','sunrise','amber',
     'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch',
-    'earlygrass','firstsnow','finch','pyramid'] as const) {
+    'earlygrass','firstsnow','finch','pyramid',
+    'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'] as const) {
     assert.equal(run.preview(r,.14,38),38);
     assert.equal(run.preview(r,.93,6),6);
   }

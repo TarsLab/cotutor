@@ -59,7 +59,7 @@ export function ZooMapLab({tool,ids,disabled,at,change}:{
   const undo=()=>{
     if(!orient)change(ids[0],at(ids[0]).slice(0,-1));
   };
-  return <div className="bk-zoo" data-paper-nav data-paper-cell={orient?undefined:ids[0]}>
+  return <div className="bk-zoo" data-paper-cell={orient?undefined:ids[0]}>
     <small>↑ 北　{orient?'点场馆，再选方向':last===undefined?'先选出发地':goal===undefined?'再选目的地':
       last===goal?'说一说每段朝哪边走':'从'+zoos[last]+'出发，点相邻的下一站'}</small>
     <div className="bk-zoo-plan">
@@ -73,7 +73,7 @@ export function ZooMapLab({tool,ids,disabled,at,change}:{
         </button>;
       })}
     </div>
-    {orient?<div className="bk-math-options">
+    {orient?<div className="bk-math-options" data-paper-nav>
       {compassNames.map((name,i)=><button key={name} type="button" aria-pressed={directions[current]===name}
         disabled={disabled||current===-1} onClick={()=>{
           change(ids[current],directions[current]===name?[]:[[[i+1,0]]]);set(undefined);
@@ -81,8 +81,8 @@ export function ZooMapLab({tool,ids,disabled,at,change}:{
     </div>:<>
       {goal!==undefined&&<small>要到{zoos[goal]}</small>}
       <div>{path.map(n=>zoos[n]).join(' → ')}</div>
-      <button type="button" disabled={disabled||!at(ids[0]).length} onClick={undo}>退一步</button>
-      <button type="button" disabled={disabled||!at(ids[0]).length} onClick={()=>change(ids[0],[])}>重新开始</button>
+      <button data-paper-nav type="button" disabled={disabled||!at(ids[0]).length} onClick={undo}>退一步</button>
+      <button data-paper-nav type="button" disabled={disabled||!at(ids[0]).length} onClick={()=>change(ids[0],[])}>重新开始</button>
     </>}
   </div>;
 }

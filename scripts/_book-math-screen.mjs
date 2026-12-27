@@ -14,6 +14,8 @@ import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { LessonIllustration } from '../src/ui/stage/book-lesson-picture.tsx';
 import '../src/ui/stage/book-page-pad.css';
 import '../src/ui/stage/book-paper.css';
+import { HandInPaperSchema } from '../src/schema/lesson.ts';
+import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
 
 const mount = document.getElementById('book'), root = createRoot(mount);
@@ -64,7 +66,7 @@ function markers(page, questions, errors) {
   return buttons.length;
 }
 
-function paper({id:zone,sizes},errors) {
+function paper({id:zone,sizes},errors,handIn) {
   const plan = bookPlan(zone);
   if (!plan.groups.length) return 0;
   const groups = plan.groups.map(g=>g.map(k=>plan.page+'.'+k));
@@ -73,6 +75,12 @@ function paper({id:zone,sizes},errors) {
   const paper=mount.querySelector('.bk-lesson-paper'), container=paper.querySelector('.bk-lesson-question');
   const marked=new Set([...paper.querySelectorAll('[data-cell],[data-paper-cell]')].map(el=>el.dataset.cell??el.dataset.paperCell));
   for (const cell of cells.keys()) if (!marked.has(cell)) errors.push(zone+' 缺少作答位置 '+cell);
+  // 交卷图还会跳过导航栏。DOM 里能找到的格子也得进图，整题每格有且仅有一个位置。
+  if (handIn) try {
+    const {fields}=HandInPaperSchema.parse(capturePaper(paper,groups.flat()));
+    if (fields.length!==cells.size || new Set(fields.map(f=>f.box.join(','))).size!==cells.size)
+      errors.push(zone+' 交卷图中作答框缺失或重合');
+  } catch (e) { errors.push(zone+' '+e.message); }
   for (const left of [false,true]) {
     mount.classList.toggle('kt-hand-left',left);
     const prefix=zone+' '+innerWidth+' '+(left?'左手':'右手');
@@ -96,12 +104,12 @@ function paper({id:zone,sizes},errors) {
   return 1;
 }
 
-function measure() {
+function measure(handIn=false) {
   const errors=[];
   let count=0,papers=0;
   for (const { page,questions } of lessons) {
     count+=markers(page,questions,errors);
-    for (const q of questions) papers+=paper(q,errors);
+    for (const q of questions) papers+=paper(q,errors,handIn);
   }
   render(null);
   return {count,papers,errors};

@@ -63,9 +63,9 @@ export function TileAssemblyLab({tool,id,ink,disabled,onChange}:{tool:TileAssemb
   };
   const stop=()=>{drag.current=null;setTemp(undefined);};
   const [n,r,l,t]=current??tile(0);
-  return <div className="bk-assembly" data-paper-cell={id} data-paper-nav>
+  return <div className="bk-assembly" data-paper-cell={id}>
     <small>选{tool.count}块拼板，拖到格点上。点选一块可以转向或翻面。</small>
-    <div className="bk-math-options">{pieceNames.map((name,i)=>{
+    <div className="bk-math-options" data-paper-nav>{pieceNames.map((name,i)=>{
       const used=items.some(p=>p[0]===i);
       return <button type="button" key={name} aria-label={name} aria-pressed={used} disabled={disabled||items.length>=tool.count&&!used}
         onClick={()=>button(i)}>
@@ -92,10 +92,10 @@ export function TileAssemblyLab({tool,id,ink,disabled,onChange}:{tool:TileAssemb
     </svg>
     {current&&<>
       <small>已选 {items.length} 块　正在移动{pieceNames[n]}</small>
-      <div className="bk-math-options">
+      <div className="bk-math-options" data-paper-nav>
         {arrows.map(([s,x,y])=><button type="button" key={s} disabled={disabled} onClick={()=>save(placePiece(n,r,l+x,t+y))}>{s}</button>)}
       </div>
-      <div className="bk-math-options">
+      <div className="bk-math-options" data-paper-nav>
         <button type="button" disabled={disabled} onClick={()=>save(placePiece(n,4*Math.floor(r/4)+(r+1)%4,l,t))}>转90°</button>
         <button type="button" disabled={disabled} onClick={()=>save(placePiece(n,(r>=4?0:4)+(4-r%4)%4,l,t))}>翻面</button>
         <button type="button" disabled={disabled} onClick={()=>onChange(assemblyInk(items.filter(p=>p!==current)))}>拿走</button>

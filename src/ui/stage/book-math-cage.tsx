@@ -44,7 +44,7 @@ export function CageLab({tool:t,disabled,id,ink,onChange}:{tool:Cage;disabled:bo
   const set=(state:Flock)=>{if(!disabled)onChange(cageInk(state));};
   const toggle=(i:number)=>set({half,rabbits:rabbits.map((v,j)=>i===j?!v:v)});
   const add=rabbits.indexOf(false),sub=rabbits.lastIndexOf(true);
-  return <div className="bk-cage" data-paper-nav data-paper-cell={id}>
+  return <div className="bk-cage" data-paper-cell={id}>
     <small>{draw?'第一只已经添好。点别的圆，添上或擦掉一双脚。':
       '点一只动物换成另一种。鸡有两只脚，兔有四只脚。'}</small>
     <div className="bk-cage-grid">{rabbits.map((v,i)=>
@@ -54,7 +54,7 @@ export function CageLab({tool:t,disabled,id,ink,onChange}:{tool:Cage;disabled:bo
       </button>)}</div>
     <output>{cageValue(t.heads,r,half)}</output>
     {half&&<small>虚线表示抬起的脚。每个头先配一只绿点标出的脚，再数红点。</small>}
-    <div className="bk-math-options">
+    <div className="bk-math-options" data-paper-nav>
       <button type="button" disabled={disabled||add<0} onClick={()=>toggle(add)}>鸡换兔</button>
       <button type="button" disabled={disabled||sub<(draw?1:0)} onClick={()=>toggle(sub)}>兔换鸡</button>
       {t.mode==='抬脚'&&<button type="button" aria-pressed={half} disabled={disabled}

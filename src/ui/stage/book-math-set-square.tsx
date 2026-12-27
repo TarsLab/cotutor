@@ -107,7 +107,7 @@ export function SetSquareLab({tool,disabled,id,ink,onChange}:{tool:SetSquare;dis
     if(!pair&&!dist)setHide(true);
   };
   const label=dist?'移动线段的端点':'平移三角尺';
-  return <div className="bk-square-ruler" data-paper-nav data-paper-cell={id}>
+  return <div className="bk-square-ruler" data-paper-cell={id}>
     <small>{dist?'在线上移一移，再留下你选的线段。':'拖动尺子或滑杆，再选一条尺边画线。'}</small>
     <svg viewBox="0 0 800 340" aria-label={label} onPointerDown={e=>{
       if(disabled||!e.isPrimary||e.button!==0)return;
@@ -117,14 +117,14 @@ export function SetSquareLab({tool,disabled,id,ink,onChange}:{tool:SetSquare;dis
       <Diagram tool={tool} rows={rows} value={value} hide={hide}/>
     </svg>
     {dist&&<small>图上估读　{(Math.hypot(g.h,value)/40).toFixed(2)} 格</small>}
-    <input type="range" min={g.low} max={g.high} step="1" value={value} aria-label={label}
+    <input data-paper-nav type="range" min={g.low} max={g.high} step="1" value={value} aria-label={label}
       disabled={disabled} onChange={e=>move(e.currentTarget.valueAsNumber)} onKeyDown={e=>{
         if(!e.key.startsWith('Arrow'))return;
         e.preventDefault();
         const dir=e.key==='ArrowUp'||e.key==='ArrowRight'?1:-1;
         move(value+(value===0&&!pair?11:1)*dir);
       }}/>
-    <div className="bk-math-options">
+    <div className="bk-math-options" data-paper-nav>
       {dist?<button type="button" disabled={disabled} onClick={()=>draw(3)}>选这条</button>:<>
         <button type="button" disabled={disabled} style={{borderColor:blue,color:blue}} onClick={()=>draw(2)}>沿蓝边画</button>
         <button type="button" disabled={disabled} style={{borderColor:orange,color:orange}} onClick={()=>draw(3)}>沿橙边画</button>

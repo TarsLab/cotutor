@@ -120,7 +120,7 @@ async function browserCheck() {
     for (const [width,height] of [[1133,712],[768,1024],[390,844],[320,640],[844,390]]) {
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>window.innerWidth===w,width);
-      const result=await page.evaluate(()=>window.mathScreen.measure());
+      const result=await page.evaluate(handIn=>window.mathScreen.measure(handIn),width===768);
       console.log(engine,width+'×'+height,result.count,'个入口',result.papers,'份答卷');
       assert.equal(result.papers,stats.papers);
       errors.push(...result.errors);

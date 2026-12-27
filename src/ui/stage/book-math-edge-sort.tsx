@@ -51,13 +51,13 @@ export function EdgeSortLab({tool,id,ink,disabled,onChange}:{tool:EdgeSort;id:st
   const pick=(i:number)=>{if(!disabled)onChange(edgeInk(chooseEdge(state,i,paint?color:undefined)));};
   const remove=(i:number)=>{if(!disabled)onChange(edgeInk({groups:state.groups.filter((_,j)=>i!==j),
     colors:state.colors.filter((_,j)=>i!==j),draft:state.draft}));};
-  return <div className="bk-edge-lab" data-paper-cell={id} data-paper-nav>
+  return <div className="bk-edge-lab" data-paper-cell={id}>
     <small>{paint?'选颜色再点线段，同色再点一次可擦掉。':'先后点两条线段记一组。点已记的一组可以撤掉。'}</small>
     <svg viewBox="0 0 800 340" aria-label="可选择的线段"><Edges tool={tool} state={state} pick={disabled?undefined:pick}/></svg>
-    {paint&&<div className="bk-math-options">{names.slice(1).map((name,i)=>
+    {paint&&<div className="bk-math-options" data-paper-nav>{names.slice(1).map((name,i)=>
       <button type="button" disabled={disabled} key={name} aria-pressed={color===i+1} onClick={()=>setColor(i+1)}
         style={{borderColor:colors[i+1],background:color===i+1?colors[i+1]:'white',color:color===i+1?'white':colors[i+1]}}>{name}</button>)}</div>}
-    <div className="bk-math-options">
+    <div className="bk-math-options" data-paper-nav>
       {tool.edges.map((_,i)=>{
         const k=paint?state.colors[state.groups.findIndex(g=>g.includes(i))]:state.draft===i?1:0;
         return <button type="button" disabled={disabled} key={i} onClick={()=>pick(i)} aria-pressed={!!k}
@@ -69,6 +69,6 @@ export function EdgeSortLab({tool,id,ink,disabled,onChange}:{tool:EdgeSort;id:st
       {state.groups.map((g,i)=><button type="button" key={i} disabled={disabled} style={paint?{color:colors[state.colors[i]]}:undefined}
         onClick={()=>remove(i)}>{paint?names[state.colors[i]]+'组 ':''}{g.map(n=>edgeName(tool,n)).join('、')} ×</button>)}
     </div>}
-    {ink.length>0&&<button type="button" disabled={disabled} onClick={()=>onChange([])}>重新标</button>}
+    {ink.length>0&&<button data-paper-nav type="button" disabled={disabled} onClick={()=>onChange([])}>重新标</button>}
   </div>;
 }

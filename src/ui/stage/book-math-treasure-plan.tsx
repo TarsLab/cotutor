@@ -65,12 +65,12 @@ export function TreasurePlanLab({tool,id,ink,at,disabled,onChange}:{
   const board=(dots:Dot[],name:string)=><svg viewBox="101 0 570 580" aria-label={name}>
     <Board paper sites={sites} dots={dots} put={disabled||review?undefined:put}/>
   </svg>;
-  return <div className="bk-treasure" data-paper-cell={id} data-paper-nav>
+  return <div className="bk-treasure" data-paper-cell={id}>
     <div className="bk-treasure-north">↑ 北</div>
     {review?<div className="bk-treasure-pair">
       <div>藏的位置{board(pins,'藏的位置')}</div><div>试找的位置{board(guesses,'试找的位置')}</div>
     </div>:<>
-      {!peer&&<div className="bk-math-options">
+      {!peer&&<div className="bk-math-options" data-paper-nav>
         <button type="button" disabled={disabled} aria-pressed={!placing} onClick={()=>place(false)}>放地标</button>
         <button type="button" disabled={disabled} aria-pressed={placing} onClick={()=>place(true)}>标宝藏</button>
         {saved&&<button type="button" disabled={disabled} onClick={()=>patch(saved)}>带入我画的图</button>}
@@ -78,13 +78,13 @@ export function TreasurePlanLab({tool,id,ink,at,disabled,onChange}:{
       </div>}
       <small>{peer?'把图交给同伴，听指令，给每个编号标出位置。':'请选择'+(placing?'编号':'地标')+'，再点地图。同类标记可换位。'}</small>
       {board(peer?guesses:pins,peer?'同伴试找':'我的藏宝图')}
-      <div className="bk-math-options">
+      <div className="bk-math-options" data-paper-nav>
         {labels.map((label,i)=>peer&&!pins.some(([n])=>n===i)?null:
           <button type="button" key={label} aria-pressed={index===i} disabled={disabled} onClick={()=>change(i)}>{label}</button>)}
       </div>
-      {used&&<button type="button" disabled={disabled} onClick={()=>patch({[group]:list.filter(([k])=>k!==index)})}>移去{labels[index]}</button>}
+      {used&&<button data-paper-nav type="button" disabled={disabled} onClick={()=>patch({[group]:list.filter(([k])=>k!==index)})}>移去{labels[index]}</button>}
     </>}
-    <div className="bk-math-options">
+    <div className="bk-math-options" data-paper-nav>
       {stage===0&&!enough(d)&&<small>至少摆两个地标，标一处宝藏。</small>}
       {stage===0&&enough(d)&&<button type="button" disabled={disabled} onClick={hide}>隐去宝藏，交给同伴</button>}
       {peer&&<button type="button" disabled={disabled||guesses.length!==pins.length} onClick={()=>patch({stage:2})}>两图对照</button>}

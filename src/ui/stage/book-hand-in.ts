@@ -88,6 +88,8 @@ function paperLayers(root: HTMLElement) {
       const parent = node.parentElement!;
       // 量边按钮也是格名。交卷图不画按钮底色，沿用这一行的字色，避免选中时白字落在白底上。
       const style = getComputedStyle(parent.matches('button[data-measure]') ? parent.parentElement! : parent);
+      // 同伴听写时数位表留在原位，隐藏的原数不能出现在提问附图里。
+      if (style.visibility === 'hidden') return;
       range.selectNodeContents(node);
       if (range.getClientRects().length <= 1) {
         letters(layers, style, range.getBoundingClientRect(), node.data);
@@ -135,7 +137,7 @@ function paperLayers(root: HTMLElement) {
       return;
     }
     if (node.matches('.bk-math-options button,.bk-product-place,.bk-product-carry,[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
-      '.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
+      '.bk-zoo-plan button,.bk-wn-rank button,.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {
         const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);

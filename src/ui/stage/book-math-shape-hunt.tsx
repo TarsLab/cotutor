@@ -44,15 +44,15 @@ export function ShapeHuntLab({tool,id,ink,disabled,onChange}:{tool:ShapeHunt;id:
     setShow(prior??next);
     onChange(traceInk(prior||done.length>=12?done:[...done,next]));
   };
-  return <div className="bk-hunt" data-paper-cell={id} data-paper-nav>
+  return <div className="bk-hunt" data-paper-cell={id}>
     <small>沿边依次点{corners}个转弯处，自动围成一个图形。重复的只记一次。</small>
     <svg viewBox="58 0 684 340" aria-label="沿图中的线选顶点"><Paths tool={tool} focus={focus} path={path} pick={pick}/></svg>
-    <div className="bk-math-options">{[...letters.slice(0,size)].map(c=>
+    <div className="bk-math-options" data-paper-nav>{[...letters.slice(0,size)].map(c=>
       <button type="button" key={c} disabled={disabled} aria-pressed={path.includes(c)} onClick={()=>pick(c)}>{c}</button>)}</div>
-    {path&&<div className="bk-math-options">已点 {path}
+    {path&&<div className="bk-math-options" data-paper-nav>已点 {path}
       <button type="button" disabled={disabled} onClick={()=>onChange(traceInk(done,path.slice(0,-1)))}>退一点</button></div>}
     {!!done.length&&<div className="bk-math-options">{done.map(s=>
       <button type="button" key={s} aria-pressed={s===focus} disabled={!!path} onClick={()=>setShow(s)}>{s}</button>)}</div>}
-    {focus&&<button type="button" disabled={disabled} onClick={()=>onChange(traceInk(done.filter(s=>s!==focus)))}>撤掉 {focus}</button>}
+    {focus&&<button data-paper-nav type="button" disabled={disabled} onClick={()=>onChange(traceInk(done.filter(s=>s!==focus)))}>撤掉 {focus}</button>}
   </div>;
 }

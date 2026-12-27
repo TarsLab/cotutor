@@ -47,7 +47,7 @@ export function TopicTreeLab({tool,blanks,ids,disabled,at,change}:{
       <button key={ids[i]} type="button" disabled={disabled} aria-pressed={current===i} data-paper-cell={ids[i]}
         onClick={()=>select(i)}>{b.label}</button>);
   }
-  return <div className="bk-topic-tree" data-paper-nav>
+  return <div className="bk-topic-tree">
     <small>点卡片，再点分支名。放好后还可以改放。</small>
     <div className="bk-topic-cards">{cards()}</div>
     <div className="bk-topic-title">{tool.root}</div>
@@ -55,7 +55,7 @@ export function TopicTreeLab({tool,blanks,ids,disabled,at,change}:{
       <button className="bk-topic-head" type="button" disabled={disabled||current<0} onClick={()=>place(i)}>{name}</button>
       <div className="bk-topic-cards">{cards(name)}</div>
     </div>)}
-    {current>=0&&<div>选中「{blanks[current].label}」
+    {current>=0&&<div data-paper-nav>选中「{blanks[current].label}」
       {groups[current]&&<button type="button" disabled={disabled} onClick={()=>place(-1)}>取回</button>}
     </div>}
   </div>;

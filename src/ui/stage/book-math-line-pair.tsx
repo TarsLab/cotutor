@@ -65,26 +65,26 @@ export function LinePairLab({tool,id,ink,onChange,disabled}:{tool:LinePair;id?:s
     onChange(pairPlotInk([...points,p]));
   };
   const action=turn?'转动纸条':ruler?'平移直尺':'延长两条线';
-  return <div className="bk-pair" data-paper-nav data-paper-cell={id}>
+  return <div className="bk-pair" data-paper-cell={id}>
     {free&&<small>{points.length<4?'选第'+(points.length<2?'一':'二')+'条线的第'+(points.length%2+1)+'个点':'选一选两条直线的位置关系'}</small>}
     <svg viewBox="0 0 800 340" aria-label={free?'在格点上取两对点':action} onPointerDown={add} style={{touchAction:free?'none':'pan-y'}}>
       <Lines points={free?points:turn?strips(value):tool.points!} amount={free?Number(long):value/100} dots={free}
         grid={!ruler&&!turn} turn={turn?value:undefined} ruler={ruler}/>
     </svg>
     {free?<div className="bk-math-options">
-      <button type="button" disabled={disabled||!points.length} onClick={()=>onChange(pairPlotInk(points.slice(0,-1)))}>退一点</button>
-      <button type="button" disabled={disabled||!points.length} onClick={()=>{onChange([]);extend(false);}}>重画</button>
-      <button type="button" disabled={disabled||points.length<2} aria-pressed={long} onClick={()=>extend(!long)}>{long?'收回':'延长'}</button>
+      <button data-paper-nav type="button" disabled={disabled||!points.length} onClick={()=>onChange(pairPlotInk(points.slice(0,-1)))}>退一点</button>
+      <button data-paper-nav type="button" disabled={disabled||!points.length} onClick={()=>{onChange([]);extend(false);}}>重画</button>
+      <button data-paper-nav type="button" disabled={disabled||points.length<2} aria-pressed={long} onClick={()=>extend(!long)}>{long?'收回':'延长'}</button>
       <div className="bk-pair-labels">{pairLabels.map(s=>
         <button type="button" key={s} aria-pressed={chosen===s} disabled={disabled||points.length<4} onClick={()=>onChange(pairPlotInk(points,s))}>{s}</button>)}</div>
     </div>:<>
       <small>{action}</small>
-      <div className="bk-pair-range">
+      <div className="bk-pair-range" data-paper-nav>
         <button type="button" disabled={disabled||value===min} onClick={()=>slide(min)}>{turn?'1°':'退回'}</button>
         <input type="range" aria-label={action} disabled={disabled} min={min} max={max} value={value} onChange={e=>slide(e.currentTarget.valueAsNumber)}/>
         <button type="button" disabled={disabled||value===max} onClick={()=>slide(max)}>{turn?'179°':ruler?'贴齐':'画长'}</button>
       </div>
-      {turn&&<div className="bk-math-options">{[30,60,90,120,150].map(v=>
+      {turn&&<div className="bk-math-options" data-paper-nav>{[30,60,90,120,150].map(v=>
         <button type="button" key={v} disabled={disabled} aria-pressed={value===v} onClick={()=>slide(v)}>{v}°</button>)}</div>}
     </>}
   </div>;

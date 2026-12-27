@@ -29,7 +29,7 @@ export function NumberWorkshopPicture({tool,step,fraction}:{tool:NumberWorkshop;
 type Ink=BookInk['ink'];
 type Props={tool:NumberWorkshop;ids:string[];table?:string[];disabled:boolean;at(id:string):Ink;change(id:string,ink:Ink):void};
 function pad(disabled:boolean,put:(key:string)=>void){
-  return <div className="bk-wn-pad">
+  return <div className="bk-wn-pad" data-paper-nav>
     {Array.from(digits,k=><button type="button" key={k} disabled={disabled} onClick={()=>put(k)}>{k}</button>)}
   </div>;
 }
@@ -43,7 +43,7 @@ function NumberTable({ids,disabled,at,change}:Props){
     change(ids[i],tableInk(s));
     if(i<11)point(i+1);
   }
-  return <div className="bk-work-numbers" data-paper-nav>
+  return <div className="bk-work-numbers">
     <small>点最高位，往后填。空位和零分开选。</small>
     {[2,1,0].map((n,k)=><div className="bk-wn-rank" key={n}>
       <span>{ranks[n]}</span>
@@ -57,8 +57,8 @@ function NumberTable({ids,disabled,at,change}:Props){
     </div>)}
     <output>{value.trim()||'□'}</output>
     {pad(disabled,put)}
-    <button type="button" disabled={disabled} onClick={()=>put(' ')}>留空</button>
-    <button type="button" disabled={disabled} onClick={()=>{change(ids[i],[]);}}>擦去这一位</button>
+    <button data-paper-nav type="button" disabled={disabled} onClick={()=>put(' ')}>留空</button>
+    <button data-paper-nav type="button" disabled={disabled} onClick={()=>{change(ids[i],[]);}}>擦去这一位</button>
     <small>选中的数位是{units[11-i]}位。读一读它表示多少。</small>
   </div>;
 }
@@ -75,34 +75,34 @@ export function NumberWorkshopLab(p:Props){
   const earlier=table&&numberFromTable(table.map(at)).trimStart();
   const keys=<>
     {pad(disabled||word.length>=12,c=>write(word+c))}
-    <button type="button" disabled={disabled||!word} onClick={()=>write(word.slice(0,-1))}>退一位</button>
+    <button data-paper-nav type="button" disabled={disabled||!word} onClick={()=>write(word.slice(0,-1))}>退一位</button>
   </>;
-  return <div className="bk-work-numbers" data-listening={peer&&stage===1} data-paper-cell={id} data-paper-nav>
+  return <div className="bk-work-numbers" data-listening={peer&&stage===1} data-paper-cell={id}>
     {!stage&&<>
       <small>{peer?'写好后读给同伴听，遮住原数再交换。':'选一个数，试着准确改写。'}</small>
       <output>{byRank(original)}</output>
-      {!original&&earlier&&isNumeral(earlier)&&<button type="button" disabled={disabled}
+      {!original&&earlier&&isNumeral(earlier)&&<button data-paper-nav type="button" disabled={disabled}
         onClick={()=>write(earlier)}>用数位表里的数</button>}
       {keys}
-      {peer&&<button type="button" disabled={disabled||!isNumeral(original)}
+      {peer&&<button data-paper-nav type="button" disabled={disabled||!isNumeral(original)}
         onClick={()=>keep({stage:1})}>遮住原数</button>}
     </>}
     {peer&&stage===1&&<>
       <small>请同伴按听到的读法写数。</small>
       <output>{byRank(other)}</output>
       {keys}
-      <button type="button" disabled={disabled||!isNumeral(other)} onClick={()=>keep({stage:2})}>并排核对</button>
+      <button data-paper-nav type="button" disabled={disabled||!isNumeral(other)} onClick={()=>keep({stage:2})}>并排核对</button>
     </>}
     {peer&&stage===2&&<><small>原数和同伴听写的数</small>
       <output>{byRank(original)}</output><output>{byRank(other)}</output>
-      <button type="button" disabled={disabled} onClick={()=>keep({stage:1,other:''})}>再听写一次</button>
+      <button data-paper-nav type="button" disabled={disabled} onClick={()=>keep({stage:1,other:''})}>再听写一次</button>
     </>}
     {!peer&&<>
       {!!stage&&<output>{byRank(original)}</output>}
-      {numberUnits.map((name,i)=><button key={name} type="button" disabled={disabled||!isNumeral(original)}
+      {numberUnits.map((name,i)=><button data-paper-nav key={name} type="button" disabled={disabled||!isNumeral(original)}
         aria-pressed={stage===i+1} onClick={()=>keep({stage:i+1,other:i===2?'':other})}>{name}</button>)}
       {(stage===1||stage===2)&&<><output>＝{byRank(other)}{numberUnits[stage-1]}</output>{keys}</>}
     </>}
-    {!!stage&&<button type="button" disabled={disabled} onClick={()=>keep({stage:0,other:''})}>重选原数</button>}
+    {!!stage&&<button data-paper-nav type="button" disabled={disabled} onClick={()=>keep({stage:0,other:''})}>重选原数</button>}
   </div>;
 }

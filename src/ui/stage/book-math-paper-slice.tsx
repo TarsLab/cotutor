@@ -49,15 +49,15 @@ export function PaperSliceLab({tool,id,ink,disabled,onChange}:{tool:PaperSlice;i
     if(i===draft)return undo();
     onChange(cutInk(draft===undefined?[...rows,[i]]:[...rows.slice(0,-1),[draft,i]]));
   };
-  return <div className="bk-slice" data-paper-cell={id} data-paper-nav>
+  return <div className="bk-slice" data-paper-cell={id}>
     <small>依次点两个点连一条线，画{n===1?'一':'两'}条。{full?'再看看分出的每一块。':''}</small>
     <svg viewBox={points.length===6?'159 0 482 340':'86 0 628 340'} aria-label="在纸上选点"><Sheet tool={tool} rows={rows} pick={pick}/></svg>
-    {!full&&<div className="bk-math-options">
+    {!full&&<div className="bk-math-options" data-paper-nav>
       {points.map((_,i)=><button key={i} type="button" onClick={()=>pick(i)} disabled={disabled} aria-pressed={draft===i}>{i+1}</button>)}
     </div>}
     {last&&<div className="bk-math-options">
       <span>{rows.map(r=>r.map(x=>x+1).join(' 到 ')).join('，')}</span>
-      <button type="button" disabled={disabled} onClick={undo}>{draft===undefined?'撤掉一条':'取消选点'}</button>
+      <button data-paper-nav type="button" disabled={disabled} onClick={undo}>{draft===undefined?'撤掉一条':'取消选点'}</button>
     </div>}
   </div>;
 }

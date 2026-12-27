@@ -62,25 +62,25 @@ export function PaperAngleLab({tool,id,ink,disabled,onChange}:{
   const c=readConstruction(tool.mode,ink),face=c?.face??0,n=c?.amount??0;
   const set=(m:number,f=face)=>{if(!disabled)onChange(constructionInk(f,m));};
   const fold=tool.mode==='折角';
-  return <div className="bk-paper-angle" data-paper-nav data-paper-cell={id}>
+  return <div className="bk-paper-angle" data-paper-cell={id}>
     {fold?<>
       <small>选要折的直角，使它的两条边贴在一起。</small>
-      <div className="bk-math-options">{sheetCorners.map((s,i)=><button type="button" key={s} disabled={disabled}
+      <div className="bk-math-options" data-paper-nav>{sheetCorners.map((s,i)=><button type="button" key={s} disabled={disabled}
         aria-pressed={c?.face===i} onClick={()=>set(0,i)}>{s}</button>)}</div>
       <svg viewBox="132 26 536 288" aria-label="长方形的折痕和角">
         <Sheet face={face} turn={c&&!n?1:0} open={n>0} numbered chosen={n-2} mark={i=>set(i+2)}/>
       </svg>
-      {!!n?<div className="bk-math-options">{sectors.map((_,i)=><button type="button" key={i}
+      {!!n?<div className="bk-math-options" data-paper-nav>{sectors.map((_,i)=><button type="button" key={i}
         aria-pressed={n===i+2} disabled={disabled} onClick={()=>set(i+2)}>{i+1}号角</button>)}</div>:
-        <button type="button" disabled={disabled||!c} onClick={()=>set(1)}>展开看折痕</button>}
+        <button data-paper-nav type="button" disabled={disabled||!c} onClick={()=>set(1)}>展开看折痕</button>}
     </>:<>
-      <div className="bk-math-options">{turnWays.map((way,i)=><button key={way} type="button" disabled={disabled}
+      <div className="bk-math-options" data-paper-nav>{turnWays.map((way,i)=><button key={way} type="button" disabled={disabled}
         aria-pressed={face===i} onClick={()=>set(n,i)}>{way}</button>)}</div>
       <svg viewBox="220 0 360 340" aria-label="绕端点画角"><Orbit n={face?-n:n}/></svg>
       <output>已转过 {n}°</output>
-      <input type="range" aria-label="转过的度数" min={0} max={360} step={1} value={n} disabled={disabled} onChange={e=>set(+e.target.value)}/>
-      <button type="button" disabled={disabled||n>270} onClick={()=>set(n+90)}>再转一个直角</button>
+      <input data-paper-nav type="range" aria-label="转过的度数" min={0} max={360} step={1} value={n} disabled={disabled} onChange={e=>set(+e.target.value)}/>
+      <button data-paper-nav type="button" disabled={disabled||n>270} onClick={()=>set(n+90)}>再转一个直角</button>
     </>}
-    <button type="button" disabled={disabled||!c} onClick={()=>onChange([])}>重来</button>
+    <button data-paper-nav type="button" disabled={disabled||!c} onClick={()=>onChange([])}>重来</button>
   </div>;
 }

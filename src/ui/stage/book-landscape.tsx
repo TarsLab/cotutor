@@ -74,6 +74,14 @@ import { createZhaozhouPainter } from './zhaozhou-background.ts';
 import { createLotusPondPainter } from './lotuspond-background.ts';
 import { createDeepSeaPainter } from './deepsea-background.ts';
 import { createSunsetPainter } from './sunset-background.ts';
+import { createSanquPainter } from './sanqu-background.ts';
+import { createSwallowsPainter } from './swallows-background.ts';
+import { createMillpondPainter } from './millpond-background.ts';
+import { createPrawnsPainter } from './prawns-background.ts';
+import { createWhiskerPainter } from './whisker-background.ts';
+import { createSoapPainter } from './soap-background.ts';
+import { createGustPainter } from './gust-background.ts';
+import { createWondersPainter } from './wonders-background.ts';
 import { ease } from './garden-art.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
@@ -90,6 +98,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   meadow:2, kingfisher:2, tianmen:1, cricket:3,
   dongting:1, westlake:1, avenue:2, palette:2, geese:2, reef:2, birch:2, concert:2,
   zhaozhou:2, lotuspond:2, deepsea:2, sunset:2,
+  sanqu:1, swallows:2, millpond:4, prawns:2, whisker:3, soap:2, gust:2, wonders:2,
 };
 
 // 园地里同页上方还有写字格或玩具图。原图、原字的裁切范围和横滑范围要一致。
@@ -129,6 +138,11 @@ function artBottom(kind: LandscapeDesign['renderer'], index: number, height: num
   if (kind === 'concert' && index === 1) return 622;
   if (kind === 'zhaozhou' && index === 1) return 548;
   if (kind === 'deepsea' && index === 1) return 457;
+  if (kind === 'sanqu') return 550;
+  if (kind === 'swallows' && index === 1) return 523;
+  if (kind === 'prawns' && index === 1) return 1170;
+  if (kind === 'whisker' && index === 2) return 576;
+  if (kind === 'gust' && index === 1) return 489;
   return height;
 }
 
@@ -201,6 +215,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'lotuspond': return createLotusPondPainter(canvas, ink, d.art, offset, firstHeight);
     case 'deepsea': return createDeepSeaPainter(canvas, ink, d.art, offset, firstHeight);
     case 'sunset': return createSunsetPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'sanqu': return createSanquPainter(canvas, ink, d.art);
+    case 'swallows': return createSwallowsPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'millpond': return createMillpondPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'prawns': return createPrawnsPainter(canvas, ink, d.art, offset);
+    case 'whisker': return createWhiskerPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'soap': return createSoapPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'gust': return createGustPainter(canvas, ink, d.art, offset, firstHeight);
+    case 'wonders': return createWondersPainter(canvas, ink, d.art, offset, firstHeight);
   }
 }
 
@@ -208,7 +230,7 @@ export interface LandscapeHandle {
   update(frame: LandscapeFrame): void;
   framing(): [number, number] | undefined;
   manualTop(center: number, height: number): number | undefined;
-  readingTop(top: number, bottom: number, height: number): number | undefined;
+  readingTop(top: number, bottom: number, height: number, rotated?: boolean): number | undefined;
   ending(top: number): boolean;
   begin(x: number, y: number, scale: number, parts: ReadPart[]): ((dx: number) => void) | undefined;
 }
@@ -325,6 +347,14 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'zhaozhou': return sh.top + (sh === sheet ? 0 : -190);
         case 'deepsea': return sh.top + (sh === sheet ? 725 : 0);
         case 'sunset': return sh.top + (sh !== sheet ? -95 : scene.distance < scene.design.art.red ? 716 : 0);
+        case 'sanqu': case 'prawns': return sh.top;
+        case 'swallows': return sh.top + (sh === sheet ? 727 : -62);
+        case 'millpond': return sh.top + (sh === sheet ? 489 : sh === pages[3] ? 742 : 367);
+        case 'whisker': return sh.top + (sh === pages[2] ? 0 : 715);
+        case 'soap': return sh.top + (sh === sheet ? 568 : -61);
+        case 'gust': return sh.top + (sh === sheet ? 743 : 0);
+        case 'wonders': return sh.top + (scene.distance < scene.design.art.shower ||
+          scene.distance > scene.design.art.pool+.06 && scene.distance <= .5 ? 0 : 717);
         case 'forest': case 'stars': return sh.top;
         case 'gifts': return sh === sheet ? sh.top + sh.height - 474 : sh.top - 460;
         case 'pond': return sh.top + (sh === sheet ? 795 : -92);
@@ -358,7 +388,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         case 'grapes': case 'fishing': case 'temple': return sh.top;
       }
     },
-    readingTop(top, bottom, height) {
+    readingTop(top, bottom, height, rotated = false) {
       const scene = active.current;
       if (!scene?.ready) return;
       const sh = pages.find(p => top >= p.top && top < p.top + p.height);
@@ -366,8 +396,31 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       // 跳读续页时，普通跟读会把当前句拉到窗顶，把上方的北斗或溪流推走。
       // 一屏放得下就一起看，窄窗仍以读到的句子为先。
       const kind = scene.design.renderer;
+      if (rotated && (scene.manual || !['sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(kind))) return;
       if ((kind === 'dongting' || kind === 'westlake') && bottom - sh.top < height * .97) return sh.top;
       if (kind === 'avenue' && sh !== sheet && bottom - sh.top + 290 < height * .97) return sh.top - 290;
+      if (kind === 'sanqu') return sh.top;
+      if (kind === 'gust' && sh !== sheet) return sh.top;
+      if ((kind === 'swallows' || kind === 'whisker' && sh === pages[2]) && sh !== sheet)
+        return sh.top - Math.max(0, Math.min(73, height * .95 - (bottom - sh.top)));
+      if (kind === 'soap' && sh !== sheet && bottom - sh.top < height * .97)
+        return sh.top - Math.max(0, Math.min(81, height * .97 - (bottom - sh.top)));
+      if (kind === 'millpond' && sh === pages[3] && bottom - sh.top < height * .97) return sh.top;
+      // “钳子一张一张的”中途翻页。横屏先让下一张的虾从下面进入，后半句上移时保留整口缸。
+      if (kind === 'prawns') {
+        if (sh === sheet && height < 970 && top - sh.top > 935) return top - 94;
+        if (bottom - sh.top < height * .96) return sh.top;
+      }
+      if (kind === 'wonders') {
+        // “冰柱”“小水滴”就在下半页的边界，等到下一句再挪窗会错过融雪。
+        if (height < 985 && top - sh.top > 564) return Math.min(sh.top + sh.height - height, top - 74);
+        if (bottom - sh.top < height * .94)
+          return sh === sheet ? sh.top : sh.top - Math.min(81, height * .945 - (bottom - sh.top));
+      }
+      if (kind === 'whisker' && sh === pages[1] && bottom - sh.top < height * .94)
+        return sh.top - Math.min(75,height*.947-(bottom-sh.top));
+      if (kind === 'swallows' && sh === sheet && top - sh.top > 699 && height < 907)
+        return Math.min(sh.top + sh.height - height,top - 83);
       // “衣裳随风飘动”跨页。给下页的字留够空间，上一页的花和鱼仍在视野里。
       if (kind === 'lotuspond' && sh !== sheet)
         return sh.top - Math.max(0, Math.min(502, height * .969 - (bottom - sh.top)));
@@ -395,6 +448,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
           ((kind === 'kingfisher' || kind === 'meadow') && sh === sheet) ||
           (['avenue','palette','birch','concert','geese','lotuspond','zhaozhou','deepsea'].includes(kind) && sh === sheet) ||
           kind === 'reef' || kind === 'sunset' ||
+          ['whisker','soap','gust','swallows'].includes(kind) ||
           (kind === 'cricket' && sh !== pages[2] && top - sh.top > 751) ||
           ((kind === 'nest' || kind === 'cocoon') && sh !== sheet)) {
         const start = Math.max(0, sh.height - height);
@@ -437,6 +491,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (!scene?.ready || !hit) return;
       const local = y - hit.top, i = pages.indexOf(hit), kind = scene.design.renderer;
       if (local < artTop(kind,i) || local > artBottom(kind,i,hit.height)) return;
+      if (kind === 'millpond' && i === 3 && local >= 816 && local <= 990) return;
       // 页宽 1000。只在稿上指定的画面范围横滑，另避开分块包中实际的点读框。
       const { area, exclude, dragWidth } = scene.design.slider;
       const inside = ([l, t, r, b]: typeof area) => x >= l && x <= r && local >= t && local <= b;
@@ -467,7 +522,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const valid = () => active.current === scene;
     const kind = scene.design.renderer;
     const continuous = kind === 'cricket' || kind === 'kingfisher' || kind === 'meadow' || kind === 'birch' || kind === 'sunset';
-    const followsView = kind === 'zhaozhou' || kind === 'sunset' || kind === 'deepsea';
+    const followsView = ['zhaozhou','sunset','deepsea','prawns','whisker','soap','wonders','gust'].includes(kind);
     const finish = (error = false) => {
       if (!valid()) return;
       active.current = undefined;
@@ -498,6 +553,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
             // 横屏滚过页眉后，才在页脚接上桥洞、深水鱼或火烧云，竖屏不画两遍。
             const local = top - pages[i].top;
             const foot = kind === 'zhaozhou' ? ease(150, 378, local) * (1 - ease(1040, 1240, local)) :
+              // 天空的日轮在上方，读到晚霞时在页脚接上。四季和风筝的原画在下方，短窗先在页眉看。
+              kind === 'wonders' && (scene.manual ? scene.distance <= .5 : i === 0) ? ease(300,470,local) :
+              kind === 'wonders' || kind === 'whisker' ?
+                ease(-340,-132,local) * (1 - ease(pages[i].height-201,pages[i].height-37,local+window.innerHeight*scale)) :
               followsView || (kind === 'cricket' && i === 1) ? ease(150, 378, local) : 0;
             paint(scene.time, (now - start) / 1000, scene.distance, !!scene.manual, presence, foot);
             canvases[i].style.visibility = texts[i].style.visibility = 'visible';
@@ -586,7 +645,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const top = kind ? artTop(kind,i) : 0;
     const base = kind ? artBottom(kind,i,sh.height) : sh.height;
     const style = { position: 'absolute', left: 0, top: sh.top, width: BOOK_W, height, pointerEvents: 'none', visibility: 'hidden',
-      clipPath: 'inset(' + top + 'px 0 ' + Math.max(0, height - base) + 'px 0)' } as const;
+      // 池子的结局在生字栏上下两处，中间整条仍用原纸。
+      clipPath: kind === 'millpond' && i === 3 ?
+        'polygon(0 0,100% 0,100% 816px,0 816px,0 990px,100% 990px,100% 100%,0 100%)' :
+        'inset(' + top + 'px 0 ' + Math.max(0, height - base) + 'px 0)' } as const;
     return <Fragment key={sh.n}>
       <canvas className="bk-landscape" style={style} />
       <canvas className="bk-landscape-text" style={style} />

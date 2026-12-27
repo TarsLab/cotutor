@@ -1956,8 +1956,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const c = cam.current, hw = geo.current?.hw;
         const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
         const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
-        const artTop = flipped && size[0] > size[1] && zoom.current === 1
-          ? landscape.current?.manualTop(c.cy, previous![1] / c.s) : undefined;
+        let artTop: number | undefined;
+        if (flipped && size[0] > size[1] && zoom.current === 1 && landscape.current) {
+          artTop = landscape.current.manualTop(c.cy, previous![1] / c.s);
+          // 同一句中途转屏不会触发下一次高亮。用新窗的高度重新找这一句旁边的画。
+          const { on, read } = readNow.current;
+          if (artTop === undefined && on && read?.mode === 'playing' && !gesture.current &&
+              performance.now() - lastHand.current >= READ_IDLE_MS) {
+            const say = speakingBoxes(read);
+            if (say.length) artTop = landscape.current.readingTop(Math.min(...say.map(b => b[1])),
+              Math.max(...say.map(b => b[3])), size[1] / viewScale(size[0]), true);
+          }
+        }
         const framed = artTop !== undefined ? clamp({ ...c, cy: artTop + size[1] / (2 * viewScale(size[0])) })
           : flipped ? landscapeCam() : undefined;
         if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {

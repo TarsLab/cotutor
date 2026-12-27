@@ -281,6 +281,24 @@ try {
       ride:[5,6], kelp:[6,7], bed:[7,9] } };
   const sunset: LandscapeDesign = { ...controls, renderer:'sunset',
     art:{ width:1460, height:794, red:.221, horse:.472, rise:.572, dog:.698, lion:.806, dusk:.899 } };
+  const firstHit = { at:3, clip:[50,51] as [number,number], gain:.12 };
+  const secondHit = { at:5, clip:[51,52] as [number,number], gain:.1 };
+  const sanqu: LandscapeDesign = { ...controls, renderer:'sanqu', sound:{...controls.sound, accents:[firstHit]},
+    art:{ width:727, height:406, landing:.43, shade:.68, bird:.85 } };
+  const swallows: LandscapeDesign = { ...controls, renderer:'swallows', sound:{...fields.sound, accents:[firstHit,secondHit]},
+    art:{ width:1434, height:1019, field:.2, lake:.41, skim:.6, wire:.84 } };
+  const millpond: LandscapeDesign = { ...controls, renderer:'millpond',
+    art:{ width:2150, height:1015, leaf:.21, silt:.43, moss:.61, reeds:.77, dry:.95 } };
+  const prawns: LandscapeDesign = { ...controls, renderer:'prawns', sound:sanqu.sound,
+    art:{ width:1432, height:441, rim:.33, rest:.67, leaf:.87, jump:[2,4], eggs:[5,7] } };
+  const whisker: LandscapeDesign = { ...controls, renderer:'whisker', sound:{...controls.sound, accents:[firstHit,secondHit]},
+    art:{ width:1432, height:939, kite:.33, branch:.55, shop:.74, tie:.86, slip:.96 } };
+  const soap: LandscapeDesign = { ...controls, renderer:'soap', sound:whisker.sound,
+    art:{ width:1400, height:747, lift:.22, small:.45, stretch:.75, burst:.96, dream:[6,10] } };
+  const gust: LandscapeDesign = { ...controls, renderer:'gust', sound:sanqu.sound,
+    art:{ width:727, height:346, hush:.27, breeze:.44, gale:.72, calm:.9, flash:[1,2] } };
+  const wonders: LandscapeDesign = { ...controls, renderer:'wonders', sound:fields.sound,
+    art:{ width:1432, height:1015, shower:.17, pool:.25, dusk:.34, night:.45, sprout:.55, summer:.71, fall:.8, frost:.89, thaw:.96 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
@@ -289,6 +307,8 @@ try {
     [54,'在牛肚子里旅行',cricket], [65,'搭船的鸟',kingfisher], [67,'金色的草地',meadow], [89,'望天门山',tianmen],
     [19,'望洞庭',dongting], [21,'铺满金色巴掌的水泥道',avenue], [24,'秋天的雨',palette], [27,'听听，秋的声音',geese],
     [75,'富饶的西沙群岛',reef], [80,'美丽的小兴安岭',birch], [90,'饮湖上初晴后雨',westlake], [91,'大自然的声音',concert],
+    [8,'三衢道中',sanqu], [9,'燕子',swallows], [28,'池子与河流',millpond], [43,'小虾',prawns],
+    [63,'胡萝卜先生的长胡子',whisker], [77,'肥皂泡',soap], [92,'暴风雨来临之前',gust], [94,'我们奇妙的世界',wonders],
     [55,'赵州桥',zhaozhou], [11,'荷花',lotuspond], [39,'海底世界',deepsea], [89,'火烧云',sunset],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
@@ -297,7 +317,8 @@ try {
     const filename = prose.entry + '.canvas.json';
     const third = ['meadow','kingfisher','tianmen','cricket','dongting','avenue','palette','geese',
       'reef','birch','westlake','concert'].includes(design.renderer);
-    const spring = ['zhaozhou','lotuspond','deepsea','sunset'].includes(design.renderer);
+    const spring = ['zhaozhou','lotuspond','deepsea','sunset',
+      'sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(design.renderer);
     const [shelf, edition] = shelves[spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -315,7 +336,8 @@ try {
     assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
     rejectArt(design, { height:1 });
   }
-  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea]) {
+  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea,
+    sanqu, swallows, prawns, whisker, soap, gust, wonders]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
@@ -330,6 +352,18 @@ try {
   rejectArt(sunset, { horse:.54 });
   rejectArt(sunset, { dog:.83 });
   rejectArt(sunset, { dusk:1 });
+  rejectArt(sanqu, { shade:.38 });
+  rejectArt(swallows, { wire:.53 });
+  rejectArt(millpond, { reeds:.97 });
+  rejectArt(prawns, { eggs:[3,5] });
+  rejectArt(prawns, { jump:[1,2] });
+  rejectArt(whisker, { slip:.77 });
+  rejectArt(soap, { stretch:.99 });
+  rejectArt(soap, { dream:[4,8] });
+  rejectArt(gust, { flash:[3,4] });
+  rejectArt(gust, { calm:.55 });
+  rejectArt(wonders, { night:.61 });
+  rejectArt(wonders, { frost:.97 });
   rejectArt(westlake, { veil:.24 });
   rejectArt(avenue, { boots:[3,11] });
   rejectArt(palette, { field:.16 });
@@ -444,6 +478,13 @@ try {
   const rejectSound = (design: LandscapeDesign, sound: object) => {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound } }).success, false, JSON.stringify(sound));
   };
+  // 同一个远声文件先排一或两组循环，之后才是按句播放的短音。两声可以首尾相接。
+  rejectSound(swallows, { ...fields.sound, accents:[{ ...firstHit,clip:[3,4] },secondHit] });
+  rejectSound(swallows, { ...fields.sound, accents:[firstHit] });
+  rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,at:3 }] });
+  rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,clip:[50.8,52] }] });
+  rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,at:10 }] });
+  rejectSound(gust, { ...controls.sound, accents:[{ ...firstHit,clip:[50,59] }] });
   rejectSound(fields, controls.sound);
   rejectSound(rainbow, controls.sound);
   rejectSound(counters, controls.sound);

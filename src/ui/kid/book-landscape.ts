@@ -210,6 +210,9 @@ export const LANDSCAPE_JS = String.raw`
     // 手动观察渔船时，能看到涟漪，但不随来回拖动重复溅水。
     if (p.design.renderer === 'kingfisher' && p.manual === null && RD.k >= p.title && RD.k < p.limit)
       landscapeOneShot(p, previous, p.design.art.splash, sound.splash);
+    // 燕鸣、剪线、雷声等都跟读。只在真正读过这一句话时响，不随滑杆和回到随读补播。
+    if (sound.accents && p.manual === null && RD.k >= p.title && RD.k < p.limit)
+      for (const accent of sound.accents) landscapeOneShot(p, previous, accent.at, accent);
     // 《场景歌》开读前横滑一次能走过四节。让港湾和溪流随预览换景，不能改动朗读位置。
     if (p.design.renderer === 'counters' && p.manual !== null && p.time < 1) {
       const { art, clock } = p.design;
@@ -228,7 +231,9 @@ export const LANDSCAPE_JS = String.raw`
       if (p.design.renderer === 'concert') cue = (p.design.art.water[0] + p.design.art.water[1]) / 2;
       if (p.design.renderer === 'geese') cue = p.design.art.quiet[0] - .5;
       if (p.design.renderer === 'reef' || p.design.renderer === 'avenue' ||
-          p.design.renderer === 'deepsea' || p.design.renderer === 'lotuspond') cue = 0;
+          p.design.renderer === 'deepsea' || p.design.renderer === 'lotuspond' ||
+          p.design.renderer === 'swallows' || p.design.renderer === 'gust' || p.design.renderer === 'millpond' ||
+          p.design.renderer === 'soap') cue = 0;
     }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
@@ -315,7 +320,8 @@ export const LANDSCAPE_JS = String.raw`
       'storm', 'starfruit', 'ford', 'marsh', 'kite', 'sprouts', 'trail', 'crayons',
       'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket',
       'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert',
-      'zhaozhou', 'lotuspond', 'deepsea', 'sunset'].includes(design.renderer));
+      'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
+      'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;
@@ -333,7 +339,7 @@ export const LANDSCAPE_JS = String.raw`
       const buffers = await Promise.all([decode(data.far),decode(data.near)]);
       if (p !== landscape) return;
       const last = sound.second ?? sound;
-      const farEnd = sound.crow?.clip[1] ?? sound.splash?.clip[1] ?? sound.woods?.birds.loop[1] ?? last.far.loop[1];
+      const farEnd = sound.accents?.at(-1)?.clip[1] ?? sound.crow?.clip[1] ?? sound.splash?.clip[1] ?? sound.woods?.birds.loop[1] ?? last.far.loop[1];
       const nearEnd = sound.woods?.frogs.loop[1] ?? last.near.loop[1];
       if (buffers[0].duration < farEnd || buffers[1].duration < nearEnd) throw new Error('duration');
       p.buffers = buffers;

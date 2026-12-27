@@ -37,6 +37,21 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
         renderer:'courtyard',art:{ calls:[10,20], rain:[19,21] },
         sound:{ gain:.8,crow:{ clip:[19,23],gain:.25 } }
       }};
+      if (bird === 'whisker') {
+        p.design = { renderer:'whisker',art:{},sound:{ gain:.8,accents:[
+          { at:6,clip:[10,10.5],gain:.15 }, { at:9,clip:[11,11.75],gain:.14 }
+        ] } };
+        for (const [manual,limit] of [[1,2],[null,1],[null,2]]) {
+          p.manual=manual;
+          p.limit=limit;
+          // 跳过两句后倒回原处读。模拟回摆、暂停和继续，第二次剪线的声音与第一次不同。
+          for (const t of [0,6.2,9.1,5.9,6.01,5.99,6.03,6.03,8.9,9.01,9.01,9.2]) {
+            p.time=t;
+            landscapeMix(p);
+          }
+        }
+        return [starts,cue];
+      }
       if (bird) {
         p.design = { renderer:'kingfisher',art:{ splash:6 },sound:{ gain:.8,splash:{ clip:[19,20.5],gain:.12 } } };
         for (const [manual,limit] of [[1,2],[null,1],[null,2]]) {
@@ -67,9 +82,9 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
-  sounds(bird?: boolean): [number[][],number];
+  sounds(bird?: boolean | 'whisker'): [number[][],number];
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
-    'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset', distance:number, time:number): number;
+    'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -101,6 +116,9 @@ try {
   assert.equal(run.preview('lotuspond',.83,26),0);
   assert.equal(run.preview('zhaozhou',.99,19),19);
   assert.equal(run.preview('sunset',.47,42),42);
+  for (const r of ['swallows','gust','millpond','soap'] as const) assert.equal(run.preview(r,.7,27),0);
+  assert.equal(run.preview('wonders',.48,21),21);
+  assert.deepEqual(run.sounds('whisker'), [[[0,10,.5],[0,11,.75]],9.2]);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
   assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);
   // 翠鸟只在读到本篇入水处响一次。手动拖过、读到别篇、直接跳过和停留不能补响。

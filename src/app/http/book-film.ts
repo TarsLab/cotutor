@@ -15,6 +15,8 @@ const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a55
 const CHINESE_3B = 'af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const thirdSpring: Bindings = {
+  sanqu:'三衢道中@8', swallows:'燕子@9', millpond:'池子与河流@28', prawns:'小虾@43',
+  whisker:'胡萝卜先生的长胡子@63', soap:'肥皂泡@77', gust:'暴风雨来临之前@92', wonders:'我们奇妙的世界@94',
   lotuspond:'荷花@11', deepsea:'海底世界@39', zhaozhou:'赵州桥@55', sunset:'火烧云@89',
 };
 const thirdAutumn: Bindings = {

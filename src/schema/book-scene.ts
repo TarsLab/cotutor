@@ -443,6 +443,63 @@ const sunset = z.strictObject({
 }).refine(({art:a}) => 0 < a.red && a.red < a.horse && a.horse < .5 && .5 < a.rise &&
   a.rise < a.dog && a.dog < a.lion && a.lion < a.dusk && a.dusk < 1,
   '先染红天空，再出现跪马、伸腿的马、狗和狮子，最后退去');
+
+// 三下第二批。短声附在远景文件的循环之后。随读跨过指定位置才播放，手动观察只有环境底声。
+const accent = z.strictObject({ at:time, clip:span, gain:unit });
+const oneAccent = sound.extend({ accents:z.tuple([accent]) });
+const twoAccents = sound.extend({ accents:z.tuple([accent,accent]) });
+const springBirds = fourTracks.safeExtend({ accents:z.tuple([accent,accent]) });
+function accentsFit(s:z.infer<typeof oneAccent | typeof twoAccents | typeof springBirds>, end:number) {
+  const tail = 'second' in s ? s.second.far.loop[1] : s.far.loop[1];
+  return s.accents.every(({at,clip},i,all) => at > (i ? all[i-1].at : 0) && at < end &&
+    clip[0] >= (i ? all[i-1].clip[1] : tail) && clip[1] - clip[0] <= 8);
+}
+const inOrder = (...xs:number[]) => xs.every((x,i) => i === 0 || x > xs[i-1]);
+
+const sanqu = z.strictObject({
+  renderer:z.literal('sanqu'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(727), height:z.literal(406), landing:unit, shade:unit, bird:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.landing,.5,a.shade,a.bird,1) && accentsFit(s, clock.marks.at(-1)!),
+  '小溪行舟，溪尽再登山，最后听见黄鹂');
+const swallows = z.strictObject({
+  renderer:z.literal('swallows'), ...controls, sound:springBirds,
+  art:z.strictObject({ width:z.literal(1434), height:z.literal(1019), field:unit, lake:unit, skim:unit, wire:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.field,a.lake,.5,a.skim,a.wire,1) && accentsFit(s,clock.marks.at(-1)!),
+  '先斜飞，再横掠沾水，最后停在电线上');
+const millpond = z.strictObject({
+  renderer:z.literal('millpond'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(2150), height:z.literal(1015), leaf:unit, silt:unit, moss:unit, reeds:unit, dry:unit }),
+}).refine(({art:a}) => inOrder(0,a.leaf,a.silt,.5,a.moss,a.reeds,a.dry,1),
+  '落叶在水上轻摇，结局按淤塞、青苔、芦苇、枯干的顺序展开');
+const prawns = z.strictObject({
+  renderer:z.literal('prawns'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(441), rim:unit, rest:unit, leaf:unit, jump:span, eggs:span }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.rim,.5,a.rest,a.leaf,1) &&
+  inOrder(a.jump[0],s.accents[0].at,a.jump[1],a.eggs[0],a.eggs[1],clock.marks.at(-1)!) && accentsFit(s,clock.marks.at(-1)!),
+  '先看缸壁，蹦出水时响一声，看到虾卵后再去叶下');
+const whisker = z.strictObject({
+  renderer:z.literal('whisker'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(939), kite:unit, branch:unit, shop:unit, tie:unit, slip:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.kite,.5,a.branch,a.shop,a.tie,a.slip,1) && accentsFit(s,clock.marks.at(-1)!),
+  '先剪风筝线，再剪晾绳，进店系好眼镜以后才滑落');
+const soap = z.strictObject({
+  renderer:z.literal('soap'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1400), height:z.literal(747), lift:unit, small:unit, stretch:unit, burst:unit, dream:span }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.lift,a.small,.5,a.stretch,a.burst,1) &&
+  s.accents[1].at < a.dream[0] && a.dream[1] <= clock.marks.at(-1)! && accentsFit(s,clock.marks.at(-1)!),
+  '轻提、分飞、拉长、无声散开，最后才进入想象');
+const gust = z.strictObject({
+  renderer:z.literal('gust'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(727), height:z.literal(346), hush:unit, breeze:unit, gale:unit, calm:unit, flash:span }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.hush,a.breeze,.5,a.gale,a.calm,1) &&
+  a.flash[1] < s.accents[0].at && accentsFit(s,clock.marks.at(-1)!), '静、微风、大风、再静，雷声晚于闪电');
+const wonders = z.strictObject({
+  renderer:z.literal('wonders'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(1015), shower:unit, pool:unit, dusk:unit,
+    night:unit, sprout:unit, summer:unit, fall:unit, frost:unit, thaw:unit }),
+}).refine(({art:a}) => inOrder(0,a.shower,a.pool,a.dusk,a.night,.5,a.sprout,a.summer,a.fall,a.frost,a.thaw,1),
+  '先看天空的一天，再看大地的四季');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -452,6 +509,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   meadow, kingfisher, tianmen, cricket,
   dongting, avenue, palette, geese, reef, birch, westlake, concert,
   zhaozhou, lotuspond, deepsea, sunset,
+  sanqu, swallows, millpond, prawns, whisker, soap, gust, wonders,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

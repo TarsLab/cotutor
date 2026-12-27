@@ -18,7 +18,7 @@ import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
-import { firstProducts, reduceExpression } from '../src/schema/book-math-order.ts';
+import { firstProducts, independentSteps, reduceExpression } from '../src/schema/book-math-order.ts';
 import { dependsOnRow, pageParts } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
@@ -28,8 +28,19 @@ assert.deepEqual(reduceExpression('（30−12）÷3')?.lines, ['18÷3', '6']);
 assert.deepEqual(reduceExpression('16÷2×4')?.lines, ['8×4', '32']);
 assert.deepEqual(reduceExpression('30−21+13')?.lines, ['9+13', '22']);
 assert.deepEqual(reduceExpression('7×(3+12÷2)')?.lines, ['7×(3+6)', '7×9', '63']);
+assert.deepEqual(reduceExpression('96÷12+4×2')?.lines, ['8+4×2', '8+8', '16']);
+assert.deepEqual(independentSteps('96÷12+4×2')?.lines, ['8+4×2', '96÷12+8', '8+8']);
+const nested = reduceExpression('96÷［（12＋4）×2］')!;
+assert.deepEqual(nested.lines, ['96÷[16×2]', '96÷32', '3']);
+assert.deepEqual(nested.rows.map(r => r.line.slice(r.left, r.right)), ['12+4', '16×2', '96÷32']);
+assert.deepEqual(reduceExpression('96÷(12+4)×2')?.lines, ['96÷16×2', '6×2', '12']);
+assert.deepEqual(reduceExpression('940×[128−(154−31)]')?.lines, ['940×[128−123]', '940×5', '4700']);
+assert.deepEqual(reduceExpression('168÷[(28+44)÷9]')?.lines, ['168÷[72÷9]', '168÷8', '21']);
+assert.deepEqual(independentSteps('(72−4)×(6÷3)')?.lines, ['68×(6÷3)', '(72−4)×2', '68×2']);
+assert.equal(independentSteps('72−4×(6÷3)'), undefined);
 assert.deepEqual(firstProducts('3×8−12÷4')?.lines, ['24−12÷4', '3×8−3', '24−3']);
-for (const bad of ['1(1+2)', '(1+2)1', '(1+2)(3+4)', '1+(2+(3−1))', '-5+6', '01×3', '(3)', '8÷0', '7÷3',
+for (const bad of ['[(1+2)]', '1[1+2]', '([1+2]+3)', '[4+[2+1]]', '[(5−3]×2)', '[(3+4)]6', '[3×2](6−4)',
+  '[3+4', '3+4]', '3+[]', '5÷[(4−2)−2]', '1(1+2)', '(1+2)1', '(1+2)(3+4)', '1+(2+(3−1))', '-5+6', '01×3', '(3)', '8÷0', '7÷3',
   '9×', '999999+1', '8÷4−5', '22.5+1', 'alert(9)', '3++8', '3÷(2−2)', '1+1+1+1+1+1+1'])
   assert.equal(reduceExpression(bad), undefined, bad);
 assert.equal(mathChoice([[[2, 0]]], ['甲', '乙']), '乙');
@@ -224,6 +235,10 @@ try {
     assert.equal(check(0, '8−12'), 'retry');
     assert.equal(check(1, '＝ ３ x ８ - ３'), 'correct');
     assert.equal(check(1, '24−12/4'), 'correct');
+    const bracket = (value: string) => gradeMathBlank(plan, calc.cells[1], value, JSON.stringify(['96÷[16×2]']));
+    assert.equal(bracket('＝96÷（16×2）'), 'correct');
+    assert.equal(bracket('96÷16×2'), 'retry');
+    assert.equal(bracket('96÷32'), 'retry');
     const middle = (value: string) => gradeMathBlank(plan, calc.cells[1], value, JSON.stringify(['4/4−3/4']));
     assert.equal(middle('＝ ４／４ - ３／４'), 'correct');
     assert.equal(middle('4⁄4−¾'), 'correct');

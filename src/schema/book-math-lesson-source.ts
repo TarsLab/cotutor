@@ -97,7 +97,7 @@ import { areaStripTool, areaStripProblem } from './book-math-area-strip-source.t
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
-import { firstProducts, mathText, reduceExpression } from './book-math-order.ts';
+import { independentSteps, mathText, reduceExpression } from './book-math-order.ts';
 import { mathMapping, type MathPart } from './book-math-lesson.ts';
 
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
@@ -281,7 +281,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     if (writes.some(w => !printed.includes(w.at) || !fields[i].includes(cells.indexOf(w.at)) ||
         keys[cells.indexOf(w.at)]?.[0] !== w.text)) return '示范须对应本问原格';
     if (part.form && (part.tool.kind !== 'order' || part.blanks.some(b => b.kind === 'choice' || b.kind === 'faces' || b.suffix) ||
-        part.form.some(row => !/^=[0-9+−×÷()（）□]*□[0-9+−×÷()（）□]*$/.test(row)) ||
+        part.form.some(row => !/^=[0-9+−×÷()（）\[\]□]*□[0-9+−×÷()（）\[\]□]*$/.test(row)) ||
         part.form.join('').split('□').length - 1 !== part.blanks.length))
       return '脱式预印部分与格数不符';
     if (part.tool.kind === 'network') {
@@ -662,7 +662,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     if (part.tool.kind === 'order') {
       const calc = reduceExpression(part.tool.expression);
       if (!calc || mathText(demo.join('')) !== part.tool.expression + '=' + calc.result) return '脱式示范与算式不符';
-      const pair = firstProducts(part.tool.expression);
+      const pair = independentSteps(part.tool.expression);
       const select = part.blanks[0]?.kind === 'choice';
       if (select) {
         const first = calc.rows[0], choices = keys[fields[i][0]];

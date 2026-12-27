@@ -1,6 +1,6 @@
 /**
  * 脱式板和家庭服务共用的整数四则顺序。每行只改一处，保留原式中还没算的部分。
- * 暂不接受负数、余数、小数、隐式乘法或嵌套括号，不能用脚本求值教材里的文本。
+ * 按书写次序保留两层括号。先验全式的配对，再逐个计算，避免把相邻两组误拼成一个数。
  */
 export type Reduction = { line: string; left: number; right: number; op: number; value: number; why: 'brackets' | 'priority' | 'left' | 'last' };
 
@@ -8,14 +8,27 @@ export function mathText(raw: string) {
   return raw.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×').replace(/[-–]/g, '−');
 }
 
+function grouped(line: string) {
+  if (/\d[(\[]|[)\]][\d(\[]/.test(line)) return false;
+  const stack: string[] = [];
+  for (const s of line) {
+    if (s === '[' || s === '(') {
+      if (stack.length && (s !== '(' || stack.at(-1) !== '[')) return false;
+      stack.push(s);
+    } else if (s === ')' || s === ']') {
+      if (stack.pop() !== (s === ')' ? '(' : '[')) return false;
+    }
+  }
+  return !stack.length;
+}
+
 export function reduceExpression(raw: string) {
   let line = mathText(raw).replaceAll('/', '÷');
   const rows: Reduction[] = [];
-  if (!/^[0-9()+−×÷]{3,46}$/.test(line)) return;
+  if (!/^[0-9()\[\]+−×÷]{3,46}$/.test(line) || !grouped(line)) return;
   for (let round = 0; round < 5; round++) {
-    const at = line.indexOf('('), end = line.indexOf(')');
-    if ((at === -1) !== (end === -1) || at >= end && at >= 0) return;
-    if (at !== -1 && (/\d/.test(line[at - 1]) || /\d/.test(line[end + 1]))) return;
+    const inner = line.includes('(');
+    const at = line.indexOf(inner ? '(' : '['), end = line.indexOf(inner ? ')' : ']');
     const sub = at < 0 ? line : line.slice(at + 1, end);
     if (!/^(?:0|[1-9]\d{0,5})(?:[+−×÷](?:0|[1-9]\d{0,5}))+$/.test(sub)) return;
     const high = sub.search(/[×÷]/), low = sub.search(/[+−]/);
@@ -43,5 +56,17 @@ export function firstProducts(raw: string) {
   if (!l || !r) return;
   return { left: m[1], right: m[3], sign: m[2], lines: [
     l.result + m[2] + m[3], m[1] + m[2] + r.result, l.result + m[2] + r.result,
+  ] };
+}
+
+/** 左右两个小括号各只有一步时，可先算右边。保留未动一边的括号，不能把外面的运算提前。 */
+export function independentSteps(raw: string) {
+  const m = /^\((\d+[+−×÷]\d+)\)([+−×÷])\((\d+[+−×÷]\d+)\)$/.exec(raw);
+  if (!m) return firstProducts(raw);
+  const left = reduceExpression(m[1]), right = reduceExpression(m[3]);
+  if (!left || !right) return;
+  return { left: m[1], right: m[3], sign: m[2], lines: [
+    left.result + m[2] + '(' + m[3] + ')', '(' + m[1] + ')' + m[2] + right.result,
+    left.result + m[2] + right.result,
   ] };
 }

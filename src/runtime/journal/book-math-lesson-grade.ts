@@ -5,7 +5,7 @@
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import { isAboveHundredMillion, isNumberTable } from '../../schema/book-math-number-workshop.ts';
-import { mathText, firstProducts } from '../../schema/book-math-order.ts';
+import { mathText, independentSteps } from '../../schema/book-math-order.ts';
 
 export function mathSlot(plan: MathLessonPlan, cell: string) {
   const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
@@ -34,8 +34,12 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
     else if (value.endsWith(blank.suffix)) value = value.slice(0, -blank.suffix.length);
   }
   if (answers.some(v => mathText(v) === value)) return 'correct';
+  // 算完小括号后，书上保留的中括号也可以改写成小括号。不能省掉这一层。
+  if (part.tool.kind === 'order' && blank.kind === 'expression' &&
+      answers.some(v => v.includes('[') && !v.includes('(') && v.replaceAll('[', '(').replaceAll(']', ')') === value))
+    return 'correct';
   if (!part.form && part.tool.kind === 'order' && column === Number(part.blanks[0]?.kind === 'choice') && part.blanks.length - column === 3 &&
-    firstProducts(part.tool.expression)?.lines.includes(value)) return 'correct';
+    independentSteps(part.tool.expression)?.lines.includes(value)) return 'correct';
   return 'retry';
 }
 

@@ -56,7 +56,10 @@ function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic
     ({ ...q, label: q.id, children: children?.map(unpack) });
   const covered = new Set<number>();
   let papers = 0, positions = 0;
-  for (const lesson of content.lessons.filter(l => !l.parent)) {
+  // 纸质目录单列的实践课（如四下的营养午餐）也能单独点开，页段在所属单元之外。
+  for (const lesson of content.lessons) {
+    if (lesson.parent && (!lesson.toc || content.lessons.some(l => l.title === lesson.parent &&
+        l.pages[0] <= lesson.pages[0] && l.pages[1] >= lesson.pages[1]))) continue;
     const pages = bookPages(lesson.pages.join('-'));
     if (!pages.length) throw new Error(lesson.title + '：整课页数超出打开范围');
     const items = [...rows.values()].filter(q => pages.includes(q.page));

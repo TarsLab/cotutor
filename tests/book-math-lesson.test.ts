@@ -180,6 +180,18 @@ const { papers, positions } = checkBookActivities(pack.content,
   page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
 assert.equal(papers, 1);
 assert.equal(positions, 4);
+// 归在单元下却单列在纸质目录的实践课，必须能单独进入。普通小节不能掩盖整课缺页。
+const fieldTrip = { ...structuredClone(pack.content), revision: 4 };
+const extra = fieldTrip.lessons[0];
+extra.parent = '实践单元';
+fieldTrip.pages.unshift({ ...fieldTrip.pages[0], page: 6, name: '单元导读', printed: null, zones: [] });
+fieldTrip.lessons.unshift({ title: extra.parent, unit: null, no: '1', kind: 'lesson', from: 2, to: 2, pages: [6, 6] });
+assert.throws(() => checkBookActivities(fieldTrip), /没有整课入口/);
+fieldTrip.toc = [1];
+extra.toc = { n: 1, box: [10, 20, 220, 40] };
+assert.equal(checkBookActivities(fieldTrip).lessons.length, 2);
+fieldTrip.lessons[0].pages[1] = 7;
+assert.equal(checkBookActivities(fieldTrip).lessons.length, 1);
 const pages = pack.content.pages as ZonePage[];
 const kid = zonesKidPage(pages[0]);
 const summary = practiceSummary(pages, sha256);

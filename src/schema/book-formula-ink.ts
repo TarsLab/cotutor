@@ -14,6 +14,8 @@ const glyphs: Record<string, Ink> = {
   '7': [[[0, 1], [6, .5], [19, 0], [21, .5], [16, 9], [12, 17], [9, 25], [7, 32]]],
   '8': [[[12, 0], [5, 1], [2, 6], [4, 11], [12, 16], [18, 21], [20, 26], [17, 30], [10, 32], [4, 31], [1, 27],
     [2, 22], [7, 18], [15, 13], [19, 8], [18, 3], [12, 0]]],
+  ':': [[[4, 8], [4, 10]], [[4, 23], [4, 25]]],
+  '.': [[[4, 30], [4, 32]]],
   '÷': [[[11, 6], [11, 7]], [[0, 16], [11, 15.5], [22, 15.5]], [[11, 25], [11, 26]]],
   '×': [[[1, 7], [9, 15], [20, 25]], [[20, 6], [14, 12], [0, 25]]],
   '−': [[[0, 16], [11, 15], [22, 15]]],
@@ -91,11 +93,11 @@ function fractionInk(text: string): DemoMark | undefined {
 export function demoInk(text: string): DemoMark | undefined {
   const chars = text.replaceAll(' ', '');
   if (chars.includes('/')) return fractionInk(chars);
-  if (!/^[0-9÷×+=−-]+$/.test(chars)) return;
+  if (!/^[0-9÷×+=−:.-]+$/.test(chars) || /(?:^|\D)[:.]|[:.](?!\d)/.test(chars)) return;
   let width = 4;
   const offsets = [...chars].map((c, i) => {
     const left = width;
-    width += /\d/.test(c) && /\d/.test(chars[i + 1]) ? 26 : 35;
+    width += /[:.]/.test(c) ? 13 : /\d/.test(c) && /[\d:.]/.test(chars[i + 1]) ? 26 : 35;
     return left;
   });
   const { ink } = writeFormula(chars, offsets, 5, 1, .05);

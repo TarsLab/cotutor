@@ -1,0 +1,24 @@
+/* 试拨时不占用书写面，时刻微调按钮在两侧。作息表允许换行，按横屏和手机宽度收窄。 */
+.bk-day-clock { width:min(100%,490px); margin:.5em auto; font:500 clamp(15px,2.3vw,22px)/1.3 -apple-system,sans-serif; }
+.bk-day-clock svg { width:100%; display:block; }
+.bk-dial-set,.bk-dial-hour,.bk-planner-actions {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; margin:.18em 0;
+}
+.bk-dial-set input { flex:1 1 auto; width:40%; min-width:0; height:42px; margin:0; accent-color:#086d63; touch-action:none; }
+.bk-day-clock button { flex:0 0 auto; font:inherit; color:#12526c; background:#edf4f6; border:0; padding:0 8px;
+  cursor:pointer; touch-action:manipulation; border-radius:10px; min-height:44px; }
+.bk-dial-set button { width:44px; font-size:23px; }
+.bk-planner label { display:flex; gap:14px; align-items:center; margin-bottom:.65em; }
+.bk-planner select { padding:0 10px; }
+.bk-planner-actions { margin:.7em 0; }
+.bk-planner-actions button { padding:0 .65em; }
+.bk-planner-actions button:not(:disabled) { background:#086d63; color:white; }
+.bk-planner button:disabled { opacity:.62; }
+.bk-planner-row { display:flex; flex-wrap:wrap; gap:.22em .5em; justify-content:space-between;
+  padding:.4em .1em; border-top:1px solid #abcec7; }
+.bk-planner-row > span { white-space:nowrap; }
+.bk-planner > div:last-child { font-size:.92em; color:#236f6d; margin-top:.5em; }
+@container (max-width:308px) {
+  .bk-day-clock .bk-dial-hour { flex-wrap:wrap; gap:3px; }
+  .bk-day-clock .bk-dial-hour button { font-size:14px; padding:0 4px; }
+}

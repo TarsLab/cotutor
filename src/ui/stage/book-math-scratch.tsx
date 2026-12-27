@@ -3,12 +3,15 @@ import { useRef } from 'react';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import { LessonIllustration } from './book-lesson-picture.tsx';
 import { Demo, separateTitle } from './book-lesson-notes.tsx';
+import { DayPlanner } from './book-math-day-clock.tsx';
 import { MonthDesigner } from './book-math-almanac.tsx';
 import './book-math-scratch.css';
 
 export function scratchTask(frame:LessonFrame){
   if(!frame.demo||frame.picture.kind!=='mathLesson')return;
   const {tool}=frame.picture;
+  if(tool.kind==='dayClock'&&tool.view.mode==='span'&&tool.view.task==='作息')
+    return {label:'试排一天的作息',content:<DayPlanner/>};
   if(tool.kind==='almanac'&&tool.view.mode==='arrange'){
     const when=tool.view.tryYear;
     return {label:'排一排'+when+'的月历',content:<MonthDesigner when={when}/>};

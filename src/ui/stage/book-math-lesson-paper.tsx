@@ -34,6 +34,7 @@ import { StatFields, StatSource, StatTableLab } from './book-math-stat-table.tsx
 import { binNames } from '../../schema/book-math-frequency.ts';
 import { FrequencyLab } from './book-math-frequency.tsx';
 import { DateSpanLab } from './book-math-date-span.tsx';
+import { DayClockLab } from './book-math-day-clock.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -82,7 +83,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan')||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock')||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -111,6 +112,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'statTable' && part.tool.from === undefined && <StatTableLab tool={part.tool}/>}
       {part.tool.kind === 'frequency' && <FrequencyLab tool={part.tool}/>}
       {part.tool.kind === 'dateSpan' && <DateSpanLab tool={part.tool}/>}
+      {part.tool.kind === 'dayClock' && <DayClockLab/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}

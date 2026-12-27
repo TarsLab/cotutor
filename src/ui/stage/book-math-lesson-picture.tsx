@@ -37,6 +37,7 @@ import { StatTablePicture } from './book-math-stat-table.tsx';
 import { FrequencyPicture } from './book-math-frequency.tsx';
 import { DateSpanPicture } from './book-math-date-span.tsx';
 import { AlmanacPicture } from './book-math-almanac.tsx';
+import { DayClockPicture } from './book-math-day-clock.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -114,6 +115,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'frequency': return <FrequencyPicture tool={tool} step={step} fraction={t}/>;
     case 'dateSpan': return <DateSpanPicture tool={tool} step={step} fraction={t}/>;
     case 'almanac': return <AlmanacPicture tool={tool} step={step} fraction={t}/>;
+    case 'dayClock': return <DayClockPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

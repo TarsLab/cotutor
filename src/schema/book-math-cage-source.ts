@@ -18,14 +18,14 @@ export function cageProblem(t:Cage,blanks:MathBlank[],demo:string[],keys:string[
   if(demo.join('|')!==cageDemo(t).join('|'))return '请依照换一只增减的脚数核对示范';
 }
 
-export const cageTableTool=z.strictObject({kind:z.literal('cageTable'),heads:z.int().min(3).max(8),
-  first:z.int().min(1).max(7),columns:z.int().min(2).max(4)})
-  .refine(t=>t.first<=t.heads-2&&t.first+1>=t.columns,'先列两种分配，从后面的一列接着填');
-export type CageTable=z.infer<typeof cageTableTool>;
+const tableSpec=z.strictObject({kind:z.literal('cageTable'),heads:z.int().min(3).max(8),
+  first:z.int().min(1).max(7),columns:z.int().min(2).max(4),chickensGiven:z.int().min(2).max(8).optional()});
+export type CageTable=z.infer<typeof tableSpec>;
+export const cageTableTool=tableSpec.refine(t=>t.first<=t.heads-2&&t.first+1>=t.columns&&(t.chickensGiven??0)<=t.heads&&
+    cageColumns(t).reduce((n,col)=>n+col.cells.length,0)<=9,'接着列举，每问补全至多九个空格');
 export function cageTableProblem(t:CageTable,blanks:MathBlank[],demo:string[],keys:string[][]) {
-  const cols=cageColumns(t);
-  if(blanks.length!==2*t.columns||cols.some(({r,feet},i)=>
-    blanks[2*i].kind!=='digits'||blanks[2*i+1].kind!=='digits'||keys[2*i].join()!==String(r)||keys[2*i+1].join()!==String(feet)))
-    return '每一列按兔数、脚数的次序记录';
+  const cells=cageColumns(t).flatMap(col=>col.cells);
+  if(blanks.length!==cells.length||cells.some((v,i)=>blanks[i].kind!=='digits'||keys[i].join()!==String(v)))
+    return '按列从上向下填写没有印出的鸡、兔和脚数';
   if(demo.join('|')!==cageTableDemo(t).join('|'))return '列举时检查鸡、兔、脚是否在同一列';
 }

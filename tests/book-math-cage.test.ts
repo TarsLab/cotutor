@@ -49,3 +49,18 @@ for(const [first,columns] of [[6,3],[3,4]]){
   assert.equal(cageTableProblem(t,blanks,cageTableDemo(t),keys),undefined);
   assert.ok(cageTableProblem(t,blanks,cageTableDemo(t),keys.reverse()));
 }
+
+// 四下只印出鸡 8、7、6、5，余下的五列还要补鸡数。合计十九格，按列保留原来位置。
+const printed={kind:'cageTable',heads:8,chickensGiven:4};
+const filled:number[]=[];
+for(const [first,columns] of [[6,2],[4,3],[1,2]]){
+  const t=cageTableTool.parse({...printed,first,columns});
+  const numbers=cageColumns(t).flatMap(col=>col.cells);
+  filled.push(...numbers);
+  const keys=numbers.map(n=>[String(n)]);
+  const blanks=numbers.map(()=>({kind:'digits' as const,label:'数量'}));
+  assert.equal(cageTableProblem(t,blanks,cageTableDemo(t),keys),undefined);
+  assert.ok(cageTableProblem(t,blanks.slice(1),cageTableDemo(t),keys.slice(1)));
+}
+assert.deepEqual(filled,[2,20,3,22,4,4,24,3,5,26,2,6,28,1,7,30,0,8,32]);
+assert.ok(!cageTableTool.safeParse({...printed,first:4,columns:4}).success);

@@ -1,6 +1,6 @@
 /** 课本的圆头和线脚保留在同一位置。跟学演示添、减和抬脚，作答可以任意换一只，不预置解。 */
 import type {BookInk} from '../../schema/index.ts';
-import {columnX,groundFeet,type CageTable,cageInk,cagePlace,cageStart,cageValue,putRabbits,readCage,solveCage,type Cage,type Flock} from '../../schema/book-math-cage.ts';
+import {cageColumns,columnX,groundFeet,type CageTable,cageInk,cagePlace,cageStart,cageValue,putRabbits,readCage,solveCage,type Cage,type Flock} from '../../schema/book-math-cage.ts';
 import './book-math-cage.css';
 
 function Animal({rabbit,half,pair=false,extra=false}:{rabbit:boolean;half:boolean;pair?:boolean;extra?:boolean}){
@@ -73,7 +73,8 @@ export function CageTablePicture({tool:t,step,fraction}:{tool:CageTable;step:num
       const data=i<0?['鸡','兔','脚']:[n-i,i,groundFeet(n,i,false)];
       return <g key={k}>{data.map((v,j)=>{
         const y=85+h*j;
-        const visible=!j||i<first||r<t.columns&&(step>r+1||active&&fraction>=(j===1?.35:.75));
+        const visible=(!j&&i<(t.chickensGiven??n+1))||i<first||
+          (r<t.columns&&(step>r+1||active&&fraction>=[.1,.35,.75][j]));
         return <g key={j}>
           <rect x={x-w/2} y={y-h/2} width={w} height={h} stroke="#7c9cab" strokeWidth="2"
             fill={active||j===2&&i>=first-1&&r<t.columns&&step>t.columns?'#ffedbd':i<0?'#d1efea':'#f8fbfb'}/>
@@ -87,9 +88,14 @@ export function CageTablePicture({tool:t,step,fraction}:{tool:CageTable;step:num
 export function CageTablePaper({tool:t,field}:{tool:CageTable;field(i:number):React.ReactNode}){
   return <div className="bk-stat-fields">
     <div>每列都有 {t.heads} 个头</div>
-    <div data-items>{Array.from({length:t.columns},(_,i)=><div key={i}>
-      <span>鸡 {t.first-i} 只</span><span>兔（只）</span>{field(2*i)}
-      <span>脚（只）</span>{field(2*i+1)}
-    </div>)}</div>
+    <div data-items>{cageColumns(t).map(({c,cells},i,cols)=>{
+      const start=cols.slice(0,i).reduce((n,col)=>n+col.cells.length,0);
+      const rabbit=start+cells.length-2;
+      return <div key={i}>
+        {cells.length===2?<span>鸡 {c} 只</span>:<><span>鸡（只）</span>{field(start)}</>}
+        <span>兔（只）</span>{field(rabbit)}
+        <span>脚（只）</span>{field(rabbit+1)}
+      </div>;
+    })}</div>
   </div>;
 }

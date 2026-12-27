@@ -61,7 +61,8 @@ export function cageDrawing(t:Cage,plan:ReturnType<typeof layout>){
 export function cageColumns(t:CageTable){
   return Array.from({length:t.columns},(_,i)=>{
     const c=t.first-i,r=t.heads-c;
-    return {c,r,feet:groundFeet(t.heads,r,false)};
+    const feet=groundFeet(t.heads,r,false);
+    return {c,r,feet,cells:r<(t.chickensGiven??t.heads+1)?[r,feet]:[c,r,feet]};
   });
 }
 export function cageTableDemo(t:CageTable){

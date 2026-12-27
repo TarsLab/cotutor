@@ -6,6 +6,7 @@ import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
 import { readPairPlot, pairType } from '../../schema/book-math-line-pair.ts';
+import { squareRecord } from '../../schema/book-math-set-square.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -319,6 +320,9 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const v=readPairPlot(strokes);
       return position+(v?'已定'+v.points.length+'个点。'+(v.chosen?'孩子选了'+v.chosen+'。':'')+
         (v.points.length===4?'按所画方向，两条直线'+pairType(v.points)+'。':''):'');
+    }
+    if (graph.kind==='setLine') {
+      return position+squareRecord(graph.mode,strokes);
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

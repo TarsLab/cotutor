@@ -1,0 +1,7 @@
+/* 画布只负责放尺，翻纸手势可以从说明和行间发起。 */
+.bk-square-ruler { width:min(100%,670px); margin:.45em auto; text-align:center; color:#385964; }
+.bk-square-ruler svg { display:block; width:100%; touch-action:none; user-select:none; margin:.25em auto; }
+.bk-square-ruler input { display:block; width:92%; margin:0 auto; height:44px; accent-color:#08695a; touch-action:pan-y; }
+.bk-square-ruler .bk-math-options button { font:inherit; padding:.12em .4em; border-radius:9px;
+  min-height:44px; background:#fff; border:2px solid #87a9b2; color:#25455a; touch-action:manipulation; }
+.bk-square-ruler .bk-math-options button:disabled { opacity:.55; }

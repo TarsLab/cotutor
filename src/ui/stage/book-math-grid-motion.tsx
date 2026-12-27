@@ -1,0 +1,99 @@
+/** 跟学先标对应点，最后连线或整体平移。独立作图保持书上的格数，小屏可用方向键微调落笔点。 */
+import {useState} from 'react';
+import type {Point} from '../../schema/book-lesson-story.ts';
+import {gridWork,readGridLines,type GridMotion} from '../../schema/book-math-grid-motion.ts';
+import {along} from '../../schema/book-math-straight.ts';
+import {DotBoard} from './book-math-points.tsx';
+
+const graphite='#153e62',rust='#b14405',green='#007163';
+type Plot={m:GridMotion['map'];at(p:Point):Point};
+function Lines({paths,at,color,ghost=false}:{paths:Point[][];at:Plot['at'];color:string;ghost?:boolean}){
+  return <g fill="none" stroke={color} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ghost?'5 6':undefined}>
+    {paths.map((p,i)=><polyline key={i} points={p.map(at).join(' ')}/>)}
+  </g>;
+}
+function Sheet({m,at}:Plot){
+  const {width:w,height:h,axis}=m;
+  return <>
+    <g stroke="#96c7db" strokeWidth="1.2">
+      {Array.from({length:h+1},(_,i)=><path key={i} d={'M'+at([0,i])+'L'+at([w,i])}/>)}
+      {Array.from({length:w+1},(_,i)=><path key={i} d={'M'+at([i,0])+'L'+at([i,h])}/>)}
+    </g>
+    {axis&&<path d={'M'+at([axis==='斜'?0:axis,0])+'L'+at([axis==='斜'?w:axis,h])}
+      stroke="#bb3242" strokeWidth="3" strokeDasharray="9 5"/>}
+    {m.dotted&&<Lines paths={gridWork(m).translations[0].target} color="#677c8b" at={at} ghost/>}
+    <Lines paths={m.paths} at={at} color={graphite}/>
+  </>;
+}
+function Mark({at:[x,y],color=rust}:{at:Point;color?:string}){
+  return <circle cx={x} cy={y} r="7" fill={color} stroke="white" strokeWidth="1.5"/>;
+}
+export function GridMotionPicture({tool:{map:m},step,fraction}:{tool:GridMotion;step:number;fraction:number}){
+  const {pairs,other,translations,place:at}=gridWork(m),p=step+fraction;
+  const shift=pairs.length?pairs.length+2:1;
+  return <>
+    <Sheet m={m} at={at}/>
+    {p>0&&<Mark at={at(m.paths[0][0])}/>}
+    {pairs.map(({from,to},i)=>{
+      if(p<=1+i)return null;
+      const a=at(from),b=at(to),end=along(a,b,Math.min(1,p-1-i));
+      return <g key={i}>
+        {p<shift&&<path d={'M'+a+'L'+end} stroke={rust} strokeWidth="2.7" strokeDasharray="5 4" fill="none"/>}
+        <Mark at={a} color={graphite}/><Mark at={end}/>
+      </g>;
+    })}
+    {p>pairs.length+1&&<g opacity={Math.min(1,p-pairs.length-1)}><Lines paths={other} color={green} at={at}/></g>}
+    {translations.map(({from,start,dx,dy},i)=>{
+      if(p<=shift+i)return null;
+      const f=Math.min(1,p-shift-i),pos=([x,y]:Point)=>at([x+dx*f,y+dy*f]);
+      return <g key={i}>
+        <path d={'M'+at(from)+'L'+pos(from)} fill="none" stroke={rust} strokeDasharray="6 4" strokeWidth="2.6"/>
+        <Lines paths={start} at={pos} color={f<1?rust:green}/><Mark at={pos(from)}/>
+      </g>;
+    })}
+  </>;
+}
+
+export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange}:{
+  tool:GridMotion;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void
+}){
+  const [start,choose]=useState<number>(),[cursor,aim]=useState<number>();
+  const n=m.width+1,size=n*(m.height+1);
+  const at=([x,y]:Point):Point=>[24+x*36,24+y*36];
+  const point=(i:number):Point=>[i%n,Math.floor(i/n)];
+  const points=Array.from({length:size},(_,i)=>at(point(i)));
+  const edges=readGridLines(m,ink)??[];
+  function connect(a:number,b:number){
+    choose(undefined);if(a===b)return;
+    const key=([x,y]:Point)=>x+n*y;
+    const i=edges.findIndex(([p,q])=>key(p)===a&&key(q)===b||key(q)===a&&key(p)===b);
+    if(i>=0)onChange(edges.filter((_,j)=>j!==i));
+    else if(edges.length<256)onChange([...edges,[point(a),point(b)]]);
+  }
+  const select=(i:number)=>start===undefined?choose(i):connect(start,i);
+  const empty=!edges.length&&start===undefined;
+  return <div style={{width:'100%',maxWidth:Math.min(785,n*48)}}>
+    <p data-paper-nav>点两个交点或拖动连线，重复连可擦掉。需要微调时用方向键。</p>
+    <DotBoard label="方格作图" id={id} points={points} width={m.width*36+48} height={m.height*36+48}
+      radius={23} disabled={disabled} name={i=>'左上角往右'+i%n+'格，往下'+Math.floor(i/n)+'格'}
+      join={connect} pressed={i=>start===i} select={i=>cursor===undefined?select(i):aim(i)}>
+      <Sheet m={m} at={at}/>
+      <Lines paths={edges} at={at} color={green}/>
+      {start!==undefined&&<Mark at={points[start]}/>}
+      {cursor!==undefined&&<circle cx={points[cursor][0]} cy={points[cursor][1]} r="12" stroke={rust} strokeWidth="4" fill="none"/>}
+    </DotBoard>
+    <div className="bk-math-options" data-paper-nav>
+      <button type="button" disabled={disabled} aria-pressed={cursor!==undefined}
+        onClick={()=>aim(cursor===undefined?(start??Math.floor(size/2)):undefined)}>方向键</button>
+      <button type="button" disabled={disabled||empty}
+        onClick={()=>start===undefined?onChange(edges.slice(0,-1)):choose(undefined)}>退一步</button>
+      <button type="button" disabled={disabled||empty} onClick={()=>{choose(undefined);onChange([]);}}>重新画</button>
+    </div>
+    {cursor!==undefined&&<div className="bk-math-options" data-paper-nav>
+      {[-1,-n,n,1].map((delta,i)=><button type="button" key={i} aria-label={'向'+'左上下右'[i]+'一格'}
+        disabled={disabled||[cursor%n===0,cursor<n,cursor>=size-n,cursor%n===n-1][i]}
+        onClick={()=>aim(cursor+delta)}>{'←↑↓→'[i]}</button>)}
+      <button type="button" disabled={disabled} onClick={()=>select(cursor)}>{start===undefined?'定起点':'连到这里'}</button>
+    </div>}
+  </div>;
+}

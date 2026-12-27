@@ -54,6 +54,7 @@ import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx'
 import { RideRoutesLab } from './book-math-ride-routes.tsx';
 import { FallIntervalsLab } from './book-math-fall-intervals.tsx';
 import { SymmetryAxesLab } from './book-math-symmetry-axes.tsx';
+import { GridMotionLab } from './book-math-grid-motion.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -171,7 +172,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -185,7 +186,7 @@ function needsSideRoom({ tool, blanks, calculator }: MathPart) {
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 const writtenByTool = new Set<MathBlank['kind']>([
   'legPairs', 'paperArc', 'zooTrip', 'ownNumber', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints', 'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
+  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints', 'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'latticeTrace', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
   'barHeights', 'ray', 'segment', 'faces',
 ]);
 
@@ -286,6 +287,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         ids={groups[group]} at={at} change={change}/>}
       {part.tool.kind === 'fallIntervals' && <FallIntervalsLab tool={part.tool}/>}
       {part.tool.kind === 'symmetryAxes' && <SymmetryAxesLab tool={part.tool} disabled={disabled}
+        id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'gridMotion' && <GridMotionLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}

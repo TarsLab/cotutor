@@ -1,0 +1,73 @@
+/** 学生画的是线段。每段沿两个坐标差的最大公因数拆到相邻格点，去掉线段的方向、次序和重复描线。 */
+import type {MathTool,MathBlank} from './book-math-lesson.ts';
+import type {GridSpec} from './book-math-grid-motion-source.ts';
+import {drag,tap,type Point} from './book-lesson-story.ts';
+import type {layout} from './book-lesson-layout.ts';
+
+export type GridMotion=Extract<MathTool,{kind:'gridMotion'}>;
+type Trace=Extract<MathBlank,{kind:'latticeTrace'}>;
+export const gridAnswer='所画线段完整';
+export const insideGrid=(m:GridSpec,[x,y]:Point)=>[x,y].every(Number.isInteger)&&x>=0&&x<=m.width&&y>=0&&y<=m.height;
+export const gridEdges=(paths:Point[][])=>paths.flatMap(p=>p.slice(1).map((q,i)=>[p[i],q]));
+const same=(a:Point,b:Point)=>a[0]===b[0]&&a[1]===b[1];
+const gcd=(a:number,b:number):number=>b===0?a:gcd(b,a%b);
+function fragments(lines:Point[][]){
+  const out=new Set<number>();
+  for(const [[x,y],[u,v]] of lines){
+    const n=gcd(Math.abs(u-x),Math.abs(v-y));
+    const at=(i:number)=>x+(u-x)*i/n+32*(y+(v-y)*i/n);
+    for(let k=0;k<n;k++){
+      const a=at(k),b=at(k+1);
+      out.add(Math.min(a,b)*512+Math.max(a,b));
+    }
+  }
+  return out;
+}
+export function gridWork(m:GridSpec){
+  const {axis,paths,moves=[]}=m;
+  const scale=Math.min(634/m.width,248/m.height,48);
+  const place=([x,y]:Point):Point=>[Math.round(400+(x-m.width/2)*scale),Math.round(170+(y-m.height/2)*scale)];
+  const mirror=([x,y]:Point):Point=>axis==='斜'?[y,x]:[2*Number(axis)-x,y];
+  const other=axis?paths.map(p=>p.map(mirror)):[];
+  const pairs:{from:Point;to:Point}[]=[];
+  if(axis)for(const from of paths.flat()){
+    const to=mirror(from);
+    if(!same(from,to)&&!pairs.some(p=>same(p.from,from)))pairs.push({from,to});
+  }
+  const demo:string[]=[],lines=gridEdges(other);
+  if(axis)demo.push(axis==='斜'?'沿垂直斜轴的方向找等距点，再连线':'在同一行找等距点，按原样连线');
+  let source=[...paths,...other];
+  const translations=moves.map(([dx,dy])=>{
+    const start=source;
+    const target=source.map(p=>p.map(([x,y]):Point=>[x+dx,y+dy]));
+    const count=Math.abs(dx||dy),direction=dx>0?'右':dx<0?'左':dy>0?'下':'上';
+    lines.push(...gridEdges(target));source=target;
+    demo.push('向'+direction+'平移'+count+'格');
+    return {start,target,from:start[0][0],to:target[0][0],direction,count,dx,dy};
+  });
+  return {place,scale,pairs,other,translations,lines,demo};
+}
+export function readGridLines(m:GridSpec,ink:Point[][]){
+  if(ink.length>256||ink.some(p=>p.length!==2||same(p[0],p[1])||!p.every(q=>insideGrid(m,q))))return;
+  return ink;
+}
+export function latticeTraceMark({map}:Pick<Trace,'map'>,ink:Point[][]){
+  if(!ink.length||!readGridLines(map,ink))return;
+  const need=fragments(gridWork(map).lines),given=fragments(gridEdges(map.paths)),drawn=fragments(ink);
+  for(const key of given){need.delete(key);drawn.delete(key);}
+  const missed=[...need].some(v=>!drawn.has(v)),extra=[...drawn].some(v=>!need.has(v));
+  return missed?extra?'部分线段位置不同':'还有线段未画':extra?'另有线段':gridAnswer;
+}
+export function describeGridLines(t:Trace,ink:Point[][]){
+  const mark=latticeTraceMark(t,ink);
+  return mark?'从左上角起，横向右纵向下，起点算零。'+ink.length+'段，'+mark+'。最近画了'+
+    ink.slice(-6).map(([a,b])=>'（'+a+'）到（'+b+'）').join('、')+'。':'尚未连线。';
+}
+export function gridMotionDrawing(t:GridMotion,plan:ReturnType<typeof layout>){
+  const {place,pairs,translations}=gridWork(t.map);
+  plan.add('ready',tap(...place(t.map.paths[0][0])),undefined,'盯住第一个顶点，再看别的拐角');
+  for(const p of pairs)plan.add('move',tap(...place(p.to)),undefined,'沿着垂直于折线的方向找等距点');
+  if(pairs.length)plan.add('group',tap(...place(pairs[0].to)),undefined,'按照原来的连接关系画出另一半');
+  for(const {from,to} of translations)plan.add('move',drag(place(from),place(to)),undefined,'每一个点都朝相同方向移动相同格数');
+  plan.add('result',tap(...place(translations.at(-1)?.to??pairs[0].to)),undefined,'检查所有拐角和线段');
+}

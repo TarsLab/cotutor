@@ -1,0 +1,29 @@
+/** 检查独立作图的等价画法。斜轴翻折后横纵坐标互换，先补再移的图形必须两处都画全。 */
+import assert from 'node:assert/strict';
+import {gridMotionProblem,gridMotionTool,type GridSpec} from '../src/schema/book-math-grid-motion-source.ts';
+import {latticeTraceMark,gridWork,gridAnswer,gridEdges} from '../src/schema/book-math-grid-motion.ts';
+import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+const half:GridSpec={width:10,height:10,paths:[[[1,1],[2,6],[5,9],[9,9]]],axis:'斜'};
+const flag:GridSpec={width:20,height:10,paths:[[[4,4],[4,1],[6,3],[4,3]]],moves:[[9,0],[0,5]],dotted:true};
+const house:GridSpec={width:19,height:7,paths:[[[4,1],[1,3],[4,3]],[[2,3],[2,6],[4,6]]],axis:4,moves:[[10,0]]};
+assert.deepEqual(gridWork(half).other[0],[[1,1],[6,2],[9,5],[9,9]]);
+assert.deepEqual(gridWork(flag).translations[1].target[0],[[13,9],[13,6],[15,8],[13,8]]);
+assert.deepEqual(gridWork(house).translations[0].target[3],[[16,3],[16,6],[14,6]]);
+for(const map of [half,flag,house]){
+  const tool=gridMotionTool.parse({kind:'gridMotion',map});
+  const {lines,translations,demo,pairs}=gridWork(map),b={kind:'latticeTrace' as const,map,label:'画图'};
+  const blanks=map.dotted?[b,{kind:'digits' as const,label:'格数'}]:[b];
+  const keys=map.dotted?[[gridAnswer],['9']]:[[gridAnswer]];
+  assert.equal(gridMotionProblem(tool,blanks,demo,keys),undefined);
+  assert.ok(gridMotionProblem(tool,blanks,demo,[['空']]));
+  assert.equal(mathDrawing({tool,lines:demo.length,prompt:'画一画',blanks}).frames.length,pairs.length+Number(!!map.axis)+translations.length+3);
+  assert.equal(latticeTraceMark(b,lines),gridAnswer);
+  assert.equal(latticeTraceMark(b,[...lines,...gridEdges(map.paths)]),gridAnswer);
+  assert.equal(latticeTraceMark(b,lines.slice(0,-1)),'还有线段未画');
+  assert.equal(latticeTraceMark(b,[...lines,[[0,0],[1,1]]]),'另有线段');
+  assert.equal(latticeTraceMark(b,[[[0,0],[2.3,1]]]),undefined);
+  assert.equal(latticeTraceMark(b,[[[0,0],[23,0]]]),undefined);
+}
+assert.equal(latticeTraceMark({map:half},[[[8,4],[6,2]],[[8,4],[9,5]],[[9,9],[9,5]],[[1,1],[6,2]]]),gridAnswer);
+for(const map of [{...flag,moves:[[3,2],[0,-1]]},{...half,width:9},{...house,moves:[[13,0]]},{...flag,moves:undefined}])
+  assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map}).success,false);

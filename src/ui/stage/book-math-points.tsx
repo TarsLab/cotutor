@@ -43,7 +43,7 @@ export function DotBoard({id,label,points,disabled,width=800,height=340,radius=4
     if(e.pointerType==='touch' && !p.moved) click.current=p.from;
     gesture.current=undefined; aim(undefined);
   };
-  return <svg className="bk-dot-board" data-paper-cell={id} viewBox={'0 0 '+width+' '+height} role="group" aria-label={label}
+  return <svg className="bk-dot-board" style={{touchAction:join?"none":undefined}} data-paper-cell={id} viewBox={'0 0 '+width+' '+height} role="group" aria-label={label}
     onPointerDown={e=>{
       click.current=undefined;
       if (disabled || e.button!==0 || gesture.current) return;

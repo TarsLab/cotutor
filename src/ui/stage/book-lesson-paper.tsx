@@ -8,6 +8,7 @@ import { lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
+import { byDigit, longProductWork, productDraft } from '../../schema/book-math-long-product.ts';
 import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts';
 import { decodeOral, dependsOnRow, encodeOral, lessonExtras, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
@@ -209,7 +210,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
   // 收起时只有能直接擦写的纸面和题图参与判断。口述编码、手势和分物都不是笔迹。
   const marks = grid ? illustrationInk(zone).marks : groups.flatMap((_, g) =>
-    divisionDraft(maths[g]?.tool) || times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
+    divisionDraft(maths[g]?.tool) || productDraft(maths[g]?.tool) || times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
     !actions.has(id) && (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
@@ -312,6 +313,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const kind = answerKind(zone, cell.id);
     const part = maths[g], tool = part?.tool;
     const digit = tool?.kind === 'divisionPuzzle' || tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
+      tool?.kind === 'longProduct' && byDigit(tool) && i < longProductWork(tool).fields.length + Number(tool.paper === 'align') ||
       tool?.kind === 'product' && tool.paper === 'digits' &&
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
     const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';

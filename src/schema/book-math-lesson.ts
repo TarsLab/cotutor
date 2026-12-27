@@ -60,6 +60,7 @@ import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
 import { divisionDrawing } from './book-math-division.ts';
+import { longProductDrawing } from './book-math-long-product.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -253,6 +254,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'longDivision':
       divisionDrawing(tool, drawing);
+      break;
+    case 'longProduct':
+      longProductDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

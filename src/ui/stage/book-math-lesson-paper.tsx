@@ -1,4 +1,6 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
+import { LongProductPaper } from './book-math-long-product-paper.tsx';
+import { byDigit, productDraft } from '../../schema/book-math-long-product.ts';
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
 import { MosaicPaper } from './book-math-mosaic.tsx';
@@ -94,7 +96,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -153,6 +155,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       part.tool.kind === 'divisionPuzzle' ? <PuzzlePaper tool={part.tool} field={i => field(group,i)}/> :
       part.tool.kind === 'longDivision' && part.tool.paper === 'digits' ?
         <DivisionPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}/> :
+      part.tool.kind === 'longProduct' && byDigit(part.tool) ?
+        <LongProductPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}
+          setup={groups[group][0]} carries={lessonExtras(zone, group)[2]} {...{ disabled, at, change, note }}/> :
       part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
         field={i => field(group, i)} setup={groups[group][0]} carries={lessonExtras(zone, group)[2]}
         {...{ disabled, at, change, note }}/> : part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
@@ -219,7 +224,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
           {blank.suffix && <span>{blank.suffix}</span>}
         </div>;
       })}</div>}
-      {part.tool.kind === 'longDivision' && divisionDraft(part.tool) &&
+      {(part.tool.kind === 'longDivision' && divisionDraft(part.tool) || part.tool.kind === 'longProduct' && productDraft(part.tool)) &&
         <div className="bk-math-draft"><small data-paper-nav>{part.tool.verify ? '演算、验算' : '列竖式'}</small>{draft(group)}</div>}
     </section>)}
   </div>;

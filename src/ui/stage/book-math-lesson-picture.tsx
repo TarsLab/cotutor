@@ -53,6 +53,7 @@ import { VennPicture } from './book-math-venn.tsx';
 import { IntegerRingsPicture } from './book-math-integer-rings.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
+import { LongProductPicture } from './book-math-long-product.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -89,6 +90,7 @@ function Calculation({ expression, step }: { expression: string; step: number })
 export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<MathPicture,'kind'> & { step: number; fraction: number }) {
   const t = Math.max(0, fraction);
   switch (tool.kind) {
+    case 'longProduct': return <LongProductPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

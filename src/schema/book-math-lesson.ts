@@ -107,6 +107,7 @@ import { pairSeriesDrawing } from './book-math-pair-series.ts';
 import { splitProductDrawing, factorCutMark } from './book-math-split-product.ts';
 import { decimalKeysMark } from './book-math-decimal-keys.ts';
 import { unitPartsDrawing } from './book-math-unit-parts.ts';
+import { decimalPlaceDrawing } from './book-math-decimal-place.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -438,6 +439,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'unitParts':
       unitPartsDrawing(tool, drawing);
+      break;
+    case 'decimalPlace':
+      decimalPlaceDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

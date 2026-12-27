@@ -21,9 +21,16 @@ function RectScene({t,stage=0,limit,trial=false}:{t:Rectangle;stage?:number;limi
     if(t.mode==='面积'||cut||trial)return 0;
     return clamp(stage-(t.mode==='拼摆'?2+(i%2):(grid?2:0)+i));
   };
-  const canLabel=!trial&&(!grid||stage>=2||t.mode!=='拼摆');
+  const margin=Math.min(...ps.map(p=>p[0]));
+  const reference=trial&&t.lab==='铺面'&&side===1&&pitch+20<=margin;
+  const canLabel=!trial&&(stage>=2||t.mode!=='拼摆'&&t.lab!=='铺面');
   return <>
-    {!partial&&<polygon points={shape(0,0,w,h)} fill="#f2faf7" stroke="#7f9eac" strokeWidth="3"/>}
+    {(!partial||t.lab==='铺面')&&<polygon points={shape(0,0,w,h)} fill="#f2faf7" stroke="#7f9eac" strokeWidth="3"/>}
+    {reference&&<g data-tile-reference="">
+      <rect x={(margin-pitch)/2} y={150-pitch/2} width={pitch} height={pitch}
+        fill="#93ddcc" stroke={teal} strokeWidth={Math.min(2.5,pitch*.05)}/>
+      <text x={margin/2} y={184+pitch/2} fontSize="22" textAnchor="middle" fill={ink}>1平方{unit}</text>
+    </g>}
     {wall&&<>
       <path d={line(ps[0],ps[1])} stroke="#9d8161" strokeWidth="17"/>
       <path d={line(ps[0],ps[1])} stroke="#f4e0c2" strokeWidth="11" strokeDasharray="31 5"/>

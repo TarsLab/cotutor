@@ -41,6 +41,7 @@ import { tallyDrawing } from './book-math-tally.ts';
 import { statTableDrawing } from './book-math-stat-table.ts';
 import { frequencyDrawing } from './book-math-frequency.ts';
 import { dateSpanDrawing } from './book-math-date-span.ts';
+import { almanacDrawing } from './book-math-almanac.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -184,6 +185,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'dateSpan':
       dateSpanDrawing(tool, drawing);
+      break;
+    case 'almanac':
+      almanacDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

@@ -154,6 +154,19 @@ function gesture(host, action) {
 }
 
 function notes(where, errors) {
+  const trial=mount.querySelector('.bk-scratch');
+  if(trial){
+    mount.querySelector('.bk-scratch-open').click();
+    if(!trial.open)errors.push(where+' 草稿打不开');
+    for(const left of [false,true]){
+      mount.classList.toggle('kt-hand-left',left);
+      const box=trial.getBoundingClientRect();
+      if(trial.scrollWidth>trial.clientWidth+1||(left?innerWidth-box.right:box.left)<110)
+        errors.push(where+(left?' 左手':' 右手')+' 草稿横向溢出或被老师签遮住');
+    }
+    trial.close();
+    mount.classList.remove('kt-hand-left');
+  }
   const edge = mount.querySelector('.bk-guide-roll').getBoundingClientRect();
   for (const panel of mount.querySelectorAll('.bk-roll-past,.bk-roll-current')) {
     const area = panel.getBoundingClientRect();

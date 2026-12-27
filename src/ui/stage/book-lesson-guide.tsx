@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
+import { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { followFrames } from '../../schema/book-follow.ts';
@@ -75,6 +76,8 @@ function Picture({ frame, paused, finished, count, complete }: {
   if (frame.picture.kind === 'study' && frame.picture.task === 'hideCell' && frame.picture.index === 1 && frame.demo) {
     return <GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
+  const trial = scratchTask(frame);
+  if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused}/>;
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
     disabled={!action} aria-label={frame.speech}

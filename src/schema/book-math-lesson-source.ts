@@ -135,6 +135,7 @@ import { foldStripTool, foldStripProblem } from './book-math-fold-strip-source.t
 import { shiftBoardTool, shiftBoardProblem, shiftPathShape } from './book-math-shift-board-source.ts';
 import { movePieceTool, movePieceProblem } from './book-math-move-piece-source.ts';
 import { meanPileTool, meanPileProblem, pourMovesShape } from './book-math-mean-pile-source.ts';
+import { localWeekTool, localWeekProblem } from './book-math-local-week-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -157,7 +158,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -884,6 +885,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'meanPile') {
       const issue = meanPileProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'localWeek') {
+      const issue = localWeekProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

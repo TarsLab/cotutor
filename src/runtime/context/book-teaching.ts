@@ -29,6 +29,7 @@ import { describeAxes } from '../../schema/book-math-symmetry-axes.ts';
 import { describeGridLines } from '../../schema/book-math-grid-motion.ts';
 import { describeShift } from '../../schema/book-math-shift-board.ts';
 import { describePour } from '../../schema/book-math-mean-pile.ts';
+import { weekSummary } from '../../schema/book-math-local-week.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -332,6 +333,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const text=wheelText(data,String(slot.part.tool.n).length);
       return position+'原题只核对书上示例的读法。'+(text?'孩子自己按顺序转出'+text+'，另作口头读写练习。':'');
+    }
+    if (slot.part.tool.kind==='localWeek') {
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      return position+weekSummary(cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
     }
     if (slot.part.tool.kind==='batchScale') {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));

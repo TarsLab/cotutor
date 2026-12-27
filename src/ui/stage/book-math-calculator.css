@@ -1,0 +1,17 @@
+/* 长数和试算分栏，按键在窄屏保持四列或五列。 */
+.bk-calc,.bk-long-digits { margin:.3em auto 0; width:min(100%,360px); font-size:19px; }
+.bk-calc { color:#174952; background:#edf6f4; padding:.35em .45em; border-radius:12px; }
+.bk-calc summary { cursor:pointer; min-height:36px; line-height:36px; font-size:17px; touch-action:manipulation; }
+.bk-calc output { display:block; text-align:right; padding:.28em .36em; margin:.15em auto .35em;
+  background:white; border-radius:8px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; line-height:1.5; }
+.bk-calc output strong { display:block; color:#115e50; }
+.bk-calc .bk-math-options,.bk-long-digits .bk-math-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.bk-calc .bk-math-options button,.bk-long-digits .bk-math-options button { padding:0; min-height:42px; min-width:0; touch-action:manipulation; }
+.bk-calc button:nth-last-child(-n+2) { grid-column:span 2; }
+.bk-calc button:nth-child(4n) { font-size:16px; }
+.bk-calc button:last-child { color:white; background:#137564; border-color:#137564; }
+.bk-math-field[data-blank=longDigits] { width:100%; flex-direction:column; }
+.bk-long-digits { margin-top:0; }
+.bk-long-digits svg { display:block; width:100%; margin-bottom:6px; }
+.bk-long-digits .bk-math-options { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.bk-long-digits button:last-child { grid-column:span 3; }

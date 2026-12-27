@@ -29,6 +29,7 @@ import { AnglePaper } from './book-math-angle-paper.tsx';
 import { TracePaper } from './book-math-straight.tsx';
 import { ObserveLab } from './book-math-observe.tsx';
 import { FoldPaper } from './book-math-fold.tsx';
+import { Calculator, LongDigits } from './book-math-calculator.tsx';
 import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
@@ -120,7 +121,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.blanks.some(b=>b.kind==='links'&&longPairs(b))||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -259,6 +260,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <StridePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'trace' && part.tool.kind === 'straight'
             ? <TracePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'longDigits'
+            ? <LongDigits {...{ id, disabled }} label={blank.label} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'serial'
             ? <CodePaper {...{ id, disabled }} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'links'
@@ -276,6 +279,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       })}</div>}
       {(part.tool.kind === 'longDivision' && divisionDraft(part.tool) || part.tool.kind === 'longProduct' && productDraft(part.tool)) &&
         <div className="bk-math-draft"><small data-paper-nav>{part.tool.verify ? '演算、验算' : '列竖式'}</small>{draft(group)}</div>}
+      {part.calculator && !disabled && <Calculator key={zone} mode={part.calculator}/>}
     </section>)}
   </div>;
 }

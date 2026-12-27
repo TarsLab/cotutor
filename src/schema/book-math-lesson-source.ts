@@ -109,6 +109,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...tagsShape }),
   z.strictObject({ ...field, ...strideShape }),
   z.strictObject({ ...field, ...linksShape }),
+  z.strictObject({ ...field, kind: z.literal('longDigits') }),
   z.strictObject({ ...field, ...serialShape }),
   z.strictObject({ kind:z.literal('faces'), label:field.label }),
   z.strictObject({ ...field, kind: z.literal('segment'), limit: rulerLimit }),
@@ -122,7 +123,7 @@ const blank = z.discriminatedUnion('kind', [
 export const mathGroupLimit = 18;
 export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
-  coupled: z.literal(true).optional(),
+  coupled: z.literal(true).optional(), calculator: z.enum(['计算', '验算']).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
 }).refine(p => p.blanks.length <= 9 || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
   p.tool.kind === 'longProduct' && (p.tool.paper === 'align' || p.tool.paper === 'digits'),
@@ -183,6 +184,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'angles' && (part.tool.kind !== 'angle' || printed.includes(id))) return '作角请使用独立点子图';
       if (b.kind === 'trace' && (part.tool.kind !== 'straight' || printed.includes(id))) return '点图画线请用独立答格';
       if (b.kind === 'faces' && (part.tool.kind !== 'fold' || printed.includes(id))) return '标面请使用独立展开图';
+      if (b.kind === 'longDigits' && values.some(v => !/^(?:0|[1-9]\d{0,17})$/.test(v))) return '长数格只接收十八位以内的非负整数';
       if (b.kind === 'serial' && (part.tool.kind !== 'code' || printed.includes(id))) return '按位编号需要独立的编码格';
       if (b.kind === 'segment' && ((part.tool.kind !== 'ruler' && part.tool.kind !== 'perimeter') || printed.includes(id))) return '画线需要独立的图尺';
       if (b.kind === 'shade') {

@@ -21,6 +21,7 @@ import { compassDrawing, transferDrawing, strideMark } from './book-math-compass
 import { straightDrawing, traceMark } from './book-math-straight.ts';
 import { observeDrawing } from './book-math-observe.ts';
 import { foldDrawing, faceRead } from './book-math-fold.ts';
+import { longDigits } from './book-math-calculator.ts';
 import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
 import { mirrorDrawing } from './book-math-mirror.ts';
@@ -359,6 +360,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'angles') return angleMark(blank, strokes);
   if (blank.kind === 'trace') return traceMark(blank, strokes);
   if (blank.kind === 'faces') return faceRead(strokes);
+  if (blank.kind === 'longDigits') return longDigits(strokes);
   if (blank.kind === 'serial') return serialRead(blank.places, strokes);
   if (blank.kind === 'links') return markedLinks(blank, strokes);
   if (blank.kind === 'segment') return segmentLength(blank.limit, strokes);

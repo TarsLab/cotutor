@@ -6,6 +6,7 @@ import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
 import { dealText, readDeal } from '../../schema/book-math-digit-game.ts';
+import { longDigits } from '../../schema/book-math-calculator.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
 import { rightAt } from '../../schema/book-math-straight.ts';
@@ -434,6 +435,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const digits = faceMarks(strokes);
       return position + (digits?.some(Boolean) ? '除前面外，孩子在展开图从上往下、从左往右依次标了「' +
         digits.map(v=>v ? faceNames[v] : '□').join('、') + '」。' : '');
+    }
+    if (graph.kind === 'longDigits') {
+      const text = longDigits(strokes);
+      return position + (text ? '孩子从左往右写了「' + text + '」，共' + text.length + '位。' : '');
     }
     if (graph.kind === 'serial') {
       const digits = serialDigits(graph.places, strokes);

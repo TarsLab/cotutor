@@ -30,6 +30,7 @@ import { PerimeterPicture } from './book-math-perimeter.tsx';
 import { RectanglePicture } from './book-math-rectangle.tsx';
 import { StepShapePicture } from './book-math-step-shape.tsx';
 import { JoinShapesPicture } from './book-math-join.tsx';
+import { AreaGridPicture } from './book-math-area-grid.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -100,6 +101,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'rectangle': return <RectanglePicture tool={tool} step={step} fraction={t}/>;
     case 'stepShape': return <StepShapePicture tool={tool} step={step} fraction={t}/>;
     case 'joinShapes': return <JoinShapesPicture tool={tool} step={step} fraction={t}/>;
+    case 'areaGrid': return <AreaGridPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

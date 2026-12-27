@@ -27,6 +27,7 @@ import { PerimeterLab } from './book-math-perimeter.tsx';
 import { RectangleLab } from './book-math-rectangle.tsx';
 import { StepShapeLab } from './book-math-step-shape.tsx';
 import { JoinShapesLab } from './book-math-join.tsx';
+import { AreaGridLab } from './book-math-area-grid.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -95,6 +96,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'rectangle' && part.tool.lab && <RectangleLab tool={part.tool}/>}
       {part.tool.kind === 'stepShape' && <StepShapeLab tool={part.tool}/>}
       {part.tool.kind === 'joinShapes' && <JoinShapesLab tool={part.tool}/>}
+      {part.tool.kind === 'areaGrid' && <AreaGridLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}

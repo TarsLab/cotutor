@@ -24,6 +24,7 @@ import { CutoutLab } from './book-math-paper-cut.tsx';
 import { TurnPaper } from './book-math-turn-series.tsx';
 import { CraftLab } from './book-math-paper-craft.tsx';
 import { PerimeterLab } from './book-math-perimeter.tsx';
+import { RectangleLab } from './book-math-rectangle.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -89,6 +90,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'paperCraft' && <CraftLab tool={part.tool}/>}
       {part.tool.kind === 'perimeter' && <PerimeterLab tool={part.tool} id={groups[group][0]} disabled={disabled}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'rectangle' && part.tool.lab && <RectangleLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}

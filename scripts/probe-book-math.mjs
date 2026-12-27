@@ -30,7 +30,7 @@ const { content } = pack, sha = content.source.sha256;
 const min = checkGuideRelease(pack);
 const { rows } = checkBookActivities(content, page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
 const { activities, blankSizes } = practiceSummary(content.pages, sha);
-const stats = { pages: 0, questions: 0, papers: 0, starts: 0, frames: 0, targets: 0, printed: 0, notes: 0, answers: 0 };
+const stats = { pages: 0, questions: 0, papers: 0, starts: 0, frames: 0, actions: 0, targets: 0, printed: 0, notes: 0, answers: 0 };
 const lessons = [], errors = [];
 function checkPoint(areas, id, start, [l,t,r,b], name) {
   const hit = guideHit(areas,(l+r)/2,(t+b)/2);
@@ -66,6 +66,7 @@ withBookActivities(Object.fromEntries(rows), () => {
         assert.deepEqual(rendered.at(-1).demo, frames.at(-1).demo, location);
         stats.starts++;
         stats.frames += frames.length;
+        stats.actions += rendered.filter(f => f.action).length;
         if (!cells.length) continue;
         assert.ok(rule && plan.layout === 'mathLesson', location);
         const keys = cells.map(cell => JSON.parse(rule.answers.get(cell)));
@@ -110,17 +111,22 @@ async function browserCheck() {
   try {
     const page = await browser.newPage({ isMobile:true, hasTouch:true, reducedMotion:'reduce' });
     page.on('pageerror', e=>errors.push(e.message));
-    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style><div id="book"></div>');
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{margin:0}#book{position:absolute;inset:0;overflow:clip}</style><div id="book"></div>');
     await page.addStyleTag({ content:source('.css') });
     await page.addScriptTag({ content:source('.js') });
     await page.evaluate(data=>window.mathScreen.install(data),{ activities, lessons });
-    for (const [width,height] of [[1133,712],[768,1024],[390,844]]) {
+    for (const [width,height] of [[1133,712],[768,1024],[390,844],[320,640],[844,390]]) {
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>window.innerWidth===w,width);
       const result=await page.evaluate(()=>window.mathScreen.measure());
       console.log(engine,width+'×'+height,result.count,'个入口',result.papers,'份答卷');
       assert.equal(result.papers,stats.papers);
       errors.push(...result.errors);
+      const watched=await page.evaluate(()=>window.mathScreen.follow());
+      console.log(engine,width+'×'+height,watched.count,'帧',watched.actions,'次手势');
+      assert.deepEqual(watched.errors,[]);
+      assert.equal(watched.count,stats.frames);
+      assert.equal(watched.actions,stats.actions);
     }
     const result=await page.evaluate(()=>window.mathScreen.pictures());
     assert.equal(result.count, stats.frames);

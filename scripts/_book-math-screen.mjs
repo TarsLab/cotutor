@@ -10,6 +10,7 @@ import { pageParts } from '../src/schema/book-squares.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { PageMarks } from '../src/ui/stage/book-practice-page.tsx';
 import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
+import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { LessonIllustration } from '../src/ui/stage/book-lesson-picture.tsx';
 import '../src/ui/stage/book-page-pad.css';
 import '../src/ui/stage/book-paper.css';
@@ -44,13 +45,18 @@ function markers(page, questions, errors) {
     mount.classList.toggle('kt-hand-left',left);
     const list = buttons.map(el=>{
       const b=el.getBoundingClientRect();
+      const pencil=el.matches('.bk-page-pencil[data-math-lesson]');
+      if (pencil && b.width < Math.min(94,Math.max(48,48*inv))-.1)
+        errors.push(innerWidth+' '+el.dataset.zone+' 的铅笔横向热区被压缩');
       return {x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,
-        label:(el.dataset.zone??'行'+el.dataset.row)+el.className};
+        pencil, label:(el.dataset.zone??'行'+el.dataset.row)+el.className};
     });
     for (const [i,a] of list.entries()) for (const b of list.slice(i+1)) {
-      // 题号和铅笔为圆形，选行按钮是矩形。后画的按钮不能挡住前一按钮中心。
+      // 题号和铅笔为圆形或椭圆，选行按钮是矩形。后画的按钮不能挡住前一按钮中心。
       const x=Math.abs(a.x-b.x),y=Math.abs(a.y-b.y);
-      const blocked=b.w===b.h ? Math.hypot(x,y)<b.w/2 : x<b.w/2 && y<b.h/2;
+      const blocked=b.pencil || b.w===b.h ? Math.hypot(x/b.w,y/b.h)<.5 : x<b.w/2 && y<b.h/2;
+      if (a.pencil && b.pencil && x < 1 && y < (a.h+b.h)/2-.1)
+        errors.push(innerWidth+' '+a.label+' 和 '+b.label+' 的铅笔触摸区相交');
       if (blocked) errors.push(innerWidth+' '+(left?'左手':'右手')+' '+a.label+' 被 '+b.label+' 挡住');
     }
   }
@@ -114,4 +120,86 @@ function pictures() {
   return {count,errors};
 }
 
-window.mathScreen={install,measure,pictures};
+// 配音立即结束，下一句仍须等待手势。给调度器一个消息轮次，避免每步都等真实帧时钟。
+const noop = () => {};
+const voice = {
+  subscribe: () => noop, isPaused: () => false, prepare: noop, pause: noop, stop: noop, unlock: noop,
+  after(ms, done) { done(); return noop; }, speak: async () => {},
+};
+
+function gesture(host, action) {
+  const ctm = host.querySelector('svg').getScreenCTM();
+  const at = point => new DOMPoint(...point).matrixTransform(ctm);
+  const a = at(action.from), b = action.to ? at(action.to) : a;
+  const source = document.elementFromPoint(a.x, a.y);
+  if (!source || !host.contains(source)) return false;
+  // 合成事件没有系统指针捕获。落点由浏览器命中，移动、抬手交给实际捕获它的按钮。
+  const send = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, {
+    bubbles:true, isPrimary:true, pointerId:1, pointerType:'touch', clientX:x, clientY:y,
+    button:0, buttons:type === 'pointerup' ? 0 : 1,
+  }));
+  send(source, 'pointerdown', a.x, a.y);
+  if (action.to) send(host, 'pointermove', (a.x+b.x)/2, (a.y+b.y)/2);
+  send(host, 'pointerup', b.x, b.y);
+  return true;
+}
+
+function notes(where, errors) {
+  const edge = mount.querySelector('.bk-guide-roll').getBoundingClientRect();
+  for (const panel of mount.querySelectorAll('.bk-roll-past,.bk-roll-current')) {
+    const area = panel.getBoundingClientRect();
+    for (const el of panel.querySelectorAll('.bk-lesson-title,.bk-lesson-caption,.bk-roll-notes>span,.bk-lesson-answer>span,.bk-lesson-answer>span>svg')) {
+      const b = el.getBoundingClientRect();
+      if (b.left < edge.left-2 || b.right > edge.right+2 || b.top < area.top-4 || b.bottom > area.bottom+4) {
+        errors.push(where+' '+panel.className+' 示范越界 '+el.textContent);
+        break;
+      }
+    }
+  }
+}
+
+async function follow() {
+  const {port1,port2} = new MessageChannel();
+  const tick = () => new Promise(done => { port1.onmessage = done; port2.postMessage(0); });
+  const errors = [];
+  let count = 0, actions = 0;
+  try {
+    for (const {questions} of lessons) for (const {id,follow:script} of questions) {
+      const starts = bookPlan(id).starts;
+      for (const [i,start] of starts.entries()) {
+        const where = innerWidth+' '+id+'/'+i;
+        const frames = followFrames(id,start,script);
+        let step = -1;
+        render(h(LessonGuide,{ key:where, zone:id, start, voice, script, past:starts.slice(Math.max(0,i-1),i),
+          onReview:noop, onProgress:()=>step++, onClose:()=>errors.push(where+' 意外关闭') }));
+        for (const [k,frame] of frames.entries()) {
+          const ready = () => step >= k && (!frame.demo || mount.querySelector('[data-demo="ready"]'));
+          const until = performance.now()+1500;
+          while (!ready() && performance.now() < until) await tick();
+          const host = mount.querySelector('.bk-roll-current .bk-page-art');
+          if (!ready() || step !== k || host?.getAttribute('aria-label') !== frame.speech) {
+            errors.push(where+' 未进入第 '+(k+1)+' 帧');
+            break;
+          }
+          count++;
+          if (frame.demo) notes(where, errors);
+          if (frame.action) {
+            if (!gesture(host, frame.action)) {
+              errors.push(where+' 第 '+(k+1)+' 帧的手势起点被挡住');
+              break;
+            }
+            actions++;
+          }
+        }
+        if (errors.length >= 10) return { count, actions, errors };
+      }
+    }
+    return { count, actions, errors };
+  } finally {
+    render(null);
+    port1.close();
+    port2.close();
+  }
+}
+
+window.mathScreen={install,measure,pictures,follow};

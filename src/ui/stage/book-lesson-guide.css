@@ -35,6 +35,18 @@
 .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer {
   width:min(100%, 113vh); grid-template-columns:repeat(2, 1fr); column-gap:0;
 }
+
+/* 逐问示范每行是独立的一步。长算式是一个完整的 SVG，须按这一栏可见的宽度缩放。 */
+.bk-lesson-guide[data-model="mathLesson"] .bk-lesson-answer {
+  width:100%; min-width:0; flex-shrink:0; text-wrap:wrap;
+}
+.bk-lesson-guide[data-model="mathLesson"] .bk-lesson-answer > span {
+  width:100%; min-width:0;
+}
+.bk-lesson-guide[data-model="mathLesson"] .bk-lesson-answer svg { max-width:100%; }
+.bk-lesson-guide[data-model="mathLesson"][data-demo-lines="3"] .bk-roll-current .bk-lesson-answer {
+  display:flex; min-height:4.2em;
+}
 /* 青蛙接说的三句各有嘴、眼、腿三项。预留三整行，让题图先让出高度。 */
 .bk-lesson-guide[data-task="frogs"][data-demo-lines="3"] .bk-roll-current .bk-lesson-answer {
   display:flex; flex:none; min-height:3.9em; line-height:1.3; margin-bottom:.4em;

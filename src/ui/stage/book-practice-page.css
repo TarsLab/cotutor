@@ -24,10 +24,14 @@
 .bk-page-number[data-column] circle { fill:#0b83af; }
 .bk-page-number[data-column] path { fill:white; }
 .bk-page-pencil {
-  left:115px; width:clamp(48px,calc(48px * var(--inv,1)),128px); aspect-ratio:1;
+  --pencil-size:clamp(48px,calc(48px * var(--inv,1)),var(--pencil-limit,128px));
+  left:115px; width:var(--pencil-size); aspect-ratio:1;
 }
 .kt-hand-left .bk-page-pencil { left:885px; }
 .bk-page-pencil svg { width:88%; filter:drop-shadow(0 1.5px 1px #18476229); }
+/* 两个方向分别给尺寸。短题限制高度时，横向仍保留原来的点击宽度，笔形随短边缩小。 */
+.bk-page-pencil[data-math-lesson] { height:var(--pencil-size); aspect-ratio:auto; }
+.bk-page-pencil[data-math-lesson] svg { position:absolute; inset:6%; height:88%; }
 .bk-page-number:active, .bk-page-pencil:active { background:#5bbde229; }
 /* 窄屏时，题号下方的缝隙不够同时放头像和铅笔，借对面的页边。 */
 @media (max-width:979px) {
@@ -38,7 +42,7 @@
   .kt-hand-left .bk-page-pencil { margin-top:60px; }
   /* 逐问题的铅笔已经按本题排好。左手窄屏贴左页边，避免整体下移后盖住下一道题的题号。 */
   .kt-hand-left .bk-page-pencil[data-math-lesson]:not([data-right-margin]) {
-    left:50px; margin-top:0; max-width:94px;
+    left:50px; margin-top:0; --pencil-limit:94px;
   }
 }
 /* 短题整页让出题号所在的一边。两种惯用手都要能分别点到题号与铅笔。 */

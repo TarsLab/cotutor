@@ -52,12 +52,31 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
   return [...byId.values()];
 }
 
+// 相邻两道短题可以只隔一行。放大热区时仍各占半个行距，横向保留整块可点的页边。
+function pencilSpaces(areas: Question['area'][]) {
+  const points = areas.flatMap(({ id, page, sy }) => {
+    const plan = bookPlan(id);
+    return plan?.layout === 'mathLesson' && plan.pencil !== undefined
+      ? [{ id, page, y: plan.pencil * sy }] : [];
+  }).sort((a, b) => a.page - b.page || a.y - b.y);
+  const spaces = new Map<string, number>();
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    if (a.page !== b.page || b.y === a.y) continue;
+    const gap = b.y - a.y;
+    spaces.set(a.id, Math.min(spaces.get(a.id) ?? gap, gap));
+    spaces.set(b.id, gap);
+  }
+  return spaces;
+}
+
 /** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */
 export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }: {
   questions: Question[]; ink?: BookInk['cells']; written: (zone: string) => boolean; earned: (zone: string) => boolean;
   onLearn: (zone: string, start?: number) => void; onWrite: (zone: string) => void;
 }) {
   const areas = questions.map(q => q.area);
+  const spaces = pencilSpaces(areas);
   // 单行题的题号下方放不下铅笔。同一张纸上的铅笔一起借右页边，避免遮住题号或题干。
   const rightMargin = new Set(areas.filter(area => {
     const y = pencilY(area.id);
@@ -106,7 +125,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }:
       return <button key={zone} type="button" className="bk-page-pencil" data-zone={zone} data-written={used}
         data-right-margin={rightMargin.has(area.page) || undefined} data-math-lesson={bookPlan(zone)?.layout === 'mathLesson' || undefined}
         aria-label={title(zone) + (earned(zone) ? '看答卷' : used ? '接着写' : '自己写')}
-        style={{ top: area.top + area.sy * y }}
+        style={{ top: area.top + area.sy * y, maxHeight: spaces.get(zone) }}
         onPointerDown={e => e.stopPropagation()} onClick={() => onWrite(zone)}>
       <svg viewBox="0 0 48 50" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
         <g transform="translate(8 38) rotate(40)" stroke="currentColor" strokeWidth="1.65">

@@ -38,6 +38,7 @@ import { CubeViewsLab } from './book-math-cube-views.tsx';
 import { LawExamplePaper } from './book-math-operation-law.tsx';
 import { PairCards } from './book-math-regroup.tsx';
 import { SplitProductLab } from './book-math-split-product.tsx';
+import { DecimalKeys } from './book-math-decimal-keys.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -163,7 +164,7 @@ const sideRoom = new Set<MathTool['kind']>([
 ]);
 function needsSideRoom({ tool, blanks, calculator }: MathPart) {
   return calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
-    blanks.some(b => b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && longPairs(b));
+    blanks.some(b => b.kind === 'decimalKeys' || b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && longPairs(b));
 }
 
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
@@ -174,6 +175,7 @@ const writtenByTool = new Set<MathBlank['kind']>([
 ]);
 
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
+  const [typing,setTyping]=useState('');
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
     data-side-room={rows.some(needsSideRoom) || undefined}>
@@ -389,6 +391,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <NetworkPaper g={blank} pictures={part.tool.kind==='cubeViews'?part.tool.pictures:undefined} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
             : blank.kind === 'shade'
             ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
+            : blank.kind==='decimalKeys'
+            ? <DecimalKeys cell={blank} id={id} ink={at(id)} onChange={ink=>change(id,ink)} disabled={disabled}
+              open={typing===id} toggle={()=>setTyping(typing===id?'':id)}/>
             : blank.kind === 'choice' && part.tool.kind==='regroup'
             ? <PairCards tool={part.tool} disabled={disabled} id={id} field={blank} ink={at(id)} onChange={ink=>change(id,ink)}/>
             : blank.kind === 'choice'

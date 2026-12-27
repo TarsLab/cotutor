@@ -9,6 +9,7 @@ import { lawMismatches } from '../../schema/book-math-operation-law.ts';
 import { splitMismatches } from '../../schema/book-math-split-product.ts';
 import { isAboveHundredMillion } from '../../schema/book-math-number-workshop.ts';
 import { formulaMatches } from '../../schema/book-math-make-formula.ts';
+import { decimalKeyValue, decimalCanonical } from '../../schema/book-math-decimal-keys.ts';
 import { mathText, independentSteps } from '../../schema/book-math-order.ts';
 
 export function mathSlot(plan: MathLessonPlan, cell: string) {
@@ -19,9 +20,6 @@ export function mathSlot(plan: MathLessonPlan, cell: string) {
   return { part, column, blank: part.blanks[column] };
 }
 
-// 简便计算只核对数值，允许末尾补零。按十进制字符比较，长小数也不会因舍入而相等。
-const stripZeros=(s:string)=>s.replace(/^0+(?=\d)/,'').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
-
 export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string, key: string): PaperVerdict {
   const field = mathSlot(plan, cell);
   if (!field || !read || read === '?') return 'unclear';
@@ -31,7 +29,9 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   if (part.tool.kind === 'makeFormula' && blank.kind === 'formulaKeys') {
     return formulaMatches(part.tool, read) ? 'correct' : 'retry';
   }
-  if (blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
+  if (blank.kind==='decimalKeys' && blank.mode==='等值')
+    return decimalKeyValue(blank.mode,read)&&answers.some(s=>decimalCanonical(s)===decimalCanonical(read))?'correct':'retry';
+  if (blank.kind==='decimalKeys'||blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
   let value = mathText(read);
   if (blank.kind === 'text' && value === '/') value = '÷';
   if (blank.kind === 'expression' || blank.kind === 'fraction') {
@@ -44,7 +44,7 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
     else if (value.endsWith(blank.suffix)) value = value.slice(0, -blank.suffix.length);
   }
   if (part.tool.kind==='regroup' && blank.kind==='expression' && /^\d+(?:\.\d+)?$/.test(value) &&
-      answers.some(v=>stripZeros(v)===stripZeros(value)))return 'correct';
+      answers.some(v=>decimalCanonical(v)===decimalCanonical(value)))return 'correct';
   if (answers.some(v => mathText(v) === value)) return 'correct';
   // 算完小括号后，书上保留的中括号也可以改写成小括号。不能省掉这一层。
   if (part.tool.kind === 'order' && blank.kind === 'expression' &&

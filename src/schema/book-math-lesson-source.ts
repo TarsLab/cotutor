@@ -101,6 +101,7 @@ import { operationLawTool, operationLawProblem } from './book-math-operation-law
 import { regroupTool, regroupProblem } from './book-math-regroup-source.ts';
 import { pairSeriesTool, pairSeriesProblem } from './book-math-pair-series-source.ts';
 import { splitProductTool, splitProductProblem, factorCutShape } from './book-math-split-product-source.ts';
+import { decimalKeyValue } from './book-math-decimal-keys.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -150,6 +151,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, kind:z.literal('decimalKeys'), mode:z.enum(['等值','原样','读法']) }),
   z.strictObject({ ...field, ...factorCutShape }),
   z.strictObject({ ...field, ...cubeMarksShape }),
   z.strictObject({ ...field, ...formulaKeysShape }),
@@ -288,6 +290,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         }
       }
       if (!part.coupled && new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
+      if (b.kind==='decimalKeys'&&values.some(v=>!decimalKeyValue(b.mode,v)))return '小数键盘的依据应为数值或读法';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
       if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {
         if (writes.some(w=>w.at===id)) return '留空选项不用示范笔迹';

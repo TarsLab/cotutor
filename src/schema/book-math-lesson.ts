@@ -147,6 +147,7 @@ import { twoKindsDrawing } from './book-math-two-kinds.ts';
 import { triangleCasesDrawing } from './book-math-triangle-cases.ts';
 import { doubleCheckDrawing } from './book-math-double-check.ts';
 import { rectangleCountDrawing } from './book-math-rectangle-count.ts';
+import { cashBookDrawing } from './book-math-cash-book.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -598,6 +599,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'rectangleCount':
       rectangleCountDrawing(tool, drawing);
+      break;
+    case 'cashBook':
+      cashBookDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

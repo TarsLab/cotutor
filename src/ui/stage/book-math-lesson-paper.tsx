@@ -4,6 +4,7 @@ import { OutlinePaper } from './book-math-polygon.tsx';
 import { MosaicPaper } from './book-math-mosaic.tsx';
 import { BorderPaper } from './book-math-border.tsx';
 import { DividersPaper } from './book-math-partition.tsx';
+import { MembersPaper, VennLab } from './book-math-venn.tsx';
 import { StridePaper } from './book-math-transfer.tsx';
 import { FleetPaper } from './book-math-rental.tsx';
 import { TripPaper } from './book-math-meeting.tsx';
@@ -92,7 +93,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -129,6 +130,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'overlap' && <OverlapLab tool={part.tool}/>}
       {part.tool.kind === 'decimalCards' && <DecimalCardsLab tool={part.tool}/>}
       {part.tool.kind === 'garden' && <GardenLab tool={part.tool}/>}
+      {part.tool.kind === 'venn' && part.tool.data.mode==='个数' && <VennLab tool={part.tool}/>}
       {part.tool.kind === 'awards' && <AwardsLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
@@ -191,6 +193,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <BorderPaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'dividers'
             ? <DividersPaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'members' && part.tool.kind === 'venn'
+            ? <MembersPaper tool={part.tool} {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'strides' && part.tool.kind === 'transfer'
             ? <StridePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'trace' && part.tool.kind === 'straight'

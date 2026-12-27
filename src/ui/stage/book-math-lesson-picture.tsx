@@ -49,6 +49,7 @@ import { StudyMapPicture } from './book-math-study-map.tsx';
 import { PartitionPicture } from './book-math-partition.tsx';
 import { GardenPicture } from './book-math-garden.tsx';
 import { AwardsPicture } from './book-math-awards.tsx';
+import { VennPicture } from './book-math-venn.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -138,6 +139,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'partition': return <PartitionPicture tool={tool} step={step} fraction={t}/>;
     case 'garden': return <GardenPicture tool={tool} step={step} fraction={t}/>;
     case 'awards': return <AwardsPicture tool={tool} step={step} fraction={t}/>;
+    case 'venn': return <VennPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

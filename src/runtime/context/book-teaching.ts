@@ -12,6 +12,7 @@ import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.
 import { tileRead, tileContour, mat, stampNames } from '../../schema/book-math-mosaic.ts';
 import { edgeParts, readPaint } from '../../schema/book-math-border.ts';
 import { dividerMark, readDividers } from '../../schema/book-math-partition.ts';
+import { allNames, memberPlaces } from '../../schema/book-math-venn.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
@@ -363,6 +364,13 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       if(!ids?.length)return position;
       const marks=ids.map(i=>i<graph.width-1?'距左边'+(i+1)+'分米的竖线':'距上边'+(i-graph.width+2)+'分米的横线');
       return position+'画了'+marks.join('、')+'。'+dividerMark(graph,strokes)+'。';
+    }
+    if (graph.kind === 'members') {
+      const groups=memberPlaces(graph,strokes);
+      if(!groups||!strokes.length)return position;
+      const detail=groups.map((g,i)=>['左边','中间','右边'][i]+'放了'+(g.join('、')||'零人'));
+      const left=allNames(graph).filter(n=>!groups.some(g=>g.includes(n)));
+      return position+detail.join('，')+'。'+(left.length?'还没摆的是'+left.join('、')+'。':'');
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

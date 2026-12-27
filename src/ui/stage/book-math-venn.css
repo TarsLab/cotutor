@@ -1,0 +1,13 @@
+/* 名字和放置位置同步显示。小屏可以直接从原名单读出每个人被放在左、中还是右。 */
+.bk-venn { width:min(100%,780px); text-align:center; container-type:inline-size; font-size:max(16px,.82em); }
+.bk-venn svg { display:block; width:100%; margin:.6em auto; }
+.bk-venn-list { display:grid; grid-template-columns:repeat(6,1fr); margin:.45em auto; gap:.24em; }
+.bk-venn-list strong { grid-column:1/-1; color:#16495b; }
+.bk-venn-list button { min-height:44px; border:1px solid #98c0ca; border-radius:.4em; color:#16495b;
+  font:inherit; padding:.15em .1em; background:#fff; touch-action:manipulation; }
+.bk-venn-list small { display:block; font-size:15px; }
+.bk-venn-list button[data-region="0"] { background:#ddedfc; color:#1367a6; }
+.bk-venn-list button[data-region="1"] { background:#ffede0; color:#a54314; }
+.bk-venn-list button[data-region="2"] { background:#d9f5e9; color:#087464; }
+@container (max-width:510px){.bk-venn-list { grid-template-columns:repeat(3,1fr); }}
+@container (max-width:240px){.bk-venn-list { grid-template-columns:repeat(2,1fr); }}

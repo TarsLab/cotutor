@@ -11,6 +11,7 @@ import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-
 import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.ts';
 import { tileRead, tileContour, mat, stampNames } from '../../schema/book-math-mosaic.ts';
 import { edgeParts, readPaint } from '../../schema/book-math-border.ts';
+import { dividerMark, readDividers } from '../../schema/book-math-partition.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
@@ -356,6 +357,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const missing=edgeParts(graph.shape).flatMap((_,i)=>list.includes(i)?[]:[i+1]);
       return position+(missing.length?'从图上起点顺着边看，还没描到第'+missing.join('、')+'段。':'外面一周已经描完。')+
         (graph.surface?(list.includes(n)?'内部已经涂色。':'内部还没涂色。'):'');
+    }
+    if (graph.kind === 'dividers') {
+      const ids=readDividers(graph,strokes);
+      if(!ids?.length)return position;
+      const marks=ids.map(i=>i<graph.width-1?'距左边'+(i+1)+'分米的竖线':'距上边'+(i-graph.width+2)+'分米的横线');
+      return position+'画了'+marks.join('、')+'。'+dividerMark(graph,strokes)+'。';
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

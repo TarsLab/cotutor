@@ -23,7 +23,7 @@ interface Props {
 }
 type Pointer=PointerEvent<SVGSVGElement>;
 export function DotBoard({id,label,points,disabled,width=800,height=340,radius=40,children,name,select,join,preview,pressed}:Props) {
-  const gesture=useRef<{id:number;from:number;moved:boolean}|undefined>(undefined);
+  const gesture=useRef<{id:number;from:number;moved:boolean;x:number;y:number}|undefined>(undefined);
   const click=useRef<number|undefined>(undefined);
   const [cursor,aim]=useState<Point>();
   function locate(e:Pick<Pointer,'clientX'|'clientY'|'currentTarget'>) {
@@ -51,7 +51,7 @@ export function DotBoard({id,label,points,disabled,width=800,height=340,radius=4
       if (i<0) return;
       e.stopPropagation();
       capturePencil(e);
-      gesture.current={id:e.pointerId,from:i,moved:false};
+      gesture.current={id:e.pointerId,from:i,moved:false,x:e.clientX,y:e.clientY};
     }}
     onPointerMove={e=>{
       const p=gesture.current;
@@ -64,7 +64,8 @@ export function DotBoard({id,label,points,disabled,width=800,height=340,radius=4
       const p=gesture.current;
       if(p?.id!==e.pointerId) return;
       gesture.current=undefined; aim(undefined);
-      const {i}=locate(e);
+      // 放大手写格在抬手的捕获阶段收起，整张答卷可能已经移位。原地轻点按落指时的点算。
+      const i=!p.moved && Math.hypot(e.clientX-p.x,e.clientY-p.y)<=4 ? p.from : locate(e).i;
       if (i<0 || disabled) return;
       if(i!==p.from) join?.(p.from,i);
       else if(!p.moved) select(i);

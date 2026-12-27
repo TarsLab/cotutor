@@ -51,6 +51,7 @@ import { decimalOrderDrawing } from './book-math-decimal-order.ts';
 import { overlapDrawing } from './book-math-overlap.ts';
 import { decimalCardsDrawing } from './book-math-decimal-cards.ts';
 import { studyMapDrawing } from './book-math-study-map.ts';
+import { partitionDrawing, dividerMark } from './book-math-partition.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -225,6 +226,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'studyMap':
       studyMapDrawing(tool, drawing);
       break;
+    case 'partition':
+      partitionDrawing(tool, drawing);
+      break;
     case 'placeSum':
       sumDrawing(tool, drawing);
       break;
@@ -287,6 +291,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'outline') return outlineMark(blank, strokes);
   if (blank.kind === 'mosaicTiles') return tileMark(blank, strokes);
   if (blank.kind === 'paint') return paintMark(blank, strokes);
+  if (blank.kind === 'dividers') return dividerMark(blank, strokes);
   if (blank.kind === 'strides') return strideMark(blank, strokes);
   if (blank.kind === 'fleet') return fleetMark(blank, strokes);
   if (blank.kind === 'trip') return tripMark(blank, strokes);

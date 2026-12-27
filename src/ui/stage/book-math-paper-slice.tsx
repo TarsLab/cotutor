@@ -11,7 +11,7 @@ function Sheet({tool,rows,pick,fraction=0,next}:{tool:PaperSlice;rows:number[][]
   const recent=rows.at(-1),current=recent?.length===1?recent[0]:undefined;
   return <g textAnchor="middle" strokeLinejoin="round">
     <polygon points={ps.join(' ')} fill="#f7f2dd" stroke="#2b515d" strokeWidth="5"/>
-    {v.pieces.map((part,i)=><polygon key={i} points={part.join(' ')} fill={tones[i]} stroke="#254956" strokeWidth="4"/>)}
+    {v.pieces.map((part,i)=><polygon key={i} points={part.join(' ')} fill={tones[i%tones.length]} stroke="#254956" strokeWidth="4"/>)}
     {rows.map(([a,b],i)=>b===undefined?null:
       <path key={i} d={'M'+points[a]+'L'+points[b]} stroke="#a43a19" strokeWidth="6" strokeDasharray="10 6"/>)}
     {current!==undefined&&next!==undefined&&<path d={'M'+points[current]+'L'+along(points[current],points[next],fraction)}
@@ -50,7 +50,7 @@ export function PaperSliceLab({tool,id,ink,disabled,onChange}:{tool:PaperSlice;i
     onChange(cutInk(draft===undefined?[...rows,[i]]:[...rows.slice(0,-1),[draft,i]]));
   };
   return <div className="bk-slice" data-paper-cell={id}>
-    <small>依次点两个点连一条线，画{n===1?'一':'两'}条。{full?'再看看分出的每一块。':''}</small>
+    <small>依次点两个点连一条线，画{['','一','两','三'][n]}条。{full?'再看看分出的每一块。':''}</small>
     <svg viewBox={points.length===6?'159 0 482 340':'86 0 628 340'} aria-label="在纸上选点"><Sheet tool={tool} rows={rows} pick={pick}/></svg>
     {!full&&<div className="bk-math-options" data-paper-nav>
       {points.map((_,i)=><button key={i} type="button" onClick={()=>pick(i)} disabled={disabled} aria-pressed={draft===i}>{i+1}</button>)}

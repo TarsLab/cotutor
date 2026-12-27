@@ -36,7 +36,8 @@ async function load(file: File): Promise<Preview> {
 
 function PreviewPage() {
   const [options, change] = useState(demos);
-  const [index, select] = useState(0);
+  // 本地试课索引可直接指向某一版。锚点只在已内嵌的程序里选择，不从文件或网络加载。
+  const [index, select] = useState(() => Math.max(0, demos.findIndex(d => d.program.id === location.hash.slice(1))));
   const [failed, fail] = useState(false);
   const [revision, reload] = useState(0);
   const [hint, notice] = useState('');
@@ -56,11 +57,14 @@ function PreviewPage() {
       notice('已打开 ' + file.name);
     } catch { notice('请选含一个互动程序的讲稿包'); }
   }
-  return <main>
+  return <main data-many={options.length > 3 || undefined}>
     <header>
       <div><small>随书互动　/　第 {page} 页</small><h1>{title}</h1></div>
-      <nav>{options.map((o, i) => <button key={i} type="button" aria-pressed={i === index}
-        onClick={() => show(i)}>{o.label}</button>)}</nav>
+      <nav aria-label="选互动题">{options.map((o, i) => {
+        const same = options.some((other, n) => n !== i && other.program.label === o.program.label);
+        return <button key={i} type="button" aria-pressed={i === index} title={'第 ' + o.page + ' 页 · ' + o.title}
+          onClick={() => show(i)}>{same ? o.label : o.program.label}</button>;
+      })}</nav>
     </header>
     {bundle && !failed ? <ProgramPlayer key={id + '-' + revision} bundle={bundle} saved={saved.current.get(bundle.source) ?? ''}
       save={s => saved.current.set(bundle.source, s)} fallback={() => fail(true)}/> :

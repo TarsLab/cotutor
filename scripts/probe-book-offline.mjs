@@ -73,6 +73,17 @@ try {
   });
   assert.equal(clips.length, 16);
   assert.ok(clips.every(([duration, sound]) => duration > 1 && sound));
+  // 同名玩法在切题栏仍要能区分。带编号的入口从文件冷开时就能选中对应那一版。
+  const labels = await page.locator('nav button').allTextContents();
+  assert.equal(new Set(labels).size, 2);
+  const second = await page.evaluate(() => JSON.parse(document.getElementById('programs').textContent)[1].program.id);
+  for (const [hash, index] of [[second, 1], ['missing', 0]]) {
+    await page.goto('about:blank');
+    await page.goto(pathToFileURL(resolve(html)).href + '#' + hash);
+    await action('spin').waitFor();
+    assert.equal(await page.locator('nav button[aria-pressed=true]').textContent(), labels[index]);
+    assert.equal(await game.locator('svg path').count(), (index ? 6 : 4) + 3);
+  }
   for (const [i, path] of [a, b].entries()) {
     await file.setInputFiles(resolve(path));
     await page.locator('footer span').filter({ hasText: i ? 'B.zones.json' : 'A.zones.json' }).waitFor();

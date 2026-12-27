@@ -359,8 +359,21 @@ try {
     width:1456, height:1019, tones:.173, ink:.329, rain:.442, water:.516, sun:.58, still:.733, gust:.805, sway:.884 } };
   const frostbirch: LandscapeDesign = { ...controls, renderer:'frostbirch', art:{
     width:727, height:940, window:.152, snow:.31, tassel:.547, quiet:.662, shine:.748, dawn:.863 } };
+  const fifthSha = '86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438';
+  const fifthFolder = join(dir, '.cotutor', 'book-films', fifthSha);
+  await mkdir(fifthFolder, { recursive:true });
+  const earlygrass: LandscapeDesign = { ...controls, renderer:'earlygrass', art:{
+    width:742, height:429, eaves:.112, drizzle:.203, green:.284, bend:.506, blade:.933 } };
+  const firstsnow: LandscapeDesign = { ...controls, renderer:'firstsnow', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:1492, height:1057, gale:.152, calm:.206, flakes:.244, night:.331, crack:.384, sun:.488,
+    willow:.582, pine:.659, gust:.706, spray:.762, bow:.793, corn:.929 } };
+  const finch: LandscapeDesign = { ...controls, renderer:'finch', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:252, height:150, cover:.141, peek:.269, out:.327, fly:.405, desk:.506, cup:.583,
+    sip:.618, paper:.669, nib:.731, home:.801, shoulder:.888, still:.903, sleep:.951, write:.983 } };
+  const pyramid: LandscapeDesign = { ...controls, renderer:'pyramid', art:{
+    width:746, height:378, side:.161, measure:.335, high:.492, turn:.628, base:.806, returning:.888 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
-    [fourthFolder,fourthSha],[lowerFolder,lowerSha]] as const;
+    [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -377,6 +390,7 @@ try {
     [12,'天窗',skylight], [21,'琥珀',amber], [69,'海上日出',sunrise], [71,'记金华的双龙洞',cave],
     [7,'宿新市徐公店',butterfly], [9,'乡下人家',farm], [15,'三月桃花水',springwater], [43,'绿',emerald],
     [45,'白桦',frostbirch], [47,'在天晴了的时候',afterrain], [59,'白鹅',goose], [119,'挑山工',porter],
+    [98,'早春呈水部张十八员外',earlygrass], [99,'第一场雪',firstsnow], [12,'珍珠鸟',finch], [73,'金字塔',pyramid],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -390,7 +404,8 @@ try {
       'stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart'].includes(design.renderer);
     const lower = ['skylight','amber','sunrise','cave',
       'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(design.renderer);
-    const [shelf, edition] = shelves[lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const fifth = ['earlygrass','firstsnow','finch','pyramid'].includes(design.renderer);
+    const [shelf, edition] = shelves[fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -471,6 +486,14 @@ try {
   rejectArt(emerald, { rain:.54 });
   rejectArt(frostbirch, { snow:.56 });
   rejectArt(frostbirch, { shine:.892 });
+  rejectArt(earlygrass, { bend:.26 });
+  rejectArt(earlygrass, { width:746 });
+  rejectArt(firstsnow, { flakes:.177 });
+  rejectArt(firstsnow, { spray:.649 });
+  rejectArt(finch, { still:.883 });
+  rejectArt(finch, { home:.941 });
+  rejectArt(pyramid, { base:.61 });
+  rejectArt(pyramid, { high:.611 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });

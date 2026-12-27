@@ -319,6 +319,8 @@ export const LANDSCAPE_JS = String.raw`
     if (data.version !== 1 || !data.ink?.startsWith('data:image/png;base64,')) throw new Error('ink');
     const design = p.design = data.design ?? legacyLandscape;
     const {slider, sound} = design;
+    // 看图比较高度和面积时先只听朗读。孩子仍可单独打开远近风声。
+    if (design.renderer === 'pyramid') p.sound = false;
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
@@ -331,7 +333,8 @@ export const LANDSCAPE_JS = String.raw`
       'tide', 'xilin', 'creeper', 'yihe',
       'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart',
       'cave', 'skylight', 'sunrise', 'amber',
-      'porter', 'butterfly', 'afterrain', 'goose', 'farm', 'springwater', 'emerald', 'frostbirch'].includes(design.renderer));
+      'porter', 'butterfly', 'afterrain', 'goose', 'farm', 'springwater', 'emerald', 'frostbirch',
+      'earlygrass', 'firstsnow', 'finch', 'pyramid'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;

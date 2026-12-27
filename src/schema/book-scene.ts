@@ -652,6 +652,29 @@ const frostbirch = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.window,a.snow,.5,a.tassel,a.quiet,a.shine,a.dawn,1),
   '近枝流苏、金晖和朝霞按诗节出现');
 
+// 五上。诗的题目和作者是同一段朗读，草芽的位置只随镜头俯仰改变。
+const earlygrass = z.strictObject({
+  renderer:z.literal('earlygrass'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(742), height:z.literal(429), eaves:unit, drizzle:unit, green:unit, bend:unit, blade:unit }),
+}).refine(({art:a}) => inOrder(0,a.eaves,a.drizzle,a.green,.5,a.bend,a.blade,1), '先远看草色，再俯身看疏芽');
+const firstsnow = z.strictObject({
+  renderer:z.literal('firstsnow'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(1057), gale:unit, calm:unit, flakes:unit, night:unit,
+    crack:unit, sun:unit, willow:unit, pine:unit, gust:unit, spray:unit, bow:unit, corn:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.gale,a.calm,a.flakes,a.night,a.crack,a.sun,.5,a.willow,a.pine,a.gust,a.spray,a.bow,a.corn,1)
+  && accentsFit(s,clock.marks.at(-1)!), '风停后下雪，夜里断枝，天晴再看树上飞落的雪末');
+const finch = z.strictObject({
+  renderer:z.literal('finch'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(252), height:z.literal(150), cover:unit, peek:unit, out:unit, fly:unit, desk:unit,
+    cup:unit, sip:unit, paper:unit, nib:unit, home:unit, shoulder:unit, still:unit, sleep:unit, write:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.cover,a.peek,a.out,a.fly,.5,a.desk,a.cup,a.sip,a.paper,a.nib,a.home,a.shoulder,a.still,a.sleep,a.write,1)
+  && accentsFit(s,clock.marks.at(-1)!), '先到杯沿，再到笔尖，归笼后另一天才落肩、停笔、睡着');
+const pyramid = z.strictObject({
+  renderer:z.literal('pyramid'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(378), side:unit, measure:unit, high:unit, turn:unit,
+    base:unit, returning:unit }),
+}).refine(({art:a}) => inOrder(0,a.side,a.measure,a.high,.5,a.turn,a.base,a.returning,1), '侧面比高度，转到正上方看塔基');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -666,6 +689,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart,
   cave, skylight, sunrise, amber,
   porter, butterfly, afterrain, goose, farm, springwater, emerald, frostbirch,
+  earlygrass, firstsnow, finch, pyramid,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

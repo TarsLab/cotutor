@@ -97,6 +97,7 @@ import { areaStripTool, areaStripProblem } from './book-math-area-strip-source.t
 import { sumGridTool, sumGridProblem, sumGroupsShape } from './book-math-sum-grid-source.ts';
 import { makeFormulaTool, makeFormulaProblem, formulaKeysShape } from './book-math-make-formula-source.ts';
 import { cubeViewsTool, cubeViewsProblem, cubeMarksShape } from './book-math-cube-views-source.ts';
+import { operationLawTool, operationLawProblem } from './book-math-operation-law-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -119,7 +120,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -674,6 +675,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'cubeViews') {
       const issue = cubeViewsProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'operationLaw') {
+      const issue = operationLawProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]), !!part.coupled);
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

@@ -2,6 +2,7 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
+import { lawExample } from './book-math-operation-law.ts';
 import { isNumberTable } from './book-math-number-workshop.ts';
 import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
@@ -61,7 +62,7 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
   if (plan?.layout === 'mathLesson') {
-    const joint = (part: typeof plan.parts[number]) => part.coupled || isNumberTable(part);
+    const joint = (part: typeof plan.parts[number]) => part.coupled || isNumberTable(part) || lawExample(part);
     if (!cell) return plan.parts.some(joint);
     const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
     return plan.parts.some((part, i) => joint(part) && plan.fields[i].includes(slot));

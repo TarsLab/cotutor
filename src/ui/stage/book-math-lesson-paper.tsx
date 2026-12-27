@@ -35,6 +35,7 @@ import { AreaStripLab } from './book-math-area-strip.tsx';
 import { SumGridLab } from './book-math-sum-grid.tsx';
 import { MakeFormulaLab } from './book-math-make-formula.tsx';
 import { CubeViewsLab } from './book-math-cube-views.tsx';
+import { LawExamplePaper } from './book-math-operation-law.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -152,7 +153,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -305,6 +306,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'frequency' && (part.tool.ask==='分组'||part.tool.ask==='合计') ?
         <StatFields title={part.tool.ask==='合计'?'合计人数':part.tool.groups[0].name+'人数'}
           items={binNames(part.tool)} field={i=>field(group,i)}/> :
+      part.tool.kind === 'operationLaw' && !part.tool.numbers ? <LawExamplePaper tool={part.tool} field={i=>field(group,i)}/> :
       part.tool.kind === 'cageTable' ? <CageTablePaper tool={part.tool} field={i=>field(group,i)}/> :
       part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatFields title={part.tool.rows[part.tool.from].name} items={part.tool.items} vertical={part.tool.vertical}

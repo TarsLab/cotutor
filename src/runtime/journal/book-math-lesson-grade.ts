@@ -4,6 +4,7 @@
  */
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
+import { lawExample, lawMismatches } from '../../schema/book-math-operation-law.ts';
 import { isAboveHundredMillion, isNumberTable } from '../../schema/book-math-number-workshop.ts';
 import { formulaMatches } from '../../schema/book-math-make-formula.ts';
 import { mathText, independentSteps } from '../../schema/book-math-order.ts';
@@ -20,7 +21,7 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   const field = mathSlot(plan, cell);
   if (!field || !read || read === '?') return 'unclear';
   const { part, column, blank } = field;
-  if (isNumberTable(part)) return 'unclear';
+  if (isNumberTable(part)||lawExample(part)) return 'unclear';
   const answers: string[] = JSON.parse(key);
   if (part.tool.kind === 'makeFormula' && blank.kind === 'formulaKeys') {
     return formulaMatches(part.tool, read) ? 'correct' : 'retry';
@@ -55,7 +56,8 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
   const incomplete = group.filter((_, i) => !values[i] || values[i] === '?');
   if (incomplete.length) return { verdict: 'unclear', corrections: incomplete };
   const table = isNumberTable(field.part);
-  if (!table && !field.part.coupled) {
+  const example=lawExample(field.part);
+  if (!table && !example && !field.part.coupled) {
     if (group.length !== 1) return { verdict: 'unclear' };
     const verdict = gradeMathBlank(plan, group[0], values[0]!, keys.get(group[0])!);
     return verdict === 'correct' ? { verdict } : { verdict, corrections: group };
@@ -64,6 +66,11 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
     const slot = mathSlot(plan, cell);
     return slot?.part !== field.part || slot.column !== i;
   })) return { verdict: 'unclear' };
+  if (example) {
+    const mismatch=lawMismatches(example,values.map(v=>mathText(v!)));
+    if (!mismatch)return {verdict:'unclear'};
+    return mismatch.length?{verdict:'retry',corrections:mismatch.map(i=>group[i])}:{verdict:'correct'};
+  }
   if (table) {
     if (values.length !== 12 || values.some(v => v !== '空' && !/^[0-9]$/.test(v!))) return { verdict:'unclear' };
     const value = values.map(v => v === '空' ? ' ' : v).join('').trimStart();

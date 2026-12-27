@@ -1,0 +1,38 @@
+/** 自举例子只看交换、结合的对应位置。数字变大或相等仍然成立，偶然同值的别的式子不算例子。 */
+import assert from 'node:assert/strict';
+import type {MathLessonPlan} from '../src/schema/book-activity.ts';
+import {operationLawProblem,operationLawTool} from '../src/schema/book-math-operation-law-source.ts';
+import {lawMismatches,lawWork} from '../src/schema/book-math-operation-law.ts';
+import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+
+for(const law of ['加法交换律','乘法交换律','加法结合律','乘法结合律']){
+  const t=operationLawTool.parse({kind:'operationLaw',law});
+  const {values,first,last,count}=lawWork(t);
+  const blanks=values.map((_,i)=>({kind:'digits' as const,label:'第'+i+'项'}));
+  const keys=values.map(v=>[String(v)]);
+  assert.equal(operationLawProblem(t,blanks,[first+'＝'+last],keys,false),undefined);
+  assert.ok(operationLawProblem(t,blanks,[first+'＝'+last],keys.slice().reverse().map((v,i)=>i?v:['100']),false));
+  const group=values.map((_,i)=>'格'+i);
+  const plan={groups:[group],fields:[values.map((_,i)=>i)],parts:[{tool:t,blanks}]} as MathLessonPlan;
+  const good=count===2?['0','432','432','0']:['20','2','5','20','2','5'];
+  const row=(v:(string|undefined)[])=>gradeMathRow(plan,group,v,new Map());
+  assert.equal(row(good).verdict,'correct');
+  assert.equal(row(good.map(()=>'88')).verdict,'correct');
+  assert.equal(row(good.map((s,i)=>i?s:undefined)).verdict,'unclear');
+  assert.equal(row(good.map((s,i)=>i?s:'3+5')).verdict,'unclear');
+  assert.equal(gradeMathBlank(plan,group[1],good[1],'[]'),'unclear');
+  const wrong=good.slice();wrong[0]='108';
+  assert.deepEqual(row(wrong),{verdict:'retry',corrections:[group[0],group[3]]});
+  assert.equal(row(count===2?['1','5','2','4']:['1','2','3','3','1','2']).verdict,'retry');
+  assert.deepEqual(lawMismatches(t,good),[]);
+}
+for(const [law,numbers,demo] of [['乘法分配律',[4,2,25],'(4+2)×25＝4×25+2×25'],['左分配',[25,4,2],'25×(4+2)＝25×4+25×2'],
+  ['连减',[234,66,34],'234−66−34＝234−(66+34)'],['连除',[330,5,2],'330÷5÷2＝330÷(5×2)']] as const){
+  const t=operationLawTool.parse({kind:'operationLaw',law,numbers});
+  assert.equal(operationLawProblem(t,[],[demo],[],false),undefined);
+  assert.ok(operationLawProblem(t,[],[demo.replace('＝','≠')],[],false));
+}
+console.log('自举例、等值错位、按整行复核和分配验算通过');
+const reversed=operationLawTool.parse({kind:'operationLaw',law:'乘法结合律',other:true,reverse:true});
+assert.equal(lawWork(reversed).first,'8×(6×4)');
+assert.equal(lawWork(reversed).last,'(8×6)×4');

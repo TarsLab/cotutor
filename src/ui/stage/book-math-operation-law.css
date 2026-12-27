@@ -1,0 +1,9 @@
+/* 完整的运算符和括号留在手写格之间。窄屏拆成两行，避免跨行后看不出等号两边。 */
+.bk-law-example,.bk-law-example>div { display:flex; align-items:center; justify-content:center; gap:.1em; }
+.bk-law-example { flex-wrap:wrap; margin-block:.5em; row-gap:.4em; }
+.bk-law-example > div { white-space:nowrap; }
+.bk-law-example .bk-blank-target { width:clamp(44px,14vw,108px); }
+@media (max-width:389px) {
+  .bk-law-example > div { gap:0; font-size:15px; }
+  .bk-law-example .bk-blank-target { width:44px; }
+}

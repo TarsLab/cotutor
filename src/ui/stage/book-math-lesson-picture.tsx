@@ -21,6 +21,7 @@ import { PuzzlePicture } from './book-math-division-puzzle.tsx';
 import { MirrorPicture } from './book-math-mirror.tsx';
 import { MotionPicture, OverlayPicture } from './book-math-motion.tsx';
 import { CutoutPicture } from './book-math-paper-cut.tsx';
+import { TurnPicture } from './book-math-turn-series.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -82,6 +83,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'motion': return <MotionPicture tool={tool} step={step} fraction={t}/>;
     case 'overlay': return <OverlayPicture tool={tool} step={step} fraction={t}/>;
     case 'paperCut': return <CutoutPicture tool={tool} step={step} fraction={t}/>;
+    case 'turnSeries': return <TurnPicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

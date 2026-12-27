@@ -20,7 +20,7 @@ function Carriage({item}:{item:Motion['item']}) {
     <circle cx="53" cy="41" r="9" fill="#0c897c"/>
   </g>;
 }
-function SpinShape({item}:{item:Motion['item']}) {
+export function SpinShape({item}:{item:Motion['item']}) {
   if (item==='clock') return <path d="M0 10V-94M-12 -85L0 -113L12 -85Z" fill={ink} stroke={ink} strokeWidth="9" strokeLinejoin="round"/>;
   if (item==='quarter') return <g>
     <circle r="114" fill="#fafdff" stroke={ink} strokeWidth="4"/>

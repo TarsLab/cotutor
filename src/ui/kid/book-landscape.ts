@@ -174,6 +174,11 @@ export const LANDSCAPE_JS = String.raw`
   // 短音跟着朗读经过相应的动作响一次。暂停时让这一声自然落下，跳读不补播。
   const landscapeOneShot = (p, previous, at, { clip, gain }) => {
     if (RD.mode !== 'playing' || !(previous < at && at <= p.time) || p.time - previous > .35) return;
+    // WebKit 调速后恢复时，录音可能在约 230 ms 内两次经过同一个字（2026-12-27）。
+    // 用独立的音效时钟挡住这一次回摆，两个不同的动作仍可紧挨着响。
+    const now = p.ctx.currentTime;
+    if (p.lastShot?.at === at && now - p.lastShot.when < .5) return;
+    p.lastShot = { at, when:now };
     p.oneShot?.stop();
     const source = p.oneShot = p.ctx.createBufferSource(), level = p.ctx.createGain();
     source.buffer = p.buffers[0];
@@ -233,7 +238,8 @@ export const LANDSCAPE_JS = String.raw`
       if (p.design.renderer === 'reef' || p.design.renderer === 'avenue' ||
           p.design.renderer === 'deepsea' || p.design.renderer === 'lotuspond' ||
           p.design.renderer === 'swallows' || p.design.renderer === 'gust' || p.design.renderer === 'millpond' ||
-          p.design.renderer === 'soap' || p.design.renderer === 'creeper') cue = 0;
+          p.design.renderer === 'soap' || p.design.renderer === 'creeper' ||
+          p.design.renderer === 'burrow' || p.design.renderer === 'sparrow') cue = 0;
     }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
@@ -322,7 +328,8 @@ export const LANDSCAPE_JS = String.raw`
       'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert',
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
       'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
-      'tide', 'xilin', 'creeper', 'yihe'].includes(design.renderer));
+      'tide', 'xilin', 'creeper', 'yihe',
+      'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;

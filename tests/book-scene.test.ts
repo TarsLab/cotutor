@@ -310,6 +310,23 @@ try {
     art:{ width:1492, height:1080, buds:.118, threads:.362, touch:.458, pads:.525, bend:.61, close:.753, wilt:.872 } };
   const yihe: LandscapeDesign = { ...controls, renderer:'yihe', sound:fields.sound,
     art:{ width:1491, height:1035, gallery:.216, hill:.375, overlook:.536, shore:.694, arches:.83, lion:.947 } };
+  const stargaze: LandscapeDesign = { ...controls, renderer:'stargaze', sound:fields.sound,
+    art:{ width:743, height:526, gate:.295, garden:.423, deck:.612, rock:.76, dream:.862 } };
+  const egrets: LandscapeDesign = { ...controls, renderer:'egrets', sound:sanqu.sound,
+    art:{ width:747, height:888, carry:.36, turn:.49, water:.669, blush:.849 } };
+  const echo: LandscapeDesign = { ...controls, renderer:'echo', sound:whisker.sound,
+    art:{ width:748, height:900, wire:.199, eyes:.305, ears:.447, mouth:.556, pulse:.643, bounce:.729, radar:.823, screen:.944 } };
+  const burrow: LandscapeDesign = { ...controls, renderer:'burrow', sound:fields.sound,
+    art:{ width:374, height:283, door:.234, terrace:.384, bend:.587, chamber:.677, dig:.748, push:.836, look:.957 } };
+  const thirdHit = { at:8, clip:[52,54] as [number,number], gain:.22 };
+  const pangu: LandscapeDesign = { ...controls, renderer:'pangu', sound:{...controls.sound, accents:[firstHit,secondHit,thirdHit]},
+    art:{ width:1490, height:243, crack:.163, axe:.254, sky:.355, earth:.423, hold:.519, fall:.681, cloud:.772, sun:.824, moon:.874, hill:.911 } };
+  const jingwei: LandscapeDesign = { ...controls, renderer:'jingwei', sound:sanqu.sound,
+    art:{ width:747, height:1154, branch:.106, drop:.357, back:.552, stone:.627, splash:.865 } };
+  const sparrow: LandscapeDesign = { ...controls, renderer:'sparrow', sound:sanqu.sound,
+    art:{ width:1492, height:1237, slow:.151, chick:.258, close:.446, dive:.476, land:.566, guard:.663, retreat:.817 } };
+  const rampart: LandscapeDesign = { ...controls, renderer:'rampart', sound:whisker.sound,
+    art:{ width:743, height:505, climb:.195, bricks:.327, hole:.437, look:.54, tower:.655, stone:.78, ridge:.928 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],[fourthFolder,fourthSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
@@ -322,6 +339,8 @@ try {
     [63,'胡萝卜先生的长胡子',whisker], [77,'肥皂泡',soap], [92,'暴风雨来临之前',gust], [94,'我们奇妙的世界',wonders],
     [55,'赵州桥',zhaozhou], [11,'荷花',lotuspond], [39,'海底世界',deepsea], [89,'火烧云',sunset],
     [7,'观潮',tide], [39,'题西林壁',xilin], [41,'爬山虎的脚',creeper], [82,'颐和园',yihe],
+    [10,'繁星',stargaze], [12,'秋晚的江上',egrets], [24,'夜间飞行的秘密',echo], [44,'蟋蟀的住宅',burrow],
+    [53,'盘古开天地',pangu], [55,'精卫填海',jingwei], [67,'麻雀',sparrow], [79,'长城',rampart],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -331,7 +350,8 @@ try {
       'reef','birch','westlake','concert'].includes(design.renderer);
     const spring = ['zhaozhou','lotuspond','deepsea','sunset',
       'sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(design.renderer);
-    const fourth = ['tide','xilin','creeper','yihe'].includes(design.renderer);
+    const fourth = ['tide','xilin','creeper','yihe',
+      'stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart'].includes(design.renderer);
     const [shelf, edition] = shelves[fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -350,7 +370,8 @@ try {
     rejectArt(design, { height:1 });
   }
   for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea,
-    sanqu, swallows, prawns, whisker, soap, gust, wonders, tide, yihe]) {
+    sanqu, swallows, prawns, whisker, soap, gust, wonders, tide, yihe,
+    stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
@@ -374,6 +395,18 @@ try {
   rejectArt(creeper, { wilt:.753 });
   rejectArt(yihe, { overlook:.33 });
   rejectArt(yihe, { lion:.83 });
+  rejectArt(stargaze, { rock:.55 });
+  rejectArt(egrets, { turn:.32 });
+  rejectArt(echo, { ears:.305 });
+  rejectArt(echo, { bounce:.631 });
+  rejectArt(burrow, { bend:.37 });
+  rejectArt(burrow, { push:.747 });
+  rejectArt(pangu, { axe:.15 });
+  rejectArt(pangu, { cloud:.68 });
+  rejectArt(jingwei, { stone:.505 });
+  rejectArt(sparrow, { dive:.441 });
+  rejectArt(sparrow, { retreat:.656 });
+  rejectArt(rampart, { hole:.55 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });
@@ -503,6 +536,10 @@ try {
   // 同一个远声文件先排一或两组循环，之后才是按句播放的短音。两声可以首尾相接。
   rejectSound(swallows, { ...fields.sound, accents:[{ ...firstHit,clip:[3,4] },secondHit] });
   rejectSound(swallows, { ...fields.sound, accents:[firstHit] });
+  rejectSound(echo, { ...controls.sound, accents:[firstHit] });
+  rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit] });
+  rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit,{ ...thirdHit,clip:[51,54] }] });
+  rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit,{ ...thirdHit,at:10 }] });
   rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,at:3 }] });
   rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,clip:[50.8,52] }] });
   rejectSound(whisker, { ...controls.sound, accents:[firstHit,{ ...secondHit,at:10 }] });

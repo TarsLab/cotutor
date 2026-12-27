@@ -17,6 +17,8 @@ const CHINESE_4A = 'a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const fourthAutumn: Bindings = {
   tide:'观潮@7', xilin:'题西林壁@39', creeper:'爬山虎的脚@41', yihe:'颐和园@82',
+  stargaze:'繁星@10', egrets:'秋晚的江上@12', echo:'夜间飞行的秘密@24', burrow:'蟋蟀的住宅@44',
+  pangu:'盘古开天地@53', jingwei:'精卫填海@55', sparrow:'麻雀@67', rampart:'长城@79',
 };
 const thirdSpring: Bindings = {
   sanqu:'三衢道中@8', swallows:'燕子@9', millpond:'池子与河流@28', prawns:'小虾@43',

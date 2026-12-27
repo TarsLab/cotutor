@@ -448,8 +448,9 @@ const sunset = z.strictObject({
 const accent = z.strictObject({ at:time, clip:span, gain:unit });
 const oneAccent = sound.extend({ accents:z.tuple([accent]) });
 const twoAccents = sound.extend({ accents:z.tuple([accent,accent]) });
+const threeAccents = sound.extend({ accents:z.tuple([accent,accent,accent]) });
 const springBirds = fourTracks.safeExtend({ accents:z.tuple([accent,accent]) });
-function accentsFit(s:z.infer<typeof oneAccent | typeof twoAccents | typeof springBirds>, end:number) {
+function accentsFit(s:z.infer<typeof oneAccent | typeof twoAccents | typeof threeAccents | typeof springBirds>, end:number) {
   const tail = 'second' in s ? s.second.far.loop[1] : s.far.loop[1];
   return s.accents.every(({at,clip},i,all) => at > (i ? all[i-1].at : 0) && at < end &&
     clip[0] >= (i ? all[i-1].clip[1] : tail) && clip[1] - clip[0] <= 8);
@@ -524,6 +525,53 @@ const yihe = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.gallery,a.hill,.5,a.overlook,a.shore,a.arches,a.lion,1),
   '穿过长廊到山脚，登高俯望后下到湖岸，走近石桥和石狮');
 
+// 四上第二批。转场值沿滑杆递增。随读允许按正文回到已走过的地方。
+const stargaze = z.strictObject({
+  renderer:z.literal('stargaze'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(743), height:z.literal(526), gate:unit, garden:unit, deck:unit, rock:unit, dream:unit }),
+}).refine(({art:a}) => inOrder(0,a.gate,a.garden,.5,a.deck,a.rock,a.dream,1),
+  '从庭院经菜园到舱面，只有海上的前景摇动');
+const egrets = z.strictObject({
+  renderer:z.literal('egrets'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(747), height:z.literal(888), carry:unit, turn:unit, water:unit, blush:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.carry,a.turn,.5,a.water,a.blush,1) && accentsFit(s,clock.marks.at(-1)!),
+  '先驮斜阳再翻翅，江上有了倒影后苇花才红');
+const echo = z.strictObject({
+  renderer:z.literal('echo'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(748), height:z.literal(900), wire:unit, eyes:unit, ears:unit,
+    mouth:unit, pulse:unit, bounce:unit, radar:unit, screen:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.wire,a.eyes,a.ears,.5,a.mouth,a.pulse,a.bounce,a.radar,a.screen,1)
+  && accentsFit(s,clock.marks.at(-1)!), '先看三次绳铃实验，再看蝙蝠探路和飞机雷达');
+const burrow = z.strictObject({
+  renderer:z.literal('burrow'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(374), height:z.literal(283), door:unit, terrace:unit, bend:unit,
+    chamber:unit, dig:unit, push:unit, look:unit }),
+}).refine(({art:a}) => inOrder(0,a.door,a.terrace,.5,a.bend,a.chamber,a.dig,a.push,a.look,1),
+  '草门和平台在弯道外，进洞观察修建再回头看洞口');
+const pangu = z.strictObject({
+  renderer:z.literal('pangu'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(1490), height:z.literal(243), crack:unit, axe:unit, sky:unit, earth:unit,
+    hold:unit, fall:unit, cloud:unit, sun:unit, moon:unit, hill:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.crack,a.axe,a.sky,a.earth,.5,a.hold,a.fall,a.cloud,a.sun,a.moon,a.hill,1)
+  && accentsFit(s,clock.marks.at(-1)!), '先有裂缝，劈开天地后撑住，倒下后才化生万物');
+const jingwei = z.strictObject({
+  renderer:z.literal('jingwei'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(747), height:z.literal(1154), branch:unit, drop:unit, back:unit, stone:unit, splash:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.branch,a.drop,.5,a.back,a.stone,a.splash,1) && accentsFit(s,clock.marks.at(-1)!),
+  '精卫衔木投海，飞回西山后衔石再去');
+const sparrow = z.strictObject({
+  renderer:z.literal('sparrow'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(1237), slow:unit, chick:unit, close:unit, dive:unit,
+    land:unit, guard:unit, retreat:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.slow,a.chick,a.close,a.dive,.5,a.land,a.guard,a.retreat,1)
+  && accentsFit(s,clock.marks.at(-1)!), '老麻雀落在小麻雀和猎狗之间，猎狗停住再慢慢退开');
+const rampart = z.strictObject({
+  renderer:z.literal('rampart'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(743), height:z.literal(505), climb:unit, bricks:unit, hole:unit,
+    look:unit, tower:unit, stone:unit, ridge:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.climb,a.bricks,a.hole,.5,a.look,a.tower,a.stone,a.ridge,1)
+  && accentsFit(s,clock.marks.at(-1)!), '登城后先看底部礌石孔，再看瞭望口、敌楼和条石，最后回望群山');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -535,6 +583,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   zhaozhou, lotuspond, deepsea, sunset,
   sanqu, swallows, millpond, prawns, whisker, soap, gust, wonders,
   tide, xilin, creeper, yihe,
+  stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

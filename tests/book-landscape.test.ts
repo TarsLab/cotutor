@@ -37,17 +37,24 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
         renderer:'courtyard',art:{ calls:[10,20], rain:[19,21] },
         sound:{ gain:.8,crow:{ clip:[19,23],gain:.25 } }
       }};
-      if (bird === 'whisker') {
-        p.design = { renderer:'whisker',art:{},sound:{ gain:.8,accents:[
+      if (bird === 'whisker' || bird === 'pangu') {
+        p.design = { renderer:bird,art:{},sound:{ gain:.8,accents:[
           { at:6,clip:[10,10.5],gain:.15 }, { at:9,clip:[11,11.75],gain:.14 }
         ] } };
+        if (bird==='pangu') p.design.sound.accents.push({at:12,clip:[13,16],gain:.19});
+        // 同一个字随进度回摆两次经过，相距 220 ms。读者稍后主动重读应再响。
         for (const [manual,limit] of [[1,2],[null,1],[null,2]]) {
           p.manual=manual;
           p.limit=limit;
           // 跳过两句后倒回原处读。模拟回摆、暂停和继续，第二次剪线的声音与第一次不同。
-          for (const t of [0,6.2,9.1,5.9,6.01,5.99,6.03,6.03,8.9,9.01,9.01,9.2]) {
+          for (const t of [0,6.2,9.1,5.9,6.01,5.99,6.03,6.03,8.9,9.01,8.84,9.01,9.2,11.91,12.02,12.02]) {
+            ctx.currentTime += .11;
             p.time=t;
             landscapeMix(p);
+          }
+          if (bird==='pangu') {
+            ctx.currentTime += 2;
+            for (const t of [11.8,12.02]) { p.time=t; landscapeMix(p); }
           }
         }
         return [starts,cue];
@@ -82,10 +89,10 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
-  sounds(bird?: boolean | 'whisker'): [number[][],number];
+  sounds(bird?: boolean | 'whisker' | 'pangu'): [number[][],number];
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
     'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders' |
-    'tide' | 'xilin' | 'creeper' | 'yihe', distance:number, time:number): number;
+    'tide' | 'xilin' | 'creeper' | 'yihe' | 'burrow' | 'sparrow' | 'echo' | 'pangu', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -122,7 +129,12 @@ try {
   // 手动看细丝时不重复触发朗读中的阵风。其余三篇的远近直接随视点走。
   assert.equal(run.preview('creeper',.61,17.5),0);
   for (const r of ['tide','xilin','yihe'] as const) assert.equal(run.preview(r,.31,3),3);
-  assert.deepEqual(run.sounds('whisker'), [[[0,10,.5],[0,11,.75]],9.2]);
+  // 停在洞内也能手动回到平台听鸣声。短促的动作声只跟随正在读的那一篇。
+  assert.equal(run.preview('burrow',.38,52),0);
+  assert.equal(run.preview('sparrow',.22,31),0);
+  for (const r of ['echo','pangu'] as const) assert.equal(run.preview(r,.32,27),27);
+  assert.deepEqual(run.sounds('whisker'), [[[0,10,.5],[0,11,.75]],12.02]);
+  assert.deepEqual(run.sounds('pangu'), [[[0,10,.5],[0,11,.75],[0,13,3],[0,13,3]],12.02]);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
   assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);
   // 翠鸟只在读到本篇入水处响一次。手动拖过、读到别篇、直接跳过和停留不能补响。

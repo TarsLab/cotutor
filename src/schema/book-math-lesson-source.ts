@@ -105,6 +105,7 @@ import { decimalKeyValue } from './book-math-decimal-keys.ts';
 import { unitPartsTool, unitPartsProblem } from './book-math-unit-parts-source.ts';
 import { decimalPlaceTool, decimalPlaceProblem } from './book-math-decimal-place-source.ts';
 import { decimalTrackTool, decimalTrackProblem, scalePointsShape } from './book-math-decimal-track-source.ts';
+import { decimalPaintTool, decimalPaintProblem, decimalFillShape } from './book-math-decimal-paint-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -127,7 +128,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -154,6 +155,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, ...decimalFillShape }),
   z.strictObject({ ...field, ...scalePointsShape }),
   z.strictObject({ ...field, kind:z.literal('decimalKeys'), mode:z.enum(['等值','原样','读法']) }),
   z.strictObject({ ...field, ...factorCutShape }),
@@ -270,6 +272,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'cubeMarks' && (part.tool.kind !== 'cubeViews' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'factorCut' && (part.tool.kind !== 'splitProduct' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'scalePoints' && (part.tool.kind !== 'decimalTrack' || printed.includes(id))) return '请在这题的教具上独立操作';
+      if (b.kind === 'decimalFill' && (part.tool.kind !== 'decimalPaint' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
@@ -716,6 +719,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'decimalTrack') {
       const issue = decimalTrackProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'decimalPaint') {
+      const issue = decimalPaintProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

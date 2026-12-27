@@ -299,7 +299,18 @@ try {
     art:{ width:727, height:346, hush:.27, breeze:.44, gale:.72, calm:.9, flash:[1,2] } };
   const wonders: LandscapeDesign = { ...controls, renderer:'wonders', sound:fields.sound,
     art:{ width:1432, height:1015, shower:.17, pool:.25, dusk:.34, night:.45, sprout:.55, summer:.71, fall:.8, frost:.89, thaw:.96 } };
-  const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha]] as const;
+  const fourthSha = 'a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981';
+  const fourthFolder = join(dir, '.cotutor', 'book-films', fourthSha);
+  await mkdir(fourthFolder, { recursive:true });
+  const tide: LandscapeDesign = { ...controls, renderer:'tide', sound:fields.sound,
+    art:{ width:1496, height:349, line:.336, across:.508, crest:.703, pass:.844 } };
+  const xilin: LandscapeDesign = { ...controls, renderer:'xilin',
+    art:{ width:565, height:287, side:.472, high:.66, enter:.773 } };
+  const creeper: LandscapeDesign = { ...controls, renderer:'creeper',
+    art:{ width:1492, height:1080, buds:.118, threads:.362, touch:.458, pads:.525, bend:.61, close:.753, wilt:.872 } };
+  const yihe: LandscapeDesign = { ...controls, renderer:'yihe', sound:fields.sound,
+    art:{ width:1491, height:1035, gallery:.216, hill:.375, overlook:.536, shore:.694, arches:.83, lion:.947 } };
+  const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],[fourthFolder,fourthSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -310,6 +321,7 @@ try {
     [8,'三衢道中',sanqu], [9,'燕子',swallows], [28,'池子与河流',millpond], [43,'小虾',prawns],
     [63,'胡萝卜先生的长胡子',whisker], [77,'肥皂泡',soap], [92,'暴风雨来临之前',gust], [94,'我们奇妙的世界',wonders],
     [55,'赵州桥',zhaozhou], [11,'荷花',lotuspond], [39,'海底世界',deepsea], [89,'火烧云',sunset],
+    [7,'观潮',tide], [39,'题西林壁',xilin], [41,'爬山虎的脚',creeper], [82,'颐和园',yihe],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -319,7 +331,8 @@ try {
       'reef','birch','westlake','concert'].includes(design.renderer);
     const spring = ['zhaozhou','lotuspond','deepsea','sunset',
       'sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(design.renderer);
-    const [shelf, edition] = shelves[spring ? 2 : third ? 1 : 0];
+    const fourth = ['tide','xilin','creeper','yihe'].includes(design.renderer);
+    const [shelf, edition] = shelves[fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -337,7 +350,7 @@ try {
     rejectArt(design, { height:1 });
   }
   for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea,
-    sanqu, swallows, prawns, whisker, soap, gust, wonders]) {
+    sanqu, swallows, prawns, whisker, soap, gust, wonders, tide, yihe]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
@@ -352,6 +365,15 @@ try {
   rejectArt(sunset, { horse:.54 });
   rejectArt(sunset, { dog:.83 });
   rejectArt(sunset, { dusk:1 });
+  rejectArt(tide, { line:.51 });
+  rejectArt(tide, { pass:.703 });
+  rejectArt(xilin, { high:.891 });
+  rejectArt(xilin, { side:.61 });
+  rejectArt(creeper, { touch:.55 });
+  rejectArt(creeper, { bend:.516 });
+  rejectArt(creeper, { wilt:.753 });
+  rejectArt(yihe, { overlook:.33 });
+  rejectArt(yihe, { lion:.83 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });

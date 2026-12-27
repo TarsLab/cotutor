@@ -84,7 +84,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   toggle(): void; close(): void; event(session: number, type: string): void;
   sounds(bird?: boolean | 'whisker'): [number[][],number];
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
-    'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders', distance:number, time:number): number;
+    'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders' |
+    'tide' | 'xilin' | 'creeper' | 'yihe', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -118,6 +119,9 @@ try {
   assert.equal(run.preview('sunset',.47,42),42);
   for (const r of ['swallows','gust','millpond','soap'] as const) assert.equal(run.preview(r,.7,27),0);
   assert.equal(run.preview('wonders',.48,21),21);
+  // 手动看细丝时不重复触发朗读中的阵风。其余三篇的远近直接随视点走。
+  assert.equal(run.preview('creeper',.61,17.5),0);
+  for (const r of ['tide','xilin','yihe'] as const) assert.equal(run.preview(r,.31,3),3);
   assert.deepEqual(run.sounds('whisker'), [[[0,10,.5],[0,11,.75]],9.2]);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
   assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);

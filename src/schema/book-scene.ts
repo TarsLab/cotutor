@@ -500,6 +500,30 @@ const wonders = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.shower,a.pool,a.dusk,a.night,.5,a.sprout,a.summer,a.fall,a.frost,a.thaw,1),
   '先看天空的一天，再看大地的四季');
 
+// 四上。横滑和随读共用一条 0～1 的观察路线。图集分别是两半江面、原画山脊、叶墙和特写、山阁和湖岸。
+const tide = z.strictObject({
+  renderer:z.literal('tide'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1496), height:z.literal(349), line:unit, across:unit, crest:unit, pass:unit }),
+}).refine(({art:a}) => inOrder(0,a.line,.5,a.across,a.crest,a.pass,1),
+  '先现白线，横贯江面才立起水墙，潮头过后还有余波');
+const xilin = z.strictObject({
+  renderer:z.literal('xilin'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(565), height:z.literal(287), side:unit, high:unit, enter:unit }),
+}).refine(({art:a}) => inOrder(0,a.side,.5,a.high,a.enter,1),
+  '先侧看山峰，再登高、走入山中');
+const creeper = z.strictObject({
+  renderer:z.literal('creeper'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(1080), buds:unit, threads:unit,
+    touch:unit, pads:unit, bend:unit, close:unit, wilt:unit }),
+}).refine(({art:a}) => inOrder(0,a.buds,a.threads,a.touch,.5,a.pads,a.bend,a.close,a.wilt,1),
+  '细丝触墙长出圆片后才弯曲，拉近嫩茎后再比较未触墙的脚');
+const yihe = z.strictObject({
+  renderer:z.literal('yihe'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1491), height:z.literal(1035), gallery:unit, hill:unit, overlook:unit,
+    shore:unit, arches:unit, lion:unit }),
+}).refine(({art:a}) => inOrder(0,a.gallery,a.hill,.5,a.overlook,a.shore,a.arches,a.lion,1),
+  '穿过长廊到山脚，登高俯望后下到湖岸，走近石桥和石狮');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -510,6 +534,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   dongting, avenue, palette, geese, reef, birch, westlake, concert,
   zhaozhou, lotuspond, deepsea, sunset,
   sanqu, swallows, millpond, prawns, whisker, soap, gust, wonders,
+  tide, xilin, creeper, yihe,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

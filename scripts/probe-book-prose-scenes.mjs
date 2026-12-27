@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave|--fourth-autumn]
+ * --fourth-autumn 验四上四篇，含两种诗题入口、跨页的圆片和俯瞰、横屏等潮及原字不动。
  * --third-spring-wave 验三下第二批八篇，含合篇入口、跨句换页、留住生字栏和两次剪线。
  * --third-spring 验三下四篇，含荷花跨页、桥洞分洪、海底听音器和晚霞变形。
  * --third-wave 验三上第二批八篇，含同名合篇、雨靴、潜水、四季换景和环境声。
@@ -56,10 +57,16 @@ const secondWave = process.argv.includes('--second-wave');
 const thirdWave = process.argv.includes('--third-wave');
 const springWave = process.argv.includes('--third-spring-wave');
 const thirdSpring = springWave || process.argv.includes('--third-spring');
-const grade = thirdAutumn || thirdWave || thirdSpring ? 3 : 2;
-const observe = grade === 3 || secondWave;
+const fourthAutumn = process.argv.includes('--fourth-autumn');
+const grade = fourthAutumn ? 4 : thirdAutumn || thirdWave || thirdSpring ? 3 : 2;
+const observe = grade >= 3 || secondWave;
 const chapters = observe || process.argv.includes('--second-term');
-const lessons = springWave ? [
+const lessons = fourthAutumn ? [
+  { title:'观潮', n:7, renderer:'tide', sides:['等潮','潮过'], sheets:2, y:.18, read:1 },
+  { title:'题西林壁', n:39, renderer:'xilin', sides:['横看','入山'], sheets:1, y:.777, read:0, top:.804 },
+  { title:'爬山虎的脚', n:41, renderer:'creeper', sides:['叶墙','灰脚'], sheets:2, y:.119, read:1 },
+  { title:'颐和园', n:82, renderer:'yihe', sides:['长廊','石狮'], sheets:2, y:.784, read:1 },
+] : springWave ? [
   { title:'三衢道中', n:8, renderer:'sanqu', sides:['行舟','山行'], sheets:1, y:.18, read:0 },
   { title:'燕子', n:9, renderer:'swallows', sides:['斜飞','停歇'], sheets:2, y:.817, read:1 },
   { title:'池子与河流', n:28, renderer:'millpond', sides:['两处水面','几年后'], sheets:4, y:.81, read:1 },
@@ -331,13 +338,13 @@ async function run() {
   const titleRow = (zone,id) => {
     const rows = zone.zones.flatMap(z => [z, ...(z.children ?? [])]).find(z => z.id === id).rows;
     const area = ([l,t,r,b]) => (r-l)*(b-t);
-    return grade === 3 ? rows.reduce((a,b) => area(a) >= area(b) ? a : b) : rows[0];
+    return grade >= 3 ? rows.reduce((a,b) => area(a) >= area(b) ? a : b) : rows[0];
   };
   for (const { title, n, renderer, sides, sheets, y, read, turn, unit, back, top: inset = 0 } of lessons) {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
     const tracks = scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2;
-    if (chapters) assert.equal(tracks, renderer === 'concert' ? 8 : ['wonders', 'swallows', 'deepsea', 'geese', 'reef', 'birch', 'storm', 'marsh', 'sprouts', 'trail', 'crayons', 'cricket', 'kingfisher'].includes(renderer) ? 4 : 2);
+    if (chapters) assert.equal(tracks, renderer === 'concert' ? 8 : ['tide', 'yihe', 'wonders', 'swallows', 'deepsea', 'geese', 'reef', 'birch', 'storm', 'marsh', 'sprouts', 'trail', 'crayons', 'cricket', 'kingfisher'].includes(renderer) ? 4 : 2);
     if (bloom) assert.equal(tracks, renderer === 'festival' ? 4 : 2);
     console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
     const [lesson] = scene.entry.split('@');
@@ -477,7 +484,20 @@ async function run() {
         assert.ok(Number(key.split('.')[1]) >= k, '故事正文的高亮应跟着单题录音移动');
       }
     };
-    await seek(read);
+    if (renderer === 'xilin') {
+      // 署名很短，读到第一句再倒寻音频不会让高亮退回题名。先在署名中间核对同一镜头。
+      const author = (times[0][1] + times[1][0])/2;
+      await page.evaluate(ms => {
+        window.bookReading.pause();
+        window.bookReading.currentTime = ms/1000;
+      }, author);
+      await stage.locator('.bk-say g[data-say^="0.1."]:not(.bk-gone)').first().waitFor();
+      const depth = landscapeDepth(landscapeTime(times,0,end,author,clock),clock);
+      assert.ok(depth < .05, '读完署名前留在横看的一侧');
+      await page.waitForFunction(x => Math.abs(Number(document.querySelector('#landscape-distance').value)/1000-x)<.02, depth);
+      await shot(title+'-署名');
+      await page.evaluate(() => window.bookReading.play());
+    } else await seek(read);
     await hold.tap();
     // 可用动景由题名接口异步返回，气泡增高会移动播放键。
     await page.locator('#st-reader[data-content="reading"] #reader-animation').waitFor();
@@ -497,6 +517,8 @@ async function run() {
       if (observe) {
         // 两端都看不到的中间动作。用手指从右端拉回，停住时再检查原字和声音。
         const [at, action, focus] = {
+          tide:[.713,'白浪水墙',243], xilin:[.472,'侧看山峰',1115],
+          creeper:[.562,'定住圆片',100], yihe:[.544,'俯看昆明湖',1093],
           sanqu:[.9,'枝头黄鹂',410], swallows:[.664,'水纹',1220], millpond:[.29,'浮叶',650], prawns:[.927,'虾群',188],
           whisker:[.598,'晾绳',1196], soap:[.815,'长泡',797], gust:[.768,'鸡羽',1278], wonders:[.821,'秋叶',1223],
           zhaozhou:[.89,'小拱过水',196], lotuspond:[.51,'小莲蓬',1116],
@@ -509,6 +531,18 @@ async function run() {
           kite:[.22,'莺飞',313], sprouts:[.75,'冰裂',1281], trail:[.392,'空盒',1149], crayons:[.046,'彩铅跃起',1100],
           nest:[.56,'探头',183], orioles:[.70,'窗含雪岭',795], lotus:[.38,'花与莲叶',1070], cocoon:[.37,'织茧',262],
         }[renderer];
+        // 不能只查圆片的中心。竖屏页宽变窄时，固定高度的滑杆容易盖住最上面一根细丝。
+        const checkCreeper = async () => {
+          if (renderer !== 'creeper') return;
+          const sheet = await art.first().boundingBox(), hud = await bar.boundingBox();
+          const top = await art.first().evaluate(c => {
+            const w = Math.round(.2*c.width);
+            const { data } = c.getContext('2d').getImageData(Math.round(.64*c.width),0,w,w);
+            const i = data.findIndex((r,j) => j%4===0 && r>145 && r-data[j+1]>55 && r-data[j+2]>80);
+            return Math.floor(i/(4*w))/c.width;
+          });
+          assert.ok(top>0 && sheet.y+sheet.width*top>hud.y+hud.height, '滑杆下应当看清最上面的红色细丝和圆片');
+        };
         const inspectWide = async (name, y) => {
           const held = await distance();
           await page.setViewportSize(wide);
@@ -516,6 +550,7 @@ async function run() {
           const rect = await art.first().boundingBox();
           const point = rect.y + rect.width*y/1000;
           assert.ok(point > 65 && point < wide.height, title + '横屏观察' + name + '，纵坐标 ' + point);
+          await checkCreeper();
           await shot(title + '-横屏' + name);
           await page.setViewportSize(tall);
           await page.waitForTimeout(750);
@@ -530,6 +565,7 @@ async function run() {
         // 靠近右端的小拱刚开始过水。从左端拉过去，避免窄屏把短拖识别成点按。
         if (at > .8) await drag(0);
         await slideBack(at, action, at > .8);
+        await checkCreeper();
         await shot(title + '-手动' + action);
         await inspectWide(action, focus);
         if (renderer === 'kingfisher') {
@@ -542,7 +578,7 @@ async function run() {
           // 吞鱼离右端不足一次触摸的最小拖动距离，先回到船头再拉满。
           await drag(0);
         }
-        if (thirdWave || thirdSpring) {
+        if (thirdWave || thirdSpring || fourthAutumn) {
           // 无风的洞庭比海浪轻。逐路比对讲稿设定，包含该安静的声源。
           const mix = async () => {
             const { sound, art } = scene.design, layers = [sound.far,sound.near];
@@ -561,7 +597,7 @@ async function run() {
               Math.abs([...window.loops][i].level.value-goal)<.006), levels);
           };
           await mix();
-          if (thirdSpring) {
+          if (thirdSpring || fourthAutumn) {
             await drag(0);
             await mix();
             await drag(1000);
@@ -623,6 +659,7 @@ async function run() {
     }
     // 冬天只有几句，半速留出在续页拖到两端的时间。换篇再从气泡切回常速。
     const rate = chapters ? { dongting:.5, westlake:.75, avenue:1, palette:1.25, geese:.75, reef:1.25, birch:.5, concert:1,
+      tide:.75, xilin:.5, creeper:1, yihe:1.25,
       sanqu:.75, swallows:1, millpond:1.25, prawns:.75, whisker:1, soap:.5, gust:1.25, wonders:1,
       zhaozhou:1, lotuspond:.75, deepsea:1.25, sunset:.5,
       meadow:1.25, kingfisher:.75, tianmen:.5, cricket:1,
@@ -632,6 +669,8 @@ async function run() {
     await play.tap();
     await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, paused);
     if (rate) assert.equal(await page.evaluate(() => window.bookReading.playbackRate), rate);
+    // 转横屏时仍在播放会错过“绿漆的柱子”。验完恢复和倍速先定住音频，再按原顺序前进。
+    if (fourthAutumn) await page.evaluate(() => window.bookReading.pause());
     // 把音频定在这一句的中间。高亮、镜头和滚页仍由孩子页驱动，等它们都跟上再取帧。
     const cueFrame = async (k, s, name, ms) => {
       const row = times[unit === undefined ? k : 0];
@@ -761,7 +800,7 @@ async function run() {
       };
       const seam = async (k,s,sheet) => {
         const cross = turns?.find(v => v.k === k && v.s === s && v.n === sheet);
-        if (expected.has(title)) assert.ok(cross, title + '原录音应在句中翻页');
+        if (fourthAutumn || expected.has(title)) assert.ok(cross, title + '应在句中翻页');
         if (!cross) return;
         for (const [delta,n] of [[-180,sheet-1],[180,sheet]]) {
           await cueFrame(k,s,sheet+(delta<0?'翻页前':'翻页后'),cross.at+delta);
@@ -770,6 +809,10 @@ async function run() {
       };
       if (observe) {
         const stops = {
+          tide:[[10,'江平'],[24,'远雷'],[30,'仍静'],[34,'初见白线'],[37,'拉长'],[40,'水墙'],[45,'奔来'],[48,'潮头过'],[53,'平息']],
+          xilin:[[2,'横侧'],[3,'登高'],[4,'不识'],[5,'入山中']],
+          creeper:[[5,'嫩红'],[7,'嫩绿'],[18,'叶浪'],[28,'六七根'],[33,'触墙'],[4,1,42],[35,'巴住'],[37,'弯曲'],[39,'紧贴'],[44,'萎了'],[47,'灰脚']],
+          yihe:[[5,'绿柱'],[11,'梁画'],[18,'左侧湖风'],[23,'仰望山阁'],[29,'向下望'],[4,2,83],[35,'碧玉'],[37,'画舫'],[42,'湖边'],[52,'十七桥洞'],[55,'石狮'],[58,'各不相同']],
           sanqu:[[2,'梅黄'],[3,'溪尽'],[4,'入阴'],[5,'黄鹂']],
           swallows:[[3,'尾羽'],[17,'春光'],[22,'斜飞'],[23,'燕鸣'],[26,'横掠'],[28,'沾水'],[29,'圆晕'],[32,'木杆'],[35,'停歇']],
           millpond:[[8,'木筏'],[29,'小划子'],[31,'浮叶'],[40,'流动'],[47,'清水'],[56,'变浅'],[57,'淤塞'],[58,'芦苇'],[59,'干枯']],
@@ -807,7 +850,9 @@ async function run() {
           cocoon:[[14,'挪动'],[16,'两片叶'],[3,4,100],[28,'抽丝'],[35,'等候'],[41,'破茧'],[43,'翅纹'],[47,'飞远']],
         };
         // 翻过页眉继续随读。横屏只容下半页，桥洞、花间、乌贼和云形也须在当前句旁。
-        const wideCues = { 沾水:[0,1226], 叶下:[1,1110], 接住眼镜:[2,525], 大风:[1,450],
+        const wideCues = { 初见白线:[0,1249], 水墙:[1,215], 登高:[0,1109],
+          六七根:[0,1252], 紧贴:[1,474], 灰脚:[1,483], 绿柱:[0,154], 向下望:[0,1086], 十七桥洞:[1,857],
+          沾水:[0,1226], 叶下:[1,1110], 接住眼镜:[2,525], 大风:[1,450],
           映照:[0,1194], 余晖:[0,1214], 萌芽:[1,52], 融雪:[1,1227], 扇高:[1,148],
           分洪:[0,1298], 蜻蜓:[0,1063], 反推力:[0,1297], 狮子:[1,1236] };
         // 题名与署名同一镜。先停在发声前，再让音频实际经过触发点，核对解码后播放的那段短音。
@@ -834,7 +879,7 @@ async function run() {
             assert.equal(shots.length,++heard,title+'随读到'+name+'应响一次');
             assert.ok(shots.at(-1)[0] === from && Math.abs(shots.at(-1)[1] - (to-from)) < .001);
           }
-          const wideCue = thirdSpring && wideCues[name];
+          const wideCue = (thirdSpring || fourthAutumn) && wideCues[name];
           if (wideCue) {
             await page.setViewportSize(wide);
             await page.waitForTimeout(670);
@@ -849,7 +894,7 @@ async function run() {
             const [index, y] = wideCue, bounds = await art.nth(index).boundingBox();
             const visible = bounds.y + bounds.width * y / 1000;
             assert.ok(visible > 45 && visible < wide.height, title + '横屏随读' + name + '，纵坐标 ' + visible);
-            if (springWave) {
+            if (springWave || fourthAutumn) {
               const lit = await stage.locator('.bk-say g[data-say]:not(.bk-gone)').first().boundingBox();
               assert.ok(lit && lit.y > 45 && lit.y + lit.height < wide.height,
                 title + '横屏要同时看见画面和高亮的句子 ' + name + ' ' + JSON.stringify(lit));
@@ -879,7 +924,9 @@ async function run() {
         if (renderer==='avenue') assert.match(await art.last().evaluate(c => c.style.clipPath), /^inset\(740px/);
         if (renderer==='lotuspond') assert.match(await art.last().evaluate(c => c.style.clipPath), /^inset\(1146px/);
         if (renderer === 'millpond') assert.match(await art.last().evaluate(c => c.style.clipPath), /^polygon\(.*816px.*990px/);
-        const bottom = { sanqu:550, swallows:523, prawns:1170, whisker:576, gust:489,
+        if (renderer==='xilin') assert.match(await art.first().evaluate(c => c.style.clipPath), /^inset\(853px/);
+        if (renderer==='yihe') assert.match(await art.last().evaluate(c => c.style.clipPath), /^polygon\(.*904px.*1176px/);
+        const bottom = { tide:928, creeper:929, sanqu:550, swallows:523, prawns:1170, whisker:576, gust:489,
           zhaozhou:548, deepsea:457, dongting:693, westlake:532, palette:475, geese:1114, concert:622, cricket:608, kingfisher:503, meadow:434 }[renderer];
         if (bottom) {
           const end = await art.last().evaluate(c => [parseFloat(c.style.height),c.style.clipPath]);
@@ -1068,7 +1115,7 @@ async function run() {
       renderer === 'counters' ? '开关、横滑、转屏、四节朗读和重听通过' : '开关、横滑、转屏、朗读和跨页通过');
   }
   // 从两组《古诗三首》的实际题名进入。第一页有两首，第二页只有末首，点读块号仍按整组计算。
-  const poems = springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
+  const poems = fourthAutumn ? [[39,39,3,'34-3.1']] : springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
   for (const [first,n,k,plain] of poems) {
     const lesson = '古诗三首', scene = pages.find(p => p.page === n).scene;
     const { stage, hold, play, animation, ink, loops, off, leaveBook, material } =

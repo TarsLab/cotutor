@@ -93,6 +93,17 @@ export function crown(size: number, colors: string[]) {
   return p.canvas;
 }
 
+// 整幅底色和纸纹不会随视点改变。先在小一号的纸上铺好，避免翻页时两张大画布逐帧重算渐变。
+export function paperWash(height: number, ...colors: string[]) {
+  const p = layer(750, Math.ceil(height * .75));
+  p.scale(.75, .75);
+  p.fillStyle = wash(p, 0, height, ...colors);
+  p.fillRect(0, 0, 1000, height);
+  p.fillStyle = grain(p);
+  p.fillRect(0, 0, 1000, height);
+  return p.canvas;
+}
+
 export function grain(c: Pen) {
   const t = layer(192, 192);
   const im = t.createImageData(192, 192);

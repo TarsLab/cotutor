@@ -233,7 +233,7 @@ export const LANDSCAPE_JS = String.raw`
       if (p.design.renderer === 'reef' || p.design.renderer === 'avenue' ||
           p.design.renderer === 'deepsea' || p.design.renderer === 'lotuspond' ||
           p.design.renderer === 'swallows' || p.design.renderer === 'gust' || p.design.renderer === 'millpond' ||
-          p.design.renderer === 'soap') cue = 0;
+          p.design.renderer === 'soap' || p.design.renderer === 'creeper') cue = 0;
     }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
@@ -321,7 +321,8 @@ export const LANDSCAPE_JS = String.raw`
       'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket',
       'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert',
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
-      'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders'].includes(design.renderer));
+      'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
+      'tide', 'xilin', 'creeper', 'yihe'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;

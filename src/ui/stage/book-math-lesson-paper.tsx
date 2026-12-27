@@ -46,6 +46,7 @@ import { DecimalShiftLab } from './book-math-decimal-shift.tsx';
 import { TriangleHeightLab } from './book-math-triangle-height.tsx';
 import { TriangleSortLab } from './book-math-triangle-sort.tsx';
 import { StickTriangleLab } from './book-math-stick-triangle.tsx';
+import { BraceFrameLab } from './book-math-brace-frame.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -163,7 +164,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -267,6 +268,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <TriangleSortLab tool={part.tool} blank={part.blanks[0]} disabled={disabled}
           id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'stickTriangle' && <StickTriangleLab tool={part.tool}/>}
+      {part.tool.kind === 'braceFrame' && <BraceFrameLab tool={part.tool}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'basket' && <BasketLab tool={part.tool} id={groups[group][0]}

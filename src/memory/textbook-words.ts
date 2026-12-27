@@ -38,8 +38,8 @@ export interface WordTables {
   zi: WordTable | null;
 }
 
-const SECTIONS = /^(阅读|识字|课文)$/;
-const GARDEN = /^语文园地[一二三四五六七八九十]+$/;
+const SECTIONS = /^(阅读|识字|课文|汉语拼音)$/;
+const GARDEN = /^语文园地[一二三四五六七八九十]*$/;
 const HAN = /^\p{Script=Han}$/u;
 const DIGIT = /^\d$/;
 
@@ -77,15 +77,20 @@ function readTable(ix: BookIndex, title: '词语表' | '写字表'): WordTable |
       if (GARDEN.test(text)) {
         const j = partner.get(i) ?? -1;
         const words = j >= 0 ? splitBookWords(lines[j].chars, lines[j].z, zi) : [];
-        if (words.length) rows.push({ key: text, sec: null, no: text, lesson: text, words, garden: true });
-        cur = null;
+        // 中高年级有的园地只印「语文园地」，用首项区分各组。园地也可能换行，续行照常并入。
+        const key = text === '语文园地' && words.length ? `${text}（${words[0]}等）` : text;
+        cur = words.length ? { key, sec: null, no: key, lesson: key, words, garden: true } : null;
+        if (cur) rows.push(cur);
         return;
       }
+      // 统编六下的文字层把间隔存成点号，形如 .12.词.词 和 ..词.词。
+      const chars = /^\.+(?:\d{1,2}\.)?\p{Script=Han}/u.test(text)
+        ? l.chars.slice(text.match(/^\.+/)![0].length) : l.chars;
       let k = 0;
-      while (k < l.chars.length && DIGIT.test(l.chars[k].c)) k++;
+      while (k < chars.length && DIGIT.test(chars[k].c)) k++;
       if (k > 0 && k <= 2) {
-        const no = l.chars.slice(0, k).map((c) => c.c).join('');
-        const words = splitBookWords(l.chars.slice(k), l.z, zi);
+        const no = chars.slice(0, k).map((c) => c.c).join('');
+        const words = splitBookWords(chars.slice(k), l.z, zi);
         if (!words.length) return;
         const key = `${sec ?? ''}${no}`;
         if (rows.some((r) => r.key === key)) { cur = null; return; }
@@ -93,7 +98,8 @@ function readTable(ix: BookIndex, title: '词语表' | '写字表'): WordTable |
         rows.push(cur);
         return;
       }
-      if (cur && hanOnly(l)) cur.words.push(...splitBookWords(l.chars, l.z, zi));
+      if (cur && (hanOnly(l) || (chars !== l.chars && chars.every(c => c.c === '.' || HAN.test(c.c)))))
+        cur.words.push(...splitBookWords(chars, l.z, zi));
     });
   }
   return rows.length ? { title, printed: pages[0].printed, rows } : null;

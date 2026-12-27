@@ -2,7 +2,7 @@
 import { BOOK_INDEX_VERSION, type BookIndex, type BookLesson, type BookLine, type BookPage } from '../src/schema/index.ts';
 
 /** 一行:words 是一组一组挨着的字,组和组之间空 gap;lead = 行首的编号(和第一组之间空 lead 那么多) */
-function line(y: number, x: number, z: number, words: string[], gap = z, lead?: string): BookLine {
+export function line(y: number, x: number, z: number, words: string[], gap = z, lead?: string): BookLine {
   const chars: BookLine['chars'] = [];
   let cx = x;
   if (lead) { for (const c of lead) { chars.push({ c, x1: cx, x2: cx + z / 2 }); cx += z / 2; } cx += z * 0.8; }

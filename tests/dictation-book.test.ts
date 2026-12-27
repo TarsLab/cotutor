@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, done } from './_check.ts';
-import { dictationBook as ix } from './_dictation-book.ts';
+import { dictationBook as ix, line } from './_dictation-book.ts';
 
 const { bookWordTables, charSay, lessonOfRow } = await import('../src/memory/textbook-words.ts');
 const { handleDictation } = await import('../src/app/dictation/route.ts');
@@ -20,6 +20,20 @@ check('写字表:一个字一项;园地的字和它同一排(读出来在它前�
 check('栏 + 编号找课:单元名里带这个栏的那一课', lessonOfRow(ix.lessons, '识字', '1')?.title === '场景歌' && lessonOfRow(ix.lessons, '阅读', '1')?.title === '小鱼吹泡泡' && lessonOfRow(ix.lessons, null, '9') === null);
 check('写字表的字怎么念:同一课词语表里带它的词;没有就别的课;都没有不写', charSay('如', t.ci, '阅读2') === '如,如果的如' && charSay('孩', t.ci, '阅读2') === '孩,孩子的孩' && charSay('夹', t.ci, '语文园地一') === undefined);
 check('书后没有这两张表:两样都是 null', JSON.stringify(bookWordTables({ ...ix, lessons: ix.lessons.filter((l) => l.kind !== 'other') })) === '{"ci":null,"zi":null}');
+
+const variants = bookWordTables({ ...ix, pages: [
+  { ...ix.pages[0], lines: [line(40, 20, 18, ['.12.加减']), line(80, 20, 18, ['.14.东西'])] },
+  { ...ix.pages[1], lines: [
+    line(40, 20, 16, ['.12.加法.减法.']), line(60, 20, 16, ['..数学.加减']),
+    line(80, 20, 12, ['语文园地']), line(80, 100, 16, ['鲜花']), line(100, 100, 16, ['草地']),
+    line(120, 100, 16, ['小河']), line(120, 20, 12, ['语文园地']),
+    line(140, 20, 12, ['汉语拼音']), line(160, 20, 16, ['音节']),
+  ] },
+] });
+check('点号间隔的课号和续行', variants.zi?.rows.map(r => r.key + r.words.join('')).join() === '12加减,14东西'
+  && variants.ci?.rows[0].words.join() === '加法,减法,数学,加减');
+check('无编号的园地各自成组且能续行，栏名和后面的行不混入', variants.ci?.rows.map(r => r.words.join('')).join() === '加法减法数学加减,鲜花草地,小河'
+  && variants.ci.rows[1].key !== variants.ci.rows[2].key);
 
 // ---- 接口 ----
 const root = mkdtempSync(join(tmpdir(), 'cotutor-dict-book-'));

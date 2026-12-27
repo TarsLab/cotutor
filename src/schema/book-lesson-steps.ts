@@ -294,7 +294,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     if (drawing?.frames[step]?.demo) return part.cells;
     const { tool, blanks, form } = relation.parts[relation.starts.indexOf(part.start)];
     if (tool.kind === 'placeSum') return sumRevealed(tool, step, part.cells);
-    if (tool.kind === 'divisionPuzzle') return puzzleRevealed(tool, step, part.cells);
+    if (tool.kind === 'divisionPuzzle' || tool.kind === 'productPuzzle') return puzzleRevealed(tool, step, part.cells);
     if (tool.kind === 'longDivision') return divisionRevealed(tool, step, part.cells);
     if (tool.kind === 'longProduct') return longProductRevealed(tool, step, part.cells);
     if (tool.kind === 'placeValue') return placeValueRevealed(tool, step, part.cells);

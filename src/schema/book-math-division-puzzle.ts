@@ -6,7 +6,7 @@ import { tap } from './book-lesson-story.ts';
 
 export type Puzzle = Extract<MathTool,{kind:'divisionPuzzle'}>;
 
-export function puzzleSlots({ rows }: Puzzle) {
+export function puzzleSlots({ rows }: Pick<Puzzle, 'rows'>) {
   return rows.flatMap((line,row)=>[...line].flatMap((n,col)=>n === '□' ? [{ row,col }] : []));
 }
 
@@ -37,7 +37,7 @@ export function puzzleDrawing(tool: Puzzle, drawing: ReturnType<typeof layout>) 
   }
 }
 
-export function puzzleRevealed(tool:Puzzle, step:number, cells:string[]) {
+export function puzzleRevealed(tool:Pick<Puzzle,'order'>, step:number, cells:string[]) {
   const seen = new Set(tool.order.slice(0,step).flat());
   return cells.filter((_,i)=>seen.has(i));
 }

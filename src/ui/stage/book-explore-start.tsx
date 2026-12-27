@@ -9,6 +9,7 @@ import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
+import { TryMaterial, type TryProps } from './book-explore-material.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-explore-start.css';
 
@@ -27,15 +28,19 @@ export function ExploreChoice({ plan, start, paused, choose }: {
   </select>;
 }
 
-interface Props {
+interface Props extends Omit<TryProps, 'paused'> {
   zone: string; start: number; voice: GridVoice; records?: WorkProps; plan: ExplorePlan; peek?: string;
   onProgress(progress: SquareProgress): void;
   onClose(): void; onGuide(): void; onWrite?(): void; onChoose?(start: number): void;
 }
 
-export function ExploreStart({ zone, start, voice, plan, records, peek, onProgress, onChoose, onWrite, onClose, onGuide }: Props) {
+export function ExploreStart({ zone, start, voice, plan, records, peek, onProgress, onChoose, onWrite, onClose, onGuide, draft, change }: Props) {
   const part = plan.starts.indexOf(start);
-  const { prompt, crop, work } = plan.parts[part];
+  const item = plan.parts[part];
+  const { prompt, crop, work, lines } = item;
+  // 只呈现题面本有的缺数算式或数列。解应用题时不能从答卷补一条解法到题面。
+  const blanks = lines && lines.every(s => /^[\d\s_＋＝－、×÷＜＞…-]+$/u.test(s)) && lines.some(s => /\d/.test(s));
+  const vertical = lines?.length === 3 && lines[2].startsWith('＝');
   const next = nextGuideStart(zone, start);
   const [writing, setWriting] = useState(false);
   const [hint, setHint] = useState(false);
@@ -67,6 +72,10 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
       <div className="bk-try-content">
         {crop && image && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>}
         <p className="bk-try-prompt">{prompt}</p>
+        {blanks && <div className="bk-try-lines" data-vertical={vertical || undefined}>
+          {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
+        </div>}
+        <TryMaterial part={item} draft={draft} change={change} paused={paused || writing}/>
         {hint && <div className="bk-try-hint" role="status">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8ZM10 21h4M12 17v-5L9 9m3 3 3-3"/>

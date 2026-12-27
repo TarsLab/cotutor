@@ -35,6 +35,26 @@ export function extremeValue({ rods, beads, seek }: NonNullable<PlaceTool['limit
   return rodValue(seek === 'largest' ? counts.reverse() : counts);
 }
 
+/** 独立拨珠先留住同档的十颗，孩子选择换珠才往左移。限颗数的摆法每档至多九颗。 */
+export function changeRod(rods: number[], column: number, action: 'add' | 'remove' | 'trade', limit?: number) {
+  if (!Number.isInteger(column) || column < 0 || column >= rods.length) return rods;
+  const result = rods.slice(), n = rods[column];
+  if (action === 'remove') {
+    if (n <= 0) return rods;
+    result[column]--;
+  } else if (action === 'trade') {
+    if (limit !== undefined || n !== 10 || column + 1 >= rods.length || rods[column + 1] >= 10) return rods;
+    result[column] = 0;
+    result[column + 1]++;
+  } else {
+    if (rods.includes(10) || n === 9 && (column + 1 === rods.length || limit !== undefined)) return rods;
+    if (limit !== undefined && rods.reduce((a, b) => a + b, 0) >= limit) return rods;
+    result[column]++;
+    if (rodValue(result) > 10000) return rods;
+  }
+  return result;
+}
+
 export function validPlace(t: PlaceTool) {
   if (t.limit && (t.mode !== 'build' || extremeValue(t.limit) !== t.from)) return false;
   const delta = t.by ?? 0, len = t.times ?? 1, end = t.from + len * delta;

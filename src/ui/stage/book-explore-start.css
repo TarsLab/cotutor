@@ -27,7 +27,7 @@
 }
 .bk-try-hint svg { flex:none; margin-top:.22em; width:1.12em; height:1.12em; color:#a45d12; }
 .bk-try-tools,.bk-try-help { display:flex; gap:clamp(8px,2vw,20px); justify-content:center; flex-wrap:wrap; }
-.bk-try-content button,.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) {
+:where(.bk-try-content) button,.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) {
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:.35em;
   background:white; color:#175e62; border:1.5px solid #aacec9; border-radius:16px; cursor:pointer;
   min-height:46px; min-width:44px; padding:.49em 1.1em; -webkit-tap-highlight-color:transparent;
@@ -44,7 +44,7 @@
 .bk-lesson-guide[data-model="explore"] .bk-roll-heading > button { margin-inline-start:0; }
 @media (max-width:640px), (max-height:465px) {
   .bk-try-content { gap:13px; padding:12px 6px; }
-  .bk-try-content button { padding:8px 12px; }
+  :where(.bk-try-content) button { padding:8px 12px; }
   .bk-try-body .bk-lesson-crop { max-height:30vh; }
   .bk-try-hint { font-size:17px; }
   .bk-lesson-guide[data-model="explore"] .bk-roll-heading { padding-inline:2px; }

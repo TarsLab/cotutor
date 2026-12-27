@@ -70,6 +70,7 @@ import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import type { BookProgram } from '../../schema/book-program.ts';
+import type { TryDraft } from './book-explore-material.tsx';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
@@ -1645,6 +1646,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const area = (follow || squarePad) && squares ? squares.area : selected?.area;
   const script = area && (area.script.follow ?? geo.current?.legacyFollow?.[area.id]);
   const pendingFollow = !pad && area && !script && geo.current?.followZones?.includes(area.id) ? area : undefined;
+  // 在同一题里写到一半可以回来看自己的摆法。收起整题或换课后释放教具，不混入原笔和批改凭据。
+  const attempts = useMemo(() => new Map<number, TryDraft>(), [area, geoKey, page?.id]);
   const focusArea = area ?? proseAt;
   const squareTop = focusArea && focusArea.top + focusArea.sy * focusArea.box[1];
   squareFocus.current = squareTop;
@@ -2960,7 +2963,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
-          peek={area && guidePeek(area.script, part.start)} onWrite={writeHere}
+          peek={area && guidePeek(area.script, part.start)} onWrite={writeHere} attempts={attempts}
           records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
             image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}
           past={learning?.past} onReview={reviewSquare}

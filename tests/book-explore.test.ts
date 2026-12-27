@@ -20,7 +20,7 @@ import { columnChecks, columnFacts, columnResult, columnValue, validColumn, type
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
-import { extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
+import { changeRod, extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { matchesDivisionPair, inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
@@ -313,6 +313,26 @@ assert.deepEqual(placeFacts({ ...trade, mode: 'count', from: 1010, times: 3, by:
 assert.equal(placeValue({ ...trade, mode: 'count', from: 199, times: 4 }, 'term', 2), '202');
 assert.equal(placeValue({ kind: 'place', mode: 'build', from: 704 }, 'hundredPart'), '700');
 const counter: PlaceTool = { kind: 'place', mode: 'read', from: 703 };
+// 9 999 再添一，四次交换都要手动完成，不能跨档，也不能用交换省去限额题的珠子。
+let free = changeRod([9, 9, 9, 9, 0], 0, 'add');
+assert.deepEqual(free, [10, 9, 9, 9, 0]);
+for (let i = 0; i < 4; i++) {
+  assert.equal(free[i], 10);
+  assert.equal(changeRod(free, i, 'add'), free);
+  assert.equal(changeRod(free, i + 1, 'trade'), free);
+  assert.equal(rodValue(free), 10000);
+  free = changeRod(free, i, 'trade');
+}
+assert.deepEqual(free, [0, 0, 0, 0, 1]);
+assert.equal(changeRod(free, 1, 'add'), free);
+assert.deepEqual(changeRod(free, 4, 'remove'), [0, 0, 0, 0, 0]);
+const nine = [0, 0, 0, 9];
+assert.equal(changeRod(nine, 3, 'add', 10), nine);
+assert.equal(changeRod(nine, 0, 'remove', 10), nine);
+const ten = changeRod(nine, 2, 'add', 10);
+assert.equal(changeRod(ten, 1, 'add', 10), ten);
+assert.equal(rodValue(ten), 9100);
+assert.equal(rodValue(changeRod([9, 0, 0, 0], 1, 'add', 10)), 19);
 const showNumber = question(counter);
 const numberSlots = showNumber.activity.parts[0].slots;
 numberSlots[0].role = 'hundreds';

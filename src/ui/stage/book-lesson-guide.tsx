@@ -17,6 +17,7 @@ import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import type { TryDraft } from './book-explore-material.tsx';
 import { ExploreChoice, ExploreStart, workLabel } from './book-explore-start.tsx';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { RankPlay } from './book-explore-rank.tsx';
@@ -38,6 +39,7 @@ interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
   records?: WorkProps;
+  attempts: Map<number, TryDraft>;
   peek?: string;
   onWrite?(): void;
   onReview(start?: number): void;
@@ -121,8 +123,13 @@ function Picture({ frame, paused, finished, count, complete }: {
 // 每个入口按小问键重新挂载。只有选择跟学后才计算教具、预取声音和恢复上一问的板书。
 export function LessonGuide(props: Props) {
   const [started, setStarted] = useState(false);
+  const [draft, setDraft] = useState<TryDraft>(() => props.attempts.get(props.start) ?? {});
+  const change = (next: TryDraft) => {
+    props.attempts.set(props.start, next);
+    setDraft(next);
+  };
   const plan = explorePlan(props.zone);
-  if (plan && !started) return <ExploreStart {...props} plan={plan} onGuide={() => setStarted(true)}/>;
+  if (plan && !started) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={() => setStarted(true)}/>;
   return <Guided {...props} onPrompt={plan ? () => setStarted(false) : undefined}/>;
 }
 

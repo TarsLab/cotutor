@@ -18,7 +18,7 @@ import { Cycle, Flower } from './book-explore-cycle.tsx';
 
 export type ExploreScene = { picture: ExplorePicture; step: number; fraction: number };
 
-function Piece({ item }: Pick<DivisionTool, 'item'>) {
+export function Piece({ item }: Pick<DivisionTool, 'item'>) {
   switch (item) {
     case 'cake': return <g><rect x="-19" y="-10" width="38" height="29" rx="4" fill="#f5ba70" stroke="#ab752f"/>
       <path d="M-18-8H18M-18 6H18" stroke="#fff9ea" strokeWidth="6"/>

@@ -224,6 +224,7 @@ async function run() {
   };
   await inspect(false);
   await shot('读题');
+  const checkAttempt = opts.try && await tryMaterial(intro, item);
   if (opts.try && item.slots.length) {
     await intro.locator('.bk-try-write').tap();
     await pad.waitFor();
@@ -250,6 +251,7 @@ async function run() {
       await shot('转屏');
     }
     await inspect(true);
+    if (checkAttempt) await checkAttempt();
     await shot('提示');
     assert.ok(cues.length <= 1 && cues.every(q => q.get('peek') === '1' && Number(q.get('start')) === first),
       '提示只能取当前小问的观察句');
@@ -547,6 +549,7 @@ async function run() {
     } else {
       await guide.locator('.bk-try-back').tap();
       await inspect(false);
+      if (checkAttempt && !item.slots.length) await checkAttempt();
     }
   }
   await guide.locator('.bk-square-exit').tap();
@@ -735,4 +738,109 @@ async function drag(from, to) {
     await page.mouse.move(to.x, to.y, { steps: 6 });
     await page.mouse.up();
   }
+}
+
+// 从孩子自己的起点操作。转屏、展开提示或回看示范，都不能把手上的物件换成参考摆法。
+async function tryMaterial(intro, item) {
+  const piles = intro.locator('.bk-try-sets > [data-size]');
+  const sizes = () => piles.evaluateAll(nodes => nodes.map(n => Number(n.dataset.size)));
+  let attempt;
+  if (item.tool.kind === 'divide' && ['pack', 'deal'].includes(item.tool.mode)) {
+    const { mode, total, by } = item.tool;
+    const board = intro.locator('.bk-try-divide'), loose = board.locator('.bk-try-loose svg');
+    assert.equal(await loose.count(), total);
+    assert.ok(await loose.evaluateAll(items => items.every(x => x.getBoundingClientRect().width > 30)),
+      '每件物品要能看清，按钮内边距不能挤扁图形');
+    if (mode === 'pack') {
+      const pieces = board.locator('.bk-try-loose button');
+      assert.deepEqual(await sizes(), []);
+      await pieces.nth(by - 2).tap();
+      assert.deepEqual(await sizes(), [by - 1], '可以先试不同的分法');
+      await board.getByText('撤回一组').tap();
+      assert.equal(await loose.count(), total);
+      await pieces.nth(by - 1).tap();
+      attempt = [by];
+    } else {
+      assert.deepEqual(await sizes(), Array(by).fill(0));
+      await piles.first().tap();
+      await piles.first().tap();
+      assert.equal((await sizes())[0], 2);
+      await board.getByText('撤回一个').tap();
+      await piles.last().tap();
+      attempt = [1, ...Array(by - 2).fill(0), 1];
+    }
+    assert.deepEqual(await sizes(), attempt);
+    assert.equal(await loose.count() + await board.locator('.bk-try-sets svg').count(), total);
+    await shot('自己分');
+  }
+  const toy = intro.locator('.bk-try-play');
+  const buttonOnToy = name => toy.getByRole('button', { name, exact: true });
+  const rememberToy = async () => toy.locator('svg').first().evaluate(el => [
+    el.dataset.abacus, el.dataset.rank, el.dataset.axisPlay, el.querySelector('[data-clock]')?.dataset.clock,
+    el.querySelector('[data-rods]')?.dataset.rods,
+  ]);
+  if (await toy.count()) {
+    const t = item.tool, before = await rememberToy();
+    switch (t.kind) {
+      case 'clock': {
+        const origin = item.crop || t.mode === 'span' ? 0 : clockFacts(t).start;
+        assert.equal(before[3], timeLabel(origin, !!t.second || t.mode === 'second'));
+        assert.doesNotMatch(await toy.innerText(), /\d:\d/);
+        await buttonOnToy('分针').tap();
+        await buttonOnToy('＋1分').tap();
+        assert.equal((await rememberToy())[3], timeLabel(origin + 60, !!t.second || t.mode === 'second'));
+        break;
+      }
+      case 'abacus':
+        assert.equal(before[0], String(t.mode === 'build' ? 0 : t.amount));
+        assert.equal(await toy.locator('svg text').filter({ hasText: /^\d+$/ }).count(), 0);
+        if (t.mode === 'read') await buttonOnToy('清盘').tap();
+        await buttonOnToy('拨入下珠').tap();
+        assert.equal((await rememberToy())[0], '1');
+        break;
+      case 'axis':
+        assert.equal(before[2], String(t.left));
+        assert.equal(await toy.locator('[data-distances]').count(), 0);
+        await buttonOnToy('右边刻度').tap();
+        assert.equal((await rememberToy())[2], String(t.left + axisFacts(t).size));
+        break;
+      case 'rank':
+        assert.equal(before[1], '');
+        await toy.getByRole('button', { name: '数卡' + t.numbers[1], exact: true }).first().tap();
+        assert.equal((await rememberToy())[1], '1');
+        break;
+      case 'place': {
+        const { origin, trades, column } = placeFacts(t);
+        const rods = () => rememberToy().then(r => r[4].split(',').map(Number).reverse());
+        const index = t.mode === 'build' ? 0 : column;
+        if (t.mode === 'build') assert.ok((await rods()).every(n => !n));
+        else assert.deepEqual(await rods(), origin);
+        const add = toy.getByRole('button', { name: ['个', '十', '百', '千', '万'][index] + '位添一颗' });
+        await add.tap();
+        if (t.mode === 'exchange') {
+          for (const [i, expected] of trades.entries()) {
+            if (i) await buttonOnToy('向左换珠').tap();
+            assert.deepEqual(await rods(), expected);
+            await shot('换珠' + i);
+          }
+        } else if (t.limit?.beads === 10 && t.limit.rods === 4) {
+          for (let i = 1; i < 9; i++) await add.tap();
+          assert.equal(await add.isDisabled(), true);
+          await buttonOnToy('十位添一颗').tap();
+          assert.deepEqual(await rods(), [9, 1, 0, 0]);
+          assert.equal(await buttonOnToy('千位添一颗').isDisabled(), true);
+          await buttonOnToy('十位取一颗').tap();
+          assert.equal(await buttonOnToy('千位添一颗').isDisabled(), false);
+        }
+        break;
+      }
+      default: assert.fail('试做工具尚未核对 ' + t.kind);
+    }
+    const play = await rememberToy();
+    assert.notDeepEqual(play, before);
+    await shot('自己试');
+    await buttonOnToy('还原').tap();
+    assert.deepEqual(await rememberToy(), before, '还原回到题目的起点');
+  }
+  if (attempt) return async () => assert.deepEqual(await sizes(), attempt, '保留自己的摆法');
 }

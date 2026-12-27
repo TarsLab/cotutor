@@ -2,6 +2,7 @@
  * 认读时刻、数格和拨动三针。每一步都由同一个秒数换算各针位置。
  * 跟学结束后可以自己拨，手指越过十二时继续朝原方向走，重播只还原示范。
  */
+import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
 import { clockFacts, clockPoint, timeLabel, turnDelta, turnLength, type ClockTool, type Hand } from '../../schema/book-explore-clock.ts';
 import { sea, ink, clay, mist, sand, steps, at, progress } from './book-explore-shapes.ts';
@@ -98,13 +99,19 @@ export function Clock({ tool, step, fraction }: { tool: ClockTool; step: number;
 }
 
 // 用每一小段的角差累计。越过十二点、向回拨或拨第二圈都不会跳回起始圈。
-export function ClockPlay({ tool, title, paused, demo }: {
-  tool: ClockTool; title: string; paused: boolean; demo: string[];
+export function ClockPlay({ tool, title, paused, demo, trial, blank }: PlayMode & {
+  tool: ClockTool; paused: boolean; blank?: boolean;
 }) {
-  const { end } = clockFacts(tool);
-  const [time, setTime] = useState(end);
-  const [hand, setHand] = useState<Hand>(tool.mode === 'second' || tool.mode === 'parts' ? 'second'
-    : tool.mode === 'hour' ? 'hour' : 'minute');
+  const { start, end } = clockFacts(tool);
+  const origin = trial ? blank ? 0 : start : end;
+  const initial = tool.mode === 'second' || tool.mode === 'parts' ? 'second' : tool.mode === 'hour' ? 'hour' : 'minute';
+  const [played, setPlayed] = useState<{ hand: Hand; time: number }>({ hand: initial, time: end });
+  const { time, hand } = trial ? trial.draft.clock ?? { time: origin, hand: initial } : played;
+  const moveTo = (time: number, selected = hand) => {
+    const clock = { hand: selected, time };
+    if (trial) trial.change({ clock });
+    else setPlayed(clock);
+  };
   const turn = useRef<{ id: number; angle: number; origin: number; total: number }>();
   const units = { second: 1, minute: 60, hour: 3600 };
   const amount = units[hand], label = hand === 'hour' ? '时' : hand === 'minute' ? '分' : '秒';
@@ -121,11 +128,12 @@ export function ClockPlay({ tool, title, paused, demo }: {
     if (paused || !a || a.id !== e.pointerId || !p) return;
     a.total += turnDelta(a.angle, p.angle);
     a.angle = p.angle;
-    setTime(a.origin + Math.round(a.total * turnLength[hand] / amount) * amount);
+    moveTo(a.origin + Math.round(a.total * turnLength[hand] / amount) * amount);
   };
-  return <div className="bk-page-art bk-clock-play">
-    <span className="bk-lesson-title">{title}</span>
-    <svg viewBox="0 0 800 340" textAnchor="middle" aria-label={'拨动' + names[hand]} data-clock-play={hand}
+  return <div className={trial ? 'bk-try-play bk-clock-play' : 'bk-page-art bk-clock-play'}>
+    {title && <span className="bk-lesson-title">{title}</span>}
+    {trial && blank && <span>{tool.mode === 'span' ? '先拨到开始的时刻，再拨到结束。' : '选一根针，沿钟面拨一拨。'}</span>}
+    <svg viewBox={trial ? '54 0 336 340' : '0 0 800 340'} textAnchor="middle" aria-label={'拨动' + names[hand]} data-clock-play={hand}
       onPointerDown={e => {
         const p = locate(e);
         if (paused || turn.current || !p || p.r > 173) return;
@@ -136,19 +144,19 @@ export function ClockPlay({ tool, title, paused, demo }: {
       onPointerUp={e => { move(e); if (e.pointerId === turn.current?.id) turn.current = undefined; }}
       onLostPointerCapture={e => { if (e.pointerId === turn.current?.id) turn.current = undefined; }}>
       <Dial seconds={time} showSeconds={showSeconds} highlight={hand} interactive/>
-      <text x="581" y="93" fontSize="32" fill={ink}>沿钟面拨动{names[hand]}</text>
+      {!trial && <><text x="581" y="93" fontSize="32" fill={ink}>沿钟面拨动{names[hand]}</text>
       <rect x="401" y="126" width="360" height="107" rx="24" fill={mist}/>
       <text x="581" y="197" fontSize="57" fill={sea}>{timeLabel(time, showSeconds)}</text>
-      <text x="581" y="290" fontSize="28" fill={colors[hand]}>也可以用下面的加减键</text>
+      <text x="581" y="290" fontSize="28" fill={colors[hand]}>也可以用下面的加减键</text></>}
     </svg>
     <div className="bk-clock-tools" role="group" aria-label="试着拨一拨">
       {hands.map(h => <button type="button" key={h} aria-pressed={hand === h} disabled={paused}
-        onClick={() => setHand(h)}>{names[h]}</button>)}
-      <button type="button" disabled={paused} onClick={() => setTime(t => t - amount)}>−1{label}</button>
-      <button type="button" disabled={paused} onClick={() => setTime(t => t + amount)}>＋1{label}</button>
-      <button type="button" disabled={paused} onClick={() => setTime(end)}>还原</button>
+        onClick={() => moveTo(time, h)}>{names[h]}</button>)}
+      <button type="button" disabled={paused} onClick={() => moveTo(time - amount)}>−1{label}</button>
+      <button type="button" disabled={paused} onClick={() => moveTo(time + amount)}>＋1{label}</button>
+      <button type="button" disabled={paused} onClick={() => moveTo(origin)}>还原</button>
     </div>
-    <span className="bk-lesson-answer" aria-label="老师示范">{time === end
-      ? demo.map(line => <span key={line}>{line}</span>) : <span>我拨到 {timeLabel(time, showSeconds)}</span>}</span>
+    {!trial && <span className="bk-lesson-answer" aria-label="老师示范">{time === end
+      ? demo.map(line => <span key={line}>{line}</span>) : <span>我拨到 {timeLabel(time, showSeconds)}</span>}</span>}
   </div>;
 }

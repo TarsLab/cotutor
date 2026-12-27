@@ -3,7 +3,8 @@
  * 示范后让孩子沿任一档自由添减，独立作答另存，不从教具抄入答卷。
  */
 import { useState } from 'react';
-import { countWidth, placeFacts, places, placeX, readNumber, rodValue, rodsAt, type PlaceTool } from '../../schema/book-explore-place.ts';
+import type { TryProps } from './book-explore-material.tsx';
+import { changeRod, countWidth, placeFacts, places, placeX, readNumber, rodValue, rodsAt, type PlaceTool } from '../../schema/book-explore-place.ts';
 import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
 
 type Scene = { tool: PlaceTool; step: number; fraction: number };
@@ -36,6 +37,36 @@ function Counter({ rods, focus, shown, transfer, arriving, motion = 0 }: Need) {
         <text y="327" fontSize="34" fill={i === focus || full ? clay : ink}>{full ? '10颗' : n}</text>}
     </g>)}
   </g>;
+}
+
+// 出题用的数可能正是孩子要拨的数。只在换珠时给出换前数量，其余从空档开始。
+export function CounterTry({ tool, draft, change, paused }: TryProps & { tool: PlaceTool }) {
+  const size = tool.mode === 'exchange' ? placeFacts(tool).size : tool.limit?.rods ?? 4;
+  const rods = draft.rods ?? rodsAt(tool.mode === 'exchange' ? tool.from : 0, size);
+  const full = rods.indexOf(10);
+  const limit = tool.limit?.beads;
+  const left = limit !== undefined ? limit - rods.reduce((a, b) => a + b, 0) : undefined;
+  const line = (op: 'add' | 'remove') => <div className="bk-try-rods">
+    {steps(size).reverse().map(i => {
+      const next = changeRod(rods, i, op, limit);
+      return <button key={i} type="button" aria-label={places[i] + '位' + (op === 'add' ? '添一颗' : '取一颗')}
+        style={{ left: placeX(size, i) / 8 + '%' }} disabled={paused || rods === next}
+        onClick={() => change({ rods: next })}>{op === 'add' ? '＋' : '−'}</button>;
+    })}
+  </div>;
+  return <div className="bk-try-play bk-try-counter">
+    {line('add')}
+    <svg viewBox="0 0 800 300" textAnchor="middle" role="img" aria-label="我的计数器">
+      <Counter rods={rods} shown={size} focus={full}/>
+    </svg>
+    {line('remove')}
+    <div className="bk-clock-tools" role="group" aria-label="整理计数器">
+      {left !== undefined && <span>还可拨 {left} 颗</span>}
+      {full >= 0 && <button type="button" disabled={paused}
+        onClick={() => change({ rods: changeRod(rods, full, 'trade') })}>向左换珠</button>}
+      <button type="button" disabled={paused} onClick={() => change({})}>还原</button>
+    </div>
+  </div>;
 }
 
 export function Place({ tool, step, fraction }: Scene) {

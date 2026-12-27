@@ -2,6 +2,7 @@
  * 十三档木算盘。按课本选定个位，再从高位起拨珠。上、下珠都只有靠梁时计数。
  * 自由拨时也可用大按钮逐颗操作，便于小屏和两个人轮流读数。移动个位平移整组珠子。
  */
+import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
 import {
   abacusAt, abacusFacts, abacusValue, abacusX, beadCount, beadDigit, beadY, shiftBeads,
@@ -77,28 +78,33 @@ function nearest(e: React.PointerEvent<SVGSVGElement>, offset: number, cols: Col
   return { pointer: e.pointerId, place, half, index, y: e.clientY } satisfies Contact;
 }
 
-export function AbacusPlay({ tool, title, paused, demo }: {
-  tool: AbacusTool; title: string; paused: boolean; demo: string[];
-}) {
-  const [cols, setCols] = useState(() => abacusAt(tool.amount));
-  const [offset, setOffset] = useState(tool.offset);
-  const [focus, setFocus] = useState(0);
+export function AbacusPlay({ tool, title, paused, demo, trial }: PlayMode & { tool: AbacusTool; paused: boolean }) {
+  // 读数看原盘，拨数从空盘开始。独立操作不显示各档数字，换珠时也不替孩子读数。
+  const initial = () => ({ cols: abacusAt(trial && tool.mode === 'build' ? 0 : tool.amount), offset: tool.offset, focus: 0 });
+  const [played, setPlayed] = useState(initial);
+  const current = trial?.draft.abacus ?? played;
+  const { cols, offset, focus } = current;
+  const update = (patch: Partial<typeof current>) => {
+    const abacus = { ...current, ...patch };
+    if (trial) trial.change({ abacus });
+    else setPlayed(abacus);
+  };
   const [secret, hide] = useState(false);
   const contact = useRef<Contact>();
   const value = abacusValue(cols);
   const tenth = cols.some(c => beadDigit(c) >= 10);
   const highest = String(value).length - 1;
   const adjust = (place: number, half: Half, index: number, toward?: boolean) =>
-    setCols(prev => shiftBeads(prev, place, half, index, toward));
-  const reset = () => { setCols(abacusAt(tool.amount)); setOffset(tool.offset); setFocus(0); hide(false); };
-  return <div className="bk-page-art bk-clock-play bk-abacus-play">
-    <span className="bk-lesson-title">{title}</span>
+    update({ cols: shiftBeads(cols, place, half, index, toward) });
+  const reset = () => { update(initial()); hide(false); };
+  return <div className={(trial ? 'bk-try-play' : 'bk-page-art') + ' bk-clock-play bk-abacus-play'}>
+    {title && <span className="bk-lesson-title">{title}</span>}
     <svg viewBox="0 0 800 350" textAnchor="middle" data-abacus={value} data-offset={offset} aria-label="点档或把珠子拨向梁"
       onPointerDown={e => {
         if (paused || contact.current) return;
         const p = nearest(e, offset, cols);
         if (!p) return;
-        setFocus(p.place);
+        update({ focus: p.place });
         if (p.index) {
           e.currentTarget.setPointerCapture(e.pointerId);
           contact.current = p;
@@ -112,25 +118,25 @@ export function AbacusPlay({ tool, title, paused, demo }: {
         if (!paused) adjust(p.place, p.half, p.index, Math.abs(moved) < 6 ? undefined : moved > 0);
       }}
       onLostPointerCapture={e => { if (contact.current?.pointer === e.pointerId) contact.current = undefined; }}>
-      <Frame cols={cols} offset={offset} focus={focus} shown={0} highest={highest} secret={secret || tenth}/>
+      <Frame cols={cols} offset={offset} focus={focus} shown={0} highest={highest} secret={!!trial || secret || tenth}/>
     </svg>
     <div className="bk-clock-tools" role="group" aria-label="分档拨珠">
-      <button type="button" disabled={paused} onClick={() => setFocus((focus + 1) % cols.length)}>选档 · {places[focus]}位</button>
+      <button type="button" disabled={paused} onClick={() => update({ focus: (focus + 1) % cols.length })}>选档 · {places[focus]}位</button>
       {halves.map(half => [true, false].map(inc => {
         const index = cols[focus][half] + Number(inc);
         return <button type="button" key={half + Number(inc)} disabled={paused || cols === shiftBeads(cols, focus, half, index, inc)}
           onClick={() => adjust(focus, half, index, inc)}>{inc ? '拨入' : '拨回'}{half === 'upper' ? '上珠' : '下珠'}</button>;
       }))}
-      <button type="button" disabled={paused} onClick={() => setOffset(offset === 0 ? 3 : 0)}>换个位</button>
-      <button type="button" disabled={paused} onClick={() => setCols(abacusAt(0))}>清盘</button>
-      <button type="button" disabled={paused} onClick={() => hide(!secret)}>{secret ? '看数' : '藏数'}</button>
+      <button type="button" disabled={paused} onClick={() => update({ offset: offset === 0 ? 3 : 0 })}>换个位</button>
+      <button type="button" disabled={paused} onClick={() => update({ cols: abacusAt(0) })}>清盘</button>
+      {!trial && <button type="button" disabled={paused} onClick={() => hide(!secret)}>{secret ? '看数' : '藏数'}</button>}
       <button type="button" disabled={paused} onClick={reset}>还原</button>
       <button type="button" disabled={paused || (!tenth && !cols.some(c => c.lower === 5))}
-        onClick={() => setCols(abacusAt(value))}>换珠</button>
+        onClick={() => update({ cols: abacusAt(value) })}>换珠</button>
     </div>
-    <span className="bk-lesson-answer" aria-label="老师示范">{secret ? <span>请你读一读</span>
+    {!trial && <span className="bk-lesson-answer" aria-label="老师示范">{secret ? <span>请你读一读</span>
       : tenth ? <span>一档满十，试试换珠</span>
       : value === tool.amount ? demo.map(s => <span key={s}>{s}</span>)
-      : <span>{beadCount(cols)}颗珠　{value}　{readNumber(value)}</span>}</span>
+      : <span>{beadCount(cols)}颗珠　{value}　{readNumber(value)}</span>}</span>}
   </div>;
 }

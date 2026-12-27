@@ -2,6 +2,7 @@
  * 比较两数时上下对齐数位，划过相同的数字，停在第一处不同的数位。
  * 多张卡逐次拖到下排。示范后可收回任意卡重新排，不用自己的排序替换答卷。
  */
+import type { PlayMode } from './book-explore-material.tsx';
 import { useState } from 'react';
 import { cardX, digitX, rankFacts, type RankTool } from '../../schema/book-explore-rank.ts';
 import { places } from '../../schema/book-explore-place.ts';
@@ -61,14 +62,14 @@ export function Rank(props: Scene) {
   return <Cards tool={tool} line={order.slice(0, step)} moving={order[step]} fraction={Math.max(0, fraction)}/>;
 }
 
-export function RankPlay({ tool, title, paused, demo }: {
-  tool: RankTool; title: string; paused: boolean; demo: string[];
-}) {
-  const [attempt, setAttempt] = useState<number[] | null>(null);
+export function RankPlay({ tool, title, paused, demo, trial }: PlayMode & { tool: RankTool; paused: boolean }) {
+  const [played, setPlayed] = useState<number[] | null>(null);
+  const attempt = trial ? trial.draft.cards ?? [] : played;
+  const setAttempt = (cards: number[] | null) => trial ? trial.change({ cards: cards ?? [] }) : setPlayed(cards);
   const line = attempt ?? rankFacts(tool).order;
   const toggle = (i: number) => setAttempt(line.includes(i) ? line.filter(k => k !== i) : [...line, i]);
-  return <div className="bk-page-art bk-clock-play">
-    <span className="bk-lesson-title">{title}</span>
+  return <div className={trial ? 'bk-try-play bk-clock-play' : 'bk-page-art bk-clock-play'}>
+    {trial ? <span>点数卡，按顺序排到下面。</span> : <span className="bk-lesson-title">{title}</span>}
     <svg viewBox="0 0 800 340" textAnchor="middle" data-rank={line.join(',')} aria-label="点数卡排队">
       <Cards tool={tool} line={line}/>
       {tool.numbers.map((number, i) => {
@@ -81,12 +82,12 @@ export function RankPlay({ tool, title, paused, demo }: {
       })}
     </svg>
     <div className="bk-clock-tools" role="group" aria-label="自己排数卡">
-      <button type="button" disabled={paused} onClick={() => setAttempt([])}>自己排</button>
+      {!trial && <button type="button" disabled={paused} onClick={() => setAttempt([])}>自己排</button>}
       <button type="button" disabled={paused || !line.length} onClick={() => setAttempt(line.slice(0, -1))}>退一张</button>
       <button type="button" disabled={paused} onClick={() => setAttempt(null)}>还原</button>
     </div>
-    <span className="bk-lesson-answer" aria-label="老师示范">{attempt === null
+    {!trial && <span className="bk-lesson-answer" aria-label="老师示范">{attempt === null
       ? demo.map(s => <span key={s}>{s}</span>)
-      : <span>{line.length === tool.numbers.length ? '读一读排好的数' : '点数卡，按顺序排到下面'}</span>}</span>
+      : <span>{line.length === tool.numbers.length ? '读一读排好的数' : '点数卡，按顺序排到下面'}</span>}</span>}
   </div>;
 }

@@ -2,6 +2,7 @@
  * 数线示范只展开两个相邻大刻度间的十小格，手势经过的间隔逐个着色。
  * 自己拖时按一小格吸附，近似数的原点保留在格内，不提前取整。
  */
+import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
 import { axisFacts, axisTick, axisX, type AxisTool } from '../../schema/book-explore-axis.ts';
 import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
@@ -43,11 +44,11 @@ export function Axis({ tool, step, fraction }: { tool: AxisTool; step: number; f
   return <Line tool={tool} from={start} walked={walked} pin={pin}/>;
 }
 
-export function AxisPlay({ tool, title, paused, demo }: {
-  tool: AxisTool; title: string; paused: boolean; demo: string[];
-}) {
+export function AxisPlay({ tool, title, paused, demo, trial }: PlayMode & { tool: AxisTool; paused: boolean }) {
   const { tick, size } = axisFacts(tool);
-  const [pin, setPin] = useState(tool.mode === 'unit' ? 1 : tick);
+  const [played, setPlayed] = useState(tool.mode === 'unit' ? 1 : tick);
+  const pin = trial ? trial.draft.pin ?? 0 : played;
+  const setPin = (at: number) => trial ? trial.change({ pin: at }) : setPlayed(at);
   const finger = useRef<number>();
   const value = Math.round(tool.left + pin * size);
   const move = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -55,8 +56,8 @@ export function AxisPlay({ tool, title, paused, demo }: {
     const m = e.currentTarget.getScreenCTM();
     if (m) setPin(Math.round(axisTick(new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()).x)));
   };
-  return <div className="bk-page-art bk-clock-play">
-    <span className="bk-lesson-title">{title}</span>
+  return <div className={trial ? 'bk-try-play bk-clock-play' : 'bk-page-art bk-clock-play'}>
+    {title && <span className="bk-lesson-title">{title}</span>}
     <svg viewBox="0 0 800 340" textAnchor="middle" data-axis-play={value} aria-label="拖动数线上的标记"
       onPointerDown={e => {
         if (paused || finger.current !== undefined) return;
@@ -67,8 +68,14 @@ export function AxisPlay({ tool, title, paused, demo }: {
       onPointerMove={move}
       onPointerUp={e => { move(e); if (finger.current === e.pointerId) finger.current = undefined; }}
       onLostPointerCapture={e => { if (finger.current === e.pointerId) finger.current = undefined; }}>
-      <Line tool={tool} walked={0} pin={pin} from={pin > 5 ? 10 : 0}/>
-      {tool.mode === 'near' ? <g data-distances={[value - tool.left, tool.right - value].join(',')}>
+      <Line tool={tool} walked={0} pin={trial ? undefined : pin} from={trial ? -1 : pin > 5 ? 10 : 0}/>
+      {trial ? <>
+        {trial.draft.pin !== undefined && <g transform={at(axisX(pin), 169)}>
+          <path d="M0-92V0" stroke={sea} strokeWidth="5"/><circle r="12" fill={clay}/>
+          <path d="M0-123L48-105L0-87Z" fill={clay}/>
+        </g>}
+        <text x="400" y="288" fontSize="30" fill={ink}>点一下刻度，把小旗放上去。</text>
+      </> : tool.mode === 'near' ? <g data-distances={[value - tool.left, tool.right - value].join(',')}>
         <rect x="26" y="244" width="357" height="70" rx="18" fill={mist}/>
         <rect x="417" y="244" width="357" height="70" rx="18" fill={mist}/>
         <text x="205" y="290" fontSize="28" fill={ink}>离 {tool.left} 差 {value - tool.left}</text>
@@ -78,9 +85,9 @@ export function AxisPlay({ tool, title, paused, demo }: {
     <div className="bk-clock-tools" role="group" aria-label="走一小格">
       <button type="button" disabled={paused || pin <= 0} onClick={() => setPin(Math.ceil(pin) - 1)}>左边刻度</button>
       <button type="button" disabled={paused || pin >= 10} onClick={() => setPin(Math.floor(pin) + 1)}>右边刻度</button>
-      <button type="button" disabled={paused} onClick={() => setPin(tool.mode === 'unit' ? 1 : tick)}>还原</button>
+      <button type="button" disabled={paused} onClick={() => trial ? trial.change({}) : setPin(tool.mode === 'unit' ? 1 : tick)}>还原</button>
     </div>
-    <span className="bk-lesson-answer" aria-label="老师示范">{pin === (tool.mode === 'unit' ? 1 : tick)
-      ? demo.map(line => <span key={line}>{line}</span>) : <span>我标在 {value}</span>}</span>
+    {!trial && <span className="bk-lesson-answer" aria-label="老师示范">{pin === (tool.mode === 'unit' ? 1 : tick)
+      ? demo.map(line => <span key={line}>{line}</span>) : <span>我标在 {value}</span>}</span>}
   </div>;
 }

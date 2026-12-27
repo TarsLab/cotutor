@@ -131,6 +131,7 @@ import { ShiftBoardPicture } from './book-math-shift-board.tsx';
 import { MovePiecePicture } from './book-math-move-piece.tsx';
 import { MeanPilePicture } from './book-math-mean-pile.tsx';
 import { LocalWeekPicture } from './book-math-local-week.tsx';
+import { StackedBarsPicture } from './book-math-stacked-bars.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -245,6 +246,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'movePiece': return <MovePiecePicture tool={tool} step={step} fraction={t}/>;
     case 'meanPile': return <MeanPilePicture tool={tool} step={step} fraction={t}/>;
     case 'localWeek': return <LocalWeekPicture tool={tool} step={step} fraction={t}/>;
+    case 'stackedBars': return <StackedBarsPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

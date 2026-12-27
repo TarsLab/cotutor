@@ -140,6 +140,7 @@ import { shiftBoardDrawing, shiftPathMark } from './book-math-shift-board.ts';
 import { movePieceDrawing } from './book-math-move-piece.ts';
 import { meanPileDrawing, pourMovesMark } from './book-math-mean-pile.ts';
 import { localWeekDrawing } from './book-math-local-week.ts';
+import { stackedBarsDrawing } from './book-math-stacked-bars.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -570,6 +571,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'localWeek':
       localWeekDrawing(tool, drawing);
+      break;
+    case 'stackedBars':
+      stackedBarsDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

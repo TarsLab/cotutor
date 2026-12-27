@@ -32,6 +32,7 @@ import { describePour } from '../../schema/book-math-mean-pile.ts';
 import { weekSummary } from '../../schema/book-math-local-week.ts';
 import { traySummary } from '../../schema/book-math-lunch-tray.ts';
 import { pollSummary } from '../../schema/book-math-lunch-poll.ts';
+import { exchangeSummary } from '../../schema/book-math-two-kinds.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -343,6 +344,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (slot.part.tool.kind==='lunchPoll') {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
       return position+pollSummary(slot.part.tool,cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
+    }
+    if (slot.part.tool.kind==='twoKinds') {
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      return position+exchangeSummary(slot.part.tool,cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
     }
     if (slot.part.tool.kind==='batchScale') {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));

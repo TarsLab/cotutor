@@ -1,0 +1,24 @@
+/** 班级最喜欢的六种方案可能没有全菜单蛋白质最多的那份，也可能并列。原记录、画条和选择分别回读。 */
+import assert from 'node:assert/strict';
+import {barInk,chartSlots} from '../src/schema/book-math-bar-chart.ts';
+import {lunchPollTool} from '../src/schema/book-math-lunch-poll-source.ts';
+import {pollChart,pollInk,readPoll,pollSummary,pollEntry} from '../src/schema/book-math-lunch-poll.ts';
+const dishes=[['炸鸡排',1254,19,20],['西红柿炒鸡蛋',899,15,11],['香菇油菜',911,11,7],['糖醋鱼块',2112,18,14],['家常豆腐',1020,16,13],['香菜冬瓜',564,7,1],['宫保鸡丁',1033,18,7],['土豆炖牛肉',1095,23,16],['韭菜炒豆芽',497,12,3]];
+const rules={dishes,minHeat:2926,maxFat:50};
+const tool=lunchPollTool.parse({kind:'lunchPoll',...rules});
+const data=['321','245','479','467','469','234'],ns=[undefined,5,3,4,1,5,10,0,0,4,1,9];
+const fields=[...data,...data.flatMap((s,i)=>[s,'',String(ns[i*2]??''),String(ns[i*2+1])]),'4','21'];
+const bars=barInk(ns),ink=pollInk(fields,bars);
+assert.deepEqual(readPoll(ink),{fields,bars,values:ns});
+assert.equal(chartSlots(pollChart()).length,12);
+assert.match(pollSummary(tool,ink),/直条为空、5/);
+assert.match(pollSummary(tool,ink),/直条为10、0/);
+assert.match(pollSummary(tool,ink),/最多的是方案1、2/);
+assert.match(pollSummary(tool,[]),/没有班级记录/);
+fields[6]='125';
+assert.match(pollSummary(tool,pollInk(fields,bars)),/最多的是方案1。/);
+fields[10]='521';
+assert.match(pollSummary(tool,pollInk(fields,bars)),/核对六种班级方案/);
+assert.equal(pollEntry(10,'121'),false);
+assert.ok(pollEntry(29,'0')&&pollEntry(29,'999')&&!pollEntry(29,'000'));
+for(const bad of [[...ink,ink[0]],[[[33,1001]]],[[[7,1]]],[[[45,4]]],[[[32,7],[32,7]]],[[[1,2],[2,4]]],[[]]] as [number,number][][][])assert.equal(readPoll(bad),undefined);

@@ -133,6 +133,7 @@ import { MeanPilePicture } from './book-math-mean-pile.tsx';
 import { LocalWeekPicture } from './book-math-local-week.tsx';
 import { StackedBarsPicture } from './book-math-stacked-bars.tsx';
 import { LunchTrayPicture } from './book-math-lunch-tray.tsx';
+import { LunchPollPicture } from './book-math-lunch-poll.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -249,6 +250,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'localWeek': return <LocalWeekPicture tool={tool} step={step} fraction={t}/>;
     case 'stackedBars': return <StackedBarsPicture tool={tool} step={step} fraction={t}/>;
     case 'lunchTray': return <LunchTrayPicture tool={tool} step={step} fraction={t}/>;
+    case 'lunchPoll': return <LunchPollPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

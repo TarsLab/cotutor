@@ -150,7 +150,7 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
     const dist=(i:number)=>Math.abs((h?pt.y:pt.x)-center(i));
     const index=slots.reduce((a,s)=>dist(s.i)<dist(a)?s.i:a,0);
     const ratio=(h?pt.x-left:bottom-pt.y)/length;
-    return {index,value:read(ratio),legend:pt.y<top-14};
+    return {index,value:Math.min(max,read(ratio)),legend:pt.y<top-14};
   };
   const start=(e:PointerEvent<SVGSVGElement>)=>{
     if(disabled || e.button!==0 || drag.current) return;
@@ -215,7 +215,7 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
       <button disabled={disabled} onClick={()=>write(active,0)}>记 0</button>
       <button disabled={disabled || v===undefined} onClick={()=>write(active)}>清这一条</button>
     </div>}
-    {survey && <div className="bk-chart-summary">{complete?
+    {survey && t.series.length===1 && <div className="bk-chart-summary">{complete?
       '合计 '+values.reduce<number>((n,a)=>n+a!,0)+t.unit+' · 最多 '+ties(true)+' · 最少 '+ties(false):
       '按实际调查记录。没有人也要记 0。'}</div>}
   </div>;

@@ -76,6 +76,7 @@ import { productCardsDrawing, cardMaximumMark } from './book-math-product-cards.
 import { boundProductDrawing } from './book-math-bound-product.ts';
 import { basketDrawing, basketMark } from './book-math-basket.ts';
 import { quantityDrawing, termMark } from './book-math-quantity.ts';
+import { paceDrawing } from './book-math-pace.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -317,6 +318,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'quantity':
       quantityDrawing(tool, drawing);
+      break;
+    case 'pace':
+      paceDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

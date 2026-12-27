@@ -18,6 +18,11 @@ const read=(minute:number,to:'24时'|'普通'='24时'):DayClock=>({kind:'dayCloc
 const text=(t:DayClock,forms:string[])=>dayClockProblem(t,[{kind:'text',label:'时刻'}],[forms]);
 
 for(let m=0;m<=1440;m++){
+  for(const to of ['24时','普通'] as const){
+    const hour=Math.floor(m/60),answer=to==='普通'?hour%12||12:hour;
+    assert.equal(!digits(read(m,to),[answer]),m%60===0);
+    assert.ok(digits(read(m,to),[answer+1]));
+  }
   assert.equal(clockProgress(day,1+m/720).minute,m);
   assert.ok(dayX(m)>=64&&dayX(m)<=736);
   assert.equal(clockProgress(read(m),2).position,m);

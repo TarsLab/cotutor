@@ -28,5 +28,13 @@ const check=(t:Almanac,n:number[])=>almanacProblem(t,n.map(()=>({kind:'digits',l
 assert.equal(check(a(feb),[28,29]),undefined);
 assert.ok(check(a(feb),[29,29]));
 assert.ok(check(month,[1]));
+for(let n=1;n<=12;n++){
+  const question=a({mode:'knuckles',month:n});
+  assert.equal(almanacTool.safeParse(question).success,n!==2);
+  if(n===2)continue;
+  const days=monthLength(2024,n);
+  assert.equal(check(question,[days]),undefined);
+  assert.ok(check(question,[61-days]));
+}
 for(const year of [2023,2024])assert.equal(check(a({mode:'year',year}),[12,7,4,monthLength(year,2)]),undefined);
 console.log('试排和实际公历对照 432 个月，另查七八月、平闰年与不核对的个人日期');

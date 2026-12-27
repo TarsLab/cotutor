@@ -20,6 +20,7 @@ export function AlmanacPicture({tool:{view:v},step,fraction}:{tool:Almanac;step:
     {knuckleSteps.map(({x,y,peak},i)=>{
       const visible=i===0?s>=1:i<7?s>=2:i===7?s>=3:s>=4;
       return <g key={i}>
+        {v.month===i+1&&<rect x={x-29} y="246" width="58" height="42" rx="11" fill="#ffe2a6"/>}
         <circle cx={x} cy={y} r="28" fill={visible?(peak?green:i===1?amber:'#276a90'):'#e3ebee'}/>
         <text x={x} y={y+10} fill={visible?'white':ink}>{i+1}</text>
         {visible&&<text x={x} y="275" fill={peak?green:i===1?amber:'#276a90'}>{i===1?'＊':peak?31:30}</text>}

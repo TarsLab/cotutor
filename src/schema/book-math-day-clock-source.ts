@@ -29,6 +29,13 @@ export function clockForms(m:number,twelve:boolean){
 export function dayClockProblem({view:v}:DayClock,blanks:MathBlank[],keys:string[][]){
   if(!blanks.length)return;
   if(v.mode==='read'){
+    // 书上已印出「下午（ ）时」时只填小时数，不能把有分钟的时刻截短。
+    if(blanks.length===1&&blanks[0].kind==='digits'){
+      const hour=hourPart(v.minute),expected=v.to==='普通'?hour%12||12:hour;
+      if(v.minute%60||keys[0].length!==1||keys[0][0]!==String(expected))
+        return '只填小时数的格子须对应整点，并按题目的计时法填写';
+      return;
+    }
     const forms=clockForms(v.minute,v.to==='普通');
     if(blanks.length!==1||blanks[0].kind!=='text'||keys[0].some(s=>!forms.includes(s)))
       return '请用同一时刻对应的时分或数字钟写法，下午和晚上换算时只改小时数';

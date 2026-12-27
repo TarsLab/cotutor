@@ -1,0 +1,16 @@
+/* 道路线和按钮沿三等分网格的中心线放置，桥与普通道路分色。 */
+.bk-zoo { width:min(100%,664px); margin:.36em auto; text-align:center; color:#154b4b; }
+.bk-zoo-plan { position:relative; display:grid; align-items:center; justify-items:center; margin:.24em auto;
+  grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,clamp(91px,16vw,120px)); background:#f9fcf2; border-radius:14px; }
+.bk-zoo-plan svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.bk-zoo button { position:relative; min-width:44px; min-height:44px; margin:.16em; border-radius:8px; border:2px solid #4e9084;
+  background:white; color:#145148; font:inherit; padding:.2em .34em; touch-action:manipulation; }
+.bk-zoo .bk-zoo-plan button { width:82%; margin:0; padding:2px 0; background:#e1f3ee; line-height:1.2; font-size:clamp(13px,3.2vw,25px); }
+.bk-zoo .bk-zoo-plan button:disabled { background:#f7f7ed; opacity:1; border-color:#a2bab3; }
+.bk-zoo .bk-zoo-plan button[data-goal=true] { border:3px dashed #9e5111; }
+.bk-zoo .bk-zoo-plan button[aria-pressed=true] { border:2px solid #9e5111; background:#ffe9a5; color:#582806; }
+.bk-zoo-plan strong { display:block; color:#235298; }
+.bk-zoo .bk-math-options { justify-content:center; gap:1px; }
+@media (max-width:370px) {
+  .bk-zoo .bk-zoo-plan button { width:87%; }
+}

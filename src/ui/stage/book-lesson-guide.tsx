@@ -229,7 +229,9 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
+    <div className="bk-roll-heading">
+      {explore ? <span className="bk-guide-method">{lessonHeading(zone)}</span>
+        : picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
       {explore && onChoose && explore.starts.length > 1 &&
         <ExploreChoice plan={explore} start={start} paused={paused} choose={onChoose}/>}
       {onPrompt && <button type="button" className="bk-try-back" disabled={paused} onClick={onPrompt}>看题目</button>}

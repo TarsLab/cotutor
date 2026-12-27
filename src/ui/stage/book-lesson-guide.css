@@ -180,3 +180,61 @@
   .bk-roll-notes { font-size:14px; }
   .bk-lesson-guide .bk-roll-current:not(:only-child) .bk-page-art:not(.bk-chess) { font-size:16px; gap:2px; }
 }
+
+/* 探究题在窄纸上保留手势中心，两侧超出纸边的透明起手余量不撑宽滚动纸。 */
+.bk-lesson-guide[data-model="explore"] .bk-roll-current:has(.bk-roll-origin) { overflow-x:clip; }
+.bk-lesson-guide[data-model="explore"] .bk-lesson-answer,
+.bk-lesson-guide[data-model="explore"] .bk-lesson-answer > span {
+  max-width:100%; overflow-wrap:anywhere; text-wrap:balance;
+}
+@media (max-width:360px) {
+  .bk-lesson-guide[data-model="explore"] .bk-clock-play .bk-lesson-answer { font-size:17px; }
+  .bk-lesson-guide .bk-abacus-play .bk-clock-tools { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .bk-lesson-guide .bk-abacus-play .bk-clock-tools > button:first-child { grid-column:span 2; }
+}
+/* 小屏仍给图和指引留足空间。长示范在纸内上下滑，题头和当前讲词不动。 */
+@media (max-width:640px), (max-height:465px) {
+  .bk-lesson-guide[data-model="explore"] .bk-roll-current { min-height:100%; }
+  .bk-lesson-guide[data-model="explore"] .bk-lesson-answer:empty { display:none; }
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current {
+    height:auto; grid-template-rows:auto;
+  }
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current .bk-page-art:not(.bk-chess) {
+    height:auto; max-height:none; padding-block:6px;
+  }
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current .bk-page-art > svg {
+    flex:none; height:min(calc((100vw - 96px) * .425),212px);
+  }
+  .bk-lesson-guide[data-model="explore"] .bk-lesson-answer { min-height:0; }
+}
+@media (max-width:440px), (max-height:465px) {
+  /* 教具上方已有本步题名。窄屏优先把看题、作答和选问留在一行。 */
+  .bk-lesson-guide[data-model="explore"] .bk-guide-method { display:none; }
+  .bk-lesson-guide[data-model="explore"]:not(.bk-explore-start) .bk-roll-heading {
+    min-height:52px; justify-content:center; gap:4px; padding:4px 0;
+  }
+  .bk-lesson-guide[data-model="explore"]:not(.bk-explore-start) .bk-explore-choose {
+    max-width:100%; margin-inline-start:0; font-size:14px;
+  }
+  .bk-lesson-guide[data-model="explore"] .bk-roll-heading :is(.bk-work-open,.bk-explore-next) {
+    padding:4px 8px; font-size:15px;
+  }
+}
+@media (max-height:465px) and (orientation:landscape) {
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current .bk-page-art:not(.bk-chess) {
+    display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); grid-template-rows:auto auto auto;
+    justify-items:center; gap:4px 10px; padding-block:3px; font-size:clamp(17px,4.7vh,22px);
+  }
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current .bk-page-art > svg {
+    grid-column:1; grid-row:1/4; height:min(47vh,calc((100vw - 96px) * .24));
+  }
+  .bk-lesson-guide[data-model="explore"][data-demo] .bk-roll-current .bk-clock-play:not(.bk-chess) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .bk-lesson-guide[data-model="explore"] .bk-clock-tools { gap:4px; }
+  .bk-lesson-guide[data-model="explore"] .bk-page-art .bk-clock-tools button {
+    font-size:clamp(14px,2.25vw,17px); padding:3px 5px; white-space:normal;
+  }
+  .bk-lesson-guide[data-model="explore"] .bk-abacus-play .bk-clock-tools { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .bk-lesson-guide[data-model="explore"] .bk-abacus-play .bk-clock-tools button { min-width:0; padding:3px; }
+}

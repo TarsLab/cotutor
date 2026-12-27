@@ -4,7 +4,7 @@ import {along,between} from '../../schema/book-math-straight.ts';
 import {TagLines,type TagProps} from './book-math-tag-lines.tsx';
 
 type Work=ReturnType<typeof triangleTags>;
-function Figure({work,measure}:{work:Work;measure?:boolean}){
+export function TriangleFigure({work,measure}:{work:Work;measure?:boolean}){
   const {points:ps,info,equal}=work;
   const right=info.dots.indexOf(0);
   return <>
@@ -24,7 +24,7 @@ function Figure({work,measure}:{work:Work;measure?:boolean}){
 export function TriangleSortPicture({tool,step,fraction}:{tool:TriangleSort;step:number;fraction:number}){
   const work=triangleTags(tool),{example,answers,choices,at}=work;
   return <g fill="#244d68" textAnchor="middle">
-    {example?<Figure work={work} measure={step>0&&tool.mode!=='按角'}/>:<text x="232" y="180" fontSize="30">{String(tool.shape)}</text>}
+    {example?<TriangleFigure work={work} measure={step>0&&tool.mode!=='按角'}/>:<text x="232" y="180" fontSize="30">{String(tool.shape)}</text>}
     {choices.map((s,i)=>{
       const y=at(i),n=answers.indexOf(s),f=n<0?0:Math.max(0,Math.min(step+fraction-n-1,1));
       return <g key={s}>
@@ -38,6 +38,6 @@ export function TriangleSortPicture({tool,step,fraction}:{tool:TriangleSort;step
 export function TriangleSortLab({tool,...props}:TagProps&{tool:TriangleSort}){
   const work=triangleTags(tool);
   return <TagLines {...props}>{work.example?
-    <svg viewBox="44 45 372 250" aria-label="题中的三角形"><Figure work={work}/></svg>:
+    <svg viewBox="44 45 372 250" aria-label="题中的三角形"><TriangleFigure work={work}/></svg>:
     <span>{String(tool.shape)}</span>}</TagLines>;
 }

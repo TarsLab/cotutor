@@ -3,7 +3,7 @@
  * 书上已经印着的格按原名绑定，独立思考用的格由附卷补齐。
  */
 import { fractionProblem, fractionTool, shadeProblem, shadeShape } from './book-math-fraction-source.ts';
-import { shortestRoutes, networkSteps } from './book-math-network.ts';
+import { diagramRoutes, shortestRoutes, networkSteps } from './book-math-network.ts';
 import { linksShape, linkProblem, networkDemo } from './book-math-network-source.ts';
 import { rentalTool, rentalProblem, fleetShape } from './book-math-rental-source.ts';
 import { meetingTool, meetingProblem, tripShape } from './book-math-meeting-source.ts';
@@ -166,7 +166,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     if (part.tool.kind === 'network') {
       const graph = part.blanks[0];
       if (graph?.kind !== 'links' || graph.rule === 'match' || demo[0] !== networkDemo(graph)) return '连线示范与题图不符';
-      const total = graph.rule === 'path' ? shortestRoutes(graph)[0].metres : networkSteps(graph).flat().length;
+      const total = graph.map ? diagramRoutes(graph).length : graph.rule === 'path' ? shortestRoutes(graph)[0].metres : networkSteps(graph).flat().length;
       if (part.blanks.length > 2 || part.blanks[1] && (part.blanks[1].kind !== 'digits' ||
           expected[1] !== String(total) || keys[fields[i][1]].length !== 1)) return '路程或连线条数与题图不符';
     }

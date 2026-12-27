@@ -14,6 +14,11 @@ const pair = (a: number,b: number) => a < b ? letter(a)+letter(b) : letter(b)+le
 export const edgeKey = (edges: Edge[]) => edges.map(([a,b])=>pair(a,b)).sort().join(',');
 
 export function roadLength(graph: Links, a: number, b: number) {
+  if(graph.map){
+    const p=graph.dots[a],q=graph.dots[b];
+    if(p&&q&&graph.segments?.some(([i,j])=>a===i&&b===j||a===j&&b===i))return Math.hypot(q.x-p.x,q.y-p.y);
+    return;
+  }
   return graph.roads?.find(([i,j]) => a === i && b === j || a === j && b === i)?.[2];
 }
 
@@ -80,7 +85,25 @@ export function shortestRoutes(g: Links) {
   return routes;
 }
 
+/** 未标米数的示意图按图上同一比例比较。每个路口只过一次，保留等长的不同走法。 */
+export function diagramRoutes(g: Links, which=g.map) {
+  const all:{edges:Edge[];length:number}[]=[];
+  function walk(at:number,edges:Edge[],length:number){
+    if(at===g.dots.length-1){all.push({edges,length});return;}
+    for(let i=0;i<g.dots.length;i++){
+      const d=roadLength(g,at,i);
+      if(d&&!edges.some(([a])=>a===i))walk(i,[...edges,[at,i]],length+d);
+    }
+  }
+  walk(0,[],0);
+  if(!which||which==='任意')return all;
+  const distance=which==='最近'?Math.min:Math.max;
+  const best=distance(...all.map(r=>r.length));
+  return all.filter(r=>Math.abs(r.length-best)<1e-7);
+}
+
 export function networkSteps(g: Links): Edge[][] {
+  if(g.map)return diagramRoutes(g)[0]?.edges.map(edge=>[edge])??[];
   if (g.rule === 'path') return shortestRoutes(g)[0]?.edges.map(edge=>[edge]) ?? [];
   const groups: Edge[][] = [];
   for (let i=0; i<g.dots.length; i++) {

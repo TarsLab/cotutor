@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
 import { linkProblem, networkDemo } from '../src/schema/book-math-network-source.ts';
-import { shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/book-math-network.ts';
+import { diagramRoutes, shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/book-math-network.ts';
 
 const points = (n:number) => Array.from({length:n},(_,i)=>({name:String(i+1),x:90+i%5*147,y:65+180*Math.floor(i/5)}));
 const roads:Links = {kind:'links',rule:'path',label:'从左向右走',dots:points(4),
@@ -53,4 +53,28 @@ assert.ok(linkProblem(match,['BE,AD']));
 assert.ok(linkProblem(match,['AD']));
 assert.deepEqual(joinDots(match,[[0,3],[1,4]],4,0),[[0,4]]);
 assert.equal(linkProblem({...match,unique:undefined},['AD,BD']),undefined);
-console.log('描路线、连线、两两搭配和配对通过');
+// 先往右的路有两处分岔。走两段斜线最近，横竖的两种走法同样远。
+const school:Links={kind:'links',label:'上学',rule:'path',map:'任意',
+  dots:[[151,42],[305,42],[305,132],[485,132],[485,192],[605,192],[151,279],[605,279]]
+    .map(([x,y],i)=>({x,y,name:'家甲乙丙丁戊己校'[i]})),
+  segments:[[0,1],[1,2],[2,3],[1,3],[3,4],[4,5],[3,5],[5,7],[0,6],[6,7]]};
+const names=(g:Links)=>diagramRoutes(g).map(r=>edgeKey(r.edges));
+assert.equal(names(school).length,5);
+const far:Links={...school,map:'最远'},near:Links={...school,map:'最近'};
+assert.deepEqual(names(far),['AB,BC,CD,DE,EF,FH','AG,GH']);
+assert.deepEqual(names(near),['AB,BD,DF,FH']);
+assert.equal(networkDemo(near),'家→甲→丙→戊→校');
+assert.equal(linkProblem(school,names(school)),undefined);
+assert.equal(linkProblem(far,names(far)),undefined);
+assert.ok(linkProblem(far,[names(far)[0]]));
+assert.ok(linkProblem({...far,roads:[[0,6,3]]},names(far)));
+assert.ok(linkProblem({...far,segments:undefined},names(far)));
+assert.ok(linkProblem({...far,map:undefined},names(far)));
+assert.ok(linkProblem({...far,segments:[...far.segments!,[1,0]]},names(far)));
+for(const path of diagramRoutes(school)){
+  const marks=linkInk(path.edges);
+  assert.equal(mathMark(school,marks),edgeKey(path.edges));
+  assert.ok(path.edges.every(([a,b])=>b!==0&&a!==7));
+}
+assert.equal(mathMark(school,linkInk([[0,1],[1,2],[2,3],[3,1]])),undefined);
+console.log('描路线、等长远路、连线、两两搭配和配对通过');

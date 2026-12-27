@@ -9,7 +9,22 @@ import type { MathBlank, MathTool } from './book-math-lesson.ts';
 export type BarChart=Extract<MathTool,{kind:'barChart'}>;
 export type BarHeights=Extract<MathBlank,{kind:'barHeights'}>;
 type Heights=(number|undefined)[];
-export const topOfChart=(t:BarChart)=>t.step*t.ticks;
+export const topOfChart=(t:BarChart)=>(t.skipTo??0)+t.step*t.ticks;
+// 省略段只占一个格距，可画零或从第一条实刻度开始。拖动、点按、微调都换回实际数值。
+export function chartScale(t:BarChart) {
+  const base=t.skipTo??0, offset=base?1:0, count=t.ticks+offset;
+  const ticks=Array.from({length:count+1},(_,i)=>i?base+(i-offset)*t.step:0);
+  const proportion=(v:number)=>!base?v/topOfChart(t):(v<base?v/base:1+(v-base)/t.step)/count;
+  const read=(ratio:number)=>{
+    const n=Math.min(1,Math.max(0,ratio))*count;
+    return base&&n<1?n<.5?0:base:base+Math.round((n-offset)*t.step);
+  };
+  return {ticks,proportion,read};
+}
+export function adjustBar(t:BarChart,v:number,delta:number,max=topOfChart(t)){
+  const goal=Math.min(max,Math.max(0,v+delta));
+  return t.skipTo&&goal<t.skipTo?(delta<0?0:t.skipTo):goal;
+}
 // 只在跟学和制包核对时取名录里的正式项目。孩子的补图和读图依次接自己的表、自己的图。
 export function chartSeries(t:BarChart) {
   const {catalog}=t;
@@ -65,7 +80,7 @@ export function chartAnswers(t:BarChart):string[] {
 }
 export function chartDemo(t:BarChart) {
   if(t.ask==='查表')return chartSeries(t).map(s=>s.name+' '+s.values!.slice(-2).join('、')).join('，');
-  if(t.ask==='作图'||t.ask==='调查'||t.ask==='一格') return '每格表示'+t.step+t.unit;
+  if(t.ask==='作图'||t.ask==='调查'||t.ask==='一格') return (t.skipTo?t.skipTo+t.unit+'以上':'')+'每格表示'+t.step+t.unit;
   if(t.ask==='半格') return '半格表示'+t.step/2+t.unit;
   return chartAnswers(t).join('，');
 }
@@ -79,10 +94,11 @@ export function chartGeometry(t:BarChart,lab=false) {
   const breadth=(h?bottom-top:right-left)/n, length=h?right-left:bottom-top;
   const gap=breadth*(m===1 ? .45 : .2)/2, span=Math.min(80,(breadth-2*gap)/m);
   const group=(col:number)=>h?bottom-breadth*(col+.5):left+breadth*(col+.5);
-  const axis=(v:number)=>h?left+v*length/topOfChart(t):bottom-v*length/topOfChart(t);
+  const {proportion,ticks,read}=chartScale(t);
+  const axis=(v:number)=>h?left+proportion(v)*length:bottom-proportion(v)*length;
   const center=(i:number)=>group(Math.floor(i/m))+(i%m-(m-1)/2)*span;
   const at=(i:number,v:number):Point=>h?[axis(v),center(i)]:[center(i),axis(v)];
-  return {h,width,height,left,right,top,bottom,breadth,span,group,axis,center,at,length};
+  return {h,width,height,left,right,top,bottom,breadth,span,group,axis,center,at,length,ticks,read};
 }
 export function chartFocus(t:BarChart) {
   if(t.ask==='调查') return [0,1];
@@ -102,8 +118,8 @@ export function barChartDrawing(t:BarChart,plan:ReturnType<typeof layout>) {
   }
   const series=chartSeries(t);
   const {left,bottom,axis,h,at}=chartGeometry(t);
-  plan.add('ready',tap(left,bottom),undefined,'从零刻度起');
-  const first:Point=h?[axis(t.step),bottom]:[left,axis(t.step)];
+  plan.add('ready',tap(left,bottom),undefined,t.skipTo?'先认折线和省略的部分':'从零刻度起');
+  const first:Point=h?[axis(t.step),bottom]:[left,axis((t.skipTo??0)+t.step)];
   plan.add('group',tap(...first),undefined,'相邻两条刻度线相差'+t.step+t.unit);
   if(t.series.length>1) plan.add('ready',tap(492,26),undefined,'图例和直条的次序对应');
   for(const col of chartFocus(t)) {

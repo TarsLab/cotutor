@@ -1,6 +1,6 @@
 /** 逐项验算直条的轴向、刻度、图例和预印范围。调查图上的零、并列和未填格要能区分。 */
 import assert from 'node:assert/strict';
-import { chartAnswers, chartDemo, chartGeometry, chartSlots, barInk, barValues, drawnSource,
+import { chartAnswers, chartDemo, chartGeometry, adjustBar, chartSlots, barInk, barValues, drawnSource,
   type BarChart, type BarHeights } from '../src/schema/book-math-bar-chart.ts';
 import { barChartProblem, barChartTool } from '../src/schema/book-math-bar-chart-source.ts';
 import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
@@ -72,3 +72,24 @@ for(const bad of [{...lookup,catalog:undefined},{...lookup,catalog:[...lookup.ca
   assert.ok(!barChartTool.safeParse(bad).success);
 }
 console.log('主名录、扩展项目、逐行查表与逐批作图通过');
+
+// 四下纵轴在零和七十之间断开。每个整岁读数均能由落点读回，零仍与没画区分。
+const life:BarChart={kind:'barChart',ask:'作图',items:['1990','2000','2010','2020'],unit:'岁',
+  step:2,ticks:6,skipTo:70,series:[{name:'男',color:'蓝',values:[71,74,75,77]},{name:'女',color:'红',values:[76,78,80,82]}]};
+assert.ok(barChartTool.safeParse(life).success);
+assert.equal(chartDemo(life),'70岁以上每格表示2岁');
+assert.equal(chartAnswers(life)[0],'71、76、74、78、75、80、77、82');
+for(const lab of [false,true]){
+  const {bottom,top,axis,length,ticks,read}=chartGeometry(life,lab);
+  assert.deepEqual(ticks,[0,70,72,74,76,78,80,82]);
+  assert.equal(axis(82),top);
+  for(const age of [0,...Array.from({length:13},(_,i)=>70+i)])assert.equal(read((bottom-axis(age))/length),age);
+  assert.ok(Math.abs(axis(71)-(axis(70)+axis(72))/2)<1e-6);
+  assert.ok((bottom-axis(70))/length<.2);
+}
+assert.equal(adjustBar(life,0,1),70);
+assert.equal(adjustBar(life,70,-1),0);
+assert.equal(adjustBar(life,70,2),72);
+assert.equal(adjustBar(life,81,2),82);
+for(const bad of [{...life,skipTo:74},{...life,skipTo:0},{...life,scales:[1]},{...life,horizontal:true}])
+  assert.equal(barChartTool.safeParse(bad).success,false);

@@ -13,15 +13,17 @@ const file=z.strictObject({
 const ticks=z.int().min(1).max(24);
 const unitSize=z.int().min(1).max(100000);
 export const barChartTool=z.strictObject({
-  kind:z.literal('barChart'),items:z.array(word).min(2).max(12),unit:word,step:unitSize,ticks,
-  series:z.array(z.strictObject({name:word,color:z.enum(['红','蓝','绿']),values:z.array(z.int().min(0).max(2400000)).min(2).max(12).optional()})).min(1).max(3),
+  kind:z.literal('barChart'),items:z.array(word).min(2).max(12),unit:word,step:unitSize,ticks,skipTo:unitSize.optional(),
+  series:z.array(z.strictObject({name:word,color:z.enum(['红','蓝','绿','棕','紫','橙']),values:z.array(z.int().min(0).max(2400000)).min(2).max(12).optional()})).min(1).max(3),
   horizontal:z.literal(true).optional(),given:z.array(z.int().min(0).max(35)).min(1).max(35).optional(),
   scales:z.array(unitSize).min(1).max(4).optional(),
   catalog:z.tuple([file,file]).optional(),
   ask:z.enum(['查表','作图','调查','一格','半格','读数','合计','分组合计','最多','最少','最多和最少','合起来比较','相差','相差最多和最少']),
   row:z.int().min(0).max(2).optional(),col:z.int().min(0).max(11).optional(),
 }).refine(t=>{
-  const n=t.items.length,m=t.series.length,max=t.ticks*t.step;
+  const n=t.items.length,m=t.series.length,max=t.ticks*t.step+(t.skipTo??0);
+  if(t.skipTo&&(t.horizontal||t.scales||t.catalog||t.ask!=='作图'||t.skipTo<=t.step||t.ticks>12||
+    t.series.some(s=>s.values?.some(v=>v<t.skipTo!))))return false;
   if(new Set(t.items).size!==n || new Set(t.series.map(s=>s.name)).size!==m || new Set(t.series.map(s=>s.color)).size!==m) return false;
   const printed=n-(t.catalog?.length??0);
   if(t.series.some(s=>t.ask==='调查'?s.values!==undefined:s.values?.length!==printed || s.values.some(v=>v>max))) return false;

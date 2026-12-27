@@ -3,17 +3,17 @@
  * 课堂调查没有标准数据，图记在孩子的摆放稿里。给定数据的图按图例顺序交卷，预印直条不会被改动。
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { barInk, barValues, chartFocus, chartGeometry, chartSlots, topOfChart, type BarChart } from '../../schema/book-math-bar-chart.ts';
+import { barInk, barValues, chartFocus, chartGeometry, chartSlots, adjustBar, topOfChart, type BarChart } from '../../schema/book-math-bar-chart.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import './book-math-bar-chart.css';
 
-const fill={红:'#f4aaa4',蓝:'#85bce3',绿:'#6fd1b1'}, edge={红:'#ac4236',蓝:'#255e93',绿:'#0f735d'};
+const fill={红:'#f4aaa4',蓝:'#85bce3',绿:'#6fd1b1',棕:'#d8c09d',紫:'#aa9bdc',橙:'#f5a272'}, edge={红:'#ac4236',蓝:'#255e93',绿:'#0f735d',棕:'#845327',紫:'#5a4397',橙:'#99431a'};
 const ink='#183c50';
 type Values=(number|undefined)[];
 type GraphProps={tool:BarChart;values:Values;lab?:boolean;focus?:number;active?:number;progress?:number;mask?:number};
 
 function Graph({tool:t,values,lab,focus,active,progress=1,mask}:GraphProps){
-  const {left,right,bottom,top,h,breadth,span,axis,group,center}=chartGeometry(t,lab);
+  const {left,right,bottom,top,h,breadth,span,axis,group,center,ticks}=chartGeometry(t,lab);
   const multiple=t.series.length>1, size=lab?21:17;
   const stride=Math.ceil(t.ticks/(lab?18:12));
   const dense=span<41 && multiple;
@@ -28,22 +28,26 @@ function Graph({tool:t,values,lab,focus,active,progress=1,mask}:GraphProps){
     })}
     {focus!==undefined && <rect x={h?left:group(focus)-breadth/2} y={h?group(focus)-breadth/2:top}
       width={h?right-left:breadth} height={h?breadth:bottom-top} fill="#fff3cc"/>}
-    {Array.from({length:t.ticks+1},(_,i)=>{
-      const pos=axis(i*t.step),show=i%stride===0||i===t.ticks&&i%stride>stride*.7;
+    {ticks.map((mark,i)=>{
+      const pos=axis(mark),show=i%stride===0||i===ticks.length-1&&i%stride>stride*.7;
       return <g key={i}>
         <path d={h?'M'+pos+' '+top+'V'+bottom:'M'+left+' '+pos+'H'+right}
           stroke={i?'#a6c9d5':ink} strokeWidth={i?1.25:2.2}/>
         {show && <text x={h?pos:left-10} y={h?bottom+29:pos+6} textAnchor={h?'middle':'end'}
-          fontSize={lab?18:t.ticks>10?14:16}>{i*t.step}</text>}
+          fontSize={lab?18:t.ticks>10?14:16}>{mark}</text>}
       </g>;
     })}
     <path d={'M'+left+' '+top+'V'+bottom+'H'+right} fill="none" stroke={ink} strokeWidth="2"/>
+    {t.skipTo&&<g transform={'translate('+left+' '+(bottom+axis(t.skipTo))/2+')'}>
+      <path d="M0 -8V8" stroke="white" strokeWidth="5"/>
+      <path d="M0 -9L-6 -5L6 0L-6 5L0 9" fill="none" stroke={ink} strokeWidth="2"/>
+    </g>}
     {t.items.map((label,i)=><text key={label} x={h?left-12:group(i)} textAnchor={h?'end':'middle'}
       y={h?group(i)+5:bottom+31} fontWeight={i===focus?700:500}
       fontSize={Math.min(size,(h?134:breadth-3)/label.length)}>{label}</text>)}
     {chartSlots(t).map(({i,col,row,given})=>{
-      const c=t.series[row].color, v=values[i], adjusted=(v??0)*(col===focus?progress:1);
-      const pos=axis(adjusted), selected=active===i;
+      const c=t.series[row].color, v=values[i];
+      const pos=axis(0)+(axis(v??0)-axis(0))*(col===focus?progress:1), selected=active===i;
       const w=span*.91,x=h?left:center(i)-w/2,y=h?center(i)-w/2:pos;
       const number=String(v),large=number.length>=5;
       const font=Math.min(lab?21:17,h?18:span*1.6/number.length);
@@ -123,8 +127,8 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
   const bar=slots[active],v=values[active], given=bar.given;
   let line=scale;
   if(survey) while(line*t.ticks<Math.max(...values.map(n=>n??0))) line*=2;
-  const chart={...t,step:line,ticks:survey?t.ticks:topOfChart(t)/line};
-  const {h,width,height,top,bottom,left,length,center}=chartGeometry(chart,true);
+  const chart={...t,step:line,ticks:survey||t.skipTo?t.ticks:topOfChart(t)/line};
+  const {h,width,height,top,bottom,left,length,center,read}=chartGeometry(chart,true);
   const [zoom,enlarge]=useState(false);
   const windowRef=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
@@ -145,8 +149,8 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
     const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
     const dist=(i:number)=>Math.abs((h?pt.y:pt.x)-center(i));
     const index=slots.reduce((a,s)=>dist(s.i)<dist(a)?s.i:a,0);
-    const unit=(h?pt.x-left:bottom-pt.y)*topOfChart(chart)/length;
-    return {index,value:Math.round(Math.max(0,Math.min(topOfChart(chart),unit))),legend:pt.y<top-14};
+    const ratio=(h?pt.x-left:bottom-pt.y)/length;
+    return {index,value:read(ratio),legend:pt.y<top-14};
   };
   const start=(e:PointerEvent<SVGSVGElement>)=>{
     if(disabled || e.button!==0 || drag.current) return;
@@ -164,13 +168,14 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
     if(end){drag.current=null;preview(undefined);write(i,value);}
     else preview({i,v:value});
   };
-  const cap=(d:number)=>Math.min(max,Math.max(0,(v??0)+d));
+  const cap=(d:number)=>adjustBar(chart,v??0,d,max);
   const complete=survey && values.every(n=>n!==undefined);
   const ties=(max:boolean)=>{
     const ns=values.map(n=>n??0), best=(max?Math.max:Math.min)(...ns);
     return t.items.filter((_,i)=>ns[i]===best).join('、');
   };
   return <div className="bk-stat-chart" data-paper-cell={draw?id:undefined}>
+    {t.skipTo&&<div>纵轴的折线省略了 0 到 {t.skipTo} 之间的刻度。</div>}
     {source && <div>沿用你在第{source.index+1}问画的图</div>}
     {t.scales && <div className="bk-math-options">
       <span>每格</span>{[t.step,...t.scales].map(x=><button type="button" key={x} aria-pressed={scale===x}

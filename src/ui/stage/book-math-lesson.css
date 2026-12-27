@@ -59,3 +59,7 @@
 .bk-net-paper,.bk-ruler-paper { width:min(100%,800px); margin:.4em auto 0; }
 .bk-net-paper svg,.bk-ruler-paper svg { display:block; width:100%; height:auto; touch-action:none; cursor:crosshair; }
 .bk-net-paper .bk-math-options,.bk-ruler-paper .bk-math-options { font-size:max(.72em,16px); margin-top:.3em; color:#385666; }
+/* 六个算式和六个积按两列改选，在小屏也能同时看到相邻的两个端点。 */
+.bk-net-pairs[data-six] { display:flex; }
+.bk-net-pairs[data-six] > .bk-math-options { flex:1 1 55%; grid-template-columns:minmax(0,1fr); }
+.bk-net-pairs[data-six] > .bk-math-options + .bk-math-options { flex-basis:45%; grid-template-columns:minmax(0,1fr); }

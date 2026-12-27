@@ -86,3 +86,16 @@ for(const path of diagramRoutes(school)){
 }
 assert.equal(mathMark(school,linkInk([[0,1],[1,2],[2,3],[3,1]])),undefined);
 console.log('描路线、等长远路、连线、两两搭配和配对通过');
+
+const six: Links = { ...match, split: 6, dots: [
+  '56×39','123×14','65×84','212×45','332×26','26×47','1722','5460','1222','9540','2184','8632'
+].map((name,i) => ({name,x:75+i%6*130,y:i<6?64:274})) };
+const pairs: Edge[] = [4,0,1,3,5,2].map((j,i) => [i,j+6]);
+const answer = edgeKey(pairs);
+assert.equal(linkProblem(six, [answer]), undefined);
+assert.equal(mathMark(six, linkInk(pairs.map<Edge>(([a,b])=>[b,a]).reverse())), answer);
+assert.equal(joinDots(six,pairs,11,2).length, 5);
+assert.ok(linkProblem(six, [answer.replace('L','M')]));
+assert.ok(linkProblem({...six,rule:'pairs'}, [answer]));
+assert.ok(linkProblem({...six,dots:six.dots.map((p,i)=>i? p : {...p,x:99})}, [answer]));
+for (const [i,d] of six.dots.entries()) assert.ok(linkWidth(six,i)<=116 && linkWidth(six,i)>=17*d.name.length);

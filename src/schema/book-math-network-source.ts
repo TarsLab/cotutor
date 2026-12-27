@@ -9,7 +9,7 @@ const dot = z.strictObject({
 });
 export const linksShape = {
   kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match']),
-  dots:z.array(dot).min(2).max(10), split:z.int().min(1).max(9).optional(),
+  dots:z.array(dot).min(2).max(12), split:z.int().min(1).max(9).optional(),
   unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
   map:z.enum(['任意','最近','最远']).optional(),
   segments:z.array(z.tuple([id,id])).min(1).max(15).optional(),
@@ -32,6 +32,10 @@ export function networkDemo(g: Links) {
 
 export function linkProblem(g: Links, keys: string[]) {
   const n = g.dots.length;
+  if (n > 10 && (n !== 12 || g.rule !== 'match' || !g.unique || g.split !== 6 ||
+      g.dots.some((p,i) => p.name.length > 6 || linkWidth(g,i) < p.name.length*17 ||
+        g.dots.slice(0,i).some(q => Math.abs(p.y-q.y) < 60 && Math.abs(p.x-q.x) < 122))))
+    return '十二点请排为六组独立配对，点框之间留空';
   if (g.dots.some(p=>p.name.length>9) && (!longPairs(g) ||
       g.dots.some(({x,y,name},i)=>linkWidth(g,i)<name.length*18 || g.dots.some((q,j)=>
         j<i && Math.abs(y-q.y)<60 && Math.abs(x-q.x)<(linkWidth(g,i)+linkWidth(g,j))/2+6))))
@@ -44,7 +48,7 @@ export function linkProblem(g: Links, keys: string[]) {
       g.dots[0].x<89||g.dots.at(-1)!.x>711))return '路线图为路程条留出下方空白，路口用单字，起终点两旁留出标记位置';
   if (g.rule === 'match') {
     if (keys.some(key => {
-      if (!/^[A-J]{2}(,[A-J]{2})*$/.test(key)) return true;
+      if (!/^[A-L]{2}(,[A-L]{2})*$/.test(key)) return true;
       const edges: Edge[] = key.split(',').map(s=>[s.charCodeAt(0)-65,s.charCodeAt(1)-65]);
       return edgeKey(edges) !== key || edges.length !== g.split || edges.some(([a,b],i)=>a !== i || !canJoin(g,a,b)) ||
         (g.unique && new Set(edges.map(([,b])=>b)).size !== edges.length);

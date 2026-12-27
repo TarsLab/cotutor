@@ -137,7 +137,7 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
         aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
         onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
     </svg>
-    {longPairs(g)&&<div className="bk-net-pairs" data-paper-nav="">
+    {longPairs(g)&&<div className="bk-net-pairs" data-six={g.dots.length===12||undefined} data-paper-nav="">
       {[0,g.split!].map((from,col)=><div key={from} className="bk-math-options">
         {g.dots.slice(from,col?undefined:g.split).map(({name},j)=>{
           const i=from+j,edge=edges.find(e=>e.includes(i));

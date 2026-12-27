@@ -22,6 +22,7 @@ import { describeCubes } from '../../schema/book-math-cube-views.ts';
 import { scaleDescription } from '../../schema/book-math-decimal-track.ts';
 import { fillDescription } from '../../schema/book-math-decimal-paint.ts';
 import { rankDescription } from '../../schema/book-math-metric-rank.ts';
+import { altitudeDescription } from '../../schema/book-math-triangle-height.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -391,6 +392,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='scalePoints') return position+scaleDescription(graph,strokes);
     if (graph.kind==='decimalFill') return position+fillDescription(graph.view,strokes);
     if (graph.kind==='rankCards') return position+rankDescription(graph,strokes);
+    if (graph.kind==='altitude') return position+altitudeDescription(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

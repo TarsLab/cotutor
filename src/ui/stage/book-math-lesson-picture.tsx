@@ -109,6 +109,7 @@ import { DecimalShiftPicture } from './book-math-decimal-shift.tsx';
 import { MetricChangePicture } from './book-math-metric-change.tsx';
 import { BookPricePicture } from './book-math-book-price.tsx';
 import { DecimalApproxPicture } from './book-math-decimal-approx.tsx';
+import { TriangleHeightPicture } from './book-math-triangle-height.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -201,6 +202,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'metricChange': return <MetricChangePicture tool={tool} step={step} fraction={t}/>;
     case 'bookPrice': return <BookPricePicture tool={tool} step={step} fraction={t}/>;
     case 'decimalApprox': return <DecimalApproxPicture tool={tool} step={step} fraction={t}/>;
+    case 'triangleHeight': return <TriangleHeightPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

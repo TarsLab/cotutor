@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { TIAN } from '../src/shared/tian.ts';
+import { lessonName } from '../src/chalk/kit/book.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -33,7 +34,8 @@ assert.ok(trace || blanks.length, '这一页没有能单独写的格');
 const whole = (await (await getDocument({ data: new Uint8Array(readFileSync(resolve(pdf))) }).promise).getPage(n)).getViewport({ scale: 1 }), tall = whole.height / whole.width;
 
 const browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
-const service = await pageService(probeDir('cotutor-probe-cells-'), { sandbox: true, chineseTextbook: resolve(pdf), chineseLesson: { title: lesson.title, page: n, y: Math.max(0, (trace ?? blanks[0]).box[1] - 200) } });
+// 各单元的「语文园地」同名，要带上单元名去开
+const service = await pageService(probeDir('cotutor-probe-cells-'), { sandbox: true, chineseTextbook: resolve(pdf), chineseLesson: { title: lessonName(content.lessons, lesson), page: n, y: Math.max(0, (trace ?? blanks[0]).box[1] - 200) } });
 const failures = [];
 try {
   const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: text });

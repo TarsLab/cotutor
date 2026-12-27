@@ -198,7 +198,8 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     // 全册探针导入成品后按该版目录选择课文，不能假定原始 PDF 能单独抽到“语文园地一”。
     if (textbookPreset) {
       const index = await bookIndex(ctx.ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file);
-      const lesson = bookLesson(index, title);
+      // 三上、三下、四上的原件目录把园地印成「.◎.语文园地」，也没有单元名。导入讲稿包后课名才对得上，这里先按页认课
+      const lesson = bookLesson(index, title) ?? bookLesson(index, index.lessons.findLast(l => l.pages[0] <= chineseLesson?.page && chineseLesson.page <= l.pages[1]) ?? null);
       const sheets = bookSheets(lesson.pages, undefined, bookCut(index.pages));
       const target = mathPage ? mathPage + 5 : mathTextbook ? 81 : scienceTextbook ? 7 : chineseLesson?.page ?? 16;
       const sheet = sheets.find(s => s.n === target) ?? sheets[0];

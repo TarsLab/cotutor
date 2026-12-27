@@ -126,6 +126,7 @@ import { polygonFanDrawing, diagonalsMark } from './book-math-polygon-fan.ts';
 import { joinCornersDrawing } from './book-math-join-corners.ts';
 import { triangleAnglesDrawing } from './book-math-triangle-angles.ts';
 import { countTrianglesDrawing } from './book-math-count-triangles.ts';
+import { decimalColumnDrawing, columnSeatMark } from './book-math-decimal-column.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -515,6 +516,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'countTriangles':
       countTrianglesDrawing(tool, drawing);
       break;
+    case 'decimalColumn':
+      decimalColumnDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -602,6 +606,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'rankCards') return rankCardsMark(blank,strokes);
   if (blank.kind === 'altitude') return altitudeMark(blank,strokes);
   if (blank.kind === 'diagonals') return diagonalsMark(blank,strokes);
+  if (blank.kind === 'columnSeat') return columnSeatMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

@@ -117,6 +117,7 @@ import { PolygonFanPicture } from './book-math-polygon-fan.tsx';
 import { JoinCornersPicture } from './book-math-join-corners.tsx';
 import { TriangleAnglesPicture } from './book-math-triangle-angles.tsx';
 import { CountTrianglesPicture } from './book-math-count-triangles.tsx';
+import { DecimalColumnPicture } from './book-math-decimal-column.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -217,6 +218,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'joinCorners': return <JoinCornersPicture tool={tool} step={step} fraction={t}/>;
     case 'triangleAngles': return <TriangleAnglesPicture tool={tool} step={step} fraction={t}/>;
     case 'countTriangles': return <CountTrianglesPicture tool={tool} step={step} fraction={t}/>;
+    case 'decimalColumn': return <DecimalColumnPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

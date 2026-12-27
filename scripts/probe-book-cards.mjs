@@ -107,15 +107,23 @@ async function scrollToQuestion(zone) {
 }
 
 // 进题保持安静。第一次明确点跟学听开场，续局可从题面直达游戏。
-async function openGame(zone, before, listen = false) {
+async function openGame(zone, before, expected, listen = false) {
   const intro = stage.locator('.bk-explore-start[data-zone="' + zone + '"]');
   await intro.waitFor();
+  const poster = intro.locator('.bk-try-program');
+  await poster.locator('svg').waitFor();
+  assert.equal(await poster.getAttribute('data-state'), expected, '预览局面不能重置进度');
+  assert.equal(await poster.locator('[role=button],[data-action],[tabindex]').count(), 0, '预览图里没有可用动作');
+  const drawing = await poster.locator('svg').textContent();
+  if (!expected) await shot(zone + '-题面');
   assert.equal(await intro.evaluate(() => window.lessonStarts), before, '读题不应播放任何跟学录音');
   if (listen) {
     await hear(intro.locator('.bk-try-guide'));
     await stage.locator('.bk-try-back').tap();
   }
-  await intro.locator('.bk-work-open').tap();
+  await (listen ? intro.locator('.bk-work-open') : poster).tap();
+  await restored(expected);
+  assert.equal(await game.locator('svg').textContent(), drawing, '打开前后核对画面');
 }
 
 async function enter(zone, state) {
@@ -127,8 +135,7 @@ async function enter(zone, state) {
   const guide = await response.json();
   assert.ok(!guide.teacher && !guide.prep && !guide.teaching);
   assert.ok(isDeepStrictEqual(guide.programs, [program]), '点题应取到本地原包的脚本和录音');
-  await openGame(zone, before, !state);
-  await restored(state);
+  await openGame(zone, before, state, !state);
   await hear(action('listen'));
 }
 
@@ -245,8 +252,7 @@ try {
       const number = await scrollToQuestion(id);
       const before = await number.evaluate(() => window.lessonStarts);
       await number.tap();
-      await openGame(id, before);
-      await restored(expected);
+      await openGame(id, before, expected);
       await hear(action('listen'));
       if (id === zone) await back();
     }

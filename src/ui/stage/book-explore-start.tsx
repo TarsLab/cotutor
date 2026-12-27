@@ -6,7 +6,9 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExplorePlan } from '../../schema/book-activity.ts';
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
-import type { SquareProgress } from '../../schema/book-squares.ts';
+import { decodeOral, type SquareProgress } from '../../schema/book-squares.ts';
+import { workCells } from '../../schema/book-explore-work.ts';
+import { ProgramPicture } from './book-program-player.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { TryMaterial, type TryProps } from './book-explore-material.tsx';
@@ -64,6 +66,7 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
   const choose = onChoose && plan.starts.length > 1;
   const image = records?.image;
   const picture = crop && image?.crop && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>;
+  const play = !picture && work?.program?.bundle && records && workCells(plan.page, zone, part, work)[0]?.play;
   const question = <>
     <p className="bk-try-prompt">{prompt}</p>
     {showLines && <div className="bk-try-lines" data-vertical={vertical || undefined}>
@@ -90,6 +93,8 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
               <circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6m-3-3v6"/>
             </svg>
           </button>}
+          {play && work?.program?.bundle && !sheet && <ProgramPicture bundle={work.program.bundle}
+            saved={decodeOral(records?.ink?.[play])} label={work.program.label} paused={paused} open={() => open('work')}/>}
           {question}
         </div>
         <TryMaterial part={item} draft={draft} change={next => change({ ...next, scratch: draft.scratch, resume: draft.resume })}

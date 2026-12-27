@@ -17,6 +17,39 @@ type Inspect = {
   busy?(busy: boolean): void;
 };
 
+const savedGame = (s: string) => /^[A-Za-z0-9._,-]{0,120}$/.test(s) ? s : '';
+
+// 题面上先看指针、卡片或数独空格。只画本版当前局面，打开后交给播放器处理第一次操作。
+// 不挂事件组、不播开场、不保存。出图后立即释放 Worker，失败时仍能从题面按钮进记录纸。
+export function ProgramPicture({ bundle, saved, label, paused, open }: {
+  bundle: ProgramBundle; saved: string; label: string; paused: boolean; open(): void;
+}) {
+  const [frame, show] = useState<ProgramFrame | null>();
+  useEffect(() => {
+    let alive = true, runtime: ReturnType<typeof programRuntime> | undefined;
+    const fail = () => { if (alive) show(null); };
+    void import('./book-program-runtime.ts').then(({ programRuntime }) => {
+      if (!alive) return;
+      runtime = programRuntime(bundle, f => {
+        runtime?.close();
+        if (alive) show(f);
+      }, fail);
+      runtime.step('open', savedGame(saved));
+    }).catch(fail);
+    return () => { alive = false; runtime?.close(); };
+  }, [bundle, saved]);
+  if (frame === null) return null;
+  const spin = frame?.spin;
+  return <button type="button" className="bk-try-program" aria-label={'打开' + label} disabled={paused}
+    onClick={open} data-state={frame?.state}>
+    {frame ? <svg viewBox="0 0 800 390" aria-hidden="true">
+      {shapes(frame.shapes)}
+      {frame.groups?.map(g => <g key={g.id} transform={`translate(${g.x} ${g.y})`}>{shapes(g.items)}</g>)}
+      {spin && <g transform={`rotate(${spin.angle} ${spin.cx} ${spin.cy})`}>{shapes(spin.items)}</g>}
+    </svg> : label}
+  </button>;
+}
+
 export function ProgramPlayer({ bundle, saved, save, fallback, inspect }: {
   bundle: ProgramBundle; saved: string; save(state: string): void; fallback(): void; inspect?: Inspect;
 }) {
@@ -102,7 +135,7 @@ export function ProgramPlayer({ bundle, saved, save, fallback, inspect }: {
       if (!alive) return;
       runtime = programRuntime(bundle, next, fail);
       const { saved } = callbacks.current;
-      runtime.step('open', /^[A-Za-z0-9._,-]{0,120}$/.test(saved) ? saved : '');
+      runtime.step('open', savedGame(saved));
       controls.current = { listen, act };
     }).catch(fail);
     return close;

@@ -1,0 +1,8 @@
+/* 移水瓶时让四个人的瓶子始终同样大。窄屏排两行，避免末行单独一列被拉宽。 */
+.bk-math-options.bk-mean-bottles[data-count="4"] {
+  display:grid; grid-template-columns:repeat(4,minmax(0,124px));
+}
+.bk-mean-bottles button svg { width:100%; display:block; }
+@media(max-width:535px){
+  .bk-math-options.bk-mean-bottles[data-count="4"] { grid-template-columns:repeat(2,minmax(0,111px)); }
+}

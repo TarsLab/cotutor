@@ -36,6 +36,10 @@
 }
 @media (max-width:600px) {
   .kt-hand-left .bk-page-pencil { margin-top:60px; }
+  /* 逐问题的铅笔已经按本题排好。左手窄屏贴左页边，避免整体下移后盖住下一道题的题号。 */
+  .kt-hand-left .bk-page-pencil[data-math-lesson]:not([data-right-margin]) {
+    left:50px; margin-top:0; max-width:94px;
+  }
 }
 /* 短题整页让出题号所在的一边。两种惯用手都要能分别点到题号与铅笔。 */
 .bk-page-pencil[data-right-margin=true] { left:946px; margin-top:0; }

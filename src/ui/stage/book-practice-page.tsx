@@ -104,7 +104,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }:
       if (y === undefined) return null;
       const used = written(zone);
       return <button key={zone} type="button" className="bk-page-pencil" data-zone={zone} data-written={used}
-        data-right-margin={rightMargin.has(area.page) || undefined}
+        data-right-margin={rightMargin.has(area.page) || undefined} data-math-lesson={bookPlan(zone)?.layout === 'mathLesson' || undefined}
         aria-label={title(zone) + (earned(zone) ? '看答卷' : used ? '接着写' : '自己写')}
         style={{ top: area.top + area.sy * y }}
         onPointerDown={e => e.stopPropagation()} onClick={() => onWrite(zone)}>

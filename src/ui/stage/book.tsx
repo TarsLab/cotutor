@@ -722,7 +722,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // 听写和原格选择用孩子自己的文字回显。选项序号不能当作笔尖点列画回课本。
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
     const oral = c.option ? mathMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
-    if (!oral) return;
+    if (!oral || c.option?.unmarked === oral) return;
     const text = c.option ? oral : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
     return { text, x: (l + r) / 2, y: (t + b) / 2, size: Math.min((b - t) * .8, (r - l) / text.length) };

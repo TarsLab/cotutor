@@ -15,6 +15,7 @@ import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
 import { ShadePaper } from './book-math-pieces.tsx';
+import { MirrorLab } from './book-math-mirror.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -69,6 +70,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <span><Formula text={part.prompt}/></span>
       </div>
       {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+      {part.tool.kind === 'mirror' && <MirrorLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}

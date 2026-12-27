@@ -19,6 +19,7 @@ import { foldTool, foldProblem } from './book-math-fold-source.ts';
 import { codeTool, codeProblem, serialShape } from './book-math-code-source.ts';
 import { boatTool, dialTool, weighProblem } from './book-math-weigh-source.ts';
 import { rulerLimit, rulerProblem, rulerTool } from './book-math-ruler-source.ts';
+import { mirrorTool, mirrorProblem } from './book-math-mirror-source.ts';
 import { placeSumTool, sumProblem } from './book-math-place-sum-source.ts';
 import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
@@ -34,7 +35,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -63,7 +64,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, kind: z.enum(['digits', 'expression', 'text', 'fraction']) }),
   z.strictObject({ ...field, kind: z.literal('choice'), choices: z.array(text(22)).min(2).max(10)
     .refine(options => new Set(options).size === options.length),
-    many: z.literal(true).optional(), onPage: z.literal(true).optional() }),
+    many: z.literal(true).optional(), onPage: z.literal(true).optional(), unmarked: text(22).optional() }),
 ]);
 // 单行手写最多九格。三位数长除法可纵排三行积、落数、余数及横式，仍属同一问。
 export const mathGroupLimit = 15;
@@ -126,6 +127,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'fraction' && values.some(v => !/^(?:[01]|\d+\/[1-9]\d*)$/.test(v))) return '分数格的核对依据不符';
       if (b.kind === 'choice') {
         if (printed.includes(id) !== !!b.onPage) return '选项与原格不符';
+        if (b.unmarked && (!b.onPage || b.many || !b.choices.includes(b.unmarked))) return '留空选项只用于原格单选';
         if (b.many && b.choices.some(v => v.includes('、'))) return '多选项内不能再用顿号';
         for (const value of values) {
           const selected = b.many ? value.split('、') : [value];
@@ -134,7 +136,9 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       }
       if (!part.coupled && new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
-      if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';
+      if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {
+        if (writes.some(w=>w.at===id)) return '留空选项不用示范笔迹';
+      } else if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';
     }
     if (writes.some(w => !printed.includes(w.at) || !fields[i].includes(cells.indexOf(w.at)) ||
         keys[cells.indexOf(w.at)]?.[0] !== w.text)) return '示范须对应本问原格';
@@ -211,6 +215,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'shareUnits' || part.tool.kind === 'estimateDivision') {
       const issue = quotientProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'mirror') {
+      const issue = mirrorProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeSum') {

@@ -1,0 +1,9 @@
+/* 窄屏保留手指可点的折痕按钮，纸片随纸面居中。 */
+.bk-mirror { display:grid; justify-items:center; margin:.38em auto; color:#1c5d71; }
+.bk-mirror button { padding:5px 12px; border-radius:12px; border:1.5px solid #9abebd;
+  background:#f6faf9; color:inherit; font:inherit; font-size:max(.76em,17px); min-height:44px; touch-action:manipulation; }
+.bk-mirror button[aria-pressed=true] { background:#deefed; border-color:#087363; color:#075a50; }
+.bk-mirror svg { display:block; width:min(100%,265px,42vh); margin:.35em auto; }
+.bk-mirror>div { width:100%; }
+.bk-mirror>div>div { display:flex; flex-wrap:wrap; gap:7px; justify-content:center; align-items:center; margin:.25em auto; }
+.bk-mirror input { width:min(40%,200px); min-width:66px; height:44px; accent-color:#157b73; }

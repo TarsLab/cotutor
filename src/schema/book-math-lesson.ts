@@ -267,6 +267,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'placeValue':
       placeValueDrawing(tool, drawing);
+      // 听数题的公开题面只有表宽。进入跟学后，才从这一问的首句还原示范。
+      if(tool.listen) return { ...drawing, frames:[...drawing.frames,{phase:'fill',demo:lines}],
+        pictureFor:rows=>({kind:'mathLesson',tool:{kind:'placeValue',mode:'写数',reading:rows[0].speech.replace(/。$/,'')}}) };
       break;
     case 'barChart':
       barChartDrawing(tool, drawing);

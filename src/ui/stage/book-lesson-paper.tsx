@@ -412,7 +412,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
-        : math ? <MathLessonPaper zone={zone} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+        : math ? <MathLessonPaper zone={zone} voice={voice} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
           draft={g => area(lessonExtras(zone, g)[1], '在这里列竖式或验算', 'marks', 1000, 800, true)}
           note={(id, strokes) => { if (!pending && !pen.current) { edit(); input.save(id, strokes); } }}
           change={(id, strokes) => {

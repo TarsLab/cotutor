@@ -429,7 +429,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeValue') {
-      const issue = placeValueProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      const issue = placeValueProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]),
+        entry.kind==='lesson'?entry.frames[0].speech:undefined);
       if (issue) return issue;
     }
     if (part.tool.kind === 'barChart') {

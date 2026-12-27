@@ -57,3 +57,18 @@ assert.match(placeValueProblem(t,[written],['100000001'],[['10001']])!,/重.*计
 assert.match(placeValueProblem(t,[spoken],['100000001'],[['100000001']])!,/键盘/);
 assert.equal(mathDrawing({tool:t,prompt:'写数',blanks:[written],lines:1}).frames.length,5);
 console.log(checked+' 组分级读数、连续进位、换级、空档与近似数核对通过');
+
+// 首句是听数题唯一的出题依据。未进跟学时不下发读法、数码或带数码的示范图。
+const listen:PlaceValue={kind:'placeValue',mode:'写数',listen:2};
+assert.ok(placeValueTool.safeParse(listen).success);
+for(const t of [{...listen,n:20340},{...listen,reading:'二万零三百四十'},{...listen,mode:'读数'},{...listen,listen:4}])
+  assert.ok(!placeValueTool.safeParse(t).success);
+assert.deepEqual(placeAnswers(listen),[]);
+assert.equal(placeValueProblem(listen,[written],['20340'],[['20340']],'二万零三百四十。'),undefined);
+for(const opening of ['','十。','二万三百四十','二万零三百四十一','跟我读二万零三百四十'])
+  assert.ok(placeValueProblem(listen,[written],['20340'],[['20340']],opening));
+const task=mathDrawing({tool:listen,lines:1,blanks:[written],prompt:'听一听'});
+assert.equal(task.frames.length,4);
+assert.deepEqual(task.picture,{kind:'mathLesson',tool:listen});
+assert.deepEqual(task.pictureFor!([{speech:'二万零三百四十。'}]),
+  {kind:'mathLesson',tool:{kind:'placeValue',mode:'写数',reading:'二万零三百四十'}});

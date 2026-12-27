@@ -325,6 +325,25 @@ mixed.prepare(SQUARES_ZONE, 0, 0, firstEdition);
 assert.equal(fetched.at(-1)!.get('generation'), src.generation);
 mixed.dispose();
 
+// 听数只取这一问的首句。切另一问或退出答卷时，尚在播放的一句不能留下来。
+const listen = new GridVoice('math', src);
+const last = fetched.length;
+const recited = listen.listenNumber('7-1.2', 3);
+await tick();
+assert.equal(fetched.length, last + 1);
+assert.deepEqual(Object.fromEntries(fetched.at(-1)!), {tutor:'math',zone:'7-1.2',start:'3',cue:'0',...src});
+const clip = played.at(-1)!;
+const nextNumber = listen.listenNumber('7-1.2', 6);
+await recited;
+assert.ok(clip.stopped);
+await tick();
+assert.equal(fetched.length, last+2);
+assert.equal(fetched.at(-1)?.get('start'),'6');
+listen.endNumber();
+await nextNumber;
+assert.ok(played.at(-1)!.stopped);
+listen.dispose();
+
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
 silent.prepare(SQUARES_ZONE, 0);

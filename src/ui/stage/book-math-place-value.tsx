@@ -98,11 +98,11 @@ export function PlaceValueLab(props:Props) {
   const counting=t.mode==='数数',reading=t.mode==='读数',writing=t.mode==='写数';
   const value=counting?Number(current||t.n):t.n!;
   const {groups}=placeLayout(t);
-  const width=writing?3:counting?Math.max(groups.length,Math.ceil(String(value).length/4)):groups.length;
+  const width=writing?(t.listen??3):counting?Math.max(groups.length,Math.ceil(String(value).length/4)):groups.length;
   const gs=Array.from({length:width},(_,i)=>width-1-i);
   const put=(s:string)=>{ if(!disabled && b.kind==='placeKeys') change(id,placeInk(s,b.entry)); };
   const dial=(sign:number)=>value+sign*10**selected;
-  const keys=reading?readKeys:'1234567890', max=reading?30:12;
+  const keys=reading?readKeys:'1234567890', max=reading?30:width*4;
   return <div className="bk-place" data-paper-cell={b.kind==='placeKeys'?id:undefined}>
     <div className="bk-place-groups">{gs.map(g=><div key={g} style={{color:tones[g],background:fills[g]}}>
       <div className="bk-place-rank">{ranks[g]}</div>

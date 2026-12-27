@@ -4,6 +4,8 @@ import { byDigit, productDraft } from '../../schema/book-math-long-product.ts';
 import { ProtractorLab } from './book-math-protractor.tsx';
 import { PlaceValueLab } from './book-math-place-value.tsx';
 import { drawnSource } from '../../schema/book-math-bar-chart.ts';
+import { useEffect, useState } from 'react';
+import type { GridVoice } from './book-grid-voice.ts';
 import { CourierLab } from './book-math-courier.tsx';
 import { BarChartLab } from './book-math-bar-chart.tsx';
 import { CompassLab } from './book-math-compass.tsx';
@@ -66,7 +68,7 @@ import './book-math-lesson.css';
 
 type Ink = BookInk['ink'];
 interface Props extends PaperImage {
-  plan: MathLessonPlan; zone: string;
+  plan: MathLessonPlan; zone: string; voice?: GridVoice;
   groups: string[][];
   field(group: number, index: number): React.ReactNode;
   draft(group: number): React.ReactNode;
@@ -98,7 +100,19 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
   </div>)}</div>;
 }
 
-export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
+function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:GridVoice;disabled:boolean}) {
+  const [playing,play]=useState(false);
+  useEffect(()=>()=>voice?.endNumber(),[voice]);
+  return <div className="bk-math-options">
+    {voice&&<button type="button" disabled={disabled||playing} onClick={()=>{
+      play(true);
+      void voice.listenNumber(zone,start).finally(()=>play(false));
+    }}>{playing?'听一听…':'听老师读数'}</button>}
+    <small>也可以请家人照书读</small>
+  </div>;
+}
+
+export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
     data-side-room={rows.some(p=>p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
@@ -110,6 +124,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.crop && (part.tool.kind === 'statTable' && part.tool.from !== undefined ?
         <StatSource tool={part.tool}><PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/></StatSource> :
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
+      {part.tool.kind === 'placeValue' && part.tool.listen &&
+        <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
         ids={groups[group]} {...{ disabled, at, change }}/> }
       {part.tool.kind === 'courier' && <CourierLab tool={part.tool} id={groups[group][0]}

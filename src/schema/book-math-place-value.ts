@@ -78,7 +78,7 @@ export function putPlace(text:string,p:number,key:string) {
   return digits.join('').replace(/^□+/,'');
 }
 export const isHeader=(t:PlaceValue)=>t.mode==='数位'||t.mode==='单位';
-export const rackValue=(t:PlaceValue)=>t.mode==='写数'?parseLarge(t.reading!)!:t.n??0;
+export const rackValue=(t:PlaceValue)=>t.mode==='写数'&&t.reading?parseLarge(t.reading)!:t.n??0;
 export function countTo(t:{ n?:number; place?:number; count?:number; down?:boolean },i=t.count!):number {
   return t.n!+(t.down?-1:1)*10**t.place!*i;
 }
@@ -89,6 +89,7 @@ export function leadingDifference(a:number,b:number) {
   return -1;
 }
 export function placeAnswers(t:PlaceValue):string[] {
+  if(t.listen) return [];
   const n=rackValue(t),p=t.place??0;
   switch(t.mode) {
     case '数位':case '单位':return Array.from({length:t.count!},(_,j)=>units[p+j]+(t.mode==='数位'?'位':''));
@@ -114,7 +115,7 @@ export function placeDemo(t:PlaceValue) {
 
 export function placeLayout(t:PlaceValue) {
   const n=rackValue(t),end=t.mode==='数数'?countTo(t):0;
-  const count=Math.max(String(Math.max(n,t.other??0,end)).length, (t.place??0)+(isHeader(t)?t.count!:1));
+  const count=Math.max((t.listen??0)*4,String(Math.max(n,t.other??0,end)).length, (t.place??0)+(isHeader(t)?t.count!:1));
   const columns=Math.ceil(count/4)*4, pitch=Math.min(77,636/columns);
   const x=(p:number)=>400+((columns-1)/2-p)*pitch;
   const groups=Array.from({length:columns/4},(_,i)=>columns/4-1-i);

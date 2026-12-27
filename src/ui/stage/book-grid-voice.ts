@@ -48,6 +48,18 @@ export class GridVoice {
     this.open(zone + '/' + start, clips, firstCue, script);
   }
 
+  /** 独立听数只请求随书稿本问的首句。用题号和起点取音，不需要取回示范或后面的句子。 */
+  listenNumber(zone: string, start: number) {
+    if (this.disposed || !this.source) return Promise.resolve();
+    const id = 'number/' + zone + '/' + start;
+    this.open(id, [{ text: id, query: { zone, start: String(start), cue: '0', ...this.source } }]);
+    return this.speak(id);
+  }
+
+  endNumber() {
+    if (this.lesson?.id.startsWith('number/')) this.stop();
+  }
+
   /** 换一组要念的句子，从 first 起先取三句 */
   open(id: string, clips: VoiceClip[], first = 0, script?: BookFollow) {
     if (this.disposed || (this.lesson?.id === id && this.lesson.first === first && this.lesson.script === script)) return;

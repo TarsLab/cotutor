@@ -25,6 +25,26 @@ export function turnDelta(from: number, to: number) {
   const diff = to - from;
   return diff > .5 ? diff - 1 : diff < -.5 ? diff + 1 : diff;
 }
+// 滑块分两次拖。整小时先数短针走过的大格，整五分先数分针的大格，
+// 大格数为奇数时多拨一格再停。两段轨迹、停住时的读数和手势提示须用同一个分点。
+export function clockTrack(t: ClockTool) {
+  const minutes = t.mode === 'span' ? t.minutes ?? 0 : 0;
+  const hours = minutes >= 120 && minutes % 60 === 0;
+  const unit = hours ? 60 : minutes >= 10 && minutes % 5 === 0 ? 5 : 1;
+  const split = minutes > 1 ? Math.ceil(minutes / unit / 2) * unit / minutes : .5;
+  const xs = [442, 442 + 294 * split, 736] as const;
+  return { hours, split, xs };
+}
+
+// 手指没到下一分钟时，经过时间和钟面都只数走完的分钟。全程仅一分钟时，半程要读秒。
+export function clockDuration(t: ClockTool, seconds: number) {
+  const passed = Math.round(seconds);
+  if (t.minutes === 1 && passed % 60) return passed + ' 秒';
+  const minutes = Math.floor(passed / 60);
+  if (!clockTrack(t).hours) return minutes + ' 分';
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return !m ? h + ' 小时' : h ? h + ' 时 ' + m + ' 分' : m + ' 分';
+}
 export function clockFacts(t: ClockTool) {
   const start = t.hour * 3600 + t.minute * 60 + (t.second ?? 0);
   const elapsed = t.mode === 'span' ? (t.minutes ?? 0) * 60

@@ -4,7 +4,7 @@
  */
 import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
-import { clockFacts, clockPoint, timeLabel, turnDelta, turnLength, type ClockTool, type Hand } from '../../schema/book-explore-clock.ts';
+import { clockDuration, clockFacts, clockPoint, clockTrack, timeLabel, turnDelta, turnLength, type ClockTool, type Hand } from '../../schema/book-explore-clock.ts';
 import { sea, ink, clay, mist, sand, steps, at, progress } from './book-explore-shapes.ts';
 import './book-explore-clock.css';
 
@@ -50,18 +50,21 @@ export function Clock({ tool, step, fraction }: { tool: ClockTool; step: number;
   const { mode, minute, hour } = tool;
   const { start, elapsed } = clockFacts(tool);
   const f = (i: number) => progress(step, fraction, i);
-  const amount = (f(1) + f(2)) / 2;
+  const { hours, split, xs } = clockTrack(tool);
+  const amount = split * f(1) + (1 - split) * f(2);
+  const seconds = mode === 'second' || (mode === 'span' && (tool.minutes === 1 || !!tool.second));
   const t = start + elapsed * amount, parts = mode === 'parts', read = mode === 'read', ticks = mode === 'ticks';
-  const focus = parts ? hands[step] : read ? step === 0 ? 'hour' : 'minute' : ticks ? undefined :
-    mode === 'hour' || mode === 'second' ? mode : 'minute';
-  const hand = mode === 'hour' || mode === 'second' ? mode : 'minute';
+  const hand = hours || mode === 'hour' ? 'hour' : mode === 'second' ? 'second' : 'minute';
+  const focus = parts ? hands[step] : read ? step === 0 ? 'hour' : 'minute' : ticks ? undefined : hand;
   const unit = hand === 'hour' ? '小时' : hand === 'second' ? '秒' : '分';
-  const end = Math.round(amount * elapsed / (hand === 'hour' ? 3600 : hand === 'second' ? 1 : 60));
-  const label = mode === 'span' ? '从 ' + timeLabel(start) + ' 出发' : '拨动' + names[hand];
+  const turns = amount * elapsed / turnLength[hand];
+  const duration = mode === 'span' ? clockDuration(tool, amount * elapsed)
+    : Math.round(turns * (hand === 'hour' ? 12 : 60)) + ' ' + unit;
+  const label = mode === 'span' ? '从 ' + timeLabel(start, seconds) + ' 出发' : '拨动' + names[hand];
   return <g textAnchor="middle" fill={ink}>
-    <Dial seconds={t} showSeconds={parts || mode === 'second'} highlight={focus}
+    <Dial seconds={t} showSeconds={parts || seconds} highlight={focus}
       fraction={ticks ? (f(0) + 11 * f(2)) / 12 : read ? minute / 60 * f(2) :
-        elapsed ? (end > 0 && end % (hand === 'hour' ? 12 : 60) === 0 ? 1 : (amount * elapsed / turnLength[hand]) % 1) : 0}
+        turns ? turns % 1 || 1 : 0}
       from={elapsed ? start / turnLength[hand] : 0} big={ticks}/>
     {parts ? hands.map((h, i) => <g key={h} transform={at(583, 76 + i * 94)}>
       <rect x="-160" y="-34" width="320" height="68" rx="18" fill={step === i ? sand : '#f1f7f7'}/>
@@ -86,14 +89,14 @@ export function Clock({ tool, step, fraction }: { tool: ClockTool; step: number;
       {steps(13).map(i => <path key={i} d={'M' + (440 + 281 * i / 12) + ' 225v33'} stroke={ink} strokeWidth="2"/>)}
       {f(2) > 0 && <text x="582" y="308" fontSize="31" fill={colors.minute}>走了 {Math.round(minute * f(2))} 小格</text>}
     </> : <>
-      <text x="586" y="65" fontSize="34">{label}</text>
-      <rect x="431" y="95" width="310" height="91" rx="19" fill={mist}/>
-      <text x="586" y="156" fontSize="48" fill={sea}>{timeLabel(t, hand === 'second')}</text>
+      <text x="589" y="46" fontSize="33">{label}</text>
+      <rect x="434" y="67" width="310" height="79" rx="19" fill={mist}/>
+      <text x="589" y="122" fontSize="48" fill={sea}>{timeLabel(t, seconds)}</text>
+      <text x="589" y="196" fontSize="30" data-duration={duration}>经过 {duration}</text>
       <path d="M442 239H736" stroke="#bfdbd7" strokeWidth="13" strokeLinecap="round"/>
       <path d={'M442 239h' + 294 * amount} stroke={sea} strokeWidth="13" strokeLinecap="round"/>
-      {[442, 589, 736].map(x => <circle key={x} cx={x} cy="239" r="10" fill={sea}/>)}
+      {xs.map(x => <circle key={x} cx={x} cy="239" r="10" fill={sea}/>)}
       <circle cx={442 + 294 * amount} cy="239" r="17" fill="#ffc862" stroke={clay} strokeWidth="2"/>
-      <text x="589" y="311" fontSize="30">经过 {end} {unit}</text>
     </>}
   </g>;
 }

@@ -11,7 +11,7 @@ import { abacusFacts, abacusX, beadY } from './book-explore-abacus.ts';
 import { axisFacts, axisX } from './book-explore-axis.ts';
 import { countWidth, placeFacts, placeX } from './book-explore-place.ts';
 import { ratioFacts } from './book-explore-ratio.ts';
-import { clockFacts, clockPoint } from './book-explore-clock.ts';
+import { clockFacts, clockPoint, clockTrack } from './book-explore-clock.ts';
 import { distribution, type DivisionTool } from './book-explore-math.ts';
 
 export type ExplorePicture = { kind: 'explore'; tool: ExploreTool };
@@ -155,8 +155,9 @@ export function exploreSteps(tool: ExploreTool) {
         add('group', tap(581, 271));
       } else {
         add('ready', tap(...clockPoint(start / 43200, 62)));
-        add('move', drag([442, 239], [589, 239]));
-        add('count', drag([589, 239], [736, 239]));
+        const [a, b, c] = clockTrack(tool).xs;
+        add('move', drag([a, 239], [b, 239]));
+        add('count', drag([b, 239], [c, 239]));
       }
       break;
     }

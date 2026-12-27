@@ -21,7 +21,7 @@ import { rankFacts } from '../src/schema/book-explore-rank.ts';
 import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
-import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
+import { clockDuration, clockFacts, clockTrack, timeLabel } from '../src/schema/book-explore-clock.ts';
 import { followCues } from '../src/schema/book-grid-voice.ts';
 import { guidePeek } from '../src/schema/book-explanation.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
@@ -353,6 +353,15 @@ async function run() {
     assert.equal(await spoken.locator('small').textContent(), (i + 1) + ' / ' + frames.length);
     assert.equal(await action.getAttribute('aria-label'), frame.speech);
     assert.equal(await spoken.locator('span').textContent(), frame.speech, '当前只给这一句');
+    if (item.tool.kind === 'clock' && item.tool.mode === 'span' && i === 2) {
+      const t = item.tool, { start, elapsed } = clockFacts(t);
+      const stop = elapsed * clockTrack(t).split;
+      const dial = guide.locator('.bk-roll-current [data-clock]');
+      assert.equal(await dial.getAttribute('data-clock'), timeLabel(start + stop, t.minutes === 1 || !!t.second));
+      const duration = guide.locator('.bk-roll-current [data-duration]');
+      assert.equal(await duration.textContent(), '经过 ' + clockDuration(t, stop));
+      console.log(zone, '第一段停在', await dial.getAttribute('data-clock'), await duration.textContent());
+    }
     const cards = item.tool.kind === 'clues';
     assert.equal(await flip.count(), Number(cards));
     await shot('操作' + frame.step);

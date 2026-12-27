@@ -15,7 +15,7 @@ import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
 import type { ExploreTool } from '../src/schema/book-explore-source.ts';
-import { clockFacts, clockTime, timeLabel, turnDelta } from '../src/schema/book-explore-clock.ts';
+import { clockDuration, clockFacts, clockTime, clockTrack, timeLabel, turnDelta, type ClockTool } from '../src/schema/book-explore-clock.ts';
 import { columnChecks, columnFacts, columnResult, columnValue, validColumn, type ColumnTool } from '../src/schema/book-explore-column.ts';
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
@@ -389,6 +389,24 @@ assert.equal(timeLabel(3600 * 23 + 59 * 60 + 60), '12:00');
 assert.ok(Math.abs(turnDelta(.49, -.49) - .02) < .00001);
 assert.ok(Math.abs(turnDelta(-.49, .49) + .02) < .00001);
 assert.equal(clockFacts({ ...clock, mode: 'span', hour: 11, minute: 58, minutes: 7 }).demo, '11:58→12:05　经过7分');
+// 上午九点半到下午两点半，每次停在完整的一小时。分针题按五分钟一大格，不能停在半分钟上。
+for (const [minutes, stop, label, duration] of [
+  [300, 180, '12:30', '3 小时'], [25, 15, '9:45', '15 分'], [45, 25, '9:55', '25 分'],
+  [15, 10, '9:40', '10 分'], [20, 10, '9:40', '10 分'], [7, 4, '9:34', '4 分'],
+  [1, .5, '9:30:30', '30 秒'],
+] as const) {
+  const span: ClockTool = { kind: 'clock', mode: 'span', hour: 9, minute: 30, minutes };
+  const { start, elapsed } = clockFacts(span);
+  const { xs, split } = clockTrack(span);
+  assert.equal(timeLabel(start + split * elapsed, minutes === 1), label);
+  assert.equal(clockDuration(span, split * elapsed), duration);
+  assert.equal(xs[1], 442 + 294 * (stop / minutes));
+  const { frames } = exploreSteps(span);
+  assert.deepEqual(frames[1].action, { gesture: 'drag', from: [442, 239], to: [xs[1], 239] });
+  assert.deepEqual(frames[2].action, { gesture: 'drag', from: [xs[1], 239], to: [736, 239] });
+}
+assert.equal(clockDuration({ ...clock, mode: 'span', minutes: 25 }, 12.5 * 60), '12 分');
+assert.equal(clockDuration({ ...clock, mode: 'span', minutes: 300 }, 5 * 3600), '5 小时');
 for (const [mode, elapsed] of [['hour', 43200], ['minute', 3600], ['second', 60]] as const)
   assert.equal(clockFacts({ ...clock, mode }).elapsed, elapsed);
 // 同一组数据轮流问一份、份数和总量。改一条后，教学示范和答案都要随之改变。

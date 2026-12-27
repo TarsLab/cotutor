@@ -15,7 +15,7 @@ for(let i=1;i<=12;i++)for(let j=1;j<=12;j++)for(let k=1;k<=12;k++)for(let s=0;s<
   }
 }
 for(const [lengths,result] of [[[3,4],'2厘米、3厘米、4厘米、5厘米、6厘米'],[[2,2,5,6,6,6],'2，5，6、2，6，6、5，6，6、6，6，6'],
-  [[4,5,9],'不能围成'],[[3,6,10],'不能围成'],[[6,7,8],'能围成'],[[8,11,11],'能围成']] as const){
+  [[4,7],'4厘米、5厘米、6厘米、7厘米、8厘米、9厘米、10厘米'],[[4,5,9],'不能围成'],[[3,6,10],'不能围成'],[[6,7,8],'能围成'],[[8,11,11],'能围成']] as const){
   const t=stickTriangleTool.parse({kind:'stickTriangle',lengths}),{demo,choices,key,count,free,single,rows}=stickWork(t);
   assert.equal(key,result);
   const blanks=[{kind:'choice' as const,choices,label:'选棒',many:single?undefined:true as const},

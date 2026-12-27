@@ -6,8 +6,8 @@ const spec=z.strictObject({kind:z.literal('stickTriangle'),lengths:z.array(z.int
 export type StickTriangleSpec=z.infer<typeof spec>;
 export const stickTriangleTool=spec.refine(t=>{
   if(![2,3,6].includes(t.lengths.length))return false;
-  const {single,count,rows}=stickWork(t);
-  return rows.length<=8&&(single||count>0&&count<=5)&&rows.every(s=>Math.max(...s)<=Math.min(...s)*12);
+  const {single,count,rows,free}=stickWork(t);
+  return rows.length<=(free?12:8)&&(single||count>0&&count<=(free?11:5))&&rows.every(s=>Math.max(...s)<=Math.min(...s)*12);
 },'给三根、两根或六根小棒，按长短去重后应能逐次试摆');
 export function stickTriangleProblem(t:StickTriangleSpec,blanks:MathBlank[],demo:string[],keys:string[][]){
   const {choices,key,single,count,free,demo:lines}=stickWork(t),[b,c]=blanks;

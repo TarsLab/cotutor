@@ -33,7 +33,8 @@ export function stickWork(t:StickTriangle){
   const choices=single?['能围成','不能围成']:labels.map(s=>s.replaceAll('、','，'));
   const valid=choices.filter((_,i)=>possible[i]),count=valid.length;
   const key=single?choices[Number(!possible[0])]:valid.join('、');
-  const demo=single?[rodPose(rows[0]).line,key]:free?['第三边可以是',valid.join('、')]:
+  const demo=single?[rodPose(rows[0]).line,key]:free?(valid.length<=5?['第三边可以是',valid.join('、')]:
+    ['第三边可以是',valid.slice(0,6).join('、'),valid.slice(6).join('、')].filter(Boolean)):
     [valid.slice(0,2).join('　'),valid.slice(2).join('　'),'能围成'+count+'种三角形'].filter(Boolean);
   return {rows,possible,single,free,key,choices,count,demo};
 }

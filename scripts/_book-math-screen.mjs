@@ -140,10 +140,14 @@ const voice = {
   after(ms, done) { done(); return noop; }, speak: async () => {},
 };
 
-function gesture(host, action) {
+function gesture(host, action, where, errors) {
   const ctm = host.querySelector('svg').getScreenCTM();
   const at = point => new DOMPoint(...point).matrixTransform(ctm);
   const a = at(action.from), b = action.to ? at(action.to) : a;
+  // 2026-12-27 实测，WebKit 淡出滚动条后，同一个点有时可按，有时只滚纸。直接量可滚动纸面的边距。
+  const roll = host.closest('.bk-guide-roll');
+  if (roll.scrollHeight > roll.clientHeight + 1 && roll.getBoundingClientRect().right - a.x < 16)
+    errors.push(where+' 手势起点与滚动条的距离不足 16px');
   const source = document.elementFromPoint(a.x, a.y);
   if (!source || !host.contains(source)) return false;
   // 合成事件没有系统指针捕获。落点由浏览器命中，移动、抬手交给实际捕获它的按钮。
@@ -193,7 +197,7 @@ async function follow() {
     for (const {questions} of lessons) for (const {id,follow:script} of questions) {
       const starts = bookPlan(id).starts;
       for (const [i,start] of starts.entries()) {
-        const where = innerWidth+' '+id+'/'+i;
+        const where = innerWidth+' '+id+' 第 '+(i+1)+' 问';
         const frames = followFrames(id,start,script);
         let step = -1;
         render(h(LessonGuide,{ key:where, zone:id, start, voice, script, past:starts.slice(Math.max(0,i-1),i),
@@ -210,7 +214,7 @@ async function follow() {
           count++;
           if (frame.demo) notes(where, errors);
           if (frame.action) {
-            if (!gesture(host, frame.action)) {
+            if (!gesture(host, frame.action, where+' 第 '+(k+1)+' 帧', errors)) {
               errors.push(where+' 第 '+(k+1)+' 帧的手势起点被挡住');
               break;
             }

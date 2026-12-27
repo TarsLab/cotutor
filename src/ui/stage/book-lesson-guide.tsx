@@ -144,6 +144,8 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
+  // 窄屏教具最窄约 224px。800 格中的最后 60 格已接近滚动条，同一问的图须从头到尾保持同一比例。
+  const nearScroll = picture.kind === 'mathLesson' && !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
   const last = boards.at(-1)?.last;
   const overview = cumulative && last && (frame.demo && !picture.pattern ? frame : last);
   // 快划要补齐中间几个数。划回去再划过来不重复念，松手后等最后一个数念完才换图。
@@ -158,7 +160,7 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
     }
   }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
-    data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
+    data-near-scroll={nearScroll || undefined} data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
     data-task={'task' in picture ? picture.task : picture.kind === 'timesLesson' ? picture.display : undefined}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}

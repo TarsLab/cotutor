@@ -759,6 +759,59 @@ const oxbow = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.pond,a.sink,a.lip,.5,a.mirror,a.rider,a.reed,a.home,1),
   '先有山衔落日再见水中寒漪，牛背和牧童坐在同一处');
 
+// 五下第二批。原画尺寸与观察顺序逐篇校验。
+const icedisc = z.strictObject({
+  renderer:z.literal('icedisc'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(715), height:z.literal(250),
+    basin:unit, lift:unit, thread:unit, bell:unit, tap:unit, ripples:unit, slip:unit, breakage:unit, shards:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.basin,a.lift,a.thread,.5,a.bell,a.tap,a.ripples,a.slip,a.breakage,a.shards,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '脱盆后再穿丝，敲响时冰片仍完整，落地后才散开');
+const reedmoon = z.strictObject({
+  renderer:z.literal('reedmoon'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(1454), height:z.literal(1015),
+    plain:unit, pond:unit, stars:unit, willow:unit, moon:unit, reflected:unit, dream:unit, lake:unit, desert:unit, sea:unit, alpine:unit, home:unit, garden:unit, memory:unit }),
+}).refine(({art:a}) => inOrder(0,a.plain,a.pond,a.stars,a.willow,a.moon,a.reflected,.5,a.dream,a.lake,a.desert,a.sea,a.alpine,a.home,a.garden,a.memory,1),
+  '平原只画苇坑，远游各地换远岸，结尾回到故乡的小月亮');
+const mistfleet = z.strictObject({
+  renderer:z.literal('mistfleet'), ...controls, clock:readingClock(320), sound:sound,
+  art:z.strictObject({ width:z.literal(337), height:z.literal(480),
+    quay:unit, cover:unit, straw:unit, night:unit, tied:unit, mist:unit, west:unit, line:unit, first:unit, turn:unit, east:unit, both:unit, clear:unit, return:unit }),
+}).refine(({art:a}) => inOrder(0,a.quay,a.cover,a.straw,a.night,a.tied,a.mist,.5,a.west,a.line,a.first,a.turn,a.east,a.both,a.clear,a.return,1),
+  '北岸不换边，两舷有不同的草把记号，船头由西转东后才轮到另一舷');
+const curtainfall = z.strictObject({
+  renderer:z.literal('curtainfall'), ...controls, clock:readingClock(320), sound:sound,
+  art:z.strictObject({ width:z.literal(1132), height:z.literal(899),
+    peak:unit, spring:unit, source:unit, sheet:unit, crouch:unit, leap:unit, through:unit, bridge:unit, back:unit, cave:unit, out:unit, again:unit, crowd:unit, rest:unit }),
+}).refine(({art:a}) => inOrder(0,a.peak,a.spring,a.source,a.sheet,a.crouch,a.leap,a.through,.5,a.bridge,a.back,a.cave,a.out,a.again,a.crowd,a.rest,1),
+  '跳过水帘以后才见桥，桥下的水从身后落下，往外跳时方向相反');
+const silkites = z.strictObject({
+  renderer:z.literal('silkites'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(553), height:z.literal(402),
+    bamboo:unit, snag:unit, yard:unit, figures:unit, kite:unit, lift:unit, roof:unit, down:unit, wind:unit, spool:unit, snip:unit, speck:unit, gone:unit, quiet:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.bamboo,a.snag,a.yard,a.figures,a.kite,a.lift,.5,a.roof,a.down,a.wind,a.spool,a.snip,a.speck,a.gone,a.quiet,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先认挂在竹梢的大蝴蝶，放不起的风筝落回屋边，最后飞远的是另一群');
+const mast = z.strictObject({
+  renderer:z.literal('mast'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(714), height:z.literal(1012),
+    deck:unit, brim:unit, pole:unit, rope:unit, high:unit, end:unit, gap:unit, still:unit, wait:unit, water:unit, rings:unit, safe:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.deck,a.brim,a.pole,a.rope,a.high,.5,a.end,a.gap,a.still,a.wait,a.water,a.rings,a.safe,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '以甲板和海面作参照，帽子先抵达横木，船下水响只随正文出现一次');
+const polder = z.strictObject({
+  renderer:z.literal('polder'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1432), height:z.literal(826),
+    canal:unit, cattle:unit, calf:unit, far:unit, herd:unit, run:unit, field:unit, milk:unit, evening:unit, boat:unit, gone:unit, twilight:unit, beacon:unit }),
+}).refine(({art:a}) => inOrder(0,a.canal,a.cattle,a.calf,a.far,a.herd,a.run,.5,a.field,a.milk,a.evening,a.boat,a.gone,a.twilight,a.beacon,1),
+  '草场的风车是同一个参照，运奶船走后再入夜，亮处只剩远方灯塔');
+const nile = z.strictObject({
+  renderer:z.literal('nile'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(716), height:z.literal(1017),
+    field:unit, river:unit, float:unit, source:unit, road:unit, foot:unit, face:unit, name:unit, evening:unit, last:unit }),
+}).refine(({art:a}) => inOrder(0,a.field,a.river,a.float,a.source,a.road,.5,a.foot,a.face,a.name,a.evening,a.last,1),
+  '先看河岸的几种金色汇成一片，靠近塔身分辨石块，再退回夕照');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -776,6 +829,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   earlygrass, firstsnow, finch, pyramid,
   pinebrook, egret, osmanthus, peanut, tunnel, speed, solar, sewing,
   gondola, honeybee, racehorse, oxbow,
+  icedisc, reedmoon, mistfleet, curtainfall, silkites, mast, polder, nile,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

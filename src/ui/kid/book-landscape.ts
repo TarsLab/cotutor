@@ -336,6 +336,7 @@ export const LANDSCAPE_JS = String.raw`
       'porter', 'butterfly', 'afterrain', 'goose', 'farm', 'springwater', 'emerald', 'frostbirch',
       'earlygrass', 'firstsnow', 'finch', 'pyramid',
       'gondola', 'honeybee', 'racehorse', 'oxbow',
+      'icedisc', 'reedmoon', 'mistfleet', 'curtainfall', 'silkites', 'mast', 'polder', 'nile',
       'pinebrook', 'egret', 'osmanthus', 'peanut', 'tunnel', 'speed', 'solar', 'sewing'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';

@@ -547,8 +547,8 @@ async function run() {
         assert.ok(Number(key.split('.')[1]) >= k, '故事正文的高亮应跟着单题录音移动');
       }
     };
-    // 等朗读气泡时，短句可能已读到下一行。高亮只往前走，先定在首句，气泡就绪再恢复。
-    const holdOpening = (task && times[0].length === 2) || renderer === 'rampart' || renderer === 'frostbirch';
+    // 等朗读气泡时，短句可能已读到下一行，竹梢的第一声也会提前响。高亮只往前走，先定在首句，气泡就绪再恢复。
+    const holdOpening = (task && read === 0) || renderer === 'rampart' || renderer === 'frostbirch';
     if ((task && times[0].length === 2) || renderer === 'xilin' || renderer === 'butterfly' || renderer === 'earlygrass' || renderer === 'pinebrook') {
       // 署名很短，读到第一句再倒寻音频不会让高亮退回题名。先在署名中间核对同一镜头。
       const author = (times[0][1] + times[1][0])/2;
@@ -1341,7 +1341,7 @@ async function run() {
   }
   // 从两组《古诗三首》的实际题名进入。第一页有两首，第二页只有末首，点读块号仍按整组计算。
   const poems = upper ? upper.groups : fifthWave ? [[97,97,1,'92-16.1']] : fifthAutumn ? [[97,98,5]] : fourthSpringWave ? [[7,7,3,'2-3.1']] : autumnWave ? [[12,12,1]] : fourthAutumn ? [[39,39,3,'34-3.1']] : springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
-  for (const [first,n,k,plain,group,blocks] of poems) {
+  for (const [first,n,k,plain,group,blocks,nextBlock] of poems) {
     const lesson = group ? group : fourthSpringWave ? '古诗词三首' : autumnWave ? '现代诗二首' : '古诗三首', scene = pages.find(p => p.page === n).scene;
     const { stage, hold, play, animation, ink, loops, off, leaveBook, material } =
       await enterBook(context, ws, lesson, lesson+'@'+first);
@@ -1377,12 +1377,19 @@ async function run() {
     // 四下由两首诗和一首词组成，末篇《清平乐·村居》有八截正文。
     const lengths = blocks ? blocks : fifthAutumn ? [1,2,8,2,4,2,4] : fourthSpringWave ? [1,2,4,2,4,2,8] : autumnWave ? [1,1,3,4,1,2,2,2,2] : [1,2,4,2,4,2,4];
     assert.deepEqual(times.map(t=>t.length), lengths);
-    await stage.locator('.bk-say g[data-say^="' + (k+1) + '.2."]:not(.bk-gone)').first().waitFor({timeout:30000});
+    // 合篇《金字塔》的题名后有一行独立署名，按分块长度寻找首个完整段落。
+    const bodyBlock = lengths.findIndex((count,i) => i > k && count >= 3);
+    assert.ok(bodyBlock > k && bodyBlock < (nextBlock ?? lengths.length));
+    await stage.locator('.bk-say g[data-say^="' + bodyBlock + '.2."]:not(.bk-gone)').first().waitFor({timeout:30000});
     await loops(2);
     await shot(lesson + '-' + scene.entry);
-    if (k + (autumnWave ? 3 : 2) < lengths.length) {
+    const next = nextBlock ?? k + (autumnWave ? 3 : 2);
+    if (next < lengths.length) {
+      const boundary = times[next][0]/1000;
+      if (next > k+2 && group)
+        await page.evaluate(t => { window.bookReading.currentTime = t - .58; },boundary);
       await off();
-      await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, times[k+(autumnWave?3:2)][0]/1000);
+      await page.waitForFunction(t => !window.bookReading.paused && window.bookReading.currentTime > t, boundary);
       await shot(lesson + '-' + scene.entry + '下一首');
     }
     await leaveBook();

@@ -19,6 +19,8 @@ const CHINESE_5A = '86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95
 const CHINESE_5B = '8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const fifthSpring: Bindings = {
+  icedisc:'稚子弄冰@7', reedmoon:'月是故乡明@13', mistfleet:'草船借箭@23', curtainfall:'猴王出世@33',
+  silkites:'红楼春趣@36', mast:'跳水@92', polder:'牧场之国@102', nile:'金字塔夕照@104',
   gondola:'威尼斯的小艇@99', honeybee:'祖父的园子@9', racehorse:'田忌赛马@90', oxbow:'村晚@8',
 };
 const fourthSpring: Bindings = {

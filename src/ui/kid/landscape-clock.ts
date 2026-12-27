@@ -58,6 +58,8 @@ export function landscapeDepth(t: number, clock = legacyLandscape.clock): number
 export function landscapeGain(distance: number, track: LandscapeDesign['sound']['far'], time = 0): number {
   let gain = track.gain;
   for (const [a, b, delta] of track.ramps) gain += delta * landscapeEase(a, b, distance);
+  // 讲稿校验给十进制音量累加留下浮点余量，送到 Web Audio 前收回到合法区间。
+  gain = Math.min(1, Math.max(0, gain));
   if (!track.cues) return gain;
   let [from, level] = track.cues[0];
   for (let i = 1; i < track.cues.length; i++) {

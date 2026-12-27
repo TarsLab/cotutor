@@ -35,6 +35,36 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
     { anchor:0, bottom:513, carry:208 },
   ],
   oxbow:[{ anchor:0, keep:[518,776], avoid:(x,local) => (local<517 && x>578 && local>262) || (local>=517 && local<1141), fold:(_local,lower) => 1-ease(1128,1346,lower) }],
+  // 五下第二批
+  icedisc:[{ anchor:695, top:686, avoid:(x,local) => x > 566 && local >= 951 && local < 1216 }],
+  reedmoon:[
+    { anchor:0, below:[845,1340], avoid:(x,local) => (local>1185 && x<637 || local>201 && local<320), fold:(local) => ease(194,360,local) },
+    { anchor:741, keep:[1082,1231], carry:336, below:[775,1352], fold:(local) => ease(167,451,local) },
+  ],
+  mistfleet:[
+    { anchor:0, below:[815,1339], avoid:(x,local) => local>1190 && x<650, fold:(local) => ease(120,315,local) },
+    { anchor:88, fold:(local) => ease(403,672,local) },
+    { anchor:370, bottom:978, carry:256, below:[421,974], fold:(_local,lower) => 1-ease(860,984,lower) },
+  ],
+  curtainfall:[
+    { anchor:733, below:[449,1342], avoid:(_x,local) => (local>208 && local<317) || (local>754 && local<855), fold:(_local,lower) => 1-ease(870,1182,lower) },
+    { anchor:246, avoid:(_x,local) => local>1187 },
+    { anchor:0, bottom:1069, carry:364, below:[512,1058], fold:(local) => ease(133,398,local) },
+  ],
+  silkites:[
+    { anchor:0, avoid:(_x,local) => (local>=182&&local<331) || local>1147, fold:(local) => ease(188,446,local) },
+    { anchor:22, below:[766,1323], avoid:(x,local) => local>=647 && local<=726 && x>719, fold:(local) => ease(364,693,local) },
+    { anchor:0, bottom:606, carry:313 },
+  ],
+  mast:[
+    { anchor:0, below:[684,1324], avoid:(x,local) => local>1186 && x<770, fold:(local) => ease(207,374,local) },
+    { anchor:0, bottom:645, carry:264, below:[410,646], fold:(_local,lower) => 1-ease(452,591,lower) },
+  ],
+  polder:[
+    { anchor:720, below:[662,1336], avoid:(x,local) => local>1198 && local<1260 && x<761, fold:(_local,lower) => 1-ease(1016,1273,lower) },
+    { anchor:753, keep:[333,1123], carry:353, avoid:(_x,local) => local>288 && local<1125, fold:(_local,lower) => 1-ease(990,1222,lower) },
+  ],
+  nile:[{ anchor:129, below:[821,1344], avoid:(x,local) => local < 310 || (local > 1221 && x<565), fold:(local) => ease(383,535,local) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

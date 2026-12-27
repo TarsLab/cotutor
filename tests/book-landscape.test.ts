@@ -97,6 +97,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     'porter' | 'butterfly' | 'afterrain' | 'goose' | 'farm' | 'springwater' | 'emerald' | 'frostbirch' |
     'earlygrass' | 'firstsnow' | 'finch' | 'pyramid' |
     'gondola' | 'honeybee' | 'racehorse' | 'oxbow' |
+    'icedisc' | 'reedmoon' | 'mistfleet' | 'curtainfall' | 'silkites' | 'mast' | 'polder' | 'nile' |
     'pinebrook' | 'egret' | 'osmanthus' | 'peanut' | 'tunnel' | 'speed' | 'solar' | 'sewing', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
@@ -143,6 +144,7 @@ try {
     'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch',
     'earlygrass','firstsnow','finch','pyramid',
     'gondola','honeybee','racehorse','oxbow',
+    'icedisc','reedmoon','mistfleet','curtainfall','silkites','mast','polder','nile',
     'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'] as const) {
     assert.equal(run.preview(r,.14,38),38);
     assert.equal(run.preview(r,.93,6),6);

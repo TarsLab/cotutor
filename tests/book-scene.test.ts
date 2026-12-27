@@ -412,6 +412,22 @@ try {
   assert.ok(BookSceneSchema.safeParse({ ...scene, design:{ ...honeybee, clock:longClock(184) } }).success);
   for (const [sample,n] of [[honeybee,320],[oxbow,128]] as const)
     assert.ok(!BookSceneSchema.safeParse({ ...scene, design:{ ...sample, clock:longClock(n) } }).success);
+  const icedisc: LandscapeDesign = { ...controls, renderer:'icedisc', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:715, height:250, basin:.139, lift:.304, thread:.437, bell:.575, tap:.671, ripples:.755, slip:.796, breakage:.883, shards:.965 } };
+  const reedmoon: LandscapeDesign = { ...controls, renderer:'reedmoon', art:{
+    width:1454, height:1015, plain:.131, pond:.219, stars:.307, willow:.347, moon:.411, reflected:.497, dream:.536, lake:.608, desert:.652, sea:.701, alpine:.751, home:.82, garden:.912, memory:.971 } };
+  const mistfleet: LandscapeDesign = { ...controls, renderer:'mistfleet', art:{
+    width:337, height:480, quay:.082, cover:.219, straw:.286, night:.368, tied:.433, mist:.473, west:.529, line:.576, first:.66, turn:.724, east:.772, both:.848, clear:.904, return:.976 } };
+  const curtainfall: LandscapeDesign = { ...controls, renderer:'curtainfall', art:{
+    width:1132, height:899, peak:.092, spring:.185, source:.285, sheet:.356, crouch:.397, leap:.438, through:.481, bridge:.531, back:.573, cave:.638, out:.704, again:.812, crowd:.879, rest:.971 } };
+  const silkites: LandscapeDesign = { ...controls, renderer:'silkites', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:553, height:402, bamboo:.087, snag:.151, yard:.237, figures:.368, kite:.43, lift:.495, roof:.529, down:.604, wind:.682, spool:.741, snip:.812, speck:.89, gone:.945, quiet:.982 } };
+  const mast: LandscapeDesign = { ...controls, renderer:'mast', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:714, height:1012, deck:.082, brim:.136, pole:.227, rope:.341, high:.446, end:.513, gap:.597, still:.669, wait:.766, water:.856, rings:.914, safe:.982 } };
+  const polder: LandscapeDesign = { ...controls, renderer:'polder', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:1432, height:826, canal:.08, cattle:.168, calf:.225, far:.299, herd:.376, run:.437, field:.514, milk:.585, evening:.645, boat:.728, gone:.81, twilight:.876, beacon:.967 } };
+  const nile: LandscapeDesign = { ...controls, renderer:'nile', art:{
+    width:716, height:1017, field:.127, river:.201, float:.285, source:.378, road:.475, foot:.601, face:.714, name:.793, evening:.892, last:.978 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha]] as const;
@@ -436,6 +452,14 @@ try {
     [9,'祖父的园子',honeybee],
     [90,'田忌赛马',racehorse],
     [8,'村晚',oxbow],
+    [7,'稚子弄冰',icedisc],
+    [13,'月是故乡明',reedmoon],
+    [23,'草船借箭',mistfleet],
+    [33,'猴王出世',curtainfall],
+    [36,'红楼春趣',silkites],
+    [92,'跳水',mast],
+    [102,'牧场之国',polder],
+    [104,'金字塔夕照',nile],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -453,7 +477,8 @@ try {
       'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(design.renderer);
     const fifth = ['earlygrass','firstsnow','finch','pyramid',
       'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(design.renderer);
-    const fifthSpring = ['gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
+    const fifthSpring = ['icedisc','reedmoon','mistfleet','curtainfall','silkites','mast','polder','nile',
+      'gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
     const [shelf, edition] = shelves[fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -558,6 +583,14 @@ try {
   rejectArt(honeybee, { nap:.921 });
   rejectArt(racehorse, { after:.858 });
   rejectArt(oxbow, { home:.856 });
+  rejectArt(icedisc, { shards:.883 });
+  rejectArt(reedmoon, { memory:.912 });
+  rejectArt(mistfleet, { return:.904 });
+  rejectArt(curtainfall, { rest:.879 });
+  rejectArt(silkites, { quiet:.945 });
+  rejectArt(mast, { safe:.914 });
+  rejectArt(polder, { beacon:.876 });
+  rejectArt(nile, { last:.892 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });
@@ -720,6 +753,8 @@ try {
   assert.deepEqual([0,.5,1].map(x => landscapeGain(x,lakeRain,5)), [.125,.25,.375]);
   assert.deepEqual([0,4,8,11].map(t => landscapeGain(.65,rain,t)), [.25,.25,.25,.25]);
   assert.deepEqual([0,.65,1].map(x => landscapeGain(x,rain)),[0,.25,0]);
+  // 《稚子弄冰》从近处收回到静音，三项十进制增益直接相加会略小于零。
+  assert.equal(landscapeGain(1, { ...rain, gain:.009, ramps:[[.12,.38,.019],[.45,.67,-.028]] }), 0);
   for (const ramps of [[[.4,.5,-.25],[.6,.9,.25]], [[.2,.6,.7],[.4,.7,.45]]]) {
     rejectSound(weather, { ...weather.sound, near:{ ...rain, ramps } });
   }

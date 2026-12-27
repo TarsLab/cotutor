@@ -1,0 +1,10 @@
+/* 宽屏同时对照两张图，小屏上下查看，交接时不画原藏点。 */
+.bk-treasure { width:min(100%,720px); margin:.4em auto; text-align:center; color:#365964; }
+.bk-treasure svg { display:block; width:min(100%,420px); margin:.24em auto; touch-action:manipulation; }
+.bk-treasure .bk-math-options { gap:5px; margin:.38em 0; }
+.bk-treasure .bk-math-options button,.bk-treasure>button { min-width:44px; min-height:44px; border-radius:10px; border:2px solid #9bbdc0;
+  background:white; color:#1c4858; font:inherit; font-size:.86em; padding:.12em .34em; touch-action:manipulation; }
+.bk-treasure .bk-math-options button[aria-pressed=true] { background:#056b61; color:white; border-color:#056b61; }
+.bk-treasure .bk-math-options button:disabled { opacity:.5; }
+.bk-treasure-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:8px; }
+.bk-treasure-north { color:#94401a; font-weight:600; }

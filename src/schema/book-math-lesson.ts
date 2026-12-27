@@ -89,6 +89,7 @@ import { tileAssemblyDrawing, assemblyMark } from './book-math-tile-assembly.ts'
 import { paperBandDrawing } from './book-math-paper-band.ts';
 import { headingDialDrawing } from './book-math-heading-dial.ts';
 import { campusMapDrawing } from './book-math-campus-map.ts';
+import { treasurePlanDrawing, landmarksMark } from './book-math-treasure-plan.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -370,6 +371,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'campusMap':
       campusMapDrawing(tool, drawing);
       break;
+    case 'treasurePlan':
+      treasurePlanDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -442,6 +446,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'shapeLoops') return shapeLoopsMark(blank,strokes);
   if (blank.kind === 'sliceLines') return sliceLinesMark(blank.task,strokes);
   if (blank.kind === 'assembly') return assemblyMark(blank.count,strokes);
+  if (blank.kind === 'landmarks') return landmarksMark(blank.mode,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

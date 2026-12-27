@@ -1,5 +1,6 @@
 /** 题图编稿。所有路段和连线按图中点号验算，点号不依赖屏幕坐标，普通配对的答案只在教师侧。 */
 import { z } from 'zod';
+import { decimalCanonical, decimalKeyValue } from './book-math-decimal-keys.ts';
 import { longPairs, linkWidth, canJoin, edgeKey, diagramRoutes, networkSteps, roadLength, shortestRoutes, type Links, type Edge } from './book-math-network.ts';
 
 const id = z.int().min(0).max(9);
@@ -10,7 +11,7 @@ const dot = z.strictObject({
 export const linksShape = {
   kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match']),
   dots:z.array(dot).min(2).max(12), split:z.int().min(1).max(9).optional(),
-  unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
+  equalDecimals:z.literal(true).optional(), unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
   map:z.enum(['任意','最近','最远']).optional(),
   segments:z.array(z.tuple([id,id])).min(1).max(15).optional(),
   roads:z.array(z.tuple([id,id,z.int().min(1).max(9999)])).min(1).max(15).optional(),
@@ -46,6 +47,20 @@ export function linkProblem(g: Links, keys: string[]) {
       g.distinct && g.rule !== 'cross') return '连线的分组、限制或道路与题型不符';
   if (g.map && (g.dots.some(d=>d.y>279||d.name.length>1)||
       g.dots[0].x<89||g.dots.at(-1)!.x>711))return '路线图为路程条留出下方空白，路口用单字，起终点两旁留出标记位置';
+  if (g.equalDecimals) {
+    if (g.rule !== 'match' || !g.unique || g.dots.some(d=>!decimalKeyValue('等值',d.name))) return '请用两组十进制数一一配对';
+    // 题中可能同时有两个找不到伙伴的数，不能用“全都连完”判断。
+    const values=g.dots.map(d=>decimalCanonical(d.name));
+    const left=values.slice(0,g.split),right=values.slice(g.split);
+    if ([left,right].some(row=>new Set(row).size!==row.length)) return '同组中有相等的数，配对不唯一';
+    const edges:Edge[]=[];
+    left.forEach((v,i)=>{
+      const j=right.indexOf(v);
+      if(j>=0)edges.push([i,left.length+j]);
+    });
+    if (!edges.length || keys.length!==1 || keys[0]!==edgeKey(edges)) return '只连出数值相等的各对，没伙伴的数不连';
+    return;
+  }
   if (g.rule === 'match') {
     if (keys.some(key => {
       if (!/^[A-L]{2}(,[A-L]{2})*$/.test(key)) return true;

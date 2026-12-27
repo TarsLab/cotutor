@@ -53,6 +53,15 @@ assert.ok(linkProblem(match,['BE,AD']));
 assert.ok(linkProblem(match,['AD']));
 assert.deepEqual(joinDots(match,[[0,3],[1,4]],4,0),[[0,4]]);
 assert.equal(linkProblem({...match,unique:undefined},['AD,BD']),undefined);
+const decimals:Links={...match,split:5,equalDecimals:true,dots:points(10).map((p,i)=>({...p,
+  name:['2.70','31.0100','72.060','0.0050','4.40','4.400','0.005','2.07','31.01','72.60'][i]}))};
+const equalKey='BI,DG,EF';
+assert.equal(linkProblem(decimals,[equalKey]),undefined);
+assert.equal(mathMark(decimals,linkInk([[6,3],[4,5],[8,1]])),equalKey);
+for(const wrong of ['AH,BI,CJ,DG,EF','BI,CJ,DG,EF','BI,DG','BI,EF'])assert.ok(linkProblem(decimals,[wrong]));
+assert.ok(linkProblem({...decimals,equalDecimals:undefined},[equalKey]));
+assert.ok(linkProblem({...decimals,unique:undefined},[equalKey]));
+for(const name of ['2..7','31.010'])assert.ok(linkProblem({...decimals,dots:decimals.dots.map((d,i)=>i?d:{...d,name})},[equalKey]));
 const longMatch:Links={...match,split:2,dots:[
   {name:'一千三百零九万零三十四',x:172,y:60},{name:'一千三百九十万九千',x:172,y:195},
   {name:'13909000',x:675,y:60},{name:'13090034',x:675,y:195}]};

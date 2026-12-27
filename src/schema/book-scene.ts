@@ -598,6 +598,60 @@ const amber = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.land,a.stalk,a.leap,a.drop,a.still,.5,a.coats,a.flood,a.bury,a.shore,a.lens,1),
   '先有虫和松脂球，海水漫上再被泥沙掩埋，最后回到海滩观察琥珀');
 
+// 四下第二批共用观察滑杆。每篇的分界值也约束手动往返时的动作先后。
+const porter = z.strictObject({
+  renderer:z.literal('porter'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1200), height:z.literal(820), bend:unit, compare:unit, pause:unit,
+    pass:unit, meet:unit, rest:unit, setOff:unit, pine:unit, vest:unit, explain:unit, continueUp:unit }),
+}).refine(({art:a}) => inOrder(0,a.bend,a.compare,a.pause,a.pass,a.meet,.5,a.rest,a.setOff,a.pine,a.vest,a.explain,a.continueUp,1),
+  '折返换肩、两次超越、古松停步和再次出发应按游程排列');
+// 题名与署名同一朗读块。下半页的黄蝶独立于上半页的《四时田园杂兴》。
+const butterfly = z.strictObject({
+  renderer:z.literal('butterfly'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(582), height:z.literal(205), path:unit, fresh:unit, chase:unit,
+    flowers:unit, lost:unit }),
+}).refine(({art:a}) => inOrder(0,a.path,a.fresh,.5,a.chase,a.flowers,a.lost,1),
+  '孩子急走后黄蝶才隐入菜花');
+const afterrain = z.strictObject({
+  renderer:z.literal('afterrain'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1456), height:z.literal(1017), mud:unit, grass:unit, head:unit,
+    flower:unit, wing:unit, spread:unit, barefoot:unit, ford:unit, cloud:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.mud,a.grass,a.head,a.flower,a.wing,.5,a.spread,a.barefoot,a.ford,a.cloud,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先抬头开花，再抖翅，过水后看云的脚迹');
+// 吃饭的顺序会再走两次。第二次早归，第三次才看见空罐。
+const goose = z.strictObject({
+  renderer:z.literal('goose'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(668), height:z.literal(313), neck:unit, duck:unit, walk:unit,
+    meal:unit, water:unit, bank:unit, dog:unit, bite:unit, empty:unit, returning:unit, move:unit, away:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.neck,a.duck,a.walk,a.meal,a.water,a.bank,.5,a.dog,a.bite,a.empty,a.returning,a.move,a.away,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先饮水、吃泥草，狗再靠近，空罐之后才能挪盆');
+const farm = z.strictObject({
+  renderer:z.literal('farm'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1457), height:z.literal(1016), gourd:unit, flower:unit, bamboo:unit,
+    sprout:unit, chicks:unit, bridge:unit, meal:unit, dusk:unit, moon:unit }),
+}).refine(({art:a}) => inOrder(0,a.gourd,a.flower,a.bamboo,a.sprout,a.chicks,.5,a.bridge,a.meal,a.dusk,a.moon,1),
+  '竹林和桥边在夏暮之前，末尾才到秋夜瓜架');
+const springwater = z.strictObject({
+  renderer:z.literal('springwater'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(715), height:z.literal(703), petal:unit, eddy:unit, stone:unit,
+    mirror:unit, swallow:unit, willow:unit, scoop:unit }),
+}).refine(({art:a}) => inOrder(0,a.petal,a.eddy,a.stone,.5,a.mirror,a.swallow,a.willow,a.scoop,1),
+  '浅滩的水声先于明镜里的倒影');
+const emerald = z.strictObject({
+  renderer:z.literal('emerald'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1456), height:z.literal(1019), tones:unit, ink:unit, rain:unit,
+    water:unit, sun:unit, still:unit, gust:unit, sway:unit }),
+}).refine(({art:a}) => inOrder(0,a.tones,a.ink,a.rain,.5,a.water,a.sun,a.still,a.gust,a.sway,1),
+  '六色交叠后先静止，再一起随风起伏');
+const frostbirch = z.strictObject({
+  renderer:z.literal('frostbirch'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(727), height:z.literal(940), window:unit, snow:unit, tassel:unit,
+    quiet:unit, shine:unit, dawn:unit }),
+}).refine(({art:a}) => inOrder(0,a.window,a.snow,.5,a.tassel,a.quiet,a.shine,a.dawn,1),
+  '近枝流苏、金晖和朝霞按诗节出现');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -611,6 +665,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   tide, xilin, creeper, yihe,
   stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart,
   cave, skylight, sunrise, amber,
+  porter, butterfly, afterrain, goose, farm, springwater, emerald, frostbirch,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

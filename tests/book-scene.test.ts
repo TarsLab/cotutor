@@ -339,6 +339,26 @@ try {
     width:1454, height:1017, blush:.114, edge:.239, lift:.34, jump:.451, shine:.541, veil:.638, overcast:.764, gold:.853, clear:.937 } };
   const amber: LandscapeDesign = { ...controls, renderer:'amber', art:{
     width:1454, height:1016, land:.181, stalk:.212, leap:.306, drop:.377, still:.461, coats:.54, flood:.602, bury:.718, shore:.804, lens:.927 } };
+  const porter: LandscapeDesign = { ...controls, renderer:'porter', sound:fields.sound, art:{
+    width:1200, height:820, bend:.129, compare:.276, pause:.354, pass:.403,
+    meet:.475, rest:.558, setOff:.637, pine:.747, vest:.781, explain:.871, continueUp:.948 } };
+  const butterfly: LandscapeDesign = { ...controls, renderer:'butterfly', art:{
+    width:582, height:205, path:.177, fresh:.357, chase:.579, flowers:.818, lost:.948 } };
+  const afterrain: LandscapeDesign = { ...controls, renderer:'afterrain', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:1456, height:1017, mud:.102, grass:.179, head:.279, flower:.385,
+    wing:.428, spread:.534, barefoot:.647, ford:.766, cloud:.879 } };
+  const goose: LandscapeDesign = { ...controls, renderer:'goose', sound:pangu.sound, art:{
+    width:668, height:313, neck:.068, duck:.148, walk:.208, meal:.276, water:.391,
+    bank:.482, dog:.577, bite:.641, empty:.749, returning:.798, move:.891, away:.977 } };
+  const farm: LandscapeDesign = { ...controls, renderer:'farm', sound:fields.sound, art:{
+    width:1457, height:1016, gourd:.132, flower:.225, bamboo:.332, sprout:.405,
+    chicks:.478, bridge:.578, meal:.715, dusk:.79, moon:.913 } };
+  const springwater: LandscapeDesign = { ...controls, renderer:'springwater', art:{
+    width:715, height:703, petal:.238, eddy:.339, stone:.451, mirror:.584, swallow:.676, willow:.742, scoop:.84 } };
+  const emerald: LandscapeDesign = { ...controls, renderer:'emerald', art:{
+    width:1456, height:1019, tones:.173, ink:.329, rain:.442, water:.516, sun:.58, still:.733, gust:.805, sway:.884 } };
+  const frostbirch: LandscapeDesign = { ...controls, renderer:'frostbirch', art:{
+    width:727, height:940, window:.152, snow:.31, tassel:.547, quiet:.662, shine:.748, dawn:.863 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha]] as const;
   for (const [n, title, design] of [
@@ -355,6 +375,8 @@ try {
     [10,'繁星',stargaze], [12,'秋晚的江上',egrets], [24,'夜间飞行的秘密',echo], [44,'蟋蟀的住宅',burrow],
     [53,'盘古开天地',pangu], [55,'精卫填海',jingwei], [67,'麻雀',sparrow], [79,'长城',rampart],
     [12,'天窗',skylight], [21,'琥珀',amber], [69,'海上日出',sunrise], [71,'记金华的双龙洞',cave],
+    [7,'宿新市徐公店',butterfly], [9,'乡下人家',farm], [15,'三月桃花水',springwater], [43,'绿',emerald],
+    [45,'白桦',frostbirch], [47,'在天晴了的时候',afterrain], [59,'白鹅',goose], [119,'挑山工',porter],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -366,7 +388,8 @@ try {
       'sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(design.renderer);
     const fourth = ['tide','xilin','creeper','yihe',
       'stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart'].includes(design.renderer);
-    const lower = ['skylight','amber','sunrise','cave'].includes(design.renderer);
+    const lower = ['skylight','amber','sunrise','cave',
+      'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'].includes(design.renderer);
     const [shelf, edition] = shelves[lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -386,7 +409,7 @@ try {
   }
   for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea,
     sanqu, swallows, prawns, whisker, soap, gust, wonders, tide, yihe,
-    stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart, cave, skylight]) {
+    stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart, cave, skylight, porter, afterrain, goose, farm]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
@@ -432,6 +455,22 @@ try {
   rejectArt(amber, { drop:.3 });
   rejectArt(amber, { bury:.551 });
   rejectArt(amber, { lens:.79 });
+  rejectArt(porter, { pause:.44 });
+  rejectArt(porter, { explain:.75 });
+  rejectArt(butterfly, { flowers:.96 });
+  rejectArt(butterfly, { path:.37 });
+  rejectArt(afterrain, { flower:.43 });
+  rejectArt(afterrain, { ford:.882 });
+  rejectArt(goose, { dog:.38 });
+  rejectArt(goose, { returning:.742 });
+  rejectArt(farm, { bridge:.47 });
+  rejectArt(farm, { dusk:.92 });
+  rejectArt(springwater, { mirror:.69 });
+  rejectArt(springwater, { eddy:.22 });
+  rejectArt(emerald, { gust:.71 });
+  rejectArt(emerald, { rain:.54 });
+  rejectArt(frostbirch, { snow:.56 });
+  rejectArt(frostbirch, { shine:.892 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });
@@ -562,6 +601,9 @@ try {
   rejectSound(swallows, { ...fields.sound, accents:[{ ...firstHit,clip:[3,4] },secondHit] });
   rejectSound(swallows, { ...fields.sound, accents:[firstHit] });
   rejectSound(echo, { ...controls.sound, accents:[firstHit] });
+  rejectSound(afterrain, { ...controls.sound, accents:[firstHit,{ ...secondHit, at:2 }] });
+  rejectSound(goose, { ...controls.sound, accents:[firstHit,secondHit] });
+  rejectSound(goose, { ...controls.sound, accents:[firstHit,secondHit,{ ...thirdHit,at:10 }] });
   rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit] });
   rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit,{ ...thirdHit,clip:[51,54] }] });
   rejectSound(pangu, { ...controls.sound, accents:[firstHit,secondHit,{ ...thirdHit,at:10 }] });

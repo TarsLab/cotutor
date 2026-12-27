@@ -93,7 +93,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
     'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders' |
     'tide' | 'xilin' | 'creeper' | 'yihe' | 'burrow' | 'sparrow' | 'echo' | 'pangu' |
-    'cave' | 'skylight' | 'sunrise' | 'amber', distance:number, time:number): number;
+    'cave' | 'skylight' | 'sunrise' | 'amber' |
+    'porter' | 'butterfly' | 'afterrain' | 'goose' | 'farm' | 'springwater' | 'emerald' | 'frostbirch', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -134,8 +135,9 @@ try {
   assert.equal(run.preview('burrow',.38,52),0);
   assert.equal(run.preview('sparrow',.22,31),0);
   for (const r of ['echo','pangu'] as const) assert.equal(run.preview(r,.32,27),27);
-  // 拖回外洞或树干时不改动朗读时标，也不补放短雷声。
-  for (const r of ['cave','skylight','sunrise','amber'] as const) {
+  // 拖回外洞、菜花和饭罐时不改动朗读时标，也不补放短雷声、鹅叫或水声。
+  for (const r of ['cave','skylight','sunrise','amber',
+    'porter','butterfly','afterrain','goose','farm','springwater','emerald','frostbirch'] as const) {
     assert.equal(run.preview(r,.14,38),38);
     assert.equal(run.preview(r,.93,6),6);
   }

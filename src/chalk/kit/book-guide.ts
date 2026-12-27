@@ -23,13 +23,19 @@ export function bookGuideAreas(page: ZonePage, top = 0, sy = 1): BookGuideArea[]
 
 const inside = (b: Box, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 export function guideHit(guides: readonly BookGuideArea[], x: number, sceneY: number) {
+  // 题图可能比相邻题干高。保留小框的空白命中，等同层明确标出的小问都试过再采用。
+  let fallback: {id:string; label:string; method:string; name:string; start:number} | undefined;
+  let depth = -1;
   for (const g of guides) {
+    if (fallback && g.depth < depth) break;
     const y = (sceneY - g.top) / g.sy;
     if (!inside(g.box, x, y)) continue;
     const method = g.script.methods.find(m => !m.topic || g.script.targets?.[m.topic]?.some(b => inside(b, x, y)));
     if (!method) continue;
     const start = method.steps.findIndex(s => s.hit && g.script.targets?.[s.hit]?.some(b => inside(b, x, y)));
-    return { id: g.id, label: g.label, method: method.id, name: method.name, start: Math.max(start, 0) };
+    const result = { id: g.id, label: g.label, method: method.id, name: method.name, start: Math.max(start, 0) };
+    if (start >= 0 || method.topic) return result;
+    if (!fallback) { fallback = result; depth = g.depth; }
   }
-  return null;
+  return fallback ?? null;
 }

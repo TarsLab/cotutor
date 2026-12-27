@@ -103,6 +103,7 @@ import { makeFormulaDrawing, formulaKeysMark } from './book-math-make-formula.ts
 import { cubeViewsDrawing, cubeMarksMark } from './book-math-cube-views.ts';
 import { operationLawDrawing } from './book-math-operation-law.ts';
 import { regroupDrawing } from './book-math-regroup.ts';
+import { pairSeriesDrawing } from './book-math-pair-series.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -425,6 +426,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'regroup':
       regroupDrawing(tool, drawing);
+      break;
+    case 'pairSeries':
+      pairSeriesDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

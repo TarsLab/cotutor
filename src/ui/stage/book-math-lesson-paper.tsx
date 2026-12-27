@@ -154,7 +154,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',

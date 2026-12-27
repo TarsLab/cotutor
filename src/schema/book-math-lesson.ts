@@ -135,6 +135,7 @@ import { fallIntervalsDrawing } from './book-math-fall-intervals.ts';
 import { symmetryAxesDrawing, axisMarksMark } from './book-math-symmetry-axes.ts';
 import { gridMotionDrawing, latticeTraceMark } from './book-math-grid-motion.ts';
 import { axisDistanceDrawing } from './book-math-axis-distance.ts';
+import { foldStripDrawing } from './book-math-fold-strip.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -550,6 +551,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'axisDistance':
       axisDistanceDrawing(tool, drawing);
+      break;
+    case 'foldStrip':
+      foldStripDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

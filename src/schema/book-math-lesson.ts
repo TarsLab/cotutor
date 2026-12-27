@@ -29,6 +29,7 @@ import { paperCutDrawing } from './book-math-paper-cut.ts';
 import { turnDrawing } from './book-math-turn-series.ts';
 import { polygonDrawing, outlineMark } from './book-math-polygon.ts';
 import { mosaicDrawing, tileMark } from './book-math-mosaic.ts';
+import { craftDrawing } from './book-math-paper-craft.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -136,6 +137,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'mosaic':
       mosaicDrawing(tool, drawing);
+      break;
+    case 'paperCraft':
+      craftDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

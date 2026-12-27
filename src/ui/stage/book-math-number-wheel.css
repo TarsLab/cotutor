@@ -1,0 +1,11 @@
+/* 长读法在数字下方自然折行，指针的转动遵循设备的减少动态效果设置。 */
+.bk-place-wheel { width:min(100%,690px); margin:1em auto; text-align:center; padding:.55em; background:#f0f7f5; border-radius:14px; font-size:max(16px,.88em); }
+.bk-wheel-play { display:flex; align-items:center; justify-content:center; gap:.85em; margin-top:.6em; flex-wrap:wrap; }
+.bk-wheel-play > div { flex:1 1 215px; max-width:100%; }
+.bk-wheel-dial { width:min(220px,100%); padding:0; border:0; background:none; cursor:pointer; }
+.bk-wheel-dial svg { display:block; width:100%; }
+.bk-wheel-digits { font-size:1.45em; color:#164b57; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.bk-wheel-play .bk-math-options { margin:.4em auto; }
+.bk-wheel-play .bk-math-options button { padding:.3em .55em; min-height:40px; }
+.bk-wheel-point { transform-origin:128px 128px; }
+@media (prefers-reduced-motion:no-preference) { .bk-wheel-point { transition:transform .6s ease-out; } }

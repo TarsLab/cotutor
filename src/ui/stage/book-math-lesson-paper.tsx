@@ -6,6 +6,7 @@ import { PlaceValueLab } from './book-math-place-value.tsx';
 import { drawnSource } from '../../schema/book-math-bar-chart.ts';
 import { useEffect, useState } from 'react';
 import type { GridVoice } from './book-grid-voice.ts';
+import { NumberWheel } from './book-math-number-wheel.tsx';
 import { CourierLab } from './book-math-courier.tsx';
 import { BarChartLab } from './book-math-bar-chart.tsx';
 import { CompassLab } from './book-math-compass.tsx';
@@ -128,6 +129,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
         ids={groups[group]} {...{ disabled, at, change }}/> }
+      {part.tool.kind === 'placeValue' && part.tool.wheel &&
+        <NumberWheel disabled={disabled} size={String(part.tool.n).length} ink={at(lessonExtras(zone,group)[2])}
+          onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
       {part.tool.kind === 'courier' && <CourierLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/> }
       {part.tool.kind === 'barChart' && <BarChartLab tool={part.tool} id={groups[group][0]}

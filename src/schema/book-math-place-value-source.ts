@@ -7,13 +7,14 @@ const n=z.int().min(0).max(maxPlace);
 export const placeValueTool=z.strictObject({
   kind:z.literal('placeValue'), mode:z.enum(['读数','写数','数数','位值','比较','改写','近似','数位','单位']),
   n:n.optional(), other:n.optional(), reading:z.string().min(1).max(30).optional(),
-  listen:z.int().min(1).max(3).optional(),
+  listen:z.int().min(1).max(3).optional(), wheel:z.literal(true).optional(),
   place:z.int().min(0).max(11).optional(), count:z.int().min(1).max(12).optional(), down:z.literal(true).optional()
 }).refine(t=>{
   const head=t.mode==='数位'||t.mode==='单位', count=t.mode==='数数';
   if((t.n===undefined)!==(head||t.mode==='写数') || (t.reading!==undefined)!==(t.mode==='写数'&&!t.listen) || t.listen && t.mode!=='写数' ||
     (t.other!==undefined)!==(t.mode==='比较') || (t.count!==undefined)!==(head||count) ||
     (t.place!==undefined)!==(head||count||t.mode==='位值'||t.mode==='改写'||t.mode==='近似') || t.down && !count) return false;
+  if(t.wheel && (t.mode!=='读数'||t.n!<10)) return false;
   if(head) return t.count!<=4 && Math.floor(t.place!/4)===Math.floor((t.place!+t.count!-1)/4);
   if(count) return t.n! % 10**t.place! === 0 && countTo(t)>=0 && countTo(t)<=maxPlace;
   if(t.reading) return parseLarge(t.reading)!==undefined;
@@ -30,7 +31,7 @@ export function placeValueProblem(t:PlaceValue,blanks:MathBlank[],demo:string[],
   }
   if(demo.length!==1 || demo[0]!==placeDemo(t)) return '数级、位值、进位或大数示范不符';
   const answers=placeAnswers(t);
-  if(!blanks.length && !isHeader(t)) return;
+  if(!blanks.length && !isHeader(t) && !t.wheel) return;
   if(blanks.length!==answers.length || keys.length!==answers.length) return '按本问实际的数位数目留格';
   for(const [i,value] of answers.entries()){
     const b=blanks[i];

@@ -166,7 +166,7 @@ const sideRoom = new Set<MathTool['kind']>([
 ]);
 function needsSideRoom({ tool, blanks, calculator }: MathPart) {
   return calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
-    blanks.some(b => b.kind === 'decimalKeys' || b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && longPairs(b));
+    blanks.some(b => b.kind === 'decimalKeys' || b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
 }
 
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。

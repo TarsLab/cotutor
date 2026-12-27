@@ -82,6 +82,7 @@ import { PaperBandPicture } from './book-math-paper-band.tsx';
 import { HeadingDialPicture } from './book-math-heading-dial.tsx';
 import { CampusMapPicture } from './book-math-campus-map.tsx';
 import { TreasurePlanPicture } from './book-math-treasure-plan.tsx';
+import { TopicTreePicture } from './book-math-topic-tree.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -147,6 +148,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'headingDial': return <HeadingDialPicture tool={tool} step={step} fraction={t}/>;
     case 'campusMap': return <CampusMapPicture tool={tool} step={step} fraction={t}/>;
     case 'treasurePlan': return <TreasurePlanPicture tool={tool} step={step} fraction={t}/>;
+    case 'topicTree': return <TopicTreePicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

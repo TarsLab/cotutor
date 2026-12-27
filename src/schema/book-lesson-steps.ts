@@ -11,6 +11,7 @@ import { placeValueRevealed } from './book-math-place-value.ts';
 import { integerLineRevealed } from './book-math-integer-line.ts';
 import { batchScaleRevealed } from './book-math-batch-scale.ts';
 import { latticeRevealed } from './book-math-lattice.ts';
+import { decimalPuzzleRevealed } from './book-math-decimal-puzzle.ts';
 import { productRevealed } from './book-math-product.ts';
 import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
 import type { PagePart, SquareProgress } from './book-squares.ts';
@@ -302,6 +303,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     if (tool.kind === 'integerLine') return integerLineRevealed(tool, step, part.cells);
     if (tool.kind === 'batchScale') return batchScaleRevealed(tool, step, part.cells);
     if (tool.kind === 'lattice') return latticeRevealed(tool, step, part.cells);
+    if (tool.kind === 'decimalPuzzle') return decimalPuzzleRevealed(tool, step, part.cells);
     if (tool.kind === 'product') return productRevealed(tool, step, part.cells);
     if (tool.kind !== 'order') return [];
     if (form) {

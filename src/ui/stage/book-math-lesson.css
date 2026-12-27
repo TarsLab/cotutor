@@ -63,6 +63,14 @@
 .bk-net-pairs[data-six] { display:flex; }
 .bk-net-pairs[data-six] > .bk-math-options { flex:1 1 55%; grid-template-columns:minmax(0,1fr); }
 .bk-net-pairs[data-six] > .bk-math-options + .bk-math-options { flex-basis:45%; grid-template-columns:minmax(0,1fr); }
+/* 当点图的触点随画布缩到手指大小以下，文字配对也能用两列按钮操作。 */
+.bk-net-paper { container-type:inline-size; }
+.bk-net-pairs[data-compact] { display:flex; }
+.bk-net-pairs[data-compact] > .bk-math-options,
+.bk-net-pairs[data-compact] > .bk-math-options + .bk-math-options { flex:1 1 50%; grid-template-columns:minmax(0,1fr); }
+@container (min-width:460px) {
+  .bk-net-pairs[data-compact] { display:none; }
+}
 /* 原算式和孩子选择的估法分开保留，小屏按算式换行。 */
 .bk-bound { display:flex; flex-wrap:wrap; justify-content:center; gap:.45em; color:#375668; margin:.45em auto;
   font-size:clamp(18px,3vw,26px); padding:.32em; background:#f0f6f4; border-radius:12px; }

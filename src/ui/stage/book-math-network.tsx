@@ -70,6 +70,8 @@ export function NetworkPaper({ g, pictures, id, ink, disabled, onChange }:Props)
   const gesture = useRef<{id:number; from:number; moved:boolean} | undefined>(undefined);
   const interrupted = useRef<number | undefined>(undefined);
   const edges = readLinks(g,ink) ?? [];
+  // 窄屏连线图会等比缩小，给一一配对的文字题加上等价的大按钮。与点图共用同一份边。
+  const compact = g.rule === 'match' && g.unique && !pictures && !longPairs(g);
   const path = g.rule === 'path';
   const at = path ? edges.at(-1)?.[1] ?? 0 : first;
   const save = (next:Edge[]) => { start(undefined); if (next !== edges) onChange(linkInk(next)); };
@@ -144,7 +146,7 @@ export function NetworkPaper({ g, pictures, id, ink, disabled, onChange }:Props)
         aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
         onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
     </svg>
-    {longPairs(g)&&<div className="bk-net-pairs" data-six={g.dots.length===12||undefined} data-paper-nav="">
+    {(compact || longPairs(g))&&<div className="bk-net-pairs" data-compact={compact||undefined} data-six={g.dots.length===12||undefined} data-paper-nav="">
       {[0,g.split!].map((from,col)=><div key={from} className="bk-math-options">
         {g.dots.slice(from,col?undefined:g.split).map(({name},j)=>{
           const i=from+j,edge=edges.find(e=>e.includes(i));

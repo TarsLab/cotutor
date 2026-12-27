@@ -203,6 +203,13 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
       if (tally.current.n === ticks.length) void clip.then(() => setCounted(index));
     }
   }
+  // 线索只供观察和讨论。也可以用按钮翻卡，和手势共用同一次停顿，不抢掉正在说的那句。
+  const cards = picture.kind === 'explore' && picture.tool.kind === 'clues';
+  function complete() {
+    if (voice.isPaused()) return;
+    count(1);
+    setActed(index);
+  }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
@@ -226,13 +233,13 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
           <MultiplesIllustration picture={overview.picture} step={overview.step} fraction={1} overview/>
         </svg>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
-      <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count}
-        complete={() => {
-          if (voice.isPaused()) return;
-          count(1);
-          setActed(index);
-        }}/>
+      <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count} complete={complete}/>
     </GuideRoll>
+    {picture.kind === 'explore' && <div className="bk-explore-speech">
+      <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>
+      {cards && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}
+        onClick={complete}>{frames[index + 1]?.demo ? '看示范' : '下一步'}</button>}
+    </div>}
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
     {writing && work && records && explore && <ExploreWork {...records} page={explore.page} zone={zone}
       part={part} work={work} close={() => setWriting(false)}/>}

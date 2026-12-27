@@ -71,6 +71,25 @@
 .bk-page-guide.bk-lesson-guide[data-roll] {
   grid-template-rows:auto minmax(0,1fr); touch-action:pan-y; background:#fffefa;
 }
+/* 探究时只显示当前一步，静音也能把这句读完。窄屏长句能单独滚动，不遮教具。 */
+.bk-page-guide.bk-lesson-guide[data-roll][data-model="explore"]:has(.bk-explore-speech) {
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+.bk-explore-speech {
+  box-sizing:border-box; width:100%; padding:clamp(6px,1.8vh,18px) 2vw;
+  display:flex; align-items:center; justify-content:center; gap:clamp(8px,2vw,20px);
+  font:500 clamp(16px,min(2.65vw,3.35vh),26px)/1.48 -apple-system,sans-serif;
+  border-top:1px solid #dce5e3; color:#244d58;
+}
+.bk-explore-speech > span {
+  max-width:33em; max-height:min(6em,21vh); overflow:auto; overscroll-behavior:contain;
+  overflow-wrap:anywhere; text-wrap:pretty; text-align:start;
+}
+.bk-explore-speech > button {
+  flex:none; border:0; border-radius:14px; padding:.4em .9em; min-height:46px;
+  background:#08776c; color:white; font:inherit; cursor:pointer; touch-action:manipulation;
+}
+.bk-explore-speech > button:disabled { opacity:.64; }
 .bk-roll-heading {
   box-sizing:border-box; width:100%; padding:0 2vw;
   display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid #dce5e3;

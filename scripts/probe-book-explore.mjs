@@ -212,7 +212,7 @@ async function run() {
   const inspect = async hint => {
     await intro.locator('.bk-try-prompt').waitFor();
     assert.equal(await intro.locator('.bk-try-prompt').textContent(), item.prompt);
-    assert.equal(await intro.locator('.bk-page-art,.bk-lesson-answer,.bk-roll-past,.bk-page-action').count(), 0);
+    assert.equal(await intro.locator('.bk-page-art,.bk-lesson-answer,.bk-roll-past,.bk-page-action,.bk-explore-speech').count(), 0);
     assert.deepEqual(await intro.locator('.bk-try-hint').allTextContents(), hint ? [peek] : []);
     assert.equal(await intro.locator('.bk-try-write').count(), Number(!!item.slots.length));
     assert.equal(await intro.locator('.bk-work-open').count(), Number(!!item.work));
@@ -273,17 +273,27 @@ async function run() {
     await inspect(false);
   }
   await intro.locator('.bk-try-guide').tap();
+  const spoken = guide.locator('.bk-explore-speech');
+  const flip = spoken.locator('button');
   for (const frame of frames.filter(f => f.action)) {
     const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
     const { from, to } = await touchCue(action, 22000);
     assert.equal(await action.getAttribute('aria-label'), frame.speech);
+    assert.equal(await spoken.locator('span').textContent(), frame.speech, '当前只给这一句');
+    const cards = item.tool.kind === 'clues';
+    assert.equal(await flip.count(), Number(cards));
     await shot('操作' + frame.step);
-    if (to) await drag(from, to);
+    if (cards && opts.try) {
+      assert.equal(await flip.textContent(), frames[frames.indexOf(frame) + 1]?.demo ? '看示范' : '下一步');
+      await flip.tap();
+    } else if (to) await drag(from, to);
     else await page.touchscreen.tap(from.x, from.y);
   }
   const demo = await stage.locator(at + '[data-demo=ready] .bk-roll-current .bk-lesson-answer')
     .evaluate(el => [...el.children].map(line => line.textContent));
   assert.deepEqual(demo, frames.at(-1).demo);
+  assert.equal(await spoken.locator('span').textContent(), frames.at(-1).speech);
+  assert.equal(await flip.count(), 0);
   await shot('示范');
   trace?.check(lines.generation);
   const { tool, work } = plan.parts[plan.starts.indexOf(first)];

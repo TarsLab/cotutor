@@ -10,6 +10,7 @@ import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { TryMaterial, type TryProps } from './book-explore-material.tsx';
+import { LargerPicture, ScratchSheet } from './book-explore-scratch.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-explore-start.css';
 
@@ -44,7 +45,9 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
   // 教材里已经有补格竖式时，不再把同一道竖式叠印第二遍。形状各异的空格也不能全换成方框。
   const showLines = blanks && !(crop && records?.image?.crop && (vertical || prompt.includes('□')));
   const next = nextGuideStart(zone, start);
-  const [writing, setWriting] = useState(false);
+  const [sheet, open] = useState<'work' | 'picture' | 'scratch'>();
+  const scratch = !plan.flowers && !work;
+  const close = () => open(undefined);
   const [hint, setHint] = useState(false);
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const report = useRef(onProgress);
@@ -60,6 +63,13 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const choose = onChoose && plan.starts.length > 1;
   const image = records?.image;
+  const picture = crop && image?.crop && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>;
+  const question = <>
+    <p className="bk-try-prompt">{prompt}</p>
+    {showLines && <div className="bk-try-lines" data-vertical={vertical || undefined}>
+      {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
+    </div>}
+  </>;
   return <section className="bk-page-guide bk-lesson-guide bk-answer-paper bk-explore-start" data-roll
     aria-label="自己试一试" data-zone={zone} data-start={start} data-model="explore" data-phase={hint ? 'peek' : 'prompt'}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
@@ -73,13 +83,17 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
     <div className="bk-try-body">
       <div className="bk-try-content">
         <div className="bk-try-question">
-          {crop && image && <PaperCrop {...image} label={crop[0]} box={[crop[1], crop[2], crop[3], crop[4]]}/>}
-          <p className="bk-try-prompt">{prompt}</p>
-          {showLines && <div className="bk-try-lines" data-vertical={vertical || undefined}>
-            {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
-          </div>}
+          {picture && <button type="button" className="bk-try-enlarge" aria-label="放大题图" disabled={paused}
+            onClick={() => open('picture')}>
+            {picture}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6m-3-3v6"/>
+            </svg>
+          </button>}
+          {question}
         </div>
-        <TryMaterial part={item} draft={draft} change={change} paused={paused || writing}/>
+        <TryMaterial part={item} draft={draft} change={next => change({ ...next, scratch: draft.scratch })}
+          paused={paused || !!sheet}/>
       </div>
     </div>
     <div className="bk-try-bottom">
@@ -90,9 +104,11 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
         <span>{peek}</span>
       </div>}
       <div className="bk-try-actions">
-        {(work && records || onWrite) && <div className="bk-try-tools">
+        {(scratch || work && records || onWrite) && <div className="bk-try-tools">
+          {scratch && <button type="button" className="bk-try-scratch" disabled={paused}
+            onClick={() => open('scratch')}>打草稿</button>}
           {work && records && <button type="button" className="bk-work-open" disabled={paused}
-            onClick={() => { voice.stop(); setWriting(true); }}>{workLabel(work)}</button>}
+            onClick={() => { voice.stop(); open('work'); }}>{workLabel(work)}</button>}
           {onWrite && <button type="button" className="bk-try-write" disabled={paused} onClick={onWrite}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
               <path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4M4 16l4 4"/>
@@ -107,7 +123,10 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
       </div>
     </div>
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
-    {writing && work && records && <ExploreWork {...records} page={plan.page} zone={zone}
-      part={part} work={work} close={() => setWriting(false)}/>}
+    {sheet === 'scratch' && <ScratchSheet picture={picture} question={question} close={close}
+      draft={draft.scratch} change={scratch => change({ ...draft, scratch })}/>}
+    {sheet === 'picture' && <LargerPicture picture={picture} question={question} close={close}/>}
+    {sheet === 'work' && work && records && <ExploreWork {...records} page={plan.page} zone={zone}
+      part={part} work={work} close={close}/>}
   </section>;
 }

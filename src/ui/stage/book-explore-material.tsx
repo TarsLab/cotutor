@@ -10,11 +10,13 @@ import { RankPlay } from './book-explore-rank.tsx';
 import { AxisPlay } from './book-explore-axis.tsx';
 import { AbacusPlay } from './book-explore-abacus.tsx';
 import { CounterTry } from './book-explore-place.tsx';
+import type { Scratch } from './book-explore-scratch.tsx';
 import { Piece } from './book-explore-picture.tsx';
 import { steps } from './book-explore-shapes.ts';
 import './book-explore-material.css';
 
 export interface TryDraft {
+  scratch?: Scratch;
   moves?: number[];
   cards?: number[];
   pin?: number;

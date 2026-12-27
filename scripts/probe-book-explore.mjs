@@ -232,7 +232,21 @@ async function run() {
   };
   await inspect(false);
   await shot('读题');
+  const sketch = opts.try && await tryPaper(intro, item, width, height);
   const checkAttempt = opts.try && await tryMaterial(intro, item);
+  if (sketch && plan.starts.length > 1) {
+    const other = plan.starts.find(n => n !== first);
+    await intro.locator('select').selectOption(String(other));
+    const different = stage.locator('.bk-explore-start[data-start="' + other + '"]');
+    await different.waitFor();
+    if (await different.locator('.bk-try-scratch').count()) {
+      await different.locator('.bk-try-scratch').tap();
+      assert.equal(await different.locator('.bk-work-surface svg path').count(), 0, '草稿不能串问');
+      await different.getByRole('button', { name: '回到题目' }).tap();
+    }
+    await different.locator('select').selectOption(String(first));
+    await sketch(true);
+  }
   if (opts.try && item.slots.length) {
     await intro.locator('.bk-try-write').tap();
     await pad.waitFor();
@@ -260,6 +274,7 @@ async function run() {
     }
     await inspect(true);
     if (checkAttempt) await checkAttempt();
+    if (sketch) await sketch(true);
     await shot('提示');
     assert.ok(cues.length <= 1 && cues.every(q => q.get('peek') === '1' && Number(q.get('start')) === first),
       '提示只能取当前小问的观察句');
@@ -279,6 +294,7 @@ async function run() {
     await tap(button('.bk-page-number'));
     if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
     await inspect(false);
+    if (sketch) await sketch(false);
   }
   await intro.locator('.bk-try-guide').tap();
   const spoken = guide.locator('.bk-explore-speech');
@@ -756,6 +772,54 @@ async function drag(from, to) {
     await page.mouse.move(to.x, to.y, { steps: 6 });
     await page.mouse.up();
   }
+}
+
+// 只在临时纸面写两笔，撤掉一笔。跨答卷、转屏或切问保留，收起整题后清空。
+async function tryPaper(intro, item, width, height) {
+  const sheet = intro.locator('.bk-try-sheet');
+  const close = () => sheet.getByRole('button', { name: '回到题目' }).tap();
+  if (item.crop) {
+    await intro.getByRole('button', { name: '放大题图' }).tap();
+    await sheet.locator('canvas[data-ready]').waitFor();
+    assert.equal(await sheet.locator('.bk-try-prompt').textContent(), item.prompt);
+    await shot('大图');
+    await sheet.locator('.bk-try-large').tap();
+  }
+  const button = intro.locator('.bk-try-scratch');
+  assert.equal(await button.count(), Number(!item.work && !plan.flowers));
+  if (!await button.count()) return;
+  await button.tap();
+  const paper = sheet.locator('svg[aria-label=打草稿]');
+  const ink = () => paper.locator('path').evaluateAll(paths => paths.map(p => p.getAttribute('d')));
+  const rect = await paper.boundingBox();
+  assert.ok(rect && rect.width > 200);
+  assert.deepEqual(await ink(), []);
+  for (const dy of [.4, .65]) {
+    const y = rect.y + rect.height * dy;
+    await drag({ x: rect.x + rect.width * .18, y }, { x: rect.x + rect.width * .55, y });
+  }
+  assert.equal((await ink()).length, 2);
+  await shot('草稿');
+  await sheet.getByRole('button', { name: '撤回一笔' }).tap();
+  const after = await ink();
+  assert.equal(after.length, 1);
+  await page.setViewportSize({ width: height, height: width });
+  await page.waitForFunction(w => innerWidth === w, height);
+  assert.deepEqual(await ink(), after, '转屏按纸面坐标保留');
+  if (item.crop) {
+    await sheet.getByRole('button', { name: '藏起题图' }).tap();
+    assert.equal(await sheet.locator('canvas').count(), 0);
+    assert.deepEqual(await ink(), after);
+  }
+  await close();
+  await page.setViewportSize({ width, height });
+  await page.waitForFunction(w => innerWidth === w, width);
+  return async kept => {
+    await button.tap();
+    assert.deepEqual(await ink(), kept ? after : [], kept ? '保留当前问草稿' : '收起整题清空草稿');
+    assert.equal(await sheet.locator('canvas').count(), Number(!kept && !!item.crop));
+    await close();
+  };
 }
 
 // 从孩子自己的起点操作。转屏、展开提示或回看示范，都不能把手上的物件换成参考摆法。

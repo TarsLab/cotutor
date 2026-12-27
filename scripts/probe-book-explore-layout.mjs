@@ -65,7 +65,7 @@ const result = await build({
 });
 
 function check() {
-  let count = 0, scroll = 0;
+  let count = 0, scroll = 0, paper = 0, zoom = 0;
   for (const item of window.items) for (const [i, start] of item.plan.starts.entries()) {
     const { plan, zone, hints } = item, part = plan.parts[i];
     const require = (ok, message) => { if (!ok) throw Error(zone + '/' + (i + 1) + ' ' + message); };
@@ -92,6 +92,25 @@ function check() {
     };
     measure();
     if (body.scrollHeight > body.clientHeight + 1) scroll++;
+    const enlarge = main.querySelector('.bk-try-enlarge'), scratch = main.querySelector('.bk-try-scratch');
+    require(!!enlarge === !!part.crop && !!scratch === (!plan.flowers && !part.work), '大图或草稿纸入口');
+    for (const toggle of [enlarge, scratch]) {
+      if (!toggle) continue;
+      window.peek(toggle);
+      const sheet = main.querySelector('.bk-try-sheet');
+      require(sheet && sheet.scrollWidth <= sheet.clientWidth + 1 && sheet.scrollHeight <= sheet.clientHeight + 1,
+        '大图或纸面溢出');
+      require(sheet.querySelector('.bk-try-prompt')?.textContent === part.prompt, '原题条件');
+      if (toggle === scratch) {
+        const rect = sheet.querySelector('.bk-work-surface').getBoundingClientRect();
+        require(rect.width >= 155 && rect.height >= 90, '纸面过小');
+        paper++;
+      } else {
+        require(sheet.querySelector('.bk-try-large canvas[data-ready]'), '大图未画出');
+        zoom++;
+      }
+      window.peek(sheet.querySelector('button'));
+    }
     const button = main.querySelector('.bk-try-help [aria-expanded]');
     require(button && hints[i], '缺观察句入口');
     window.peek(button);
@@ -99,7 +118,7 @@ function check() {
     measure();
     count++;
   }
-  return { count, scroll };
+  return { count, scroll, paper, zoom };
 }
 
 const pw = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
@@ -115,8 +134,8 @@ try {
   await page.evaluate(items => window.mount(items), items);
   for (const [width, height] of [[1024,768], [768,1024], [390,844], [844,390], [320,568], [568,320]]) {
     await page.setViewportSize({ width, height });
-    const { count, scroll } = await page.evaluate(check);
+    const { count, scroll, paper, zoom } = await page.evaluate(check);
     assert.equal(count, total);
-    console.log(engine, width + '×' + height, count, '问通过读题及提示检查，其中', scroll, '问题面可上下滑动');
+    console.log(engine, width + '×' + height, count, '问通过读题及提示检查，草稿', paper, '问，放大', zoom, '问，题面需滑动', scroll, '问');
   }
 } finally { await browser.close(); }

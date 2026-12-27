@@ -20,7 +20,7 @@ import { columnChecks, columnFacts, columnResult, columnValue, validColumn, type
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
 import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusTool } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
-import { changeRod, extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
+import { changeRod, countingStart, extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { matchesDivisionPair, inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
@@ -312,6 +312,13 @@ assert.ok(!validPlace({ ...trade, from: 9999, by: 100 }));
 assert.deepEqual(placeFacts({ ...trade, mode: 'count', from: 1010, times: 3, by: -10 }).counts, [1000, 990, 980]);
 assert.equal(placeValue({ ...trade, mode: 'count', from: 199, times: 4 }, 'term', 2), '202');
 assert.equal(placeValue({ kind: 'place', mode: 'build', from: 704 }, 'hundredPart'), '700');
+const count: PlaceTool = { kind: 'place', mode: 'count', from: 4089, by: 1, times: 2 };
+assert.equal(countingStart(count, '4090 的前一个数和后一个数分别是多少？'), 4090);
+assert.equal(countingStart(count, '数到14089。'), 0);
+assert.equal(countingStart(count, '补数。', ['_、4090、_']), 0);
+assert.equal(countingStart(count, '补数。', ['4089、_、_']), 4089);
+assert.equal(countingStart({ ...count, from: 999 }, '从九百九十九往后数一个。'), 999);
+assert.equal(countingStart({ ...count, from: 0 }, '几个一百是1000？'), 0);
 const counter: PlaceTool = { kind: 'place', mode: 'read', from: 703 };
 // 9 999 再添一，四次交换都要手动完成，不能跨档，也不能用交换省去限额题的珠子。
 let free = changeRod([9, 9, 9, 9, 0], 0, 'add');

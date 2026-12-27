@@ -39,10 +39,11 @@ function Counter({ rods, focus, shown, transfer, arriving, motion = 0 }: Need) {
   </g>;
 }
 
-// 出题用的数可能正是孩子要拨的数。只在换珠时给出换前数量，其余从空档开始。
-export function CounterTry({ tool, draft, change, paused }: TryProps & { tool: PlaceTool }) {
-  const size = tool.mode === 'exchange' ? placeFacts(tool).size : tool.limit?.rods ?? 4;
-  const rods = draft.rods ?? rodsAt(tool.mode === 'exchange' ? tool.from : 0, size);
+// 摆数从空盘开始，换珠摆出换前的数。数数只按题面起点留够进位的档，不用终点定档。
+export function CounterTry({ tool, start = 0, draft, change, paused }: TryProps & { tool: PlaceTool; start?: number }) {
+  const size = tool.mode === 'exchange' ? placeFacts(tool).size
+    : tool.mode === 'count' && (start >= 1000 || Math.abs(tool.by ?? 0) === 1000) ? 5 : tool.limit?.rods ?? 4;
+  const rods = draft.rods ?? rodsAt(tool.mode === 'exchange' ? tool.from : start, size);
   const full = rods.indexOf(10);
   const limit = tool.limit?.beads;
   const left = limit !== undefined ? limit - rods.reduce((a, b) => a + b, 0) : undefined;

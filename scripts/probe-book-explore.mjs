@@ -912,6 +912,8 @@ async function tryMaterial(intro, item) {
     el.querySelector('[data-rods]')?.dataset.rods,
   ]);
   if (item.tool.kind === 'place' && item.tool.mode === 'build') assert.equal(await toy.count(), 1, '有原图也能从空盘试拨');
+  if (item.tool.kind === 'place' && item.tool.mode === 'count')
+    assert.equal(await toy.count(), item.crop ? 0 : 1, '跳格题读原图，数数题能自己拨');
   if (await toy.count()) {
     const t = item.tool, before = await rememberToy();
     switch (t.kind) {
@@ -944,13 +946,30 @@ async function tryMaterial(intro, item) {
         break;
       case 'place': {
         const { origin, trades, column } = placeFacts(t);
+        if (t.mode === 'count' && before[0] !== undefined) {
+          assert.equal(before[0], String(t.from));
+          await buttonOnToy('拨入下珠').tap();
+          assert.equal((await rememberToy())[0], String(t.from + 1));
+          break;
+        }
         const rods = () => rememberToy().then(r => r[4].split(',').map(Number).reverse());
         const index = t.mode === 'build' ? 0 : column;
         if (t.mode === 'build') assert.ok((await rods()).every(n => !n));
-        else assert.deepEqual(await rods(), origin);
+        else if (t.mode === 'count') {
+          const value = (await rods()).reduce((n, b, i) => n + b * 10 ** i, 0);
+          assert.equal(value, zone === '88-1.1' ? 4090 : t.from, '从题面给出的数开始');
+          assert.equal(await toy.locator('svg text').filter({ hasText: /^\d+$/ }).count(), 0);
+        } else assert.deepEqual(await rods(), origin);
         const add = toy.getByRole('button', { name: ['个', '十', '百', '千', '万'][index] + '位添一颗' });
         await add.tap();
-        if (t.mode === 'exchange') {
+        if (t.mode === 'count') {
+          for (let i = 1; i <= Math.min(t.times, 10); i++) {
+            if (i > 1) await add.tap();
+            while ((await rods()).includes(10)) await buttonOnToy('向左换珠').tap();
+            const value = (await rods()).reduce((n, b, j) => n + b * 10 ** j, 0);
+            assert.equal(value, (zone === '88-1.1' ? 4090 : t.from) + i * Math.abs(t.by));
+          }
+        } else if (t.mode === 'exchange') {
           for (const [i, expected] of trades.entries()) {
             if (i) await buttonOnToy('向左换珠').tap();
             assert.deepEqual(await rods(), expected);

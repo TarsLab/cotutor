@@ -28,6 +28,18 @@ export const placeX = (size: number, i: number) => 400 + ((size - 1) / 2 - i) * 
 export const rodValue = (beads: number[]) => beads.reduce((sum, n, i) => sum + n * 10 ** i, 0);
 export const rodsAt = (n: number, size: number) => Array.from({ length: size }, (_, i) => digitAt(n, i));
 
+/** 跟学从前一个数开始报数时，那个数可能正是题目要孩子找的。只摆题面明示的起点。 */
+export function countingStart(t: PlaceTool, prompt: string, lines?: string[]) {
+  const given: string[] = prompt.match(/\d+|[零一二三四五六七八九十百千万]+/g) ?? [];
+  // 数列中的首项也可以明示起点。只取开头的数，保留空着的首项。
+  const lead = lines?.[0]?.match(/^(\d+)[、，]/)?.[1];
+  if (lead) given.push(lead);
+  const visible = (n: number) => given.includes(String(n)) || given.includes(readNumber(n));
+  if (!t.from || visible(t.from)) return t.from;
+  const next = t.from + (t.by ?? 0);
+  return t.times === 2 && visible(next) ? next : 0;
+}
+
 /** 限定档数和总珠数时，按目标方向逐档放满。空档也要保留，不能自动换一档。 */
 export function extremeValue({ rods, beads, seek }: NonNullable<PlaceTool['limit']>) {
   if (beads > 9 * rods) return;

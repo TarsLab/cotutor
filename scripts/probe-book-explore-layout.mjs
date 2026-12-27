@@ -90,6 +90,10 @@ function check() {
     const measure = () => {
       require(body.clientHeight > 100 && main.scrollWidth <= main.clientWidth + 1 &&
         body.scrollWidth <= body.clientWidth + 1, '题干区域过小或溢出');
+      for (const line of main.querySelectorAll('.bk-try-rods')) {
+        const cells = [...line.children].map(b => b.getBoundingClientRect());
+        require(cells.every((r, i) => i === 0 || r.left >= cells[i - 1].right - .1), '计数器相邻按钮重叠');
+      }
       for (const el of main.querySelectorAll('button,select,.bk-try-hint')) {
         const r = el.getBoundingClientRect(), name = el.getAttribute('aria-label') || el.textContent;
         require(r.left >= -1 && r.right <= innerWidth + 1, name + ' 超出宽度');

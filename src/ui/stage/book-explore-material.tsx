@@ -9,6 +9,7 @@ import { ClockPlay, Dial } from './book-explore-clock.tsx';
 import { RankPlay } from './book-explore-rank.tsx';
 import { AxisPlay } from './book-explore-axis.tsx';
 import { AbacusPlay } from './book-explore-abacus.tsx';
+import { countingStart } from '../../schema/book-explore-place.ts';
 import { CounterTry } from './book-explore-place.tsx';
 import type { Scratch } from './book-explore-scratch.tsx';
 import { Piece } from './book-explore-picture.tsx';
@@ -97,6 +98,13 @@ export function TryMaterial({ part, ...props }: TryProps & { part: ExplorePart }
   }
   if (tool.kind === 'rank' && tool.mode !== 'compare')
     return <RankPlay tool={tool} trial={props} paused={props.paused}/>;
+  // 数轴和跳格题保留原图。指明上珠或下珠的题用算盘，十进位计数器不区分两类珠子。
+  if (tool.kind === 'place' && tool.mode === 'count' && !part.crop) {
+    const start = countingStart(tool, part.prompt, part.lines);
+    if (part.prompt.includes('算盘') && /[上下]珠/.test(part.prompt))
+      return <AbacusPlay tool={{ kind: 'abacus', mode: 'read', amount: start, offset: 0 }} trial={props} paused={props.paused}/>;
+    return <CounterTry tool={tool} start={start} {...props}/>;
+  }
   if (tool.kind === 'place' && (tool.mode === 'exchange' || tool.mode === 'build'))
     return <CounterTry tool={tool} {...props}/>;
   if (tool.kind === 'axis' && !part.crop)

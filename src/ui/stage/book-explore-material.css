@@ -61,7 +61,7 @@
   .bk-try-play .bk-clock-tools button { padding-inline:7px; }
 }
 
-.bk-try-play.bk-try-counter { width:min(100%,63vh,580px); gap:3px; }
+.bk-try-play.bk-try-counter { width:min(100%,63vh,580px); gap:3px; container-type:inline-size; }
 .bk-try-play.bk-try-counter > svg { width:100%; height:auto; }
 .bk-try-rods { position:relative; width:100%; height:44px; }
 .bk-try-rods button {
@@ -69,4 +69,9 @@
   min-height:44px; padding:0; font-size:25px; font-weight:500; line-height:1;
 }
 .bk-try-rods button:disabled { opacity:.5; }
+/* 五档珠子的中心距为纸宽的 17.5%。不足 44px 时并排分配触区，防止相邻按钮重叠。 */
+@container (max-width:252px) {
+  .bk-try-rods { display:flex; justify-content:center; }
+  .bk-try-counter .bk-try-rods button { position:static; transform:none; flex:0 0 44px; }
+}
 .bk-try-counter .bk-clock-tools { align-items:center; margin-top:6px; gap:12px; }

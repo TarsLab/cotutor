@@ -19,6 +19,7 @@ import { foldTool, foldProblem } from './book-math-fold-source.ts';
 import { codeTool, codeProblem, serialShape } from './book-math-code-source.ts';
 import { boatTool, dialTool, weighProblem } from './book-math-weigh-source.ts';
 import { rulerLimit, rulerProblem, rulerTool } from './book-math-ruler-source.ts';
+import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
 import { divisionProblem, divisionTool } from './book-math-division-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
@@ -31,7 +32,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -196,6 +197,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'fraction') {
       const issue = fractionProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'shareUnits' || part.tool.kind === 'estimateDivision') {
+      const issue = quotientProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'longDivision') {

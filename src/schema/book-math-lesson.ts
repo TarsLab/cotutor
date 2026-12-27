@@ -70,6 +70,7 @@ import { digitGameDrawing, dealMark } from './book-math-digit-game.ts';
 import { integerLineDrawing } from './book-math-integer-line.ts';
 import { batchScaleDrawing } from './book-math-batch-scale.ts';
 import { productPuzzleDrawing } from './book-math-product-puzzle.ts';
+import { latticeDrawing } from './book-math-lattice.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -293,6 +294,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'productPuzzle':
       productPuzzleDrawing(tool, drawing);
+      break;
+    case 'lattice':
+      latticeDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

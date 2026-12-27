@@ -62,6 +62,7 @@ import { DigitGamePicture } from './book-math-digit-game.tsx';
 import { IntegerLinePicture } from './book-math-integer-line.tsx';
 import { BatchScalePicture } from './book-math-batch-scale.tsx';
 import { ProductPuzzlePicture } from './book-math-product-puzzle.tsx';
+import { LatticePicture } from './book-math-lattice.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -107,6 +108,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'integerLine': return <IntegerLinePicture tool={tool} step={step} fraction={t}/>;
     case 'batchScale': return <BatchScalePicture tool={tool} step={step} fraction={t}/>;
     case 'productPuzzle': return <ProductPuzzlePicture tool={tool} step={step} fraction={t}/>;
+    case 'lattice': return <LatticePicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

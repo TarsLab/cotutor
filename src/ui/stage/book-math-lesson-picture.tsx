@@ -72,6 +72,7 @@ import { PacePicture } from './book-math-pace.tsx';
 import { LinePairPicture } from './book-math-line-pair.tsx';
 import { SetSquarePicture } from './book-math-set-square.tsx';
 import { EdgeSortPicture } from './book-math-edge-sort.tsx';
+import { CreasePicture } from './book-math-crease.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -127,6 +128,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'linePair': return <LinePairPicture tool={tool} step={step} fraction={t}/>;
     case 'setSquare': return <SetSquarePicture tool={tool} step={step} fraction={t}/>;
     case 'edgeSort': return <EdgeSortPicture tool={tool} step={step} fraction={t}/>;
+    case 'crease': return <CreasePicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

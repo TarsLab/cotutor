@@ -80,6 +80,7 @@ import { paceDrawing } from './book-math-pace.ts';
 import { linePairDrawing, pairPlotMark } from './book-math-line-pair.ts';
 import { setSquareDrawing, setLineMark } from './book-math-set-square.ts';
 import { edgeSortDrawing, edgeGroupsMark } from './book-math-edge-sort.ts';
+import { creaseDrawing } from './book-math-crease.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -333,6 +334,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'edgeSort':
       edgeSortDrawing(tool, drawing);
+      break;
+    case 'crease':
+      creaseDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 import {cutCount,cutDemo,cutExamples,cutInk,paperShapes,readPaperCuts,sliceLinesMark,sliceTasks} from '../src/schema/book-math-paper-slice.ts';
+import {outlineMark} from '../src/schema/book-math-polygon.ts';
 import {paperSliceProblem} from '../src/schema/book-math-paper-slice-source.ts';
 const area=(ps:Point[])=>Math.abs(ps.reduce((s,[x,y],i)=>s+x*ps[(i+1)%ps.length][1]-y*ps[(i+1)%ps.length][0],0))/2;
 let cases=0;
@@ -30,4 +31,15 @@ for(const task of sliceTasks){
 assert.equal(sliceLinesMark('剪出平行四边形',cutInk(cutExamples.还剩梯形)),'剪出平行四边形');
 assert.equal(readPaperCuts('六边形分图',cutInk([[0,3],[1,4]]))?.pieces.length,4);
 assert.notEqual(sliceLinesMark('剪两个梯形',cutInk([[0,13]])),'剪两个梯形');
+const sample:Point[]=[[0,0],[3,0],[6,4],[0,4]];
+const copy={kind:'outline' as const,task:'照画' as const,label:'照画',sample};
+assert.equal(outlineMark(copy,[[[1,4],[7,4],[4,0],[1,0],[1,4]]]),'照画');
+assert.equal(outlineMark(copy,[[[8,0],[5,0],[2,4],[8,4],[8,0]]]),'照画');
+assert.notEqual(outlineMark(copy,[[[0,0],[2,0],[6,4],[0,4],[0,0]]]),'照画');
+assert.notEqual(outlineMark(copy,[[[0,0],[3,0],[6,3],[0,3],[0,0]]]),'照画');
+const cuts=paperShapes.分直角梯形.points.flatMap((_,i,ps)=>ps.slice(i+1).flatMap((_,k)=>{
+  const j=i+k+1;
+  return sliceLinesMark('分直角梯形',cutInk([[i,j]]))==='分直角梯形'?[[i,j]]:[];
+}));
+assert.deepEqual(cuts,[[0,5],[2,5]]);
 console.log(cases+' 种切法的面积、分类与端点约束通过');

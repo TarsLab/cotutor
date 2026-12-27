@@ -14,7 +14,8 @@ export const polygonTool=z.strictObject({kind:z.literal('polygon'),
   polygonPlot(t).points.every((p,i,ps)=>ps.slice(0,i).every(q=>between(p,q)>=38)),
   '顶点应清楚分开，边不交叉。比对边用长方形或正方形，画图的点要在方格内');
 export const outlineShape={kind:z.literal('outline'),
-  task:z.enum(['长宽','不同图形','两种平行四边形','平行四边形','梯形','四边形']),
+  task:z.enum(['长宽','不同图形','两种平行四边形','平行四边形','梯形','四边形','照画']),
+  sample:z.array(z.tuple([n,n])).min(3).max(12).optional(),
   given:z.array(z.tuple([n,n])).min(2).max(3).optional(),right:z.literal(true).optional()};
 export function polygonProblem(t:Polygon,blanks:MathBlank[],keys:string[][]) {
   if(t.given&&!blanks.some(b=>b.kind==='outline'))return '补图请保留已画的边';
@@ -26,6 +27,9 @@ export function polygonProblem(t:Polygon,blanks:MathBlank[],keys:string[][]) {
         b.given?.some((p,j)=>p.join()!==t.points[j].join())||b.right&&(!b.given||b.given.length!==2||
           b.given[0][0]!==b.given[1][0]||b.task!=='长宽'||!size||size[0]!==size[1]))
         return '核对方格作图的起始边、点阵和补画方向';
+      if(b.task==='照画' ? !b.sample||t.given||b.sample.length!==t.points.length||
+        !b.sample.every(onBoard)||vertices(b.sample)?.length!==b.sample.length : !!b.sample)
+        return '照画要给出完整的方格样图，与示范形状、大小相同';
       if(b.task==='长宽'&&!size?.every(Number.isInteger))return '长宽须为整格数';
       if(b.task==='两种平行四边形'&&parallelPairs(t.points)!==2)return '点阵应示范平行四边形';
       const expected=b.task==='不同图形'?'两种多边形':two?'两种平行四边形':outlineMark(b,[[...t.points,t.points[0]]]);

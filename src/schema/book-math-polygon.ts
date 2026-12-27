@@ -73,6 +73,7 @@ export function outlineMark(b:Outline,ink:Point[][]) {
     return '两种多边形';
   }
   if(b.given&&(!keepsSides(first,b.given)||b.right&&first.some(([x])=>x<b.given![0][0])))return '没有按给出的边补画';
+  if(b.task==='照画')return b.sample&&signature(first)===signature(b.sample)?'照画':'再看边长和顶点位置';
   if(b.task==='四边形')return first.length===4?'四边形':'再数一数边';
   if(b.task==='梯形'||b.task==='平行四边形'){
     const n=parallelPairs(first);

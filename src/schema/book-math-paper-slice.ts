@@ -7,7 +7,7 @@ import type {PaperSlice} from './book-math-paper-slice-source.ts';
 export type {PaperSlice};
 
 export const sliceTasks=['画直角梯形','画等腰梯形','剪两个梯形','剪出平行四边形','还剩梯形','剪直角梯形','剪等腰梯形',
-  '剪正方形','剪斜平行四边形','剪梯形','六边形分图'] as const;
+  '剪正方形','剪斜平行四边形','剪梯形','六边形分图','分直角梯形'] as const;
 type Task=typeof sliceTasks[number];
 type Line=[Point,Point];
 const eps=1e-6;
@@ -35,11 +35,16 @@ function rectangle(top:number,left:number,intervals:number) {
 }
 const hex:Point[]=Array.from({length:6},(_,i)=>[400+118*Math.cos((i-2)*Math.PI/3),170+118*Math.sin((i-2)*Math.PI/3)]);
 const para=rectangle(230,162,6),trap=rectangle(264,196,4),rect=rectangle(196,196,6);
-export const paperShapes={
+export const paperShapes:Record<Task,{ps:Point[];points:Point[]}>={
+  分直角梯形:{
+    ps:[[232,58],[400,58],[568,282],[232,282]],
+    points:[[232,58],[316,58],[400,58],[232,282],[316,282],[400,282],[484,282],[568,282],[232,170],[484,170]]
+  },
   画直角梯形:para,画等腰梯形:para,剪两个梯形:para,剪出平行四边形:trap,还剩梯形:trap,剪直角梯形:rect,
   剪等腰梯形:rect,剪正方形:rect,剪斜平行四边形:rect,剪梯形:rect,六边形分图:{ps:hex,points:hex}
 };
 export const cutExamples:Record<Task,number[][]>={
+  分直角梯形:[[0,5]],
   画直角梯形:[[2,10]],画等腰梯形:[[3,12]],剪两个梯形:[[2,10]],
   剪出平行四边形:[[0,7]],还剩梯形:[[2,7]],
   剪直角梯形:[[4,13]],剪等腰梯形:[[1,7],[5,13]],剪正方形:[[3,10]],
@@ -94,6 +99,7 @@ export function sliceLinesMark(task:Task,ink:Point[][]) {
       case '画直角梯形':case '剪直角梯形':return names.includes('直角梯形');
       case '画等腰梯形':case '剪等腰梯形':return names.includes('等腰梯形');
       case '剪两个梯形':return n===2;
+      case '分直角梯形':return names.includes('三角形')&&names.some(s=>s==='平行四边形'||s==='长方形');
       case '剪出平行四边形':return names.some(s=>s==='平行四边形'||s==='长方形'||s==='正方形');
       case '还剩梯形':return names.includes('平行四边形')&&n===1;
       case '剪正方形':return names.includes('正方形');

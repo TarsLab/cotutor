@@ -3,13 +3,14 @@ import {z} from 'zod';
 import {quantityWork,type Quantity} from './book-math-quantity.ts';
 import type {MathBlank} from './book-math-lesson.ts';
 
-const family=z.enum(['购物','行程','分合']);
+const family=z.enum(['购物','行程','分合','加法','减法','乘法','除法']);
 const number=z.int().min(1).max(999999).nullable();
 const unit=z.string().trim().min(1).max(6).regex(/^[^\r\n]+$/);
 export const termsShape={kind:z.literal('terms'),family};
 export const quantityTool=z.strictObject({kind:z.literal('quantity'),family,
-  known:z.tuple([number,number,number]),units:z.tuple([unit,unit,unit]),
-}).refine(t=>t.known.filter(v=>v===null).length===1,'给出两个已知量');
+  known:z.tuple([number,number,number]),units:z.union([z.tuple([unit,unit,unit]),z.tuple([z.literal(''),z.literal(''),z.literal('')])]),
+}).refine(t=>t.known.filter(v=>v===null).length===1,'给出两个已知量')
+  .refine(t=>t.units[0]!==''||t.family.endsWith('法'),'应用题需给出三个数量的单位');
 export function quantityProblem(t:Quantity,blanks:MathBlank[],demo:string[],keys:string[][]) {
   const v=quantityWork(t), [head,mid]=blanks, last=blanks.at(-1);
   if(!Number.isInteger(v.result)||v.result<0||v.result>999999) return '数量关系应能算出非负整数';
@@ -18,6 +19,6 @@ export function quantityProblem(t:Quantity,blanks:MathBlank[],demo:string[],keys
     keys[0].join('|')!==v.formulas.join('|')) return '拼数量关系要保留所有等价写法';
   if(blanks.length!==2&&!(blanks.length===3&&mid.kind==='expression'&&keys[1].join('|')===v.expressions.join('|')))
     return '数量关系的横式要能求出所问量';
-  if(last?.kind!=='digits'||last.suffix!==t.units[v.target]||keys.at(-1)?.join('|')!==String(v.result))
+  if(last?.kind!=='digits'||last.suffix!==(t.units[v.target]||undefined)||keys.at(-1)?.join('|')!==String(v.result))
     return '请检查数量关系的得数和单位';
 }

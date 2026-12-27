@@ -11,11 +11,16 @@ export const quantityNames={
   购物:['单价','数量','总价'],
   行程:['速度','时间','路程'],
   分合:['分量甲','分量乙','总量'],
+  // 前两项相加或相乘得到第三项，倒推时固定由第三项减或除。
+  加法:['加数甲','加数乙','和'],
+  减法:['差','减数','被减数'],
+  乘法:['因数甲','因数乙','积'],
+  除法:['商','除数','被除数'],
 };
 export const mathSymbols=['+','−','×','÷'];
 export const quantityX=(i:number)=>156+i*244;
 export function quantityWork(t:Quantity) {
-  const known=t.known, target=known.indexOf(null), plus=t.family==='分合';
+  const known=t.known, target=known.indexOf(null), plus=t.family==='分合'||t.family==='加法'||t.family==='减法';
   const source=target===2?[0,1]:[2,1-target];
   const [l,r]=source.map(i=>known[i]!);
   const op=target===2?(plus?'+':'×'):(plus?'−':'÷');
@@ -25,7 +30,8 @@ export function quantityWork(t:Quantity) {
   const formulas=orders.map(([i,j])=>names[i]+op+names[j]);
   const lines=[...new Set(orders.map(([i,j])=>known[i]+op+known[j]))];
   const expressions=[...lines,...lines.map(s=>s+'='+result)];
-  const demo=[names[target]+'＝'+formulas[0],lines[0]+'＝'+result+'（'+t.units[target]+'）'];
+  const suffix=t.units[target]?'（'+t.units[target]+'）':'';
+  const demo=[names[target]+'＝'+formulas[0],lines[0]+'＝'+result+suffix];
   return {source,target,result,op,names,formulas,lines,expressions,demo};
 }
 

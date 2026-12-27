@@ -19,7 +19,7 @@ export function QuantityPicture({tool,step,fraction}:{tool:Quantity;step:number;
     })}
     <text x="400" y="216" fontSize="38">{names[target]} ＝ {done>=2?names[source[0]]:'□'} {done>=3?op:'○'} {done>=3?names[source[1]]:'□'}</text>
     <path d="M159 250H641" stroke="#63979a" strokeWidth="3" strokeDasharray="8 6"/>
-    {done>=4&&<text x="400" y="308" fontSize="37" fill="#056758">{lines[0]} ＝ {result}（{tool.units[target]}）</text>}
+    {done>=4&&<text x="400" y="308" fontSize="37" fill="#056758">{lines[0]} ＝ {result}{tool.units[target]&&'（'+tool.units[target]+'）'}</text>}
   </g>;
 }
 type Ink=BookInk['ink'];

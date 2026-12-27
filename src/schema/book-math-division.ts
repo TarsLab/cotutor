@@ -8,12 +8,16 @@ import { drag, swipe, tap } from './book-lesson-story.ts';
 import { places } from './book-math-product.ts';
 
 export type DivisionTool = Extract<MathTool, { kind: 'longDivision' }>;
-export const divisionX = (column: number) => 159 + column * 71;
-export const divisionY = (row: number) => 26 + row * 41;
+export function divisionGrid(width: number) {
+  const wide = width === 4;
+  const x = (col: number) => 159 + col * (wide ? 57 : 71);
+  const y = (row: number) => 26 + row * (wide ? 32 : 41);
+  return { x, y, size: wide ? 31 : 39 };
+}
 /** 竖式草稿和验算只做笔记，不能占用任何一个交卷格。 */
 export const divisionDraft = (tool?: MathTool) => tool?.kind === 'longDivision' &&
   (tool.paper === 'work' || tool.paper === 'predict' || tool.verify);
-export const divisionLengths = ['一位数', '两位数', '三位数'];
+export const divisionLengths = ['一位数', '两位数', '三位数', '四位数'];
 
 type Column = {
   col: number; row: number; digit: number; prefix: number; place: string; quotient: number;
@@ -59,7 +63,8 @@ export function divisionWork({ a, b, compact, verify, given }: DivisionTool) {
 }
 
 export function divisionDrawing(tool: DivisionTool, drawing: ReturnType<typeof layout>) {
-  const { turns } = divisionWork(tool);
+  const { turns, digits } = divisionWork(tool);
+  const { x: divisionX, y: divisionY } = divisionGrid(digits.length);
   for (const { kind, column: { col, row, place } } of turns) {
     const x = divisionX(col), y = divisionY(row);
     switch (kind) {

@@ -311,7 +311,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const cell = cells.get(groups[g][i])!;
     const kind = answerKind(zone, cell.id);
     const part = maths[g], tool = part?.tool;
-    const digit = tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
+    const digit = tool?.kind === 'divisionPuzzle' || tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
       tool?.kind === 'product' && tool.paper === 'digits' &&
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
     const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';

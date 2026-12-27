@@ -5,13 +5,14 @@ import { divisionLengths, divisionWork, type DivisionTool } from './book-math-di
 import { mathText } from './book-math-order.ts';
 
 export const divisionTool = z.strictObject({
-  kind: z.literal('longDivision'), a: z.int().min(10).max(999), b: z.int().min(1).max(9),
+  kind: z.literal('longDivision'), a: z.int().min(10).max(9999), b: z.int().min(1).max(9),
   compact: z.literal(true).optional(), verify: z.literal(true).optional(),
   paper: z.enum(['digits', 'answer', 'work', 'predict']).optional(), given: z.literal(true).optional(),
 });
 
 export function divisionProblem(tool: DivisionTool, blanks: MathBlank[], demo: string[], keys: string[][]) {
   const { a, b, paper, given } = tool;
+  if (a >= 1000 && paper === 'digits') return '四位数竖式请用整行商和演算区';
   const { fields, quotient, remainder, turns } = divisionWork(tool);
   if (given && (paper !== 'digits' || quotient < 10 || turns[0].column.remainder))
     return '除法竖式的预印首步应恰好分完，还能往下分';

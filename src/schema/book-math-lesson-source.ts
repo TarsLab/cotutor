@@ -19,6 +19,7 @@ import { foldTool, foldProblem } from './book-math-fold-source.ts';
 import { codeTool, codeProblem, serialShape } from './book-math-code-source.ts';
 import { boatTool, dialTool, weighProblem } from './book-math-weigh-source.ts';
 import { rulerLimit, rulerProblem, rulerTool } from './book-math-ruler-source.ts';
+import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
 import { divisionProblem, divisionTool } from './book-math-division-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
@@ -32,7 +33,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -68,7 +69,7 @@ export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
   coupled: z.literal(true).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
-}).refine(p => p.blanks.length <= 9 || p.tool.kind === 'longDivision' && p.tool.paper === 'digits',
+}).refine(p => p.blanks.length <= 9 || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits',
   '只有逐位补齐的除法竖式可以超过九格');
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(text(41)).max(256),
@@ -201,6 +202,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'shareUnits' || part.tool.kind === 'estimateDivision') {
       const issue = quotientProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'divisionPuzzle') {
+      const issue = puzzleProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'longDivision') {

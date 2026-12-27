@@ -17,6 +17,7 @@ import { WeighPicture } from './book-math-weigh-picture.tsx';
 import { RulerPicture } from './book-math-ruler.tsx';
 import { FractionPicture } from './book-math-fraction-picture.tsx';
 import { BoundsPicture, SharesPicture } from './book-math-quotient.tsx';
+import { PuzzlePicture } from './book-math-division-puzzle.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
@@ -73,6 +74,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'fraction': return <FractionPicture tool={tool} piece={piece} step={step} fraction={t}/>;
     case 'shareUnits': return <SharesPicture tool={tool} step={step} fraction={t}/>;
     case 'estimateDivision': return <BoundsPicture tool={tool} step={step} fraction={t}/>;
+    case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;
     case 'product': return <ProductPicture tool={tool} step={step} fraction={t}/>;
     case 'order': return <Calculation expression={tool.expression} step={step}/>;

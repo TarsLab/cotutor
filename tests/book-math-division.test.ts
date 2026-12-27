@@ -47,7 +47,7 @@ assert.equal(divisionWork(board(522,3)).fields.length, 13);
 const t = board(148,6,{ paper:'predict', verify:true });
 const follow = mathDrawing({ tool: t, prompt: '分石榴', lines: 2, blanks: [] });
 assert.deepEqual(follow.frames.map(f => f.action?.gesture), ['tap','tap','swipe','drag','tap','swipe','tap',undefined]);
-const blanks = [{ kind: 'choice' as const, label: '商是', choices: divisionLengths }, digit, digit];
+const blanks = [{ kind: 'choice' as const, label: '商是', choices: divisionLengths.slice(0,3) }, digit, digit];
 const demo = ['148÷6=24……4','24×6+4=148'], answers = [['两位数'],['24'],['4']];
 assert.equal(divisionProblem(t, blanks, demo, answers), undefined);
 assert.match(divisionProblem(t, blanks, [demo[0],'24×6=144'], answers)!, /验算/);
@@ -64,7 +64,22 @@ const z = { tool: byColumn, prompt:'填竖式', lines:2, blanks:names.map(() => 
 assert.ok(mathPart.safeParse(z).success);
 assert.ok(!mathPart.safeParse({ ...z, tool:{ kind:'tiles', items:['试商','验算'] } }).success);
 assert.ok(!divisionTool.safeParse(board(98,0)).success);
-assert.ok(!divisionTool.safeParse(board(1000,5)).success);
+assert.ok(!divisionTool.safeParse(board(10000,5)).success);
+assert.match(divisionProblem(board(8160,4), [], [], [])!, /演算区/);
+for (const [a,b] of [[8160,4],[9200,8],[9029,9],[6543,6],[9999,1]]) {
+  const tool = board(a,b,{ paper:'work' });
+  const { quotient, remainder, turns } = divisionWork(tool);
+  const result = a + '÷' + b + '=' + quotient + (remainder ? '……' + remainder : '');
+  const verify = [quotient, ...(remainder ? [remainder] : [])].map(n=>[String(n)]);
+  assert.equal(divisionProblem(tool,verify.map((): MathBlank=>digit),[result],verify),undefined);
+  assert.equal(quotient*b + remainder,a);
+  assert.equal(turns.filter(t=>t.kind==='divide').length,String(quotient).length);
+  for (const f of mathDrawing({tool,lines:1,prompt:'用竖式算',blanks:[]}).frames) {
+    const act = f.action;
+    if (!act) continue;
+    for (const [x,y] of [act.from,...('to' in act ? [act.to] : [])]) assert.ok(x>0 && x<800 && y>0 && y<340);
+  }
+}
 const position = (step: number) => BookPracticePositionSchema.safeParse({
   base:'课本', key:'练习', revision:'ab'.repeat(8), square:{ cell:'商', phase:'move', step },
 }).success;

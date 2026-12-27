@@ -15,7 +15,7 @@ import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
 import { ShadePaper } from './book-math-pieces.tsx';
-import { DivisionPaper } from './book-math-division-paper.tsx';
+import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { divisionDraft } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
@@ -75,7 +75,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
-      {part.tool.kind === 'longDivision' && part.tool.paper === 'digits' ?
+      {part.tool.kind === 'divisionPuzzle' ? <PuzzlePaper tool={part.tool} field={i => field(group,i)}/> :
+      part.tool.kind === 'longDivision' && part.tool.paper === 'digits' ?
         <DivisionPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}/> :
       part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
         field={i => field(group, i)} setup={groups[group][0]} carries={lessonExtras(zone, group)[2]}

@@ -1,11 +1,11 @@
 /** 题图编稿。所有路段和连线按图中点号验算，点号不依赖屏幕坐标，普通配对的答案只在教师侧。 */
 import { z } from 'zod';
-import { canJoin, edgeKey, diagramRoutes, networkSteps, roadLength, shortestRoutes, type Links, type Edge } from './book-math-network.ts';
+import { longPairs, linkWidth, canJoin, edgeKey, diagramRoutes, networkSteps, roadLength, shortestRoutes, type Links, type Edge } from './book-math-network.ts';
 
 const id = z.int().min(0).max(9);
 const dot = z.strictObject({
   x: z.int().min(35).max(765), y: z.int().min(34).max(306),
-  name: z.string().trim().min(1).max(9).regex(/^[^\r\n]+$/),
+  name: z.string().trim().min(1).max(13).regex(/^[^\r\n]+$/),
 });
 export const linksShape = {
   kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match']),
@@ -32,6 +32,10 @@ export function networkDemo(g: Links) {
 
 export function linkProblem(g: Links, keys: string[]) {
   const n = g.dots.length;
+  if (g.dots.some(p=>p.name.length>9) && (!longPairs(g) ||
+      g.dots.some(({x,y,name},i)=>linkWidth(g,i)<name.length*18 || g.dots.some((q,j)=>
+        j<i && Math.abs(y-q.y)<60 && Math.abs(x-q.x)<(linkWidth(g,i)+linkWidth(g,j))/2+6))))
+    return '长读法请在配对图中分列放置，给字框留出足够空间';
   if (g.dots.some(({x,y},i)=>g.dots.slice(0,i).some(p=>Math.hypot(x-p.x,y-p.y) < 60))) return '图中两个点太近';
   if ((g.rule === 'path') !== !!(g.roads||g.segments) || !!g.map!==!!g.segments || g.map&&g.roads || (g.rule === 'match' || g.rule === 'cross') !== !!g.split ||
       g.split && g.split >= n || g.unique && (g.rule !== 'match' || g.split! * 2 > n) ||

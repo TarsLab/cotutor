@@ -4,7 +4,7 @@
  */
 import { useRef, useState, type PointerEvent } from 'react';
 import { capturePencil } from './pencil.tsx';
-import { networkSteps, diagramRoutes, roadLength, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
+import { longPairs, linkWidth, networkSteps, diagramRoutes, roadLength, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
 import type { BookInk } from '../../schema/index.ts';
 
 const ink = '#193f50', selected = '#087565', blue = '#1462aa', orange = '#b45b20';
@@ -36,7 +36,7 @@ function Net({ g, edges, at, partial, previous }: { g:Links; edges:Edge[]; at?:n
     {edges.map((edge,i)=><Link g={g} edge={edge} key={'e'+i}/>)}
     {partial?.row.map((edge,i)=><Link g={g} edge={edge} progress={Math.min(1,Math.max(0,partial.t*partial.row.length-i))} key={'t'+i}/>)}
     {g.dots.map(({x,y,name},i)=>{
-      const w = Math.min(142,Math.max(50,name.length*25+22),2*(Math.min(x,800-x)-4));
+      const w = linkWidth(g,i);
       const color = i === at ? orange : edges.some(edge=>edge.includes(i)) ? selected : blue;
       const label = route && i === 0 ? '起点' : route && i === g.dots.length-1 ? '终点' : '';
       return <g key={i} data-dot={i}>
@@ -84,7 +84,7 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
     for (const [i,p] of g.dots.entries()) {
       const dx = Math.abs(p.x-pos.x), dy = Math.abs(p.y-pos.y);
       const d = Math.hypot(dx,dy);
-      if (dx <= Math.max(39,Math.min(74,p.name.length*13+15)) && dy <= 39 && d < distance) {
+      if (dx <= Math.max(39,linkWidth(g,i)/2+5) && dy <= 39 && d < distance) {
         distance = d; nearest = i;
       }
     }
@@ -137,6 +137,15 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
         aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
         onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
     </svg>
+    {longPairs(g)&&<div className="bk-net-pairs" data-paper-nav="">
+      {[0,g.split!].map((from,col)=><div key={from} className="bk-math-options">
+        {g.dots.slice(from,col?undefined:g.split).map(({name},j)=>{
+          const i=from+j,edge=edges.find(e=>e.includes(i));
+          return <button type="button" key={i} disabled={disabled} aria-pressed={i===at}
+            onClick={()=>select(i)}>{edge?'①②③④⑤⑥⑦⑧⑨'[Math.min(...edge)]+' · ':''}{name}</button>;
+        })}
+      </div>)}
+    </div>}
     <div className="bk-math-options" data-paper-nav="">
       <span>{g.map?'依次点路口。走到终点后重来，虚线留下上次的长度':path?'从起点沿路依次点选地点':'点两个位置连线，再连一次可取消'}</span>
       <button type="button" disabled={disabled || !(edges.length || first != null)} onClick={()=>

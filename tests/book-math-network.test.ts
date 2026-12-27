@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
 import { linkProblem, networkDemo } from '../src/schema/book-math-network-source.ts';
-import { diagramRoutes, shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/book-math-network.ts';
+import { linkWidth, diagramRoutes, shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/book-math-network.ts';
 
 const points = (n:number) => Array.from({length:n},(_,i)=>({name:String(i+1),x:90+i%5*147,y:65+180*Math.floor(i/5)}));
 const roads:Links = {kind:'links',rule:'path',label:'从左向右走',dots:points(4),
@@ -53,6 +53,14 @@ assert.ok(linkProblem(match,['BE,AD']));
 assert.ok(linkProblem(match,['AD']));
 assert.deepEqual(joinDots(match,[[0,3],[1,4]],4,0),[[0,4]]);
 assert.equal(linkProblem({...match,unique:undefined},['AD,BD']),undefined);
+const longMatch:Links={...match,split:2,dots:[
+  {name:'一千三百零九万零三十四',x:172,y:60},{name:'一千三百九十万九千',x:172,y:195},
+  {name:'13909000',x:675,y:60},{name:'13090034',x:675,y:195}]};
+assert.equal(linkProblem(longMatch,['AD,BC']),undefined);
+assert.ok(linkWidth(longMatch,0)>250);
+assert.equal(mathMark(longMatch,linkInk([[2,1],[3,0]])),'AD,BC');
+for(const x of [35,495]) assert.match(linkProblem({...longMatch,
+  dots:longMatch.dots.map((p,i)=>i===0?{...p,x}:p)},['AD,BC'])!,/空间/);
 // 先往右的路有两处分岔。走两段斜线最近，横竖的两种走法同样远。
 const school:Links={kind:'links',label:'上学',rule:'path',map:'任意',
   dots:[[151,42],[305,42],[305,132],[485,132],[485,192],[605,192],[151,279],[605,279]]

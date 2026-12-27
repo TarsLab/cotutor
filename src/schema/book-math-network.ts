@@ -8,6 +8,12 @@ import type { layout } from './book-lesson-layout.ts';
 
 export type Links = Extract<MathBlank, { kind:'links' }>;
 export type Edge = [number,number];
+// 大数的中文读法常超过九个字。左右两列时给长读法多留空间，命中范围随字框一起变宽。
+export const longPairs=(g:Links)=>g.rule==='match'&&g.dots.some(p=>p.name.length>9);
+export function linkWidth(g:Links,i:number){
+  const {x,name}=g.dots[i];
+  return Math.min(longPairs(g)?336:142,Math.max(50,name.length*25+22),2*(Math.min(x,800-x)-4));
+}
 type Ink = [number, number][][];
 const letter = (n: number) => String.fromCharCode(n+65);
 const pair = (a: number,b: number) => a < b ? letter(a)+letter(b) : letter(b)+letter(a);

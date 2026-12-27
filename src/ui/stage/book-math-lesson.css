@@ -48,6 +48,14 @@
 .bk-math-code > svg { width:100%; max-height:92px; cursor:pointer; touch-action:manipulation; }
 .bk-math-code .bk-math-options { font-size:max(.88em,18px); margin:.28em auto .05em; }
 .bk-math-code .bk-math-options button { padding:.08em .22em; }
+.bk-net-pairs { display:flex; align-items:flex-start; justify-content:center; column-gap:.36em; }
+.bk-net-pairs > .bk-math-options { display:grid; flex:1 1 65%; min-width:0; grid-template-columns:minmax(0,1fr); }
+.bk-net-pairs > .bk-math-options + .bk-math-options { flex-basis:35%; }
+.bk-net-pairs .bk-math-options button { font-size:16px; white-space:normal; min-height:46px; overflow-wrap:anywhere; line-height:1.35; padding:.24em; }
+@media (max-width:480px) {
+  .bk-net-pairs { display:block; }
+  .bk-net-pairs > .bk-math-options + .bk-math-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 .bk-net-paper,.bk-ruler-paper { width:min(100%,800px); margin:.4em auto 0; }
 .bk-net-paper svg,.bk-ruler-paper svg { display:block; width:100%; height:auto; touch-action:none; cursor:crosshair; }
 .bk-net-paper .bk-math-options,.bk-ruler-paper .bk-math-options { font-size:max(.72em,16px); margin-top:.3em; color:#385666; }

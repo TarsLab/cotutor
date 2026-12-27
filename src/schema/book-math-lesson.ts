@@ -33,6 +33,7 @@ import { craftDrawing } from './book-math-paper-craft.ts';
 import { borderDrawing, paintMark } from './book-math-border.ts';
 import { perimeterDrawing } from './book-math-perimeter.ts';
 import { rectangleDrawing } from './book-math-rectangle.ts';
+import { stepShapeDrawing } from './book-math-step-shape.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -152,6 +153,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'rectangle':
       rectangleDrawing(tool, drawing);
+      break;
+    case 'stepShape':
+      stepShapeDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

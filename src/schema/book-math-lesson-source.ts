@@ -29,6 +29,7 @@ import { craftTool, craftProblem } from './book-math-paper-craft-source.ts';
 import { borderTool, borderProblem, paintShape } from './book-math-border-source.ts';
 import { perimeterTool, perimeterProblem } from './book-math-perimeter-source.ts';
 import { rectangleTool, rectangleProblem } from './book-math-rectangle-source.ts';
+import { stepShapeTool, stepShapeProblem } from './book-math-step-shape-source.ts';
 import { placeSumTool, sumProblem } from './book-math-place-sum-source.ts';
 import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
@@ -44,7 +45,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -270,6 +271,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'rectangle') {
       const issue = rectangleProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'stepShape') {
+      const issue = stepShapeProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeSum') {

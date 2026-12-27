@@ -28,6 +28,7 @@ import { CraftPicture } from './book-math-paper-craft.tsx';
 import { BorderPicture } from './book-math-border.tsx';
 import { PerimeterPicture } from './book-math-perimeter.tsx';
 import { RectanglePicture } from './book-math-rectangle.tsx';
+import { StepShapePicture } from './book-math-step-shape.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -96,6 +97,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'border': return <BorderPicture tool={tool} step={step} fraction={t}/>;
     case 'perimeter': return <PerimeterPicture tool={tool} step={step} fraction={t}/>;
     case 'rectangle': return <RectanglePicture tool={tool} step={step} fraction={t}/>;
+    case 'stepShape': return <StepShapePicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

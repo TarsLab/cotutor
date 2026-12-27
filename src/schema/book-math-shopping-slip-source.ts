@@ -9,8 +9,8 @@ export const shoppingSlipTool=z.strictObject({kind:z.literal('shoppingSlip'),
   items:z.array(item).min(2).max(4),cash:amount.optional(),pair:z.literal(true).optional(),
   offer:z.strictObject({every:amount,off:amount}).optional(),
 }).refine(t=>t.items.length>=2&&new Set(t.items.map(v=>v.name)).size===t.items.length&&
-  !!t.offer!==!!t.cash&&(!t.pair||!!t.offer&&t.items.length>=3)&&(!t.offer||t.offer.off<t.offer.every)&&
-  (!t.cash||slipWork(t).sample.change>=0),'区分满减和现金找零，商品名不能重复，现金应足够');
+  !!t.offer!==!!t.cash&&(!t.pair||t.items.length>=3&&slipWork(t).rows.length>=2)&&(!t.offer||t.offer.off<t.offer.every)&&
+  (!t.cash||slipWork(t).sample.change>=0),'区分满减和现金找零，商品名不能重复，现金应足够，任选两件应有至少两种可行搭配');
 export function shoppingSlipProblem(t:ShoppingSlip,blanks:MathBlank[],demo:string[],keys:string[][],coupled:boolean){
   const w=slipWork(t),index=Number(!!t.pair);
   if(!!t.pair!==coupled||blanks.length!==w.sample.keys.length||demo.join('|')!==w.demo.join('|')||

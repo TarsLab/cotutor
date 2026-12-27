@@ -26,4 +26,18 @@ for(const f of [{items:items(['149','52']),offer},{items:items(['69.80','52','14
 }
 for(const extra of [{cash:1},{cash:10,offer},{offer,pair:true},{offer:{every:10,off:50}},{}])
   assert.ok(!shoppingSlipTool.safeParse({kind,items:items(['2','3']),...extra}).success);
+const books=items(['7.39','8.40','6.95','7.88']);
+for(const cash of [15,16]){
+  const t=shoppingSlipTool.parse({kind,items:books,pair:true,cash});
+  const w=slipWork(t),keys=w.sample.keys.map((_,i)=>w.rows.map(r=>r.keys[i]));
+  assert.deepEqual(w.rows.map(r=>r.amount),cash===15?[1434,1483]:[1579,1434,1527,1535,1483]);
+  assert.equal(w.rows.filter(r=>r.change<100).length,cash===15?2:3);
+  for(const r of w.rows)assert.equal(r.amount+r.change,cash*100);
+  const blanks=[{kind:'choice' as const,choices:names,many:true as const,label:'两本书'},
+    ...['应收','找零'].map(label=>({kind:'decimalKeys' as const,mode:'等值' as const,label}))];
+  assert.equal(shoppingSlipProblem(t,blanks,w.demo,keys,true),undefined);
+  assert.ok(shoppingSlipProblem(t,blanks,w.demo,[keys[0],keys[1],keys[2].slice().reverse()],true));
+}
+for(const cash of [12,14])assert.ok(!shoppingSlipTool.safeParse({kind,items:books,pair:true,cash}).success);
+assert.ok(!shoppingSlipTool.safeParse({kind,items:items(['4','5','9']),pair:true,cash:9}).success);
 console.log('每满减免、六种搭配、小票金额和找零通过');

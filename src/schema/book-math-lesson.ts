@@ -108,6 +108,7 @@ import { splitProductDrawing, factorCutMark } from './book-math-split-product.ts
 import { decimalKeysMark } from './book-math-decimal-keys.ts';
 import { unitPartsDrawing } from './book-math-unit-parts.ts';
 import { decimalPlaceDrawing } from './book-math-decimal-place.ts';
+import { decimalTrackDrawing, scalePointsMark } from './book-math-decimal-track.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -443,6 +444,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'decimalPlace':
       decimalPlaceDrawing(tool, drawing);
       break;
+    case 'decimalTrack':
+      decimalTrackDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -525,6 +529,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'cubeMarks') return cubeMarksMark(blank,strokes);
   if (blank.kind === 'factorCut') return factorCutMark(blank,strokes);
   if (blank.kind==='decimalKeys') return decimalKeysMark(blank.mode,strokes);
+  if (blank.kind === 'scalePoints') return scalePointsMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

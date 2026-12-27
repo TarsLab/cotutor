@@ -19,6 +19,7 @@ import { describeCage } from '../../schema/book-math-cage.ts';
 import { sumDescription } from '../../schema/book-math-sum-grid.ts';
 import { formulaKeysMark } from '../../schema/book-math-make-formula.ts';
 import { describeCubes } from '../../schema/book-math-cube-views.ts';
+import { scaleDescription } from '../../schema/book-math-decimal-track.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -384,6 +385,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const cut=mathMark(graph,strokes);
       return position+(cut?'把'+graph.whole+'拆成了'+cut+'和'+(graph.whole-Number(cut))+'。':'还没有选好拆法。');
     }
+    if (graph.kind==='scalePoints') return position+scaleDescription(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

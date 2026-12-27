@@ -1,0 +1,19 @@
+/* 每行四位，整级对齐。自己写和同伴听写分别成行。 */
+.bk-work-numbers { width:min(100%,490px); margin:.42em auto; color:#234f54; text-align:center; }
+.bk-work-numbers small { display:block; font-size:.88em; line-height:1.35; }
+.bk-work-numbers output { display:block; font:600 min(6vw,1.4em)/1.8 ui-monospace,monospace; }
+.bk-work-numbers button { min-width:44px; min-height:44px; padding:.18em .3em; border:2px solid #92b9b4; border-radius:9px;
+  background:#fff; color:#144853; font:inherit; font-size:.92em; touch-action:manipulation; }
+.bk-work-numbers button:disabled { opacity:.48; }
+.bk-work-numbers button[aria-pressed=true] { background:#ffedbd; border-color:#aa590f; color:#6c3400; }
+.bk-wn-pad,.bk-wn-rank { display:grid; grid-template-columns:repeat(5,1fr); align-items:center; gap:3px; margin:.24em 0; }
+.bk-wn-rank { grid-template-columns:auto repeat(4,minmax(0,1fr)); }
+.bk-wn-rank span { font-size:.85em; }
+.bk-wn-rank button { padding:.05em; }
+.bk-wn-rank strong { font-size:1.4em; }
+@media(max-width:370px) {
+  .bk-wn-pad { grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); }
+  .bk-wn-rank button { min-width:38px; }
+}
+/* 听写可能沿用了上一行的原数，其他两问也要同时遮住。保留高度，交还后仍在原位置。 */
+.bk-math-paper:has(.bk-work-numbers[data-listening=true]) .bk-work-numbers:not([data-listening=true]) { visibility:hidden; }

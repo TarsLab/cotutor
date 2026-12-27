@@ -12,6 +12,7 @@ import { tracedLoops } from '../../schema/book-math-shape-hunt.ts';
 import { readPaperCuts, cutSummary } from '../../schema/book-math-paper-slice.ts';
 import { readAssembly, assemblyName, pieceNames } from '../../schema/book-math-tile-assembly.ts';
 import { readLandmarks, describeMap } from '../../schema/book-math-treasure-plan.ts';
+import { describeNumber, numberFromTable } from '../../schema/book-math-number-workshop.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -350,6 +351,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='landmarks') {
       const draft=readLandmarks(strokes);
       return position+(draft?describeMap(draft):'');
+    }
+    if (slot.part.tool.kind==='numberWorkshop') {
+      if (graph.kind==='ownNumber') return position+describeNumber(graph.mode,strokes);
+      const ids=spec.groups.flat();
+      const row=spec.fields[spec.parts.indexOf(slot.part)].map(i=>cells?.[spec.page+'.'+ids[i]]??[]);
+      return position+'孩子在数位表里写了'+numberFromTable(row).replaceAll(' ','空')+'。从最高的非空数位读，核对是否大于一亿。';
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

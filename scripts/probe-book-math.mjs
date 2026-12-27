@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
+import { isNumberTable } from '../src/schema/book-math-number-workshop.ts';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
@@ -69,6 +70,7 @@ withBookActivities(Object.fromEntries(rows), () => {
         stats.actions += rendered.filter(f => f.action).length;
         if (!cells.length) continue;
         assert.ok(rule && plan.layout === 'mathLesson', location);
+        const table = isNumberTable(plan.parts[i]);
         const keys = cells.map(cell => JSON.parse(rule.answers.get(cell)));
         for (const [k,cell] of cells.entries()) {
           const name = cell.slice(cell.indexOf('.')+1);
@@ -78,10 +80,10 @@ withBookActivities(Object.fromEntries(rows), () => {
             stats.printed++;
           }
           for (const v of keys[k])
-            assert.equal(gradeMathBlank(plan,cell,v,rule.answers.get(cell)), 'correct', cell + ' 的' + v);
+            assert.equal(gradeMathBlank(plan,cell,v,rule.answers.get(cell)), table ? 'unclear' : 'correct', cell + ' 的' + v);
           stats.answers++;
         }
-        if (plan.parts[i].coupled) for (let j = 0; j < keys[0].length; j++)
+        if (plan.parts[i].coupled || table) for (let j = 0; j < keys[0].length; j++)
           assert.equal(gradeMathRow(plan,cells,keys.map(variants => variants[j]),rule.answers).verdict,'correct',location);
       }
       stats.notes += plan.notes?.length ?? 0;

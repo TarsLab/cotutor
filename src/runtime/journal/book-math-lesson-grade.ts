@@ -4,6 +4,7 @@
  */
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
+import { isAboveHundredMillion, isNumberTable } from '../../schema/book-math-number-workshop.ts';
 import { mathText, firstProducts } from '../../schema/book-math-order.ts';
 
 export function mathSlot(plan: MathLessonPlan, cell: string) {
@@ -18,6 +19,7 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   const field = mathSlot(plan, cell);
   if (!field || !read || read === '?') return 'unclear';
   const { part, column, blank } = field;
+  if (isNumberTable(part)) return 'unclear';
   const answers: string[] = JSON.parse(key);
   if (blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
   let value = mathText(read);
@@ -44,7 +46,8 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
   if (!field || group.length !== values.length) return { verdict: 'unclear' };
   const incomplete = group.filter((_, i) => !values[i] || values[i] === '?');
   if (incomplete.length) return { verdict: 'unclear', corrections: incomplete };
-  if (!field.part.coupled) {
+  const table = isNumberTable(field.part);
+  if (!table && !field.part.coupled) {
     if (group.length !== 1) return { verdict: 'unclear' };
     const verdict = gradeMathBlank(plan, group[0], values[0]!, keys.get(group[0])!);
     return verdict === 'correct' ? { verdict } : { verdict, corrections: group };
@@ -53,6 +56,11 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
     const slot = mathSlot(plan, cell);
     return slot?.part !== field.part || slot.column !== i;
   })) return { verdict: 'unclear' };
+  if (table) {
+    if (values.length !== 12 || values.some(v => v !== '空' && !/^[0-9]$/.test(v!))) return { verdict:'unclear' };
+    const value = values.map(v => v === '空' ? ' ' : v).join('').trimStart();
+    return isAboveHundredMillion(value) ? { verdict:'correct' } : { verdict:'retry', corrections:group };
+  }
   const lists: string[][] = group.map(cell => JSON.parse(keys.get(cell)!));
   const options = lists[0].map((_, k) => group.filter((cell, i) =>
     gradeMathBlank(plan, cell, values[i]!, JSON.stringify([lists[i][k]])) !== 'correct'));

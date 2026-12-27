@@ -5,6 +5,7 @@
 import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
+import { readPairPlot, pairType } from '../../schema/book-math-line-pair.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -313,6 +314,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const obs=sampleRecord(slot.part.tool,data);
       return position+'核对书上假设下的推算。'+(obs?'孩子另记了实测值，按这个条件讨论差异。'+obs+'。':'');
+    }
+    if (graph.kind==='pairPlot') {
+      const v=readPairPlot(strokes);
+      return position+(v?'已定'+v.points.length+'个点。'+(v.chosen?'孩子选了'+v.chosen+'。':'')+
+        (v.points.length===4?'按所画方向，两条直线'+pairType(v.points)+'。':''):'');
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

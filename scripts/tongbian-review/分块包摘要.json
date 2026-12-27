@@ -259,7 +259,7 @@
         "20": "models:9-10 problem:11-12 group:13-15 bubble:16-21",
         "24": "characters:0 models:1 problem:2 bubble:3-12 problem:13 group:14 group:15 problem:16",
         "29": "models:2-3 problem:4 bubble:5-10 problem:11 column:12 exercise:13-14",
-        "70": "column:0 group:1-10 column:11 problem:12-13 bubble:14-15 figure:16 bubble:17 problem:18",
+        "70": "column:0 group:1-9 problem:10 column:11 problem:12-13 bubble:14-15 figure:16 bubble:17 problem:18",
         "74": "bubble:6 bubble:8-9 para:11 bubble:14 bubble:16 bubble:18 bubble:20 bubble:22 para:23 para:26 para:28 problem:36",
         "83": "models:9-10 problem:11-13 group:14-16 group:17 group:18-19 group:20 problem:21",
         "97": "para:7 models:11 problem:12-13 problem:14 problem:15-16 column:17 exercise:18-19"
@@ -276,9 +276,9 @@
       "reading": "9cd78676e1e9b0d413aa67a470e325deb88a2f8dd616db9a03868411f2dba435"
     },
     "voice": {
-      "pack": "b61d2c52ee40ad953df3d3a9ac5f0f3d4d1ed8af3acbc3f084a447e81782cf0b",
-      "zones": "9d7187024648490baa9039c1dfe46a44faf1410497afba660620ad50c1e06dbf",
-      "reading": "bcbfdbbe2c56f9646b555932296942f3b7642e32b7a4a2f09854e13719aee962",
+      "pack": "16eeacb7e6b7b5fd134140a1197ab00a035882b828bc613782db86d8ded7ac4b",
+      "zones": "c9e91122b80d57cd24dc9afea1db2c67eda4787d19f8bb41f6c1e1476a308687",
+      "reading": "6afc268c4da0d64930a67b3dbb5a659788bc7f65ee8e6a6006fc19541d91746e",
       "writing": 220,
       "names": 0
     }

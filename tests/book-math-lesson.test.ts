@@ -100,6 +100,16 @@ reject(x => { x.explanation.methods[0].steps[3].write![0].text = '22'; }, /原�
 reject(x => { x.activity.parts[1].tool.expression = '8×3−12÷4'; }, /脱式示范/);
 reject(x => { x.activity.fields[1].reverse(); }, /小问没有对应/);
 reject(x => { x.activity.pencil = undefined!; }, /入口/);
+// 教材说明仅在挂上逐问讲稿后提供跟学入口。
+const explainer = structuredClone(content);
+explainer.pages[0].zones[0].kind = 'note';
+const illustrated = { ...src, anchor:guideAnchor(explainer.pages[0],explainer.pages[0].zones[0]) };
+const asNote = compileGuideUnit(JSON.stringify({v:4,content:explainer,sha256:jsonDigest(explainer)}),
+  [{ name:id+'.json',text:JSON.stringify(illustrated) }]).content.pages as ZonePage[];
+withBookActivities(practiceSummary(asNote,sha256).activities,()=>{
+  assert.equal(mathLessonPlan(id)?.kind,'note');
+  assert.equal(practicePage(bookGuideAreas(zonesKidPage(asNote[0]))).length,1);
+},sha256);
 // 实测和调查写进原格，不生成标准答案。题稿也不能让讲解覆盖孩子自己的记录。
 const notes = structuredClone(src);
 const notesBase = structuredClone(content);

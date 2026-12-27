@@ -17,7 +17,7 @@ import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
-  page: number; kind: 'problem' | 'example' | 'column' | 'figure' | 'group'; method: string; starts: number[];
+  page: number; kind: 'problem' | 'example' | 'column' | 'figure' | 'group' | 'note'; method: string; starts: number[];
 };
 export type BookActivities = Readonly<Record<string, CompiledActivity>>;
 

@@ -380,6 +380,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       return position+(line?'孩子排的是'+line+'。':'');
     }
     if (graph.kind==='cubeMarks') return position+describeCubes(graph,strokes);
+    if (graph.kind==='factorCut') {
+      const cut=mathMark(graph,strokes);
+      return position+(cut?'把'+graph.whole+'拆成了'+cut+'和'+(graph.whole-Number(cut))+'。':'还没有选好拆法。');
+    }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

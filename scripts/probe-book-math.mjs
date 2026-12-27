@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { lawExample } from '../src/schema/book-math-operation-law.ts';
-import { isNumberTable } from '../src/schema/book-math-number-workshop.ts';
+import { computedRow } from '../src/schema/book-math-computed-row.ts';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
@@ -71,7 +70,7 @@ withBookActivities(Object.fromEntries(rows), () => {
         stats.actions += rendered.filter(f => f.action).length;
         if (!cells.length) continue;
         assert.ok(rule && plan.layout === 'mathLesson', location);
-        const whole = isNumberTable(plan.parts[i]) || lawExample(plan.parts[i]);
+        const whole = computedRow(plan.parts[i]);
         const keys = cells.map(cell => JSON.parse(rule.answers.get(cell)));
         for (const [k,cell] of cells.entries()) {
           const name = cell.slice(cell.indexOf('.')+1);

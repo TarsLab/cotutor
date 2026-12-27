@@ -42,6 +42,7 @@ import { DecimalLineLab } from './book-math-decimal-line.tsx';
 import { DecimalOrderLab } from './book-math-decimal-order.tsx';
 import { OverlapLab } from './book-math-overlap.tsx';
 import { DecimalCardsLab } from './book-math-decimal-cards.tsx';
+import { GardenLab } from './book-math-garden.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
@@ -126,6 +127,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'decimalOrder' && part.tool.mode!=='compare' && <DecimalOrderLab tool={part.tool}/>}
       {part.tool.kind === 'overlap' && <OverlapLab tool={part.tool}/>}
       {part.tool.kind === 'decimalCards' && <DecimalCardsLab tool={part.tool}/>}
+      {part.tool.kind === 'garden' && <GardenLab tool={part.tool}/>}
       {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
       {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
       {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}

@@ -48,6 +48,7 @@ import { overlapTool, overlapProblem } from './book-math-overlap-source.ts';
 import { decimalCardsTool, decimalCardsProblem } from './book-math-decimal-cards-source.ts';
 import { studyMapTool, studyMapProblem } from './book-math-study-map-source.ts';
 import { partitionTool, partitionProblem, dividersShape } from './book-math-partition-source.ts';
+import { gardenTool, gardenProblem } from './book-math-garden-source.ts';
 import { placeSumTool, sumProblem } from './book-math-place-sum-source.ts';
 import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
@@ -63,7 +64,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -368,6 +369,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'partition') {
       const issue = partitionProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'garden') {
+      const issue = gardenProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeSum') {

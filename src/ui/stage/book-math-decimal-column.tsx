@@ -8,7 +8,7 @@ function Stack({tool:t,w,offsets,pad}:{tool:DecimalColumn;w:ReturnType<typeof co
   const {x,pitch,left,padded}=w;
   return <g textAnchor="middle" fontSize="44">
     {t.values.map((v,i)=>{
-      const [a,b='']=v.split('.'),y=157-(t.values.length-i-1)*53;
+      const [a,b='']=v.split('.'),y=157-(t.values.length-i-1)*(t.values.length===3?47:53);
       const digits=(pad?padded[i]:v).replace('.','');
       return <g key={i} fill={i?teal:blue}>
         {i===t.values.length-1&&<text x={x(offsets.length?-3:-1.55)} y={y}>{t.sign}</text>}

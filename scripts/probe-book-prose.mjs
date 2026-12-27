@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { pageRegions, proseSteps, walkZones, zoneRegions } from '../src/schema/index.ts';
 import { lessonName } from '../src/chalk/kit/book.ts';
-import { pageService } from './_page-service.mjs';
+import { lessonAt, pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -46,7 +46,7 @@ function readings(task) {
 
 async function probe({ page: n, zone, prose, box, regions }) {
   const task = prose.task, name = n + '.' + zone, failures = [], asked = [];
-  const lesson = content.lessons.findLast(l => l.pages ? l.pages[0] <= n && n <= l.pages.at(-1) : l.from <= n);
+  const lesson = lessonAt(content.lessons, n, box);
   // 各单元的「语文园地」同名，要带上单元名去开
   const service = await pageService(probeDir('cotutor-probe-prose-'), { sandbox: true, chineseTextbook: resolve(pdf), transcript: '我说的是' + (task.kind === 'oral' ? task.hear?.words.slice(0, task.hear.least).join('，') : '这道题'),
     audioMs: 180, chineseLesson: { title: lessonName(content.lessons, lesson), page: n, y: box[1] }, proseAnswers: readings(task) });

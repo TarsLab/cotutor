@@ -5,10 +5,20 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import { basename, join } from 'node:path';
 import { spawn } from './_guard.mjs';
 import { fileURLToPath } from 'node:url';
+import { bookPartBounds } from '../src/schema/index.ts';
 import { startFakeTeacher } from '../tests/_fake-teacher.ts';
 import { startFakeRealtime } from '../tests/_fake-realtime.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
 import { PROBE_WAV } from './_quiet.mjs';
+
+/** 讲稿包的目录里，哪一课带着这一页的这一块。子课只留自己那一截，整课开头的阅读提示不在里面，要用整课开 */
+export function lessonAt(lessons, page, box) {
+  return lessons.findLast(l => {
+    if (l.pages ? page < l.pages[0] || l.pages.at(-1) < page : page < l.from) return false;
+    const cut = l.pages && bookPartBounds(l, page);
+    return !cut || (cut[0] <= box[1] && box[3] <= cut[1]);
+  });
+}
 
 export async function pageService(dir, options = {}) {
   const live = options.liveMathBrain || options.liveChineseBrain;

@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { TIAN } from '../src/shared/tian.ts';
 import { lessonName } from '../src/chalk/kit/book.ts';
-import { pageService } from './_page-service.mjs';
+import { lessonAt, pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -22,13 +22,13 @@ const [width, height] = (opt('--view') ?? '1194x834').split('x').map(Number), na
 if (!pdf || !pack || !n || !process.env.PLAYWRIGHT_CORE) throw new Error('需要 --pdf、--pack、--page 和 PLAYWRIGHT_CORE');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const text = readFileSync(pack, 'utf8'), { content } = JSON.parse(text), sheet = content.pages.find(p => p.page === n);
-const lesson = content.lessons.findLast(l => l.pages ? l.pages[0] <= n && n <= l.pages.at(-1) : l.from <= n);
 /** 这一页上能写的格。跟学题里的空归答卷，不算 */
 const cells = [...sheet.regions ?? []];
 const collect = (zones, prose) => { for (const z of zones ?? []) { const own = prose || !!z.prose; if (!own) cells.push(...z.regions ?? []); collect(z.zones ?? z.children, own); } };
 collect(sheet.zones, false);
 const trace = cells.filter(c => c.cell === 'trace').at(-1), blanks = cells.filter(c => c.cell === 'blank');
 assert.ok(trace || blanks.length, '这一页没有能单独写的格');
+const lesson = lessonAt(content.lessons, n, (trace ?? blanks[0]).box);
 
 // 页底有一条不铺,高度从原件量
 const whole = (await (await getDocument({ data: new Uint8Array(readFileSync(resolve(pdf))) }).promise).getPage(n)).getViewport({ scale: 1 }), tall = whole.height / whole.width;

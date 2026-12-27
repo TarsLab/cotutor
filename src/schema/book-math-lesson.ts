@@ -83,6 +83,7 @@ import { edgeSortDrawing, edgeGroupsMark } from './book-math-edge-sort.ts';
 import { creaseDrawing } from './book-math-crease.ts';
 import { quadDrawing } from './book-math-quad.ts';
 import { shapeHuntDrawing, shapeLoopsMark } from './book-math-shape-hunt.ts';
+import { paperSliceDrawing, sliceLinesMark } from './book-math-paper-slice.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -346,6 +347,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'shapeHunt':
       shapeHuntDrawing(tool, drawing);
       break;
+    case 'paperSlice':
+      paperSliceDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -416,6 +420,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'setLine') return setLineMark(blank.mode,strokes);
   if (blank.kind === 'edgeGroups') return edgeGroupsMark(blank.size,blank.paint,strokes);
   if (blank.kind === 'shapeLoops') return shapeLoopsMark(blank,strokes);
+  if (blank.kind === 'sliceLines') return sliceLinesMark(blank.task,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

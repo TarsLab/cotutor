@@ -9,6 +9,7 @@ import { readPairPlot, pairType } from '../../schema/book-math-line-pair.ts';
 import { squareRecord } from '../../schema/book-math-set-square.ts';
 import { readEdges, edgeName } from '../../schema/book-math-edge-sort.ts';
 import { tracedLoops } from '../../schema/book-math-shape-hunt.ts';
+import { readPaperCuts, cutSummary } from '../../schema/book-math-paper-slice.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -334,6 +335,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='shapeLoops') {
       const traced=tracedLoops(graph,strokes);
       return position+(traced?'已围出'+(traced.done.join('、')||'零个')+(traced.path?'，还点到'+traced.path:'')+'。':'');
+    }
+    if (graph.kind==='sliceLines') {
+      const work=readPaperCuts(graph.task,strokes);
+      return position+(work?cutSummary(work):'');
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

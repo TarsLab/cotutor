@@ -18,6 +18,7 @@ import { EdgeSortLab } from './book-math-edge-sort.tsx';
 import { QuadLab } from './book-math-quad.tsx';
 import { CreasePreview } from './book-math-crease.tsx';
 import { ShapeHuntLab } from './book-math-shape-hunt.tsx';
+import { PaperSliceLab } from './book-math-paper-slice.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -134,7 +135,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -168,6 +169,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'quad' && <QuadLab tool={part.tool}/>}
       {part.tool.kind === 'crease' && <CreasePreview tool={part.tool} ink={groups[group].map(at)}/>}
       {part.tool.kind === 'shapeHunt' && <ShapeHuntLab tool={part.tool} disabled={disabled}
+        id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'paperSlice' && <PaperSliceLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
@@ -253,7 +256,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1) || blank.kind === 'shapeLoops' || blank.kind === 'edgeGroups' || blank.kind === 'setLine' || blank.kind === 'pairPlot' || blank.kind === 'terms' || blank.kind === 'baskets' || blank.kind === 'cardMaximum' || blank.kind === 'deal' || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
+        if (pair(index-1) || blank.kind === 'sliceLines' || blank.kind === 'shapeLoops' || blank.kind === 'edgeGroups' || blank.kind === 'setLine' || blank.kind === 'pairPlot' || blank.kind === 'terms' || blank.kind === 'baskets' || blank.kind === 'cardMaximum' || blank.kind === 'deal' || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');

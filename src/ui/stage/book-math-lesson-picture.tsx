@@ -137,6 +137,7 @@ import { LunchPollPicture } from './book-math-lunch-poll.tsx';
 import { TwoKindsPicture } from './book-math-two-kinds.tsx';
 import { TriangleCasesPicture } from './book-math-triangle-cases.tsx';
 import { DoubleCheckPicture } from './book-math-double-check.tsx';
+import { RectangleCountPicture } from './book-math-rectangle-count.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -257,6 +258,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'twoKinds': return <TwoKindsPicture tool={tool} step={step} fraction={t}/>;
     case 'triangleCases': return <TriangleCasesPicture tool={tool} step={step} fraction={t}/>;
     case 'doubleCheck': return <DoubleCheckPicture tool={tool} step={step} fraction={t}/>;
+    case 'rectangleCount': return <RectangleCountPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

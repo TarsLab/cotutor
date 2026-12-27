@@ -117,10 +117,14 @@ function pictures() {
     render(frames.map(({frame,key})=>h('svg',{key,'data-step':key,viewBox:'0 0 800 340',
       width:800,height:340,textAnchor:'middle'},h(LessonIllustration,{frame,finished:true,preview:null}))));
     for (const svg of mount.querySelectorAll('svg[data-step]')) {
-      const box=svg.getBoundingClientRect();
+      const box=svg.getBoundingClientRect(), positions=new Set();
       for (const el of svg.querySelectorAll('text')) {
         const b=el.getBoundingClientRect();
-        if (b.width>0 && (b.left<box.left-2 || b.top<box.top-2 || b.right>box.right+2 || b.bottom>box.bottom+2))
+        if (!el.textContent.trim() || !b.width || !b.height) continue;
+        const label=[el.textContent,b.x,b.y,b.width,b.height].join('|');
+        if (positions.has(label)) errors.push(svg.dataset.step+' 同一位置重复排字 '+el.textContent);
+        positions.add(label);
+        if (b.left<box.left-2 || b.top<box.top-2 || b.right>box.right+2 || b.bottom>box.bottom+2)
           errors.push(svg.dataset.step+' 画外文字 '+el.textContent);
       }
     }

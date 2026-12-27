@@ -27,7 +27,7 @@ function Poles({t,s}:{t:Rods;s:number}){
       <rect x={z} y="-26" width={p.right} height="52" rx="6" fill={blue}/>
       {shared>0&&<rect x={z} y="-26" width={shared} height="52" fill={gold} stroke={amber}/>}
     </g>
-    <g opacity={1-clip(turn*5)} fill={ink}>
+    {turn<.2&&<g opacity={1-turn*5} fill={ink}>
       <text x={p.base+p.left/2} y="66">{rodLabel(t.left)}米</text>
       <text x={x+p.right/2} y="66">{rodLabel(t.right)}米</text>
       <path d={'M'+p.base+' 120v-25h'+p.left+'v25M'+x+' 120v-9h'+p.right+'v9'} stroke={ink} strokeWidth="3" fill="none"/>
@@ -36,8 +36,8 @@ function Poles({t,s}:{t:Rods;s:number}){
         <path d={'M'+p.base+' 241v17h'+total+'v-17'} stroke={green} strokeWidth="5" fill="none"/>
         <text x={p.base+total/2} y="312" fill={green}>接好的全长</text>
       </>}
-    </g>
-    {deep&&turn>0&&<g opacity={clip(turn*5-4)} fill={ink}>
+    </g>}
+    {deep&&turn>.8&&<g opacity={turn*5-4} fill={ink}>
       <text x="236" y={Math.max(39,water-19)}>{'露出 '+rodLabel(t.above)+' 米'}</text>
       <path d={'M555 40h21V'+water+'h-21M555 '+water+'h21V296h-21'} stroke={ink} strokeWidth="4" fill="none"/>
       <text x="660" y={Math.min(312,(water+296)/2+13)} fill={green}>水深</text>

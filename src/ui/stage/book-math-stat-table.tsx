@@ -23,6 +23,8 @@ export function StatTablePicture({tool:t,step,fraction}:{tool:StatTable;step:num
   const s=step+fraction,p=Math.max(0,Math.min(1,s-2));
   return <g>
     {groups.flatMap(i=>items.map(j=>{
+      // 移来的整行已经占住目标格时，底下不再重复排表头。
+      if(p===1&&i===from)return null;
       const header=i<0||j<0;
       const focus=from===undefined?(t.byItem?step===j:step===i):s>=1&&i===from;
       return <Tile key={i+','+j} place={cell(i,j)} header={header} focus={focus}

@@ -24,16 +24,19 @@ function Model({tool, close, turn, check, labels, opened=0, marking}:Motion & {m
     p, v:corners(p).map(project), mid:project(p.origin),
   })).sort((a,b)=>a.mid[2]-b.mid[2]);
   return <g textAnchor="middle">
-    {visible.map(({p,v,mid:[x,y]})=>{
+    {visible.map(({p,v,mid:[x,y]},i)=>{
       const slot=p.cell - Number(p.cell>f), fixed=p.cell===f;
       const label=fixed ? '前' : labels?.[slot];
       const active=!fixed && marking && slot===marking.selected && !marking.disabled;
       const blocked=check && (joint && hub ? p.x>=hub.x && p.x<=hub.x+1 && p.y>=hub.y && p.y<=hub.y+1 :
         status.issue==='overlap' && status.overlap.includes(p.cell));
+      const light=dot(p.n,z);
+      // 两片重合的纸共用一个标签，画在最后覆盖这一面的纸上。
+      const shared=blocked && status.issue==='overlap' && tilt>.99 && light>.18 &&
+        !visible.slice(i+1).some(({p:q})=>status.labels[q.cell]===status.labels[p.cell]);
       const fill=blocked ? '#ffce9d' : active ? '#fff1cc' : label ? faceColor[faceNames.indexOf(label)] : '#ecf6f4';
       const color=active || blocked ? orange : fixed ? green : '#457993';
       const d='M'+v.map(([x,y])=>x+' '+y).join('L')+'Z';
-      const light=dot(p.n,z);
       const small=Math.min(...[v[0],v[2]].map(a=>Math.hypot(a[0]-v[1][0],a[1]-v[1][1])));
       const select=marking&&!fixed&&!marking.disabled ? ()=>marking.choose(slot) : undefined;
       return <g key={p.cell} data-face={p.cell} data-face-slot={!fixed&&marking ? slot : undefined}
@@ -46,9 +49,9 @@ function Model({tool, close, turn, check, labels, opened=0, marking}:Motion & {m
           if (faces.some(q=>q.x===p.x+dx && q.y===p.y+dy)) return null;
           return <path key={j} d={path(v[j],v[(j+1)%4])} fill="none" stroke={orange} strokeWidth="4" strokeDasharray="8 5"/>;
         })}
-        {blocked && status.issue==='overlap' && tilt>.99 && light>.18 && small>28 &&
+        {shared && small>28 &&
           <text x={x} y={y+7} fill="#7f3513" fontSize={Math.min(23,small*.3)}>两片</text>}
-        {label && light>.2 && small>20 && <text x={x} y={y+Math.min(11,small*.16)}
+        {label && !shared && light>.2 && small>20 && <text x={x} y={y+Math.min(11,small*.16)}
           fill={ink} fontSize={Math.min(40,small*.48)}>{label}</text>}
         {active && <path d={path(v[0],v[1])} stroke={orange} fill="none" strokeWidth="6"/>}
       </g>;

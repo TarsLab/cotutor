@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 import {operationLawProblem,operationLawTool} from '../src/schema/book-math-operation-law-source.ts';
-import {lawMismatches,lawWork} from '../src/schema/book-math-operation-law.ts';
+import {lawDisplay} from '../src/ui/stage/book-math-law-motion.ts';
+import {lawForm,lawMismatches,lawWork} from '../src/schema/book-math-operation-law.ts';
 import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
 
 for(const law of ['加法交换律','乘法交换律','加法结合律','乘法结合律']){
@@ -82,3 +83,23 @@ for(const t of [{decimal:true,law:'乘法交换律'},{law:'加法结合律',numb
   {law:'加法交换律',decimal:true,numbers:[1.2345,2]}])
   assert.ok(!operationLawTool.safeParse({kind:'operationLaw',...t}).success);
 console.log('小数运算律自拟两边、末尾零及同步验算通过');
+
+// 同数异位也得分开走。按数字框或符号占的宽度逐帧核对，停下时不重复画原式。
+for (const law of Object.keys(lawForm)) for (const reverse of [true, undefined]) {
+  const numbers = law.endsWith('交换律') ? [8888, 8888] : law === '连除' ? [9999, 99, 1] : [9999, 3333, 2222];
+  const tool = operationLawTool.parse({ kind:'operationLaw', law, numbers, reverse });
+  const { first, last } = lawWork(tool);
+  const show = (t:number) => lawDisplay(tool, 1, t);
+  assert.deepEqual(show(0), lawDisplay(tool, 0, 1));
+  assert.deepEqual(show(1), lawDisplay(tool, 2, 0));
+  assert.equal(show(0).map(v => v.value).join(''), first);
+  assert.equal(show(1).map(v => v.value).join(''), first + last);
+  for (let k = 0; k <= 50; k++) {
+    const row = show(k / 50);
+    for (const [i,a] of row.entries()) for (const b of row.slice(i+1)) {
+      const apart = Math.abs(a.x-b.x) >= (a.width*a.scale+b.width*b.scale)/2 - .01;
+      assert.ok(apart || Math.abs(a.y-b.y) >= 39*(a.scale+b.scale), law+' '+k+' '+a.value+' '+b.value);
+    }
+  }
+}
+console.log('运算律正反向变形不重复画原式，交叉时数字和符号互不遮挡');

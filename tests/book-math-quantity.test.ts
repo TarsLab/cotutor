@@ -1,0 +1,30 @@
+/** 正向允许交换分量或乘数，反向要用总量作被减数或被除数。部分填写可还原，未完成不判断。 */
+import assert from 'node:assert/strict';
+import {quantityWork,readTerms,termInk,termMark,type Quantity} from '../src/schema/book-math-quantity.ts';
+import {quantityProblem,quantityTool} from '../src/schema/book-math-quantity-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+
+for (const family of ['购物','分合','行程'] as const) for(const target of [0,1,2]) {
+  const v=[15,3,family==='分合'?18:45],known:Quantity['known']=[v[0],v[1],v[2]];
+  known[target]=null;
+  const t:Quantity={kind:'quantity',known,units:family==='购物'?['元/支','支','元']:family==='行程'?['米/分','分','米']:['名','名','名'],family};
+  const w=quantityWork(t), label=w.names[target];
+  assert.equal(w.result,v[target]);
+  assert.equal(w.formulas.length,target===2?2:1);
+  for(const formula of w.formulas) {
+    const tokens=formula.split(/([+−×÷])/);
+    assert.equal(termMark(family,termInk(family,tokens)),formula);
+    tokens[1]='';
+    assert.deepEqual(readTerms(family,termInk(family,tokens)),tokens);
+    assert.equal(termMark(family,termInk(family,tokens)),undefined);
+  }
+  const blanks:MathBlank[]=[{kind:'terms',family,label},{kind:'expression',label:'列式'},{kind:'digits',label,suffix:t.units[target]}];
+  const keys=[w.formulas,w.expressions,[String(w.result)]];
+  assert.equal(quantityProblem(t,blanks,w.demo,keys),undefined);
+  assert.ok(quantityProblem(t,blanks,w.demo,[['时间÷路程'],...keys.slice(1)]));
+  assert.equal(mathDrawing({tool:t,blanks,prompt:'求解',lines:2}).frames.length,5);
+  assert.ok(!quantityTool.safeParse({...t,known:v}).success);
+}
+assert.equal(termMark('行程',[[[1,1]],[[2,1]],[[3,2]],[[1,2]]]),undefined);
+assert.equal(termMark('购物',[[[1,3]],[[2,4]],[[3,2]]]),'总价÷数量');
+console.log('三类数量关系的顺算、倒推、交换和续填通过');

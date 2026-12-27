@@ -67,6 +67,7 @@ import { ProductPatternPicture } from './book-math-product-pattern.tsx';
 import { ProductCardsPicture } from './book-math-product-cards.tsx';
 import { BoundProductPicture } from './book-math-bound-product.tsx';
 import { BasketPicture } from './book-math-basket.tsx';
+import { QuantityPicture } from './book-math-quantity.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -117,6 +118,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'productCards': return <ProductCardsPicture tool={tool} step={step} fraction={t}/>;
     case 'boundProduct': return <BoundProductPicture tool={tool} step={step} fraction={t}/>;
     case 'basket': return <BasketPicture tool={tool} step={step} fraction={t}/>;
+    case 'quantity': return <QuantityPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

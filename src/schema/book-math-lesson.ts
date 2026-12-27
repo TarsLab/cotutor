@@ -75,6 +75,7 @@ import { productPatternDrawing } from './book-math-product-pattern.ts';
 import { productCardsDrawing, cardMaximumMark } from './book-math-product-cards.ts';
 import { boundProductDrawing } from './book-math-bound-product.ts';
 import { basketDrawing, basketMark } from './book-math-basket.ts';
+import { quantityDrawing, termMark } from './book-math-quantity.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -314,6 +315,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'basket':
       basketDrawing(tool, drawing);
       break;
+    case 'quantity':
+      quantityDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -379,6 +383,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'placeKeys') return placeMark(blank, strokes);
   if (blank.kind === 'cardMaximum') return cardMaximumMark(blank.cards,strokes);
   if (blank.kind === 'baskets') return basketMark(blank.columns,strokes);
+  if (blank.kind === 'terms') return termMark(blank.family,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

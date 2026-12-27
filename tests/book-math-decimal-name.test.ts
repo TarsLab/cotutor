@@ -1,6 +1,6 @@
 /** 验证按数字串读数。几种写法数值相等时，读出来的位数仍应与图上相同。 */
 import assert from 'node:assert/strict';
-import { decimalVoices,nameColumns,type DecimalName } from '../src/schema/book-math-decimal-name.ts';
+import { nameValue,decimalVoices,nameColumns,type DecimalName } from '../src/schema/book-math-decimal-name.ts';
 import { decimalNameProblem,decimalNameTool } from '../src/schema/book-math-decimal-name-source.ts';
 import { mathDrawing } from '../src/schema/book-math-lesson.ts';
 
@@ -21,5 +21,21 @@ for(let i=0;i<10000;i++){
 }
 assert.equal(decimalNameTool.safeParse({...make('3.12'),rods:true}).success,true);
 assert.equal(decimalNameTool.safeParse({...make('3.02'),rods:true}).success,false);
-for(const bad of ['01.1','0.100','.5','1.','12','-1.5'])assert.equal(decimalNameTool.safeParse(make(bad)).success,false);
+for(const bad of ['01.1','0.10000','.5','1.','12','-1.5'])assert.equal(decimalNameTool.safeParse(make(bad)).success,false);
 console.log('读数和算筹示例，逐个验证一万个两位小数的顺序与数位');
+for(const [number,word] of [
+  ['0.058','零点零五八'],['340.09','三百四十点零九'],['0.100','零点一零零'],
+  ['8848.86','八千八百四十八点八六'],['40075.70','四万零七十五点七零'],['99999.0001','九万九千九百九十九点零零零一'],
+]){
+  const t=decimalNameTool.parse({kind:'decimalName',value:word,write:true});
+  assert.equal(nameValue(t),number);
+  assert.equal(decimalVoices(number).join(''),word);
+  const cell={kind:'decimalKeys' as const,label:'写数',mode:'原样' as const};
+  assert.equal(decimalNameProblem(t,[cell],[[number]],[number]),undefined);
+  assert.ok(decimalNameProblem(t,[cell],[[number+'0']],[number]));
+  const r=decimalNameTool.parse(make(number));
+  assert.equal(decimalNameProblem(r,[{...cell,mode:'读法'}],[[word]],[word]),undefined);
+  assert.ok(nameColumns(number).every(c=>c.x>=46&&c.x<=754&&c.width>47));
+}
+for(const value of ['零点','零点十分','点零二','三点二点六','12.5','十万点零','零点零一一二三'])
+  assert.equal(decimalNameTool.safeParse({kind:'decimalName',value,write:true}).success,false);

@@ -6,7 +6,7 @@ import {alignedDecimals} from './book-math-metric.ts';
 import {decimalCanonical} from './book-math-decimal-keys.ts';
 export type DecimalColumn=Extract<MathTool,{kind:'decimalColumn'}>;
 type Seat=Pick<Extract<MathBlank,{kind:'columnSeat'}>,'rows'>;
-type Terms=Pick<DecimalColumn,'values'|'sign'|'verify'>;
+type Terms={values:string[];sign:'+'|'−';verify?:true};
 const places=['千分位','百分位','十分位','个位','十位','百位','千位','万位'];
 export const seatInk=(offsets:number[]):Point[][]=>offsets.map(x=>[[x+3,7]]);
 export function seatOffsets({rows}:Seat,ink:Point[][]){

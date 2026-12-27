@@ -50,6 +50,7 @@ import { BraceFrameLab } from './book-math-brace-frame.tsx';
 import { PolygonFanLab } from './book-math-polygon-fan.tsx';
 import { JoinCornersLab } from './book-math-join-corners.tsx';
 import { CountTrianglesLab } from './book-math-count-triangles.tsx';
+import { SurveyProductLab } from './book-math-survey-product.tsx';
 import { DecimalProductLab, DotPaper } from './book-math-decimal-product.tsx';
 import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx';
 import { RideRoutesLab } from './book-math-ride-routes.tsx';
@@ -220,6 +221,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
       {part.tool.kind === 'placeValue' && part.tool.listen &&
         <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
+      {part.tool.kind === 'surveyProduct' && <SurveyProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'decimalProduct' && (part.tool.work || part.tool.mode === '变倍' || part.tool.mode === '验算') &&
         <DecimalProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}

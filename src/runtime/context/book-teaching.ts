@@ -5,6 +5,7 @@
 import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
+import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
 import { dealText, readDeal } from '../../schema/book-math-digit-game.ts';
 import { longDigits } from '../../schema/book-math-calculator.ts';
@@ -311,6 +312,13 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const obs=sampleRecord(slot.part.tool,data);
       return position+'核对书上假设下的推算。'+(obs?'孩子另记了实测值，按这个条件讨论差异。'+obs+'。':'');
+    }
+    if (graph.kind==='baskets' && slot.part.tool.kind==='basket') {
+      const shop=slot.part.tool, state=readBaskets(graph.columns,strokes);
+      if (!state) return position;
+      const items=state.rows.filter(r=>r.chosen).map(r=>basketLine(shop,r.counts));
+      return position+'记下了'+state.rows.length+'种买法，选中'+items.length+'种。'+
+        (items.length?items.join('，')+'。':'')+(state.draft.some(Boolean)?'还在摆'+basketLine(shop,state.draft)+'。':'');
     }
     if (graph.kind==='cardMaximum') {
       const picks=readPicks(graph.cards,strokes);

@@ -1,0 +1,14 @@
+/* 每件商品单列，窄屏仍保留增减数量的触点。选中的整条记录进入作答图。 */
+.bk-basket { width:min(100%,460px); margin:.45em auto; font-size:clamp(17px,3vw,22px); }
+.bk-basket-item,.bk-basket-count { padding:.35em .2em; margin:0 auto .3em; }
+.bk-basket-count { background:#eff6f2; border-radius:.5em; text-align:center; }
+.bk-basket-item { display:flex; align-items:center; justify-content:space-between; gap:.3em; border-bottom:1px solid #cee0df; }
+.bk-basket-item small { color:#315978; display:block; font-size:.9em; }
+.bk-basket button { touch-action:manipulation; }
+.bk-basket button:disabled[data-paper-nav],.bk-basket [data-paper-nav] button:disabled { opacity:.35; }
+.bk-basket .bk-math-options { gap:5px; }
+.bk-basket .bk-math-options button { min-height:42px; padding:.22em .38em; line-height:1.35; }
+.bk-basket-item .bk-math-options { flex:none; }
+.bk-basket-item .bk-math-options button { width:40px; font-size:22px; padding:0; }
+.bk-basket-item strong { min-width:1.3em; text-align:center; }
+.bk-basket p { color:#24665c; font-size:.9em; margin:.8em 0 .4em; }

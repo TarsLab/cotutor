@@ -67,14 +67,47 @@ function Graph({tool:t,values,lab,focus,active,progress=1,mask}:GraphProps){
 }
 
 export function BarChartPicture({tool:t,step,fraction}:{tool:BarChart;step:number;fraction:number}){
+  if(t.ask==='查表'&&t.catalog){
+    const focus=t.series[Math.floor((step-1)/2)];
+    return <g textAnchor="middle" fill={ink} fontSize={26}>
+      <text x="400" y="40" fontSize="31">主名录 · 按批次查项目数</text>
+      {t.catalog.map((f,i)=><g key={i} transform={'translate('+(243+314*i)+' 0)'}>
+        <text y="78">{f.batch}（{f.year} 年）</text>
+        {f.rows.map(([name,n],j)=>{
+          const active=step>0&&(step-1)%2===i&&name===focus?.name;
+          return <g key={name} transform={'translate(0 '+(106+j*46)+')'}>
+            <rect x="-143" y="-20" width="286" height="42" rx="5" fill={active?'#ffe39a':'#e4f0f3'}/>
+            <text x="-128" y="10" textAnchor="start" fontSize={Math.min(26,162/name.length)}>{name}</text>
+            <text x="124" y="10" textAnchor="end">{n} 项</text>
+          </g>;
+        })}
+      </g>)}
+    </g>;
+  }
   const order=chartFocus(t), i=step-(t.series.length>1?3:2), focus=order[i], build=t.ask==='作图';
   const values=chartSlots(t).map(s=>!build||s.given||order.indexOf(s.col)<=i?s.value:undefined);
   return <Graph tool={t} values={values} focus={focus} progress={build?fraction:1} mask={i>=0?t.row:undefined}/>;
 }
 
-type Props={source?:{index:number;tool:BarChart};groups:string[][];tool:BarChart;id:string;paper:string;disabled:boolean;at(k:string):Point[][];
+export function CatalogLab({tool:t}:{tool:BarChart}){
+  const [batch,open]=useState<number>(),[section,choose]=useState<1|2>(1);
+  const sheet=batch===undefined?undefined:t.catalog?.[batch];
+  return <div className="bk-catalog" data-paper-nav>
+    <div>国家级非遗代表性项目名录 · 节选</div>
+    <div className="bk-math-options">{t.catalog?.map((f,i)=><button key={i} type="button" aria-pressed={batch===i}
+      onClick={()=>{open(i===batch?undefined:i);choose(1);}}>{f.batch}（{f.year} 年）</button>)}</div>
+    {sheet&&<>
+      <div>{sheet.reference}</div>
+      <div className="bk-math-options">{(['主名录','扩展项目'] as const).map((s,i)=>
+        <button key={s} type="button" aria-pressed={section===i+1} onClick={()=>choose(i===0?1:2)}>{s}</button>)}</div>
+      <table><tbody>{sheet.rows.map(r=><tr key={r[0]}><th scope="row">{r[0]}</th><td>{r[section]} 项</td></tr>)}</tbody></table>
+    </>}
+  </div>;
+}
+
+type Props={copied?:(string|undefined)[];source?:{index:number;tool:BarChart};groups:string[][];tool:BarChart;id:string;paper:string;disabled:boolean;at(k:string):Point[][];
   change(k:string,ink:Point[][]):void;note(k:string,ink:Point[][]):void};
-export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,groups}:Props) {
+export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,groups,copied}:Props) {
   const survey=t.ask==='调查',draw=t.ask==='作图',editable=draw||survey;
   const slots=chartSlots(t),free=slots.filter(s=>!s.given);
   const [active,select]=useState(free[0].i),[mask,filter]=useState<number>(),[scale,resize]=useState(t.step);
@@ -143,8 +176,8 @@ export function BarChartLab({tool:t,id,paper,disabled,at,change,note,source,grou
       <span>每格</span>{[t.step,...t.scales].map(x=><button type="button" key={x} aria-pressed={scale===x}
         onClick={()=>resize(x)} disabled={disabled}>{x}{t.unit}</button>)}
     </div>}
-    {draw && <div className="bk-chart-source">{t.series.map(s=><div key={s.name}>
-      <b style={{color:edge[s.color]}}>{s.name}</b>{t.items.map((item,j)=><span key={item}>{item} {s.values![j]}</span>)}
+    {draw && <div className="bk-chart-source">{copied&&<div>沿用你查到的项目数</div>}{t.series.map((s,r)=><div key={s.name}>
+      <b style={{color:edge[s.color]}}>{s.name}</b>{t.items.map((item,j)=><span key={item}>{item} {s.values![j]??copied?.[2*r+j-s.values!.length]??'□'}</span>)}
     </div>)}</div>}
     <div ref={windowRef} className="bk-chart-window" data-zoomed={zoom||undefined}>
     <svg viewBox={'0 0 '+width+' '+height} className="bk-chart-board" data-edit={editable||undefined}

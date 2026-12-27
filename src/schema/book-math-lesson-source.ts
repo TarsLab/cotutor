@@ -59,6 +59,7 @@ import { divisionProblem, divisionTool } from './book-math-division-source.ts';
 import { longProductTool, longProductProblem } from './book-math-long-product-source.ts';
 import { protractorTool, protractorProblem, rayShape } from './book-math-protractor-source.ts';
 import { placeValueTool, placeValueProblem, placeKeysShape } from './book-math-place-value-source.ts';
+import { drawnSource, sameChart } from './book-math-bar-chart.ts';
 import { barChartTool, barChartProblem, barHeightsShape } from './book-math-bar-chart-source.ts';
 import { courierTool, courierProblem, commandsShape } from './book-math-courier-source.ts';
 import { digitGameTool, digitGameProblem, dealShape } from './book-math-digit-game-source.ts';
@@ -495,6 +496,12 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (issue) return issue;
     }
     if (part.tool.kind === 'barChart') {
+      const t=part.tool;
+      if(t.catalog&&t.ask!=='查表'){
+        const earlier=a.parts[i-1]?.tool;
+        if(t.ask==='作图'?(earlier?.kind!=='barChart'||earlier.ask!=='查表'||!sameChart(earlier,t)):!drawnSource(a.parts,i))
+          return '请在查表后按同一份资料作图，再读自己画的图';
+      }
       const issue = barChartProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }

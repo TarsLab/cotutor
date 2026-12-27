@@ -16,3 +16,9 @@
 .bk-chart-window[data-zoomed] .bk-chart-board { min-width:660px; max-height:none; touch-action:pan-x pan-y; cursor:auto; }
 .bk-chart-zoom { font-size:max(15px,.86em); }
 @media (min-width:780px) { .bk-chart-zoom:has(button[aria-pressed=false]) { display:none; } }
+
+.bk-catalog { display: grid; justify-items: center; gap: 8px; text-align: center; padding: .5rem 0; }
+.bk-catalog table { width: min(100%,24rem); border-collapse: collapse; }
+.bk-catalog th, .bk-catalog td { border-bottom: 1px solid #c4dadc; padding: .35rem; }
+.bk-catalog th { text-align: left; font-weight: 500; }
+.bk-catalog td { text-align: right; color: #183c50; }

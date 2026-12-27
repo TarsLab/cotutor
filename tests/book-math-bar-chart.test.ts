@@ -44,3 +44,31 @@ const parts=[{tool:book},{tool:{...book,ask:'最多' as const,given:undefined}},
 assert.equal(drawnSource(parts,1)?.index,0);
 assert.equal(drawnSource(parts,2),undefined);
 console.log('刻度和半格、复合图例、横向与纵向直条、调查、并列和原笔回看通过');
+
+const lookup:BarChart={
+  kind:'barChart',items:['第一批','第二批','第三批','第四批','第五批'],unit:'项',step:20,ticks:5,ask:'查表',
+  series:[{name:'传统音乐',color:'蓝',values:[72,67,16]},{name:'民间文学',color:'红',values:[31,53,41]}],
+  catalog:[{batch:'第四批',year:2014,reference:'国发〔2014〕59号',rows:[['民间文学',30,7],['传统音乐',15,19]]},
+           {batch:'第五批',year:2021,reference:'国发〔2021〕8号',rows:[['民间文学',12,9],['传统音乐',19,8]]}],
+};
+assert.ok(barChartTool.safeParse(lookup).success);
+const lookups=lookup.series.flatMap(s=>lookup.catalog!.map((f,i)=>({kind:'choice' as const,label:f.batch+s.name,onPage:true as const,
+  choices:i?['8','9','12','19']:['7','15','19','30']})));
+const expected=['15','19','30','12'];
+assert.deepEqual(chartAnswers(lookup),expected);
+const match=(values:string[])=>barChartProblem(lookup,lookups,[chartDemo(lookup)],values.map(v=>[v]));
+assert.equal(match(expected),undefined);
+assert.ok(match(['19','8','7','9']));
+assert.ok(match(['30','12','15','19']));
+const complete:BarChart={...lookup,ask:'作图',given:[0,1,2,3,4,5]};
+assert.ok(barChartTool.safeParse(complete).success);
+assert.deepEqual(chartAnswers(complete),['15、30、19、12']);
+assert.deepEqual(chartAnswers({...lookup,ask:'最多',row:0}),['第一批']);
+assert.deepEqual(chartAnswers({...lookup,ask:'最少',row:1}),['第五批']);
+assert.deepEqual(lookup.series.map(s=>s.values),[[72,67,16],[31,53,41]]);
+for(const bad of [{...lookup,catalog:undefined},{...lookup,catalog:[...lookup.catalog!].reverse()},
+  {...lookup,series:[lookup.series[0],{name:'民歌',values:[1,2,3],color:'红'}]},
+  {...complete,given:[0,1,2,3,4,6]},{...complete,given:undefined}]){
+  assert.ok(!barChartTool.safeParse(bad).success);
+}
+console.log('主名录、扩展项目、逐行查表与逐批作图通过');

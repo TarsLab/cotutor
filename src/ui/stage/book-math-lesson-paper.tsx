@@ -35,7 +35,7 @@ import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
 import { DigitGameLab } from './book-math-digit-game.tsx';
 import { CourierLab } from './book-math-courier.tsx';
-import { BarChartLab } from './book-math-bar-chart.tsx';
+import { BarChartLab, CatalogLab } from './book-math-bar-chart.tsx';
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
 import { MosaicPaper } from './book-math-mosaic.tsx';
@@ -213,9 +213,12 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/> }
       {part.tool.kind === 'courier' && <CourierLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/> }
-      {part.tool.kind === 'barChart' && <BarChartLab tool={part.tool} id={groups[group][0]}
+      {part.tool.kind === 'barChart' && (part.tool.ask==='查表'?<CatalogLab tool={part.tool}/>:
+        <BarChartLab tool={part.tool} id={groups[group][0]}
+        copied={part.tool.catalog&&part.tool.ask==='作图'?rows[group-1].blanks.map((b,k)=>
+          b.kind==='choice'?mathSelections(at(groups[group-1][k]),b.choices)[0]:undefined):undefined}
         source={drawnSource(rows,group)} groups={groups}
-        paper={lessonExtras(zone,group)[2]} {...{ disabled, at, change, note }}/> }
+        paper={lessonExtras(zone,group)[2]} {...{ disabled, at, change, note }}/>) }
       {part.tool.kind === 'protractor' && <ProtractorLab tool={part.tool}
         id={part.blanks[0]?.kind==='ray'?groups[group][0]:undefined}
         disabled={disabled} ink={part.blanks[0]?.kind==='ray'?at(groups[group][0]):[]}

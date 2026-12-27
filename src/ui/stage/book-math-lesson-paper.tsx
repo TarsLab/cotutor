@@ -41,7 +41,7 @@ import { SplitProductLab } from './book-math-split-product.tsx';
 import { DecimalKeys } from './book-math-decimal-keys.tsx';
 import { DecimalTrackLab } from './book-math-decimal-track.tsx';
 import { DecimalPaintLab } from './book-math-decimal-paint.tsx';
-import { MetricRankLab } from './book-math-metric-rank.tsx';
+import { MetricRankLab, RankList } from './book-math-metric-rank.tsx';
 import { DecimalShiftLab } from './book-math-decimal-shift.tsx';
 import { TriangleHeightLab } from './book-math-triangle-height.tsx';
 import { TriangleSortLab } from './book-math-triangle-sort.tsx';
@@ -168,7 +168,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -371,6 +371,11 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
+        if (part.tool.kind==='runningScores'&&blank.kind==='rankCards'){
+          const id=groups[group][index];
+          return <RankList key={id} id={id} names={blank.names} labels={blank.names} ascending={false}
+            title={blank.label} ink={at(id)} disabled={disabled} onChange={ink=>change(id,ink)}/>;
+        }
         if (pair(index - 1) || writtenByTool.has(blank.kind)) return null;
         const id = groups[group][index];
         if (pair(index)) {

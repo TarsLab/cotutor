@@ -124,6 +124,7 @@ import { triangleAnglesTool, triangleAnglesProblem } from './book-math-triangle-
 import { countTrianglesTool, countTrianglesProblem } from './book-math-count-triangles-source.ts';
 import { decimalColumnTool, decimalColumnProblem, columnSeatShape } from './book-math-decimal-column-source.ts';
 import { decimalMixTool, decimalMixProblem } from './book-math-decimal-mix-source.ts';
+import { runningScoresTool, runningScoresProblem } from './book-math-running-scores-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -146,7 +147,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -295,7 +296,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'factorCut' && (part.tool.kind !== 'splitProduct' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'scalePoints' && (part.tool.kind !== 'decimalTrack' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'decimalFill' && (part.tool.kind !== 'decimalPaint' || printed.includes(id))) return '请在这题的教具上独立操作';
-      if (b.kind === 'rankCards' && (part.tool.kind !== 'metricRank' || printed.includes(id))) return '请在这题的教具上独立操作';
+      if (b.kind === 'rankCards' && (part.tool.kind !== 'metricRank' && part.tool.kind !== 'runningScores' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'altitude' && (part.tool.kind !== 'triangleHeight' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'diagonals' && (part.tool.kind !== 'polygonFan' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'columnSeat' && (part.tool.kind !== 'decimalColumn' || printed.includes(id))) return '请在这题的教具上独立操作';
@@ -821,6 +822,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'decimalMix') {
       const issue = decimalMixProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'runningScores') {
+      const issue = runningScoresProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

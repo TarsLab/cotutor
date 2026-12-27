@@ -1,6 +1,7 @@
 /** 数学独立作答只排原题、题图和空格。跟学用过的路线、图中结果和老师的示范都不搬到答卷。 */
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
+import { MosaicPaper } from './book-math-mosaic.tsx';
 import { StridePaper } from './book-math-transfer.tsx';
 import { FleetPaper } from './book-math-rental.tsx';
 import { TripPaper } from './book-math-meeting.tsx';
@@ -131,6 +132,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             ? <AnglePaper {...{ id, disabled }} field={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'outline'
             ? <OutlinePaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
+            : blank.kind === 'mosaicTiles'
+            ? <MosaicPaper {...{ id, disabled }} blank={blank} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'strides' && part.tool.kind === 'transfer'
             ? <StridePaper {...{ id, disabled }} tool={part.tool} ink={at(id)} onChange={ink => change(id, ink)}/>
             : blank.kind === 'trace' && part.tool.kind === 'straight'

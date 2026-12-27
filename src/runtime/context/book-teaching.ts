@@ -9,6 +9,7 @@ import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
 import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.ts';
+import { tileRead, tileContour, mat, stampNames } from '../../schema/book-math-mosaic.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
@@ -339,6 +340,15 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         return head + (sides ? '相邻两边各长'+sides.map(n=>Number(n.toFixed(2))).join('格和')+'格，四个角都是直角。' :
           corners ? '封闭图形有'+corners.length+'条边。' : '可以请孩子检查有没有交叉或原路折返。');
       }).join('');
+    }
+    if (graph.kind === 'mosaicTiles') {
+      const ss=tileRead(graph.kit,strokes);
+      if(!ss?.length)return position;
+      const c=tileContour(graph.kit,ss), names=stampNames(graph.kit);
+      return position+'孩子摆了'+ss.length+'块，题目要再摆的总数是'+mat(graph.kit).count+'块。'+
+        '从左上起，按每块外框的左上格定位。'+ss.map(([i,r,x,y])=>
+          names[i]+'在第'+(y+1)+'行第'+(x+1)+'列'+(r>=4?'，翻过面':'')+'，顺时针转了'+(r%4)+'次四分之一圈').join('。')+
+        '。当前拼图'+(c.issue??'外面一圈有'+c.corners.length+'条边')+'。';
     }
     if (graph.kind === 'angles') {
       const rows = readAngles(graph, strokes);

@@ -24,6 +24,7 @@ import { motionTool, overlayTool, overlayProblem } from './book-math-motion-sour
 import { paperCutTool, cutoutProblem } from './book-math-paper-cut-source.ts';
 import { turnTool, turnProblem } from './book-math-turn-series-source.ts';
 import { polygonTool, polygonProblem, outlineShape } from './book-math-polygon-source.ts';
+import { mosaicTool, mosaicProblem, mosaicShape } from './book-math-mosaic-source.ts';
 import { placeSumTool, sumProblem } from './book-math-place-sum-source.ts';
 import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
@@ -39,7 +40,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -53,6 +54,7 @@ const tool = z.discriminatedUnion('kind', [
 const field = { label: text(40), suffix: text(12).optional() };
 const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...outlineShape }),
+  z.strictObject({ ...field, ...mosaicShape }),
   z.strictObject({ ...field, ...shadeShape }),
   z.strictObject({ ...field, ...traceShape }),
   z.strictObject({ ...field, ...angleShape }),
@@ -115,6 +117,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         if (issue || printed.includes(id) || part.coupled) return issue ?? '连线请单独放在作答区';
       }
       if (b.kind === 'outline' && (part.tool.kind !== 'polygon' || printed.includes(id))) return '画多边形请用独立点阵或方格';
+      if (b.kind === 'mosaicTiles' && (part.tool.kind !== 'mosaic' || printed.includes(id))) return '拼板请用独立方格';
       if (b.kind === 'strides' && (part.tool.kind !== 'transfer' || printed.includes(id))) return '移取长度请用独立的作图格';
       if (b.kind === 'fleet' && (part.tool.kind !== 'rental' || printed.includes(id))) return '租船方案请用独立的记录格';
       if (b.kind === 'trip' && (part.tool.kind !== 'meeting' || printed.includes(id))) return '两人的位置请用独立的路程图';
@@ -241,6 +244,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'polygon') {
       const issue = polygonProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'mosaic') {
+      const issue = mosaicProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeSum') {

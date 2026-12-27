@@ -8,12 +8,12 @@ import { swipe, tap, type Point } from './book-lesson-story.ts';
 
 export type Tangram = Extract<MathTool,{kind:'tangram'}>;
 export const tileNames=['橙','绿','红','粉','蓝','黄','紫'];
-const vertices:Point[][]=[
+export const tangramGrid:Point[][]=[
   [[0,0],[0,4],[2,2]], [[0,0],[4,0],[2,2]], [[4,2],[4,4],[2,4]],
   [[4,0],[4,2],[3,1]], [[1,3],[3,3],[2,2]],
   [[2,2],[3,1],[4,2],[3,3]], [[0,4],[1,3],[3,3],[2,4]],
 ];
-export const puzzle:Point[][]=vertices.map(p=>p.map(([x,y])=>[264+x*68,34+y*68]));
+export const puzzle:Point[][]=tangramGrid.map(p=>p.map(([x,y])=>[264+x*68,34+y*68]));
 export function compareTiles(mid:number, small:number) {
   function triangle(x:number,n:number):Point[] { return [[x,274],[x+n,274],[x+n,274-n]]; }
   return [triangle(74,222),triangle(74+315*(1-mid),111*Math.SQRT2),triangle(74+535*(1-small),111)];

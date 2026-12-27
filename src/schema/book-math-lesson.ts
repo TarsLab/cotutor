@@ -112,6 +112,7 @@ import { decimalTrackDrawing, scalePointsMark } from './book-math-decimal-track.
 import { decimalPaintDrawing, decimalFillMark } from './book-math-decimal-paint.ts';
 import { decimalProofDrawing } from './book-math-decimal-proof.ts';
 import { decimalRewriteDrawing } from './book-math-decimal-rewrite.ts';
+import { decimalCompareDrawing } from './book-math-decimal-compare.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -458,6 +459,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'decimalRewrite':
       decimalRewriteDrawing(tool, drawing);
+      break;
+    case 'decimalCompare':
+      decimalCompareDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

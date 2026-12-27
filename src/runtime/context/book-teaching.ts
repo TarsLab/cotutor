@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
 import { rightAt } from '../../schema/book-math-straight.ts';
 import { readFleet, fleetName } from '../../schema/book-math-rental.ts';
@@ -289,6 +290,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind === 'commands') {
+      const p=readCommands(strokes);
+      return position+(p?.codes.length?'孩子编排的指令是'+programText(p)+'。执行结果为'+commandMark(strokes)+'。':'还没有编排指令。');
+    }
     if (slot.part.tool.kind === 'barChart' && (graph.kind === 'barHeights' || slot.part.tool.ask === '调查')) {
       const chart=slot.part.tool, survey=chart.ask==='调查';
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));

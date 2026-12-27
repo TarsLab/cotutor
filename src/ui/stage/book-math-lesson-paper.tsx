@@ -4,6 +4,7 @@ import { byDigit, productDraft } from '../../schema/book-math-long-product.ts';
 import { ProtractorLab } from './book-math-protractor.tsx';
 import { PlaceValueLab } from './book-math-place-value.tsx';
 import { drawnSource } from '../../schema/book-math-bar-chart.ts';
+import { CourierLab } from './book-math-courier.tsx';
 import { BarChartLab } from './book-math-bar-chart.tsx';
 import { CompassLab } from './book-math-compass.tsx';
 import { OutlinePaper } from './book-math-polygon.tsx';
@@ -100,7 +101,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -111,6 +112,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
         ids={groups[group]} {...{ disabled, at, change }}/> }
+      {part.tool.kind === 'courier' && <CourierLab tool={part.tool} id={groups[group][0]}
+        disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/> }
       {part.tool.kind === 'barChart' && <BarChartLab tool={part.tool} id={groups[group][0]}
         source={drawnSource(rows,group)} groups={groups}
         paper={lessonExtras(zone,group)[2]} {...{ disabled, at, change, note }}/> }
@@ -180,7 +183,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1) || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
+        if (pair(index-1) || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');

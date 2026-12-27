@@ -1,0 +1,9 @@
+/* 控制键按行回绕，走过的指令与正在编辑的指令有各自的标记。 */
+.bk-courier { width:min(100%,670px); margin:.45em auto; text-align:center; font-size:max(16px,.82em); color:#204d5f; }
+.bk-courier svg { display:block; width:100%; max-height:min(42vh,300px); margin:.35em auto; }
+.bk-courier-read { font-weight:600; line-height:1.45; color:#08655b; }
+.bk-courier .bk-math-options { margin:.35em auto; gap:.38em; }
+.bk-courier .bk-math-options button { padding:.32em .58em; min-height:40px; font-variant-numeric:tabular-nums; }
+.bk-courier .bk-math-options button:disabled { opacity:.55; }
+.bk-courier .bk-math-options button[data-active] { outline:3px solid #e5a234; outline-offset:1px; }
+.bk-courier-program { margin:.6em auto; padding:.35em; border-radius:.65em; background:#edf7f7; }

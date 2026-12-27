@@ -69,6 +69,7 @@ import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
+import { integerRows, readRing } from '../../schema/book-math-integer-rings.ts';
 import { mathMark } from '../../schema/book-math-lesson.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
@@ -722,10 +723,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // 听写和原格选择用孩子自己的文字回显。选项序号不能当作笔尖点列画回课本。
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
     const oral = c.option ? mathMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
-    if (!oral || c.option?.unmarked === oral) return;
+    if (!oral || c.option?.kind === 'choice' && c.option.unmarked === oral) return;
     const text = c.option ? oral : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
-    return { text, x: (l + r) / 2, y: (t + b) / 2, size: Math.min((b - t) * .8, (r - l) / text.length) };
+    const x = (l + r) / 2, y = (t + b) / 2;
+    if (c.option?.kind === 'integers') {
+      const rows = integerRows(readRing(c.option, strokes) ?? []);
+      const pitch = (b - t) * .84 / rows.length;
+      const size = Math.min(pitch * .9, (r - l) / 15);
+      return rows.map((row,i) => ({ text: row.join(' '), x, y:y + (i - (rows.length - 1) / 2) * pitch, size }));
+    }
+    return [{ text, x, y, size: Math.min((b - t) * .8, (r - l) / text.length) }];
   };
   const inProse = (box: Box) => !!proseWork.current?.places.some(p => [...p.blanks.values()].some(b => overlaps(b, box)));
   const paintCells = (): void => {
@@ -738,12 +746,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const st = written[c.id];
       // 跟学题的字另外存着，以前写在这一格的不再画，免得两份叠在一起
       if (!st?.length || inProse(c.box)) continue;
-      const line = oralLine(c, st);
-      if (line) {
-        const label = el('text', { x: String(line.x), y: String(line.y), 'font-size': String(line.size),
-          'text-anchor': 'middle', 'dominant-baseline': 'central', fill: cellInk(c), 'data-cell': c.id });
-        label.textContent = line.text;
-        out.push(label);
+      const lines = oralLine(c, st);
+      if (lines) {
+        for (const line of lines) {
+          const label = el('text', { x: String(line.x), y: String(line.y), 'font-size': String(line.size),
+            'text-anchor': 'middle', 'dominant-baseline': 'central', fill: cellInk(c), 'data-cell': c.id });
+          label.textContent = line.text;
+          out.push(label);
+        }
         continue;
       }
       if (c.equation) {
@@ -2619,10 +2629,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     for (const c of cellsHere()) {
       if (!written[c.id]?.length || inProse(c.box)) continue;
       ctx.strokeStyle = cellInk(c);
-      const line = oralLine(c, written[c.id]);
-      if (line) {
+      const lines = oralLine(c, written[c.id]);
+      if (lines) {
         ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = cellInk(c);
-        ctx.font = line.size + 'px sans-serif'; ctx.fillText(line.text, line.x, line.y); ctx.restore();
+        for (const line of lines) {
+          ctx.font = line.size + 'px sans-serif';
+          ctx.fillText(line.text, line.x, line.y);
+        }
+        ctx.restore();
         continue;
       }
       if (c.equation) {

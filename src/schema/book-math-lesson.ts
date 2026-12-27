@@ -55,6 +55,7 @@ import { partitionDrawing, dividerMark } from './book-math-partition.ts';
 import { gardenDrawing } from './book-math-garden.ts';
 import { awardsDrawing } from './book-math-awards.ts';
 import { vennDrawing, memberMark } from './book-math-venn.ts';
+import { integerRingsDrawing, integerMark } from './book-math-integer-rings.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -241,6 +242,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'venn':
       vennDrawing(tool, drawing);
       break;
+    case 'integerRings':
+      integerRingsDrawing(tool, drawing);
+      break;
     case 'placeSum':
       sumDrawing(tool, drawing);
       break;
@@ -305,6 +309,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'paint') return paintMark(blank, strokes);
   if (blank.kind === 'dividers') return dividerMark(blank, strokes);
   if (blank.kind === 'members') return memberMark(blank, strokes);
+  if (blank.kind === 'integers') return integerMark(blank, strokes);
   if (blank.kind === 'strides') return strideMark(blank, strokes);
   if (blank.kind === 'fleet') return fleetMark(blank, strokes);
   if (blank.kind === 'trip') return tripMark(blank, strokes);

@@ -1,0 +1,10 @@
+/* 工作区的格点间隔随屏宽缩放。小屏可用方向键逐格摆放。 */
+.bk-assembly { width:min(100%,560px); margin:.5em auto; text-align:center; color:#345765; }
+.bk-assembly-board { display:block; width:100%; touch-action:none; margin:.3em auto; background:#f9fcfa; border-radius:12px; }
+.bk-assembly-board polygon { cursor:grab; }
+.bk-assembly .bk-math-options { gap:5px; margin-top:.35em; }
+.bk-assembly .bk-math-options button { display:inline-grid; place-items:center; min-height:44px; min-width:44px;
+  border-radius:10px; border:2px solid #aac6c7; background:white; color:#1c4858; font:inherit; padding:.1em .27em; touch-action:manipulation; }
+.bk-assembly .bk-math-options button[aria-pressed] { padding:0; }
+.bk-assembly .bk-math-options button[aria-pressed=true] { background:#e0f6f0; border-color:#14726b; }
+.bk-assembly .bk-math-options button:disabled { opacity:.42; }

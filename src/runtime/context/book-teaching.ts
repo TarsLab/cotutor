@@ -10,6 +10,7 @@ import { squareRecord } from '../../schema/book-math-set-square.ts';
 import { readEdges, edgeName } from '../../schema/book-math-edge-sort.ts';
 import { tracedLoops } from '../../schema/book-math-shape-hunt.ts';
 import { readPaperCuts, cutSummary } from '../../schema/book-math-paper-slice.ts';
+import { readAssembly, assemblyName, pieceNames } from '../../schema/book-math-tile-assembly.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -339,6 +340,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='sliceLines') {
       const work=readPaperCuts(graph.task,strokes);
       return position+(work?cutSummary(work):'');
+    }
+    if (graph.kind==='assembly') {
+      const pieces=readAssembly(strokes);
+      return position+(pieces?.length?'选了'+pieces.map(([k,r,x,y])=>pieceNames[k]+'放在第'+(x+1)+'列第'+(y+1)+'行'+
+        (r>=4?'，翻面后':'，')+'顺时针转'+r%4+'个直角').join('。')+'。外框为'+(assemblyName(pieces)??'尚未围成四边形')+'。':'');
     }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);

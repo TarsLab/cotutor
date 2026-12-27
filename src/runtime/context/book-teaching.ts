@@ -5,6 +5,7 @@
 import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
+import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
 import { dealText, readDeal } from '../../schema/book-math-digit-game.ts';
 import { longDigits } from '../../schema/book-math-calculator.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
@@ -310,6 +311,14 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const obs=sampleRecord(slot.part.tool,data);
       return position+'核对书上假设下的推算。'+(obs?'孩子另记了实测值，按这个条件讨论差异。'+obs+'。':'');
+    }
+    if (graph.kind==='cardMaximum') {
+      const picks=readPicks(graph.cards,strokes);
+      if (!picks) return position;
+      const chosen=picks.chosen;
+      return position+'孩子已记下'+picks.list.length+'种摆法。'+
+        (chosen?'选的是'+productLine(chosen)+'。':'还没选定。')+
+        '最近试过的有'+(picks.list.slice(-3).map(productLine).join('、')||'零种')+'。按所选的积核对，可能有并列的摆法。';
     }
     if (graph.kind==='deal') {
       const deal=readDeal(strokes);

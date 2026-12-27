@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import type { GridVoice } from './book-grid-voice.ts';
 import { longPairs } from '../../schema/book-math-network.ts';
 import { NumberWheel } from './book-math-number-wheel.tsx';
+import { ProductCardsLab } from './book-math-product-cards.tsx';
 import { DigitGameLab } from './book-math-digit-game.tsx';
 import { CourierLab } from './book-math-courier.tsx';
 import { BarChartLab } from './book-math-bar-chart.tsx';
@@ -123,7 +124,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -142,6 +143,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'placeValue' && part.tool.wheel &&
         <NumberWheel disabled={disabled} size={String(part.tool.n).length} ink={at(lessonExtras(zone,group)[2])}
           onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
+      {part.tool.kind === 'productCards' && <ProductCardsLab tool={part.tool} id={groups[group][0]}
+        disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'digitGame' && <DigitGameLab id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/> }
       {part.tool.kind === 'courier' && <CourierLab tool={part.tool} id={groups[group][0]}
@@ -220,7 +223,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
         const pair = (j: number) => (asks?.[j] === 'top' || asks?.[j] === 'resultTop') && asks[j+1] === 'bottom' ||
           asks?.[j] === 'other' && asks[j+1] === 'divisor';
-        if (pair(index-1) || blank.kind === 'deal' || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
+        if (pair(index-1) || blank.kind === 'cardMaximum' || blank.kind === 'deal' || blank.kind === 'commands' || blank.kind === 'barHeights' || blank.kind === 'ray' || blank.kind === 'segment' || blank.kind === 'faces') return null;
         const id = groups[group][index];
         if (pair(index)) {
           const name = blank.label.replace(/分子$/, '');

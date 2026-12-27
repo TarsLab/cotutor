@@ -3,6 +3,7 @@
  * 不显示最短值或尚未连出的配对。触屏可依次点两端，也可从一个点拖向另一个点。
  */
 import { useRef, useState, type PointerEvent } from 'react';
+import { CubeFace } from './book-math-cube-views.tsx';
 import { capturePencil } from './pencil.tsx';
 import { longPairs, linkWidth, networkSteps, diagramRoutes, roadLength, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -21,7 +22,7 @@ function Link({ g, edge, progress=1, road }: { g:Links; edge:Edge; progress?:num
 }
 
 const lengthOf=(g:Links,edges:Edge[])=>edges.reduce((s,[a,b])=>s+(roadLength(g,a,b)??0),0);
-function Net({ g, edges, at, partial, previous }: { g:Links; edges:Edge[]; at?:number; partial?:{row:Edge[];t:number}; previous?:number }) {
+function Net({ g, edges, at, partial, previous, pictures }: { pictures?:string[]; g:Links; edges:Edge[]; at?:number; partial?:{row:Edge[];t:number}; previous?:number }) {
   const route = g.rule === 'path';
   const scale=g.map?560/Math.max(1,...diagramRoutes(g,'任意').map(r=>r.length)):0;
   const walked=g.map?(lengthOf(g,edges)+(partial?lengthOf(g,partial.row)*partial.t:0))*scale:0;
@@ -38,6 +39,12 @@ function Net({ g, edges, at, partial, previous }: { g:Links; edges:Edge[]; at?:n
     {g.dots.map(({x,y,name},i)=>{
       const w = linkWidth(g,i);
       const color = i === at ? orange : edges.some(edge=>edge.includes(i)) ? selected : blue;
+      // 三视图直接连方向和图形，触区覆盖整幅小图，窄屏无需往返查图号。
+      if(pictures)return <g key={i} data-dot={i} transform={'translate('+x+' '+y+')'}>
+        <rect x="-98" y="-66" width="196" height="132" rx="18" fill={i===at?'#fff5df':'#fffef9'} stroke={color} strokeWidth={i===at?8:4}/>
+        {i<3?<text y="19" fontSize="56" fill={color}>{name}</text>:
+          <g transform="scale(.73)"><CubeFace s={pictures[i-3]}/></g>}
+      </g>;
       const label = route && i === 0 ? '起点' : route && i === g.dots.length-1 ? '终点' : '';
       return <g key={i} data-dot={i}>
         <rect x={x-w/2} y={y-25} width={w} height="50" rx={w<=52?25:14} fill={i===at?'#fff5df':'#fffef9'} stroke={color} strokeWidth={i===at?4:2.5}/>
@@ -54,9 +61,9 @@ export function NetworkPicture({ graph:g, step, fraction }: {graph:Links; step:n
 }
 
 type Ink = BookInk['ink'];
-type Props = { g:Links; id:string; ink:Ink; disabled:boolean; onChange(ink:Ink):void };
+type Props = { pictures?:string[]; g:Links; id:string; ink:Ink; disabled:boolean; onChange(ink:Ink):void };
 type Pointer = PointerEvent<SVGSVGElement>;
-export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
+export function NetworkPaper({ g, pictures, id, ink, disabled, onChange }:Props) {
   const [first, start] = useState<number>();
   const [previous,remember] = useState<number>();
   const [to, aim] = useState<Edge>();
@@ -84,7 +91,7 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
     for (const [i,p] of g.dots.entries()) {
       const dx = Math.abs(p.x-pos.x), dy = Math.abs(p.y-pos.y);
       const d = Math.hypot(dx,dy);
-      if (dx <= Math.max(39,linkWidth(g,i)/2+5) && dy <= 39 && d < distance) {
+      if (dx <= (pictures?101:Math.max(39,linkWidth(g,i)/2+5)) && dy <= (pictures?81:39) && d < distance) {
         distance = d; nearest = i;
       }
     }
@@ -97,7 +104,7 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
     gesture.current = undefined; aim(undefined);
   };
   return <div className="bk-net-paper">
-    <svg viewBox="0 0 800 340" data-paper-cell={id} role="group" aria-label={g.label}
+    <svg viewBox={pictures?"0 -24 800 388":"0 0 800 340"} data-paper-cell={id} role="group" aria-label={g.label}
       onPointerDown={e=>{
         const from = index(e);
         interrupted.current = undefined;
@@ -130,10 +137,10 @@ export function NetworkPaper({ g, id, ink, disabled, onChange }:Props) {
         interrupted.current = undefined;
         if (k !== undefined && k === index(e)) select(k);
       }}>
-      <Net g={g} edges={edges} at={at} previous={previous}/>
+      <Net g={g} edges={edges} at={at} previous={previous} pictures={pictures}/>
       {to && gesture.current && <path d={'M'+g.dots[gesture.current.from].x+' '+g.dots[gesture.current.from].y+'L'+to.join(' ')}
         fill="none" stroke={blue} strokeWidth="4" strokeDasharray="8 4"/>}
-      {g.dots.map(({x,y,name},i)=><circle key={i} cx={x} cy={y} r="30" role="button" aria-label={name}
+      {g.dots.map(({x,y,name},i)=><circle key={i} cx={x} cy={y} r={pictures?80:30} role="button" aria-label={name}
         aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
         onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
     </svg>

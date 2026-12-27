@@ -46,7 +46,7 @@ export function StatSource({tool:t,children}:{tool:StatTable;children:ReactNode}
   const row=t.rows[t.from!];
   return <div className="bk-stat-source">
     {children}
-    <div><div>{row.name}的原表</div>
+    <div><div>{row.name}的原始数据</div>
       {t.items.map((item,i)=><span key={i}>{item} {row.values[i]}</span>)}
     </div>
   </div>;

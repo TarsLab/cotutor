@@ -13,6 +13,14 @@ assert.equal(statTableProblem(read,[num,num,num,item,item],[['13'],['9'],['22'],
 assert.ok(statTableProblem({...read,rows:[{name:'并列',values:[8,8,0]}]},[num,item],[['16'],['甲']]));
 for(const invalid of [{...t,from:2},{...t,from:undefined},{...t,byItem:true},{...t,items:['甲','乙']},{...t,rows:[rows[0],rows[0]]}])
   assert.ok(!statTableTool.safeParse(invalid).success);
+const gram={kind:'expression' as const,label:'克'};
+const milk:StatTable={...t,items:['碳水化合物','蛋白质','脂肪'],rows:[{name:'豆浆',values:[1.2,3,1.6]},{name:'牛奶',values:[4.9,3.3,3.6]}]};
+assert.ok(statTableTool.safeParse(milk).success);
+assert.equal(statTableProblem(milk,[gram,num,gram],[['1.2'],['3'],['1.6']]),undefined);
+assert.ok(statTableProblem(milk,[gram,num,gram],[['1.6'],['3'],['1.2']]));
+assert.ok(statTableProblem(milk,[num,num,num],[['1.2'],['3'],['1.6']]));
+assert.equal(statTableProblem({...milk,ask:'各组合计',from:undefined},[gram,gram,gram],[['5.8'],['11.8'],['17.6']]),undefined);
+assert.ok(!statTableTool.safeParse({...t,rows:[{name:'样品',values:[0.04,1,2]}]}).success);
 for(const vertical of [true,undefined] as const)for(let n=2;n<=6;n++)for(let m=1;m<=3;m++){
   const items=Array.from({length:n},(_,i)=>String(i));
   const rows=Array.from({length:m},(_,k)=>({name:String(k),values:items.map(Number)}));

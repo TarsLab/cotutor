@@ -1,0 +1,11 @@
+/* 每列一个数位，空格仍按低位到高位打开。小数点放在两列中间。 */
+.bk-place-pad { --pitch:clamp(41px,7vw,58px); display:flex; justify-content:center; padding:.3em 0; }
+.bk-place-pad>div { min-width:calc(var(--pitch) * 3); }
+.bk-place-line { font:500 1.15em/1.35 ui-rounded,system-ui,sans-serif; display:flex; justify-content:flex-end; }
+.bk-place-line:nth-child(2) { border-bottom:2px solid #193f50; padding-bottom:4px; margin-bottom:7px; }
+.bk-place-line>span { width:var(--pitch); text-align:center; display:flex; justify-content:center; position:relative; }
+.bk-place-line>span[data-dot] { margin-right:9px; }
+.bk-place-line>span>b { position:absolute; bottom:0; right:-9px; font-weight:700; line-height:1.22; }
+.bk-place-line .bk-blank-target { width:calc(var(--pitch) - 4px); height:var(--pitch); }
+.bk-place-total { display:flex; }
+.bk-place-total .bk-blank-target { width:0; flex:1; height:var(--pitch); max-width:none; }

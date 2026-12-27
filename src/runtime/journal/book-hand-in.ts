@@ -127,7 +127,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     if (blank) position += '，' + blank.label;
     const what = blank?.kind === 'expression' && math && mathSlot(math, cell)?.part.tool.kind === 'fraction'
       ? '抄写分数算式，上下排写的分数用分子/分母表示，保留中间运算符'
-      : blank?.kind === 'expression' ? '逐字抄写手写算式，保留所有运算符和括号，不补印好的部分'
+      : blank?.kind === 'expression' ? '逐字抄写手写数字或算式，保留小数点、末尾的零、运算符和括号，不补印好的部分'
       : blank?.kind === 'fraction' ? '抄写分数，分子在前，用斜线隔开分母'
       : blank?.kind === 'text' ? '只抄手写汉字、符号或字母'
       : campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'

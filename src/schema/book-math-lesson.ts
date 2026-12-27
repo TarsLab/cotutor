@@ -23,6 +23,7 @@ import { observeDrawing } from './book-math-observe.ts';
 import { foldDrawing, faceRead } from './book-math-fold.ts';
 import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
+import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
 import { divisionDrawing } from './book-math-division.ts';
@@ -108,6 +109,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'estimateDivision':
       estimateDrawing(tool, drawing);
+      break;
+    case 'placeSum':
+      sumDrawing(tool, drawing);
       break;
     case 'divisionPuzzle':
       puzzleDrawing(tool, drawing);

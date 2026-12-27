@@ -94,6 +94,7 @@ import { tunnelTool, tunnelProblem } from './book-math-tunnel-source.ts';
 import { cageTool, cageProblem, legPairsShape } from './book-math-cage-source.ts';
 import { cageTableTool, cageTableProblem } from './book-math-cage-source.ts';
 import { areaStripTool, areaStripProblem } from './book-math-area-strip-source.ts';
+import { sumGridTool, sumGridProblem, sumGroupsShape } from './book-math-sum-grid-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -116,7 +117,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -143,6 +144,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, ...sumGroupsShape }),
   z.strictObject({ ...field, ...legPairsShape }),
   z.strictObject({ ...field, ...paperArcShape }),
   z.strictObject({ ...field, ...zooTripShape }),
@@ -248,6 +250,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'zooTrip' && (part.tool.kind !== 'zooMap' || printed.includes(id))) return '请在对应的作图题中独立操作';
       if (b.kind === 'paperArc' && (part.tool.kind !== 'paperAngle' || printed.includes(id))) return '请在对应的作图题中独立操作';
       if (b.kind === 'legPairs' && (part.tool.kind !== 'cage' || printed.includes(id))) return '请在对应的作图题中独立操作';
+      if (b.kind === 'sumGroups' && (part.tool.kind !== 'sumGrid' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
@@ -653,6 +656,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'areaStrip') {
       const issue = areaStripProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'sumGrid') {
+      const issue = sumGridProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

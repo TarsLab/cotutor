@@ -90,6 +90,7 @@ import { TunnelPicture } from './book-math-tunnel.tsx';
 import { CagePicture } from './book-math-cage.tsx';
 import { CageTablePicture } from './book-math-cage.tsx';
 import { AreaStripPicture } from './book-math-area-strip.tsx';
+import { SumGridPicture } from './book-math-sum-grid.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -163,6 +164,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'cage': return <CagePicture tool={tool} step={step} fraction={t}/>;
     case 'cageTable': return <CageTablePicture tool={tool} step={step} fraction={t}/>;
     case 'areaStrip': return <AreaStripPicture tool={tool} step={step} fraction={t}/>;
+    case 'sumGrid': return <SumGridPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

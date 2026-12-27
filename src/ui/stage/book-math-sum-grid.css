@@ -1,0 +1,5 @@
+/* 让四行四列在手机竖屏上也能逐格点击，圈选不依赖颜色辨认。 */
+.bk-sum-grid { text-align: center; }
+.bk-sum-square { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; max-width: 20rem; margin: 8px auto; }
+.bk-sum-square button { min-height: 44px; font: inherit; color: #28394b; border: 1px solid #bbac92; background: #fffaf1; padding: 2px; }
+.bk-sum-square button[aria-pressed=true] { border-radius: 50%; background: #d8f2e7; box-shadow: inset 0 0 0 3px #007769; }

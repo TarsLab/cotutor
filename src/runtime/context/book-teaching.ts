@@ -16,6 +16,7 @@ import { describeNumber, numberFromTable } from '../../schema/book-math-number-w
 import { readZoo, describeZoo } from '../../schema/book-math-zoo-map.ts';
 import { describeArc } from '../../schema/book-math-paper-angle.ts';
 import { describeCage } from '../../schema/book-math-cage.ts';
+import { sumDescription } from '../../schema/book-math-sum-grid.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -371,6 +372,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='legPairs') {
       return position+describeCage(graph,strokes);
     }
+    if (graph.kind==='sumGroups') return position+sumDescription(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

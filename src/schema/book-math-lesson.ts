@@ -98,6 +98,7 @@ import { tunnelDrawing } from './book-math-tunnel.ts';
 import { cageDrawing, legPairsMark } from './book-math-cage.ts';
 import { cageTableDrawing } from './book-math-cage.ts';
 import { areaStripDrawing } from './book-math-area-strip.ts';
+import { sumGridDrawing, sumGroupsMark } from './book-math-sum-grid.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -406,6 +407,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'areaStrip':
       areaStripDrawing(tool, drawing);
       break;
+    case 'sumGrid':
+      sumGridDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -483,6 +487,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'zooTrip') return zooTripMark(blank.mode,strokes);
   if (blank.kind === 'paperArc') return paperArcMark(blank.mode,strokes);
   if (blank.kind === 'legPairs') return legPairsMark(blank,strokes);
+  if (blank.kind === 'sumGroups') return sumGroupsMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

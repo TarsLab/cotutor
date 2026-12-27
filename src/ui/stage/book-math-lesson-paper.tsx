@@ -32,6 +32,7 @@ import { PaperAngleLab } from './book-math-paper-angle.tsx';
 import { TunnelLab } from './book-math-tunnel.tsx';
 import { CageLab, CageTablePaper } from './book-math-cage.tsx';
 import { AreaStripLab } from './book-math-area-strip.tsx';
+import { SumGridLab } from './book-math-sum-grid.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -149,7 +150,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -163,7 +164,7 @@ function needsSideRoom({ tool, blanks, calculator }: MathPart) {
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 const writtenByTool = new Set<MathBlank['kind']>([
   'legPairs', 'paperArc', 'zooTrip', 'ownNumber', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'edgeGroups', 'setLine', 'pairPlot', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
+  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
   'barHeights', 'ray', 'segment', 'faces',
 ]);
 
@@ -231,6 +232,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         disabled={disabled} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'areaStrip' && <AreaStripLab tool={part.tool} disabled={disabled}
         ink={at(lessonExtras(zone,group)[2])} onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
+      {part.tool.kind === 'sumGrid' && <SumGridLab tool={part.tool} disabled={disabled}
+        id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'basket' && <BasketLab tool={part.tool} id={groups[group][0]}

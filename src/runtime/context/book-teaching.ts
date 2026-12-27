@@ -30,6 +30,7 @@ import { describeGridLines } from '../../schema/book-math-grid-motion.ts';
 import { describeShift } from '../../schema/book-math-shift-board.ts';
 import { describePour } from '../../schema/book-math-mean-pile.ts';
 import { weekSummary } from '../../schema/book-math-local-week.ts';
+import { traySummary } from '../../schema/book-math-lunch-tray.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -410,6 +411,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='latticeTrace') return position+describeGridLines(graph,strokes);
     if (graph.kind==='shiftPath') return position+describeShift(graph,strokes);
     if (graph.kind==='pourMoves') return position+describePour(graph,strokes);
+    if (slot.part.tool.kind==='lunchTray') {
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      return position+traySummary(slot.part.tool,graph.kind==='lunchCodes'?strokes:cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
+    }
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

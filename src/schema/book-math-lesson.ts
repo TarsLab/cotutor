@@ -141,6 +141,7 @@ import { movePieceDrawing } from './book-math-move-piece.ts';
 import { meanPileDrawing, pourMovesMark } from './book-math-mean-pile.ts';
 import { localWeekDrawing } from './book-math-local-week.ts';
 import { stackedBarsDrawing } from './book-math-stacked-bars.ts';
+import { lunchTrayDrawing, lunchCodesMark } from './book-math-lunch-tray.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -575,6 +576,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'stackedBars':
       stackedBarsDrawing(tool, drawing);
       break;
+    case 'lunchTray':
+      lunchTrayDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -667,6 +671,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'latticeTrace') return latticeTraceMark(blank,strokes);
   if (blank.kind === 'shiftPath') return shiftPathMark(blank,strokes);
   if (blank.kind === 'pourMoves') return pourMovesMark(blank,strokes);
+  if (blank.kind === 'lunchCodes') return lunchCodesMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

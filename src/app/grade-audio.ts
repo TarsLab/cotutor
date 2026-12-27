@@ -81,7 +81,7 @@ async function installedAudio(root: string, bookSha256: string | undefined, voic
   if (packs?.length !== 1 || !/^[a-f0-9]{64}$/.test(packs[0].hash)) return undefined;
   const pack = packs[0];
   const dir = join(root, GRADE_AUDIO_DIR, pack.hash);
-  const verified = await audioManifest(dir, installed.teachingPack.grade).catch(() => null);
+  const verified = await audioManifest(dir, pack.grade ?? installed.teachingPack.grade).catch(() => null);
   if (!verified) return null;
   const { manifest, hash } = verified;
   if (hash !== pack.hash || manifest.bookSha256 !== bookSha256 || manifest.voice !== voice ||
@@ -91,7 +91,7 @@ async function installedAudio(root: string, bookSha256: string | undefined, voic
 
 /** 未收录返回 undefined。命中但校验失败返回 null，避免重新取到被更正的旧配音。 */
 export async function approvedTrack(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
-  voice: string, scene: 'dictation' | 'say' | 'read', request: unknown[]) {
+  voice: string, scene: 'dictation' | 'say' | 'read' | 'prose', request: unknown[]) {
   const pack = await installedAudio(ws.root, bookSha256, voice);
   if (!pack) return pack;
   const key = audioDigest(JSON.stringify(request));

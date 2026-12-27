@@ -46,7 +46,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
   const { grade, bookSha256, voice, revision, count, name, clips, manifest } = release;
   const hash = manifest.sha256, base = join(ws.root, GRADE_AUDIO_DIR);
   const shipped = await readManifest(ws.root);
-  if (grade !== shipped.teachingPack.grade || name !== d.name || bookSha256 !== d.bookSha256 || voice !== d.voice)
+  if (grade !== (d.grade ?? shipped.teachingPack.grade) || name !== d.name || bookSha256 !== d.bookSha256 || voice !== d.voice)
     throw new AudioSyncError('配音与年级、教材或音色不符。');
   const old = shipped.gradeAudio?.find(r => matches(d, r));
   if (revision < d.minRevision || (old && old.revision > revision)) throw new AudioSyncError('会员配音版本较旧，保留本机版本。');
@@ -83,7 +83,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
       if ((await readAudioPack(stage, grade)).hash !== hash) throw new AudioSyncError('配音写入后校验失败。');
     }
     const latest = await readManifest(ws.root);
-    if (latest.teachingPack.grade !== grade || JSON.stringify(latest.gradeAudio) !== JSON.stringify(shipped.gradeAudio))
+    if (latest.teachingPack.grade !== shipped.teachingPack.grade || JSON.stringify(latest.gradeAudio) !== JSON.stringify(shipped.gradeAudio))
       throw new AudioSyncError('安装期间年级或配音发生了变化，请重试。');
     if (!ready) {
       const backup = stage + '.damaged';
@@ -94,8 +94,8 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
         throw e;
       }
     }
-    const record = { name, hash, bookSha256, voice, revision, count };
-    if (!old || old.hash !== hash || old.name !== name || old.count !== count || old.revision !== revision) {
+    const record = { name, hash, bookSha256, voice, revision, count, grade };
+    if (!old || old.hash !== hash || old.name !== name || old.count !== count || old.revision !== revision || (old.grade ?? shipped.teachingPack.grade) !== grade) {
       const gradeAudio = [...(latest.gradeAudio ?? []).filter(r => !matches(d, r)), record];
       await writeManifest(ws.root, { ...latest, gradeAudio });
     }
@@ -106,7 +106,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
 async function sync(ws: Workspace, grade: number, d: GradeAudioDependency): Promise<Result> {
   try {
     const request = await memberRequest();
-    const data = await request('/v1/grade-audio/v1/' + grade + '/' + d.bookSha256 + '/' + audioDigest(d.voice) + '.json');
+    const data = await request('/v1/grade-audio/v1/' + (d.grade ?? grade) + '/' + d.bookSha256 + '/' + audioDigest(d.voice) + '.json');
     const release = GradeAudioReleaseSchema.parse(data);
     return await withMemberInstallLock(ws, () => install(ws, d, release));
   } catch (e) {

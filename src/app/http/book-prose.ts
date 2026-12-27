@@ -17,7 +17,9 @@ import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import type { Runner } from '../../runtime/runner.ts';
 import { DATE_RE, canonicalSubject, cardVoice, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
+import { approvedTrack } from '../grade-audio.ts';
 import type { RouteResult } from './app.ts';
+import { proseRequest } from './grade-reading.ts';
 import { feedbackLine, gridFeedback } from './grid-voice.ts';
 
 type Material = { index: LessonBook['index']; pages: BookPage[]; zones: ZonePage[] } | null;
@@ -37,10 +39,18 @@ function line(f: BookProse, key: string): { say: string; sounds?: [string, strin
   return proseSteps(f).find(s => s.id === key) ?? (f.task.kind === 'oral' ? f.task.words?.find(w => w.id === key) : undefined);
 }
 
-async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?: [string, string][] }): Promise<RouteResult> {
+async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?: [string, string][] },
+  at?: { book: string | undefined; page: number; zone: string; key: string }): Promise<RouteResult> {
   const id = cardVoice(ws.config.tutors, tutor);
   if (!text) return missing;
   const pronunciation = Object.fromEntries((text.sounds ?? []).map(([word, py]) => [word, py.split(' ').map(numberedPinyin).join(' ')]));
+  // 仅固定台词有教材位置。刚交卷的即时反馈始终走本次回答。
+  if (id && at) {
+    const request = proseRequest(at.page, at.zone, at.key, text.say, pronunciation);
+    const track = await approvedTrack(ws, at.book, id, 'prose', request);
+    if (track === null) return { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
+    if (track) return { status: 200, file: track.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
+  }
   const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env }) : undefined;
   return r?.file ? { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
@@ -75,7 +85,10 @@ export async function bookProse(o: {
   }
   const f = all.find(x => String(x.page) === q.get('page') && x.zone === q.get('zone'));
   if (!f) return missing;
-  if (speaking) return voice(ws, tutor, line(f.prose, q.get('line') ?? ''));
+  if (speaking) {
+    const key = q.get('line') ?? '';
+    return voice(ws, tutor, line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
+  }
   if (method === 'PUT') {
     const change = ProseChangeSchema.safeParse(o.body);
     if (!change.success || !proseChangeOk(f.prose, change.data)) return invalid;

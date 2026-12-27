@@ -41,6 +41,7 @@ const reading = z.strictObject({
 }), '跨页位置要按顺序落在对应句内，并包含起始页和后续页');
 const track = z.discriminatedUnion('scene', [
   z.strictObject({ scene: z.literal('say'), ...position }),
+  z.strictObject({ scene: z.literal('prose'), ...position }),
   z.strictObject({ scene: z.literal('dictation'), ...position, cue: z.string().trim().min(1).max(40).optional() }),
   reading,
 ]);
@@ -78,6 +79,7 @@ const dependency = z.strictObject({
   bookSha256: hash,
   voice: z.string().trim().min(1).max(200),
   minRevision: z.int().positive(),
+  grade: z.int().min(1).max(6).optional(),
 });
 export const GradeAudioDependenciesSchema = z.array(dependency).refine(entries =>
   new Set(entries.map(r => r.bookSha256 + '/' + r.voice)).size === entries.length &&

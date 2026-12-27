@@ -8,6 +8,8 @@ export const SHIPPED_FILE = '.cotutor/shipped.json';
 
 export const GRADE_AUDIO_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export interface GradeAudioRecord {
+  /** 教材所在年级。旧版只支持教学包同年级，读旧记录时用 teachingPack.grade。 */
+  grade?: number;
   name: string;
   hash: string;
   bookSha256: string;
@@ -48,7 +50,8 @@ export async function readManifest(root: string): Promise<ShippedManifest> {
       const seen = new Set<string>();
       const hash = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
       for (const rec of raw.gradeAudio) {
-        if (!rec || typeof rec.name !== 'string' || !GRADE_AUDIO_NAME.test(rec.name) || !hash(rec.hash) || !hash(rec.bookSha256) ||
+        if (!rec || (rec.grade !== undefined && (!Number.isSafeInteger(rec.grade) || rec.grade < 1 || rec.grade > 6)) ||
+            typeof rec.name !== 'string' || !GRADE_AUDIO_NAME.test(rec.name) || !hash(rec.hash) || !hash(rec.bookSha256) ||
             typeof rec.voice !== 'string' || !rec.voice.trim() || !Number.isSafeInteger(rec.revision) || rec.revision < 1 ||
             !Number.isSafeInteger(rec.count) || rec.count < 1) throw new Error('gradeAudio 已审配音记录无效');
         const key = rec.bookSha256 + '/' + rec.voice;

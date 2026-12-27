@@ -4,5 +4,82 @@
     "bookSha256": "0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a",
     "voice": "longanlingxin_v3.1",
     "minRevision": 2
+  },
+  {
+    "name": "chinese-2b-tongbian",
+    "grade": 2,
+    "bookSha256": "86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-1a-tongbian",
+    "grade": 1,
+    "bookSha256": "f8a9bba537d1925c16eced2ff79c6a2ae28804a12caf3ea362c5bbe51062013b",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-1b-tongbian",
+    "grade": 1,
+    "bookSha256": "a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-3a-tongbian",
+    "grade": 3,
+    "bookSha256": "35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-3b-tongbian",
+    "grade": 3,
+    "bookSha256": "af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-4a-tongbian",
+    "grade": 4,
+    "bookSha256": "a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-4b-tongbian",
+    "grade": 4,
+    "bookSha256": "b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-5a-tongbian",
+    "grade": 5,
+    "bookSha256": "86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-5b-tongbian",
+    "grade": 5,
+    "bookSha256": "8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-6a-tongbian",
+    "grade": 6,
+    "bookSha256": "e148a13518a9f081d1faa296c88f349ebceb81d426aa3d357958e93cbe752bd4",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
+  },
+  {
+    "name": "chinese-6b-tongbian",
+    "grade": 6,
+    "bookSha256": "878f8d7fba64b1f1277be9a5729952ecccbe1cb2c4ba135f9eb668724d20a683",
+    "voice": "longanlingxin_v3.1",
+    "minRevision": 1
   }
 ]

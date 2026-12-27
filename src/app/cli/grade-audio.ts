@@ -23,7 +23,7 @@ export async function checkGradeAudio(root: string) {
     const dir = join(base, rec.hash);
     const valid = await (async () => {
       if (!(await fileStat(base))?.isDirectory()) return false;
-      const { manifest, hash } = await readAudioPack(dir, teachingPack.grade);
+      const { manifest, hash } = await readAudioPack(dir, rec.grade ?? teachingPack.grade);
       return hash === rec.hash && manifest.revision === revision && manifest.items.length === count &&
         manifest.voice === rec.voice && manifest.bookSha256 === rec.bookSha256;
     })().catch(() => false);

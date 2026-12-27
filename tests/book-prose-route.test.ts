@@ -115,6 +115,26 @@ try {
     assert.equal((await call('GET', { ...o, line }, undefined, true)).status, 200);
     assert.equal(tts.requests.at(-1)!.text, say);
   }
+  // 同一课原声已有缓存，仍须优先使用本课、本步和指定发音都匹配的新录音。
+  const { readManifest, writeManifest } = await import('../src/app/cli/shipped.ts');
+  const { cardVoice } = await import('../src/schema/index.ts');
+  const digest = (v: Uint8Array | string) => createHash('sha256').update(v).digest('hex');
+  const clip = Buffer.alloc(480);
+  clip.set([0xff, 0xf3, 0xe4, 0xc0]);
+  const items = [{ scene: 'prose', requestSha256: digest(JSON.stringify([6, 'w', 'trace', '上面是口。', [['口', 'kou3']]])), sha256: digest(clip) }];
+  const info = { grade: 2, bookSha256: digest(pdf), voice: cardVoice(ws.config.tutors, tutor)!, revision: 1 };
+  const raw = JSON.stringify({ ...info, version: 1, items, reviewedAt: '2026-12-22T11:00:00+08:00' });
+  const hash = digest(raw), dir = join(root, '.cotutor', 'grade-audio', hash);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'manifest.json'), raw);
+  writeFileSync(join(dir, digest(clip) + '.mp3'), clip);
+  const shipped = await readManifest(root);
+  await writeManifest(root, { ...shipped, gradeAudio: [{ ...info, name: 'test', hash, count: 1 }] });
+  const dubbed = () => call('GET', { ...w, line: 'trace' }, undefined, true);
+  assert.deepEqual(readFileSync((await dubbed()).file!), clip);
+  writeFileSync(join(dir, digest(clip) + '.mp3'), '坏');
+  assert.equal((await dubbed()).status, 204, '已审录音损坏不能回落到未审音频');
+  await writeManifest(root, shipped);
   for (const [at, line] of [[w, 'ask'], [w, '没有'], [o, 'complete']] as const) assert.equal((await call('GET', { ...at, line }, undefined, true)).status, 404);
   assert.equal((await call('PUT', { ...w, line: 'trace' }, {}, true)).status, 404);
 

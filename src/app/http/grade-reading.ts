@@ -20,6 +20,11 @@ export function readingRequest(pages: number[], q: URLSearchParams, sentences: s
   return [pages, q.get('unit'), null, null, sentences, Object.entries(pronunciation).sort()];
 }
 
+/** 跟学的步骤、提问、点词。正文相同而读音不同的两版讲稿不能共用。 */
+export function proseRequest(page: number, zone: string, line: string, text: string, pronunciation: Record<string, string>) {
+  return [page, zone, line, text, Object.entries(pronunciation).sort()];
+}
+
 export async function approvedReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
   voice: string, pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
   const track = await approvedTrack(ws, bookSha256, voice, 'read', readingRequest(pages, q, sentences, pronunciation));

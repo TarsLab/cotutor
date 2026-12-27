@@ -1232,7 +1232,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const rows = item === null ? undefined : part.sentenceRows?.[Number(item)];
         texts = [{ ...part, sents, readings, ...(rows ? { line: rows[0], rows, sentenceRows: [rows] } : {}) }];
       }
-      if (book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !texts[0].list) {
+      if (book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && (!texts[0].list || texts[0].list === '汉语拼音')) {
         const track = await approvedReading(ws, book.index.sha256, voice, pages.map(p => p.n), q, texts.map(t => t.sents), pronunciation);
         if (track === null) return { status: 404, json: { error: 'no_audio' } };
         if (track) {
@@ -1290,8 +1290,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       });
       if (!text) return { status: 404, json: { error: 'not_found' } };
       const chars = characters && /^[\p{Script=Han}、，,。\s]+$/u.test(text) ? text.match(/\p{Script=Han}/gu) : null;
-      const reviewed = !characters && book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文'
-        ? await approvedTrack(ws, book.index.sha256, voice, 'say', [id, text]) : undefined;
+      const reviewed = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文'
+        ? await approvedTrack(ws, book.index.sha256, voice, 'say', characters ? [id, text, 'characters'] : [id, text]) : undefined;
       if (reviewed === null) return { status: 404, json: { error: 'no_audio' } };
       const r = reviewed ? { file: reviewed.file, error: null } : chars
         ? await characterAudio(ws, book.index.sha256, voice, chars, characterGroup(book.source, book.entry, chars))

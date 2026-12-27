@@ -27,7 +27,11 @@ const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { syncBookAudio, gradeAudioState, fetchGradeAudio } = await import('../src/app/member/grade-audio.ts');
 const { root } = await initWorkspace({ slug: 'kid', dir: join(home, 'kid'), vault: join(home, 'kid-vault'), grade: 2, port: 5210 });
 const ws = loadWorkspace(root), initial = await readManifest(root);
-const [dep] = await gradeAudioCatalog(await workspaceGradePack(root));
+const catalog = await gradeAudioCatalog(await workspaceGradePack(root));
+const [dep] = catalog;
+assert.equal(catalog.length, 12);
+assert.equal(new Set(catalog.map(r => r.bookSha256)).size, 12);
+const cross = catalog.find(r => r.grade === 6)!;
 const { bookSha256, voice, name, minRevision } = dep;
 const token = randomBytes(32).toString('base64url');
 const path = '/v1/grade-audio/v1/2/' + bookSha256 + '/' + digest(voice) + '.json';
@@ -37,7 +41,7 @@ let release: GradeAudioRelease, bad = '', status = 200;
 const server = createServer((req, res) => {
   const url = req.url!;
   calls.push(url);
-  if (url === path) {
+  if (url === path || url === '/v1/grade-audio/v1/6/' + cross.bookSha256 + '/' + digest(cross.voice) + '.json') {
     assert.equal(req.headers.authorization, 'Bearer ' + token);
     res.writeHead(status, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(status === 200 ? release : { reason: 'membership_expired' }));
@@ -128,6 +132,21 @@ try {
   assert.equal((await sync())?.ok, false, '不能降级');
   status = 403;
   assert.equal((await sync())?.ok, false);
+  status = 200;
+  const clip = objects.get('/' + v3.clips[0].sha256)!;
+  const m = { version: 1 as const, grade: 6, bookSha256: cross.bookSha256, voice: cross.voice, revision: 1 };
+  const items = [{ scene: 'prose', requestSha256: digest('跟学'), sha256: digest(clip) }];
+  const manifest = file(Buffer.from(JSON.stringify({ ...m, items, reviewedAt: '2026-12-22T11:00:00+08:00' })));
+  release = { ...m, name: cross.name, count: 1, manifest, clips: [file(clip)] };
+  assert.equal((await syncBookAudio(ws, cross.bookSha256))?.ok, true);
+  const mixed = await readManifest(root);
+  assert.equal(mixed.teachingPack.grade, 2);
+  assert.equal(mixed.gradeAudio?.find(x => x.bookSha256 === cross.bookSha256)?.grade, 6);
+  assert.equal(mixed.gradeAudio?.length, 2);
+  const { checkGradeAudio } = await import('../src/app/cli/grade-audio.ts');
+  assert.ok((await checkGradeAudio(root)).every(r => r.valid));
+  assert.equal((await gradeAudioState(ws, bookSha256))?.revision, v3.revision);
+  await writeFile(join(root, '.cotutor', 'shipped.json'), latest);
   await rm(credential);
   assert.equal(await sync(), undefined);
   assert.equal(await shipped(), latest);

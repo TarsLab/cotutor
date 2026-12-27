@@ -391,7 +391,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         lines.map(([a,b])=>name(a) + '与' + name(b)).join('，');
       return position + (graph.rule === 'path' ? '按先后经过' : '已经连了') + '「' + seen + '」。';
     }
-    if (slot.part.tool.kind === 'ruler') {
+    if (slot.part.tool.kind === 'ruler' || slot.part.tool.kind === 'perimeter') {
       const ends = segmentEnds(slot.part.tool.limit, strokes);
       const measured = slot.blank.kind === 'segment' && ends
         ? '孩子的起点和终点在' + ends[0] + '毫米和' + ends[1] + '毫米处，相隔' + Math.abs(ends[1] - ends[0]) + '毫米。'

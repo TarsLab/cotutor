@@ -27,6 +27,7 @@ import { polygonTool, polygonProblem, outlineShape } from './book-math-polygon-s
 import { mosaicTool, mosaicProblem, mosaicShape } from './book-math-mosaic-source.ts';
 import { craftTool, craftProblem } from './book-math-paper-craft-source.ts';
 import { borderTool, borderProblem, paintShape } from './book-math-border-source.ts';
+import { perimeterTool, perimeterProblem } from './book-math-perimeter-source.ts';
 import { placeSumTool, sumProblem } from './book-math-place-sum-source.ts';
 import { puzzleProblem, puzzleTool } from './book-math-division-puzzle-source.ts';
 import { estimateTool, quotientProblem, shareUnitsTool } from './book-math-quotient-source.ts';
@@ -42,7 +43,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -132,7 +133,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'trace' && (part.tool.kind !== 'straight' || printed.includes(id))) return '点图画线请用独立答格';
       if (b.kind === 'faces' && (part.tool.kind !== 'fold' || printed.includes(id))) return '标面请使用独立展开图';
       if (b.kind === 'serial' && (part.tool.kind !== 'code' || printed.includes(id))) return '按位编号需要独立的编码格';
-      if (b.kind === 'segment' && (part.tool.kind !== 'ruler' || printed.includes(id))) return '画线需要独立的图尺';
+      if (b.kind === 'segment' && ((part.tool.kind !== 'ruler' && part.tool.kind !== 'perimeter') || printed.includes(id))) return '画线需要独立的图尺';
       if (b.kind === 'shade') {
         const issue = shadeProblem(b, values);
         if (issue || printed.includes(id)) return issue ?? '涂色请放在独立作答区';
@@ -260,6 +261,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'border') {
       const issue = borderProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'perimeter') {
+      const issue = perimeterProblem(part.tool,part.blanks,fields[i].map(index=>keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'placeSum') {

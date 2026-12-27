@@ -60,10 +60,10 @@ export function RulerPicture({ tool, step, fraction }: { tool: RulerTool; step: 
 }
 
 type Ink = BookInk['ink'];
-type PaperProps = { id: string; tool: RulerTool; ink: Ink; disabled: boolean; onChange(ink: Ink): void };
+type PaperProps = { id: string; tool: RulerTool | {kind:'empty';limit:number}; ink: Ink; disabled: boolean; onChange(ink: Ink): void };
 type Pointer = PointerEvent<SVGSVGElement>;
 export function RulerPaper({ tool, id, ink, disabled, onChange }: PaperProps) {
-  const { limit } = tool, draw = typeof tool.size === 'string', max = limit * 10;
+  const { limit } = tool, draw = tool.kind==='empty'||typeof tool.size === 'string', max = limit * 10;
   const point = (k: number) => rulerPoint(limit,k);
   const saved = segmentEnds(limit,ink);
   const [line, preview] = useState<Ends>();

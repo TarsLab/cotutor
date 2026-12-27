@@ -113,6 +113,7 @@ import { TriangleHeightPicture } from './book-math-triangle-height.tsx';
 import { TriangleSortPicture } from './book-math-triangle-sort.tsx';
 import { StickTrianglePicture } from './book-math-stick-triangle.tsx';
 import { BraceFramePicture } from './book-math-brace-frame.tsx';
+import { PolygonFanPicture } from './book-math-polygon-fan.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -209,6 +210,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'triangleSort': return <TriangleSortPicture tool={tool} step={step} fraction={t}/>;
     case 'stickTriangle': return <StickTrianglePicture tool={tool} step={step} fraction={t}/>;
     case 'braceFrame': return <BraceFramePicture tool={tool} step={step} fraction={t}/>;
+    case 'polygonFan': return <PolygonFanPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

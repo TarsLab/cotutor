@@ -122,6 +122,7 @@ import { triangleHeightDrawing, altitudeMark } from './book-math-triangle-height
 import { triangleSortDrawing } from './book-math-triangle-sort.ts';
 import { stickTriangleDrawing } from './book-math-stick-triangle.ts';
 import { braceFrameDrawing } from './book-math-brace-frame.ts';
+import { polygonFanDrawing, diagonalsMark } from './book-math-polygon-fan.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -499,6 +500,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'braceFrame':
       braceFrameDrawing(tool, drawing);
       break;
+    case 'polygonFan':
+      polygonFanDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -585,6 +589,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'decimalFill') return decimalFillMark(blank.view,strokes);
   if (blank.kind === 'rankCards') return rankCardsMark(blank,strokes);
   if (blank.kind === 'altitude') return altitudeMark(blank,strokes);
+  if (blank.kind === 'diagonals') return diagonalsMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

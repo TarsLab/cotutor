@@ -18,9 +18,11 @@ interface Props {
   name(i:number):string;
   select(i:number):void;
   join?(a:number,b:number):void;
+  preview?(i:number,p:Point):ReactNode;
+  pressed?(i:number):boolean|undefined;
 }
 type Pointer=PointerEvent<SVGSVGElement>;
-export function DotBoard({id,label,points,disabled,width=800,height=340,radius=40,children,name,select,join}:Props) {
+export function DotBoard({id,label,points,disabled,width=800,height=340,radius=40,children,name,select,join,preview,pressed}:Props) {
   const gesture=useRef<{id:number;from:number;moved:boolean}|undefined>(undefined);
   const click=useRef<number|undefined>(undefined);
   const [cursor,aim]=useState<Point>();
@@ -73,9 +75,9 @@ export function DotBoard({id,label,points,disabled,width=800,height=340,radius=4
       if(!disabled && i!==undefined && i===locate(e).i) select(i);
     }}>
     {children}
-    {cursor && gesture.current && <path data-paper-nav="" d={'M'+points[gesture.current.from].join(' ')+'L'+cursor.join(' ')}
-      fill="none" stroke="#1763a2" strokeWidth="4" strokeDasharray="8 5"/>}
-    {points.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={radius*.74} data-dot={i} role="button" aria-label={name(i)}
+    {cursor && gesture.current && (preview ? preview(gesture.current.from,cursor) : <path data-paper-nav="" d={'M'+points[gesture.current.from].join(' ')+'L'+cursor.join(' ')}
+      fill="none" stroke="#1763a2" strokeWidth="4" strokeDasharray="8 5"/>)}
+    {points.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={radius*.74} data-dot={i} role="button" aria-label={name(i)} aria-pressed={pressed?.(i)}
       fill="transparent" tabIndex={disabled?-1:0} aria-disabled={disabled}
       onKeyDown={e=>{if(!disabled && (e.key==='Enter' || e.key===' ')){e.preventDefault();select(i);}}}/>)}
   </svg>;

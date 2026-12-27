@@ -79,7 +79,8 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
 
 /** 在整题图上按格抄写。跳过误触的小点，回填时保留它的位置，避免和下一格错位。 */
 async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' | 'reasoning',
-  zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
+  rule: SquareRule, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
+  const { zone } = rule;
   const result = rows.map<string | null>(() => '?');
   const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
   const sorting = sortingPlan(zone), length = lengthLessonPlan(zone);
@@ -110,7 +111,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
     // 填四则符号时横笔本身就是减号，不能用其它符号的笔高门槛筛掉它。
     const singleLine = (blank?.kind === 'text' || sharing?.task === 'operators' || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
-    const floor = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
+    const normal = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
+    const floor = Math.min(normal, rule.inkFloors?.get(cells[i]) ?? normal);
     return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
   });
   if (!visible.length) return result;
@@ -387,13 +389,13 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       if (campus && campusMove(rule.zone)) return fresh.map(({ group: [id] }) =>
         checkCampusChoice(campus, id, ink(id), rule.answers.get(id)!));
       if (sorting) return gradeSorting(sorting, rule.answers, fresh.map(b => b.group), submittedInk,
-        model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
+        model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule, ids, paper));
       if (times && timesMove(rule.zone)) return fresh.map(({ group }) =>
         checkTimesMove(times, group, group.map(submittedInk), group.map(id => rule.answers.get(id)!)));
       const questions = relation ?? times;
       if (questions && paper) {
         return gradeQuestions(questions, rule.answers, fresh.map(batch => batch.group), submittedInk,
-          model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
+          model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule, ids, paper));
       }
       if (sharing && sharingOperation(rule.zone)) return fresh.map(({ group: [id] }) =>
         checkSharingChoice(sharing, id, ink(id), rule.answers.get(id)!));
@@ -424,7 +426,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         const fixed = fresh.flatMap(b => b.group).filter(id => submitted.has(id) && !hasQuestionPair(rule.zone, id));
         const pair = fresh.find(b => hasQuestionPair(rule.zone, b.group[0]))?.group;
         const [digits, life] = await Promise.all([
-          readRows(fixed.map(ink), model, look, isQuestionPlan(practice) ? 'reasoning' : 'digits', rule.zone, fixed, paper).catch(() => []),
+          readRows(fixed.map(ink), model, look, isQuestionPlan(practice) ? 'reasoning' : 'digits', rule, fixed, paper).catch(() => []),
           pair && openRows(rule.zone, [pair], ink, oral, model, look, paper),
         ]);
         return fresh.map(({ group }) => {
@@ -447,7 +449,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const reasoning = reasoningPlan(rule.zone), word = wordPlan(rule.zone);
       const math = mathLessonPlan(rule.zone);
       const style = math || reasoning || word || review || sharing ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
-      const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);
+      const digits = await readRows(answers, model, look, style, rule, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
@@ -543,7 +545,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       ? Promise.resolve(fresh.map(r => congruentRectangles(operation, r.strokes, Number(rule.answers.get(r.cell))) ? 'yes' : 'no'))
       : linkPaper(rule.zone) ? Promise.resolve(fresh.map(r => flower(rule, r)))
       : illustration?.task === 'cards' && oral ? Promise.resolve([cardAnswer(oral, illustration.card)])
-      : readRows(fresh.map(r => r.strokes), model, look, style, rule.zone, fresh.map(r => r.cell), paper).catch(() => null);
+      : readRows(fresh.map(r => r.strokes), model, look, style, rule, fresh.map(r => r.cell), paper).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
   }
   try {

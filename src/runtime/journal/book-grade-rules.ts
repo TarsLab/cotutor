@@ -41,13 +41,30 @@ import { publicActivity } from '../../schema/book-illustration-source.ts';
 import { hasLegacyIllustration, normalizedActivity } from '../../schema/book-illustration-legacy.ts';
 import { illustrationField } from '../illustration-ink.ts';
 import { illustrationAnswers, illustrationRow } from './book-illustration-grade.ts';
-import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+import { CELL_UNIT, teachingProblems, walkZones, zoneRegions, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 import { wordAnswers } from './book-word-grade.ts';
 import { trackValues } from '../../schema/book-track-steps.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
-export type SquareRule = { zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
+export type SquareRule = {
+  zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback;
+  inkFloors?: ReadonlyMap<string, number>;
+};
+
+// 手写格按长边归一。长横线上的数字只有几十个单位高，附卷还要借用整道题的框。
+// 以原格短边的两成为上限缩小误触门槛，保留整行算式也要达到的最小笔高。
+function mathInkFloors(q: Zone, ids: string[]) {
+  const boxes = new Map(zoneRegions(q).filter(r => r.kind === 'write').map(r => [r.id, r.box]));
+  const floors = new Map<string, number>();
+  for (const id of ids) {
+    const [l, t, r, b] = boxes.get(id.replace(/^\d+\./, '')) ?? q.box;
+    const short = CELL_UNIT * Math.min(r - l, b - t) / Math.max(r - l, b - t);
+    const floor = Math.max(12, Math.round(short / 5));
+    if (floor < 40) floors.set(id, floor);
+  }
+  return floors;
+}
 
 export const linkPaper = (zone: string) => illustrationTask(zone) === 'links' || bookPlan(zone)?.layout === 'lotus';
 
@@ -434,7 +451,11 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const feedback = q.teacher?.feedback;
   // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
   const edition = activitySource() === SQUARES_SOURCE && originalActivity(zone, config) ? undefined : jsonDigest(config);
-  const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(edition && { edition }), ...(feedback && { feedback }) });
+  const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
+  const rule = (answers: SquareRule['answers']): SquareRule => ({
+    zone, answers, ...(edition && { edition }), ...(feedback && { feedback }),
+    ...(inkFloors && inkFloors.size && { inkFloors }),
+  });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));
   if (config.layout === 'word') {
     const answers = wordAnswers(config, method.steps.flatMap(s => s.write ?? []));

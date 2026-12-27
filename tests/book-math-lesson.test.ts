@@ -294,6 +294,30 @@ try {
       pick:false, notebook:{source:sha256,tops:[0]},
     } } }));
     assert.ok(page?.kind === 'book');
+    // 两个缩放比例来自四下 49 页的附卷和 66 页子题里的长横线。
+    const narrow = structuredClone(pairPages[0]);
+    const parent = narrow.zones[0], part = parent.children![0];
+    parent.box = [80,240,920,310];
+    part.box = [100,250,840,300];
+    part.regions![0].box = [360,268,780,290];
+    const small = squareRule(narrow, id)!;
+    const tryInk = async (widths: number[], heights: number[], narrow = true) => {
+      const dir = join(root, '试笔' + widths + heights + narrow);
+      const items = cells.map((cell,i) => ({ cell, strokes: [[[3,6],[3 + widths[i],6 + heights[i]]]] as [number,number][][] }));
+      await updateSheet(dir,sha256,7,s => { for (const {cell,strokes} of items) s.cells[cell] = strokes; return true; });
+      let reads = 0;
+      const result = await gradeSquares(dir,page,'模拟',async () => {
+        reads++;
+        return {ok:true,text:'1\n3',ms:1};
+      },items,narrow ? small : rule,undefined,undefined,{image:{data:Buffer.alloc(0),mime:'image/jpeg'},
+        fields:cells.map((cell,i)=>({cell,box:[50,200*i,800,200*i+160]}))});
+      return [result.verdict, reads];
+    };
+    assert.deepEqual(await tryInk([141,89],[36,38]), ['correct',1]);
+    assert.deepEqual(await tryInk([141,89],[36,38],false), ['unclear',0]);
+    assert.deepEqual(await tryInk([0,0],[30,24]), ['correct',1]); // 竖笔也可能是 1
+    assert.deepEqual(await tryInk([0,5],[0,10]), ['unclear',0]);
+    assert.deepEqual(await tryInk([141,89],[0,0]), ['unclear',0]);
     const submit = async (a:number,b:number,one=false) => {
       const written = cells.map((cell,i) => ({cell,strokes:[[[10,20],[i ? b : a,91]]] as [number,number][][]}));
       await updateSheet(root,sha256,7,s => { for (const item of written) s.cells[item.cell] = item.strokes; return true; });

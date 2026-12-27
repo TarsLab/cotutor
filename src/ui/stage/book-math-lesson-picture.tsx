@@ -120,6 +120,7 @@ import { CountTrianglesPicture } from './book-math-count-triangles.tsx';
 import { DecimalColumnPicture } from './book-math-decimal-column.tsx';
 import { DecimalMixPicture } from './book-math-decimal-mix.tsx';
 import { RunningScoresPicture } from './book-math-running-scores.tsx';
+import { ShoppingSlipPicture } from './book-math-shopping-slip.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -223,6 +224,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'decimalColumn': return <DecimalColumnPicture tool={tool} step={step} fraction={t}/>;
     case 'decimalMix': return <DecimalMixPicture tool={tool} step={step} fraction={t}/>;
     case 'runningScores': return <RunningScoresPicture tool={tool} step={step} fraction={t}/>;
+    case 'shoppingSlip': return <ShoppingSlipPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

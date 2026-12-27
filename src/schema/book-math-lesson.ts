@@ -129,6 +129,7 @@ import { countTrianglesDrawing } from './book-math-count-triangles.ts';
 import { decimalColumnDrawing, columnSeatMark } from './book-math-decimal-column.ts';
 import { decimalMixDrawing } from './book-math-decimal-mix.ts';
 import { runningScoresDrawing } from './book-math-running-scores.ts';
+import { shoppingSlipDrawing } from './book-math-shopping-slip.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -526,6 +527,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'runningScores':
       runningScoresDrawing(tool, drawing);
+      break;
+    case 'shoppingSlip':
+      shoppingSlipDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -109,7 +109,7 @@ import { createPeanutPainter } from './peanut-background.ts';
 import { createTunnelPainter } from './tunnel-background.ts';
 import { createSpeedPainter } from './speed-background.ts';
 import { createSolarPainter } from './solar-background.ts';
-import { upperPaper, upperReading } from './upper-paper.ts';
+import { upperPaper, upperReading, upperSpread } from './upper-paper.ts';
 import { createGondolaPainter } from './gondola-background.ts';
 import { createHoneybeePainter } from './honeybee-background.ts';
 import { createRacehorsePainter } from './racehorse-background.ts';
@@ -854,8 +854,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     const visible = new Set<Element>();
     const canvases = Array.from(root.querySelectorAll<HTMLCanvasElement>('.bk-landscape'));
     const texts = root.querySelectorAll<HTMLCanvasElement>('.bk-landscape-text');
-    const renders: RenderTask[] = [];
-    let paints: Paint[] | undefined;
+    type Surface = { render?: RenderTask; paint?: Paint };
+    const surfaces = new Map<number, Surface>();
+    let decoded = false, front = 0, backwards = false;
+    const long = !!upperPaper[scene.design.renderer] && pages.length > 3;
     const start = performance.now();
     const valid = () => active.current === scene;
     const kind = scene.design.renderer;
@@ -874,7 +876,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     };
     const draw = (now: number) => {
       frame = 0;
-      if (!valid() || !paints || document.hidden || !visible.size) return;
+      if (!valid() || !decoded || document.hidden || !visible.size) return;
       if (now - last >= 32) {
         last = now;
         try {
@@ -896,8 +898,9 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
               kind === 'kingfisher' ? -143 : kind === 'sunset' ? -114 : kind === 'meadow' ? 0 : 35);
             return ease(y - 74, y + 74, center);
           };
-          for (const [i, paint] of paints.entries()) {
-            if (!visible.has(canvases[i])) continue;
+          for (const [i, surface] of surfaces) {
+            if (!visible.has(canvases[i]) || !surface.paint) continue;
+            const paint = surface.paint;
             const presence = !continuous ? 1 :
               (i ? handover(i) : 1) * (i + 1 < pages.length ? 1 - handover(i + 1) : 1);
             // 横屏滚过页眉后，才在页脚接上桥洞、深水鱼或火烧云，竖屏不画两遍。
@@ -934,7 +937,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
             canvases[i].style.visibility = texts[i].style.visibility = 'visible';
           }
         } catch { finish(true); return; }
-        if (!scene.ready) {
+        if (!scene.ready && canvases.every((cv,i) => !visible.has(cv) || surfaces.get(i)?.paint)) {
           scene.ready = true;
           notify({ type: 'landscapeReady', page, session, ok: true });
         }
@@ -945,7 +948,10 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       window.clearTimeout(away);
       cancelAnimationFrame(frame);
       if (!valid() || document.hidden) return;
-      if (visible.size) frame = requestAnimationFrame(draw);
+      if (visible.size) {
+        prepare();
+        frame = requestAnimationFrame(draw);
+      }
       // 转屏重排时有机会短暂移出视口；确实滚到了另一页再让孩子端收起环境声。
       else away = window.setTimeout(finish, 350);
     };
@@ -956,16 +962,19 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       }
       sync();
     });
-    for (const cv of canvases) observer.observe(cv);
+    for (const [i, cv] of canvases.entries()) {
+      if (long) cv.width = cv.height = texts[i].width = texts[i].height = 0;
+      observer.observe(cv);
+    }
     document.addEventListener('visibilitychange', sync);
     const ink = new Image();
     ink.src = scene.ink;
     // 这份原书在第一段文字之前印插图，之后还可能叠有衬字白底。只印原字、拼音和页码，
     // 和课本一样不画批注。显式传入透明 context，直接传 canvas 时 pdf.js 会关闭 alpha。
-    const print = async (sheet: BookSheet, i: number) => {
+    const print = async (sheet: BookSheet, i: number, surface: Surface) => {
       const glyphs = texts[i];
       const [pg, { OPS }] = await Promise.all([pdf.getPage(sheet.n), loadLib()]);
-      if (!valid()) return;
+      if (!valid() || surfaces.get(i) !== surface) return;
       const viewport = pg.getViewport({ scale: 2048 / pg.getViewport({ scale: 1 }).width });
       glyphs.width = Math.round(viewport.width);
       glyphs.height = Math.round(viewport.height);
@@ -983,21 +992,55 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
           return first >= 0 && i >= first;
         },
       });
-      renders.push(render);
+      surface.render = render;
       await render.promise;
+      delete surface.render;
       if (first < 0) throw new Error('text');
     };
-    void Promise.all([ink.decode(), ...pages.map(print)]).then(() => {
+    const release = (i: number) => {
+      const surface = surfaces.get(i);
+      surfaces.delete(i);
+      surface?.render?.cancel();
+      // DOM 和原 PDF 留在原位。仅隐藏并释放这两张叠加画布的像素，CSS 尺寸仍能用来取景。
+      for (const cv of [canvases[i], texts[i]]) {
+        cv.style.visibility = 'hidden';
+        cv.width = cv.height = 0;
+      }
+    };
+    const atlas = ink.decode().then(() => {
       if (!valid()) return;
       // 雾稿的高度是单格，图集竖排两格。其他画笔的宽高均指整份素材。
       const { width, height } = scene.design.art;
       if (ink.naturalWidth !== width || ink.naturalHeight !== height * (scene.design.renderer === 'haze' ? 2 : 1)) throw new Error('atlas');
-      paints = canvases.map((cv, i) => painter(cv, ink, scene.design, i, sheet.height));
-      sync();
-    }).catch(() => finish(true));
+      decoded = true;
+    });
+    const prepare = () => {
+      const shown = canvases.flatMap((cv, i) => visible.has(cv) ? [i] : []);
+      if (shown.length && front !== shown[0]) {
+        backwards = front > shown[0];
+        front = shown[0];
+      }
+      const keep = long ? upperSpread(pages.length, shown, backwards) : new Set(canvases.keys());
+      for (const i of surfaces.keys()) if (!keep.has(i)) release(i);
+      for (const i of keep) {
+        if (surfaces.has(i)) continue;
+        const surface: Surface = {};
+        surfaces.set(i, surface);
+        // 快速来回翻同一页时，旧的 getPage、印字或取消结果都不能影响后来那一张。
+        void Promise.all([atlas, print(pages[i], i, surface)]).then(() => {
+          if (!valid() || surfaces.get(i) !== surface) return;
+          surface.paint = painter(canvases[i], ink, scene.design, i, sheet.height);
+          if (!frame) sync();
+        }).catch(() => {
+          if (surfaces.get(i) === surface) finish(true);
+        });
+      }
+    };
+    if (!long) prepare();
+    else void atlas.catch(() => finish(true));
     return () => {
       observer.disconnect();
-      for (const task of renders) task.cancel();
+      for (const i of surfaces.keys()) release(i);
       document.removeEventListener('visibilitychange', sync);
       window.clearTimeout(away);
       cancelAnimationFrame(frame);

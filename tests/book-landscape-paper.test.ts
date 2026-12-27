@@ -1,7 +1,7 @@
 /** 原页动景读到续页时，检验文字、相邻画面和练习区的取景边界。只用纸面坐标，和显示器分辨率无关。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { upperPaper, upperReading } from '../src/ui/stage/upper-paper.ts';
+import { upperPaper, upperReading, upperSpread } from '../src/ui/stage/upper-paper.ts';
 
 const full = 1365, wide = 657;
 const [bank, night] = upperPaper.gondola!;
@@ -38,4 +38,25 @@ for (const [kind,pages] of Object.entries(upperPaper)) {
     }
   }
 }
+// 七页的《鲁滨逊漂流记》不同时建七套画布。顺读、倒翻、跳到文末和缩小都要留住视口。
+for (const count of [4,5,6,7]) {
+  for (let from=0; from<count; from++) for (let to=from; to<count; to++) {
+    const visible = Array.from({length:to+1-from},(_,i)=>from+i);
+    for (const backwards of [false,true]) {
+      const kept = upperSpread(count,visible,backwards);
+      assert.ok(visible.every(i=>kept.has(i)));
+      assert.ok(kept.size<=Math.max(visible.length,3));
+      assert.ok([...kept].every(i=>i>=0 && i<count && i>=from-1 && i<=to+1));
+      if (visible.length < 3) {
+        const next = backwards ? from-1 : to+1;
+        if (next>=0 && next<count) assert.ok(kept.has(next));
+      }
+    }
+  }
+}
+assert.deepEqual([...upperSpread(7,[],true)],[]);
+assert.deepEqual([...upperSpread(7,[0],false)],[0,1]);
+assert.deepEqual([...upperSpread(7,[3],false)],[3,4,2]);
+assert.deepEqual([...upperSpread(7,[3,4],true)],[3,4,2]);
+assert.deepEqual([...upperSpread(7,[5,6],false)],[5,6,4]);
 console.log('高年级原页动景同屏取景、跨页和保留练习通过');

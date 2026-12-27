@@ -450,6 +450,43 @@ async function run() {
     await ink.first().waitFor();
     assert.equal(await ink.count(), sheets);
     assert.equal(await art.count(), sheets);
+    if (upper && sheets > 3) {
+      // 竖屏只露一两张纸。跳过数页再折返，原字必须重印，退场的画布须归还像素。
+      const checkSheets = async (index, note) => {
+        await art.nth(index).waitFor();
+        await ink.nth(index).waitFor();
+        const cells = await art.evaluateAll(list => list.map((a,i) => {
+          const letters = document.querySelectorAll('.bk-landscape-text')[i];
+          return [a.width,a.height,letters.width,letters.height,
+            a.style.visibility === 'visible', letters.style.visibility === 'visible'];
+        }));
+        assert.ok(cells.filter(([w,,t]) => w || t).length <= 3, title+'只准备视口和紧邻的页');
+        assert.ok(cells.every(([w,h,t,k,painted,printed]) => painted === printed &&
+          (!painted || (w > 0 && h > 0 && t === 2048 && k > t))), title+'图和原字同时出现');
+        const pixels = cells.reduce((total,[w,h,t,k]) => total+w*h+t*k,0);
+        console.log(engine,title,note,'两层画布', (pixels/262144).toFixed(1),'MiB');
+        return cells;
+      };
+      const home = (await art.first().boundingBox()).y;
+      const moveTo = async index => {
+        const box = await art.nth(index).boundingBox();
+        await stage.locator('.bk-view').dispatchEvent('wheel',{deltaY:box.y-home});
+      };
+      const saved = await ink.first().evaluate(sample);
+      await checkSheets(0,'篇首');
+      await moveTo(sheets-1);
+      const end = await checkSheets(sheets-1,'跳到末页');
+      assert.deepEqual(end[0],[0,0,0,0,false,false],title+'释放篇首');
+      await loops(tracks);
+      await shot(title+'-跨页直达');
+      await moveTo(0);
+      await moveTo(sheets-1);
+      await moveTo(0);
+      const again = await checkSheets(0,'折返');
+      assert.deepEqual(again.at(-1),[0,0,0,0,false,false],title+'释放末页');
+      assert.deepEqual(await ink.first().evaluate(sample),saved,title+'折返后的原字不变');
+      await loops(tracks);
+    }
     if (observe) {
       const toc = await page.locator('#st-toc').boundingBox();
       const panel = await bar.boundingBox();

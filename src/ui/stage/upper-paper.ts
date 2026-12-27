@@ -170,3 +170,18 @@ export function upperReading(page: WindowOnPaper, start: number, end: number, he
     return Math.max(low, Math.min(page.top, start - 66));
   return low;
 }
+
+/**
+ * 长文的高清字层和画布共用同一组页号。先放进视口里的纸，再沿翻页方向预备一张。
+ * 横屏只露一页时，两个方向都备好。缩小到多页同屏时不丢任何可见页。
+ */
+export function upperSpread(count: number, visible: number[], backwards: boolean) {
+  const chosen = new Set(visible);
+  if (chosen.size > 0 && chosen.size < 3) {
+    const before = Math.min(...chosen) - 1, after = Math.max(...chosen) + 1;
+    for (const i of backwards ? [before, after] : [after, before]) {
+      if (i >= 0 && i < count && chosen.size < 3) chosen.add(i);
+    }
+  }
+  return chosen;
+}

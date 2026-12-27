@@ -25,6 +25,7 @@ import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
 import { mirrorDrawing } from './book-math-mirror.ts';
 import { motionDrawing, overlayDrawing } from './book-math-motion.ts';
+import { paperCutDrawing } from './book-math-paper-cut.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -120,6 +121,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'overlay':
       overlayDrawing(tool, drawing);
+      break;
+    case 'paperCut':
+      paperCutDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

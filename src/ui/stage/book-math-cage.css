@@ -1,0 +1,8 @@
+/* 逐只点击的按钮在窄屏换行，作答次序始终从左至右、从上到下。 */
+.bk-cage { display: grid; gap: 7px; text-align: center; justify-items: center; margin: .4rem auto; width: min(100%,28rem); }
+.bk-cage-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.bk-cage-grid button { padding: 1px; background: #f3f8f8; border: 1px solid #bbd5d5; border-radius: 10px; width: 46px; height: 48px; }
+.bk-cage-grid button:active { background: #ffedc3; }
+.bk-cage-grid button[data-fixed] { background: #f5eddb; border-style: dashed; opacity: 1; }
+.bk-cage-grid svg { display: block; width: 100%; }
+.bk-cage output { color: #144c62; font-weight: 600; }

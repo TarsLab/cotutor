@@ -27,11 +27,19 @@ const choice={kind:'choice' as const,label:'比一比',choices:['左图长','右
 assert.equal(perimeterProblem(compare,[choice],[['左图长']]),undefined);
 assert.ok(perimeterProblem(compare,[choice],[['右图长']]));
 assert.equal(perimeterProblem({...compare,other:rectangle},[choice],[['一样长']]),undefined);
-for(const t of [tool,draw,compare]){
+const area:Perimeter={...tool,mode:'量面积'};
+const written=Array(3).fill({kind:'text' as const,label:'含单位'});
+assert.equal(perimeterPlot(area).legs.length,2);
+assert.equal(perimeterProblem(area,blanks.slice(0,3),[['3'],['2'],['6']]),undefined);
+assert.equal(perimeterProblem(area,written,[['3厘米','3cm','3'],['2厘米'],['6平方厘米','6cm2']]),undefined);
+assert.ok(perimeterProblem(area,written,[['3厘米'],['2厘米'],['6厘米']]));
+assert.ok(perimeterProblem(area,blanks.slice(0,3),[['3'],['2'],['10']]));
+assert.ok(perimeterProblem({...area,points:[[0,0],[30,0],[35,20],[5,20]]},blanks.slice(0,3),[['3'],['2'],['6']]));
+for(const t of [tool,draw,compare,area]){
   const {legs}=perimeterPlot(t);
   assert.equal(mathDrawing({tool:t,prompt:'量',lines:1,blanks:[]}).frames.length,legs.length+3);
   for(const [i,leg]of legs.entries()){
-    if(t===tool||leg.side===0)assert.equal(leg.to[0][0],70);
+    if(t===tool||t===area||leg.side===0)assert.equal(leg.to[0][0],70);
     else assert.deepEqual(leg.to[0],legs[i-1].to[1]);
     for(let k=0;k<=100;k++){
       const segment=transport(leg,k/100);

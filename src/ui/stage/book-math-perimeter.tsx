@@ -66,13 +66,13 @@ export function PerimeterPicture({tool:t,step,fraction,reading=false}:{tool:Peri
       {stand.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="6" fill={ink}/>)}
     </>}
     {!both && <text x="105" y="102" fontSize="26" fill={ink} textAnchor="middle">
-      {complete?(measure?'合起来':'一周'):step?'第 '+step+' 条':'起点'}
+      {complete?(t.mode==='量面积'?'长 × 宽':measure?'合起来':'一周'):step?'第 '+step+' 条':'起点'}
     </text>}
     {both&&complete&&<path d={'M'+stand[1][0]+' 201V305'} stroke={red} strokeDasharray="6 6" strokeWidth="2.5"/>}
   </>;
 }
 export function PerimeterLab({tool,id,ink,disabled,onChange}:{tool:Perimeter;id?:string;ink:Point[][];disabled:boolean;onChange(p:Point[][]):void}){
-  const [x,set]=useState(0),n=tool.points.length+(tool.other?.length??0),k=Math.floor(x/100);
+  const [x,set]=useState(0),n=perimeterPlot(tool).legs.length,k=Math.floor(x/100);
   const measure=isReading(tool);
   return <>
     <div className="bk-cutout" data-paper-nav="">
@@ -83,7 +83,7 @@ export function PerimeterLab({tool,id,ink,disabled,onChange}:{tool:Perimeter;id?
         <button type="button" onClick={()=>set(0)}>从头量</button>
         <input type="range" aria-label="移动量得的边" min="0" max={n*100} value={x} onChange={e=>set(+e.currentTarget.value)}/>
         <button type="button" disabled={k>=n} onClick={()=>set(100*(k+1))}>{k>=n?'量完了':
-          (measure?'量':'接')+(tool.other?(k<tool.points.length?'左图':'右图'):'')+'第'+(k>=tool.points.length?k-tool.points.length+1:k+1)+'条'}</button>
+          tool.mode==='量面积'?(k===0?'量长':'量宽'):(measure?'量':'接')+(tool.other?(k<tool.points.length?'左图':'右图'):'')+'第'+(k>=tool.points.length?k-tool.points.length+1:k+1)+'条'}</button>
       </div>
     </div>
     {tool.mode==='移取'&&id&&<RulerPaper tool={{kind:'empty',limit:tool.limit}} {...{id,ink,disabled,onChange}}/>}

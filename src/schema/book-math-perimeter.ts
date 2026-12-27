@@ -11,7 +11,7 @@ import type { MathTool } from './book-math-lesson.ts';
 export type Perimeter=Extract<MathTool,{kind:'perimeter'}>;
 export const edgeSizes=(ps:Point[])=>ps.map((p,i)=>between(p,ps[(i+1)%ps.length]));
 export const loopLength=(ps:Point[])=>edgeSizes(ps).reduce((a,b)=>a+b,0);
-export const isReading=(t:Perimeter)=>t.mode==='量边'||t.mode==='周长';
+export const isReading=(t:Perimeter)=>t.mode==='量边'||t.mode==='周长'||t.mode==='量面积';
 export const edgeColor=(i:number)=>['#126ca4','#b84920','#027266','#8a4aa4','#88531b'][i%5];
 export const middle=([a,b]:Span)=>along(a,b,.5);
 type Leg={from:Span;to:Span;index:number;side:number};
@@ -35,6 +35,7 @@ export function perimeterPlot(t:Perimeter){
     const row=ps.map(([u,v]):Point=>[(t.other?index?598:202:400)+(u-x)*scale,(t.other?102:115)+(v-y)*scale]);
     let x0=70;
     row.forEach((p,i)=>{
+      if(t.mode==='量面积'&&i>1)return;
       const next=row[(i+1)%row.length];
       const x1=x0+between(p,next), h=t.other?index===0?220:288:243;
       legs.push({index,side:i,from:[p,next],to:[[x0,h],[x1,h]]});
@@ -49,5 +50,5 @@ export function perimeterDrawing(t:Perimeter,plan:LessonLayout) {
   plan.frames.push({phase:'ready',action:tap(...legs[0].from[0]),note:'标记第一条边的起点'});
   for(const leg of legs)plan.frames.push({phase:'move',action:drag(middle(leg.from),middle(leg.to)),
     note:isReading(t)?'零刻度对着一端，量第'+(leg.side+1)+'条边':'保持开度，把这一段接到直线上'});
-  plan.frames.push({phase:'ready',action:tap(...legs.at(-1)!.to[1]),note:isReading(t)?'核对各段长度再相加':'检查是否首尾相接，既没有空隙也没有重复'});
+  plan.frames.push({phase:'ready',action:tap(...legs.at(-1)!.to[1]),note:t.mode==='量面积'?'用长乘宽，写出面积单位':isReading(t)?'核对各段长度再相加':'检查是否首尾相接，既没有空隙也没有重复'});
 }

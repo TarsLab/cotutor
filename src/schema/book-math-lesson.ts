@@ -94,6 +94,7 @@ import { topicTreeDrawing } from './book-math-topic-tree.ts';
 import { numberWorkshopDrawing, ownNumberMark } from './book-math-number-workshop.ts';
 import { zooMapDrawing, zooTripMark } from './book-math-zoo-map.ts';
 import { paperAngleDrawing, paperArcMark } from './book-math-paper-angle.ts';
+import { tunnelDrawing } from './book-math-tunnel.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -389,6 +390,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'paperAngle':
       paperAngleDrawing(tool, drawing);
+      break;
+    case 'tunnel':
+      tunnelDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

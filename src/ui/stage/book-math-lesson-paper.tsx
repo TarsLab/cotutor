@@ -29,6 +29,7 @@ import { TreasurePlanLab } from './book-math-treasure-plan.tsx';
 import { NumberWorkshopLab } from './book-math-number-workshop.tsx';
 import { ZooMapLab } from './book-math-zoo-map.tsx';
 import { PaperAngleLab } from './book-math-paper-angle.tsx';
+import { TunnelLab } from './book-math-tunnel.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -145,7 +146,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
-    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quadChange'||p.tool.kind==='paperBand'||p.tool.kind==='headingDial'||p.tool.kind==='campusMap'||p.tool.kind==='topicTree'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='tileAssembly'||p.tool.kind==='treasurePlan'||p.tool.kind==='numberWorkshop'||p.tool.kind==='zooMap'||p.tool.kind==='paperAngle'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
+    data-side-room={rows.some(p=>p.calculator||p.blanks.some(b=>b.kind==='outline'||b.kind==='longDigits'||b.kind==='links'&&longPairs(b))||p.tool.kind==='pace'||p.tool.kind==='linePair'||p.tool.kind==='setSquare'||p.tool.kind==='edgeSort'||p.tool.kind==='quadChange'||p.tool.kind==='paperBand'||p.tool.kind==='headingDial'||p.tool.kind==='campusMap'||p.tool.kind==='topicTree'||p.tool.kind==='quad'||p.tool.kind==='crease'||p.tool.kind==='shapeHunt'||p.tool.kind==='paperSlice'||p.tool.kind==='tileAssembly'||p.tool.kind==='treasurePlan'||p.tool.kind==='numberWorkshop'||p.tool.kind==='zooMap'||p.tool.kind==='paperAngle'||p.tool.kind==='tunnel'||p.tool.kind==='quantity'||p.tool.kind==='basket'||p.tool.kind==='productCards'||p.tool.kind==='digitGame'||p.tool.kind==='courier'||p.tool.kind==='barChart'||p.tool.kind==='placeValue'||p.tool.kind==='protractor'||p.tool.kind==='productPuzzle'||p.tool.kind==='lattice'||p.tool.kind==='boundProduct'||p.tool.kind==='longProduct'||p.tool.kind==='integerRings'||p.tool.kind==='venn'||p.tool.kind==='awards'||p.tool.kind==='statTable'||p.tool.kind==='tally'||p.tool.kind==='frequency'||p.tool.kind==='dateSpan'||p.tool.kind==='dayClock'||p.tool.kind==='solarTerms'||p.tool.kind==='decimalUnits'||p.tool.kind==='batchScale'||p.tool.kind==='integerLine'||p.tool.kind==='decimalLine'||p.tool.kind==='decimalOrder'||p.tool.kind==='overlap'||p.tool.kind==='decimalCards'||p.tool.kind==='overlay'&&p.tool.turn)||undefined}>
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -200,6 +201,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'zooMap' && <ZooMapLab tool={part.tool} ids={groups[group]} {...{ disabled, at, change }}/> }
       {part.tool.kind === 'paperAngle' && <PaperAngleLab tool={part.tool} id={groups[group][0]} ink={at(groups[group][0])}
         disabled={disabled} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'tunnel' && <TunnelLab disabled={disabled}
+        ink={at(lessonExtras(zone,group)[2])} onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'basket' && <BasketLab tool={part.tool} id={groups[group][0]}

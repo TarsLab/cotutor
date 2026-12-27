@@ -39,6 +39,7 @@ import { DateSpanPicture } from './book-math-date-span.tsx';
 import { AlmanacPicture } from './book-math-almanac.tsx';
 import { DayClockPicture } from './book-math-day-clock.tsx';
 import { SolarTermsPicture } from './book-math-solar-terms.tsx';
+import { DecimalNamePicture } from './book-math-decimal-name.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
 import { DivisionPicture } from './book-math-division-picture.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
@@ -118,6 +119,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'almanac': return <AlmanacPicture tool={tool} step={step} fraction={t}/>;
     case 'dayClock': return <DayClockPicture tool={tool} step={step} fraction={t}/>;
     case 'solarTerms': return <SolarTermsPicture tool={tool} step={step} fraction={t}/>;
+    case 'decimalName': return <DecimalNamePicture tool={tool} step={step} fraction={t}/>;
     case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
     case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
     case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;

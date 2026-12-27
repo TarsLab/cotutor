@@ -81,6 +81,7 @@ import { shapeHuntTool, shapeHuntProblem, shapeLoopsShape } from './book-math-sh
 import { paperSliceTool, paperSliceProblem, sliceLinesShape } from './book-math-paper-slice-source.ts';
 import { quadChangeTool, quadChangeProblem } from './book-math-quad-change-source.ts';
 import { tileAssemblyTool, tileAssemblyProblem, assemblyShape } from './book-math-tile-assembly-source.ts';
+import { paperBandTool, paperBandProblem } from './book-math-paper-band-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -92,7 +93,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
-  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool, productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool, quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool, paperSliceTool, quadChangeTool, tileAssemblyTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
+  mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool, borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool, tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool, decimalNameTool, decimalUnitsTool, decimalLineTool, decimalOrderTool, overlapTool, decimalCardsTool, studyMapTool, partitionTool, gardenTool, awardsTool, vennTool, integerRingsTool, placeSumTool, puzzleTool, shareUnitsTool, estimateTool, divisionTool, longProductTool, protractorTool, placeValueTool, barChartTool, courierTool, digitGameTool, integerLineTool, batchScaleTool, productPuzzleTool, latticeTool, productPatternTool, productCardsTool, boundProductTool, basketTool, quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool, paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool, observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool, wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
   z.strictObject({ kind: z.literal('order'), expression: text(46).refine(v => mathText(v) === v && !!reduceExpression(v)) }),
   z.strictObject({ kind: z.literal('tiles'), items: z.array(text(14)).min(2).max(4) }),
@@ -563,6 +564,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'tileAssembly') {
       const issue = tileAssemblyProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'paperBand') {
+      const issue = paperBandProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

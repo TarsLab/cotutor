@@ -86,6 +86,7 @@ import { shapeHuntDrawing, shapeLoopsMark } from './book-math-shape-hunt.ts';
 import { paperSliceDrawing, sliceLinesMark } from './book-math-paper-slice.ts';
 import { quadChangeDrawing } from './book-math-quad-change.ts';
 import { tileAssemblyDrawing, assemblyMark } from './book-math-tile-assembly.ts';
+import { paperBandDrawing } from './book-math-paper-band.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -357,6 +358,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'tileAssembly':
       tileAssemblyDrawing(tool, drawing);
+      break;
+    case 'paperBand':
+      paperBandDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

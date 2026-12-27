@@ -48,8 +48,11 @@ const track = z.discriminatedUnion('scene', [
 const entry = z.union([item, track]);
 type Entry = z.infer<typeof entry>;
 const maxRecording = 4 * 1024 * 1024;
+export const GRADE_AUDIO_VOLUME_BYTES = 768 * 1024 * 1024;
+export const GRADE_AUDIO_BLOCK_BYTES = 32 * 1024 * 1024;
 export function gradeAudioClipLimit(r: Entry) {
-  return 'scene' in r && r.scene !== 'dictation' ? maxRecording : 300000;
+  if (!('scene' in r) || r.scene === 'dictation') return 300000;
+  return r.scene === 'read' ? GRADE_AUDIO_BLOCK_BYTES : maxRecording;
 }
 
 /** 24kHz 的独立帧每 480 字节为 24 毫秒。上架和家庭安装都要核对同一录音的所有引用。 */
@@ -88,13 +91,27 @@ export type GradeAudioDependency = z.infer<typeof dependency>;
 
 // GET /v1/grade-audio/v1/<年级>/<原件摘要>/<音色摘要>.json。清单保留原始字节以沿用已安装的摘要。
 const object = z.strictObject({ url: z.string().min(1).max(8192), sha256: hash, bytes: z.int().positive().max(maxRecording) });
-export const GradeAudioReleaseSchema = dependency.omit({ minRevision: true }).extend({
-  version: z.literal(1),
+const release = dependency.omit({ minRevision: true }).extend({
   grade: z.int().min(1).max(6),
   revision: z.int().positive(),
   count: z.int().positive().max(10000),
   manifest: object.extend({ bytes: z.int().positive().max(8 * 1024 * 1024) }),
-  clips: z.array(object).min(1).max(10000),
-}).refine(r => r.clips.length <= r.count && new Set(r.clips.map(c => c.sha256)).size === r.clips.length &&
-  r.clips.reduce((n, c) => n + c.bytes, 0) <= 128 * 1024 * 1024, '已审配音清单的数量、摘要或总大小有误');
+});
+
+// v1 每个短链一条录音。v2 按清单中各摘要第一次出现的顺序组成下载块，sizes 依次指定完整 MP3 的字节数。
+// 一个长篇可以独占一块。下载块只在传输时使用，安装目录和既有清单仍按独立录音校验。
+const block = object.extend({
+  bytes: z.int().positive().max(GRADE_AUDIO_BLOCK_BYTES),
+  sizes: z.array(z.int().positive().max(GRADE_AUDIO_BLOCK_BYTES).multipleOf(480)).min(1).max(10000),
+}).refine(b => b.sizes.reduce((n, size) => n + size, 0) === b.bytes, '已审配音分段长度与块大小不符');
+
+export const GradeAudioReleaseSchema = z.discriminatedUnion('version', [
+  release.extend({ version: z.literal(1), clips: z.array(object).min(1).max(10000) }),
+  release.extend({ version: z.literal(2), clips: z.array(block).min(1).max(1024) }),
+]).refine(r => {
+  const count = r.version === 1 ? r.clips.length : r.clips.reduce((n, b) => n + b.sizes.length, 0);
+  const limit = r.version === 1 ? 128 * 1024 * 1024 : GRADE_AUDIO_VOLUME_BYTES;
+  return count <= r.count && new Set(r.clips.map(c => c.sha256)).size === r.clips.length &&
+    r.clips.reduce((n, c) => n + c.bytes, 0) <= limit;
+}, '已审配音清单的数量、摘要或总大小有误');
 export type GradeAudioRelease = z.infer<typeof GradeAudioReleaseSchema>;

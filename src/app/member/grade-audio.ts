@@ -4,7 +4,7 @@
  */
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cardVoice, gradeAudioClipFits, GradeAudioReleaseSchema, type GradeAudioDependency, type GradeAudioRelease, type Workspace } from '../../schema/index.ts';
+import { cardVoice, gradeAudioClipFits, GradeAudioReleaseSchema, type GradeAudioManifest, type GradeAudioDependency, type GradeAudioRelease, type Workspace } from '../../schema/index.ts';
 import { GRADE_AUDIO_DIR } from '../../schema/workspace.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../../memory/textbook-pdf.ts';
 import { audioDigest, audioManifest, readAudioPack, verifiedClip } from '../grade-audio.ts';
@@ -42,8 +42,65 @@ async function receive(file: Entry) {
   catch { throw new AudioSyncError('已审配音下载或校验失败，请重试。'); }
 }
 
+type Recording = GradeAudioManifest['items'][number];
+type Batch = { file: Entry; segments: { item: Recording; size: number }[] };
+
+/** v1 的顺序由发布端决定。v2 用已校验过的清单恢复块边界，只按清单里的摘要落盘。 */
+function downloadPlan(release: GradeAudioRelease, items: Recording[]): Batch[] {
+  const bad = new AudioSyncError('已审配音清单与发布记录不匹配。');
+  const wanted = new Map(items.map(r => [r.sha256, r]));
+  const ordered = [...wanted.values()];
+  let at = 0;
+  const batches: Batch[] = [];
+  if (release.version === 1) {
+    for (const file of release.clips) {
+      const item = wanted.get(file.sha256);
+      if (!item) throw bad;
+      batches.push({ file, segments: [{ item, size: file.bytes }] });
+    }
+  } else {
+    for (const file of release.clips) {
+      const segments = file.sizes.map(size => {
+        const item = ordered[at++];
+        if (!item) throw bad;
+        return { item, size };
+      });
+      batches.push({ file, segments });
+    }
+  }
+  const sizes = new Map(batches.flatMap(b => b.segments.map(s => [s.item.sha256, s.size] as const)));
+  if (sizes.size !== wanted.size || items.some(r => !gradeAudioClipFits(r, sizes.get(r.sha256) ?? 0))) throw bad;
+  return batches;
+}
+
+async function receiveBatch({ file, segments }: Batch, previous: string | null, stage: string) {
+  let data: Buffer | undefined;
+  if (previous) {
+    const old: Buffer[] = [];
+    for (const { item, size } of segments) {
+      const clip = await verifiedClip(previous, item).catch(() => null);
+      if (!clip || clip.length !== size) break;
+      old.push(clip);
+    }
+    if (old.length === segments.length) {
+      data = Buffer.concat(old);
+      if (audioDigest(data) !== file.sha256) throw new AudioSyncError('已审配音块的摘要不符。');
+    }
+  }
+  const downloaded = data ? 0 : segments.length;
+  data ??= await receive(file);
+  let offset = 0;
+  for (const { item, size } of segments) {
+    const clip = data.subarray(offset, offset + size);
+    if (clip.length !== size || audioDigest(clip) !== item.sha256) throw new AudioSyncError('已审配音文件校验失败。');
+    await writeFile(join(stage, item.sha256 + '.mp3'), clip, { flag: 'wx' });
+    offset += size;
+  }
+  return downloaded;
+}
+
 async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAudioRelease): Promise<Result> {
-  const { grade, bookSha256, voice, revision, count, name, clips, manifest } = release;
+  const { grade, bookSha256, voice, revision, count, name, manifest } = release;
   const hash = manifest.sha256, base = join(ws.root, GRADE_AUDIO_DIR);
   const shipped = await readManifest(ws.root);
   if (grade !== (d.grade ?? shipped.teachingPack.grade) || name !== d.name || bookSha256 !== d.bookSha256 || voice !== d.voice)
@@ -64,21 +121,22 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
     const ready = current?.hash === hash;
     if (!ready) await writeFile(join(stage, 'manifest.json'), await receive(manifest));
     const { manifest: m, hash: actual } = ready ? current : await audioManifest(stage, grade);
-    const wanted = new Map(m.items.map(r => [r.sha256, r]));
-    const sizes = new Map(clips.map(c => [c.sha256, c.bytes]));
-    if (actual !== hash || m.bookSha256 !== bookSha256 || m.voice !== voice || m.revision !== revision ||
-        m.items.length !== count || wanted.size !== clips.length || m.items.some(r => !gradeAudioClipFits(r, sizes.get(r.sha256) ?? 0)))
+    if (actual !== hash || m.bookSha256 !== bookSha256 || m.voice !== voice || m.revision !== revision || m.items.length !== count)
       throw new AudioSyncError('已审配音清单与发布记录不匹配。');
+    const batches = downloadPlan(release, m.items);
     if (!ready) {
-      // 每次只并行四段。等同批请求都结束再回收暂存目录，避免失败时仍有写入。
-      for (let i = 0; i < clips.length; i += 4) {
-        const batch = await Promise.allSettled(clips.slice(i, i + 4).map(async c => {
-          let bytes = reuse && await verifiedClip(reuse, wanted.get(c.sha256)!).catch(() => null);
-          if (!bytes) { bytes = await receive(c); downloaded++; }
-          if (bytes.length !== c.bytes) throw new AudioSyncError('已审配音文件大小有误。');
-          await writeFile(join(stage, c.sha256 + '.mp3'), bytes);
-        }));
-        for (const result of batch) if (result.status === 'rejected') throw result.reason;
+      // 短录音至多四路，长录音独占一路，避免多份大文件同时驻留。写完本批后再收下一批。
+      for (let i = 0; i < batches.length;) {
+        let end = i + 1, bytes = batches[i].file.bytes;
+        while (end < batches.length && end - i < 4 && bytes + batches[end].file.bytes <= 8 * 1024 * 1024) {
+          bytes += batches[end++].file.bytes;
+        }
+        const batch = await Promise.allSettled(batches.slice(i, end).map(b => receiveBatch(b, reuse, stage)));
+        for (const result of batch) {
+          if (result.status === 'rejected') throw result.reason;
+          downloaded += result.value;
+        }
+        i = end;
       }
       if ((await readAudioPack(stage, grade)).hash !== hash) throw new AudioSyncError('配音写入后校验失败。');
     }

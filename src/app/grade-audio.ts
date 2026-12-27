@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GradeAudioManifestSchema, gradeAudioClipFits, gradeAudioClipLimit, type GradeAudioManifest } from '../schema/grade-audio.ts';
+import { GRADE_AUDIO_VOLUME_BYTES, GradeAudioManifestSchema, gradeAudioClipFits, gradeAudioClipLimit, type GradeAudioManifest } from '../schema/grade-audio.ts';
 import { GRADE_AUDIO_DIR, type Workspace } from '../schema/workspace.ts';
 import { independentFrames } from '../media/tts-reading.ts';
 import { readManifest } from './cli/shipped.ts';
@@ -54,7 +54,7 @@ export async function readAudioPack(dir: string, grade: number): Promise<{ manif
     }
     const clip = await verifiedClip(dir, item);
     total += clip.length;
-    if (total > 128 * 1024 * 1024) throw Error('已审配音超过整包大小上限');
+    if (total > GRADE_AUDIO_VOLUME_BYTES) throw Error('已审配音超过整包大小上限');
     sizes.set(item.sha256, clip.length);
   }
   return result;

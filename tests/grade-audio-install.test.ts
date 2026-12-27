@@ -146,6 +146,34 @@ try {
   const { checkGradeAudio } = await import('../src/app/cli/grade-audio.ts');
   assert.ok((await checkGradeAudio(root)).every(r => r.valid));
   assert.equal((await gradeAudioState(ws, bookSha256))?.revision, v3.revision);
+  const snapshot = await shipped();
+  const v4 = publish(minRevision + 2, [1, 2, 1, 3], true);
+  const [one, two, three] = v4.clips;
+  const combine = (...parts: typeof v4.clips) => ({
+    ...file(Buffer.concat(parts.map(p => objects.get('/' + p.sha256)!))), sizes: parts.map(p => p.bytes),
+  });
+  const head = combine(one, two), rest = combine(three);
+  // 块本身可以有合法摘要但与清单中的顺序不同。长度表错误、重复或遗漏均不能覆盖本机版。
+  for (const clips of [[combine(two, one), rest], [combine(one, three), combine(two)],
+    [head, { ...rest, sizes: [481] }], [head], [head, rest, rest]]) {
+    release = { ...v4, version: 2, clips };
+    assert.equal((await sync())?.ok, false);
+    assert.equal(await shipped(), snapshot);
+  }
+  release = { ...v4, version: 2, clips: [head, rest] };
+  bad = '/' + rest.sha256;
+  assert.equal((await sync())?.ok, false);
+  assert.equal(await shipped(), snapshot);
+  bad = '';
+  calls.length = 0;
+  assert.equal((await sync())?.ok, true);
+  assert.deepEqual(calls.splice(0), [path, '/' + v4.manifest.sha256, '/' + rest.sha256], '复用整块并按摘要去重');
+  const v4Dir = join(dir, v4.manifest.sha256);
+  assert.equal((await readAudioPack(v4Dir, 2)).manifest.items.length, 4);
+  await writeFile(join(v4Dir, two.sha256 + '.mp3'), '损坏');
+  assert.equal((await sync())?.ok, true);
+  assert.deepEqual(calls.splice(0), [path, '/' + v4.manifest.sha256, '/' + head.sha256]);
+  assert.equal((await readAudioPack(v4Dir, 2)).hash, v4.manifest.sha256);
   await writeFile(join(root, '.cotutor', 'shipped.json'), latest);
   await rm(credential);
   assert.equal(await sync(), undefined);

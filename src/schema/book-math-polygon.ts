@@ -49,13 +49,35 @@ function signature(ps:Point[]) {
 }
 export const boardCols=8,boardRows=5,maxDots=(boardCols+1)*(boardRows+1);
 export const onBoard=([x,y]:Point)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<=boardCols&&y>=0&&y<=boardRows;
+// 顶点按周界排列。用向量的叉积判断对边平行，正方形和长方形都属于平行四边形。
+export function parallelPairs(ps:Point[]) {
+  if(ps.length!==4)return 0;
+  const pair=(i:number)=>{
+    const [a,b]=ps[i],[c,d]=ps[(i+1)%4],[e,f]=ps[(i+2)%4],[g,h]=ps[(i+3)%4];
+    return (c-a)*(h-f)===(d-b)*(g-e);
+  };
+  return Number(pair(0))+Number(pair(1));
+}
+const keepsSides=(ps:Point[],given:Point[])=>ps.some((_,i)=>[1,-1].some(dir=>
+  given.every((p,j)=>same(p,ps[(i+dir*j+ps.length)%ps.length]))));
+
 export function outlineMark(b:Outline,ink:Point[][]) {
-  const count=b.task==='不同图形'?2:1;
+  const count=b.task==='不同图形'||b.task==='两种平行四边形'?2:1;
   if(!ink.length || ink.length>count || ink.some(row=>row.length>maxDots+1 || !row.every(onBoard)))return;
   if(ink.length<count || !ink.every(closes))return;
   const [first,second]=ink.map(vertices);
   if(!first || count===2&&!second)return '边线相交或折返';
-  if(second)return signature(first)===signature(second)?'形状大小相同':'两种多边形';
+  if(second){
+    if(signature(first)===signature(second))return '形状大小相同';
+    if(b.task==='两种平行四边形')return parallelPairs(first)===2&&parallelPairs(second)===2?'两种平行四边形':'再看两组对边';
+    return '两种多边形';
+  }
+  if(b.given&&(!keepsSides(first,b.given)||b.right&&first.some(([x])=>x<b.given![0][0])))return '没有按给出的边补画';
+  if(b.task==='四边形')return first.length===4?'四边形':'再数一数边';
+  if(b.task==='梯形'||b.task==='平行四边形'){
+    const n=parallelPairs(first);
+    return n===2?'平行四边形':n===1?'梯形':'再看平行的对边';
+  }
   const size=rectangleSize(first);
   return size?.every(Number.isInteger)?size.join('×'):'再看边和角';
 }

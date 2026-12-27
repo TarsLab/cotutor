@@ -21,7 +21,7 @@ import { tripTicks } from '../../schema/book-math-meeting.ts';
 import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
-import { vertices, closes, rectangleSize } from '../../schema/book-math-polygon.ts';
+import { vertices, closes, rectangleSize, parallelPairs } from '../../schema/book-math-polygon.ts';
 import { tileRead, tileContour, mat, stampNames } from '../../schema/book-math-mosaic.ts';
 import { edgeParts, readPaint } from '../../schema/book-math-border.ts';
 import { dividerMark, readDividers } from '../../schema/book-math-partition.ts';
@@ -421,6 +421,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         if (!closes(row)) return head+'点了'+row.length+'个点，还没有回到起点。';
         const corners=vertices(row), sides=rectangleSize(row);
         return head + (sides ? '相邻两边各长'+sides.map(n=>Number(n.toFixed(2))).join('格和')+'格，四个角都是直角。' :
+          corners?.length===4 ? '四边形有'+parallelPairs(corners)+'组平行的对边。' :
           corners ? '封闭图形有'+corners.length+'条边。' : '可以请孩子检查有没有交叉或原路折返。');
       }).join('');
     }

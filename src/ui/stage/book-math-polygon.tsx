@@ -49,6 +49,7 @@ export function PolygonPicture({tool,step,fraction}:{tool:Polygon;step:number;fr
   const tail=along(ps[k%n],ps[(k+1)%n],f-k);
   return <>
     {show?<Grid at={at} lines={tool.mode==='方格'}/>:<polygon points={ps.map(p=>p.join()).join(' ')} fill="#eef9f8" stroke="#86abb7" strokeWidth="3"/>}
+    {tool.given&&<path d={path(ps.slice(0,tool.given))} stroke={ink} strokeWidth="6" strokeLinejoin="round" fill="none"/>}
     {step>0 && <path d={path([...used,tail])} stroke={blue} strokeLinejoin="round" strokeLinecap="round"
       strokeWidth="6" fill={k===n?'#afe2d9':'none'}/>}
     {used.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i?6:9} fill={i?ink:teal}/>)}
@@ -62,33 +63,46 @@ export function PolygonPicture({tool,step,fraction}:{tool:Polygon;step:number;fr
 const project=([x,y]:Point):Point=>[35+70*x,35+70*y];
 export function OutlinePaper({blank,id,ink:strokes,disabled,onChange}:{blank:Outline;id:string;ink:Point[][];
   disabled:boolean;onChange(p:Point[][]):void}){
-  const count=blank.task==='不同图形'?2:1;
+  const count=blank.task==='不同图形'||blank.task==='两种平行四边形'?2:1;
+  const seed=blank.given??[],size=seed.length;
   const row=strokes.at(-1), done=row&&closes(row), full=done&&strokes.length>=count;
   const point=(i:number,j?:number)=>{
     if(full)return;
-    const open=row&&!done?row.slice():[];
+    const open=row&&!done?row.slice():seed.slice();
     const last=open.at(-1);
     const a=dots[i],b=j===undefined?undefined:dots[j];
-    if(last && b && last.join()!==a.join())return;
-    if(!last||last.join()!==a.join())open.push(a);
+    if(!row&&size&&a.join()===open[0].join()){
+      if(!b)return;
+      open.reverse();
+    }else if(last&&b&&last.join()!==a.join())return;
+    if(open.at(-1)?.join()!==a.join())open.push(a);
     if(b)open.push(b);
-    if(open.length>maxDots+1)return;
+    if(open.length>maxDots+1||open.length<=size)return;
     onChange([...(row&&!done?strokes.slice(0,-1):strokes),open]);
   };
   const undo=()=>{
-    if(row)onChange([...strokes.slice(0,-1),...(row.length>1?[row.slice(0,-1)]:[])]);
+    if(row)onChange([...strokes.slice(0,-1),...(row.length>size+1?[row.slice(0,-1)]:[])]);
   };
   return <div className="bk-overlap-pad" style={{width:'100%',maxWidth:610}}>
-    <p data-paper-nav>依次点顶点，回到起点闭合。{count===2?'再选一个起点画第二幅。':'每小格边长 1 厘米。'}</p>
+    <p data-paper-nav>{size?'从橙点接着画，最后点回绿点。也可以从另一端拖出第一笔。':'依次点顶点，回到起点闭合。'}
+      {count===2?'再选一个起点画第二幅。':!size&&blank.task==='长宽'?'每小格边长 1 厘米。':''}</p>
     <DotBoard id={id} label={blank.label} points={dots.map(project)} width={630} height={420} radius={41}
       name={i=>'第'+(dots[i][1]+1)+'行第'+(dots[i][0]+1)+'列'} disabled={disabled||!!full}
       select={i=>point(i)} join={point}>
       <Grid at={project} lines={count===1}/>
+      {size>0&&<g>
+        <path d={path(seed.map(project))} fill="none" stroke="#184e6c" strokeWidth="8" strokeLinejoin="round"/>
+        {!row&&seed.map((p,i)=>{
+          const [x,y]=project(p);
+          return <circle key={i} cx={x} cy={y} r={i===0||i===size-1?13:7} fill={i===0?teal:i===size-1?fire:ink}/>;
+        })}
+      </g>}
       {strokes.map((s,i)=>{
         const ps=s.map(project),color=i?teal:blue;
         return <g key={i}>
           {ps.length>1&&<path d={path(ps)} fill={closes(s)?(i?'#06988024':'#4084ce29'):'none'} stroke={color} strokeWidth="6" strokeLinejoin="round"/>}
-          {ps.map(([x,y],j)=><circle key={j} cx={x} cy={y} r={j?7:11} fill={j||closes(s)?color:fire}/>)}
+          {ps.map(([x,y],j)=><circle key={j} cx={x} cy={y} r={size&&j===s.length-1?12:j?7:11}
+            fill={size&&!closes(s)?j===0?teal:j===s.length-1?fire:color:j||closes(s)?color:fire}/>)}
         </g>;
       })}
     </DotBoard>

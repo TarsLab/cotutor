@@ -6,8 +6,8 @@ import {lawWork,type OperationLaw} from './book-math-operation-law.ts';
 export const operationLawTool=z.strictObject({kind:z.literal('operationLaw'),
   law:z.enum(['加法交换律','乘法交换律','加法结合律','乘法结合律','乘法分配律','左分配','连减','连除']),
   numbers:z.array(z.int().min(0).max(9999)).min(2).max(3).optional(),other:z.literal(true).optional(),reverse:z.literal(true).optional(),
-}).refine(t=>t.numbers?!t.other&&t.numbers.length===(t.law.endsWith('交换律')?2:3):t.law.endsWith('律')&&t.law!=='乘法分配律',
-  '举例填交换或结合的等式，已知式按项数给定');
+}).refine(t=>t.numbers?!t.other&&t.numbers.length===(t.law.endsWith('交换律')?2:3):t.law!=='左分配'&&t.law!=='乘法分配律',
+  '举例填交换、结合、连减或连除的等式，已知式按项数给定');
 export function operationLawProblem(t:OperationLaw,blanks:MathBlank[],demo:string[],keys:string[][],paired:boolean){
   const {first,last,values}=lawWork(t);
   const a=reduceExpression(first),b=reduceExpression(last);

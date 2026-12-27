@@ -41,3 +41,23 @@ const swapped=(keys:string[])=>operationLawProblem(check,[{kind:'expression',lab
   ['56+89＝89+56'],[keys],false);
 assert.equal(swapped(['89+56','89+56=145']),undefined);
 for(const wrong of [['56+89'],['89+56','89+56=146'],['90+55'],['145'],[]]) assert.ok(swapped(wrong));
+for(const law of ['连减','连除']){
+  for(const reverse of [true,undefined]){
+    const t=operationLawTool.parse({kind:'operationLaw',law,reverse});
+    const {values,first,last}=lawWork(t);
+    const blanks=values.map((_,i)=>({kind:'digits' as const,label:'第'+i+'项'}));
+    assert.equal(operationLawProblem(t,blanks,[first+'＝'+last],values.map(x=>[String(x)]),false),undefined);
+    const check=(a:string,b:string,c:string)=>lawMismatches(t,[a,b,c,a,b,c]);
+    assert.deepEqual(check('036','3','4'),[]);
+    assert.equal(check('6','3','4')?.length,6);
+    if(law==='连减'){
+      assert.deepEqual(check('7','3','4'),[]);
+      assert.deepEqual(check('2','0','2'),[]);
+    }else{
+      assert.deepEqual(check('0','3','4'),[]);
+      assert.deepEqual(check('8','0','4'),[1,4]);
+      assert.deepEqual(check('0','3','00'),[2,5]);
+      assert.equal(check('13','3','4')?.length,6);
+    }
+  }
+}

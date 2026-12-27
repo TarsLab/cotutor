@@ -24,7 +24,9 @@ export const lawOrder=(t:OperationLaw)=>lawForms(t).join('').replace(/[^abc]/g,'
 export const lawIndex=(c:string)=>'abc'.indexOf(c);
 export function lawWork(t:OperationLaw){
   const forms=lawForms(t),count=forms[0].includes('c')?3:2;
-  const numbers=t.numbers??(t.other?[8,6,4]:[3,7,5]).slice(0,count);
+  const example=t.law==='连减'?(t.other?[36,9,11]:[20,3,7]):
+    t.law==='连除'?(t.other?[240,6,5]:[72,3,4]):(t.other?[8,6,4]:[3,7,5]);
+  const numbers=t.numbers??example.slice(0,count);
   const [first,last]=forms.map(s=>s.replace(/[abc]/g,x=>String(numbers[lawIndex(x)])));
   const values=[...lawOrder(t)].map(c=>numbers[lawIndex(c)]);
   return {numbers,values,first,last,count};
@@ -34,7 +36,14 @@ export function lawMismatches(t:OperationLaw,values:string[]) {
   const order=lawOrder(t);
   if(values.length!==order.length||values.some(v=>!/^\d+$/.test(v)))return;
   const clean=values.map(v=>v.replace(/^0+(?=\d)/,''));
-  return clean.flatMap((v,i)=>clean.some((u,j)=>order[i]===order[j]&&u!==v)?[i]:[]);
+  const mismatch=clean.flatMap((v,i)=>clean.some((u,j)=>order[i]===order[j]&&u!==v)?[i]:[]);
+  if(mismatch.length||!(t.law==='连减'||t.law==='连除'))return mismatch;
+  // 四年级只在自然数和整除范围内举例，先检查左右相同的数，再检查运算能否进行。
+  if(clean.some(v=>v.length>40))return;
+  const [a,b,c]=clean.slice(0,3).map(v=>BigInt(v));
+  if(t.law==='连除'&&(!b||!c))return clean.flatMap((v,i)=>order[i]!=='a'&&v==='0'?[i]:[]);
+  const good=t.law==='连减'?a>=b+c:a%(b*c)===0n;
+  return good?[]:clean.map((_,i)=>i);
 }
 export function operationLawDrawing(t:OperationLaw,plan:ReturnType<typeof layout>){
   plan.add('ready',tap(400,83),undefined,'从左到右认清每个数');

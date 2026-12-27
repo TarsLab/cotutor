@@ -123,6 +123,7 @@ import { triangleSortDrawing } from './book-math-triangle-sort.ts';
 import { stickTriangleDrawing } from './book-math-stick-triangle.ts';
 import { braceFrameDrawing } from './book-math-brace-frame.ts';
 import { polygonFanDrawing, diagonalsMark } from './book-math-polygon-fan.ts';
+import { joinCornersDrawing } from './book-math-join-corners.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -502,6 +503,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'polygonFan':
       polygonFanDrawing(tool, drawing);
+      break;
+    case 'joinCorners':
+      joinCornersDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

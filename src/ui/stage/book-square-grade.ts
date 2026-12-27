@@ -15,7 +15,11 @@ import type { GridSession } from './protocol.ts';
 
 /** 同一段演示可能已讲出同一栏的两个空，或经过本行前面的空，分格记帮助。 */
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
-  if (progress.phase === 'write' || progress.phase === 'submitted') return;
+  if (progress.phase === 'prompt' || progress.phase === 'write' || progress.phase === 'submitted') return;
+  if (progress.phase === 'peek') {
+    for (const id of part.cells) remember(id, progress);
+    return;
+  }
   // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
   const task = illustrationTask(part.zone);
   if (task === 'cards' || task === 'cake' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {

@@ -17,6 +17,7 @@ import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import { ExploreChoice, ExploreStart, workLabel } from './book-explore-start.tsx';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
 import { RankPlay } from './book-explore-rank.tsx';
 import { AbacusPlay } from './book-explore-abacus.tsx';
@@ -37,6 +38,8 @@ interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
   records?: WorkProps;
+  peek?: string;
+  onWrite?(): void;
   onReview(start?: number): void;
   onNext?(start: number): void;
   onChoose?(start: number): void;
@@ -115,7 +118,16 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview }: Props) {
+// 每个入口按小问键重新挂载。只有选择跟学后才计算教具、预取声音和恢复上一问的板书。
+export function LessonGuide(props: Props) {
+  const [started, setStarted] = useState(false);
+  const plan = explorePlan(props.zone);
+  if (plan && !started) return <ExploreStart {...props} plan={plan} onGuide={() => setStarted(true)}/>;
+  return <Guided {...props} onPrompt={plan ? () => setStarted(false) : undefined}/>;
+}
+
+function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite }:
+  Props & { onPrompt?(): void }) {
   const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = followFrames(zone, start, script).at(-1)!;
@@ -164,12 +176,10 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
   const explore = explorePlan(zone);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
-  // 自由操作和个人记录需要孩子自己掌握时间，讲完示范以后停在这里。
+  // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
-  const manual = !!work || picture.kind === 'explore' && (['clock', 'place', 'axis', 'abacus'].includes(picture.tool.kind) ||
-    picture.tool.kind === 'rank' && picture.tool.mode !== 'compare' ||
-    picture.tool.kind === 'column' && !picture.tool.unit);
+  const manual = !!explore;
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
@@ -194,13 +204,12 @@ export function LessonGuide({ zone, start, voice, script, records, onProgress, o
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
-      {explore && onChoose && script && explore.starts.length > 1 &&
-        <select className="bk-explore-choose" aria-label="选小问" value={start} disabled={paused}
-          onChange={e => onChoose(Number(e.currentTarget.value))}>
-          {script.entries.map((entry, i) => <option key={entry.hit} value={explore.starts[i]}>{i + 1} · {entry.hit}</option>)}
-        </select>}
+      {explore && onChoose && explore.starts.length > 1 &&
+        <ExploreChoice plan={explore} start={start} paused={paused} choose={onChoose}/>}
+      {onPrompt && <button type="button" className="bk-try-back" disabled={paused} onClick={onPrompt}>看题目</button>}
+      {onWrite && <button type="button" className="bk-try-write" disabled={paused} onClick={onWrite}>我来写</button>}
       {work && records && <button type="button" className="bk-work-open" disabled={paused}
-        onClick={() => setWriting(true)}>{work.project ? work.project.title : work.program?.bundle ? work.program.label : work.play === 'cards' ? '一起翻卡' : work.play ? '一起转盘' : '我的记录'}</button>}
+        onClick={() => setWriting(true)}>{workLabel(work)}</button>}
       {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
         disabled={paused} onClick={() => onNext(next)}>下一问</button>}
     </div>

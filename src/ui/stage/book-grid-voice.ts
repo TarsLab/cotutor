@@ -52,6 +52,17 @@ export class GridVoice {
     this.open(zone + '/' + start, clips, firstCue, script);
   }
 
+  /** 观察句另开一组，不预取后续提示和示范。没有录音时只看文字，不能按客户端传来的文本合成。 */
+  peek(zone: string, start: number, text: string) {
+    const plan = explorePlan(zone);
+    const bundle = plan?.parts[plan.starts.indexOf(start)]?.work?.program?.bundle;
+    const mp3 = bundle?.clips.find(c => c.text === text)?.mp3;
+    const query = this.source && !mp3 ? { ...this.source, zone, start: String(start), peek: '1' } : undefined;
+    this.stop();
+    this.open('peek/' + zone + '/' + start, [{ text, mp3, query }]);
+    return this.speak(text);
+  }
+
   /** 换一组要念的句子，从 first 起先取三句 */
   open(id: string, clips: VoiceClip[], first = 0, script?: BookFollow) {
     if (this.disposed || (this.lesson?.id === id && this.lesson.first === first && this.lesson.script === script)) return;

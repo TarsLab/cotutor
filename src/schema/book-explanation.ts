@@ -1,6 +1,6 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
-import { SQUARE_PHASES } from './book-squares.ts';
+import { PRACTICE_PHASES, SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { WorkInputSchema, workEntry } from './book-work.ts';
@@ -138,13 +138,20 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
   return starts;
 }
 
+/** 只取作者明确标成独立观察的一句话。不能从跟学手势或完整示范倒推提示。 */
+export function guidePeek(script: BookExplanation, start: number) {
+  const step = script.methods[0]?.steps[start];
+  if (step?.hit && step.peekSteps === 1 && step.hintSteps && step.hintSteps > 1 && !step.write?.length)
+    return step.say;
+}
+
 /** 跟学、答卷里提问时停在哪一问，按纸面版本和小问键核对。 */
 export const BookPracticePositionSchema = z.object({
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
   key: z.string().min(1).max(160),
   square: z.strictObject({
     // 跟学稿最多 64 帧。四位算盘的上、下珠要分步拨，最后几帧也能提出问题。
-    cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(63).optional(), closed: z.boolean().optional(),
+    cell: z.string().min(1).max(80), phase: z.enum(PRACTICE_PHASES), step: z.int().min(0).max(63).optional(), closed: z.boolean().optional(),
     row: z.int().min(1).max(5).optional(), lit: z.int().min(0).max(9).optional(), spoken: z.int().min(0).max(9).optional(),
     reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),

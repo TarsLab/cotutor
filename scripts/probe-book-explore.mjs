@@ -3,6 +3,7 @@
  * --write 按答卷格序给出逗号分隔的模拟认图结果，--retry 指定先写错的第几格，--wrong 可给这格初次写的数字。
  * --unit 页数 会从一级目录点进整单元并核对退出重进的位置。
  * --project 其他题号列表 用逗号隔开，检查沿途能打开同一份作品并接着画。
+ * --try 读题后直接写、回到本问，转屏再读一次提示。默认也核对读题和单句提示不会进入示范。
  * --guide-audio 在临时家庭安装带音包并断网重启，逐句核对普通题跟学录音。不能和点读、交卷合用。
  * 走临时家庭的首页和实际讲稿，默认用本机配音和认图替身，不改孩子的书。
  */
@@ -21,6 +22,7 @@ import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
 import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
 import { placeFacts } from '../src/schema/book-explore-place.ts';
 import { clockFacts, timeLabel } from '../src/schema/book-explore-clock.ts';
+import { guidePeek } from '../src/schema/book-explanation.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';
 import { MATH_2B_SOURCE, pageGroups, pencilY } from '../src/schema/book-squares.ts';
@@ -35,7 +37,7 @@ import { QUIET_ARGS } from './_quiet.mjs';
 const flags = ['pdf', 'pack', 'zone', 'browser', 'out', 'entry', 'write', 'retry', 'view', 'read', 'wrong', 'unit', 'project'];
 const { values: opts } = parseArgs({ options: {
   ...Object.fromEntries(flags.map(name => [name, { type: 'string' }])),
-  'guide-audio': { type: 'boolean' },
+  'guide-audio': { type: 'boolean' }, try: { type: 'boolean' },
 } });
 const recorded = opts['guide-audio'];
 if (recorded) assert.ok(!opts.read && !opts.write, '断网验收跟学录音时请单独运行点读和交卷');
@@ -194,10 +196,81 @@ async function run() {
     await shot('点读');
     console.log(engine, zone, '原题轻点与高亮通过');
   }
+  const cues = [], help = [];
+  page.on('request', req => {
+    const q = new URL(req.url());
+    if (q.searchParams.get('zone') !== zone) return;
+    if (q.pathname.endsWith('/grid-voice')) cues.push(q.searchParams);
+    if (q.pathname.endsWith('/grid-grade') && req.method() === 'PUT') help.push(req.postDataJSON());
+  });
   await tap(button('.bk-page-number'));
   await guide.waitFor();
   if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
   const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + first + '"]';
+  const intro = stage.locator(at + '.bk-explore-start');
+  const item = plan.parts[plan.starts.indexOf(first)], peek = guidePeek(question.explanation, first);
+  const inspect = async hint => {
+    await intro.locator('.bk-try-prompt').waitFor();
+    assert.equal(await intro.locator('.bk-try-prompt').textContent(), item.prompt);
+    assert.equal(await intro.locator('.bk-page-art,.bk-lesson-answer,.bk-roll-past,.bk-page-action').count(), 0);
+    assert.deepEqual(await intro.locator('.bk-try-hint').allTextContents(), hint ? [peek] : []);
+    assert.equal(await intro.locator('.bk-try-write').count(), Number(!!item.slots.length));
+    assert.equal(await intro.locator('.bk-work-open').count(), Number(!!item.work));
+    if (item.crop) await intro.locator('canvas.bk-lesson-crop[data-ready]').waitFor();
+    assert.ok(await intro.evaluate(el => [...el.querySelectorAll('select,button')].every(b => {
+      const r = b.getBoundingClientRect();
+      return r.left >= -1 && r.right <= innerWidth + 1 && r.width >= 42 && r.height >= 42;
+    })), '读题操作要能点到');
+  };
+  await inspect(false);
+  await shot('读题');
+  if (opts.try && item.slots.length) {
+    await intro.locator('.bk-try-write').tap();
+    await pad.waitFor();
+    const id = sheet.page + '.' + fields[plan.fields[plan.starts.indexOf(first)][0]];
+    const blank = pad.locator('svg.bk-page-field[data-cell="' + id + '"]');
+    await blank.waitFor();
+    assert.equal(await blank.locator('path').count(), 0);
+    await shot('自己写');
+    await pad.locator('.bk-paper-number').tap();
+    await inspect(false);
+    assert.equal(await intro.locator('select').count(), 0, '答卷内求助不可跳问');
+  }
+  assert.deepEqual(cues, [], '看题不预取跟学录音');
+  assert.deepEqual(help, [], '看题不记求助');
+  if (peek) {
+    await intro.getByRole('button', { name: '给点提示' }).tap();
+    if (trace) await trace.checkPeek(peek, lines.generation);
+    if (opts.try) {
+      for (const view of [{ width: height, height: width }, { width, height }]) {
+        await page.setViewportSize(view);
+        await page.waitForFunction(w => innerWidth === w, view.width);
+        await inspect(true);
+      }
+      await shot('转屏');
+    }
+    await inspect(true);
+    await shot('提示');
+    assert.ok(cues.length <= 1 && cues.every(q => q.get('peek') === '1' && Number(q.get('start')) === first),
+      '提示只能取当前小问的观察句');
+    assert.ok(help.every(h => h.help === 'guided'), '看提示不能记成已示范');
+    if (opts.try && !recorded) {
+      const ids = plan.fields[plan.starts.indexOf(first)].map(i => sheet.page + '.' + fields[i]);
+      assert.deepEqual(help.flatMap(h => h.cells ?? [h.cell]), ids, '提示只记在当前小问');
+    }
+    await intro.getByRole('button', { name: '收起提示' }).tap();
+    await inspect(false);
+  }
+  if (opts.try && item.slots.length) {
+    await intro.locator('.bk-try-write').tap();
+    await pad.waitFor();
+    await pad.locator('.bk-square-exit').tap();
+    await pad.waitFor({ state: 'hidden' });
+    await tap(button('.bk-page-number'));
+    if (first) await guide.locator('select.bk-explore-choose').selectOption(String(first));
+    await inspect(false);
+  }
+  await intro.locator('.bk-try-guide').tap();
   for (const frame of frames.filter(f => f.action)) {
     const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
     const { from, to } = await touchCue(action, 22000);
@@ -459,6 +532,22 @@ async function run() {
       if (measured) assert.equal(await time.textContent(), measured);
     }
     await leave();
+  }
+  if (opts.try) {
+    const go = guide.locator('.bk-explore-next');
+    if (await go.count()) {
+      const count = cues.length;
+      await go.tap();
+      const next = stage.locator('.bk-explore-start[data-phase=prompt]');
+      await next.waitFor();
+      assert.notEqual(Number(await next.getAttribute('data-start')), first);
+      assert.equal(await next.locator('.bk-roll-past,.bk-try-hint,.bk-lesson-answer').count(), 0);
+      assert.equal(cues.length, count, '下一问先读题');
+      await shot('下一问');
+    } else {
+      await guide.locator('.bk-try-back').tap();
+      await inspect(false);
+    }
   }
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'hidden' });

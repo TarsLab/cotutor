@@ -75,14 +75,26 @@ export async function watchExploreAudio(page, service, question, audio, start, f
   });
   assert.ok(expected.length);
   const { played, ended, offline } = await trackAudio(page, service);
-  const selected = p => !p.feedback && p.cue[0] === start;
+  const selected = p => !p.feedback && p.cue[0] === start && !p.peek;
   return {
     offline,
+    async checkPeek(text, generation) {
+      const clip = clips.find(c => c.textSha256 === digest(text));
+      assert.ok(clip, '本问观察句缺少录音');
+      const until = Date.now() + 30000;
+      while (!ended.length && Date.now() < until) await page.waitForTimeout(100);
+      assert.equal(played.length, 1, '只播放本问的观察句');
+      assert.deepEqual(ended, played);
+      const [p] = ended;
+      assert.ok(p.peek && p.generation === generation && p.ready && p.zone === question.id && p.bound);
+      assert.deepEqual(p.cue, [start, null, clip.sha256]);
+      assert.equal(digest(Buffer.from(audio[clip.sha256], 'base64')), clip.sha256);
+      offline();
+    },
     check(generation) {
       offline();
       assert.ok(generation && played.every(p => !p.feedback && p.zone === question.id && p.bound && p.ready &&
-        p.generation === generation &&
-        (p.cue[0] === starts[0] || p.cue[0] === start)), '跟学只能从本题本代录音开始');
+        p.generation === generation && p.cue[0] === start), '跟学只能从本题本代所选小问开始');
       assert.deepEqual(played.filter(selected).map(p => p.cue), expected, '小问每句的播放次序和录音摘要');
       assert.deepEqual(ended.filter(selected).map(p => p.cue), expected, '选定小问的每句录音都应播完');
       console.log(question.id, '起点', start, '断网冷启，完整播放随包录音', expected.length, '句，逐句摘要一致');
@@ -129,7 +141,8 @@ async function trackAudio(page, service) {
           const record = hash.then(sha => ({
             ready, zone: query.get('zone'), generation: query.get('generation'),
             bound: !!query.get('b') && !!query.get('generation'),
-            cue: [Number(query.get('start')), Number(query.get('cue')), sha],
+            peek: query.get('peek') === '1',
+            cue: [Number(query.get('start')), query.has('cue') ? Number(query.get('cue')) : null, sha],
           }));
           void record.then(r => window.guideStarted(r));
           // stop() 也会触发 ended。另核对音频时钟，不能把中途切走当作播完。

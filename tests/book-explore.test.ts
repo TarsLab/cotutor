@@ -9,6 +9,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
+import { guidePeek } from '../src/schema/book-explanation.ts';
+import { pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
@@ -181,6 +183,39 @@ onRod.activity.keys[0][0] = ['6789', '6789'];
 onRod.explanation.methods[0].steps[1].write![0].text = '6789';
 onRod.explanation.follow.entries[0].frames.at(-1)!.demo = [abacusFacts(abacus).demo];
 const abacusPages = compile(onRod);
+// 开场看题不算求助。只有题稿单独设了观察停点，才允许展示、请求或向老师引用这一句。
+const promptPages = structuredClone(abacusPages);
+const intro = promptPages[0].zones[0].explanation!;
+assert.equal(guidePeek(intro, 0), undefined);
+const introSteps = intro.methods[0].steps;
+Object.assign(introSteps[0], { peekSteps: 1, hintSteps: 2, partSteps: 3 });
+introSteps.splice(1, 0, { say: '接着找下一筐。' });
+assert.equal(guidePeek(intro, 0), '先看每筐有多少。');
+assert.equal(guidePeek(intro, 1), undefined);
+assert.equal(guidePeek(intro, 2), undefined);
+assert.equal(guidePeek(intro, 9), undefined);
+withBookActivities(practiceSummary(promptPages, MATH_2B_SOURCE).activities, () => {
+  const [part] = pageParts(id);
+  const marks: string[] = [];
+  const record = (cell: string) => marks.push(cell);
+  pageHelp(part, { phase: 'prompt' }, record);
+  assert.deepEqual(marks, []);
+  pageHelp(part, { phase: 'peek' }, record);
+  assert.deepEqual(marks, part.cells);
+  const pos = BookPracticePositionSchema.parse({ base: '看题', revision: '0'.repeat(16), key: part.key,
+    square: { cell: part.cells[0], phase: 'prompt' } });
+  assert.match(squareContext(pos, promptPages)!.where, /试着装一装。.*未展开提示/);
+  pos.square!.phase = 'peek';
+  assert.equal(squareContext(pos, abacusPages), undefined);
+  const progress = squareContext(pos, promptPages)!.where;
+  assert.match(progress, /先看每筐有多少/);
+  assert.doesNotMatch(progress, /接着找|还有多少|演示/);
+  pos.square!.step = 0;
+  assert.equal(squareContext(pos, promptPages), undefined);
+  delete pos.square!.step;
+  pos.square!.reviewStart = 0;
+  assert.equal(squareContext(pos, promptPages), undefined);
+});
 withBookActivities(practiceSummary(abacusPages, MATH_2B_SOURCE).activities, () => {
   const [part] = pageParts(id);
   const last = followFrames(id, part.start, abacusPages[0].zones[0].explanation!.follow).at(-1)!;

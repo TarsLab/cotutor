@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { guidePeek } from '../../schema/book-explanation.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
@@ -165,6 +166,18 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit, tool = pageTool(q.id);
+  if (s.phase === 'prompt' || s.phase === 'peek') {
+    if (q.teacher?.activity?.layout !== 'explore' || !q.explanation || !method || !hit || s.reviewStart !== undefined ||
+        s.row !== undefined || s.lit !== undefined || s.spoken !== undefined || s.step !== undefined) return;
+    const index = method.steps.slice(0, part.start).filter(v => v.hit).length;
+    const item = q.teacher.activity.parts[index];
+    const peek = s.phase === 'peek' && guidePeek(q.explanation, part.start);
+    if (!item || (s.phase === 'peek' && !peek)) return;
+    const where = location(q.id) + '「' + hit + '」' + (s.closed ? '收起前' : '提问时') +
+      '，题面「' + item.prompt + '」。' + (peek ? '显示的一句提示是「' + peek + '」。' : '正在看题，未展开提示。') +
+      '还不能判断孩子做到了哪一步。';
+    return { cell: part.cells.length ? s.cell : undefined, where, teacher: teachingNotes(q, hit) ?? [] };
+  }
   if (tool === 'grid') return gridContext(q, part.start, s, hit);
   if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
   if (!tool) {

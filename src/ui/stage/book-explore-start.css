@@ -1,0 +1,54 @@
+/* 二下读题页。提示在题干下方换行，转屏后仍能从同一个题干接着写。 */
+.bk-explore-start .bk-roll-heading { gap:10px; color:#295660; }
+.bk-lesson-guide[data-model="explore"] .bk-explore-choose {
+  /* WebKit 的原生选择器会忽略最小高度。仍用系统选项列表，放大手指按下的区域。 */
+  appearance:none; -webkit-appearance:none; min-height:44px; padding-inline:10px 26px;
+  background-image:linear-gradient(45deg,transparent 50%,#176869 50%),linear-gradient(135deg,#176869 50%,transparent 50%);
+  background-size:6px 6px; background-position:right 15px center, right 9px center; background-repeat:no-repeat;
+}
+.bk-explore-start .bk-explore-choose { max-width:65%; }
+.bk-try-body {
+  width:100%; height:100%; min-height:0; overflow:auto; overscroll-behavior:contain;
+  text-align:center; touch-action:pan-y; display:flex;
+}
+.bk-try-content {
+  box-sizing:border-box; padding:clamp(16px,4vh,40px) 12px; width:min(100%,880px); margin:auto;
+  display:flex; align-items:center; flex-direction:column; gap:clamp(16px,3.5vh,32px);
+  font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.6 -apple-system,sans-serif; color:#173f49;
+}
+.bk-try-body .bk-lesson-crop {
+  object-fit:contain; height:auto; width:auto; max-width:100%; max-height:min(34vh,320px);
+}
+.bk-try-prompt { max-width:24em; margin:0; font-weight:600; text-wrap:balance; overflow-wrap:anywhere; }
+.bk-try-hint {
+  box-sizing:border-box; display:flex; align-items:flex-start; gap:.45em; max-width:25em;
+  text-align:left; text-wrap:pretty; font-size:.81em; padding:.55em .85em;
+  color:#684414; background:#fff2d7; border-radius:18px;
+}
+.bk-try-hint svg { flex:none; margin-top:.22em; width:1.12em; height:1.12em; color:#a45d12; }
+.bk-try-tools,.bk-try-help { display:flex; gap:clamp(8px,2vw,20px); justify-content:center; flex-wrap:wrap; }
+.bk-try-content button,.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) {
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:.35em;
+  background:white; color:#175e62; border:1.5px solid #aacec9; border-radius:16px; cursor:pointer;
+  min-height:46px; min-width:44px; padding:.49em 1.1em; -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation; font:600 clamp(17px,min(2.5vw,3.4vh),24px)/1.4 -apple-system,sans-serif;
+}
+.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) { font-size:clamp(15px,1.8vw,22px); padding:.35em .65em; white-space:nowrap; }
+.bk-try-tools button,.bk-roll-heading .bk-try-write {
+  background:#08776c; border-color:#08776c; color:white;
+}
+.bk-try-tools button { padding:.6em 1.5em; font-size:clamp(19px,2.6vw,26px); }
+.bk-try-tools button:active,.bk-roll-heading .bk-try-write:active { background:#075f58; }
+.bk-try-help button[aria-expanded=true] { background:#fff5df; border-color:#dbb472; color:#744a13; }
+.bk-lesson-guide[data-model="explore"] .bk-roll-heading { flex-wrap:wrap; gap:6px; padding-block:6px; }
+.bk-lesson-guide[data-model="explore"] .bk-roll-heading > button { margin-inline-start:0; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-try-content { gap:13px; padding:12px 6px; }
+  .bk-try-content button { padding:8px 12px; }
+  .bk-try-body .bk-lesson-crop { max-height:30vh; }
+  .bk-try-hint { font-size:17px; }
+  .bk-lesson-guide[data-model="explore"] .bk-roll-heading { padding-inline:2px; }
+  .bk-explore-start .bk-roll-heading { font-size:15px; }
+  .bk-explore-start .bk-explore-choose { font-size:14px; padding:3px; }
+  .bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) { padding:3px 7px; }
+}

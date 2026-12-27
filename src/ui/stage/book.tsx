@@ -52,7 +52,7 @@ import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import type { BookFollow } from '../../schema/book-explanation.ts';
+import { guidePeek, type BookFollow } from '../../schema/book-explanation.ts';
 import { pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
@@ -1770,6 +1770,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (padCell.current) leaveDesk();
     };
   }, [onDesk, onDeskOpen]);
+  // 题号内切到别的小问再写，仍落在该问的第一个待填格。答卷上求助则回原笔和原缩放。
+  const writeHere = part?.cells.length && explorePlan(part.zone) ? () => {
+    const id = paperPlace?.cell ?? part.cells.find(c => !grades[part.zone].passed.includes(c)) ?? part.cells[0];
+    const cell = paperCell(id);
+    if (!cell) return;
+    setLearning(undefined);
+    openPad(cell, !paperPlace);
+  } : undefined;
   const closeLesson = () => {
     setLearning(undefined);
     const cell = paperPlace && paperCell(paperPlace.cell);
@@ -2952,6 +2960,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+          peek={area && guidePeek(area.script, part.start)} onWrite={writeHere}
           records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
             image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}
           past={learning?.past} onReview={reviewSquare}

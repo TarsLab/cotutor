@@ -4,7 +4,7 @@
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
 import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
-import type { PagePart, SquareProgress } from './book-squares.ts';
+import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
@@ -68,7 +68,7 @@ export type LessonPicture =
 
 export interface LessonFrame {
   step: number;
-  phase: SquareProgress['phase'];
+  phase: SquarePhase;
   speech: string;
   ms: number;
   summary: string;

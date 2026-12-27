@@ -11,6 +11,10 @@ export type Boat = Extract<MathTool,{kind:'boat'}>;
 export const dialValue = (t:Dial, tick = t.tick) => t.capacity * tick / t.divisions;
 export const replacement = (b:Boat) => b.load === '大象' ? '石块' : '盐包';
 export function weighDemo(t:Dial|Boat) {
+  if(t.kind==='dial'&&t.grams){
+    const grams=t.tick*50;
+    return dialValue(t)+'千克＝'+(t.grams==='克'?grams+'克':Math.floor(grams/1000)+'千克'+grams%1000+'克');
+  }
   return t.kind === 'dial' ? dialValue(t) + t.unit : t.load + '的质量＝' + replacement(t) + '的总质量';
 }
 
@@ -26,6 +30,7 @@ export function weighDrawing(t: Dial|Boat, plan: ReturnType<typeof layout>) {
     plan.add('ready',tap(607,72),undefined,'先找秤上的质量单位');
     plan.add('ready',tap(...dialPoint(t,t.major,t.arc ? 149:106)),undefined,'看相邻两条标数的刻度相差多少');
     plan.add('group',swipe(dialCentre(t),dialPoint(t,t.tick,t.arc ? 179:131)),undefined,'沿指针找到对应的刻度');
+    if(t.grams)plan.add('group',tap(603,248),undefined,'千克换成克，先想一千克有多少克');
     return;
   }
   const box = t.load === '盆花';

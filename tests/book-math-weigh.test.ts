@@ -33,4 +33,15 @@ for (const load of ['大象','盆花'] as const) {
   assert.deepEqual(mathDrawing({tool:t,lines:1,prompt:'什么时候一样重',blanks:[]}).frames.map(f=>f.action?.gesture),
     ['swipe','drag','drag','tap',undefined]);
 }
+for(const [tick,result,grams] of [[16,'0.8','800'],[30,'1.5','1500'],[72,'3.6','3600']] as const){
+  const t:Dial={kind:'dial',unit:'千克',capacity:5,divisions:100,major:10,tick,grams:tick===72?'千克和克':'克'};
+  const values=tick===72?[result,'3','600']:[result,grams];
+  const fields=values.map((_,i)=>i?{kind:'digits' as const,label:'换算',suffix:i+1===values.length?'克':'千克'}:
+    {kind:'decimalKeys' as const,label:'质量',mode:'等值' as const,suffix:'千克'});
+  assert.equal(weighDemo(t),result+'千克＝'+(tick===72?'3千克600克':grams+'克'));
+  assert.equal(weighProblem(t,fields,[weighDemo(t)],values.map(v=>[v])),undefined);
+  assert.ok(weighProblem({...t,tick:tick+1},fields,[weighDemo(t)],values.map(v=>[v])));
+  assert.ok(weighProblem({...t,arc:true},fields,[weighDemo(t)],values.map(v=>[v])));
+  assert.equal(mathDrawing({tool:t,blanks:fields,prompt:'读秤',lines:1}).frames.length,5);
+}
 console.log('圆盘与扇形秤面读数、船上等量替换通过');

@@ -28,7 +28,7 @@ function Reading({ tool:t, ...motion }: Motion & {tool:Dial}) {
     {marks.map(i=>{
       const major = i%t.major === 0, a = pos(i,r), b = pos(i,r-(major?16:8)), [nx,ny] = pos(i,r-38);
       const lit = step >= 1 && i <= t.major;
-      const label = String(dialValue(t,i));
+      const label = String(t.grams&&i===0?t.capacity:dialValue(t,i));
       return <g key={i} fill={lit ? green : ink}>
         <path d={'M'+a.join(' ')+'L'+b.join(' ')} stroke={lit?green:ink} strokeWidth={major ? 3.4:1.6}/>
         {major && <text x={nx} y={ny+8} fontSize={Math.min(25,56/label.length*1.3)}>{label}</text>}
@@ -44,7 +44,8 @@ function Reading({ tool:t, ...motion }: Motion & {tool:Dial}) {
       <text x="607" y="156" fontSize="27">相邻标数相差</text>
       <text x="607" y="205" fontSize="38" fill={blue}>{scale} {t.unit}</text>
     </>}
-    {step > 2 && <text x="607" y="283" fontSize="39" fill={green}>读作 {dialValue(t)} {t.unit}</text>}
+    {step > 2 && <text x="607" y={t.grams?255:283} fontSize={t.grams?30:39} fill={green}>读作 {dialValue(t)} {t.unit}</text>}
+    {step > 3 && t.grams&&<text x="607" y="303" fill={blue} fontSize="30">{t.tick*50} 克</text>}
   </g>;
 }
 

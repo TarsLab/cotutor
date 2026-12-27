@@ -1,0 +1,12 @@
+/* 十格条比百格图宽，在手机上也可用下方按钮逐格微调。 */
+.bk-units-lab { margin:.5em auto; text-align:center; font:500 clamp(15px,2.2vw,21px)/1.36 -apple-system,sans-serif; color:#16455e; }
+.bk-units-lab>[data-parts] { margin:.4em auto; width:min(100%,374px); display:grid; gap:2px; grid-template-columns:repeat(10,minmax(0,1fr)); }
+.bk-units-lab>[data-parts="10"] { width:min(100%,570px); }
+.bk-units-lab button { color:inherit; background:#f3f9fa; border:1.25px solid #7faeba; border-radius:4px;
+  min-width:0; box-sizing:border-box; cursor:pointer; padding:0; touch-action:manipulation; font:inherit; }
+.bk-units-lab [data-parts] button { width:100%; aspect-ratio:1; }
+.bk-units-lab [data-parts="10"] button { min-height:46px; }
+.bk-units-lab [aria-pressed=true] { background:#9edcca; border-color:#08675a; }
+.bk-units-direct { display:flex; justify-content:center; gap:6px; margin-top:6px; }
+.bk-units-direct button { min-height:44px; padding:0 .5em; border-radius:8px; }
+.bk-units-direct button:disabled { opacity:.6; }

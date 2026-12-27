@@ -45,6 +45,7 @@ import { almanacDrawing } from './book-math-almanac.ts';
 import { dayClockDrawing } from './book-math-day-clock.ts';
 import { solarTermsDrawing } from './book-math-solar-terms.ts';
 import { decimalNameDrawing } from './book-math-decimal-name.ts';
+import { decimalUnitsDrawing } from './book-math-decimal-units.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
@@ -200,6 +201,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'decimalName':
       decimalNameDrawing(tool, drawing);
+      break;
+    case 'decimalUnits':
+      decimalUnitsDrawing(tool, drawing);
       break;
     case 'placeSum':
       sumDrawing(tool, drawing);

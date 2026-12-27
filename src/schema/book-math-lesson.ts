@@ -113,6 +113,7 @@ import { decimalPaintDrawing, decimalFillMark } from './book-math-decimal-paint.
 import { decimalProofDrawing } from './book-math-decimal-proof.ts';
 import { decimalRewriteDrawing } from './book-math-decimal-rewrite.ts';
 import { decimalCompareDrawing } from './book-math-decimal-compare.ts';
+import { metricRankDrawing, rankCardsMark } from './book-math-metric-rank.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -463,6 +464,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'decimalCompare':
       decimalCompareDrawing(tool, drawing);
       break;
+    case 'metricRank':
+      metricRankDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -547,6 +551,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind==='decimalKeys') return decimalKeysMark(blank.mode,strokes);
   if (blank.kind === 'scalePoints') return scalePointsMark(blank,strokes);
   if (blank.kind === 'decimalFill') return decimalFillMark(blank.view,strokes);
+  if (blank.kind === 'rankCards') return rankCardsMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

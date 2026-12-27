@@ -414,6 +414,35 @@ const concert = z.strictObject({
   a.water[1] < clock.marks.at(-1)! && s.far.loop[1] <= w.wind.loop[0] && w.wind.loop[1] <= w.birds.loop[0] &&
   s.near.loop[1] <= w.insects.loop[0] && w.insects.loop[1] <= w.frogs.loop[0],
   '风、水、动物分段出现，树林和水流的循环不能重叠');
+// 三下。桥洞的下沿在原照里有高低，水位用照片坐标。栏板上的三种纹样各随一句。
+const zhaozhou = z.strictObject({
+  renderer:z.literal('zhaozhou'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(717), height:z.literal(399), low:pixel.min(211).max(222),
+    high:pixel.min(115).max(122), relief:z.tuple([time,time,time]) }),
+}).refine(({art:{relief:[twist,claw,pearl]},clock}) =>
+  0 < twist && twist < claw && claw < pearl && pearl < clock.marks.at(-1)!, '先缠绕，再抵爪，最后戏珠');
+const lotuspond = z.strictObject({
+  renderer:z.literal('lotuspond'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1434), height:z.literal(1006), pads:unit, among:unit,
+    wind:span, wings:span, fish:span }),
+}).refine(({art:a,clock}) => 0 < a.pads && a.pads < .5 && .5 < a.among && a.among < 1 &&
+  a.wind[1] < a.wings[0] && a.wings[1] <= a.fish[0] && a.fish[1] < clock.marks.at(-1)!,
+  '从岸边穿过荷叶到花间，风停后再见蜻蜓和小鱼');
+const deepsea = z.strictObject({
+  renderer:z.literal('deepsea'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1434), height:z.literal(1016), surface:unit, dark:unit,
+    crawl:span, dart:span, jet:span, ride:span, kelp:span, bed:span }),
+}).refine(({art:a,clock}) => 0 < a.surface && a.surface < .5 && .5 < a.dark && a.dark < 1 &&
+  a.crawl[1] <= a.dart[0] && a.dart[1] <= a.jet[0] && a.jet[1] <= a.ride[0] &&
+  a.ride[1] <= a.kelp[0] && a.kelp[1] <= a.bed[0] && a.bed[1] < clock.marks.at(-1)!,
+  '海面之下逐渐变暗，动物的四种活动方法、海藻和海床按正文出现');
+const sunset = z.strictObject({
+  renderer:z.literal('sunset'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1460), height:z.literal(794), red:unit, horse:unit, rise:unit,
+    dog:unit, lion:unit, dusk:unit }),
+}).refine(({art:a}) => 0 < a.red && a.red < a.horse && a.horse < .5 && .5 < a.rise &&
+  a.rise < a.dog && a.dog < a.lion && a.lion < a.dusk && a.dusk < 1,
+  '先染红天空，再出现跪马、伸腿的马、狗和狮子，最后退去');
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -422,6 +451,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   kite, sprouts, trail, crayons, nest, orioles, lotus, cocoon,
   meadow, kingfisher, tianmen, cricket,
   dongting, avenue, palette, geese, reef, birch, westlake, concert,
+  zhaozhou, lotuspond, deepsea, sunset,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

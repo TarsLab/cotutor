@@ -269,6 +269,19 @@ try {
     wind:{ ...fields.sound.far, loop:[4,6] }, birds:{ ...fields.sound.far, loop:[6,9] },
     insects:{ ...fields.sound.near, loop:[5,8] }, frogs:{ ...fields.sound.near, loop:[8,10] },
   } }, art:{ width:1490, height:325, brook:.316, sea:.777, gust:[1,2], water:[3,8] } };
+  const springSha = 'af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141';
+  const springFolder = join(dir, '.cotutor', 'book-films', springSha);
+  await mkdir(springFolder, { recursive:true });
+  const zhaozhou: LandscapeDesign = { ...controls, renderer:'zhaozhou',
+    art:{ width:717, height:399, low:218, high:117, relief:[5,6,8] } };
+  const lotuspond: LandscapeDesign = { ...controls, renderer:'lotuspond',
+    art:{ width:1434, height:1006, pads:.24, among:.84, wind:[3,5], wings:[5.3,7], fish:[7,8] } };
+  const deepsea: LandscapeDesign = { ...controls, renderer:'deepsea', sound:fields.sound,
+    art:{ width:1434, height:1016, surface:.21, dark:.76, crawl:[2,3], dart:[3,4], jet:[4,5],
+      ride:[5,6], kelp:[6,7], bed:[7,9] } };
+  const sunset: LandscapeDesign = { ...controls, renderer:'sunset',
+    art:{ width:1460, height:794, red:.221, horse:.472, rise:.572, dog:.698, lion:.806, dusk:.899 } };
+  const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -276,6 +289,7 @@ try {
     [54,'在牛肚子里旅行',cricket], [65,'搭船的鸟',kingfisher], [67,'金色的草地',meadow], [89,'望天门山',tianmen],
     [19,'望洞庭',dongting], [21,'铺满金色巴掌的水泥道',avenue], [24,'秋天的雨',palette], [27,'听听，秋的声音',geese],
     [75,'富饶的西沙群岛',reef], [80,'美丽的小兴安岭',birch], [90,'饮湖上初晴后雨',westlake], [91,'大自然的声音',concert],
+    [55,'赵州桥',zhaozhou], [11,'荷花',lotuspond], [39,'海底世界',deepsea], [89,'火烧云',sunset],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -283,27 +297,39 @@ try {
     const filename = prose.entry + '.canvas.json';
     const third = ['meadow','kingfisher','tianmen','cricket','dongting','avenue','palette','geese',
       'reef','birch','westlake','concert'].includes(design.renderer);
-    const canvas = join(third ? thirdFolder : secondFolder, filename);
-    const offer = (scene?: BookScene, book = third ? thirdSha : secondSha) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
+    const spring = ['zhaozhou','lotuspond','deepsea','sunset'].includes(design.renderer);
+    const [shelf, edition] = shelves[spring ? 2 : third ? 1 : 0];
+    const canvas = join(shelf, filename);
+    const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
     assert.equal(await offer(prose), null);
-    await writeFile(canvas, JSON.stringify(assets));
-    await writeFile(join(third ? secondFolder : thirdFolder, filename), JSON.stringify(assets));
+    for (const [dir] of shelves) await writeFile(join(dir, filename), JSON.stringify(assets));
     await writeFile(join(folder, filename), JSON.stringify(assets));
     assert.deepEqual(await offer(prose), { canvas, scene:prose });
     assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
     assert.equal(await offer(), null);
     assert.equal(await offer(prose, sha256), null);
-    assert.equal(await offer(prose, third ? secondSha : thirdSha), null);
+    for (const [, other] of shelves) if (other !== edition) assert.equal(await offer(prose, other), null);
     assert.equal(await offer({ ...prose, page:n+1 }), null);
     assert.equal(await offer({ ...prose, design:festival }), null);
     assert.equal(await offer({ ...prose, entry:title + '@' + (n+1) }), null);
     rejectArt(design, { height:1 });
   }
-  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert]) {
+  for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
+  rejectArt(zhaozhou, { high:188 });
+  rejectArt(zhaozhou, { relief:[5,4,8] });
+  rejectArt(lotuspond, { pads:.77 });
+  rejectArt(lotuspond, { wind:[3,5.5] });
+  rejectArt(lotuspond, { fish:[6.9,9] });
+  rejectArt(deepsea, { surface:.91 });
+  rejectArt(deepsea, { jet:[2,3] });
+  rejectArt(deepsea, { bed:[7,11] });
+  rejectArt(sunset, { horse:.54 });
+  rejectArt(sunset, { dog:.83 });
+  rejectArt(sunset, { dusk:1 });
   rejectArt(westlake, { veil:.24 });
   rejectArt(avenue, { boots:[3,11] });
   rejectArt(palette, { field:.16 });

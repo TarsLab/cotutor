@@ -68,7 +68,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, legacyLandscape) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
   sounds(bird?: boolean): [number[][],number];
-  preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue', distance:number, time:number): number;
+  preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
+    'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -95,6 +96,11 @@ try {
   assert.equal(run.preview('geese',.82,4),25.5);
   assert.equal(run.preview('reef',.08,45),0);
   assert.equal(run.preview('avenue',.67,34),0);
+  // 手动追深水鱼时不重放听音器，进花丛不反复触发“一阵微风”。水位和傍晚直接调原声层。
+  assert.equal(run.preview('deepsea',1,19),0);
+  assert.equal(run.preview('lotuspond',.83,26),0);
+  assert.equal(run.preview('zhaozhou',.99,19),19);
+  assert.equal(run.preview('sunset',.47,42),42);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。
   assert.deepEqual(run.sounds(), [Array(3).fill([0,19,4]),21]);
   // 翠鸟只在读到本篇入水处响一次。手动拖过、读到别篇、直接跳过和停留不能补响。

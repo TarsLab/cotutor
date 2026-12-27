@@ -4,7 +4,8 @@
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
- *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave]
+ *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring]
+ * --third-spring 验三下四篇，含荷花跨页、桥洞分洪、海底听音器和晚霞变形。
  * --third-wave 验三上第二批八篇，含同名合篇、雨靴、潜水、四季换景和环境声。
  * --third-autumn 验三上四篇，含同页古诗、翠鸟入水短声、草地开合和红头跨页返回。
  * --second-wave 验二下第二批八篇，包括古诗子题、跨页同句和暂停时回滑观察。
@@ -52,10 +53,16 @@ const bloom = process.argv.includes('--bloom');
 const thirdAutumn = process.argv.includes('--third-autumn');
 const secondWave = process.argv.includes('--second-wave');
 const thirdWave = process.argv.includes('--third-wave');
-const grade = thirdAutumn || thirdWave ? 3 : 2;
+const thirdSpring = process.argv.includes('--third-spring');
+const grade = thirdAutumn || thirdWave || thirdSpring ? 3 : 2;
 const observe = grade === 3 || secondWave;
 const chapters = observe || process.argv.includes('--second-term');
-const lessons = thirdWave ? [
+const lessons = thirdSpring ? [
+  { title:'赵州桥', n:55, renderer:'zhaozhou', sides:['平时','发大水'], sheets:2, y:.183, read:1 },
+  { title:'荷花', n:11, renderer:'lotuspond', sides:['岸边','花丛中'], sheets:2, y:.771, read:1 },
+  { title:'海底世界', n:39, renderer:'deepsea', sides:['海面','深海'], sheets:2, y:.152, read:1 },
+  { title:'火烧云', n:89, renderer:'sunset', sides:['晚饭后','霞光退'], sheets:2, y:.182, read:1 },
+] : thirdWave ? [
   { title:'望洞庭', n:19, renderer:'dongting', sides:['近水','君山'], sheets:1, y:.144, read:0 },
   { title:'饮湖上初晴后雨', n:90, renderer:'westlake', sides:['晴湖','雨山'], sheets:1, y:.12, read:0 },
   { title:'铺满金色巴掌的水泥道', n:21, renderer:'avenue', sides:['远路','近叶'], sheets:2, y:.881, read:1 },
@@ -319,7 +326,7 @@ async function run() {
     const scene = pages.find(p => p.page === n).scene;
     assert.equal(scene.design.renderer, renderer);
     const tracks = scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2;
-    if (chapters) assert.equal(tracks, renderer === 'concert' ? 8 : ['geese', 'reef', 'birch', 'storm', 'marsh', 'sprouts', 'trail', 'crayons', 'cricket', 'kingfisher'].includes(renderer) ? 4 : 2);
+    if (chapters) assert.equal(tracks, renderer === 'concert' ? 8 : ['deepsea', 'geese', 'reef', 'birch', 'storm', 'marsh', 'sprouts', 'trail', 'crayons', 'cricket', 'kingfisher'].includes(renderer) ? 4 : 2);
     if (bloom) assert.equal(tracks, renderer === 'festival' ? 4 : 2);
     console.log(engine, title, expected.has(title) ? '原录音' : '本机静音配音替身');
     const [lesson] = scene.entry.split('@');
@@ -479,6 +486,8 @@ async function run() {
       if (observe) {
         // 两端都看不到的中间动作。用手指从右端拉回，停住时再检查原字和声音。
         const [at, action, focus] = {
+          zhaozhou:[.89,'小拱过水',196], lotuspond:[.51,'小莲蓬',1116],
+          deepsea:[.55,'水下游鱼',1305], sunset:[.495,'跪马',175],
           dongting:[.53,'湖中月',378], westlake:[.51,'初雨',340], avenue:[.48,'水洼',1228],
           palette:[.605,'橙红色',204], geese:[.763,'雁阵',440], reef:[.63,'珊瑚',1032],
           birch:[.67,'秋叶',1177], concert:[.36,'小溪',1200],
@@ -505,7 +514,9 @@ async function run() {
           assert.ok(Math.abs(await distance()/1000 - fraction) < .035, title + '手动回看' + name);
         };
         const fixed = await ink.first().evaluate(sample);
-        await slideBack(at, action);
+        // 靠近右端的小拱刚开始过水。从左端拉过去，避免窄屏把短拖识别成点按。
+        if (at > .8) await drag(0);
+        await slideBack(at, action, at > .8);
         await shot(title + '-手动' + action);
         await inspectWide(action, focus);
         if (renderer === 'kingfisher') {
@@ -518,7 +529,7 @@ async function run() {
           // 吞鱼离右端不足一次触摸的最小拖动距离，先回到船头再拉满。
           await drag(0);
         }
-        if (thirdWave) {
+        if (thirdWave || thirdSpring) {
           // 无风的洞庭比海浪轻。逐路比对讲稿设定，包含该安静的声源。
           const mix = async () => {
             const { sound, art } = scene.design, layers = [sound.far,sound.near];
@@ -533,6 +544,14 @@ async function run() {
               Math.abs([...window.loops][i].level.value-goal)<.006), levels);
           };
           await mix();
+          if (thirdSpring) {
+            await drag(0);
+            await mix();
+            await drag(1000);
+            await mix();
+            if (renderer === 'deepsea') assert.ok(await page.evaluate(() => [...window.loops][3].level.value < .006));
+            await drag(0);
+          }
           if (renderer === 'concert') {
             await drag(0);
             await mix();
@@ -587,6 +606,7 @@ async function run() {
     }
     // 冬天只有几句，半速留出在续页拖到两端的时间。换篇再从气泡切回常速。
     const rate = chapters ? { dongting:.5, westlake:.75, avenue:1, palette:1.25, geese:.75, reef:1.25, birch:.5, concert:1,
+      zhaozhou:1, lotuspond:.75, deepsea:1.25, sunset:.5,
       meadow:1.25, kingfisher:.75, tianmen:.5, cricket:1,
       storm:.5, starfruit:1.25, ford:.75, marsh:1, kite:.5, sprouts:.75, trail:1.25,
       crayons:1, nest:1.25, orioles:.5, lotus:.75, cocoon:1 }[renderer] : altitude && !garden ? (n === 28 ? .5 : 1) : null;
@@ -689,6 +709,13 @@ async function run() {
     const compareSecond = async () => {
       const second = art.nth(1), b = await second.boundingBox();
       assert.ok(b.y < tall.height && b.y + b.height > 0, '读到下一页应当看见第二幅画');
+      // 荷花的续页只有格子下方是动景。先把实际画面滚进视口，浏览器才会绘制裁框内的叶子。
+      if (renderer === 'lotuspond') {
+        await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY:b.y });
+        await page.waitForTimeout(550);
+        const pond = await second.boundingBox();
+        assert.ok(pond.y + pond.width * 1.28 < tall.height, '应能看到小练笔下方的花');
+      }
       // 随读可能刚好将滑杆推到左端，先拉开一段，确保触屏收到有效的拖动。
       if (await distance() < 150) await drag(1000);
       await drag(0);
@@ -700,6 +727,10 @@ async function run() {
       assert.notEqual((await second.evaluate(sample)).green, low.green);
       assert.deepEqual(await ink.nth(1).evaluate(sample), letters);
       await shot(title + '-次页' + sides[1]);
+      if (renderer === 'lotuspond') {
+        await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY:(await second.boundingBox()).y - b.y });
+        await page.waitForTimeout(480);
+      }
       await follow.tap();
     };
     if (chapters) {
@@ -721,6 +752,13 @@ async function run() {
       };
       if (observe) {
         const stops = {
+          zhaozhou:[[13,'大拱'],[15,'四个小拱'],[17,'平水'],[18,'水涨'],[19,'分洪'],[22,'冲击力'],[30,'缠绕'],[33,'抵爪'],[35,'戏珠']],
+          lotuspond:[[6,'荷叶'],[9,'半开'],[11,'莲蓬'],[12,'花苞'],[22,'花间'],[26,'翩翩起舞'],[4,5,12],
+            [29,'一池花'],[31,'风停'],[33,'蜻蜓'],[35,'小鱼'],[39,'回到岸边']],
+          deepsea:[[3,'波涛'],[8,'下潜'],[11,'发光鱼'],[15,'静听'],[19,'听音器'],[27,'海参'],[31,'梭形鱼'],
+            [33,'喷水'],[34,'反推力'],[36,'船底贝类'],[41,'海藻'],[47,'矿藏']],
+          sunset:[[4,'小狗染红'],[13,'从西到东'],[18,'金灿灿'],[19,'半紫半黄'],[31,'跪马'],[36,'伸腿'],
+            [38,'马尾'],[44,'跟着小狗'],[46,'小狗消失'],[52,'狮子'],[58,'恍惚'],[64,'云散']],
           dongting:[[2,'湖月相和'],[3,'无风'],[4,'遥望'],[5,'君山']],
           westlake:[[2,'晴光'],[3,'雨中远山'],[4,'比西子'],[5,'总相宜']],
           avenue:[[6,'天晴'],[9,'水洼映天'],[14,'落叶'],[15,'贴住'],[21,'尽头'],[24,'小巴掌'],[34,'雨靴'],[39,'慢慢走'],[43,'又见水泥道']],
@@ -742,14 +780,35 @@ async function run() {
           lotus:[[2,'西湖'],[3,'风光'],[4,'莲叶'],[5,'映日']],
           cocoon:[[14,'挪动'],[16,'两片叶'],[3,4,100],[28,'抽丝'],[35,'等候'],[41,'破茧'],[43,'翅纹'],[47,'飞远']],
         };
+        // 翻过页眉继续随读。横屏只容下半页，桥洞、花间、乌贼和云形也须在当前句旁。
+        const wideCues = { 分洪:[0,1298], 蜻蜓:[0,1063], 反推力:[0,1297], 狮子:[1,1236] };
         for (const [i,name,sheet] of stops[renderer]) {
+          const wideCue = thirdSpring && wideCues[name];
+          if (wideCue) {
+            await page.setViewportSize(wide);
+            await page.waitForTimeout(670);
+          }
           if (sheet) await seam(i,name,sheet);
           // 在入水之前停一次，再正常读到“不见了”，避免回拨已经读过的这一句。
           else if (name === '俯冲') await cueFrame(4,1,name,times[4][1]+.285*(times[4][2]-times[4][1]));
           // 半句时还在说“窝里已经”，读到“小喜鹊”再看探头。
           else if (name === '雏鸟') await cueFrame(3,3,name,times[3][3]+(times[4][0]-times[3][3])*.88);
           else await sentence(i,name);
-          if (['慢慢走','准备过冬','音乐厅','条纹','白桦变黄','鸟声','花路','雪松','弟弟学','等候','张开','不见了','随草进肚'].includes(name)) await compareSecond();
+          if (wideCue) {
+            const [index, y] = wideCue, bounds = await art.nth(index).boundingBox();
+            const visible = bounds.y + bounds.width * y / 1000;
+            assert.ok(visible > 45 && visible < wide.height, title + '横屏随读' + name + '，纵坐标 ' + visible);
+            await page.setViewportSize(tall);
+            await page.waitForTimeout(730);
+          }
+          if (renderer === 'deepsea' && ['静听','听音器','海参'].includes(name)) {
+            await page.waitForFunction(hear => {
+              const level = [...window.loops][3].level.value;
+              return hear ? level > .11 : level < .007;
+            }, name === '听音器');
+          }
+          // 滚到小练笔下方会触发主动滚页的保护。先核对随读中的蜻蜓和小鱼，再检查页脚。
+          if (['抵爪','回到岸边','海藻','伸腿','慢慢走','准备过冬','音乐厅','条纹','白桦变黄','鸟声','花路','雪松','弟弟学','等候','张开','不见了','随草进肚'].includes(name)) await compareSecond();
           if (name === '俯冲') {
             const [from,to] = scene.design.sound.splash.clip;
             await page.evaluate(() => window.bookReading.play());
@@ -761,7 +820,8 @@ async function run() {
         if (renderer==='kingfisher') assert.equal(await page.evaluate(() => window.singleSounds.length), 1);
         if (renderer==='tianmen') assert.match(await art.first().evaluate(c => c.style.clipPath), /^inset\(825px/);
         if (renderer==='avenue') assert.match(await art.last().evaluate(c => c.style.clipPath), /^inset\(740px/);
-        const bottom = { dongting:693, westlake:532, palette:475, geese:1114, concert:622, cricket:608, kingfisher:503, meadow:434 }[renderer];
+        if (renderer==='lotuspond') assert.match(await art.last().evaluate(c => c.style.clipPath), /^inset\(1146px/);
+        const bottom = { zhaozhou:548, deepsea:457, dongting:693, westlake:532, palette:475, geese:1114, concert:622, cricket:608, kingfisher:503, meadow:434 }[renderer];
         if (bottom) {
           const end = await art.last().evaluate(c => [parseFloat(c.style.height),c.style.clipPath]);
           const clip = end[1].match(/inset\(\S+ \S+ ([-.\d]+)px/);

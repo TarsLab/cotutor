@@ -227,7 +227,8 @@ export const LANDSCAPE_JS = String.raw`
     if (p.manual !== null) {
       if (p.design.renderer === 'concert') cue = (p.design.art.water[0] + p.design.art.water[1]) / 2;
       if (p.design.renderer === 'geese') cue = p.design.art.quiet[0] - .5;
-      if (p.design.renderer === 'reef' || p.design.renderer === 'avenue') cue = 0;
+      if (p.design.renderer === 'reef' || p.design.renderer === 'avenue' ||
+          p.design.renderer === 'deepsea' || p.design.renderer === 'lotuspond') cue = 0;
     }
     mixLushanWater(p.ctx, p.water, p.distance, sound.gain, cue);
   };
@@ -313,7 +314,8 @@ export const LANDSCAPE_JS = String.raw`
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
       'storm', 'starfruit', 'ford', 'marsh', 'kite', 'sprouts', 'trail', 'crayons',
       'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket',
-      'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert'].includes(design.renderer));
+      'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert',
+      'zhaozhou', 'lotuspond', 'deepsea', 'sunset'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';
     $('#landscape-right').textContent = slider.right;

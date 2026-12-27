@@ -16,6 +16,13 @@
       "pack": "51da3d4f2237b34af236efa9d55630772845a6e6666a86c79fa3dcefe38b8874",
       "zones": "9c3b8298e846728441dd4a9acb39adf5357e086c9a47ae76eac5249340213df2",
       "reading": "6ddee253b10c53d4deab4d66fa3dddf7a09785632101f7bf1652699f9ab72204"
+    },
+    "voice": {
+      "pack": "cb80b760d3a9d8406912a9870133911caaa2823d5c9a34843ef7db97df652d3a",
+      "zones": "0ba231d14b832936414e2498a343a24c1f2a6bfc58e7804824a49bff259702f2",
+      "reading": "6ddee253b10c53d4deab4d66fa3dddf7a09785632101f7bf1652699f9ab72204",
+      "writing": 100,
+      "names": 61
     }
   },
   "a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269": {
@@ -28,6 +35,13 @@
     "proofread": {
       "zones": "92986ba6cf958484304e2760774d8b97b5a7846fe49aeb8276adfa40234b060e",
       "reading": "a6405f2026cfbe585eb729e323993f704a54b963c2cddb8d39911ad9d440161b"
+    },
+    "voice": {
+      "pack": "efde511b3945e94fb6533ad00b7ec277968ca70c01701f65cfd5f1f610a91b09",
+      "zones": "545fa9d7c2683ce4a6c231857b2ea62402e648b835e126ee3d9353ae4e4cb1b4",
+      "reading": "a6405f2026cfbe585eb729e323993f704a54b963c2cddb8d39911ad9d440161b",
+      "writing": 200,
+      "names": 34
     }
   },
   "0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a": {
@@ -101,6 +115,13 @@
       "original": "541d395bf62eee0d5129d447139ef9de7c38a9af73275fb90997097a1b37c9f4",
       "reviewed": "37eea645149568ab6674a2469e034965fcaa5ab2e9126469f76a8c20a50895fb",
       "proofread": "5e8772b766efe7719b7993928b1684b32a3b684e8c81c65010e8535e6d3edf96"
+    },
+    "voice": {
+      "pack": "76b05150ba0031159a1b7eb34302251c1e04215ac706280a7bfcc378e5f8ad41",
+      "zones": "306abdaa81dbc1fbfa48e9c9bca949de2de04995611210350750798b6450510a",
+      "reading": "6bddae35e32ac9889bac3fde6798535a9b98e6dd17c2aa92860571a7b92225b2",
+      "writing": 250,
+      "names": 0
     }
   },
   "af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141": {
@@ -133,6 +154,13 @@
       "pack": "ed0ed08bf6f7c9aed857e9a63cd03479589925f78c946ea5ed17c1cf124e58ed",
       "zones": "26c2834c33350ac013b55b1705fe6c4407e5dfa08d8121e0c2bc00c3379dabd8",
       "reading": "2825b7f73dd97bbe84f9acf4863f9db025685ba628c25bc2a9dfe4ab4bfd9421"
+    },
+    "voice": {
+      "pack": "0cb899ae3ec02ef0711e9d2546795e66afadbf1429b59fa077d0813cc940e330",
+      "zones": "26c2834c33350ac013b55b1705fe6c4407e5dfa08d8121e0c2bc00c3379dabd8",
+      "reading": "1a381e84fe0161d38b9cb54e059e245b25ab30d5bd0373d7da33dc756ce582f4",
+      "writing": 250,
+      "names": 0
     }
   },
   "a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981": {
@@ -168,6 +196,13 @@
       "pack": "50dccb4fde6ff9bfcc0a93cd5ed6abb53464c2cb5fcbfc309e45625956572306",
       "zones": "3840f69cc76d9dc04fb9547f1b504ca8e2c05b193e1c95026d8015d00d169c65",
       "reading": "91ad39f5b034ff9928002ebde7aea18a1d99addd792caf5b45681dd660010deb"
+    },
+    "voice": {
+      "pack": "12f6d3689f7a2e7dab9bb45ecc3102e6edf47314d755219902710511bbc70b0b",
+      "zones": "3840f69cc76d9dc04fb9547f1b504ca8e2c05b193e1c95026d8015d00d169c65",
+      "reading": "51543e7d25364bf5cc57eff813223c1401afc3bfde62803693506c7c8a8131c0",
+      "writing": 250,
+      "names": 0
     }
   },
   "b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1": {
@@ -196,6 +231,13 @@
       "pack": "06b3e7f15651ee1554c7d61360a34cae6550f42d0a433121303a125d47f31468",
       "zones": "d502430ba886268255eb2d2355cfe6e511fd6591c05cbf36da9254d48e1fdde6",
       "reading": "bb8274961d47874f5852847bd2917b2288afd009f8fe09aa568f7e6b129b34f5"
+    },
+    "voice": {
+      "pack": "245236222cf179000264071cbd82c440014b040b01a5b1b4c7d76b2164e10453",
+      "zones": "d502430ba886268255eb2d2355cfe6e511fd6591c05cbf36da9254d48e1fdde6",
+      "reading": "72fbf86cf7d6be763775b1c62e8beaf9870af97f9a58e280f69c5ed194e27835",
+      "writing": 250,
+      "names": 0
     }
   },
   "86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438": {
@@ -232,6 +274,13 @@
       "pack": "c1f94f37f4141901b91dc6c7401763d066638a0e8d9731ab03337afa2d89098f",
       "zones": "9d7187024648490baa9039c1dfe46a44faf1410497afba660620ad50c1e06dbf",
       "reading": "9cd78676e1e9b0d413aa67a470e325deb88a2f8dd616db9a03868411f2dba435"
+    },
+    "voice": {
+      "pack": "b61d2c52ee40ad953df3d3a9ac5f0f3d4d1ed8af3acbc3f084a447e81782cf0b",
+      "zones": "9d7187024648490baa9039c1dfe46a44faf1410497afba660620ad50c1e06dbf",
+      "reading": "bcbfdbbe2c56f9646b555932296942f3b7642e32b7a4a2f09854e13719aee962",
+      "writing": 220,
+      "names": 0
     }
   },
   "8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47": {
@@ -266,6 +315,13 @@
       "pack": "ed1e6333c44dece19ca7eee4d4ad7d3df381eecb03e917f005e6de9e93b62495",
       "zones": "220256061a7b37e9f6b135050ac45eea7ba61d9aa4d61cdbe5bf49a6058764cf",
       "reading": "5f9651d76349dcd5eefd2b592d251f7066edd20c136f6f89715268ae16beca28"
+    },
+    "voice": {
+      "pack": "cc24d58798c2a52b5680bdd5fa91630dc1c4d290dbe854821a1bc5edd740c352",
+      "zones": "220256061a7b37e9f6b135050ac45eea7ba61d9aa4d61cdbe5bf49a6058764cf",
+      "reading": "91dd0fd5bec7d711159e0a8f6f4e2cde98af03836dfa34bc11ab62365f4d2e4e",
+      "writing": 180,
+      "names": 0
     }
   },
   "e148a13518a9f081d1faa296c88f349ebceb81d426aa3d357958e93cbe752bd4": {
@@ -287,6 +343,13 @@
       "original": "fb421c608605c210169796c2ad2f5cf7b5d708bcc64ecf1a2e891a446e4e5790",
       "reviewed": "10975d2cf50c054d8e143c0117d8cb24289f1845fd4b41e21bd1eac46dcc274f",
       "proofread": "d964b9710f4817ef473b870419dc313c9aae38f0820cc3747736c062e43ada40"
+    },
+    "voice": {
+      "pack": "5fffc70116e29970d6ca56601e85367ab31c587cd2f0656ad064926afb4f5e58",
+      "zones": "e179c724ae41471783908dc983e16d2b3db6036d030f0a94f246663e0e5a9f01",
+      "reading": "668a7475b690dc13974e78ffd1b59bc6f2a45a5410ec97ce1ef212558130078e",
+      "writing": 180,
+      "names": 0
     }
   },
   "878f8d7fba64b1f1277be9a5729952ecccbe1cb2c4ba135f9eb668724d20a683": {
@@ -310,6 +373,13 @@
       "pack": "d67c6580a82f984dda5bbe6c48802c5fad567a204bacd6ebcb7bdbc3946a1863",
       "zones": "b11b4e163f9223d0754308b3a307b4536eff204ec2d7ac1fc960a483829e0309",
       "reading": "bbab4de5211136c38cf665fffeb4e918aa2b26d1cd1e227c6977d63e0d92d576"
+    },
+    "voice": {
+      "pack": "25070fbaf02b6cece57f3e119744c0ec7855a6e5cd7c29f3cdd1be554425253e",
+      "zones": "b11b4e163f9223d0754308b3a307b4536eff204ec2d7ac1fc960a483829e0309",
+      "reading": "fd5e27e817fcfcc46aeafff3532b400bf2fab0152f3d3cee362ae4a8276ac997",
+      "writing": 120,
+      "names": 0
     }
   }
 }

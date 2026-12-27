@@ -95,7 +95,8 @@ for (const book of selected) {
   const revised = actual !== expected.zones;
   // 同样的分块框内也可能补了原件文字层缺失的字。实测修订包另核文件、逐页框和朗读三项。
   const cloud = expected.cloud?.pack === packHash ? expected.cloud : null;
-  const playback = cloud ?? (expected.playback?.pack === packHash ? expected.playback : null);
+  const voice = expected.voice?.pack === packHash ? expected.voice : null;
+  const playback = voice ?? cloud ?? (expected.playback?.pack === packHash ? expected.playback : null);
   if (playback) assert.equal(actual, playback.zones, file + ' 实测修订包的逐页分块不同');
   const proof = (playback || actual === expected.proofread?.zones) ? expected.proofread : null;
   const rows = proof ? { ...expected.reviewedRows, ...proof.rows } : revised ? expected.reviewedRows : undefined;
@@ -226,6 +227,19 @@ for (const book of selected) {
   const marked = writing.pages.flatMap(p => p.lines.flatMap(l => l.chars.filter(c => (c.py ?? c.say) && /^\p{Script=Han}$/u.test(c.c))));
   assert.equal(writingParts.flatMap(p => p.readings ?? []).length, marked.length, file + '写字表注音');
   assert.ok(writingParts.every(p => p.readings?.length === p.sents.length), file);
+  // 2026-12-27 的配音准备版，既核原有字框，又核借音后的整表，防止没印拼音的字被跳过。
+  if (voice) {
+    const entry = index.lessons.find(e => e.title === '写字表');
+    const pages = lentPages(material, writing.pages, writing.pages.map(p => rules[p.n]), entry);
+    const lent = bookReadTexts(pages, writing.blocks);
+    assert.equal(lent.flatMap(p => p.sents).length, voice.writing, file + ' 写字表有漏项');
+    assert.ok(lent.every(p => p.readings?.length === p.sents.length && p.readings.every(numberedPinyin)), file);
+    const names = index.lessons.filter(e => e.title.endsWith('名称表')).flatMap(e =>
+      pagesOfZones.filter(p => p.page >= e.pages[0] && p.page <= e.pages[1])
+        .flatMap(p => p.zones.filter(z => z.kind === 'table' && z.say)));
+    assert.equal(names.length, voice.names, file + ' 笔画、偏旁名称有漏项');
+    assert.ok(names.every(z => z.say === z.label && !z.say.endsWith('表头')), file);
+  }
   // 二下写字表只印汉字，识字表里没有的字由分块包补读音，250 个字都要念得出来。
   if (index.sha === 'e250d5c2a0ee6171') {
     const entry = index.lessons.find(e => e.title === '写字表');

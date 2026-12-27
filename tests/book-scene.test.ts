@@ -439,6 +439,22 @@ try {
     width:786, height:509, poles:.055, torso:.112, arms:.179, string:.231, desk:.268, slit:.314, pull:.36, pose:.405, swing:.472, pair:.532, jam:.575, gear:.627, shell:.67, loose:.708, ring:.748, screen:.79, down:.834, empty:.858, glass:.911, teacher:.96, quiet:.987 } };
   const draftmark: LandscapeDesign = { ...controls, renderer:'draftmark', sound:{ ...controls.sound, accents:[firstHit] }, art:{
     width:746, height:341, empty:.099, elephant:.183, board:.287, deep:.391, mark:.471, back:.546, rise:.627, load:.721, line:.848, equal:.931, repeat:.973 } };
+  const lilac: LandscapeDesign = { ...controls, renderer:'lilac', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:506, height:393, street:.064, rows:.119, wall:.169, school:.219, moon:.277, sill:.35, white:.409, green:.445, red:.479, single:.526, many:.568, shower:.631, bead:.676, wet:.722, question:.782, stem:.833, bud:.883, knot:.938, after:.987 } };
+  const nightpath: LandscapeDesign = { ...controls, renderer:'nightpath', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:745, height:949, moon:.106, wake:.18, flight:.236, breeze:.299, rice:.384, pond:.477, stars:.552, drops:.638, grove:.733, bend:.837, inn:.926, calm:.978 } };
+  const palace: LandscapeDesign = { ...controls, renderer:'palace', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:571, height:311, city:.062, corner:.104, gate:.157, bridge:.203, arch:.244, trio:.291, terrace:.322, throne:.372, detail:.416, axis:.463, court:.496, central:.55, last:.592, split:.625, inner:.687, kin:.721, garden:.776, north:.819, reverse:.856, view:.902, history:.938, shed:.98 } };
+  const planet: LandscapeDesign = { ...controls, renderer:'planet', art:{
+    width:1492, height:997, cloud:.068, full:.153, veil:.214, retreat:.281, mote:.338, orbit:.396, stone:.457, strata:.518, living:.574, thin:.632, vast:.692, reach:.75, wait:.806, return:.858, fragile:.896, garden:.957, end:.985 } };
+  const fieldgate: LandscapeDesign = { ...controls, renderer:'fieldgate', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:598, height:430, hedge:.121, roof:.199, row:.315, bloom:.428, bank:.541, bend:.668, latch:.764, open:.855, peaks:.934, near:.982 } };
+  const gears: LandscapeDesign = { ...controls, renderer:'gears', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:600, height:600, sound:.058, pocket:.127, hear:.198, closer:.253, refuse:.306, guess:.373, ask:.434, knife:.488, crack:.529, open:.576, jewels:.607, wheels:.649, tail:.686, glass:.716, shut:.769, wait:.806, again:.853, caution:.893, story:.952, wonder:.986 } };
+  const melon: LandscapeDesign = { ...controls, renderer:'melon', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:744, height:492, moon:.062, fruit:.107, boy:.159, dodge:.196, year:.257, visit:.336, silver:.381, talk:.418, snow:.464, patch:.502, birds:.549, shore:.605, shell:.653, night:.691, rustle:.735, pass:.795, tide:.844, jump:.874, walls:.926, leave:.964, gift:.988 } };
+  const reflections: LandscapeDesign = { ...controls, renderer:'reflections', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:1490, height:1039, light:.069, dim:.126, dream:.188, shore:.247, pagoda:.305, mirror:.389, paddle:.449, wide:.48, blend:.525, restore:.563, float:.612, flower:.659, shred:.701, ribbon:.742, weave:.791, clear:.823, again:.854, shake:.897, shard:.929, room:.966, recall:.988 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
@@ -476,6 +492,14 @@ try {
     [13,'六月二十七日望湖楼醉书',lakesquall],
     [37,'竹节人',bamboodoll],
     [104,'曹冲称象',draftmark],
+    [10,'丁香结',lilac],
+    [14,'西江月·夜行黄沙道中',nightpath],
+    [45,'故宫博物院',palace],
+    [87,'只有一个地球',planet],
+    [97,'书湖阴先生壁',fieldgate],
+    [105,'表里的生物',gears],
+    [115,'少年闰土',melon],
+    [119,'好的故事',reflections],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -495,7 +519,8 @@ try {
       'pinebrook','egret','osmanthus','peanut','tunnel','speed','solar','sewing'].includes(design.renderer);
     const fifthSpring = ['icedisc','reedmoon','mistfleet','curtainfall','silkites','mast','polder','nile',
       'gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
-    const sixthAutumn = ['grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
+    const sixthAutumn = ['lilac','nightpath','palace','planet','fieldgate','gears','melon','reflections',
+      'grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
     const [shelf, edition] = shelves[sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -612,6 +637,14 @@ try {
   rejectArt(lakesquall, { glass:.821 });
   rejectArt(bamboodoll, { quiet:.96 });
   rejectArt(draftmark, { repeat:.931 });
+  rejectArt(lilac, { after:.938 });
+  rejectArt(nightpath, { calm:.926 });
+  rejectArt(palace, { shed:.938 });
+  rejectArt(planet, { end:.957 });
+  rejectArt(fieldgate, { near:.934 });
+  rejectArt(gears, { wonder:.952 });
+  rejectArt(melon, { gift:.964 });
+  rejectArt(reflections, { recall:.966 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

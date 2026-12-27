@@ -126,6 +126,14 @@ import { createGrasslandPainter } from './grassland-background.ts';
 import { createLakesquallPainter } from './lakesquall-background.ts';
 import { createBamboodollPainter } from './bamboodoll-background.ts';
 import { createDraftmarkPainter } from './draftmark-background.ts';
+import { createLilacPainter } from './lilac-background.ts';
+import { createNightpathPainter } from './nightpath-background.ts';
+import { createPalacePainter } from './palace-background.ts';
+import { createPlanetPainter } from './planet-background.ts';
+import { createFieldgatePainter } from './fieldgate-background.ts';
+import { createGearsPainter } from './gears-background.ts';
+import { createMelonPainter } from './melon-background.ts';
+import { createReflectionsPainter } from './reflections-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -160,6 +168,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   gondola:2, honeybee:3, racehorse:2, oxbow:1,
   icedisc:1, reedmoon:2, mistfleet:3, curtainfall:3, silkites:3, mast:2, polder:2, nile:1,
   grassland:3, lakesquall:1, bamboodoll:4, draftmark:1,
+  lilac:2, nightpath:1, palace:5, planet:2, fieldgate:1, gears:3, melon:4, reflections:2,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -367,6 +376,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'lakesquall': return createLakesquallPainter(canvas, ink, d.art, offset);
     case 'bamboodoll': return createBamboodollPainter(canvas, ink, d.art, offset);
     case 'draftmark': return createDraftmarkPainter(canvas, ink, d.art, offset);
+    case 'lilac': return createLilacPainter(canvas, ink, d.art, offset);
+    case 'nightpath': return createNightpathPainter(canvas, ink, d.art, offset);
+    case 'palace': return createPalacePainter(canvas, ink, d.art, offset);
+    case 'planet': return createPlanetPainter(canvas, ink, d.art, offset);
+    case 'fieldgate': return createFieldgatePainter(canvas, ink, d.art, offset);
+    case 'gears': return createGearsPainter(canvas, ink, d.art, offset);
+    case 'melon': return createMelonPainter(canvas, ink, d.art, offset);
+    case 'reflections': return createReflectionsPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

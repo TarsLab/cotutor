@@ -79,6 +79,39 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
     { anchor:0, bottom:430, carry:247 },
   ],
   draftmark:[{ anchor:719, keep:[651,1114], avoid:(x,local) => (local>=270 && x>655 && local<837) || (local>=638 && local<1115), fold:(_local,lower) => 1-ease(1094,1307,lower) }],
+  // 六上第二批
+  lilac:[
+    { anchor:728, below:[619,1354], avoid:(x,local) => local>1271 && x<806, fold:(_local,lower) => 1-ease(870,1179,lower) },
+    { anchor:0, bottom:855, carry:203 },
+  ],
+  nightpath:[{ anchor:d => d<.32 ? 0 : 207*ease(.32,.56,d), bottom:895, below:[409,886], avoid:(x,local) => x>651 && local>267 && local<717, fold:(_local,lower) => 1-ease(721,865,lower) }],
+  palace:[
+    { anchor:636, below:[545,1272], avoid:(_x,local) => local>199 && local<469, fold:(_local,lower) => 1-ease(810,1141,lower) },
+    { anchor:728, below:[641,1331], fold:(_local,lower) => 1-ease(897,1192,lower) },
+    { anchor:728, below:[641,1331], fold:(_local,lower) => 1-ease(897,1192,lower) },
+    { anchor:728, below:[641,1331], avoid:(_x,local) => local>658 && local<818, fold:(_local,lower) => 1-ease(897,1192,lower) },
+    { anchor:0, bottom:339, carry:343 },
+  ],
+  planet:[
+    { anchor:0, below:[649,1340], avoid:(x,local) => local>1192 && x<805, fold:(local) => ease(172,386,local) },
+    { anchor:0, bottom:460, carry:238 },
+  ],
+  fieldgate:[{ anchor:179, bottom:860, below:[222,858], avoid:(x,local) => (local>508 && local<650 && x>256 && x<692) || (x>541 && local<497), fold:(_local,lower) => 1-ease(704,811,lower) }],
+  gears:[
+    { anchor:710, below:[720,1341], avoid:(x,local) => local>1205 && x<617, fold:(_local,lower) => 1-ease(932,1198,lower) },
+    { anchor:734, below:[720,1344], fold:(_local,lower) => 1-ease(926,1223,lower) },
+    { anchor:749, keep:[546,1196], carry:60, avoid:(_x,local) => local>533 && local<1199, fold:(_local,lower) => 1-ease(1088,1346,lower) },
+  ],
+  melon:[
+    { anchor:0, bottom:1025, avoid:(_x,local) => local>490 && local<688, fold:(local) => ease(215,397,local) },
+    { anchor:714, carry:38, below:[590,1355], fold:(_local,lower) => 1-ease(809,1173,lower) },
+    { anchor:711, carry:60, below:[660,1356], avoid:(x,local) => local>1175 && x<786, fold:(_local,lower) => 1-ease(857,1181,lower) },
+    { anchor:0, bottom:460, carry:99 },
+  ],
+  reflections:[
+    { anchor:727, below:[649,1354], avoid:(x,local) => local>1111 && local<1274 && x<819, fold:(_local,lower) => 1-ease(833,1145,lower) },
+    { anchor:728, carry:237, below:[653,1353], avoid:(x,local) => local>1114 && local<1260 && x<694, fold:(_local,lower) => 1-ease(846,1134,lower) },
+  ],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

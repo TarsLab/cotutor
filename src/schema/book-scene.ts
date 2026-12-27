@@ -840,6 +840,60 @@ const draftmark = z.strictObject({
   && accentsFit(s,clock.marks.at(-1)!),
   '水线固定，刻痕在船身上，载重改变时跟随船身。待刻痕再次齐平再比较');
 
+// 六上第二批。原画尺寸与观察顺序逐篇校验。
+const lilac = z.strictObject({
+  renderer:z.literal('lilac'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(506), height:z.literal(393),
+    street:unit, rows:unit, wall:unit, school:unit, moon:unit, sill:unit, white:unit, green:unit, red:unit, single:unit, many:unit, shower:unit, bead:unit, wet:unit, question:unit, stem:unit, bud:unit, knot:unit, after:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.street,a.rows,a.wall,a.school,a.moon,a.sill,a.white,a.green,a.red,.5,a.single,a.many,a.shower,a.bead,a.wet,a.question,a.stem,a.bud,a.knot,a.after,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '街边、月下和窗前三处花影有远近，细雨落下，同一枝上同时看见四瓣开花和圆花苞');
+const nightpath = z.strictObject({
+  renderer:z.literal('nightpath'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(949),
+    moon:unit, wake:unit, flight:unit, breeze:unit, rice:unit, pond:unit, stars:unit, drops:unit, grove:unit, bend:unit, inn:unit, calm:unit }),
+}).refine(({art:a}) => inOrder(0,a.moon,a.wake,a.flight,a.breeze,a.rice,a.pond,.5,a.stars,a.drops,a.grove,a.bend,a.inn,a.calm,1),
+  '茅店一直在社林后，同一棵近树遮住它，转到溪桥旁才看得见');
+const palace = z.strictObject({
+  renderer:z.literal('palace'), ...controls, clock:readingClock(320), sound:fourTracks,
+  art:z.strictObject({ width:z.literal(571), height:z.literal(311),
+    city:unit, corner:unit, gate:unit, bridge:unit, arch:unit, trio:unit, terrace:unit, throne:unit, detail:unit, axis:unit, court:unit, central:unit, last:unit, split:unit, inner:unit, kin:unit, garden:unit, north:unit, reverse:unit, view:unit, history:unit, shed:unit }),
+}).refine(({art:a}) => inOrder(0,a.city,a.corner,a.gate,a.bridge,a.arch,a.trio,a.terrace,a.throne,a.detail,a.axis,a.court,.5,a.central,a.last,a.split,a.inner,a.kin,a.garden,a.north,a.reverse,a.view,a.history,a.shed,1),
+  '从南到北同一条中轴，三殿和三宫依次排开。过神武门再转身回看，材料二单独回到太和门');
+const planet = z.strictObject({
+  renderer:z.literal('planet'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(1492), height:z.literal(997),
+    cloud:unit, full:unit, veil:unit, retreat:unit, mote:unit, orbit:unit, stone:unit, strata:unit, living:unit, thin:unit, vast:unit, reach:unit, wait:unit, return:unit, fragile:unit, garden:unit, end:unit }),
+}).refine(({art:a}) => inOrder(0,a.cloud,a.full,a.veil,a.retreat,a.mote,a.orbit,a.stone,.5,a.strata,a.living,a.thin,a.vast,a.reach,a.wait,a.return,a.fragile,a.garden,a.end,1),
+  '先看云和蓝边，再退远看见地球之小。进入近地景观才有风和水，不在星际传声');
+const fieldgate = z.strictObject({
+  renderer:z.literal('fieldgate'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(598), height:z.literal(430),
+    hedge:unit, roof:unit, row:unit, bloom:unit, bank:unit, bend:unit, latch:unit, open:unit, peaks:unit, near:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.hedge,a.roof,a.row,a.bloom,.5,a.bank,a.bend,a.latch,a.open,a.peaks,a.near,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先沿田边的弯水看到篱门。近门遮住两山，向里转开，山的高度和前后次序不变');
+const gears = z.strictObject({
+  renderer:z.literal('gears'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(600), height:z.literal(600),
+    sound:unit, pocket:unit, hear:unit, closer:unit, refuse:unit, guess:unit, ask:unit, knife:unit, crack:unit, open:unit, jewels:unit, wheels:unit, tail:unit, glass:unit, shut:unit, wait:unit, again:unit, caution:unit, story:unit, wonder:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.sound,a.pocket,a.hear,a.closer,a.refuse,a.guess,a.ask,a.knife,.5,a.crack,a.open,a.jewels,a.wheels,a.tail,a.glass,a.shut,a.wait,a.again,a.caution,a.story,a.wonder,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '表盖绕铰链转动，表内的齿轮和摆件有固定轴。看得见、听得见的和孩子猜的分开');
+const melon = z.strictObject({
+  renderer:z.literal('melon'), ...controls, clock:readingClock(320), sound:fourTracks,
+  art:z.strictObject({ width:z.literal(744), height:z.literal(492),
+    moon:unit, fruit:unit, boy:unit, dodge:unit, year:unit, visit:unit, silver:unit, talk:unit, snow:unit, patch:unit, birds:unit, shore:unit, shell:unit, night:unit, rustle:unit, pass:unit, tide:unit, jump:unit, walls:unit, leave:unit, gift:unit }),
+}).refine(({art:a}) => inOrder(0,a.moon,a.fruit,a.boy,a.dodge,a.year,a.visit,a.silver,a.talk,a.snow,.5,a.patch,a.birds,a.shore,a.shell,a.night,a.rustle,a.pass,a.tide,a.jump,a.walls,a.leave,a.gift,1),
+  '同一个月下瓜地与四角院墙交替出现，近处檐口收窄视野，再移到海面比较');
+const reflections = z.strictObject({
+  renderer:z.literal('reflections'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(1490), height:z.literal(1039),
+    light:unit, dim:unit, dream:unit, shore:unit, pagoda:unit, mirror:unit, paddle:unit, wide:unit, blend:unit, restore:unit, float:unit, flower:unit, shred:unit, ribbon:unit, weave:unit, clear:unit, again:unit, shake:unit, shard:unit, room:unit, recall:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.light,a.dim,a.dream,a.shore,a.pagoda,a.mirror,a.paddle,a.wide,.5,a.blend,a.restore,a.float,a.flower,a.shred,a.ribbon,a.weave,a.clear,a.again,a.shake,a.shard,a.room,a.recall,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '岸上和倒影由同一幅画生成，拨水后红花与云影只在水中交织，平复时才合拢');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -859,6 +913,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   gondola, honeybee, racehorse, oxbow,
   icedisc, reedmoon, mistfleet, curtainfall, silkites, mast, polder, nile,
   grassland, lakesquall, bamboodoll, draftmark,
+  lilac, nightpath, palace, planet, fieldgate, gears, melon, reflections,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

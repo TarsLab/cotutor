@@ -698,7 +698,10 @@ async function run() {
               assert.ok(levels[0]<.01 && Math.abs(levels[1])<.001, '走出厂房时不再听见近机');
             else if (task) {
               assert.ok(levels.every(v=>v>=0 && v<=1));
-              assert.ok(levels.some(v=>v>.001) || task.quiet?.includes(pos),title+'声音与观察距离相符 '+pos);
+              // 取景点受滑杆像素和屏向影响，退到星际后整个区间都应无风、无水声。
+              if (task.quiet && pos>=task.quiet[0] && pos<=task.quiet[1])
+                assert.ok(levels.every(v=>v<.0001),title+'应保持安静 '+pos);
+              else assert.ok(levels.some(v=>v>.001),title+'声音与观察距离相符 '+pos);
             } else assert.ok(levels.some(v=>v>.02));
             await page.waitForFunction(v => v.every((goal,i) =>
               Math.abs([...window.loops][i].level.value-goal)<.006), levels);
@@ -931,7 +934,12 @@ async function run() {
     if (chapters) {
       const sentence = async (i, label) => {
         for (let k = 0; k < times.length; k++) {
-          if (i < times[k].length) return cueFrame(k, i, label);
+          if (i < times[k].length) {
+            // “忽见”等动作落在句末。既要看见正在读的字，也要赶上物体真正显露的那一刻。
+            const phase = task?.when?.[label] ?? .5;
+            const from = times[k][i], to = times[k][i+1] ?? times[k+1]?.[0] ?? end;
+            return cueFrame(k, i, label, from + phase * (to - from));
+          }
           i -= times[k].length;
         }
         assert.fail(label);
@@ -1345,6 +1353,7 @@ async function run() {
     const lesson = group ? group : fourthSpringWave ? '古诗词三首' : autumnWave ? '现代诗二首' : '古诗三首', scene = pages.find(p => p.page === n).scene;
     const { stage, hold, play, animation, ink, loops, off, leaveBook, material } =
       await enterBook(context, ws, lesson, lesson+'@'+first);
+    const tracks = scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2;
     const sheet = material.pages[n-first];
     assert.equal(sheet.n, n);
     const paper = stage.locator('canvas.bk-page').nth(material.pages.at(-1).n - n);
@@ -1370,7 +1379,7 @@ async function run() {
     await animation.tap();
     assert.equal((await (await opening).json()).design.renderer, scene.design.renderer);
     await ink.first().waitFor();
-    await loops(2);
+    await loops(tracks);
     const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
     await play.tap();
     const { times } = await (await timing).json();
@@ -1381,7 +1390,7 @@ async function run() {
     const bodyBlock = lengths.findIndex((count,i) => i > k && count >= 3);
     assert.ok(bodyBlock > k && bodyBlock < (nextBlock ?? lengths.length));
     await stage.locator('.bk-say g[data-say^="' + bodyBlock + '.2."]:not(.bk-gone)').first().waitFor({timeout:30000});
-    await loops(2);
+    await loops(tracks);
     await shot(lesson + '-' + scene.entry);
     const next = nextBlock ?? k + (autumnWave ? 3 : 2);
     if (next < lengths.length) {

@@ -25,6 +25,8 @@ const fifthSpring: Bindings = {
   gondola:'威尼斯的小艇@99', honeybee:'祖父的园子@9', racehorse:'田忌赛马@90', oxbow:'村晚@8',
 };
 const sixthAutumn: Bindings = {
+  lilac:'丁香结@10', nightpath:'西江月·夜行黄沙道中@14', palace:'故宫博物院@45', planet:'只有一个地球@87',
+  fieldgate:'书湖阴先生壁@97', gears:'表里的生物@105', melon:'少年闰土@115', reflections:'好的故事@119',
   grassland:'草原@7', lakesquall:'六月二十七日望湖楼醉书@13', bamboodoll:'竹节人@37', draftmark:'曹冲称象@104',
 };
 const fourthSpring: Bindings = {

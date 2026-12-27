@@ -159,7 +159,9 @@ export function cubeLinks(s:string,beam:boolean,pictures:string[]){
   return cubeFaces(cubeRows(s),beam).map((face,i)=>'ABC'[i]+'DEF'[pictures.indexOf(face)]).join(',');
 }
 export function cubeViewsDrawing(t:CubeViews,plan:ReturnType<typeof layout>){
-  if(t.mode==='试搭'){
+  if(t.mode==='转体'){
+    for(const letter of 'ABCD')plan.add('turn',swipe([476,308],[723,308]),undefined,'转一转图'+letter+'，和左边比一比');
+  }else if(t.mode==='试搭'){
     plan.add('ready',tap(176,152),undefined,'先按题目定下块数和方向');
     plan.add('move',swipe([472,255],[472,86]),undefined,'从贴着桌面的积木开始搭');
     plan.add('turn',swipe([534,284],[719,284]),undefined,'换个方向，看哪些方块重叠了');

@@ -1,4 +1,5 @@
 /** 按高度表重算视图，题面的图序和学生的涂格都用同一套方位。搭建题不能预发答案模型。 */
+import {alignCubes} from './book-math-cube-turn.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,cubeCode,cubeFace,cubeFaces,cubeLabels,cubeLinks,cubeRows,cubeSelection,cubeSides,layerCount,trimCubes,type CubeViews} from './book-math-cube-views.ts';
@@ -16,7 +17,7 @@ const face=z.string().regex(/^[0-2]{1,4}(\/[0-2]{1,4}){0,3}$/).refine(rect);
 const silhouette=z.string().regex(/^[01]{1,4}(\/[01]{1,4}){0,3}$/).refine(rect);
 const goal=z.strictObject({count:z.int().min(2).max(12),front:silhouette.optional(),top:silhouette.optional()})
   .refine(g=>!g.top||!!g.front,'要同时核对正面图和上面图');
-export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层','试搭']),
+export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层','试搭','转体']),
   goal:goal.optional(),models:z.array(model).min(1).max(10).optional(),beam:z.literal(true).optional(),side:z.enum(cubeSides).optional(),
   pictures:z.array(face).length(3).optional(),look:z.union([face,z.literal('相同')]).optional()})
   .refine(t=>{
@@ -27,6 +28,7 @@ export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.en
     if(t.goal)return false;
     if(mode==='搭建')return !models&&!!pictures&&pictures.every(rect)&&!!assembleFaces(pictures);
     if(!models||!models.every(rect))return false;
+    if(mode==='转体')return models.length===5&&models.slice(1).filter(s=>!alignCubes(models[0],s).same).length===1;
     if(mode==='连线'){
       const v=cubeFaces(cubeRows(models[0]),beam);
       return models.length===1&&new Set(v).size===3&&v.every(x=>pictures!.includes(x));
@@ -44,7 +46,11 @@ export function cubeViewsProblem(t:CubeViews,blanks:MathBlank[],demo:string[],ke
     return;
   }
   if(blanks.length!==1)return '每个方向分别留一组作答';
-  if(t.mode==='试搭'){
+  if(t.mode==='转体'){
+    const index=t.models!.slice(1).findIndex(m=>!alignCubes(s,m).same);
+    if(b.kind!=='choice'||b.many||b.choices.join()!=='A,B,C,D'||!checked(0,'ABCD'[index]))
+      return '找一个只靠转动无法与原组合体重合的选项';
+  }else if(t.mode==='试搭'){
     const g=t.goal!, board=cubeBuildBoard(g);
     if(b.kind!=='cubeMarks'||b.limit!==board.limit||b.rows!==board.rows||b.cols!==board.cols||b.check!==cubeBuildRule(g)||!checked(0,cubeBuildKey(g))||
       !cubeBuildExample(g,b))return '请核对方块总数、给出的视图和试搭底板，确保至少有一种可行摆法';

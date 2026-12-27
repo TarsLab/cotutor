@@ -6,6 +6,7 @@ import {looking} from '../../schema/book-math-observe.ts';
 import {lerp,type View} from '../../schema/book-math-space.ts';
 import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeInk,cubeLabels,cubeObjects,cubeRows,cubeSides,layerCount,readCubes,trimCubes,
   type CubeViews,type CubeSide,type Matrix} from '../../schema/book-math-cube-views.ts';
+import {TurnPicture,TurnLab} from './book-math-cube-turn.tsx';
 import {Solids} from './book-math-solids.tsx';
 import './book-math-cube-views.css';
 
@@ -52,6 +53,7 @@ function ModelRow({tool,view}:{tool:CubeViews;view:View}){
   })}</g>;
 }
 export function CubeViewsPicture({tool,step,fraction}:{tool:CubeViews;step:number;fraction:number}){
+  if(tool.mode==='转体')return <TurnPicture models={tool.models!} step={step} fraction={fraction}/>;
   if(tool.mode==='试搭'){
     const goal=tool.goal!;
     const sample=trimCubes(cubeBuildExample(goal,cubeBuildBoard(goal))!), side=goal.front?'前':'上';
@@ -112,6 +114,7 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
   tool:CubeViews;field:MathBlank;id:string;ink:Point[][];onChange(ink:Point[][]):void;disabled:boolean
 }){
   const [side,set]=useState<CubeSide>(),[level,limit]=useState(0),[yaw,rotate]=useState(initial.yaw);
+  if(tool.mode==='转体')return <TurnLab models={tool.models!}/>;
   const view=side?looking(side):{yaw,elevation:initial.elevation};
   const mat=field.kind==='cubeMarks'?readCubes(field,ink)??readCubes(field,[])!:undefined;
   const build=tool.mode==='搭建'||tool.mode==='试搭',layers=tool.mode==='分层'?layerCount(cubeRows(tool.models![0])).length:0;

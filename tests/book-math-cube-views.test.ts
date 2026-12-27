@@ -91,3 +91,31 @@ assert.deepEqual(cubeSelection(ten,'前','1'),['①','③']);
 assert.deepEqual(cubeSelection(ten,'左','10/11'),['⑤','⑩']);
 assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',models:['4'],goal:{count:4}}).success);
 assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',goal:{count:3,top:'11'}}).success);
+
+import {addQuarter,alignCubes,cubeCamera,cubeOrientations,slant,turnVector,type Quarter} from '../src/schema/book-math-cube-turn.ts';
+import type {Vec} from '../src/schema/book-math-space.ts';
+const staircase=['321/001','211/011/001','200/110/111','100/110/112','11/20/30'];
+const rotate=cubeViewsTool.parse({kind:'cubeViews',mode:'转体',models:staircase});
+const abcd={kind:'choice' as const,label:'哪一组',choices:['A','B','C','D']};
+assert.deepEqual(staircase.map(s=>alignCubes(staircase[0],s).same),[true,true,false,true,true]);
+assert.ok(cubeViewsProblem(rotate,[abcd],[],[['C']]));
+assert.equal(cubeViewsProblem(rotate,[abcd],[],[['B']]),undefined);
+assert.ok(!cubeViewsTool.safeParse({...rotate,models:staircase.map(()=>staircase[0])}).success);
+assert.ok(!cubeViewsTool.safeParse({...rotate,models:staircase.slice(1)}).success);
+assert.equal(cubeOrientations.length,24);
+const v:Vec=[5,7,9];
+assert.equal(new Set(cubeOrientations.map(p=>String(p.reduce<Vec>((r,q)=>turnVector(r,q),v)))).size,24);
+for(const q of [1,2,3] as const){
+  let path:Quarter[]=[];
+  for(let i=0;i<4;i++)path=addQuarter(path,q);
+  assert.deepEqual(path,[]);
+}
+for(const path of cubeOrientations)for(const t of [0,.24,.5,.73,1]){
+  const camera=viewAxes(cubeCamera(path,t)), fixed=viewAxes(slant);
+  const turned=path.reduce<Vec>((p,q,i)=>turnVector(p,q,Math.min(1,Math.max(0,t*path.length-i))),v);
+  for(const a of ['x','y','z'] as const){
+    assert.ok(Math.abs(dot(camera[a],camera[a])-1)<1e-10);
+    assert.ok(Math.abs(dot(camera[a],v)-dot(fixed[a],turned))<1e-10);
+  }
+}
+console.log('转动比较保留 24 种朝向，投影与实物正向转动一致，镜像不能靠转动重合');

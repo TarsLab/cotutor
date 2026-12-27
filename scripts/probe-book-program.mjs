@@ -255,9 +255,14 @@ async function open(expected = '') {
   const [{ id, bundle }] = programs;
   assert.equal(id, summary.id);
   assert.ok(bundle.source && bundle.clips.length && bundle.clips.every(c => c.text && c.mp3));
+  const intro = stage.locator('.bk-explore-start[data-zone="' + zone + '"]');
+  await intro.waitFor();
+  assert.equal(await starts(), before, '进题只读题，不自动跟学');
+  await intro.locator('.bk-try-guide').tap();
   await heard(before);
+  await stage.locator('.bk-try-back').tap();
   assert.deepEqual(failures, []);
-  await stage.locator('.bk-lesson-guide .bk-work-open').tap();
+  await intro.locator('.bk-work-open').tap();
   await state(expected);
   console.log(engine, '已打开', id, lines.generation, '录音', bundle.clips.length, '恢复步数', expected.length);
   const opened = { id, url: guide.url(), generation: lines.generation, source: bundle.source };

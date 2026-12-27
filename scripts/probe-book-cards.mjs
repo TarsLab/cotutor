@@ -106,15 +106,28 @@ async function scrollToQuestion(zone) {
   return number;
 }
 
+// 进题保持安静。第一次明确点跟学听开场，续局可从题面直达游戏。
+async function openGame(zone, before, listen = false) {
+  const intro = stage.locator('.bk-explore-start[data-zone="' + zone + '"]');
+  await intro.waitFor();
+  assert.equal(await intro.evaluate(() => window.lessonStarts), before, '读题不应播放任何跟学录音');
+  if (listen) {
+    await hear(intro.locator('.bk-try-guide'));
+    await stage.locator('.bk-try-back').tap();
+  }
+  await intro.locator('.bk-work-open').tap();
+}
+
 async function enter(zone, state) {
   const program = programs.get(zone);
   const number = await scrollToQuestion(zone);
+  const before = await number.evaluate(() => window.lessonStarts);
   const [response] = await Promise.all([page.waitForResponse(r => r.url().includes('/api/kid/textbook/guide?') &&
-    new URL(r.url()).searchParams.get('id') === zone && r.ok()), hear(number)]);
+    new URL(r.url()).searchParams.get('id') === zone && r.ok()), number.tap()]);
   const guide = await response.json();
   assert.ok(!guide.teacher && !guide.prep && !guide.teaching);
   assert.ok(isDeepStrictEqual(guide.programs, [program]), '点题应取到本地原包的脚本和录音');
-  await stage.locator('.bk-lesson-guide .bk-work-open').tap();
+  await openGame(zone, before, !state);
   await restored(state);
   await hear(action('listen'));
 }
@@ -229,8 +242,10 @@ try {
     await back();
     // 同一课内再次打开可复用已装入的题稿，不强求再发一次加载请求。
     for (const [id, expected] of [[zone, cardsState], [wheel, turns]]) {
-      await hear(await scrollToQuestion(id));
-      await stage.locator('.bk-lesson-guide .bk-work-open').tap();
+      const number = await scrollToQuestion(id);
+      const before = await number.evaluate(() => window.lessonStarts);
+      await number.tap();
+      await openGame(id, before);
       await restored(expected);
       await hear(action('listen'));
       if (id === zone) await back();

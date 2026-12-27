@@ -1,10 +1,11 @@
 /** 按高度表重算视图，题面的图序和学生的涂格都用同一套方位。搭建题不能预发答案模型。 */
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
-import {assembleFaces,cubeCode,cubeFace,cubeFaces,cubeLabels,cubeLinks,cubeRows,cubeSelection,cubeSides,layerCount,trimCubes,type CubeViews} from './book-math-cube-views.ts';
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,cubeCode,cubeFace,cubeFaces,cubeLabels,cubeLinks,cubeRows,cubeSelection,cubeSides,layerCount,trimCubes,type CubeViews} from './book-math-cube-views.ts';
 
 const size=z.int().min(1).max(4);
-export const cubeMarksShape={kind:z.literal('cubeMarks'),cols:size,rows:size,limit:size};
+export const cubeMarksShape={kind:z.literal('cubeMarks'),cols:size,rows:z.int().min(1).max(6),limit:size,
+  check:z.enum(['块数','前面','前上']).optional()};
 const rect=(s:string)=>{
   if(s.length>19||!s)return false;
   const rows=cubeRows(s);
@@ -12,13 +13,18 @@ const rect=(s:string)=>{
 };
 const model=z.string().regex(/^[0-4]{1,4}(\/[0-4]{1,4}){0,3}$/).refine(rect);
 const face=z.string().regex(/^[0-2]{1,4}(\/[0-2]{1,4}){0,3}$/).refine(rect);
-export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层']),
-  models:z.array(model).min(1).max(6).optional(),beam:z.literal(true).optional(),side:z.enum(cubeSides).optional(),
+const silhouette=z.string().regex(/^[01]{1,4}(\/[01]{1,4}){0,3}$/).refine(rect);
+const goal=z.strictObject({count:z.int().min(2).max(12),front:silhouette.optional(),top:silhouette.optional()})
+  .refine(g=>!g.top||!!g.front,'要同时核对正面图和上面图');
+export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层','试搭']),
+  goal:goal.optional(),models:z.array(model).min(1).max(10).optional(),beam:z.literal(true).optional(),side:z.enum(cubeSides).optional(),
   pictures:z.array(face).length(3).optional(),look:z.union([face,z.literal('相同')]).optional()})
   .refine(t=>{
     const {models,mode,pictures,side,beam,look}=t;
     if(!!side!==['画图','比较','选图'].includes(mode)||!!look!==(mode==='选图')||
       !!pictures!==['连线','搭建'].includes(mode)||beam&&(mode!=='连线'||models?.[0]!=='211'))return false;
+    if(mode==='试搭')return !!t.goal&&!models;
+    if(t.goal)return false;
     if(mode==='搭建')return !models&&!!pictures&&pictures.every(rect)&&!!assembleFaces(pictures);
     if(!models||!models.every(rect))return false;
     if(mode==='连线'){
@@ -38,7 +44,12 @@ export function cubeViewsProblem(t:CubeViews,blanks:MathBlank[],demo:string[],ke
     return;
   }
   if(blanks.length!==1)return '每个方向分别留一组作答';
-  if(t.mode==='搭建'){
+  if(t.mode==='试搭'){
+    const g=t.goal!, board=cubeBuildBoard(g);
+    if(b.kind!=='cubeMarks'||b.limit!==board.limit||b.rows!==board.rows||b.cols!==board.cols||b.check!==cubeBuildRule(g)||!checked(0,cubeBuildKey(g))||
+      !cubeBuildExample(g,b))return '请核对方块总数、给出的视图和试搭底板，确保至少有一种可行摆法';
+  }else if(b.kind==='cubeMarks'&&(b.check||b.rows>4))return '只有按要求试搭时才按指定视图核对';
+  else if(t.mode==='搭建'){
     if(b.kind!=='cubeMarks'||b.limit<2||b.rows!==t.pictures![1].split('/').length||b.cols!==cubeRows(t.pictures![1])[0].length||
       b.limit<Math.max(...assembleFaces(t.pictures!)!.flat())||!checked(0,t.pictures!.join('|')))return '搭建区域和给定三面图不符';
   }else if(t.mode==='画图'){

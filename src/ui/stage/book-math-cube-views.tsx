@@ -4,7 +4,7 @@ import type {MathBlank} from '../../schema/book-math-lesson.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {looking} from '../../schema/book-math-observe.ts';
 import {lerp,type View} from '../../schema/book-math-space.ts';
-import {assembleFaces,cubeInk,cubeLabels,cubeObjects,cubeRows,cubeSides,layerCount,readCubes,
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeInk,cubeLabels,cubeObjects,cubeRows,cubeSides,layerCount,readCubes,trimCubes,
   type CubeViews,type CubeSide,type Matrix} from '../../schema/book-math-cube-views.ts';
 import {Solids} from './book-math-solids.tsx';
 import './book-math-cube-views.css';
@@ -40,9 +40,9 @@ function Trio({tool,lit=-1}:{tool:CubeViews;lit?:number}){
     </g>)}</g>;
 }
 function ModelRow({tool,view}:{tool:CubeViews;view:View}){
-  const models=tool.models!,cols=Math.min(3,models.length),h=models.length>3?140:260;
+  const models=tool.models!,cols=models.length>6?Math.ceil(models.length/2):Math.min(3,models.length),h=models.length>3?140:260;
   return <g>{models.map((s,i)=>{
-    const x=400+(i%cols-(cols-1)/2)*(740/cols),y=models.length>3?Math.floor(i/3)*146+4:14;
+    const x=400+(i%cols-(cols-1)/2)*(740/cols),y=models.length>3?Math.floor(i/cols)*146+4:14;
     return <g key={i}>
       <svg x={x-365/cols} y={y} width={730/cols} height={h-18} viewBox="0 0 800 340">
         <Model m={cubeRows(s)} view={view} beam={tool.beam}/>
@@ -52,6 +52,26 @@ function ModelRow({tool,view}:{tool:CubeViews;view:View}){
   })}</g>;
 }
 export function CubeViewsPicture({tool,step,fraction}:{tool:CubeViews;step:number;fraction:number}){
+  if(tool.mode==='试搭'){
+    const goal=tool.goal!;
+    const sample=trimCubes(cubeBuildExample(goal,cubeBuildBoard(goal))!), side=goal.front?'前':'上';
+    const finished=step>=3;
+    const angle=step===2?fraction:0;
+    const view=faceCamera(side,angle);
+    const layers=step===1&&fraction<.55?1:0;
+    return <g textAnchor="middle" fill={inkColor} fontSize="32">
+      <text x="176" y="49">{goal.count} 块小正方体</text>
+      {goal.front?<g transform="translate(176 149)"><CubeFace s={goal.front}/>
+        <text y="118">从前面看</text></g>:<text x="176" y="147">面贴着面</text>}
+      <text x="176" y="313">{goal.top?'再对上面图':goal.front?'试着换一种摆法':'摆成一个整体'}</text>
+      {step===0&&goal.top?<g transform="translate(565 149)"><CubeFace s={goal.top}/><text y="120">从上面看</text></g>:
+        step===0?<text x="557" y="164" fill={accent}>你想先摆哪一块？</text>:
+        <svg x="325" y="15" width="454" height="236" viewBox="0 0 800 340">
+          <Model m={sample} view={view} layer={layers}/>
+        </svg>}
+      {step>0&&<text x="546" y="304" fill={accent}>{finished?'这是一种摆法':step===1?'先摆底层，再往上叠':'从'+side+'面比一比'}</text>}
+    </g>;
+  }
   if(tool.mode==='搭建'){
     if(step<3)return <Trio tool={tool} lit={[1,0,2][step]}/>;
     return <Model m={assembleFaces(tool.pictures!)!} view={initial}/>;
@@ -94,7 +114,7 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
   const [side,set]=useState<CubeSide>(),[level,limit]=useState(0),[yaw,rotate]=useState(initial.yaw);
   const view=side?looking(side):{yaw,elevation:initial.elevation};
   const mat=field.kind==='cubeMarks'?readCubes(field,ink)??readCubes(field,[])!:undefined;
-  const build=tool.mode==='搭建',layers=tool.mode==='分层'?layerCount(cubeRows(tool.models![0])).length:0;
+  const build=tool.mode==='搭建'||tool.mode==='试搭',layers=tool.mode==='分层'?layerCount(cubeRows(tool.models![0])).length:0;
   const respond=(i:number,j:number)=>{
     if(disabled||!mat||field.kind!=='cubeMarks')return;
     const next=mat.map(row=>[...row]);
@@ -103,7 +123,15 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
   };
   return <div className="bk-cube-views">
     <div data-paper-nav>
-      {build&&<svg viewBox="0 0 800 312" role="img" aria-label="按前面、上面、左面依次排列的三张图"><Trio tool={tool}/></svg>}
+      {tool.goal&&<>
+        <strong>用 {tool.goal.count} 块，已经摆了 {mat!.flat().reduce((a,x)=>a+x,0)} 块</strong>
+        {tool.goal.front&&<svg viewBox="0 0 800 218" role="img" aria-label="给定的视图">
+          {[tool.goal.front,tool.goal.top].map((s,i)=>s&&<g key={i} transform={'translate('+(tool.goal!.top?250+i*300:400)+' 83)'}>
+            <CubeFace s={s}/><text y="123" fill={inkColor} textAnchor="middle" fontSize="33">从{i?'上':'前'}面看</text>
+          </g>)}
+        </svg>}
+      </>}
+      {tool.mode==='搭建'&&<svg viewBox="0 0 800 312" role="img" aria-label="按前面、上面、左面依次排列的三张图"><Trio tool={tool}/></svg>}
       <svg viewBox={tool.models?.length===1&&!layers?'0 10 800 250':'0 0 800 340'} role="img" aria-label="可转动的积木">
         {build?<Model m={mat!} view={view}/>:layers?<Model m={cubeRows(tool.models![0])} view={view} layer={level}/>:
           <ModelRow tool={tool} view={view}/>}

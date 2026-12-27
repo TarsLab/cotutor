@@ -72,17 +72,85 @@ export function readCubes(b:CubeMarks,ink:Point[][]){
   }
   return m;
 }
+// 只检查题干指定的视图。底板上的每列从桌面向上连续放置，相邻两列共用面才算相连。
+export type CubeGoal = NonNullable<CubeViews['goal']>;
+export const cubeBuildRule = (g:CubeGoal)=>g.top?'前上':g.front?'前面':'块数';
+export const cubeBuildKey = (g:CubeGoal)=>[g.count,g.front,g.top].filter(Boolean).join('|');
+
+// 正面图上每格至少要一块。保持各列同高时，新增一排至少还要一块。
+export function cubeBuildBoard(g:CubeGoal) {
+  const front=g.front&&cubeRows(g.front);
+  const withDepth=front ? g.count-front.flat().filter(Boolean).length+1 : 4;
+  return {cols:front?front[0].length:4,rows:g.top?cubeRows(g.top).length:Math.max(1,Math.min(6,withDepth)),
+    limit:front?Math.max(2,front.length):4};
+}
+
+function joined(m:Matrix){
+  const todo=new Set<number>(),w=m[0].length;
+  m.forEach((row,i)=>row.forEach((v,j)=>{if(v)todo.add(i*w+j);}));
+  const visit=(i:number,j:number)=>{
+    if(j<0||j>=w||!todo.delete(i*w+j))return;
+    visit(i-1,j); visit(i+1,j); visit(i,j-1); visit(i,j+1);
+  };
+  const first=todo.values().next().value;
+  if(first===undefined)return false;
+  visit(Math.floor(first/w),first%w);
+  return todo.size===0;
+}
+
+// 正面图指定各列最大高度。有上面图时，每个足迹先放一块，并让每列的一摞达到指定高度。
+// 其余积木从后向前补进已有高度内。只构造一种示范，核对时不要求与示范同形。
+export function cubeBuildExample(g:CubeGoal,board:Pick<CubeMarks,'rows'|'cols'|'limit'>):Matrix|undefined {
+  const {rows,cols,limit}=board;
+  const top=g.top?cubeRows(g.top):undefined;
+  const heights=g.front?transpose(cubeRows(g.front)).map(c=>c.filter(Boolean).length):undefined;
+  if(heights&&(heights.length>cols||heights.some(h=>!h||h>limit)||cubeCode(wall(heights))!==g.front))return;
+  if(top&&(!heights||top.length>rows||top[0].length!==heights.length||!joined(top)))return;
+  const m=Array.from({length:rows},()=>Array<number>(cols).fill(0));
+  let left=g.count;
+  if(!heights){
+    for(let k=0;k<limit;k++)for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+      if(left>0){m[i][j]++;left--;}
+    }
+  }else{
+    for(const [j,h] of heights.entries()){
+      const first=top?top.findIndex(r=>r[j]===1):0;
+      if(first<0)return;
+      for(let i=0;i<rows;i++){
+        const n=i===first?h:top?.[i]?.[j]??0;
+        m[i][j]=n;
+        left-=n;
+      }
+    }
+    if(left<0)return;
+    for(let i=0;i<rows&&left;i++)for(const [j,h] of heights.entries()){
+      if(top&&!m[i][j])continue;
+      const n=Math.min(left,h-m[i][j]);
+      m[i][j]+=n;
+      left-=n;
+    }
+  }
+  if(left||!joined(m))return;
+  return m;
+}
+
 export function cubeMarksMark(b:CubeMarks,ink:Point[][]){
   const raw=readCubes(b,ink);
   if(!raw?.length||!ink.length)return;
   const m=trimCubes(raw);
+  if(b.check){
+    if(!joined(m))return '分开';
+    const [front,top]=cubeFaces(m);
+    return cubeBuildKey({count:m.flat().reduce((a,x)=>a+x,0),front:b.check==='块数'?undefined:front,
+      top:b.check==='前上'?top:undefined});
+  }
   return b.limit===1?cubeCode(m):cubeFaces(m).join('|');
 }
 export function describeCubes(b:CubeMarks,ink:Point[][]){
   const m=readCubes(b,ink);
   return m&&ink.length?(b.limit===1?'从上到下涂格，1为涂色，0为空。':'从后排到前排，每个数字是该列的层数。')+cubeCode(m)+'。':'';
 }
-export const cubeLabels=['①','②','③','④','⑤','⑥'];
+export const cubeLabels=['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩'];
 export function cubeSelection(models:string[],side:CubeSide,look:string){
   const faces=models.map(m=>cubeFace(m,side));
   return faces.flatMap((s,i)=>(look==='相同'?faces.filter(x=>x===s).length>=2:s===look)?[cubeLabels[i]]:[]);
@@ -91,7 +159,11 @@ export function cubeLinks(s:string,beam:boolean,pictures:string[]){
   return cubeFaces(cubeRows(s),beam).map((face,i)=>'ABC'[i]+'DEF'[pictures.indexOf(face)]).join(',');
 }
 export function cubeViewsDrawing(t:CubeViews,plan:ReturnType<typeof layout>){
-  if(t.mode==='分层'){
+  if(t.mode==='试搭'){
+    plan.add('ready',tap(176,152),undefined,'先按题目定下块数和方向');
+    plan.add('move',swipe([472,255],[472,86]),undefined,'从贴着桌面的积木开始搭');
+    plan.add('turn',swipe([534,284],[719,284]),undefined,'换个方向，看哪些方块重叠了');
+  }else if(t.mode==='分层'){
     for(const _ of layerCount(cubeRows(t.models![0])))plan.add('move',swipe([244,257],[244,88]),undefined,'只数这层，别漏掉被挡住的部分');
   }else if(t.mode==='连线'){
     for(const side of cubeSides)plan.add('turn',swipe([533,261],[721,261]),undefined,'从'+side+'面看，再找相应的图');

@@ -1,6 +1,6 @@
 /** 从独立的整格占用枚举重算前、上、左三图。特别检查左视镜像、隐藏的支撑块和多种合法搭法。 */
 import assert from 'node:assert/strict';
-import {assembleFaces,cubeCode,cubeFaces,cubeInk,cubeLinks,cubeMarksMark,cubeObjects,cubeRows,cubeSelection,layerCount,readCubes,trimCubes,type CubeMarks} from '../src/schema/book-math-cube-views.ts';
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,type CubeGoal,cubeCode,cubeFaces,cubeInk,cubeLinks,cubeMarksMark,cubeObjects,cubeRows,cubeSelection,layerCount,readCubes,trimCubes,type CubeMarks} from '../src/schema/book-math-cube-views.ts';
 import {cubeViewsProblem,cubeViewsTool} from '../src/schema/book-math-cube-views-source.ts';
 import {looking} from '../src/schema/book-math-observe.ts';
 import {dot,viewAxes} from '../src/schema/book-math-space.ts';
@@ -52,3 +52,42 @@ const option={kind:'choice' as const,label:'比较',choices:['有相同的','都
 assert.equal(cubeViewsProblem(same,[option],[],[['都不相同']]),undefined);
 assert.ok(cubeViewsProblem(same,[option],[],[['有相同的']]));
 assert.equal(cubeViewsProblem({...same,side:'前'},[option],[],[['有相同的']]),undefined);
+
+// 按给出的视图验收，不用示范积木或三个方向的投影限制开放题。
+function trial(g:CubeGoal){
+  const tool=cubeViewsTool.parse({kind:'cubeViews',mode:'试搭',goal:g});
+  const blank:CubeMarks={kind:'cubeMarks',label:'搭一搭',...cubeBuildBoard(g),check:cubeBuildRule(g)};
+  const key=cubeBuildKey(g);
+  assert.equal(cubeViewsProblem(tool,[blank],[],[[key]]),undefined);
+  assert.ok(cubeViewsProblem(tool,[blank],[],[['缺了条件']]));
+  assert.ok(cubeViewsProblem(tool,[{...blank,check:undefined}],[],[[key]]));
+  const sample=cubeBuildExample(g,blank)!;
+  assert.equal(cubeMarksMark(blank,cubeInk(sample)),key);
+  return (s:string)=>cubeMarksMark(blank,cubeInk(cubeRows(s)))===key;
+}
+const free=trial({count:4});
+assert.ok(free('4000')&&free('1111')&&free('1100/1100'));
+assert.ok(!free('2000/0200')&&!free('1012')&&!free('1110'));
+const profile=trial({count:5,front:'001/111'});
+assert.ok(profile('001/112')&&profile('010/112'));
+assert.ok(profile('002/111'));
+assert.ok(!profile('100/211')&&!profile('111/101'));
+const footprint=trial({count:5,front:'001/111',top:'010/111'});
+assert.ok(footprint('010/112')&&!footprint('001/112')&&!footprint('111/010'));
+// 五块、前面一列高两层，枚举底板上所有高度组合，去掉外圈的留白。
+const one=trial({count:5,front:'1/1'}), unique=new Set<string>();
+for(let i=0;i<81;i++){
+  const code=i.toString(3).padStart(4,'0').split('').join('/');
+  if(one(code))unique.add(cubeCode(trimCubes(cubeRows(code))));
+}
+assert.deepEqual([...unique].sort(),['1/1/1/2','1/1/2/1','1/2/1/1','1/2/2','2/1/1/1','2/1/2','2/2/1']);
+for(const goal of [{count:3,front:'10/11',top:'10/01'},{count:2,front:'10/11'},
+  {count:3,front:'1/1',top:'11'},{count:8,front:'10/01'}]){
+  assert.equal(cubeBuildExample(goal,cubeBuildBoard(goal)),undefined);
+}
+const ten=['1/1','11','1/1/1','111','2/1','21','11/10','11/11','10/11/10','21/10'];
+assert.ok(cubeViewsTool.safeParse({kind:'cubeViews',mode:'选图',models:ten,side:'左',look:'10/11'}).success);
+assert.deepEqual(cubeSelection(ten,'前','1'),['①','③']);
+assert.deepEqual(cubeSelection(ten,'左','10/11'),['⑤','⑩']);
+assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',models:['4'],goal:{count:4}}).success);
+assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',goal:{count:3,top:'11'}}).success);

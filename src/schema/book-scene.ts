@@ -572,6 +572,32 @@ const rampart = z.strictObject({
 }).refine(({art:a,sound:s,clock}) => inOrder(0,a.climb,a.bricks,a.hole,.5,a.look,a.tower,a.stone,a.ridge,1)
   && accentsFit(s,clock.marks.at(-1)!), '登城后先看底部礌石孔，再看瞭望口、敌楼和条石，最后回望群山');
 
+// 同一个滑杆往返走完整条路。出洞时转身，只有随读才沿入洞的路径反走。
+const cave = z.strictObject({
+  renderer:z.literal('cave'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(714), height:z.literal(420), mouth:unit, hall:unit, rope:unit, recline:unit,
+    narrow:unit, dark:unit, lamp:unit, roof:unit, spring:unit, leave:span }),
+}).refine(({art:a,clock}) => inOrder(0,a.mouth,a.hall,a.rope,.5,a.recline,a.narrow,a.dark,a.lamp,a.roof,a.spring,1)
+  && a.leave[1] <= clock.marks.at(-1)!, '先仰卧再过孔隙，内洞见灯后才能看见双龙，最后乘船出洞');
+const skylight = z.strictObject({
+  renderer:z.literal('skylight'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(729), height:z.literal(1361), shut:unit, rain:unit, flash:unit, storm:unit,
+    night:unit, star:unit, cloud:unit, shadow:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.shut,a.rain,a.flash,a.storm,.5,a.night,a.star,a.cloud,a.shadow,1)
+  && accentsFit(s,clock.marks.at(-1)!), '白天从雨脚看到闪电，夜里从星云看到黑影');
+const sunrise = z.strictObject({
+  renderer:z.literal('sunrise'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1454), height:z.literal(1017), blush:unit, edge:unit, lift:unit,
+    jump:unit, shine:unit, veil:unit, overcast:unit, gold:unit, clear:unit }),
+}).refine(({art:a}) => inOrder(0,a.blush,a.edge,a.lift,a.jump,.5,a.shine,a.veil,a.overcast,a.gold,a.clear,1),
+  '日轮先露头再跃出，发亮后分别看薄云透光和黑云镶边');
+const amber = z.strictObject({
+  renderer:z.literal('amber'), ...controls, sound,
+  art:z.strictObject({ width:z.literal(1454), height:z.literal(1016), land:unit, stalk:unit, leap:unit,
+    drop:unit, still:unit, coats:unit, flood:unit, bury:unit, shore:unit, lens:unit }),
+}).refine(({art:a}) => inOrder(0,a.land,a.stalk,a.leap,a.drop,a.still,.5,a.coats,a.flood,a.bury,a.shore,a.lens,1),
+  '先有虫和松脂球，海水漫上再被泥沙掩埋，最后回到海滩观察琥珀');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -584,6 +610,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   sanqu, swallows, millpond, prawns, whisker, soap, gust, wonders,
   tide, xilin, creeper, yihe,
   stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart,
+  cave, skylight, sunrise, amber,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

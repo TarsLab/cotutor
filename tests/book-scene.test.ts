@@ -327,7 +327,20 @@ try {
     art:{ width:1492, height:1237, slow:.151, chick:.258, close:.446, dive:.476, land:.566, guard:.663, retreat:.817 } };
   const rampart: LandscapeDesign = { ...controls, renderer:'rampart', sound:whisker.sound,
     art:{ width:743, height:505, climb:.195, bricks:.327, hole:.437, look:.54, tower:.655, stone:.78, ridge:.928 } };
-  const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],[fourthFolder,fourthSha]] as const;
+  const lowerSha = 'b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1';
+  const lowerFolder = join(dir, '.cotutor', 'book-films', lowerSha);
+  await mkdir(lowerFolder, { recursive:true });
+  const cave: LandscapeDesign = { ...controls, renderer:'cave', sound:fields.sound, art:{
+    width:714, height:420, mouth:.238, hall:.344, rope:.447, recline:.531, narrow:.648, dark:.73,
+    lamp:.783, roof:.843, spring:.955, leave:[8,10] } };
+  const skylight: LandscapeDesign = { ...controls, renderer:'skylight', sound:sanqu.sound, art:{
+    width:729, height:1361, shut:.151, rain:.301, flash:.373, storm:.458, night:.557, star:.643, cloud:.738, shadow:.82 } };
+  const sunrise: LandscapeDesign = { ...controls, renderer:'sunrise', art:{
+    width:1454, height:1017, blush:.114, edge:.239, lift:.34, jump:.451, shine:.541, veil:.638, overcast:.764, gold:.853, clear:.937 } };
+  const amber: LandscapeDesign = { ...controls, renderer:'amber', art:{
+    width:1454, height:1016, land:.181, stalk:.212, leap:.306, drop:.377, still:.461, coats:.54, flood:.602, bury:.718, shore:.804, lens:.927 } };
+  const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
+    [fourthFolder,fourthSha],[lowerFolder,lowerSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -341,6 +354,7 @@ try {
     [7,'观潮',tide], [39,'题西林壁',xilin], [41,'爬山虎的脚',creeper], [82,'颐和园',yihe],
     [10,'繁星',stargaze], [12,'秋晚的江上',egrets], [24,'夜间飞行的秘密',echo], [44,'蟋蟀的住宅',burrow],
     [53,'盘古开天地',pangu], [55,'精卫填海',jingwei], [67,'麻雀',sparrow], [79,'长城',rampart],
+    [12,'天窗',skylight], [21,'琥珀',amber], [69,'海上日出',sunrise], [71,'记金华的双龙洞',cave],
   ] as const) {
     const lesson: BookLesson = { title, kind:'lesson', no:null, unit:null, from:n-5, to:n-5, pages:[n,n] };
     const sheet = { ...index.pages[1], n, printed:n-5, lines:index.pages[1].lines.map(l => l.text === '春雨' ? { ...l, text:title } : l) };
@@ -352,7 +366,8 @@ try {
       'sanqu','swallows','millpond','prawns','whisker','soap','gust','wonders'].includes(design.renderer);
     const fourth = ['tide','xilin','creeper','yihe',
       'stargaze','egrets','echo','burrow','pangu','jingwei','sparrow','rampart'].includes(design.renderer);
-    const [shelf, edition] = shelves[fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const lower = ['skylight','amber','sunrise','cave'].includes(design.renderer);
+    const [shelf, edition] = shelves[lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -371,7 +386,7 @@ try {
   }
   for (const design of [storm, marsh, sprouts, trail, crayons, cricket, kingfisher, reef, birch, geese, concert, deepsea,
     sanqu, swallows, prawns, whisker, soap, gust, wonders, tide, yihe,
-    stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart]) {
+    stargaze, egrets, echo, burrow, pangu, jingwei, sparrow, rampart, cave, skylight]) {
     assert.equal(BookSceneSchema.safeParse({ ...scene, design:{ ...design, sound:controls.sound } }).success, false);
   }
   rejectArt(dongting, { reflection:.72 });
@@ -407,6 +422,16 @@ try {
   rejectArt(sparrow, { dive:.441 });
   rejectArt(sparrow, { retreat:.656 });
   rejectArt(rampart, { hole:.55 });
+  rejectArt(cave, { recline:.678 });
+  rejectArt(cave, { lamp:.701 });
+  rejectArt(cave, { leave:[8,10.5] });
+  rejectArt(skylight, { flash:.525 });
+  rejectArt(skylight, { shadow:.72 });
+  rejectArt(sunrise, { shine:.43 });
+  rejectArt(sunrise, { gold:.681 });
+  rejectArt(amber, { drop:.3 });
+  rejectArt(amber, { bury:.551 });
+  rejectArt(amber, { lens:.79 });
   rejectArt(sanqu, { shade:.38 });
   rejectArt(swallows, { wire:.53 });
   rejectArt(millpond, { reeds:.97 });

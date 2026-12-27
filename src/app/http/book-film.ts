@@ -14,7 +14,11 @@ const CHINESE_2B = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0
 const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3';
 const CHINESE_3B = 'af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141';
 const CHINESE_4A = 'a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981';
+const CHINESE_4B = 'b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
+const fourthSpring: Bindings = {
+  skylight:'天窗@12', amber:'琥珀@21', sunrise:'海上日出@69', cave:'记金华的双龙洞@71',
+};
 const fourthAutumn: Bindings = {
   tide:'观潮@7', xilin:'题西林壁@39', creeper:'爬山虎的脚@41', yihe:'颐和园@82',
   stargaze:'繁星@10', egrets:'秋晚的江上@12', echo:'夜间飞行的秘密@24', burrow:'蟋蟀的住宅@44',
@@ -93,7 +97,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   const garden = entry.kind === 'garden';
   const entries = sha === CHINESE_2A ? firstTerm : sha === CHINESE_2B ? secondTerm :
     sha === CHINESE_3A ? thirdAutumn : sha === CHINESE_3B ? thirdSpring :
-    sha === CHINESE_4A ? fourthAutumn : undefined;
+    sha === CHINESE_4A ? fourthAutumn : sha === CHINESE_4B ? fourthSpring : undefined;
   const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
   const scene = zones.find(p => p.page === part.line.n)?.scene;

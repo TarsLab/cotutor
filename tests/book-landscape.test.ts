@@ -92,7 +92,8 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   sounds(bird?: boolean | 'whisker' | 'pangu'): [number[][],number];
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
     'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders' |
-    'tide' | 'xilin' | 'creeper' | 'yihe' | 'burrow' | 'sparrow' | 'echo' | 'pangu', distance:number, time:number): number;
+    'tide' | 'xilin' | 'creeper' | 'yihe' | 'burrow' | 'sparrow' | 'echo' | 'pangu' |
+    'cave' | 'skylight' | 'sunrise' | 'amber', distance:number, time:number): number;
   frame(status?: string): number; water(): void; follow(): void;
 };
 
@@ -133,6 +134,11 @@ try {
   assert.equal(run.preview('burrow',.38,52),0);
   assert.equal(run.preview('sparrow',.22,31),0);
   for (const r of ['echo','pangu'] as const) assert.equal(run.preview(r,.32,27),27);
+  // 拖回外洞或树干时不改动朗读时标，也不补放短雷声。
+  for (const r of ['cave','skylight','sunrise','amber'] as const) {
+    assert.equal(run.preview(r,.14,38),38);
+    assert.equal(run.preview(r,.93,6),6);
+  }
   assert.deepEqual(run.sounds('whisker'), [[[0,10,.5],[0,11,.75]],12.02]);
   assert.deepEqual(run.sounds('pangu'), [[[0,10,.5],[0,11,.75],[0,13,3],[0,13,3]],12.02]);
   // 两次闻鸡，回读一次。停留、跳过均不多响，手动状态的风声和虫鸣按季节混合。

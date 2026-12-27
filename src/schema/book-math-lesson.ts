@@ -125,6 +125,7 @@ import { braceFrameDrawing } from './book-math-brace-frame.ts';
 import { polygonFanDrawing, diagonalsMark } from './book-math-polygon-fan.ts';
 import { joinCornersDrawing } from './book-math-join-corners.ts';
 import { triangleAnglesDrawing } from './book-math-triangle-angles.ts';
+import { countTrianglesDrawing } from './book-math-count-triangles.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -510,6 +511,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'triangleAngles':
       triangleAnglesDrawing(tool, drawing);
+      break;
+    case 'countTriangles':
+      countTrianglesDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

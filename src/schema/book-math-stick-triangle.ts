@@ -41,8 +41,9 @@ export function stickTriangleDrawing(t:StickTriangle,plan:ReturnType<typeof layo
   const {rows,single}=stickWork(t);
   plan.add('ready',tap(400,255),undefined,'先挑出三根，把最长的一根作底边');
   for(const row of rows){
-    const {left}=rodPose(row),open=rodPose(row,0);
-    plan.add('move',drag(open.left,left),undefined,'两边转向中间，看能否围住一块地方');
+    // 右边是两根活动棒中较长的，合拢时至少转三十度。左边很短时，尖端在手机上可能只挪几像素。
+    const {right}=rodPose(row),open=rodPose(row,0);
+    plan.add('move',drag(open.right,right),undefined,'两边转向中间，看能否围住一块地方');
   }
   plan.add('result',tap(418,294),undefined,single?'两根较短的小棒合起来必须超过第三根':'检查每一种围法，同样的三边只数一次');
 }

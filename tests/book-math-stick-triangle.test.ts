@@ -9,6 +9,7 @@ for(let i=1;i<=12;i++)for(let j=1;j<=12;j++)for(let k=1;k<=12;k++)for(let s=0;s<
   assert.equal(can,i+j>k&&j+k>i&&k+i>j);
   for(const [len,n]of [[between(start,end),c],[between(start,left),a],[between(end,right),b]])assert.ok(Math.abs(len-n*scale)<1e-7);
   if(s===10){
+    assert.ok(between(right,rodPose([i,j,k],0).right)>60);
     assert.equal(between(left,right)<1e-7,a+b>=c);
     assert.equal(left[1]<253.99,can);
   }
@@ -22,6 +23,9 @@ for(const [lengths,result] of [[[3,4],'2厘米、3厘米、4厘米、5厘米、6
   const answers=blanks.map((_,i)=>[i?String(count):key]);
   assert.equal(stickTriangleProblem(t,blanks,demo,answers),undefined);
   assert.ok(stickTriangleProblem(t,blanks,demo,[['不能确定'],['0']]));
-  assert.equal(mathDrawing({tool:t,blanks,lines:demo.length,prompt:'围三角形'}).frames.length,rows.length+3);
+  const frames=mathDrawing({tool:t,blanks,lines:demo.length,prompt:'围三角形'}).frames;
+  assert.equal(frames.length,rows.length+3);
+  for(const {action} of frames.slice(1,1+rows.length))
+    assert.ok(action?.gesture==='drag'&&between(action.from,action.to)>90);
 }
 console.log('转动小棒、第三边与多种取法通过');

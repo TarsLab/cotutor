@@ -42,6 +42,17 @@ export function edgeDemo(t:EdgeSort) {
   const groups=edgeRelations(t), symbol=t.mode==='找垂直'?' ⊥ ':' ∥ ';
   const text=groups.map(row=>row.map(i=>edgeName(t,i)).join(symbol));
   if(t.want)return ['例如',...text.slice(0,t.want)];
+  // 配对较多时，保留图上的逐段操作，回看区按方向汇总，避免成排列出十几组字母挤掉题图。
+  if(t.mode==='找平行'&&t.count&&groups.length>6){
+    const counts=new Map<string,number>();
+    for(const [i] of groups){
+      const [[x,y],[u,v]]=t.edges[i];
+      const name=y===v?'横向':x===u?'竖向':'斜向';
+      counts.set(name,(counts.get(name)??0)+1);
+    }
+    const parts=[...counts].map(([name,n])=>name+n+'组');
+    return [parts.slice(0,2).join('，'),[...parts.slice(2),'合计'+groups.length+'组'].join('，')];
+  }
   const per=Math.ceil(groups.length/3);
   return Array.from({length:Math.ceil(groups.length/per)},(_,i)=>text.slice(i*per,(i+1)*per).join('，'));
 }

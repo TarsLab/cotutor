@@ -1,6 +1,6 @@
 /** 线段分组允许调换次序、颜色，直角要落在两个线段上，长短线段和共线分段分开计数。 */
 import assert from 'node:assert/strict';
-import {edgeAnswers,edgeCode,edgeInk,edgeRelations,edgeGroupsMark,chooseEdge,readEdges,type EdgeState} from '../src/schema/book-math-edge-sort.ts';
+import {edgeDemo,edgeAnswers,edgeCode,edgeInk,edgeRelations,edgeGroupsMark,chooseEdge,readEdges,type EdgeState} from '../src/schema/book-math-edge-sort.ts';
 import {edgeSortTool} from '../src/schema/book-math-edge-sort-source.ts';
 const edges=[[[160,70],[640,70]],[[640,70],[640,270]],[[640,270],[160,270]],[[160,270],[160,70]]];
 const t=edgeSortTool.parse({kind:'edgeSort',mode:'涂平行',edges});
@@ -25,6 +25,8 @@ const ep=edgeSortTool.parse({kind:'edgeSort',mode:'找平行',edges:[...edges,
   [[240,70],[240,270]],[[160,70],[240,70]],[[240,70],[640,70]],[[160,270],[240,270]],[[240,270],[640,270]]],
   names:['AB','BC','CD','DA','EF','AE','EB','DF','FC']});
 assert.equal(edgeRelations(ep).length,12);
+assert.deepEqual(edgeDemo({...ep,count:true}),['横向9组，竖向3组','合计12组']);
+assert.equal(edgeDemo(ep).length,3);
 assert.equal(edgeRelations({...r,edges:[...r.edges,[[450,130],[450,210]]]}).length,4);
 assert.equal(edgeSortTool.safeParse({...ep,mode:'涂平行'}).success,false);
 console.log('颜色互换，长线段与分段、共线排除和两组直角通过');

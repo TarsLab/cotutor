@@ -3,6 +3,7 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { rightAt } from '../../schema/book-math-straight.ts';
+import { readBricks, units as wallUnits } from '../../schema/book-math-wall.ts';
 import { readCut } from '../../schema/book-math-snip.ts';
 import { cornerList, cornerPlace, readTags, choseNone } from '../../schema/book-math-corners.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
@@ -288,6 +289,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
         ? Math.abs(n-pts[i]) + '毫米' : Math.abs(n-pts[i]) === tool.length ? '取了一段与样线一样长的线段' :
           Math.abs(n-pts[i]) < tool.length ? '取的一段比样线短' : '取的一段比样线长'));
       return position + '孩子已定起点。' + (segments.length ? '接着' + segments.join('，') + '。' : '');
+    }
+    if (graph.kind === 'bricks') {
+      const ns=readBricks(graph,strokes);
+      if (!ns?.length) return position;
+      return position + '孩子依次取出' + wallUnits(ns).join('、') + '。' +
+        (graph.mode==='拼满'?'让孩子看看拼起来的纸带和整条的终点在哪里。':'让孩子指出相邻的两块哪块更长。');
     }
     if (graph.kind === 'cut') {
       const s = readCut(strokes);

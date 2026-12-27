@@ -169,6 +169,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'bricks' && (part.tool.kind !== 'wall' || printed.includes(id))) return '选分数砖请用独立的分数墙';
       if (b.kind === 'cut' && (part.tool.kind !== 'snip' || printed.includes(id))) return '剪纸请用独立的纸片';
       if (b.kind === 'tags' && (part.tool.kind !== 'corners' || printed.includes(id))) return '标角请用图形作答';
+      if (b.kind === 'placeKeys' && b.entry==='自选' && printed.includes(id)) return '自选大数请单独留格';
       if (b.kind === 'placeKeys' && part.tool.kind !== 'placeValue') return '组读数或按位拨珠请用数位表';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';

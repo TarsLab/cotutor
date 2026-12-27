@@ -53,11 +53,11 @@ export function parseLarge(reading:string) {
 
 type Ink=Point[][];
 export const placeInk=(s:string,mode:PlaceKeys['entry']):Ink=>{
-  const alphabet=mode==='读数'?readKeys:mode==='写数'?'0123456789□':'0123456789';
+  const alphabet=mode==='读数'?readKeys:mode!=='数数'?'0123456789□':'0123456789';
   return Array.from(s,(ch,i):Point[]=>[[i+1,alphabet.indexOf(ch)+(mode==='读数'?60:80)]]);
 };
 export function placeEntry(b:PlaceKeys,ink:Ink) {
-  const chinese=b.entry==='读数',alphabet=chinese?readKeys:b.entry==='写数'?'0123456789□':'0123456789';
+  const chinese=b.entry==='读数',alphabet=chinese?readKeys:b.entry!=='数数'?'0123456789□':'0123456789';
   if(!ink.length || ink.length>(chinese?30:12)) return;
   let text='';
   for(const [i,s] of ink.entries()) {
@@ -70,7 +70,10 @@ export function placeEntry(b:PlaceKeys,ink:Ink) {
 }
 export function placeMark(b:PlaceKeys,ink:Ink) {
   const text=placeEntry(b,ink);
-  if(text && !text.includes('□')) return text;
+  if(!text || text.includes('□')) return;
+  // 自己举的例子留原数给老师。只核对位数，前面多写的零不能凑成一位。
+  if(b.entry==='自选') return text.startsWith('0') && text.length>1 ? '首位为零':text.length+'位';
+  return text;
 }
 export function putPlace(text:string,p:number,key:string) {
   const digits=Array.from(text.padStart(p+1,'□'));
@@ -81,6 +84,7 @@ export const isHeader=(t:PlaceValue)=>t.mode==='数位'||t.mode==='单位';
 // 算盘给出从左到右各档靠梁的上、下珠数，最高一档留空。计数器只用普通的十进位珠。
 export const beadDigit=([up,down]:[number,number])=>5*up+down;
 export const rackValue=(t:PlaceValue)=>t.beads?Number(t.beads.map(beadDigit).join('')):
+  t.mode==='自选'?Number('123456789012'.slice(0,t.count)):
   t.mode==='写数'&&t.reading?parseLarge(t.reading)!:t.n??0;
 export const loadedRods=(n:number)=>Array.from(String(n),(_,j)=>String(n).length-1-j).filter(p=>digitAt(n,p));
 export const beamX=(p:number)=>730-55*p;
@@ -101,7 +105,8 @@ export function placeAnswers(t:PlaceValue):string[] {
     case '数位':case '单位':return Array.from({length:t.count!},(_,j)=>units[p+j]+(t.mode==='数位'?'位':''));
     case '算盘':case '拨数':return [String(n)];
     case '读数':return [readLarge(n)];
-    case '写数':return [String(n)];
+    case '自选':return [t.count+'位'];
+    case '写数':return t.round?[String(n),String(roundedValue(n,t.round))]:[String(n)];
     case '数数':return [String(countTo(t))];
     case '位值':return [String(digitAt(n,p)*10**p)];
     case '比较':return [compareSign(n,t.other!)];
@@ -113,6 +118,8 @@ export function placeDemo(t:PlaceValue) {
   const a=placeAnswers(t), n=rackValue(t),p=t.place??0;
   switch(t.mode) {
     case '数位':case '单位':return a.join('、');
+    case '自选':return '例如'+n;
+    case '写数':return t.round?n+'≈'+a[1]+units[t.round]:a[0];
     case '比较':return n+a[0]+t.other;
     case '改写':case '近似':return n+(t.mode==='改写'?'＝':'≈')+a[0]+units[p];
     case '位值':return digitAt(n,p)+'个'+(p?units[p]:'一')+'是'+a[0];
@@ -165,10 +172,15 @@ export function placeValueDrawing(t:PlaceValue,plan:ReturnType<typeof layout>){
   } else {
     plan.add('ready',swipe([x(0),62],[x(columns-1),62]),undefined,'从右数，每四位一级');
     for(const g of groups) plan.add('group',segment(g,208),undefined,'从高向低处理'+ranks[g]);
+    if(t.round) {
+      plan.add('ready',tap(x(t.round),167),undefined,'保留到'+units[t.round]+'位');
+      plan.add('group',tap(x(t.round-1),210),undefined,'只看右侧相邻的一位来判断舍或入');
+    }
   }
 }
 
 export function placeValueRevealed(t:PlaceValue,step:number,cells:string[]) {
+  if(t.round && step>placeLayout(t).groups.length) return cells.slice(0,1);
   if(isHeader(t)) return cells.slice(0,Math.max(0,step-1));
   return [];
 }

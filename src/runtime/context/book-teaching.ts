@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
@@ -291,6 +292,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind==='placeKeys' && graph.entry==='自选') {
+      const digits=placeEntry(graph,strokes);
+      return position+(digits?'孩子自己举的数是'+digits+'，只按位数和首位核对。':'');
+    }
     if (slot.part.tool.kind==='placeValue' && slot.part.tool.wheel) {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];

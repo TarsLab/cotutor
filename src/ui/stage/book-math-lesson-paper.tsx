@@ -130,6 +130,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
       {part.tool.kind === 'placeValue' && <PlaceValueLab tool={part.tool} blanks={part.blanks}
         ids={groups[group]} {...{ disabled, at, change }}/> }
+      {part.tool.kind === 'placeValue' && part.tool.round && <div className="bk-math-fields">
+        <div className="bk-math-field"><span>约是</span>{field(group,1)}<span>{part.tool.round===4?'万':'亿'}</span></div>
+      </div>}
       {part.tool.kind === 'placeValue' && part.tool.wheel &&
         <NumberWheel disabled={disabled} size={String(part.tool.n).length} ink={at(lessonExtras(zone,group)[2])}
           onChange={ink=>note(lessonExtras(zone,group)[2],ink)}/>}

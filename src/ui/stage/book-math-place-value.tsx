@@ -25,7 +25,10 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
   const after=placing?partial(step):count?countTo(t,Math.min(t.count!,Math.max(0,step))):n;
   const current=count && step>0 && fraction>.64 ? after:before;
   const compare=t.mode==='比较',diff=compare?leadingDifference(n,t.other!):-1;
-  const trim=t.mode==='改写'||t.mode==='近似';
+  const rounding=!!t.round && step>groups.length;
+  const trim=t.mode==='改写'||t.mode==='近似'||rounding;
+  const at=rounding?t.round!:p;
+  const trimStep=rounding?step-groups.length:step;
   const change=count?leadingDifference(before,after):-1;
   return <g textAnchor="middle" fill={ink} fontWeight="550">
     {groups.map(g=><g key={g}>
@@ -36,11 +39,11 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
       const g=Math.floor(i/4),u=x(i),v=shown(current,i),other=compare?shown(t.other!,i):'';
       const inGroup=i>=p && i<p+t.count!;
       const bright=head?inGroup && i-p+1===Math.max(step,1):compare?step>0 && i===diff:
-        count?i===rod || !placing && change>p && i<=change && i>p:trim?i===p || step>=2 && i===p-1:
+        count?i===rod || !placing && change>p && i<=change && i>p:trim?i===at || trimStep>=2 && i===at-1:
         t.mode==='位值'?i===p:step>0 && groups[step-1]===g;
       const label=units[i]+(count || t.mode==='单位'?'':'位');
       const textPosition=compare?195:234;
-      const writing=t.mode==='写数';
+      const writing=t.mode==='写数'||t.mode==='自选';
       const upper=count ? 251:73;
       return <g key={i}>
         <rect x={u-pitch*.45} width={pitch*.9} y="74" height="236" rx="6" fill={bright?'#ffefb6':'white'}
@@ -57,9 +60,9 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
           <text x={u} y="248" fontSize="22">{v}</text>
         </>:<>
           {(!writing || k>groups.indexOf(g)+1) && <text x={u} y={textPosition}
-            fill={trim && i<p && step>0?i===p-1 && step>1?'#a94718':'#7b969c':ink} fontSize="36">{v}</text>}
+            fill={trim && i<at && trimStep>0?i===at-1 && trimStep>1?'#a94718':'#7b969c':ink} fontSize="36">{v}</text>}
           {compare && <text x={u} y="262" fontSize="36">{other}</text>}
-          {trim && i===p && step>0 && <path d={'M'+(u+pitch/2)+' 166v113'} stroke="#c15d15" strokeWidth="3" strokeDasharray="7 5"/>}
+          {trim && i===at && trimStep>0 && <path d={'M'+(u+pitch/2)+' 166v113'} stroke="#c15d15" strokeWidth="3" strokeDasharray="7 5"/>}
           {bright && <path d={'M'+(u-14)+' 283h28'} stroke={tones[g]} strokeWidth="5" strokeLinecap="round"/>}
         </>}
       </g>;
@@ -100,7 +103,7 @@ export function PlaceValueLab(props:Props) {
   const [locate,position]=useState(false);
   if(isHeader(t)) return <Header {...props}/>;
   const current=b.kind==='placeKeys'?placeEntry(b,at(id))??'':'';
-  const placing=t.mode==='拨数',counting=t.mode==='数数'||placing,reading=t.mode==='读数',writing=t.mode==='写数'||!!t.beads;
+  const placing=t.mode==='拨数',counting=t.mode==='数数'||placing,reading=t.mode==='读数',writing=t.mode==='写数'||t.mode==='自选'||!!t.beads;
   const value=counting?Number(current||(placing?0:t.n)):t.n!;
   const {groups}=placeLayout(t);
   const width=writing?(t.listen??3):counting?Math.max(groups.length,Math.ceil(String(value).length/4)):groups.length;

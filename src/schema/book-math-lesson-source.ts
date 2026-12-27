@@ -128,6 +128,7 @@ import { runningScoresTool, runningScoresProblem } from './book-math-running-sco
 import { shoppingSlipTool, shoppingSlipProblem } from './book-math-shopping-slip-source.ts';
 import { rideRoutesTool, rideRoutesProblem } from './book-math-ride-routes-source.ts';
 import { fallIntervalsTool, fallIntervalsProblem } from './book-math-fall-intervals-source.ts';
+import { symmetryAxesTool, symmetryAxesProblem, axisMarksShape } from './book-math-symmetry-axes-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -150,7 +151,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -177,6 +178,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, ...axisMarksShape }),
   z.strictObject({ ...field, ...columnSeatShape }),
   z.strictObject({ ...field, ...diagonalsShape }),
   z.strictObject({ ...field, ...altitudeShape }),
@@ -303,6 +305,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'altitude' && (part.tool.kind !== 'triangleHeight' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'diagonals' && (part.tool.kind !== 'polygonFan' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'columnSeat' && (part.tool.kind !== 'decimalColumn' || printed.includes(id))) return '请在这题的教具上独立操作';
+      if (b.kind === 'axisMarks' && (part.tool.kind !== 'symmetryAxes' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
@@ -841,6 +844,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'fallIntervals') {
       const issue = fallIntervalsProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'symmetryAxes') {
+      const issue = symmetryAxesProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

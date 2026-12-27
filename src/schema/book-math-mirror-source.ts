@@ -1,8 +1,8 @@
 /** 对折题只给孩子看原轮廓和可以尝试的折线。答案由编稿端将每个顶点反射后逆序核对。 */
 import { z } from 'zod';
 import type { MathBlank } from './book-math-lesson.ts';
-import type { Point } from './book-lesson-story.ts';
-import { foldAt, spin, creaseName, type Mirror } from './book-math-mirror.ts';
+export { overlapsExactly } from './book-math-mirror.ts';
+import { overlapsExactly, spin, creaseName, type Mirror } from './book-math-mirror.ts';
 
 const side = z.number().min(-140).max(140);
 const outline = z.array(z.tuple([side,side])).min(3).max(100);
@@ -14,14 +14,6 @@ export const mirrorTool = z.strictObject({
     const x = t.outline.map(p=>spin(p,-a)[0]);
     return Math.min(...x)<-5 && Math.max(...x)>5;
   }) && t.outline.every(([x,y])=>Math.hypot(x,y)<148), '折线需跨过轮廓，方向不能重复');
-
-export function overlapsExactly(points:Point[], axis:number) {
-  const reflected = points.map(p=>foldAt(p,axis,1));
-  return points.some((_,i)=>reflected.every(([x,y],k)=>{
-    const [u,v] = points[(i-k+points.length)%points.length];
-    return Math.hypot(x-u,y-v)<.02;
-  }));
-}
 
 export function mirrorProblem(t:Mirror, blanks:MathBlank[], keys:string[][]) {
   if (!t.paper) return blanks.length ? '对折作答须指定问题' : undefined;

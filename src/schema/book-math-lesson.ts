@@ -132,6 +132,7 @@ import { runningScoresDrawing } from './book-math-running-scores.ts';
 import { shoppingSlipDrawing } from './book-math-shopping-slip.ts';
 import { rideRoutesDrawing } from './book-math-ride-routes.ts';
 import { fallIntervalsDrawing } from './book-math-fall-intervals.ts';
+import { symmetryAxesDrawing, axisMarksMark } from './book-math-symmetry-axes.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -539,6 +540,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'fallIntervals':
       fallIntervalsDrawing(tool, drawing);
       break;
+    case 'symmetryAxes':
+      symmetryAxesDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -627,6 +631,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'altitude') return altitudeMark(blank,strokes);
   if (blank.kind === 'diagonals') return diagonalsMark(blank,strokes);
   if (blank.kind === 'columnSeat') return columnSeatMark(blank,strokes);
+  if (blank.kind === 'axisMarks') return axisMarksMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

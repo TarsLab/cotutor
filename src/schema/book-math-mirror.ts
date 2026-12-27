@@ -19,6 +19,14 @@ export function foldAt(point:Point, angle:number, t:number):Point {
   return spin([x * Math.cos(Math.PI*t),y],angle);
 }
 
+export function overlapsExactly(points:Point[], axis:number) {
+  const reflected = points.map(p=>foldAt(p,axis,1));
+  return points.some((_,i)=>reflected.every(([x,y],k)=>{
+    const [u,v] = points[(i-k+points.length)%points.length];
+    return Math.hypot(x-u,y-v)<.02;
+  }));
+}
+
 // 在每条过折线的边上插入交点。凹多边形的一侧可能有几块，沿折线连接处面积为零。
 export function foldPieces(outline:Point[], angle:number, t:number) {
   const flat = outline.map(p=>spin(p,-angle));

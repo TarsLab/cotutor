@@ -138,6 +138,14 @@ import { createGanderPainter } from './gander-background.ts';
 import { createDayflowPainter } from './dayflow-background.ts';
 import { createSpringnightPainter } from './springnight-background.ts';
 import { createDistantgrassPainter } from './distantgrass-background.ts';
+import { createNewyearPainter } from './newyear-background.ts';
+import { createPorridgePainter } from './porridge-background.ts';
+import { createShipwreckPainter } from './shipwreck-background.ts';
+import { createSundayPainter } from './sunday-background.ts';
+import { createRockbambooPainter } from './rockbamboo-background.ts';
+import { createHomewardPainter } from './homeward-background.ts';
+import { createFishersPainter } from './fishers-background.ts';
+import { createApricotPainter } from './apricot-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -174,6 +182,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   grassland:3, lakesquall:1, bamboodoll:4, draftmark:1,
   lilac:2, nightpath:1, palace:5, planet:2, fieldgate:1, gears:3, melon:4, reflections:2,
   gander:6, dayflow:2, springnight:1, distantgrass:1,
+  newyear:5, porridge:3, shipwreck:7, sunday:4, rockbamboo:1, homeward:1, fishers:1, apricot:1,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -393,6 +402,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'dayflow': return createDayflowPainter(canvas, ink, d.art, offset);
     case 'springnight': return createSpringnightPainter(canvas, ink, d.art, offset);
     case 'distantgrass': return createDistantgrassPainter(canvas, ink, d.art, offset);
+    case 'newyear': return createNewyearPainter(canvas, ink, d.art, offset);
+    case 'porridge': return createPorridgePainter(canvas, ink, d.art, offset);
+    case 'shipwreck': return createShipwreckPainter(canvas, ink, d.art, offset);
+    case 'sunday': return createSundayPainter(canvas, ink, d.art, offset);
+    case 'rockbamboo': return createRockbambooPainter(canvas, ink, d.art, offset);
+    case 'homeward': return createHomewardPainter(canvas, ink, d.art, offset);
+    case 'fishers': return createFishersPainter(canvas, ink, d.art, offset);
+    case 'apricot': return createApricotPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

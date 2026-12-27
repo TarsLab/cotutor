@@ -466,6 +466,22 @@ try {
     width:675, height:914, arrival:.122, rain:.202, dark:.309, night:.397, damp:.474, path:.552, lamp:.653, reflect:.713, morning:.811, wet:.877, heavy:.955 } };
   const distantgrass: LandscapeDesign = { ...controls, renderer:'distantgrass', art:{
     width:631, height:545, roof:.146, drops:.224, green:.338, lane:.433, close:.551, stems:.667, back:.761, spring:.866, willow:.961 } };
+  const newyear: LandscapeDesign = { ...controls, renderer:'newyear', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:1430, height:1090, cold:.051, grain:.107, steam:.145, garlic:.204, market:.253, shop:.31, nuts:.354, year:.393, sugar:.428, sweep:.478, eve:.55, reunion:.593, board:.644, temple:.702, busy:.752, moon:.799, lamps:.845, street:.898, round:.929, quiet:.964, work:.986 } };
+  const porridge: LandscapeDesign = { ...controls, renderer:'porridge', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:717, height:293, dry:.083, inPot:.13, steam:.191, shelf:.244, late:.297, sigh:.352, hungry:.392, bowl:.455, split:.512, puff:.551, think:.595, bean:.664, lift:.716, look:.77, change:.824, brown:.887, dinner:.931, chopsticks:.978 } };
+  const shipwreck: LandscapeDesign = { ...controls, renderer:'shipwreck', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:1435, height:884, sail:.044, storm:.084, tide:.139, raft:.172, tent:.217, hills:.253, sprout:.283, ear:.309, print:.33, stockade:.354, grow:.392, leave:.425, island:.467, calendar:.529, weeks:.555, saved:.59, dog:.623, ink:.67, fence:.724, post:.772, ledger:.811, both:.898, balance:.949, live:.988 } };
+  const sunday: LandscapeDesign = { ...controls, renderer:'sunday', art:{
+    width:716, height:956, day:.044, gate:.141, hide:.197, basket:.244, bricks:.287, sky:.315, ants:.371, book:.415, empty:.459, busy:.492, noon:.541, nap:.59, washing:.626, wait:.706, sun:.759, foam:.795, cool:.839, fast:.864, embrace:.929, dusk:.978 } };
+  const rockbamboo: LandscapeDesign = { ...controls, renderer:'rockbamboo', art:{
+    width:560, height:752, ridge:.146, grip:.281, stone:.411, root:.492, sharp:.578, gust:.669, resist:.761, other:.859, wind:.946 } };
+  const homeward: LandscapeDesign = { ...controls, renderer:'homeward', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:612, height:815, path:.115, march:.211, willow:.306, bend:.389, turn:.439, home:.526, falling:.596, snow:.666, pace:.765, wear:.868, empty:.949 } };
+  const fishers: LandscapeDesign = { ...controls, renderer:'fishers', art:{
+    width:610, height:603, shore:.138, crowd:.231, catch:.336, out:.461, farther:.554, boat:.652, roll:.733, tip:.788, hidden:.853, clear:.932, last:.977 } };
+  const apricot: LandscapeDesign = { ...controls, renderer:'apricot', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:668, height:478, step:.117, print:.216, moss:.281, door:.398, tap:.447, wait:.553, roof:.687, edge:.776, twig:.841, flower:.932, still:.977 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
@@ -516,6 +532,14 @@ try {
     [49,'匆匆',dayflow],
     [118,'春夜喜雨',springnight],
     [119,'早春呈水部张十八员外',distantgrass],
+    [7,'北京的春节',newyear],
+    [13,'腊八粥',porridge],
+    [25,'鲁滨逊漂流记（节选）',shipwreck],
+    [51,'那个星期天',sunday],
+    [64,'竹石',rockbamboo],
+    [116,'采薇（节选）',homeward],
+    [120,'江上渔者',fishers],
+    [122,'游园不值',apricot],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -537,7 +561,8 @@ try {
       'gondola','honeybee','racehorse','oxbow'].includes(design.renderer);
     const sixthAutumn = ['lilac','nightpath','palace','planet','fieldgate','gears','melon','reflections',
       'grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
-    const sixthSpring = ['gander','dayflow','springnight','distantgrass'].includes(design.renderer);
+    const sixthSpring = ['newyear','porridge','shipwreck','sunday','rockbamboo','homeward','fishers','apricot',
+      'gander','dayflow','springnight','distantgrass'].includes(design.renderer);
     const [shelf, edition] = shelves[sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -666,6 +691,14 @@ try {
   rejectArt(dayflow, { again:.939 });
   rejectArt(springnight, { heavy:.877 });
   rejectArt(distantgrass, { willow:.866 });
+  rejectArt(newyear, { work:.964 });
+  rejectArt(porridge, { chopsticks:.931 });
+  rejectArt(shipwreck, { live:.949 });
+  rejectArt(sunday, { dusk:.929 });
+  rejectArt(rockbamboo, { wind:.859 });
+  rejectArt(homeward, { empty:.868 });
+  rejectArt(fishers, { last:.932 });
+  rejectArt(apricot, { still:.932 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

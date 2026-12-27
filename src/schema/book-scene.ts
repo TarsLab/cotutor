@@ -921,6 +921,58 @@ const distantgrass = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.roof,a.drops,a.green,a.lane,.5,a.close,a.stems,a.back,a.spring,a.willow,1),
   '投影同一片泥地上的每一株草，距离拉近只改变遮挡与占地面积。远望有绿意，脚下可以逐株找');
 
+// 六下第二批。原画尺寸与观察顺序逐篇校验。
+const newyear = z.strictObject({
+  renderer:z.literal('newyear'), ...controls, clock:readingClock(320), sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1430), height:z.literal(1090),
+    cold:unit, grain:unit, steam:unit, garlic:unit, market:unit, shop:unit, nuts:unit, year:unit, sugar:unit, sweep:unit, eve:unit, reunion:unit, board:unit, temple:unit, busy:unit, moon:unit, lamps:unit, street:unit, round:unit, quiet:unit, work:unit }),
+}).refine(({art:a}) => inOrder(0,a.cold,a.grain,a.steam,a.garlic,a.market,a.shop,a.nuts,a.year,a.sugar,a.sweep,.5,a.eve,a.reunion,a.board,a.temple,a.busy,a.moon,a.lamps,a.street,a.round,a.quiet,a.work,1),
+  '同一条街沿铺面展开，灯笼、门板和月色分别落在腊八、除夕、初一和元宵的日期上。收灯才回到日常');
+const porridge = z.strictObject({
+  renderer:z.literal('porridge'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(717), height:z.literal(293),
+    dry:unit, inPot:unit, steam:unit, shelf:unit, late:unit, sigh:unit, hungry:unit, bowl:unit, split:unit, puff:unit, think:unit, bean:unit, lift:unit, look:unit, change:unit, brown:unit, dinner:unit, chopsticks:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.dry,a.inPot,a.steam,a.shelf,a.late,a.sigh,a.hungry,a.bowl,.5,a.split,a.puff,a.think,a.bean,a.lift,a.look,a.change,a.brown,a.dinner,a.chopsticks,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '八儿在灶下时锅沿挡住粥面，猜想浮在蒸气里。抱高以后才看清锅底，吃完落在碗筷旁');
+const shipwreck = z.strictObject({
+  renderer:z.literal('shipwreck'), ...controls, clock:readingClock(320), sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1435), height:z.literal(884),
+    sail:unit, storm:unit, tide:unit, raft:unit, tent:unit, hills:unit, sprout:unit, ear:unit, print:unit, stockade:unit, grow:unit, leave:unit, island:unit, calendar:unit, weeks:unit, saved:unit, dog:unit, ink:unit, fence:unit, post:unit, ledger:unit, both:unit, balance:unit, live:unit }),
+}).refine(({art:a}) => inOrder(0,a.sail,a.storm,a.tide,a.raft,a.tent,a.hills,a.sprout,a.ear,a.print,a.stockade,a.grow,a.leave,a.island,.5,a.calendar,a.weeks,a.saved,a.dog,a.ink,a.fence,a.post,a.ledger,a.both,a.balance,a.live,1),
+  '梗概先走完二十八年，读到节选时从登岸重走。岸边木柱用长短不同的刻痕记日，海浪与住处陪着表格两边的文字');
+const sunday = z.strictObject({
+  renderer:z.literal('sunday'), ...controls, clock:readingClock(320), sound:sound,
+  art:z.strictObject({ width:z.literal(716), height:z.literal(956),
+    day:unit, gate:unit, hide:unit, basket:unit, bricks:unit, sky:unit, ants:unit, book:unit, empty:unit, busy:unit, noon:unit, nap:unit, washing:unit, wait:unit, sun:unit, foam:unit, cool:unit, fast:unit, embrace:unit, dusk:unit }),
+}).refine(({art:a}) => inOrder(0,a.day,a.gate,a.hide,a.basket,a.bricks,a.sky,a.ants,a.book,a.empty,a.busy,.5,a.noon,a.nap,a.washing,a.wait,a.sun,a.foam,a.cool,a.fast,a.embrace,a.dusk,1),
+  '只沿着同一方院落挪动，早晨还看得见门外的光，黄昏只剩盆沿一点反光。轻轻搓动的水纹独立于日影');
+const rockbamboo = z.strictObject({
+  renderer:z.literal('rockbamboo'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(560), height:z.literal(752),
+    ridge:unit, grip:unit, stone:unit, root:unit, sharp:unit, gust:unit, resist:unit, other:unit, wind:unit }),
+}).refine(({art:a}) => inOrder(0,a.ridge,a.grip,a.stone,a.root,.5,a.sharp,a.gust,a.resist,a.other,a.wind,1),
+  '岩缝定住根。风从不同方向吹过时，竹竿各节绕上一节转，越过竹节的叶片仍然贴着枝条');
+const homeward = z.strictObject({
+  renderer:z.literal('homeward'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(612), height:z.literal(815),
+    path:unit, march:unit, willow:unit, bend:unit, turn:unit, home:unit, falling:unit, snow:unit, pace:unit, wear:unit, empty:unit }),
+}).refine(({art:a}) => inOrder(0,a.path,a.march,a.willow,a.bend,a.turn,.5,a.home,a.falling,a.snow,a.pace,a.wear,a.empty,1),
+  '春日与雪天走同一道弯，柳树和岩石调换远近。归途的脚步逐渐变短，前面的路还没有走完');
+const fishers = z.strictObject({
+  renderer:z.literal('fishers'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(610), height:z.literal(603),
+    shore:unit, crowd:unit, catch:unit, out:unit, farther:unit, boat:unit, roll:unit, tip:unit, hidden:unit, clear:unit, last:unit }),
+}).refine(({art:a}) => inOrder(0,a.shore,a.crowd,a.catch,a.out,.5,a.farther,a.boat,a.roll,a.tip,a.hidden,a.clear,a.last,1),
+  '从岸上看向江心，船身跟着远浪起落。近一层浪峰遮住一叶小舟，浪过船身重新露出');
+const apricot = z.strictObject({
+  renderer:z.literal('apricot'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(668), height:z.literal(478),
+    step:unit, print:unit, moss:unit, door:unit, tap:unit, wait:unit, roof:unit, edge:unit, twig:unit, flower:unit, still:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.step,a.print,a.moss,a.door,a.tap,.5,a.wait,a.roof,a.edge,a.twig,a.flower,a.still,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '从苔痕抬头到门环，在合拢的木门前等一等。视点留在墙外，过了墙头才见一枝红杏');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -942,6 +994,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   grassland, lakesquall, bamboodoll, draftmark,
   lilac, nightpath, palace, planet, fieldgate, gears, melon, reflections,
   gander, dayflow, springnight, distantgrass,
+  newyear, porridge, shipwreck, sunday, rockbamboo, homeward, fishers, apricot,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

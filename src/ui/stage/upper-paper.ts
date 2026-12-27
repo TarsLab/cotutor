@@ -127,6 +127,38 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   ],
   springnight:[{ anchor:685, below:[287,1322], avoid:(x,local) => x>673 && local<635, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
   distantgrass:[{ anchor:667, below:[287,1341], avoid:(x,local) => x>611 && local<596, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
+  // 六下第二批
+  newyear:[
+    { anchor:0, below:[655,1337], avoid:(x,local) => local>1194 && x<857, fold:(local) => ease(229,456,local) },
+    { anchor:0, carry:24, below:[702,1324], avoid:(x,local) => local<514 && local>391 && x>585, fold:(local) => ease(217,502,local) },
+    { anchor:720, carry:168, below:[671,1342], fold:(_local,lower) => 1-ease(849,1218,lower) },
+    { anchor:727, carry:49, below:[623,1333], fold:(_local,lower) => 1-ease(857,1231,lower) },
+    { anchor:667, keep:[316,534], carry:117, below:[91,1003], avoid:(_x,local) => local>298 && local<586, fold:(_local,lower) => 1-ease(815,1336,lower) },
+  ],
+  porridge:[
+    { anchor:0, below:[572,1341], avoid:(x,local) => local>1191 && x<791, fold:(local) => ease(146,243,local) },
+    { anchor:719, carry:158, below:[618,1341], fold:(_local,lower) => 1-ease(891,1194,lower) },
+    { anchor:721, keep:[292,928], carry:80, below:[88,1329], avoid:(_x,local) => local>262 && local<946, fold:(_local,lower) => 1-ease(1099,1289,lower) },
+  ],
+  shipwreck:[
+    { anchor:716, below:[558,1338], avoid:(x,local) => (local>1180 && x<838)|| (local>178 && local<289 && x>163 && x<945), fold:(_local,lower) => 1-ease(871,1181,lower) },
+    { anchor:0, carry:56, below:[686,1348], fold:(local) => ease(288,504,local) },
+    { anchor:719, carry:92, below:[632,1336], avoid:(x,local) => local>666 && local<820 && x<355, fold:(_local,lower) => 1-ease(833,1176,lower) },
+    { anchor:0, carry:97, below:[740,1348], fold:(local) => ease(234,493,local) },
+    { anchor:718, carry:94, below:[625,1332], fold:(_local,lower) => 1-ease(772,1132,lower) },
+    { anchor:733, carry:125, below:[678,1345], avoid:(x,local) => local>104 && local<1134 && x>109 && x<938, fold:(_local,lower) => 1-ease(857,1179,lower) },
+    { anchor:0, bottom:455, carry:183, avoid:(_x,local) => local>433 },
+  ],
+  sunday:[
+    { anchor:721, below:[621,1338], avoid:(x,local) => local>1183 && x<757, fold:(_local,lower) => 1-ease(822,1172,lower) },
+    { anchor:0, carry:60, below:[694,1356], fold:(local) => ease(281,579,local) },
+    { anchor:682, carry:72, below:[204,1341], fold:(_local,lower) => 1-ease(836,1292,lower) },
+    { anchor:0, bottom:445, carry:188, avoid:(_x,local) => local>424 },
+  ],
+  rockbamboo:[{ anchor:d => 463*ease(.247,.474,d)-353*ease(.566,.756,d), below:[228,957], avoid:(x,local) => (local>682 && x<813) || (local>357 && local<509 && x>617), fold:(_local,lower) => 1-ease(736,1084,lower) }],
+  homeward:[{ anchor:d => 65+614*ease(.331,.538,d), below:[454,1341], avoid:(x,local) => x>615 && local<895, fold:(_local,lower) => 1-ease(878,1320,lower) }],
+  fishers:[{ anchor:675, below:[279,1339], avoid:(x,local) => x>622 && local<584, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
+  apricot:[{ anchor:675, below:[279,1339], avoid:(x,local) => x>622 && local<584, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

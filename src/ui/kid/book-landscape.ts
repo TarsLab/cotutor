@@ -340,6 +340,7 @@ export const LANDSCAPE_JS = String.raw`
       'grassland', 'lakesquall', 'bamboodoll', 'draftmark',
       'lilac', 'nightpath', 'palace', 'planet', 'fieldgate', 'gears', 'melon', 'reflections',
       'gander', 'dayflow', 'springnight', 'distantgrass',
+      'newyear', 'porridge', 'shipwreck', 'sunday', 'rockbamboo', 'homeward', 'fishers', 'apricot',
       'pinebrook', 'egret', 'osmanthus', 'peanut', 'tunnel', 'speed', 'solar', 'sewing'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';

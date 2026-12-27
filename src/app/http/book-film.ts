@@ -31,6 +31,8 @@ const sixthAutumn: Bindings = {
   grassland:'草原@7', lakesquall:'六月二十七日望湖楼醉书@13', bamboodoll:'竹节人@37', draftmark:'曹冲称象@104',
 };
 const sixthSpring: Bindings = {
+  newyear:'北京的春节@7', porridge:'腊八粥@13', shipwreck:'鲁滨逊漂流记（节选）@25', sunday:'那个星期天@51',
+  rockbamboo:'竹石@64', homeward:'采薇（节选）@116', fishers:'江上渔者@120', apricot:'游园不值@122',
   gander:'骑鹅旅行记（节选）@32', dayflow:'匆匆@49', springnight:'春夜喜雨@118', distantgrass:'早春呈水部张十八员外@119',
 };
 const fourthSpring: Bindings = {

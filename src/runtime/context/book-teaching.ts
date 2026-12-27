@@ -4,6 +4,7 @@
  */
 import { placeEntry } from '../../schema/book-math-place-value.ts';
 import { wheelText } from '../../schema/book-math-number-wheel.ts';
+import { sampleRecord } from '../../schema/book-math-batch-scale.ts';
 import { dealText, readDeal } from '../../schema/book-math-digit-game.ts';
 import { commandMark, programText, readCommands } from '../../schema/book-math-courier.ts';
 import { barValues, chartSlots, topOfChart } from '../../schema/book-math-bar-chart.ts';
@@ -302,6 +303,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
       const text=wheelText(data,String(slot.part.tool.n).length);
       return position+'原题只核对书上示例的读法。'+(text?'孩子自己按顺序转出'+text+'，另作口头读写练习。':'');
+    }
+    if (slot.part.tool.kind==='batchScale') {
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      const data=cells?.[lessonExtras(zone,group,spec.page)[2]]??[];
+      const obs=sampleRecord(slot.part.tool,data);
+      return position+'核对书上假设下的推算。'+(obs?'孩子另记了实测值，按这个条件讨论差异。'+obs+'。':'');
     }
     if (graph.kind==='deal') {
       const deal=readDeal(strokes);

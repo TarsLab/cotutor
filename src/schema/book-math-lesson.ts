@@ -67,6 +67,7 @@ import { barChartDrawing, barMark } from './book-math-bar-chart.ts';
 import { courierDrawing, commandMark } from './book-math-courier.ts';
 import { digitGameDrawing, dealMark } from './book-math-digit-game.ts';
 import { integerLineDrawing } from './book-math-integer-line.ts';
+import { batchScaleDrawing } from './book-math-batch-scale.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -284,6 +285,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'integerLine':
       integerLineDrawing(tool, drawing);
+      break;
+    case 'batchScale':
+      batchScaleDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

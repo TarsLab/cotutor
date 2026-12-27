@@ -27,6 +27,7 @@ import { describeDiagonals } from '../../schema/book-math-polygon-fan.ts';
 import { seatDescription } from '../../schema/book-math-decimal-column.ts';
 import { describeAxes } from '../../schema/book-math-symmetry-axes.ts';
 import { describeGridLines } from '../../schema/book-math-grid-motion.ts';
+import { describeShift } from '../../schema/book-math-shift-board.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -401,6 +402,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='columnSeat') return position+seatDescription(graph,strokes);
     if (graph.kind==='axisMarks') return position+describeAxes(graph,strokes);
     if (graph.kind==='latticeTrace') return position+describeGridLines(graph,strokes);
+    if (graph.kind==='shiftPath') return position+describeShift(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

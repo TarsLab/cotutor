@@ -136,6 +136,7 @@ import { symmetryAxesDrawing, axisMarksMark } from './book-math-symmetry-axes.ts
 import { gridMotionDrawing, latticeTraceMark } from './book-math-grid-motion.ts';
 import { axisDistanceDrawing } from './book-math-axis-distance.ts';
 import { foldStripDrawing } from './book-math-fold-strip.ts';
+import { shiftBoardDrawing, shiftPathMark } from './book-math-shift-board.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -555,6 +556,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'foldStrip':
       foldStripDrawing(tool, drawing);
       break;
+    case 'shiftBoard':
+      shiftBoardDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -645,6 +649,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'columnSeat') return columnSeatMark(blank,strokes);
   if (blank.kind === 'axisMarks') return axisMarksMark(blank,strokes);
   if (blank.kind === 'latticeTrace') return latticeTraceMark(blank,strokes);
+  if (blank.kind === 'shiftPath') return shiftPathMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

@@ -15,7 +15,9 @@ import { CodePaper } from './book-math-code.tsx';
 import { NetworkPaper } from './book-math-network.tsx';
 import { RulerPaper } from './book-math-ruler.tsx';
 import { ShadePaper } from './book-math-pieces.tsx';
+import { DivisionPaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
+import { divisionDraft } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
 import { mathRows, mathChoice } from '../../schema/book-math-lesson.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
@@ -28,6 +30,7 @@ interface Props extends PaperImage {
   plan: MathLessonPlan; zone: string;
   groups: string[][];
   field(group: number, index: number): React.ReactNode;
+  draft(group: number): React.ReactNode;
   disabled: boolean;
   at(id: string): Ink;
   change(id: string, ink: Ink): void;
@@ -56,7 +59,7 @@ function Working({ rows, field }: { rows: string[]; field(index: number): React.
   </div>)}</div>;
 }
 
-export function MathLessonPaper({ zone, plan, groups, field, disabled, at, change, note, crop, sy }: Props) {
+export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy }: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper">
     {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
@@ -72,7 +75,9 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
         id={part.blanks[0].kind === 'faces' ? groups[group][0] : undefined} onChange={ink=>change(groups[group][0], ink)}/>}
       {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={groups[group][0]}
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
-      {part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
+      {part.tool.kind === 'longDivision' && part.tool.paper === 'digits' ?
+        <DivisionPaper tool={part.tool} count={part.blanks.length} field={i => field(group, i)}/> :
+      part.tool.kind === 'product' && part.tool.paper ? <ProductPaper tool={part.tool} count={part.blanks.length}
         field={i => field(group, i)} setup={groups[group][0]} carries={lessonExtras(zone, group)[2]}
         {...{ disabled, at, change, note }}/> : part.form ? <Working rows={part.form} field={i => field(group, i)}/> :
       <div className="bk-math-fields">{part.blanks.map((blank, index) => {
@@ -126,6 +131,8 @@ export function MathLessonPaper({ zone, plan, groups, field, disabled, at, chang
           {blank.suffix && <span>{blank.suffix}</span>}
         </div>;
       })}</div>}
+      {part.tool.kind === 'longDivision' && divisionDraft(part.tool) &&
+        <div className="bk-math-draft"><small data-paper-nav>{part.tool.verify ? '演算、验算' : '列竖式'}</small>{draft(group)}</div>}
     </section>)}
   </div>;
 }

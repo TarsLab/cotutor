@@ -2,7 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
-import { mathMaterial, mathLessonProblem } from './book-math-lesson-source.ts';
+import { mathGroupLimit, mathMaterial, mathLessonProblem } from './book-math-lesson-source.ts';
 import { mathMapping } from './book-math-lesson.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
 import { shopMaterial } from './book-shop-source.ts';
@@ -109,8 +109,8 @@ const illustration = z.discriminatedUnion('task', [
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, ...mathMaterial, layout: z.literal('mathLesson'), notes: z.array(name).min(1).max(64).optional(),
-    groups: z.array(z.array(name).min(1).max(9)).max(64),
-    fields: z.array(z.array(z.int().min(0).max(255)).max(9)).min(1).max(64) }),
+    groups: z.array(z.array(name).min(1).max(mathGroupLimit)).max(64),
+    fields: z.array(z.array(z.int().min(0).max(255)).max(mathGroupLimit)).min(1).max(64) }),
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
     material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(exerciseLimit).optional(),
     groups: itemGroups, notes: z.array(name).min(1).max(10).optional(),
@@ -355,8 +355,9 @@ export function activityProblems(q: Item): string[] {
   }
   // 讲稿仍逐格示范。底下印有等号的四格在孩子作答时合成一个整式，不能跨行或跨问。
   const lines = a.layout === 'multiples' ? a.lines ?? [] : [];
-  // 一组纽扣逐粒点选，不占手写行的九个位置。
-  const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] : handwritingLimit;
+  // 纽扣逐粒点选。随书数学在小问中校验竖排格，普通手写行仍限制九个位置。
+  const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] :
+    a.layout === 'mathLesson' ? mathGroupLimit : handwritingLimit;
   const joined = new Set(lines.flatMap(line => line.slice(1)));
   if (new Set(lines.flat()).size !== lines.length * 4 || lines.some(line => {
     const row = a.groups.find(group => group.includes(line[0]));

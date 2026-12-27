@@ -8,6 +8,7 @@ import { lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
+import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts';
 import { decodeOral, dependsOnRow, encodeOral, lessonExtras, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
@@ -208,7 +209,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
   // 收起时只有能直接擦写的纸面和题图参与判断。口述编码、手势和分物都不是笔迹。
   const marks = grid ? illustrationInk(zone).marks : groups.flatMap((_, g) =>
-    times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
+    divisionDraft(maths[g]?.tool) || times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
     !actions.has(id) && (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
@@ -292,14 +293,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : '还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send(root);
   };
-  const area = (id: string, label: string, kind: 'work' | 'marks', w: number, h: number) => {
+  const area = (id: string, label: string, kind: 'work' | 'marks', w: number, h: number, touch = false) => {
     const free = kind === 'work';
     return <svg key={id} role="img" aria-label={label} data-cell={id}
       className={free ? 'bk-lesson-work' : 'bk-lesson-marks'}
       data-paper-ink={free ? '' : undefined} ref={free ? paper.ref : undefined}
       viewBox={free ? paper.box(at(id)) : `0 0 ${w} ${h}`} preserveAspectRatio="none"
       onPointerDown={e => {
-        if (!free && times?.task !== 'circles' && e.pointerType === 'touch' && !pencil.erasing) return;
+        if (!free && !touch && times?.task !== 'circles' && e.pointerType === 'touch' && !pencil.erasing) return;
         down(e, id);
       }} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} onLostPointerCapture={end}>
@@ -310,7 +311,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const cell = cells.get(groups[g][i])!;
     const kind = answerKind(zone, cell.id);
     const part = maths[g], tool = part?.tool;
-    const digit = tool?.kind === 'product' && tool.paper === 'digits' &&
+    const digit = tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
+      tool?.kind === 'product' && tool.paper === 'digits' &&
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
     const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';
     return { cell, label: '第 ' + (ids.indexOf(cell.id) + 1) + ' 空', size, strokes: at(cell.id), question: kind === 'question' };
@@ -409,6 +411,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           edit(); select(id); input.save(id, strokes);
         }}/>
         : math ? <MathLessonPaper zone={zone} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+          draft={g => area(lessonExtras(zone, g)[1], '在这里列竖式或验算', 'marks', 1000, 800, true)}
           note={(id, strokes) => { if (!pending && !pen.current) { edit(); input.save(id, strokes); } }}
           change={(id, strokes) => {
             if (pending || pen.current) return;

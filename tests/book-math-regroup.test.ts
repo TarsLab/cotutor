@@ -39,5 +39,5 @@ assert.deepEqual(regroupDemo('528−53−47'),['53+47＝100','528−100＝428'])
 assert.equal(groupWork('3200÷4÷25')?.best.line,'4×25');
 assert.equal(groupWork('672−36+64')?.best.line,'64−36');
 assert.equal(groupWork('2.17+0.59+0.83')?.best.value,'3');
-for(const s of ['2÷0÷3','2÷3÷4','2+4×5','2−4−5','2+4','3×4.8×5','00+2+3'])assert.equal(groupWork(s),undefined);
+for(const s of ['2÷0÷3','2÷3÷4','2+4×5','2−4−5','2+4','3÷4.8÷5','00+2+3'])assert.equal(groupWork(s),undefined);
 console.log('任意合法首步、符号随项、连减连除、小数凑整和配套结果通过');

@@ -363,7 +363,9 @@
       "zones": "d0f858270df04ee6d77e905504903a02085e1a430ba9df322571dc1cd373cb1e",
       "reading": "a60bd1a4aaa870d0ae838c0b3662d1a6f68376b5d80dcefcbce8c814cbf411b6",
       "rows": {
-        "7": "problem:0-3 group:4-6 group:7 group:8-10 problem:11-12 column:13 exercise:14-25 note:26-27"
+        "7": "problem:0-3 group:4-6 group:7 group:8-10 problem:11-12 column:13 exercise:14-25 note:26-27",
+        "49": "models:7-8 problem:9-11 group:12-14 group:15-17 bubble:18 problem:19-20",
+        "103": "title:0 exercise:1-15 group:16-29"
       }
     },
     "playerReading": {
@@ -376,9 +378,9 @@
       "reading": "bbab4de5211136c38cf665fffeb4e918aa2b26d1cd1e227c6977d63e0d92d576"
     },
     "voice": {
-      "pack": "25070fbaf02b6cece57f3e119744c0ec7855a6e5cd7c29f3cdd1be554425253e",
-      "zones": "b11b4e163f9223d0754308b3a307b4536eff204ec2d7ac1fc960a483829e0309",
-      "reading": "fd5e27e817fcfcc46aeafff3532b400bf2fab0152f3d3cee362ae4a8276ac997",
+      "pack": "9b90610ba50206467f211ca18664f0cc3b7329e5787a90add65948d0eaf4867e",
+      "zones": "3d614810bc4fbc0ba19add02b0e8f06332bc38183dc7cfabe9613554a23f8756",
+      "reading": "9d7b33efaf677efcacdca50b1e2e310ff73af92dcd093123d404ef7014c2d04e",
       "writing": 120,
       "names": 0
     }

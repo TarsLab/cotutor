@@ -43,6 +43,8 @@ const firstAutumn: Bindings = {
   pebbles:'乌鸦喝水@102', lotusfish:'江南@67', sunshadow:'影子@91', gooseline:'秋天@65',
 };
 const firstSpring: Bindings = {
+  budtip:'小池@67', sandfoam:'浪花@69', insectyard:'动物儿歌@53', fireflywalk:'夜色@45',
+  moonlight:'静夜思@44', monkeytrail:'小猴子下山@95', papaya:'咕咚@107', gecko:'小壁虎借尾巴@110',
   lotusleaf:'荷叶圆圆@71', stormsigns:'要下雨了@74', duckweed:'池上@66', magpies:'树和喜鹊@34',
 };
 const fourthSpring: Bindings = {

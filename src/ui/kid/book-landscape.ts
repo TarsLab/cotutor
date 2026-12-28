@@ -344,6 +344,7 @@ export const LANDSCAPE_JS = String.raw`
       'pebbles', 'lotusfish', 'sunshadow', 'gooseline',
       'moonboat', 'snowprints', 'rainpair', 'seasonwheel', 'tails', 'couplets', 'groves', 'dayarc',
       'lotusleaf', 'stormsigns', 'duckweed', 'magpies',
+      'budtip', 'sandfoam', 'insectyard', 'fireflywalk', 'moonlight', 'monkeytrail', 'papaya', 'gecko',
       'pinebrook', 'egret', 'osmanthus', 'peanut', 'tunnel', 'speed', 'solar', 'sewing'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';

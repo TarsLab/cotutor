@@ -255,6 +255,12 @@ function observeAudio() {
     stop.call(this, when);
     if (when <= this.context.currentTime) loops.delete(this);
   };
+  // WebKit 暂停后一轮 timeupdate 可能回报较早的位置。和 readStop 一样，在 pause 返回时记下停读位置。
+  const pause = HTMLMediaElement.prototype.pause;
+  HTMLMediaElement.prototype.pause = function () {
+    pause.call(this);
+    if (this === window.bookReading) this.probePauseTime = this.currentTime;
+  };
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     if (this.src.includes('/textbook/read?')) window.bookReading = this;
@@ -585,7 +591,8 @@ async function run() {
       }
     };
     // 等朗读气泡时，短句可能已读到下一行，竹梢的第一声也会提前响。高亮只往前走，先定在首句，气泡就绪再恢复。
-    const holdOpening = (task && read === 0) || renderer === 'rampart' || renderer === 'frostbirch';
+    const shortLine = task && read === 1 && (times[1][1] ?? times[2]?.[0] ?? end) - times[1][0] < 2000;
+    const holdOpening = (task && read === 0) || shortLine || renderer === 'rampart' || renderer === 'frostbirch';
     if ((task && times[0].length === 2) || renderer === 'xilin' || renderer === 'butterfly' || renderer === 'earlygrass' || renderer === 'pinebrook') {
       // 署名很短，读到第一句再倒寻音频不会让高亮退回题名。先在署名中间核对同一镜头。
       const author = (times[0][1] + times[1][0])/2;
@@ -613,9 +620,10 @@ async function run() {
     await play.tap();
     await page.locator('#cv-hold[data-reader="接着读"]').waitFor();
     await loops(tracks);
-    const paused = await page.evaluate(() => window.bookReading.currentTime);
     await page.waitForTimeout(500);
-    const target = landscapeDepth(landscapeTime(times, 0, end, paused * 1000, clock, garden), clock);
+    const [atPause, paused] = await page.evaluate(() => [window.bookReading.probePauseTime, window.bookReading.currentTime]);
+    assert.ok(Number.isFinite(atPause), title + '应在朗读暂停时记录位置');
+    const target = landscapeDepth(landscapeTime(times, 0, end, atPause * 1000, clock, garden), clock);
     await page.waitForFunction(d => Math.abs(Number(document.querySelector('#landscape-distance').value) / 1000 - d) < .02, target);
     if (chapters) {
       // 暂停后还能观察，也能听。左右拉满后再跟读，不能改动原音或把新声源叠在旧声源上。

@@ -520,6 +520,22 @@ try {
     width:726, height:643, bank:.089, pole:.25, white:.443, turn:.58, reveal:.729, parted:.911, wake:.984 } };
   const magpies: LandscapeDesign = { ...controls, renderer:'magpies', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
     width:609, height:571, tree:.093, nest:.153, solo:.203, lone:.276, grow:.38, branch:.462, answer:.536, day:.642, fly:.731, dusk:.788, home:.874, sleep:.934, happy:.975 } };
+  const budtip: LandscapeDesign = { ...controls, renderer:'budtip', art:{
+    width:718, height:672, pool:.086, spring:.234, ripple:.312, shade:.451, tube:.587, tip:.703, hover:.773, feet:.871, rest:.946 } };
+  const sandfoam: LandscapeDesign = { ...controls, renderer:'sandfoam', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:1434, height:1017, shore:.044, tiptoe:.179, tickle:.265, laugh:.348, retreat:.424, again:.552, shell:.659, shrimp:.722, basket:.808, out:.879, back:.968 } };
+  const insectyard: LandscapeDesign = { ...controls, renderer:'insectyard', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:716, height:1016, high:.066, skim:.183, flowers:.328, dig:.437, burrow:.492, row:.649, pond:.752, tail:.811, thread:.877, web:.966 } };
+  const fireflywalk: LandscapeDesign = { ...controls, renderer:'fireflywalk', sound:{ ...controls.sound, accents:[firstHit] }, art:{
+    width:960, height:738, room:.059, hush:.214, window:.386, path:.537, field:.666, smile:.723, night:.807, nest:.929, sleep:.972 } };
+  const moonlight: LandscapeDesign = { ...controls, renderer:'moonlight', art:{
+    width:469, height:586, room:.074, light:.268, frost:.457, raise:.557, moon:.694, lower:.797, home:.961 } };
+  const monkeytrail: LandscapeDesign = { ...controls, renderer:'monkeytrail', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:965, height:668, path:.043, corn:.117, break:.184, shoulder:.234, peach:.304, toss:.396, pick:.453, melon:.556, drop:.61, hold:.688, hop:.751, smash:.789, chase:.838, gone:.9, empty:.967 } };
+  const papaya: LandscapeDesign = { ...controls, renderer:'papaya', sound:{ ...controls.sound, accents:[firstHit,secondHit] }, art:{
+    width:1003, height:928, ripe:.059, fall:.094, plop:.113, startle:.149, run:.185, monkey:.269, others:.393, herd:.464, elephant:.522, stop:.557, ask:.648, listen:.742, lake:.815, again:.876, splash:.889, smile:.97 } };
+  const gecko: LandscapeDesign = { ...controls, renderer:'gecko', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:1091, height:1290, wall:.04, bite:.071, break:.108, lost:.147, bank:.216, fish:.264, paddle:.353, tree:.402, ox:.447, fly:.551, roof:.597, swallow:.645, steer:.742, sad:.791, mother:.855, turn:.914, tail:.966 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
@@ -596,6 +612,14 @@ try {
     [74,'要下雨了',stormsigns],
     [66,'池上',duckweed],
     [34,'树和喜鹊',magpies],
+    [67,'小池',budtip],
+    [69,'浪花',sandfoam],
+    [53,'动物儿歌',insectyard],
+    [45,'夜色',fireflywalk],
+    [44,'静夜思',moonlight],
+    [95,'小猴子下山',monkeytrail],
+    [107,'咕咚',papaya],
+    [110,'小壁虎借尾巴',gecko],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -621,7 +645,8 @@ try {
       'gander','dayflow','springnight','distantgrass'].includes(design.renderer);
     const firstAutumn = ['moonboat','snowprints','rainpair','seasonwheel','tails','couplets','groves','dayarc',
       'pebbles','lotusfish','sunshadow','gooseline'].includes(design.renderer);
-    const firstSpring = ['lotusleaf','stormsigns','duckweed','magpies'].includes(design.renderer);
+    const firstSpring = ['budtip','sandfoam','insectyard','fireflywalk','moonlight','monkeytrail','papaya','gecko',
+      'lotusleaf','stormsigns','duckweed','magpies'].includes(design.renderer);
     const [shelf, edition] = shelves[firstSpring ? 10 : firstAutumn ? 9 : sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -774,6 +799,14 @@ try {
   rejectArt(stormsigns, { downpour:.949 });
   rejectArt(duckweed, { wake:.911 });
   rejectArt(magpies, { happy:.934 });
+  rejectArt(budtip, { rest:.871 });
+  rejectArt(sandfoam, { back:.879 });
+  rejectArt(insectyard, { web:.877 });
+  rejectArt(fireflywalk, { sleep:.929 });
+  rejectArt(moonlight, { home:.797 });
+  rejectArt(monkeytrail, { empty:.9 });
+  rejectArt(papaya, { smile:.889 });
+  rejectArt(gecko, { tail:.914 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

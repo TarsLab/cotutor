@@ -13,8 +13,8 @@ type WindowOnPaper = {
   anchor: number | ((distance: number) => number);
   /** 上页页脚最多可留下的高度。 */
   carry?: number;
-  /** 从哪一行开始，尽量把下面的插图放进同一窗。 */
-  below?: [number, number];
+  /** 从哪一行开始，尽量把下面的插图放进同一窗。一页有多幅插图时按句子所在行取画面底边。 */
+  below?: [number, number | ((start: number) => number)];
   avoid?: (x: number, local: number) => boolean;
   fold?: (local: number, lower: number) => number;
 };
@@ -197,12 +197,38 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
     { anchor:569, below:[310,1196], avoid:(x,local) => local<202 && x>338 && x<737 || (local>664 && x<460) || local>1217, fold:(_local,lower) => 1-ease(957,1260,lower) },
     { anchor:0, bottom:337, carry:757, avoid:(_x,local) => local<380 },
   ],
+  // 一下第二批
+  budtip:[{ anchor:541, below:[279,1203], avoid:(x,local) => local>1253 && x<191, fold:(_local,lower) => 1-ease(795,1283,lower) }],
+  sandfoam:[
+    { anchor:756, below:[267,1393], avoid:(x,local) => local<238 && x>292 && x<729 || local>1228 && x<418, fold:(_local,lower) => 1-ease(877,1369,lower) },
+    { anchor:0, bottom:264, carry:749, avoid:(_x,local) => local<301 },
+  ],
+  insectyard:[{ anchor:d => 31+641*ease(.241,.405,d)-90*ease(.806,.914,d), below:[333,1334], avoid:(x,local) => local<102 && x<309 || local>1228 && (x<542||x>846), fold:(_local,lower) => 1-ease(947,1351,lower) }],
+  fireflywalk:[{ anchor:d => 18+665*ease(.34,.591,d), below:[690,1375], avoid:(x,local) => (local<238 && x>130 && x<498) || (local>693 && local<1057 && x>135 && x<889) || local>1214 && x<421, fold:(_local,lower) => 1-ease(924,1339,lower) }],
+  moonlight:[{ anchor:46, bottom:732, below:[337,740], avoid:(x,local) => local<104 && x>679 || local>708 }],
+  monkeytrail:[
+    { anchor:d => 173+528*ease(.231,.314,d), below:[734,1287], avoid:(x,local) => local<221 && x>263 && x<814 || local>742 && (x<480||local>1225) },
+    { anchor:d => 8+421*ease(.622,.71,d)+310*ease(.838,.925,d), below:[531, y => y < 928 ? 1029 : 1361], avoid:(x,local) => (local<537 && x<503) || (local>536 && local<929 && x>455) || local>903 && local<1086 },
+  ],
+  papaya:[
+    { anchor:d => 86+339*ease(.134,.362,d), avoid:(x,local) => local<258 && x>230 || local>845, fold:(_local,lower) => 1-ease(665,862,lower) },
+    { anchor:d => 28+651*ease(.52,.646,d), below:[729,1297], avoid:(x,local) => local>567 && (local<892 || x<377), fold:(local) => ease(0,435,local) },
+    { anchor:0, bottom:529, avoid:(x,local) => x<459 || local>522 },
+  ],
+  gecko:[
+    { anchor:d => 137+607*ease(.149,.212,d), below:[749,1406], avoid:(x,local) => local<257 && x>211 && x<766 || local>758 && local<1045 || local>1224 && x<463, fold:(_local,lower) => 1-ease(996,1375,lower) },
+    { anchor:d => 48+675*ease(.558,.599,d), below:[684,1375], avoid:(_x,local) => local<385 || local>718 && local<1008, fold:(_local,lower) => 1-ease(1098,1371,lower) },
+    { anchor:d => 2+562*ease(.822,.847,d), below:[566,1318], avoid:(x,local) => local<348 && x>471 || local>584 && local<793 || local>1283, fold:(_local,lower) => 1-ease(922,1380,lower) },
+  ],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {
   const low = Math.max(0, end - height * .938);
-  if (page.below && start > page.below[0] && height < full)
-    return Math.max(low, Math.min(start - 65, page.below[1] - height * .96));
+  if (page.below && start > page.below[0] && height < full) {
+    const edge = page.below[1];
+    const bottom = typeof edge === 'number' ? edge : edge(start);
+    return Math.max(low, Math.min(start - 65, bottom - height * .96));
+  }
   if (page.carry && !low) return -Math.min(page.carry, height * .938 - end);
   if (page.top && start >= page.top && height < full)
     return Math.max(low, Math.min(page.top, start - 66));

@@ -162,6 +162,14 @@ import { createLotusleafPainter } from './lotusleaf-background.ts';
 import { createStormsignsPainter } from './stormsigns-background.ts';
 import { createDuckweedPainter } from './duckweed-background.ts';
 import { createMagpiesPainter } from './magpies-background.ts';
+import { createBudtipPainter } from './budtip-background.ts';
+import { createSandfoamPainter } from './sandfoam-background.ts';
+import { createInsectyardPainter } from './insectyard-background.ts';
+import { createFireflywalkPainter } from './fireflywalk-background.ts';
+import { createMoonlightPainter } from './moonlight-background.ts';
+import { createMonkeytrailPainter } from './monkeytrail-background.ts';
+import { createPapayaPainter } from './papaya-background.ts';
+import { createGeckoPainter } from './gecko-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -202,6 +210,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   pebbles:2, lotusfish:1, sunshadow:1, gooseline:1,
   moonboat:1, snowprints:1, rainpair:1, seasonwheel:2, tails:2, couplets:1, groves:1, dayarc:1,
   lotusleaf:2, stormsigns:3, duckweed:1, magpies:2,
+  budtip:1, sandfoam:2, insectyard:1, fireflywalk:1, moonlight:1, monkeytrail:2, papaya:3, gecko:3,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -445,6 +454,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'stormsigns': return createStormsignsPainter(canvas, ink, d.art, offset);
     case 'duckweed': return createDuckweedPainter(canvas, ink, d.art, offset);
     case 'magpies': return createMagpiesPainter(canvas, ink, d.art, offset);
+    case 'budtip': return createBudtipPainter(canvas, ink, d.art, offset);
+    case 'sandfoam': return createSandfoamPainter(canvas, ink, d.art, offset);
+    case 'insectyard': return createInsectyardPainter(canvas, ink, d.art, offset);
+    case 'fireflywalk': return createFireflywalkPainter(canvas, ink, d.art, offset);
+    case 'moonlight': return createMoonlightPainter(canvas, ink, d.art, offset);
+    case 'monkeytrail': return createMonkeytrailPainter(canvas, ink, d.art, offset);
+    case 'papaya': return createPapayaPainter(canvas, ink, d.art, offset);
+    case 'gecko': return createGeckoPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

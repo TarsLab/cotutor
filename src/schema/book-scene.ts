@@ -1079,6 +1079,60 @@ const magpies = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.tree,a.nest,a.solo,a.lone,a.grow,a.branch,.5,a.answer,a.day,a.fly,a.dusk,a.home,a.sleep,a.happy,1),
   '第一棵树和窝始终可辨，新邻居来了一起飞出，天黑后各自回窝');
 
+// 一下第二批。原画尺寸与观察顺序逐篇校验。
+const budtip = z.strictObject({
+  renderer:z.literal('budtip'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(718), height:z.literal(672),
+    pool:unit, spring:unit, ripple:unit, shade:unit, tube:unit, tip:unit, hover:unit, feet:unit, rest:unit }),
+}).refine(({art:a}) => inOrder(0,a.pool,a.spring,a.ripple,a.shade,.5,a.tube,a.tip,a.hover,a.feet,a.rest,1),
+  '细流带动树影，近处的蜻蜓从悬停到把脚落在同一个卷叶尖上');
+const sandfoam = z.strictObject({
+  renderer:z.literal('sandfoam'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1434), height:z.literal(1017),
+    shore:unit, tiptoe:unit, tickle:unit, laugh:unit, retreat:unit, again:unit, shell:unit, shrimp:unit, basket:unit, out:unit, back:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.shore,a.tiptoe,a.tickle,a.laugh,a.retreat,.5,a.again,a.shell,a.shrimp,a.basket,a.out,a.back,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '潮边第一回只碰到脚尖，第二回才留下贝壳和小虾');
+const insectyard = z.strictObject({
+  renderer:z.literal('insectyard'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(716), height:z.literal(1016),
+    high:unit, skim:unit, flowers:unit, dig:unit, burrow:unit, row:unit, pond:unit, tail:unit, thread:unit, web:unit }),
+}).refine(({art:a}) => inOrder(0,a.high,a.skim,a.flowers,a.dig,a.burrow,.5,a.row,a.pond,a.tail,a.thread,a.web,1),
+  '顺着六个地点观察翅膀、土洞、搬运、游水和接网');
+const fireflywalk = z.strictObject({
+  renderer:z.literal('fireflywalk'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(960), height:z.literal(738),
+    room:unit, hush:unit, window:unit, path:unit, field:unit, smile:unit, night:unit, nest:unit, sleep:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.room,a.hush,a.window,.5,a.path,a.field,a.smile,a.night,a.nest,a.sleep,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '从窗里到窗外，同一片坡上先看花、再抬头看睡着的小鸟');
+const moonlight = z.strictObject({
+  renderer:z.literal('moonlight'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(469), height:z.literal(586),
+    room:unit, light:unit, frost:unit, raise:unit, moon:unit, lower:unit, home:unit }),
+}).refine(({art:a}) => inOrder(0,a.room,a.light,a.frost,.5,a.raise,a.moon,a.lower,a.home,1),
+  '月光和窗格在地上留下同一块光斑，抬头见月，低头落回原处');
+const monkeytrail = z.strictObject({
+  renderer:z.literal('monkeytrail'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(965), height:z.literal(668),
+    path:unit, corn:unit, break:unit, shoulder:unit, peach:unit, toss:unit, pick:unit, melon:unit, drop:unit, hold:unit, hop:unit, smash:unit, chase:unit, gone:unit, empty:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.path,a.corn,a.break,a.shoulder,a.peach,a.toss,a.pick,.5,a.melon,a.drop,a.hold,a.hop,a.smash,a.chase,a.gone,a.empty,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '扛玉米、捧桃子、抱西瓜各有起止，丢下手里的才能再拿下一样');
+const papaya = z.strictObject({
+  renderer:z.literal('papaya'), ...controls, sound:twoAccents,
+  art:z.strictObject({ width:z.literal(1003), height:z.literal(928),
+    ripe:unit, fall:unit, plop:unit, startle:unit, run:unit, monkey:unit, others:unit, herd:unit, elephant:unit, stop:unit, ask:unit, listen:unit, lake:unit, again:unit, splash:unit, smile:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.ripe,a.fall,a.plop,a.startle,a.run,a.monkey,a.others,a.herd,.5,a.elephant,a.stop,a.ask,a.listen,a.lake,a.again,a.splash,a.smile,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '两次落水都在果子落到湖面的瞬间。中间跟跑的动物要等野牛发问才停下');
+const gecko = z.strictObject({
+  renderer:z.literal('gecko'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(1091), height:z.literal(1290),
+    wall:unit, bite:unit, break:unit, lost:unit, bank:unit, fish:unit, paddle:unit, tree:unit, ox:unit, fly:unit, roof:unit, swallow:unit, steer:unit, sad:unit, mother:unit, turn:unit, tail:unit }),
+}).refine(({art:a}) => inOrder(0,a.wall,a.bite,a.break,a.lost,a.bank,a.fish,a.paddle,a.tree,a.ox,.5,a.fly,a.roof,a.swallow,a.steer,a.sad,a.mother,a.turn,a.tail,1),
+  '挣脱、拨水、赶蝇、掌握方向、转身看到新尾巴分别卡在原句');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -1104,6 +1158,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   pebbles, lotusfish, sunshadow, gooseline,
   moonboat, snowprints, rainpair, seasonwheel, tails, couplets, groves, dayarc,
   lotusleaf, stormsigns, duckweed, magpies,
+  budtip, sandfoam, insectyard, fireflywalk, moonlight, monkeytrail, papaya, gecko,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

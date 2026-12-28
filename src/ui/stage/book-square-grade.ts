@@ -6,15 +6,19 @@ import { gridDiagram, illustrationTask } from '../../schema/book-illustration.ts
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
-import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
+import type { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
 import { pageGroups, pageNumber, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
 
+// 逐问跟学的画法决定哪一帧揭晓哪些格。课页、答卷和原图口算无需为记进度载入整套画法。
+export type Reveal = typeof revealedAnswers;
+
 /** 同一段演示可能已讲出同一栏的两个空，或经过本行前面的空，分格记帮助。 */
-export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
+export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void,
+  reveal?: Reveal) {
   if (progress.phase === 'prompt' || progress.phase === 'write' || progress.phase === 'submitted') return;
   if (progress.phase === 'peek') {
     for (const id of part.cells) remember(id, progress);
@@ -27,7 +31,7 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
     return;
   }
   const step = progress.step ?? 0;
-  const shown = revealedAnswers(part, step);
+  const shown = reveal?.(part, step);
   if (shown) {
     // 附卷的除法只挑两组乘数示范。共享求助入口的其余算式仍是孩子独立写的。
     if (!divisionExamples(part.zone, part.start)) {

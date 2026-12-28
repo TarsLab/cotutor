@@ -16,6 +16,8 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
+import { walkZones, zoneRegions } from './zone-traversal.ts';
+export { walkZones, zoneRegions, pageRegions } from './zone-traversal.ts';
 import { printedTick } from './book-reasoning.ts';
 import { exerciseRegions } from './book-regions.ts';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
@@ -262,23 +264,6 @@ export type ZoneBook = z.infer<typeof ZoneBookSchema>;
 /** 一页的文件名(不带 .json):印的页码补成三位(`004`、`012之2`),别的照页名(`封面`) */
 export const zoneStem = (name: string): string => (/^\d/.test(name) ? name.replace(/^\d+/, (d) => d.padStart(3, '0')) : name);
 export const zoneFile = (name: string): string => `${zoneStem(name)}.json`;
-
-/** 一页上的块按树走一遍(先自己后小块),depth 从 0 起 */
-export function walkZones(zones: readonly Zone[], f: (z: Zone, depth: number, parent: Zone | null) => void, depth = 0, parent: Zone | null = null): void {
-  for (const z of zones) {
-    f(z, depth, parent);
-    if (z.children) walkZones(z.children, f, depth + 1, z);
-  }
-}
-
-interface RegionTree { regions?: ZoneRegion[]; children?: RegionTree[] }
-/** 一题里能写的格，连同小块里的 */
-export function zoneRegions(zone: RegionTree): ZoneRegion[] {
-  return [...zone.regions ?? [], ...(zone.children ?? []).flatMap(zoneRegions)];
-}
-/** 一页上能写的格，连同各题里的 */
-export const pageRegions = (page?: { regions?: ZoneRegion[]; zones: RegionTree[] }): ZoneRegion[] =>
-  page ? [...page.regions ?? [], ...page.zones.flatMap(zoneRegions)] : [];
 
 /**
  * 形状对了以后再查的(一页):id 不重复(块、作答区、物件共用一个空间)、框是正的、小块在大块里、

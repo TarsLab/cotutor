@@ -65,13 +65,12 @@ import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { illustrationInk } from '../../schema/book-illustration.ts';
 import { decodeOral, paperNotes, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
-import { usePageGrades, pageHelp } from './book-square-grade.ts';
+import { usePageGrades, pageHelp, type Reveal } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { explorePlan, bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
-import { integerRows, readRing } from '../../schema/book-math-integer-rings.ts';
-import { mathMark, mathPrintedText } from '../../schema/book-math-lesson.ts';
+
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import type { BookProgram } from '../../schema/book-program.ts';
@@ -287,8 +286,12 @@ const WIPE = '<path d="M4 15l8-8 6 6-6 6H8z"></path><path d="M12 21h8"></path>';
 /** 窗:中心(场景坐标)与倍数(一个场景单位多少 CSS 像素) */
 interface Cam { cx: number; cy: number; s: number }
 
+// 只有课本上存在待回显的选项原笔才需要解码器。缓存代码，不缓存孩子的记录。
+let optionInk: typeof import('./book-option-ink.ts') | undefined;
+
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
+  loadingInk?: boolean;
   revision?: string;
   generation?: string;
   followZones?: string[];
@@ -725,9 +728,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const cellInk = (c: SceneCell): string => inSheet(c.id) ? WRITE_INK : TIAN.kid;
   // 听写和原格选择用孩子自己的文字回显。选项序号不能当作笔尖点列画回课本。
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
-    const oral = c.option ? mathMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
+    const oral = c.option ? optionInk?.pageMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
     if (!oral || c.option?.kind === 'choice' && c.option.unmarked === oral) return;
-    const text = c.option ? mathPrintedText(c.option, oral) : oral.replace(/[?？]$/, '') || oral;
+    const text = c.option ? optionInk!.mathPrintedText(c.option, oral) : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
     const x = (l + r) / 2, y = (t + b) / 2;
     // 数位表内的名称有时竖印在很窄的一列，孩子填的词和书上同向。
@@ -736,7 +739,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return Array.from(text, (char,i)=>({ text:char,x,y:y+(i-(text.length-1)/2)*pitch,size:pitch*.9 }));
     }
     if (c.option?.kind === 'integers') {
-      const rows = integerRows(readRing(c.option, strokes) ?? []);
+      const rows = optionInk!.integerRows(optionInk!.readRing(c.option, strokes) ?? []);
       const pitch = (b - t) * .84 / rows.length;
       const size = Math.min(pitch * .9, (r - l) / 15);
       return rows.map((row,i) => ({ text: row.join(' '), x, y:y + (i - (rows.length - 1) / 2) * pitch, size }));
@@ -754,6 +757,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const st = written[c.id];
       // 跟学题的字另外存着，以前写在这一格的不再画，免得两份叠在一起
       if (!st?.length || inProse(c.box)) continue;
+      if (c.option && !optionInk) {
+        const g = geo.current;
+        if (g && !g.loadingInk) {
+          g.loadingInk = true;
+          import('./book-option-ink.ts').then(ink => {
+            g.loadingInk = false;
+            optionInk = ink;
+            if (geo.current === g && svg.current) { cellsRev.current++; paintCells(); scheduleShot(); }
+          }, error => { g.loadingInk = false; console.warn('课本选项加载失败', error); });
+        }
+        continue;
+      }
       const lines = oralLine(c, st);
       if (lines) {
         for (const line of lines) {
@@ -1722,9 +1737,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     viewed.current = { key: squareKey, progress };
     onSquareProgress?.({ page: page.id, key: squareKey, square: { cell: squareCell, ...progress }, top: squareTop, bottom: squareBottom });
   }, [page?.id, squareCell, squareKey, squareTop, squareBottom, onSquareProgress]);
-  const squareProgress = useCallback((progress: SquareProgress) => {
+  const squareProgress = useCallback((progress: SquareProgress, reveal?: Reveal) => {
     if (!squareCell || !remember) return;
-    if (part) pageHelp(part, progress, remember);
+    if (part) pageHelp(part, progress, remember, reveal);
     else remember(squareCell, progress);
     const last = viewed.current;
     const reviewStart = !pad && last?.key === squareKey ? last?.progress.reviewStart : undefined;

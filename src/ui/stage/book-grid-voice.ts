@@ -6,7 +6,7 @@
  */
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { explorePlan } from '../../schema/book-activity.ts';
-import { pageCues } from '../../schema/book-grid-voice.ts';
+import { pageCues } from '../../schema/book-voice-cues.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 
 /** 随题录音在本地解码。没有录音且没有 query 时只留节拍。 */

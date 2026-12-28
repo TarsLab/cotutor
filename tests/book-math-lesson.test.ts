@@ -19,7 +19,8 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, independentSteps, reduceExpression } from '../src/schema/book-math-order.ts';
-import { dependsOnRow, pageParts } from '../src/schema/book-squares.ts';
+import { dependsOnRow } from '../src/schema/book-row-check.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 

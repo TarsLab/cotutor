@@ -31,6 +31,9 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
+        // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
+        if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
+          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         const math = /\/stage\/book-math-.*\.tsx$/.test(input);
         if ((panel >= 0 && entries[panel] !== root) || (math && !entries.slice(2).includes(root)))

@@ -26,7 +26,8 @@ import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLess
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
-import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { dependsOnRow } from '../../schema/book-row-check.ts';
+import { decodeOral, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import { activitySource } from '../../memory/textbook-activities.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';

@@ -34,7 +34,8 @@ import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPl
 import { studyAnswers, studyLocation } from './book-study-grade.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
-import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, SQUARES_SOURCE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { dependsOnRow } from '../../schema/book-row-check.ts';
+import { pageGroups, pageNumber, pageZones, paperNote, paperPrompt, SQUARES_SOURCE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { divisionAnswers } from '../../schema/book-division-check.ts';
 import { divisionPlan, isDivision } from '../../schema/book-division.ts';
 import { multipleRows } from '../../schema/book-multiples-check.ts';

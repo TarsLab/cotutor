@@ -2,14 +2,10 @@
  * 人教数学原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
-import { computedRow } from './book-math-computed-row.ts';
-import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
-import { sortingLayouts } from './book-sorting-tasks.ts';
-import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
 import { workCells } from './book-explore-work.ts';
 import { illustrationNotes } from './book-illustration.ts';
-import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells, type CompiledActivity } from './book-activity.ts';
+import { bookActivities, bookPlan as question, logicalCells, type CompiledActivity } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const MATH_2B_SOURCE = '5dd2894ca4d2e1fcbdf7b58c217189e74ebf211bc3d0712317d7749c4caa659b';
@@ -63,63 +59,6 @@ export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.e
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(bookActivities()).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
-/** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
-export function dependsOnRow(zone: string, cell?: string) {
-  const plan = question(zone);
-  if (plan?.layout === 'mathLesson') {
-    const joint = (part: typeof plan.parts[number]) => part.coupled || computedRow(part);
-    if (!cell) return plan.parts.some(joint);
-    const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
-    return plan.parts.some((part, i) => joint(part) && plan.fields[i].includes(slot));
-  }
-  if (plan?.layout === 'explore') {
-    if (!cell) return true;
-    const i = plan.groups.findIndex(row => row.includes(cell.replace(/^\d+\./, '')));
-    return !!plan.parts.filter(p => p.slots.length)[i]?.joint;
-  }
-  // 图尺上每次测量、每个勾选和单位可以单独订正。
-  if (plan?.layout === 'lengthLesson') return !cell;
-  // 相对方向两对可以交换，但四个字合在一起必须刚好各用一次。
-  if (plan?.layout === 'campus') return !cell || plan.task === 'record' && plan.groups[1].includes(cell.replace(/^\d+\./, ''));
-  if (plan?.layout === 'sorting') {
-    // 只有自填表头的表要连带核对，旁边印有表头的一张可以逐格订正。
-    return !cell || sortingLayouts[plan.task].names.length > 0 && plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
-  }
-  if (plan?.layout === 'timesLesson') {
-    if (!cell) return true;
-    // 只有可交换的乘数、方向、补齐策略或自拟题要连带重查。
-    return ['purple', 'cake', 'objects', 'bananas', 'rods', 'reverse', 'sixFacts', 'columns',
-      'peaches', 'trays', 'cats', 'river'].includes(plan.task) || hasQuestionPair(zone, cell);
-  }
-  // 同一句口诀和同一图的两道除法需要一起复核，其余格可以独立订正。
-  if (plan?.layout === 'sharingLesson') return !cell || plan.task === 'stories' ||
-    plan.task === 'carrots' && plan.groups[1].includes(cell.replace(/^\d+\./, ''));
-  if (plan?.layout === 'relations') return !cell || plan.model.kind === 'family' || hasQuestionPair(zone, cell);
-  if (plan?.layout === 'practice') {
-    // 任意换一只动物都要查重。换分类标准只重看第二张表。
-    if (plan.task === 'homes' || plan.task === 'cars')
-      return !cell || plan.groups[plan.task === 'homes' ? 0 : 1].includes(cell.replace(/^\d+\./, ''));
-    if (isQuestionPlan(plan)) {
-      if (!cell) return true;
-      const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
-      if (slot < 0) return false;
-      const { question } = questionField(plan, slot);
-      return question.kind === 'pose' || question.form === 'split';
-    }
-    return hasQuestionPair(zone, cell) || plan.task === 'classify';
-  }
-  if (plan?.layout === 'connections' && plan.task === 'products') {
-    if (!cell) return true;
-    // 右边小表有两种填法。同一道乘法对应的两道除法也要一起核对。
-    const id = cell.replace(/^\d+\./, '');
-    return plan.groups.some((row, i) => i >= productRows - 1 && row.length > 1 && row.includes(id));
-  }
-  if (plan?.layout === 'review') return ['facts', 'order', 'cube'].includes(plan.task);
-  if (plan?.layout === 'word') return false;
-  if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';
-  if (plan?.layout === 'illustration') return ['brushes', 'calendar', 'keys', 'objects', 'cake'].includes(plan.task);
-  return wholeGroup(zone);
-}
 export const extraPaper = (zone: string) => !!question(zone)?.extra;
 export const pencilY = (zone: string) => question(zone)?.pencil;
 export const questionAnchor = (zone: string, box: number[]): [number, number] =>

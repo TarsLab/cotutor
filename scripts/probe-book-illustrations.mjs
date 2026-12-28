@@ -15,7 +15,8 @@ import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-r
 import { followFrames, followPage } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageParts, dependsOnRow } from '../src/schema/book-squares.ts';
+import { dependsOnRow } from '../src/schema/book-row-check.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
 import { illustrationNotes } from '../src/schema/book-illustration.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { changeDiagram, diagramSamples } from '../tests/_book-illustration-diagrams.ts';

@@ -2,7 +2,7 @@
  * 自己写总是交同一道题。卷面包含全部位置，待批清单只列有新笔迹的答案。
  * 同一行能有多种合法搭配时带上关联的旧笔，防止混用不同次作答的凭据。
  */
-import { dependsOnRow } from '../../schema/book-squares.ts';
+import { dependsOnRow } from '../../schema/book-row-check.ts';
 import { hasQuestionPair } from '../../schema/book-activity.ts';
 import type { GradeItem } from './book-square-grade.ts';
 

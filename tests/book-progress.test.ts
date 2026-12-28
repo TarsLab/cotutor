@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { gridDiagram } from '../src/schema/book-illustration.ts';
-import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageGroups, pageParts, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
@@ -63,7 +63,7 @@ try {
     const { remember } = pageGrades('/grade', [{ zone }], () => {}).snapshot()[zone];
     const drawing = lessonDrawing(zone, part.start);
     assert.ok(drawing, part.key);
-    for (const [step, { phase }] of drawing.frames.entries()) pageHelp(part, { phase, step }, remember);
+    for (const [step, { phase }] of drawing.frames.entries()) pageHelp(part, { phase, step }, remember, revealedAnswers);
     await setImmediate();
     return sent.splice(0);
   }

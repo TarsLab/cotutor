@@ -2,6 +2,8 @@
  * 随书数学课按小问选教具，观察段允许没有答格。一问对应一组，格按孩子解题顺序排列。
  * 此文件只含公开题面和布局，作答依据由编稿器另行检查，舞台不需要加载参考解法。
  */
+import { pageMark } from './book-math-options.ts';
+export { mathSelections, mathChoice, toggleChoice, mathPrintedText } from './book-math-options.ts';
 import type { z } from 'zod';
 import type { mathPart } from './book-math-lesson-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
@@ -21,7 +23,6 @@ import { compassDrawing, transferDrawing, strideMark } from './book-math-compass
 import { straightDrawing, traceMark } from './book-math-straight.ts';
 import { observeDrawing } from './book-math-observe.ts';
 import { foldDrawing, faceRead } from './book-math-fold.ts';
-import { longDigits } from './book-math-calculator.ts';
 import { codeDrawing, serialRead } from './book-math-code.ts';
 import { weighDrawing } from './book-math-weigh.ts';
 import { mirrorDrawing } from './book-math-mirror.ts';
@@ -56,14 +57,14 @@ import { partitionDrawing, dividerMark } from './book-math-partition.ts';
 import { gardenDrawing } from './book-math-garden.ts';
 import { awardsDrawing } from './book-math-awards.ts';
 import { vennDrawing, memberMark } from './book-math-venn.ts';
-import { integerRingsDrawing, integerMark } from './book-math-integer-rings.ts';
+import { integerRingsDrawing } from './book-math-integer-rings.ts';
 import { sumDrawing } from './book-math-place-sum.ts';
 import { puzzleDrawing } from './book-math-division-puzzle.ts';
 import { estimateDrawing, shareUnitsDrawing } from './book-math-quotient.ts';
 import { divisionDrawing } from './book-math-division.ts';
 import { longProductDrawing } from './book-math-long-product.ts';
 import { protractorDrawing, rayMark } from './book-math-protractor.ts';
-import { placeValueDrawing, placeMark } from './book-math-place-value.ts';
+import { placeValueDrawing } from './book-math-place-value.ts';
 import { barChartDrawing, barMark } from './book-math-bar-chart.ts';
 import { courierDrawing, commandMark } from './book-math-courier.ts';
 import { digitGameDrawing, dealMark } from './book-math-digit-game.ts';
@@ -75,7 +76,7 @@ import { productPatternDrawing } from './book-math-product-pattern.ts';
 import { productCardsDrawing, cardMaximumMark } from './book-math-product-cards.ts';
 import { boundProductDrawing } from './book-math-bound-product.ts';
 import { basketDrawing, basketMark } from './book-math-basket.ts';
-import { quantityDrawing, termMark } from './book-math-quantity.ts';
+import { quantityDrawing } from './book-math-quantity.ts';
 import { paceDrawing } from './book-math-pace.ts';
 import { linePairDrawing, pairPlotMark } from './book-math-line-pair.ts';
 import { setSquareDrawing, setLineMark } from './book-math-set-square.ts';
@@ -99,14 +100,12 @@ import { cageDrawing, legPairsMark } from './book-math-cage.ts';
 import { cageTableDrawing } from './book-math-cage.ts';
 import { areaStripDrawing } from './book-math-area-strip.ts';
 import { sumGridDrawing, sumGroupsMark } from './book-math-sum-grid.ts';
-import { makeFormulaDrawing, formulaKeysMark } from './book-math-make-formula.ts';
+import { makeFormulaDrawing } from './book-math-make-formula.ts';
 import { cubeViewsDrawing, cubeMarksMark } from './book-math-cube-views.ts';
 import { operationLawDrawing } from './book-math-operation-law.ts';
 import { regroupDrawing } from './book-math-regroup.ts';
 import { pairSeriesDrawing } from './book-math-pair-series.ts';
 import { splitProductDrawing, factorCutMark } from './book-math-split-product.ts';
-import { letterMark } from './book-math-letters.ts';
-import { decimalKeysMark } from './book-math-decimal-keys.ts';
 import { unitPartsDrawing } from './book-math-unit-parts.ts';
 import { decimalPlaceDrawing } from './book-math-decimal-place.ts';
 import { decimalTrackDrawing, scalePointsMark } from './book-math-decimal-track.ts';
@@ -181,7 +180,7 @@ import { stackRowsDrawing } from './book-math-stack-rows.ts';
 import { tileProbeDrawing } from './book-math-tile-probe.ts';
 import { tileStudioDrawing, tileDraftMark } from './book-math-tile-studio.ts';
 import { chanceDrawDrawing } from './book-math-chance-draw.ts';
-import { sampleLogDrawing, trialMarksMark } from './book-math-sample-log.ts';
+import { sampleLogDrawing } from './book-math-sample-log.ts';
 import { chancePaintDrawing, chanceFillMark } from './book-math-chance-paint.ts';
 import { chanceTableDrawing } from './book-math-chance-table.ts';
 import { diceTrialDrawing, rollPaperMark } from './book-math-dice-trial.ts';
@@ -791,53 +790,24 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   return drawing;
 }
 
-/** 选项只保存从一开始的序号，手写笔迹必须走识图，不能被误当作点选。 */
-type Option = Extract<MathBlank, { kind:'choice' }>;
-export function mathSelections(ink: [number, number][][], choices: string[], many = false) {
-  if (ink.length > (many ? choices.length : 1)) return [];
-  const selected = new Set<number>();
-  for (const stroke of ink) {
-    if (stroke.length !== 1) return [];
-    const [i, y] = stroke[0];
-    if (!Number.isInteger(i) || y !== 0 || i < 1 || i > choices.length || selected.has(i)) return [];
-    selected.add(i);
-  }
-  return choices.filter((_, index) => selected.has(index + 1));
-}
-export function mathChoice(ink: [number, number][][], choices: string[], many = false) {
-  return mathSelections(ink, choices, many).join('、') || undefined;
-}
-// 按题面顺序保存多选，先点哪个都可以。再点同一项只撤回这一项。
-export function toggleChoice(blank: Option, ink: [number, number][][], index: number): [number, number][][] {
-  const selected = mathSelections(ink, blank.choices, blank.many);
-  return blank.choices.flatMap((label, i) =>
-    (i === index ? !selected.includes(label) : blank.many && selected.includes(label)) ? [[[i + 1, 0] as [number, number]]] : []);
-}
-
 /** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
 export const localMathBlank = (blank: MathBlank) =>
   blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
-/** 循环小数展开时，孩子只填数字。省略号由答卷提供，回到原页、读给老师和示范时都要保留。 */
-export function mathPrintedText(blank: MathBlank, value: string) {
-  return blank.kind === 'decimalKeys' && blank.mode === '原样' && blank.suffix === '…' ? value + '…' : value;
-}
+
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'outline') return outlineMark(blank, strokes);
   if (blank.kind === 'mosaicTiles') return tileMark(blank, strokes);
   if (blank.kind === 'paint') return paintMark(blank, strokes);
   if (blank.kind === 'dividers') return dividerMark(blank, strokes);
   if (blank.kind === 'members') return memberMark(blank, strokes);
-  if (blank.kind === 'integers') return integerMark(blank, strokes);
   if (blank.kind === 'strides') return strideMark(blank, strokes);
   if (blank.kind === 'fleet') return fleetMark(blank, strokes);
   if (blank.kind === 'trip') return tripMark(blank, strokes);
   if (blank.kind === 'bricks') return brickMark(blank, strokes);
   if (blank.kind === 'cut') return cutMark(strokes);
   if (blank.kind === 'tags') return tagMark(blank, strokes);
-  if (blank.kind === 'placeKeys') return placeMark(blank, strokes);
   if (blank.kind === 'cardMaximum') return cardMaximumMark(blank.cards,strokes);
   if (blank.kind === 'baskets') return basketMark(blank.columns,strokes);
-  if (blank.kind === 'terms') return termMark(blank.family,strokes);
   if (blank.kind === 'pairPlot') return pairPlotMark(strokes);
   if (blank.kind === 'setLine') return setLineMark(blank.mode,strokes);
   if (blank.kind === 'edgeGroups') return edgeGroupsMark(blank.size,blank.paint,strokes);
@@ -850,11 +820,8 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'paperArc') return paperArcMark(blank.mode,strokes);
   if (blank.kind === 'legPairs') return legPairsMark(blank,strokes);
   if (blank.kind === 'sumGroups') return sumGroupsMark(blank,strokes);
-  if (blank.kind === 'formulaKeys') return formulaKeysMark(blank,strokes);
   if (blank.kind === 'cubeMarks') return cubeMarksMark(blank,strokes);
   if (blank.kind === 'factorCut') return factorCutMark(blank,strokes);
-  if (blank.kind==='letterKeys') return letterMark(blank,strokes);
-  if (blank.kind==='decimalKeys') return decimalKeysMark(blank.mode,strokes);
   if (blank.kind === 'scalePoints') return scalePointsMark(blank,strokes);
   if (blank.kind === 'decimalFill') return decimalFillMark(blank.view,strokes);
   if (blank.kind === 'rankCards') return rankCardsMark(blank,strokes);
@@ -872,7 +839,6 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'latticePath') return latticePathMark(blank,strokes);
   if (blank.kind === 'paintedArea') return paintedAreaMark(blank,strokes);
   if (blank.kind === 'tileDraft') return tileDraftMark(blank,strokes);
-  if (blank.kind === 'trialMarks') return trialMarksMark(blank,strokes);
   if (blank.kind === 'chanceFill') return chanceFillMark(blank,strokes);
   if (blank.kind === 'rollPaper') return rollPaperMark(blank,strokes);
   if (blank.kind === 'treeRow') return treeRowMark(blank,strokes);
@@ -884,10 +850,9 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'angles') return angleMark(blank, strokes);
   if (blank.kind === 'trace') return traceMark(blank, strokes);
   if (blank.kind === 'faces') return faceRead(strokes);
-  if (blank.kind === 'longDigits') return longDigits(strokes);
   if (blank.kind === 'serial') return serialRead(blank.places, strokes);
   if (blank.kind === 'links') return markedLinks(blank, strokes);
   if (blank.kind === 'segment') return segmentLength(blank.limit, strokes);
-  if (blank.kind === 'choice') return mathChoice(strokes, blank.choices, blank.many);
   if (blank.kind === 'shade') return shadeCount(blank, strokes);
+  return pageMark(blank, strokes);
 }

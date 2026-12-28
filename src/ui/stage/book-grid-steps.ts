@@ -5,7 +5,7 @@
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
-import { gridLines } from '../../schema/book-grid-voice.ts';
+import { gridLines } from '../../schema/book-voice-cues.ts';
 import { drag, swipe, tap, type Action } from '../../schema/book-lesson-story.ts';
 import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
 

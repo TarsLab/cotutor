@@ -4,14 +4,14 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { explorePlan } from '../../schema/book-activity.ts';
-import { pageCues } from '../../schema/book-grid-voice.ts';
+import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { useMathPicture } from './book-math-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { followFrames } from '../../schema/book-follow.ts';
-import { weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
+import { revealedAnswers, weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
@@ -47,7 +47,7 @@ interface Props {
   onReview(start?: number): void;
   onNext?(start: number): void;
   onChoose?(start: number): void;
-  onProgress(progress: SquareProgress): void;
+  onProgress(progress: SquareProgress, reveal?: typeof revealedAnswers): void;
   onClose(): void;
 }
 
@@ -176,7 +176,7 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     if (!frame) callbacks.current.onClose();
     else {
       callbacks.current.bookmark?.(frame.action ? index : 0);
-      callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
+      callbacks.current.onProgress({ phase: frame.phase, step: frame.step }, revealedAnswers);
     }
   }, [frame, index]);
   useEffect(() => {

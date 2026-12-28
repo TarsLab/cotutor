@@ -51,6 +51,8 @@ export * from './workbook.ts';
 export * from './video-script.ts';
 export * from './regions.ts';
 export * from './zones.ts';
+// 直接导出轻量遍历。经 zones.ts 再转一层会把制稿校验带入舞台和审稿页。
+export { walkZones, zoneRegions, pageRegions } from './zone-traversal.ts';
 export * from './book-explanation.ts';
 export * from './book-prose.ts';
 export * from './book-grid.ts';

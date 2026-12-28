@@ -19,7 +19,8 @@ import { questionRows, type QuestionPlan } from '../src/schema/book-practice-com
 import { practiceMaterial } from '../src/schema/book-practice-source.ts';
 import { practiceLayoutSteps, sachetLayout } from '../src/schema/book-practice-steps.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { dependsOnRow, encodeOral, pageParts } from '../src/schema/book-squares.ts';
+import { dependsOnRow } from '../src/schema/book-row-check.ts';
+import { encodeOral, pageParts } from '../src/schema/book-squares.ts';
 import { drawingFollow } from './_book-layout.ts';
 import { mathLesson, mathPaper } from './_book-math-paper.ts';
 import { closed, gifts, open, pond, strips } from './_book-practice-combinations.ts';

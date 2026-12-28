@@ -169,6 +169,7 @@ import { growthRowsDrawing } from './book-math-growth-rows.ts';
 import { pairGraphDrawing } from './book-math-pair-graph.ts';
 import { hundredWindowDrawing, windowNumbersMark } from './book-math-hundred-window.ts';
 import { areaTransformDrawing } from './book-math-area-transform.ts';
+import { areaRulerDrawing, rulerFootMark } from './book-math-area-ruler.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -684,6 +685,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'areaTransform':
       areaTransformDrawing(tool, drawing);
       break;
+    case 'areaRuler':
+      areaRulerDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -780,6 +784,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'lunchCodes') return lunchCodesMark(blank,strokes);
   if (blank.kind === 'patternTiles') return patternTilesMark(blank,strokes);
   if (blank.kind === 'windowNumbers') return windowNumbersMark(blank,strokes);
+  if (blank.kind === 'rulerFoot') return rulerFootMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

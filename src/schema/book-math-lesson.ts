@@ -158,6 +158,7 @@ import { cycleStripDrawing } from './book-math-cycle-strip.ts';
 import { wholePortionsDrawing } from './book-math-whole-portions.ts';
 import { exchangeSheetDrawing } from './book-math-exchange-sheet.ts';
 import { comparePointsDrawing } from './book-math-compare-points.ts';
+import { spinDialDrawing } from './book-math-spin-dial.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -642,6 +643,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'comparePoints':
       comparePointsDrawing(tool, drawing);
+      break;
+    case 'spinDial':
+      spinDialDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -33,6 +33,7 @@ import { weekSummary } from '../../schema/book-math-local-week.ts';
 import { traySummary } from '../../schema/book-math-lunch-tray.ts';
 import { pollSummary } from '../../schema/book-math-lunch-poll.ts';
 import { exchangeSummary } from '../../schema/book-math-two-kinds.ts';
+import { describePattern } from '../../schema/book-math-pattern-bench.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -431,6 +432,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
       return position+traySummary(slot.part.tool,graph.kind==='lunchCodes'?strokes:cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
     }
+    if (graph.kind==='patternTiles') return position+describePattern(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

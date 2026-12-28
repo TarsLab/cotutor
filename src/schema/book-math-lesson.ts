@@ -160,6 +160,7 @@ import { exchangeSheetDrawing } from './book-math-exchange-sheet.ts';
 import { comparePointsDrawing } from './book-math-compare-points.ts';
 import { spinDialDrawing } from './book-math-spin-dial.ts';
 import { cardMoverDrawing } from './book-math-card-mover.ts';
+import { patternBenchDrawing, patternTilesMark } from './book-math-pattern-bench.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -651,6 +652,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'cardMover':
       cardMoverDrawing(tool, drawing);
       break;
+    case 'patternBench':
+      patternBenchDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -744,6 +748,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'shiftPath') return shiftPathMark(blank,strokes);
   if (blank.kind === 'pourMoves') return pourMovesMark(blank,strokes);
   if (blank.kind === 'lunchCodes') return lunchCodesMark(blank,strokes);
+  if (blank.kind === 'patternTiles') return patternTilesMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

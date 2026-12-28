@@ -317,7 +317,9 @@ export const LANDSCAPE_JS = String.raw`
     const data = await reply.json();
     if (p !== landscape) return;
     if (data.version !== 1 || !data.ink?.startsWith('data:image/png;base64,')) throw new Error('ink');
-    const design = p.design = data.design ?? legacyLandscape;
+    if (!data.design || !Number.isSafeInteger(data.page) || data.page < 1 || !data.layers ||
+        data.layers.renderer !== data.design.renderer || ![1,3].includes(data.layers.v)) throw new Error('layers');
+    const design = p.design = data.design;
     const {slider, sound} = design;
     // 比较高度、面积或同一段时间内的路程时先只听朗读。孩子仍可单独打开远近风声。
     if (design.renderer === 'pyramid' || design.renderer === 'speed') p.sound = false;
@@ -352,7 +354,7 @@ export const LANDSCAPE_JS = String.raw`
     landscapeRange.setAttribute('aria-label',slider.label);
     p.distance = p.manual ?? landscapeDepth(0, design.clock);
     landscapeControls();
-    landscapePost(p, { ink:data.ink, design, layers:data.layers, sheet:data.page ?? 45, time:p.time, distance:p.distance });
+    landscapePost(p, { ink:data.ink, design, layers:data.layers, sheet:data.page, time:p.time, distance:p.distance });
     // 水声解码独立于图和原有朗读。即使没有可用的音频环境，也可在书上看画。
     try {
       const decode = src => {

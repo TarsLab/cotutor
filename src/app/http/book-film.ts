@@ -2,7 +2,6 @@
  * 孩子课本题名气泡和视频取流共用。合篇和独立打开时题名块序号不同，
  * 只从服务端重建的题名找作品，按原书指纹和目录键取家庭本地成片。互动场景按这版插图定位。
  */
-import { createHash } from 'node:crypto';
 import { constants, lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -95,12 +94,10 @@ const firstTerm: Bindings = {
 const CANVAS_LIMIT = 8 * 1024 * 1024;
 const png = z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
 const mp3 = z.string().regex(/^data:audio\/mpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
-const landscapePack = z.strictObject({ version: z.literal(1), ink: png, far: mp3, near: mp3 });
-const canvasPack = landscapePack.extend({ sheet: png, voice: mp3 });
-const eitherPack = z.union([landscapePack, canvasPack]);
+const canvasPack = z.strictObject({ version: z.literal(1), ink: png, far: mp3, near: mp3, sheet: png, voice: mp3 });
 
-/** 点开才读包。只允许内嵌图像和声音，绘制代码由孩子页自带。 */
-async function readPack<T>(file: string, schema: z.ZodType<T>) {
+/** 全屏「画里读」点开才读包。只允许内嵌图像和声音，绘制代码由孩子页自带。 */
+export async function readFilmCanvas(file: string) {
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => null);
   if (!handle) return null;
   try {
@@ -108,26 +105,9 @@ async function readPack<T>(file: string, schema: z.ZodType<T>) {
     if (!st.isFile() || !st.size || st.size > CANVAS_LIMIT) return null;
     const data = Buffer.alloc(st.size);
     if ((await handle.read(data)).bytesRead !== st.size) return null;
-    return schema.parse(JSON.parse(data.toString('utf8')));
+    return canvasPack.parse(JSON.parse(data.toString('utf8')));
   } catch { return null; }
   finally { await handle.close(); }
-}
-
-export function readFilmCanvas(file: string) {
-  return readPack(file, canvasPack);
-}
-
-/** 只在开原页动画时核对素材。全屏影片、配音和备课都不进这个响应。 */
-export async function readLandscape(file: string, scene?: BookScene) {
-  const pack = scene ? await readPack(file, eitherPack) : await readFilmCanvas(file);
-  if (!pack) return null;
-  const { version, ink, far, near } = pack;
-  if (!scene) return { version, ink, far, near };
-  for (const key of ['ink', 'far', 'near'] as const) {
-    const digest = createHash('sha256').update(pack[key].split(',')[1], 'base64').digest('hex');
-    if (digest !== scene.assets[key]) return null;
-  }
-  return { version, ink, far, near, design: scene.design, page: scene.page };
 }
 
 export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number, resources?: GuideResource[]): Promise<{ video?: string; canvas?: string; scene?: BookScene; resource?: GuideResource } | null> {
@@ -158,31 +138,26 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     if (!lesson || /[/:\\\0]/.test(lesson.title)) return null;
     key = bookLessonKey(lesson);
   }
-  // 旧版影片可以与新版动景并存。只在已还原标题、所在页、印次与目录键一致时提供随书资源。
+  // 全屏影片和原页动景分别查找。只在已还原标题、所在页、印次与目录键一致时提供随书资源。
   const matchedEntry = garden ? bookLessonKey(entry) : key;
   const resource = scene && entries && scene.entry === matchedEntry && scene.page === part.line.n && entries[scene.design.renderer] === key
     ? resources?.find(r => r.kind === scene.design.renderer && r.targets.some(t => t.entry === matchedEntry &&
         t.zone === scene.zone && t.page === scene.page && t.anchor === scene.anchor)) : undefined;
   const bundled = resource ? { resource, scene } : null;
+  if (garden) return bundled;
   let dir = root;
   for (const segment of ['.cotutor', 'book-films', sha]) {
     dir = join(dir, segment);
     if (!(await lstat(dir).catch(() => null))?.isDirectory()) return bundled;
   }
   const video = join(dir, key + '.mp4');
-  const st = garden ? null : await lstat(video).catch(() => null);
-  const clip = st?.isFile() && st.size ? { video } : null;
-  if (entries) {
-    // 只有首版庐山包自带分镜。合篇取题名所在张，防止套用邻页的底图及原字过滤方式。
-    if (!garden && (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
-      : key !== entries.waterfall)) return clip;
-    const canvas = join(dir, key + '.canvas.json');
-    const pack = await lstat(canvas).catch(() => null);
-    // 原页动画沿用课本朗读，仅依赖插画和环境声。
-    if (pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT) {
-      // 有全屏旧包时仍把它交给视频播放器，原页动景独立使用已签名的图层。
-      return { ...clip, canvas, ...(scene && { scene }), ...bundled };
-    }
-  }
-  return bundled ? { ...clip, ...bundled } : clip;
+  const st = await lstat(video).catch(() => null);
+  if (!st?.isFile() || !st.size) return bundled;
+  const film = { video, ...bundled };
+  // 本地画布只随全屏影片打开。没有随书分镜的独立影片仅有庐山这一份画布。
+  if (!entries || (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
+    : key !== entries.waterfall)) return film;
+  const canvas = join(dir, key + '.canvas.json');
+  const pack = await lstat(canvas).catch(() => null);
+  return pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT ? { ...film, canvas } : film;
 }

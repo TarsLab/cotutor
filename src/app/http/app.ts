@@ -5,7 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
- * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,landscapeOnly?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
+ * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
  * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
@@ -21,7 +21,7 @@ import { lessonActivities, withBookActivities } from '../../memory/textbook-acti
 import { pageGroups, pageNumber } from '../../schema/book-squares.ts';
 import { enabledBookFiles } from '../textbook-shelf.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
-import { bookFilm, readFilmCanvas, readLandscape } from './book-film.ts';
+import { bookFilm, readFilmCanvas } from './book-film.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -1275,8 +1275,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const film = book?.entry && await bookFilm(ws.root, book.index, book.entry, book.pages, book.zones, Number(k), refs);
       const play = q.get('play');
       if (play !== '1' && play !== 'canvas' && play !== 'landscape') return { status: 200, json: {
-        available: Boolean(film?.video), ...(film?.canvas || film?.resource ? { canvas: true } : {}),
-        ...(film?.video && film.resource && !film.canvas ? { landscapeOnly: true } : {}),
+        available: Boolean(film?.video), ...(film?.resource ? { canvas: true } : {}),
+        ...(film?.video && film.canvas ? { filmCanvas: true } : {}),
       } };
       if (play === 'canvas' || play === 'landscape') {
         if (play === 'landscape' && book?.index.sha256 && film?.resource && film.scene) {
@@ -1285,7 +1285,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
             .catch(() => { void checkGuideFiles(ws, source); });
           if (json) return { status: 200, cacheControl: 'no-store', json };
         }
-        const json = film?.canvas && (play === 'landscape' ? await readLandscape(film.canvas, film.scene) : await readFilmCanvas(film.canvas));
+        const json = play === 'canvas' && film?.video && film.canvas && await readFilmCanvas(film.canvas);
         return json ? { status: 200, json } : { status: 404, json: { error: 'not_found' } };
       }
       return film?.video ? { status: 200, file: film.video, contentType: 'video/mp4', cacheControl: 'no-store' } : { status: 404, json: { error: 'not_found' } };

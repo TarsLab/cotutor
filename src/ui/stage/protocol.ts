@@ -42,7 +42,7 @@ export interface StageRead {
 /** 课本原页插画。每次开启递增 session，底图和动景稿仅首帧一起传。后续帧更新分镜和远近，水流另计自然时间。 */
 export type LandscapeFrame = { type: 'landscape'; page: string; session: number } & (
   { off: true } | ({ off?: false; time: number; distance: number; frame?: boolean; manual?: boolean } & (
-    { ink: string; design: LandscapeDesign; sheet: number; layers?: SceneLayers } | { ink?: never; design?: never; sheet?: never; layers?: never }
+    { ink: string; design: LandscapeDesign; sheet: number; layers: SceneLayers } | { ink?: never; design?: never; sheet?: never; layers?: never }
   ))
 );
 export type LandscapeEvent = { page: string; session: number } & (

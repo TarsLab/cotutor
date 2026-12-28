@@ -3,9 +3,9 @@
  * 只把有限的运算连成闭包。名称在链接时解析为局部槽位，绘图能力由舞台逐项授予。
  * 没有 JS 源码求值、全局对象查找、原型链查找、文件或网络指令。
  */
-import type { SceneBrushes } from './scene-brush-data.ts';
+import type { AnimationRenderer } from './scene-renderers.ts';
 export type Step = string | number | boolean | null | Step[];
-export type Animation = { v:3; renderer:SceneBrushes['renderer']; speed:number; score:Step };
+export type Animation = { v:3; renderer:AnimationRenderer; speed:number; score:Step };
 
 // 表达式返回数、色值、点组、局部记录、编排函数或不透明画笔。外部对象只经下列接口读写。
 type Value = any;

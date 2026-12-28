@@ -3,6 +3,7 @@
  * 临时家庭验语文课文和园地故事的动景。走原书、讲稿导入、点读和高亮，不写家里的教材或缓存。
  * 默认用 pageService 的本机静音配音替身（每字 150ms）。--recordings 指向按篇名列出词表路径的 JSON。
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
+ * 默认读取相邻 cotutor-textbook-guides 的逐篇画法，可设 COTUTOR_GUIDES 指向其他制稿仓。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
  *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave|--fourth-autumn|--fourth-autumn-wave|--fourth-spring|--fourth-spring-wave|--fifth-autumn|--fifth-autumn-wave]
  * 一年级及高年级的分册、分批开关和逐篇取景点见 _upper-readings.mjs。
@@ -33,12 +34,11 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { audioManifest, verifiedClip } from '../src/app/grade-audio.ts';
-import { loadWorkspace } from '../src/app/workspace.ts';
 import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { landscapeDepth, landscapeGain, landscapeTime } from '../src/ui/kid/landscape-clock.ts';
 import { upperReadings } from './_upper-readings.mjs';
 import { probeDir } from './_guard.mjs';
-import { pageService } from './_page-service.mjs';
+import { sceneService } from './_scene-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -218,7 +218,9 @@ const lessons = upper ? upper.lessons : fifthWave ? [
 ];
 const tall = { width: 744, height: 1133 }, wide = { width: 1133, height: 744 };
 const temp = probeDir('cotutor-prose-scenes-');
-const service = await pageService(temp, { chineseTextbook: resolve(pdf), textbookPreset: false });
+const resources = lessons.flatMap(l => l.back ? [l, l.back] : [l]);
+const media = new Map(resources.map(({ title, n }) => [n, join(assets, title + '@' + n + '.canvas.json')]));
+const service = await sceneService(temp, pdf, body, media);
 let browser, page;
 async function shot(name) {
   if (!out || !page) return;
@@ -330,16 +332,7 @@ async function enterBook(context, ws, lesson, entry) {
 }
 
 async function run() {
-  const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-  assert.equal(imported.status, 200, await imported.text());
-  const ws = loadWorkspace(join(temp, 'service', 'ws'));
-  const dir = join(ws.root, '.cotutor', 'book-films', source.sha256);
-  mkdirSync(dir, { recursive: true });
-  const resources = lessons.flatMap(l => l.back ? [l, l.back] : [l]);
-  for (const { title, n } of resources) {
-    const name = title + '@' + n + '.canvas.json';
-    copyFileSync(join(assets, name), join(dir, name));
-  }
+  const { ws } = service;
   const expected = new Map();
   const copyTimed = (path, repaired = false) => {
     assert.match(basename(path), repaired ? /^[a-f0-9]{24}\.reading\.json$/ : /^[a-f0-9]{24}\.words\.json$/);
@@ -452,6 +445,8 @@ async function run() {
     const data = await (await loading).json();
     assert.equal(data.page, n);
     assert.deepEqual(data.design, scene.design);
+    assert.equal(data.layers.renderer, renderer);
+    assert.equal(data.layers.v, renderer === 'budtip' ? 1 : 3);
     await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
     await ink.first().waitFor();
     assert.equal(await ink.count(), sheets);

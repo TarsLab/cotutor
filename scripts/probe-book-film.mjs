@@ -5,7 +5,7 @@
  * 同时加 --landscape 验原页动景，指定《望庐山瀑布》单篇录音的 .words.json，配套 MP3 放在旁边。
  * 另加 --tower <素材包> --tower-words <词表> 验《登鹳雀楼》单篇与合篇切换，第一首只装原页动景。
  * --combined-words <合篇词表> 接着读到第二首，验收第一首镜头和环境声的结束位置。
- * --pack 可用带动景的单元讲稿。合篇和单篇都必须拿到与该稿一致的分镜，不能误走旧素材回退。
+ * --landscape 需要 --pack 带有本篇的动景设计。逐笔图层取自相邻 cotutor-textbook-guides 或 COTUTOR_GUIDES。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-film.mjs --pdf <原书> --pack <整册分块> --film <MP4> [--canvas <JSON> [--landscape <词表>]] [--browser webkit|chromium] [--out <截图目录>]
  */
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
+import { sceneService } from './_scene-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -31,7 +32,9 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const body = readFileSync(pack, 'utf8'), { source, pages } = JSON.parse(body).content;
 const temp = probeDir('cotutor-film-');
 // 原页用全新临时家庭，试用界面会把 WebKit 的鼠标拖动当作 Apple Pencil 写字。
-const service = await pageService(temp, { sandbox: !landscape, chineseTextbook: resolve(pdf), textbookPreset: false });
+const service = landscape
+  ? await sceneService(temp, pdf, body, new Map([[45, bundle], ...(tower ? [[44, tower]] : [])]))
+  : await pageService(temp, { sandbox: true, chineseTextbook: resolve(pdf), textbookPreset: false });
 let browser, page;
 async function shot(name) {
   if (!out || !page) return;
@@ -72,14 +75,15 @@ function watchCanvasAudio() {
   };
 }
 async function run() {
-  const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-  assert.equal(imported.status, 200, await imported.text());
-  const ws = loadWorkspace(join(temp, 'service', landscape ? 'ws' : '.sandbox/ws'));
+  if (!landscape) {
+    const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    assert.equal(imported.status, 200, await imported.text());
+  }
+  const ws = service.ws ?? loadWorkspace(join(temp, 'service', '.sandbox/ws'));
   const dir = join(ws.root, '.cotutor', 'book-films', source.sha256);
   mkdirSync(dir, { recursive: true });
   copyFileSync(film, join(dir, '望庐山瀑布@45.mp4'));
   if (bundle) copyFileSync(bundle, join(dir, '望庐山瀑布@45.canvas.json'));
-  if (tower) copyFileSync(tower, join(dir, '登鹳雀楼@44.canvas.json'));
   browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
   const wide = { width: 1133, height: 744 }, tall = { width: 744, height: 1133 };
   page = await browser.newPage({ viewport: wide, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -187,19 +191,16 @@ async function run() {
       const response = page.waitForResponse(r => r.url().includes('/textbook/film?') && r.url().includes('play=landscape'));
       await animation.tap();
       const data = await (await response).json(), scene = pages.find(p => p.page === n)?.scene;
-      assert.deepEqual(Object.keys(data).sort(), ['far', 'ink', 'near', 'version', ...(scene ? ['design', 'page'] : [])].sort());
-      if (tower) assert.ok(scene, '双篇验收需要带两份动景的讲稿');
-      if (scene) {
-        assert.equal(data.page, n);
-        assert.deepEqual(data.design, scene.design);
-        console.log(engine, '已加载随书动景', scene.entry);
-      }
+      assert.deepEqual(Object.keys(data).sort(), ['design', 'far', 'ink', 'layers', 'near', 'page', 'version']);
+      assert.equal(data.page, n);
+      assert.deepEqual(data.design, scene.design);
+      assert.equal(data.layers.v, 1);
+      assert.equal(data.layers.renderer, scene.design.renderer);
+      console.log(engine, '已加载随书动景', scene.entry);
       await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
-      if (scene) {
-        assert.equal(await range.getAttribute('aria-label'), scene.design.slider.label);
-        assert.equal(await page.locator('#landscape-left').textContent(), scene.design.slider.left);
-        assert.equal(await page.locator('#landscape-right').textContent(), scene.design.slider.right);
-      }
+      assert.equal(await range.getAttribute('aria-label'), scene.design.slider.label);
+      assert.equal(await page.locator('#landscape-left').textContent(), scene.design.slider.left);
+      assert.equal(await page.locator('#landscape-right').textContent(), scene.design.slider.right);
       await overlay.waitFor();
       await ink.waitFor();
       await sound(2);

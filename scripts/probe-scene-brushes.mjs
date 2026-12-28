@@ -11,10 +11,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { sceneSnapshots } from './scene-snapshots.mjs';
+import { fileURLToPath } from 'node:url';
+import { animationRenderers } from '../src/schema/scene-renderers.ts';
 import { build } from 'esbuild';
-import { readLandscape } from '../src/app/http/book-film.ts';
+import { readLandscape } from '../tests/_landscape.ts';
 import { BookSceneSchema } from '../src/schema/book-scene.ts';
 import { checkSceneLayers } from '../src/schema/scene-layers.ts';
 import { landscapeDepth } from '../src/ui/kid/landscape-clock.ts';
@@ -27,8 +27,7 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE,'package.js
 const stage = fileURLToPath(new URL('../src/ui/stage/',import.meta.url));
 const baseline = resolve(process.env.SCENE_BASELINE);
 const previous = process.env.SCENE_PREVIOUS && resolve(process.env.SCENE_PREVIOUS);
-const { brushes, brushTemplate } = await import(pathToFileURL(join(baseline,'scripts/scene-brushes.mjs')));
-const modules = new Map([...brushes()].map(([file,entry])=>[entry.renderer,{file,entry}]));
+const modules = new Set(Object.keys(animationRenderers));
 assert.equal(modules.size,167);
 const files = new Map(), versions = [['before',join(baseline,'src/ui/stage')]];
 if (previous) versions.push(['previous',join(previous,'src/ui/stage')]);
@@ -39,11 +38,8 @@ for (const [name,resolveDir] of versions) {
   const contents = source.replace(/await import\('[^']+'\)/g,'moduleReady($&)')
     + '\nfunction moduleReady(m){window.loaded=performance.now();return m;}'
     + '\nwindow.'+name+'=painter;window.counts=sheetCounts;';
-  const plugins = [];
-  if (name==='after') plugins.push(sceneSnapshots);
-  if (name==='previous') plugins.push((await import(pathToFileURL(join(previous,'scripts/scene-snapshots.mjs')))).sceneSnapshots);
   const compiled = await build({
-    stdin:{resolveDir,loader:'tsx',contents},plugins,
+    stdin:{resolveDir,loader:'tsx',contents},
     bundle:true,write:false,splitting:true,format:'esm',outdir:name,metafile:true,jsx:'automatic',
     minify:true,target:['es2020','safari15'],
   });
@@ -78,9 +74,6 @@ try {
       // 《乌鸦喝水》把进场的横向位移缩短 80。过了进场段应回到原来的轨迹。
       const motion = renderer==='pebbles'
         ? compile(renderer,design,s=>s.replace('x+=83*(1-enter)','x+=3*(1-enter)')) : undefined;
-      const old = modules.get(renderer);
-      const {spec,defaults} = brushTemplate(old.file,old.entry);
-      const v2 = {v:2,renderer,template:spec[0],speed:1,...defaults};
       const art = basename(file,'.json')+'@'+scene.page;
       const data = await readLandscape(join(canvas,art+'.canvas.json'),scene);
       assert.ok(data,art);
@@ -144,6 +137,9 @@ try {
           };
           return count;
         },JSON.stringify({design,layers,frames,warm:engine==='webkit',names:versions.map(([name])=>name),order:ordinal++}));
+        await assert.rejects(page.evaluate(async () => {
+          await window.after(document.createElement('canvas'),window.ink,window.scene.design,0,1414);
+        }), /动景与课文不符/);
         assert.deepEqual(chunks,[]);
         assert.deepEqual(priorChunks,[]);
         let changed=0,pixels=0;
@@ -188,7 +184,7 @@ try {
                 prior.push(window.diff(old,mid).mean);
                 updates.push(window.diff(mid,next).mean);
               }
-              // 复用同篇首、次帧作为改色和旧课的参照，避免重复执行昂贵的图像分层。
+              // 复用同篇首、次帧作为改色的参照，避免重复执行昂贵的图像分层。
               if (!i && (index<2 || (index===2 && design.renderer==='pebbles'))) window.samples.push(next);
             }
             for (const {c} of Object.values(pages)) c.width=0;
@@ -208,7 +204,7 @@ try {
         const compare = (data,move=false)=>page.evaluate(async ({raw,move})=>{
           const {design,frames,layers}=window.scene;
           const c=document.createElement('canvas');
-          const paint=await window.after(c,window.ink,design,0,1414,raw?JSON.parse(raw):undefined);
+          const paint=await window.after(c,window.ink,design,0,1414,JSON.parse(raw));
           const samples=frames.slice(0,move?3:2);
           if (design.renderer==='shipwreck') {
             // 《鲁滨逊漂流记》要拖到脚印才出现用本篇色卡画的沙滩。
@@ -233,17 +229,9 @@ try {
         const edited=(await compare(color)).reduce((n,x)=>n+x.n,0);
         const movement=motion && await compare(motion,true);
         assert.deepEqual(chunks,['scene-animation.ts']);
-        phase='旧课';
-        const legacy=await compare(v2);
-        const fallback=await compare();
-        if (renderer==='pebbles') {
-          const oldEdit=await compare({...v2,palette:v2.palette.map(recolor)});
-          assert(oldEdit.some(x=>x.n>1000),'旧包自定义色卡未生效');
-        }
-        assert.deepEqual(chunks.filter(c=>c!=='scene-legacy.ts'),['scene-animation.ts',renderer+'.json']);
         const maxMean=Math.max(...errors.flat());
         const stats={engine,id,renderer,art,count,frames:frames.length*count,pixels,changed,maxMean,edited,
-          movement,legacy,fallback,chunks,timings,errors};
+          movement,chunks,timings,errors};
         if (previous) Object.assign(stats,{previousErrors,updateErrors,
           previousMaxMean:Math.max(...previousErrors.flat()),updateMaxMean:Math.max(...updateErrors.flat())});
         console.log(JSON.stringify(stats));
@@ -251,7 +239,6 @@ try {
         if (previous) assert(stats.previousMaxMean<.025 && stats.updateMaxMean<.025,'前版画面偏差过大');
         assert(edited>0,'替换色卡后没有观察到改变');
         if (movement) assert(movement[0].n>1000 && movement[1].mean<.025,'乌鸦进场动作未按编排改变');
-        assert([...legacy,...fallback].every(x=>x.mean<.025),'旧包或旧课画面不符');
         assert(!checked.has(renderer),'同篇重复验收');
         checked.add(renderer);
       } catch (error) {

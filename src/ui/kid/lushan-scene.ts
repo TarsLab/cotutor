@@ -72,7 +72,13 @@ const waterFade = (a, b, x) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
-const startLushanWater = (ctx, water, far, near, sound = legacyLandscape.sound) => {
+// 全屏「画里读」使用自己的音轨。原课页始终显式传入随书分镜的音量和循环点。
+const filmWater = {
+  gain: 0.71,
+  far: { loop: [0.24,16.44], gain: 0.09, smooth: 0.12, ramps: [[0.06,0.26,0.2]] },
+  near: { loop: [0.24,6.24], gain: 0, smooth: 0.1, ramps: [[0.08,0.26,0.075],[0.29,0.93,0.51]] },
+};
+const startLushanWater = (ctx, water, far, near, sound = filmWater) => {
   const tracks = [[far, sound.far], [near, sound.near]];
   if (sound.second) tracks.push([far, sound.second.far], [near, sound.second.near]);
   if (sound.woods) {

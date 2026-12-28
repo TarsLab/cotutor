@@ -9,8 +9,9 @@ import { buildGuideUnit, combineGuideUnits, compileGuideUnit, guideAnchor } from
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { BookSceneSchema, zonesKidPage, zonesReviewPage, type BookLesson, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
-import { landscapeDepth, landscapeGain, landscapeTime, legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
-import { bookFilm, readFilmCanvas, readLandscape } from '../src/app/http/book-film.ts';
+import { landscapeDepth, landscapeGain, landscapeTime } from '../src/ui/kid/landscape-clock.ts';
+import { readLandscape, sceneResource, waterfallDesign } from './_landscape.ts';
+import { bookFilm, readFilmCanvas } from '../src/app/http/book-film.ts';
 import { tongbianPages } from './_book.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-scene-'));
@@ -21,7 +22,7 @@ try {
   const digest = (s: string) => createHash('sha256').update(s).digest('hex');
   const scene: BookScene = {
     v:1, page:2, entry:'春雨@2', zone:zone.id, anchor:guideAnchor(page, zone),
-    assets:{ ink:digest('a'), far:digest('b'), near:digest('c') }, design:structuredClone(legacyLandscape),
+    assets:{ ink:digest('a'), far:digest('b'), near:digest('c') }, design:structuredClone(waterfallDesign),
   };
   const design = scene.design;
   design.clock = { initial:0.3, marks:[0, 1, 2.5, 5], moves:[[0, 2, 0.4]], end:6 };
@@ -57,8 +58,7 @@ try {
   const path = join(dir, 'test.canvas.json');
   const ink = 'data:image/png;base64,YQ==', far = 'data:audio/mpeg;base64,Yg==', near = 'data:audio/mpeg;base64,Yw==';
   await writeFile(path, JSON.stringify({ version:1, ink, far, near, sheet:ink, voice:near }));
-  assert.deepEqual(await readLandscape(path), { version:1, ink, far, near });
-  assert.deepEqual(await readLandscape(path, installed.scene), { version:1, ink, far, near, design, page:2 });
+  assert.deepEqual(await readLandscape(path, installed.scene!), { version:1, ink, far, near, design, page:2 });
   assert.equal(await readLandscape(path, { ...scene, assets:{ ...scene.assets, far:digest('wrong') } }), null);
   // 第二种画笔只装无字图和两路环境声。旧稿、全屏片和缺少素材校验的包都不能代用。
   const edge = 'M1 1L3 2L3 5Z';
@@ -77,7 +77,6 @@ try {
   const assets = {version:1, ink, far, near};
   await writeFile(path, JSON.stringify(assets));
   assert.equal(await readFilmCanvas(path), null);
-  assert.equal(await readLandscape(path), null);
   assert.deepEqual(await readLandscape(path, tower), {...assets, page:2, design:tower.design});
 
   // 三篇课文只用原画和两路环境声。用简化的轮廓和分镜，保留各自图集尺寸、支点和操作区间。
@@ -202,9 +201,10 @@ try {
     const prose = BookSceneSchema.parse({ ...scene, page:n, entry:title + '@' + n, design });
     const canvas = join(folder, prose.entry + '.canvas.json');
     await writeFile(canvas, JSON.stringify(assets));
+    const resource = sceneResource(prose);
     const offer = (s: BookScene) => bookFilm(dir, { ...index, sha256, lessons:[lesson] }, lesson, [sheet],
-      [{ page:n, zones:installed.zones[3].children!, scene:s }], 0);
-    assert.deepEqual(await offer(prose), { canvas, scene:prose });
+      [{ page:n, zones:installed.zones[3].children!, scene:s }], 0, [resource]);
+    assert.deepEqual(await offer(prose), { resource, scene:prose });
     assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
     assert.equal(await offer({ ...prose, page:n+1 }), null);
     assert.equal(await offer({ ...prose, design:other }), null);
@@ -649,16 +649,15 @@ try {
       'lotusleaf','stormsigns','duckweed','magpies'].includes(design.renderer);
     const [shelf, edition] = shelves[firstSpring ? 10 : firstAutumn ? 9 : sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
-    const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
-      lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
-    assert.equal(await offer(prose), null);
+    const resource = sceneResource(prose);
+    const offer = (scene?: BookScene, book: string = edition, resources = [resource]) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
+      lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0, resources);
+    assert.deepEqual(await offer(prose), { resource, scene:prose });
     for (const [dir] of shelves) await writeFile(join(dir, filename), JSON.stringify(assets));
     await writeFile(join(folder, filename), JSON.stringify(assets));
-    assert.deepEqual(await offer(prose), { canvas, scene:prose });
+    assert.equal(await offer(prose, edition, []), null);
+    assert.deepEqual(await offer(prose), { resource, scene:prose });
     if (design.renderer === 'budtip') {
-      const ref = { sha256: prose.anchor, bytes: 100 };
-      const resource = { ...ref, kind: 'budtip' as const, assets: { ink: ref, near: ref, far: ref },
-        targets: [{ unit: 'pond', page: n, zone: prose.zone, entry: prose.entry, anchor: prose.anchor }] };
       const video = join(shelf, prose.entry + '.mp4');
       await writeFile(video, 'film');
       const bundled = await bookFilm(dir, { ...index, sha256:edition, lessons:[lesson] },
@@ -1005,8 +1004,8 @@ try {
   assert.equal(landscapeTime([[0],[1000,2000]], 0, 4000, 2000, design.clock), 2.5);
   assert.equal(landscapeDepth(1, design.clock), 0.5);
   assert.equal(landscapeGain(0, design.sound.far), 0.25);
-  assert.equal(landscapeGain(1, legacyLandscape.sound.near), 0.585);
-  console.log('动景单篇定位、课文图集与随读时钟、原页素材与旧包兼容通过');
+  assert.equal(landscapeGain(1, waterfallDesign.sound.near), 0.585);
+  console.log('动景单篇定位、课文图集与随读时钟、原页和全屏素材隔离通过');
 } finally {
   await rm(dir, {recursive:true, force:true});
 }

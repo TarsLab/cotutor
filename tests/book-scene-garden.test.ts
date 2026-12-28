@@ -9,7 +9,8 @@ import { bookReadTexts, bookSheets, readClauseAt, readLessonText, readPartsOf, r
 import { checkScene, guideAnchor, jsonDigest } from '../src/memory/textbook-pack.ts';
 import { BOOK_INDEX_VERSION, BookSceneSchema, bookLessonKey, zonesKidPage, zonesReviewPage,
   type BookIndex, type BookLesson, type BookPage, type PackedPage, type Zone, type ZonePack, type ZonePage } from '../src/schema/index.ts';
-import { landscapeTime, legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
+import { landscapeTime } from '../src/ui/kid/landscape-clock.ts';
+import { sceneResource, waterfallDesign } from './_landscape.ts';
 
 const sha256 = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
 const row = (text: string, y: number) => ({
@@ -23,7 +24,7 @@ const unit = (column: string, id: string, y: number): Zone => ({
     { id: id + '.2', kind: 'group', label: '故事', box: [100,y+100,280,y+120], rows: [[100,y+100,280,y+120]] },
   ],
 });
-const clock = { ...legacyLandscape.clock, marks: [0, 1, 4, 7], end: 8, moves: [] };
+const clock = { ...waterfallDesign.clock, marks: [0, 1, 4, 7], end: 8, moves: [] };
 const root = await mkdtemp(join(tmpdir(), 'cotutor-garden-'));
 try {
   const folder = join(root, '.cotutor', 'book-films', sha256);
@@ -55,12 +56,12 @@ try {
     const packed: PackedPage = { name:String(n-5), kind:'正文', page:n, printed:n-5, zones:[col], base:jsonDigest(page) };
     const content: ZonePack['content'] = { layout:'prose', revision:1, source:{ sha256, bytes:1, pages:last },
       extractor:BOOK_INDEX_VERSION, lessons:[entry], toc:[], pages:[packed] };
-    const base = legacyLandscape.sound;
+    const base = waterfallDesign.sound;
     const sound = renderer === 'hometown' || renderer === 'courtyard' ? { ...base, second:{
       far:{ ...base.far, loop:[17,22] }, near:{ ...base.near, loop:[7,12] },
     }, ...(renderer === 'courtyard' && { crow:{clip:[23,25],gain:.18} }) } : base;
     const scene = BookSceneSchema.parse({ v:1, page:n, entry:bookLessonKey(entry), zone:q.id, anchor:guideAnchor(packed,q),
-      assets:{ink:sha256, far:sha256, near:sha256}, design:{...legacyLandscape, clock, sound, renderer, art} });
+      assets:{ink:sha256, far:sha256, near:sha256}, design:{...waterfallDesign, clock, sound, renderer, art} });
     checkScene(content, packed, scene);
     if (scene.design.renderer === 'courtyard') {
       const { design } = scene;
@@ -90,8 +91,10 @@ try {
     assert.equal(readTitleAt(readPartsOf([page], bookSheets([page]), plain), 110, 310), null);
     const canvas = join(folder, title + '@' + n + '.canvas.json');
     await writeFile(canvas, '{}');
-    const offer = (k: number, z = zones) => bookFilm(root, index, entry, [page], [z], k);
-    assert.deepEqual(await offer(1), { canvas, scene });
+    const resource = sceneResource(scene);
+    assert.equal(await bookFilm(root, index, entry, [page], [zones], 1), null);
+    const offer = (k: number, z = zones) => bookFilm(root, index, entry, [page], [z], k, [resource]);
+    assert.deepEqual(await offer(1), { resource, scene });
     if (renderer === 'fishing') {
       assert.equal(scene.entry, '语文园地三@40');
       assert.equal(await offer(1, { ...zones, scene:{ ...scene, entry:'小儿垂钓@42' } }), null, '单题的素材键不能代替园地目录键');

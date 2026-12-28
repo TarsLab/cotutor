@@ -137,17 +137,12 @@ function paperBand(kind: LandscapeDesign['renderer'] | undefined, index: number)
 }
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean, presence?: number, foot?: number, viewportTop?: number) => void;
-// 第一版图层和原三篇旧画法保留独立入口。其余课文共用一套引擎，只有旧课补取冻结编排。
-async function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number, layers?: SceneLayers): Promise<Paint> {
-  if (layers && layers.renderer !== d.renderer) throw Error('动景与课文不符');
-  if (layers?.v === 1) return (await import('./scene-painter.ts')).createScenePainter(canvas, ink, d, layers);
-  switch (d.renderer) {
-    case 'waterfall': return (await import('./lushan-background.ts')).createLandscapePainter(canvas, ink, d.art);
-    case 'tower': return (await import('./tower-background.ts')).createTowerPainter(canvas, ink, d.art);
-    case 'budtip': return (await import('./budtip-background.ts')).createBudtipPainter(canvas, ink, d.art, offset);
-  }
-  const data = layers?.v === 3 ? layers : await (await import('./scene-legacy.ts')).legacyAnimation(d.renderer, layers);
-  return (await import('./scene-animation.ts')).createAnimation(canvas, ink, d, offset, firstHeight, data);
+// 开启动景时只加载本篇需要的引擎。随书数据缺失或与画面不匹配时恢复原课页。
+async function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number, layers: SceneLayers): Promise<Paint> {
+  if (!layers || layers.renderer !== d.renderer) throw Error('动景与课文不符');
+  if (layers.v === 1) return (await import('./scene-painter.ts')).createScenePainter(canvas, ink, d, layers);
+  if (layers.v !== 3) throw Error('动景编排格式不符');
+  return (await import('./scene-animation.ts')).createAnimation(canvas, ink, d, offset, firstHeight, layers);
 }
 
 export interface LandscapeHandle {
@@ -178,7 +173,7 @@ function usableDesign(design: LandscapeDesign | undefined): design is LandscapeD
 export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLandscape({ page, sheets, pdf, notify }, ref) {
   const group = useRef<HTMLDivElement>(null);
   const latest = useRef(-1);
-  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; layers?: SceneLayers; time: number; distance: number; ready: boolean; manual?: boolean; dragSheet?: number; frame?: boolean }>();
+  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; layers: SceneLayers; time: number; distance: number; ready: boolean; manual?: boolean; dragSheet?: number; frame?: boolean }>();
   const [target, setTarget] = useState<{ session: number; sheet: number; count: number }>();
   const session = target?.session;
   const pages = target ? sheets.filter(sh => sh.n >= target.sheet && sh.n < target.sheet + target.count) : [];
@@ -197,7 +192,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (m.session > latest.current && m.ink !== undefined) {
         latest.current = m.session;
         const count = m.design && sheetCounts[m.design.renderer];
-        if (!count || sheets.filter(sh => sh.n >= m.sheet && sh.n < m.sheet + count).length !== count || typeof m.ink !== 'string' || !m.ink.startsWith('data:image/png;base64,') || !usableDesign(m.design)) {
+        if (!m.layers || m.layers.renderer !== m.design?.renderer || !count || sheets.filter(sh => sh.n >= m.sheet && sh.n < m.sheet + count).length !== count || typeof m.ink !== 'string' || !m.ink.startsWith('data:image/png;base64,') || !usableDesign(m.design)) {
           active.current = undefined;
           setTarget(undefined);
           notify({ type: 'landscapeReady', page, session: m.session, ok: false });

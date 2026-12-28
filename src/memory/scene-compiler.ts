@@ -3,7 +3,7 @@
  * 顶层工厂接收纸、图、分镜、页码和页高，返回逐帧绘制函数。路径只能指向同目录的具名画笔。
  */
 import ts from 'typescript';
-import { brushSlots } from '../schema/scene-brush-slots.ts';
+import { animationRenderers } from '../schema/scene-renderers.ts';
 import { linkScore, type Animation, type Step } from '../schema/animation-score.ts';
 
 // 内置笔触在播放器里合并到 brushes。制包仍按原模块核对导入，不能依赖工作区里碰巧同名的文件。
@@ -92,7 +92,7 @@ function step(n:ts.Node):Step {
 }
 
 export function compileAnimation(kind:string, read:(file:string)=>string):Animation {
-  if (!Object.hasOwn(brushSlots,kind)) throw Error('未登记的编排');
+  if (!Object.hasOwn(animationRenderers,kind)) throw Error('未登记的编排');
   const modules = new Map<string,Module|null>(), defs:Step[]=[];
   let bytes=0;
   function load(file:string,main=false):Module {

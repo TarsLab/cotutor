@@ -49,15 +49,7 @@ function revise(file) {
     const edited = original.replace(/#[0-9a-f]{6}/i, change);
     return edited === original ? original.replace('"speed":1','"speed":2') : edited;
   }
-  if (data.v !== 2) return JSON.stringify(data).replace(/#[0-9a-f]{6}/i, change);
-  // 只改六位色值，保留画笔模板规定的位数。没有六位色的篇目改速度。
-  const key = data.palette.findIndex(c => /^#[0-9a-f]{6}$/i.test(c));
-  if (key >= 0) data.palette[key] = change(data.palette[key]);
-  else {
-    assert.equal(data.speed, 1);
-    data.speed = 2;
-  }
-  return JSON.stringify(data);
+  return JSON.stringify(data).replace(/#[0-9a-f]{6}/i, change);
 }
 
 export async function check([mode, pdf, input, other], keys) {

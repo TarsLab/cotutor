@@ -1,6 +1,6 @@
 /** 制稿与舞台只接受同一篇的有限画笔，兼查进度回拖、粒子复现和超预算的数据。 */
 import { SceneLayersSchema, checkSceneLayers, type SceneLayers } from '../src/schema/scene-layers.ts';
-import { legacyLandscape } from '../src/ui/kid/landscape-clock.ts';
+import { waterfallDesign } from './_landscape.ts';
 import { check, done } from './_check.ts';
 
 const sample: SceneLayers = {
@@ -16,12 +16,12 @@ const sample: SceneLayers = {
 const valid = (patch: Partial<SceneLayers>) => SceneLayersSchema.safeParse({...sample,...patch}).success;
 const accepts = (step:unknown[]) => valid({frame:[step]});
 function matches(patch:Partial<SceneLayers>) {
-  try { checkSceneLayers({...sample,...patch},legacyLandscape); return true; }
+  try { checkSceneLayers({...sample,...patch},waterfallDesign); return true; }
   catch { return false; }
 }
 
 check('可校验无底图文件的画法表',valid({}));
-const plan = checkSceneLayers(sample,legacyLandscape);
+const plan = checkSceneLayers(sample,waterfallDesign);
 const fade = plan.frame[2];
 if (fade.kind !== 'paint') throw Error('缺渐入');
 const opacity = fade.coords[0];
@@ -31,7 +31,7 @@ plan.time.value = 7;
 check('读到下一句',opacity()===1);
 plan.time.value = 0;
 check('倒回开头',opacity()===0);
-const second = checkSceneLayers(sample,legacyLandscape);
+const second = checkSceneLayers(sample,waterfallDesign);
 check('同一底稿重开重现粒子',second.particles.length>0 &&
   JSON.stringify(plan.particles)===JSON.stringify(second.particles));
 check('保留原稿里的裁框和时标引用',matches({}) && !matches({renderer:'tower'}) &&

@@ -1,5 +1,5 @@
 /**
- * 随书编排的独立回归。用同一引擎切换轨迹、保留旧课，验证声明、边界、循环上限和签名分代。
+ * 随书编排的独立回归。用同一引擎切换轨迹、保留正在播放的画面，验证声明、边界、循环上限和签名分代。
  * 合成数据不需要讲稿仓、浏览器或真实教材。
  */
 import './_check.ts';
@@ -63,11 +63,12 @@ checkSceneLayers(a);
 const file={sha256:'c'.repeat(64),bytes:50};
 const resource={kind:'pebbles',...file,targets:[{unit:'u',page:1,zone:'1-1',entry:'题目@1',anchor:file.sha256}],
   assets:{ink:file,near:file,far:file}};
-const release=GuideReleaseSchema.parse({v:1,source:file.sha256,extractor:20,title:'样例',revision:1,commit:'b'.repeat(40),
-  delivery:'batch',units:[{id:'u',title:'一',...file}],resources:[resource],programSignature:'B'.repeat(86)+'==',minCotutor:'0.6.12'});
+const release={v:1,source:file.sha256,extractor:20,title:'样例',revision:1,commit:'b'.repeat(40),
+  delivery:'batch',units:[{id:'u',title:'一',...file}],resources:[resource],programSignature:'B'.repeat(86)+'==',minCotutor:'0.6.12'};
 const v3=GuideReleaseSchema.parse({...release,resources:[{...resource,animation:3}]});
 assert.equal(resourceMinimum(v3.resources!), '0.6.12');
-assert.notDeepEqual(guideProgramMessage(release),guideProgramMessage(v3));
+assert(!GuideReleaseSchema.safeParse(release).success);
+assert.notDeepEqual(guideProgramMessage({...v3,resources:[{...v3.resources![0],animation:undefined}]}),guideProgramMessage(v3));
 assert(!GuideReleaseSchema.safeParse({...v3,minCotutor:'0.6.11'}).success);
 assert(!GuideReleaseSchema.safeParse({...release,resources:[{...resource,animation:3,kind:'tower'}]}).success);
 

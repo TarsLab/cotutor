@@ -163,6 +163,7 @@ import { equalPanTool, equalPanProblem } from './book-math-equal-pan-source.ts';
 import { areaLettersTool, areaLettersProblem } from './book-math-area-letters-source.ts';
 import { growthRowsTool, growthRowsProblem } from './book-math-growth-rows-source.ts';
 import { pairGraphTool, pairGraphProblem } from './book-math-pair-graph-source.ts';
+import { hundredWindowTool, hundredWindowProblem, windowNumbersShape } from './book-math-hundred-window-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -185,7 +186,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -212,6 +213,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...barHeightsShape }),
   z.strictObject({ ...field, ...commandsShape }),
   z.strictObject({ ...field, ...dealShape }),
+  z.strictObject({ ...field, ...windowNumbersShape }),
   z.strictObject({ ...field, ...patternTilesShape }),
   z.strictObject({ ...field, ...lunchCodesShape }),
   z.strictObject({ ...field, ...pourMovesShape }),
@@ -352,6 +354,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'pourMoves' && (part.tool.kind !== 'meanPile' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'lunchCodes' && (part.tool.kind !== 'lunchTray' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'patternTiles' && (part.tool.kind !== 'patternBench' || printed.includes(id))) return '请在这题的教具上独立操作';
+      if (b.kind === 'windowNumbers' && (part.tool.kind !== 'hundredWindow' || printed.includes(id))) return '请在这题的教具上独立操作';
       if (b.kind === 'deal' && (part.tool.kind !== 'digitGame' || printed.includes(id))) return '摸卡组数按轮次记录，在两组数之间选符号';
       if (b.kind === 'commands' && (part.tool.kind !== 'courier' || printed.includes(id))) return '编排指令要用独立的路线图';
       if (b.kind === 'barHeights' && (part.tool.kind !== 'barChart' || printed.includes(id))) return '画直条请用独立的条形统计图';
@@ -1027,6 +1030,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'pairGraph') {
       const issue = pairGraphProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'hundredWindow') {
+      const issue = hundredWindowProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

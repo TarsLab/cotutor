@@ -119,3 +119,45 @@ for(const path of cubeOrientations)for(const t of [0,.24,.5,.73,1]){
   }
 }
 console.log('转动比较保留 24 种朝向，投影与实物正向转动一致，镜像不能靠转动重合');
+
+// 给定左面两个格，先枚举底板的所有占格，再将摆法、方向和手画图一同送入实际核对入口。
+import {cubePuzzles} from '../src/schema/book-math-cube-views.ts';
+import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import type {MathLessonPlan} from '../src/schema/book-activity.ts';
+{
+  const t=cubeViewsTool.parse({kind:'cubeViews',mode:'出题',goal:{count:4},side:'左',look:'11'});
+  const {models,choices,keys}=cubePuzzles(4,'左','11');
+  assert.equal(models.length,9);
+  const available=new Set<string>();
+  for(let mask=1;mask<256;mask++){
+    const points=Array.from({length:8},(_,i)=>i).filter(i=>mask&(1<<i));
+    if(points.length!==4||points.every(p=>p<4)||points.every(p=>p>=4))continue;
+    const visited=new Set([points[0]]);
+    for(const i of visited)for(const j of points){
+      if(Math.abs(i%4-j%4)+Math.abs(Math.floor(i/4)-Math.floor(j/4))===1)visited.add(j);
+    }
+    if(visited.size!==4)continue;
+    const s=mask.toString(2).padStart(8,'0');
+    available.add(cubeCode(trimCubes(cubeRows(s.slice(0,4)+'/'+s.slice(4)))));
+  }
+  assert.deepEqual(models,[...available].sort());
+  const base:CubeMarks={kind:'cubeMarks',rows:4,cols:4,limit:2,label:'摆法'};
+  const blanks=[base,{kind:'choice' as const,choices,label:'方向'},{...base,limit:1 as const,label:'画图'}];
+  assert.equal(cubeViewsProblem(t,blanks,[],keys,true),undefined);
+  assert.ok(cubeViewsProblem(t,blanks,[],keys,false));
+  assert.ok(!cubeViewsTool.safeParse({...t,look:'1/1'}).success);
+  assert.ok(!cubeViewsTool.safeParse({...t,models}).success);
+  const ids=['摆','选','画'],table=new Map(ids.map((id,i)=>[id,JSON.stringify(keys[i])]));
+  const plan={parts:[{tool:t,coupled:true,blanks}],groups:[ids],fields:[[0,1,2]]} as unknown as MathLessonPlan;
+  for(const model of available){
+    const f=cubeFaces(cubeRows(model)),code=f.join('|');
+    for(const side of choices)for(const drawing of new Set(keys[2])){
+      const matches=f[side==='上面'?1:0]===drawing;
+      assert.equal(gradeMathRow(plan,ids,[code,side,drawing],table).verdict,matches?'correct':'retry');
+    }
+  }
+  const single=cubeViewsTool.parse({kind:'cubeViews',mode:'选图',side:'上',look:'11/10',models:['12/10','11/11','011/110']});
+  const blank={kind:'choice' as const,label:'哪一组',choices:['①','②','③'],onPage:true as const};
+  assert.equal(cubeViewsProblem(single,[blank],[],[['①']]),undefined);
+  assert.ok(cubeViewsProblem({...single,models:['12/10','11/10','011/110']},[blank],[],[['①']]));
+}

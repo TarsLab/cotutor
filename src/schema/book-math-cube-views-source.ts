@@ -2,7 +2,7 @@
 import {alignCubes} from './book-math-cube-turn.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
-import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,cubeCode,cubeFace,cubeFaces,cubeLabels,cubeLinks,cubeRows,cubeSelection,cubeSides,layerCount,trimCubes,type CubeViews} from './book-math-cube-views.ts';
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,cubeCode,cubeFace,cubeFaces,cubeLabels,cubeLinks,cubePuzzles,cubeRows,cubeSelection,cubeSides,layerCount,trimCubes,type CubeViews} from './book-math-cube-views.ts';
 
 const size=z.int().min(1).max(4);
 export const cubeMarksShape={kind:z.literal('cubeMarks'),cols:size,rows:z.int().min(1).max(6),limit:size,
@@ -17,11 +17,16 @@ const face=z.string().regex(/^[0-2]{1,4}(\/[0-2]{1,4}){0,3}$/).refine(rect);
 const silhouette=z.string().regex(/^[01]{1,4}(\/[01]{1,4}){0,3}$/).refine(rect);
 const goal=z.strictObject({count:z.int().min(2).max(12),front:silhouette.optional(),top:silhouette.optional()})
   .refine(g=>!g.top||!!g.front,'要同时核对正面图和上面图');
-export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层','试搭','转体']),
+export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.enum(['连线','画图','比较','选图','搭建','分层','试搭','出题','转体']),
   goal:goal.optional(),models:z.array(model).min(1).max(10).optional(),beam:z.literal(true).optional(),side:z.enum(cubeSides).optional(),
   pictures:z.array(face).length(3).optional(),look:z.union([face,z.literal('相同')]).optional()})
   .refine(t=>{
     const {models,mode,pictures,side,beam,look}=t;
+    if(mode==='出题'){
+      const g=t.goal;
+      return !!g&&!g.front&&!g.top&&!!side&&!!look&&!models&&!pictures&&!beam&&
+        cubePuzzles(g.count,side,look).models.length>0;
+    }
     if(!!side!==['画图','比较','选图'].includes(mode)||!!look!==(mode==='选图')||
       !!pictures!==['连线','搭建'].includes(mode)||beam&&(mode!=='连线'||models?.[0]!=='211'))return false;
     if(mode==='试搭')return !!t.goal&&!models;
@@ -36,13 +41,20 @@ export const cubeViewsTool=z.strictObject({kind:z.literal('cubeViews'),mode:z.en
     return mode==='比较'?models.length===3:mode==='选图'?models.length>=2:models.length===1;
   },'请核对各排积木、方向、三面图和活动类型');
 
-export function cubeViewsProblem(t:CubeViews,blanks:MathBlank[],demo:string[],keys:string[][]){
+export function cubeViewsProblem(t:CubeViews,blanks:MathBlank[],demo:string[],keys:string[][],coupled=false){
   const [b]=blanks,[s]=t.models??[];
   const checked=(i:number,value:string)=>keys[i]?.length===1&&keys[i][0]===value;
   if(t.mode==='分层'){
     const counts=layerCount(cubeRows(s)),total=counts.reduce((n,k)=>n+k,0);
     if(blanks.length!==counts.length+1||[...counts,total].some((v,i)=>blanks[i]?.kind!=='digits'||!checked(i,String(v)))||
       demo[0]!==counts.join('＋')+'＝'+total)return '按从下到上的顺序数出各层和总数';
+    return;
+  }
+  if(t.mode==='出题'){
+    const a=cubePuzzles(t.goal!.count,t.side!,t.look!),dir=blanks[1],draw=blanks[2];
+    const grid=(b:MathBlank,limit:number)=>b?.kind==='cubeMarks'&&b.rows===4&&b.cols===4&&b.limit===limit&&!b.check;
+    if(blanks.length!==3||!grid(b,2)||dir.kind!=='choice'||dir.many||dir.choices.join()!==a.choices.join()||
+      !grid(draw,1)||!coupled||JSON.stringify(keys)!==JSON.stringify(a.keys))return '自选方向和所画视图都要与实际摆法配套';
     return;
   }
   if(blanks.length!==1)return '每个方向分别留一组作答';
@@ -71,7 +83,7 @@ export function cubeViewsProblem(t:CubeViews,blanks:MathBlank[],demo:string[],ke
     const list=cubeSelection(t.models!,t.side!,t.look!);
     if(t.look==='相同'){
       if(b.kind!=='choice'||b.many||b.choices.join()!=='有相同的,都不相同'||!checked(0,list.length?'有相同的':'都不相同'))return '逐对比较后再判断有没有相同的图形';
-    }else if(b.kind!=='choice'||!b.many||b.choices.join()!==cubeLabels.slice(0,t.models!.length).join()||!list.length||
+    }else if(b.kind!=='choice'||!b.many&&(!b.onPage||list.length!==1)||b.choices.join()!==cubeLabels.slice(0,t.models!.length).join()||!list.length||
       !checked(0,list.join('、')))return '选图要检查所有符合条件的积木摆法';
   }
 }

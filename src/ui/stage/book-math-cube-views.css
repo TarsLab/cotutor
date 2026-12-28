@@ -7,3 +7,7 @@
 .bk-cube-grid button[aria-pressed=true] { background:#97daca; box-shadow:inset 0 0 0 2px #26756d; }
 .bk-cube-views .bk-math-options { font-size:max(16px,.8em); gap:5px; }
 .bk-cube-views input { display:block; width:min(95%,320px); margin:auto; min-height:44px; }
+
+.bk-cube-puzzle { border:0; border-radius:18px; color:#214157; text-align:center; width:min(84vw,565px); padding:16px; }
+.bk-cube-puzzle::backdrop { background:#203849; }
+.bk-cube-puzzle svg { max-height:50dvh; }

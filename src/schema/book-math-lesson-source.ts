@@ -807,7 +807,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (issue) return issue;
     }
     if (part.tool.kind === 'cubeViews') {
-      const issue = cubeViewsProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      const issue = cubeViewsProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]), !!part.coupled);
       if (issue) return issue;
     }
     if (part.tool.kind === 'operationLaw') {

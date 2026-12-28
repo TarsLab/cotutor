@@ -34,7 +34,7 @@ import { CageLab, CageTablePaper } from './book-math-cage.tsx';
 import { AreaStripLab } from './book-math-area-strip.tsx';
 import { SumGridLab } from './book-math-sum-grid.tsx';
 import { MakeFormulaLab } from './book-math-make-formula.tsx';
-import { CubeViewsLab } from './book-math-cube-views.tsx';
+import { CubeViewsLab, CubeQuestionLab } from './book-math-cube-views.tsx';
 import { LawExamplePaper, DecimalExamplePreview } from './book-math-operation-law.tsx';
 import { PairCards } from './book-math-regroup.tsx';
 import { SplitProductLab } from './book-math-split-product.tsx';
@@ -336,7 +336,9 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'makeFormula' && <MakeFormulaLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
-      {part.tool.kind === 'cubeViews' && <CubeViewsLab tool={part.tool} disabled={disabled} field={part.blanks[0]}
+      {part.tool.kind === 'cubeViews' && part.tool.mode==='出题' ?
+        <CubeQuestionLab tool={part.tool} ids={groups[group]} blanks={part.blanks} {...{at,change,disabled}}/> :
+        part.tool.kind === 'cubeViews' && <CubeViewsLab tool={part.tool} disabled={disabled} field={part.blanks[0]}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'splitProduct' && <SplitProductLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
@@ -489,6 +491,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         part.tool.mode === '数位' || part.tool.mode === '单位') ? null :
       part.tool.kind === 'cashBook' ? null :
       part.tool.kind === 'decimalPuzzle' ? null :
+      part.tool.kind === 'cubeViews' && part.tool.mode==='出题' ? null :
       part.tool.kind === 'chanceTable' ? null :
       part.tool.kind === 'numberWorkshop' ? null :
       part.tool.kind === 'zooMap' ? null :

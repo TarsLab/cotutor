@@ -1,10 +1,10 @@
 /** 同一组积木从斜视转到正视，跟学和试摆共用三维模型。正投影时重合的格只显示一次。 */
-import {useState} from 'react';
-import type {MathBlank} from '../../schema/book-math-lesson.ts';
+import {useRef,useState} from 'react';
+import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {looking} from '../../schema/book-math-observe.ts';
 import {lerp,type View} from '../../schema/book-math-space.ts';
-import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeInk,cubeLabels,cubeObjects,cubeRows,cubeSides,layerCount,readCubes,trimCubes,
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeInk,cubeLabels,cubeObjects,cubePuzzles,cubeCode,cubeRows,cubeSides,layerCount,readCubes,trimCubes,
   type CubeViews,type CubeSide,type Matrix} from '../../schema/book-math-cube-views.ts';
 import {TurnPicture,TurnLab} from './book-math-cube-turn.tsx';
 import {Solids} from './book-math-solids.tsx';
@@ -54,6 +54,20 @@ function ModelRow({tool,view}:{tool:CubeViews;view:View}){
 }
 export function CubeViewsPicture({tool,step,fraction}:{tool:CubeViews;step:number;fraction:number}){
   if(tool.mode==='转体')return <TurnPicture models={tool.models!} step={step} fraction={fraction}/>;
+  if(tool.mode==='出题'){
+    const view=tool.side!,look=tool.look!,m=cubeRows(cubePuzzles(tool.goal!.count,view,look).models[0]);
+    return <g fill={inkColor} fontSize="29" textAnchor="middle">
+      <text x="179" y="60">从{view}面看</text>
+      <g transform="translate(179 157)"><CubeFace s={look}/></g>
+      <text x="179" y="295">共 {tool.goal!.count} 块</text>
+      {step===0?<text x="552" y="165">这些方块能叠起来吗？</text>:step>=3?
+        <g transform="translate(557 158)"><CubeFace s={cubeCode(m)}/></g>:
+        <svg x="315" y="12" width="458" height="253" viewBox="0 0 800 340">
+          <Model m={m} view={step===2?faceCamera('上',fraction):initial}/>
+        </svg>}
+      {step>0&&<text x="548" y="295" fill={accent}>{step===1?'摆法可以不同':'这次从上面看'}</text>}
+    </g>;
+  }
   if(tool.mode==='试搭'){
     const goal=tool.goal!;
     const sample=trimCubes(cubeBuildExample(goal,cubeBuildBoard(goal))!), side=goal.front?'前':'上';
@@ -117,7 +131,7 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
   if(tool.mode==='转体')return <TurnLab models={tool.models!}/>;
   const view=side?looking(side):{yaw,elevation:initial.elevation};
   const mat=field.kind==='cubeMarks'?readCubes(field,ink)??readCubes(field,[])!:undefined;
-  const build=tool.mode==='搭建'||tool.mode==='试搭',layers=tool.mode==='分层'?layerCount(cubeRows(tool.models![0])).length:0;
+  const build=tool.mode==='搭建'||tool.mode==='试搭'||tool.mode==='出题',layers=tool.mode==='分层'?layerCount(cubeRows(tool.models![0])).length:0;
   const respond=(i:number,j:number)=>{
     if(disabled||!mat||field.kind!=='cubeMarks')return;
     const next=mat.map(row=>[...row]);
@@ -128,6 +142,11 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
     <div data-paper-nav>
       {tool.goal&&<>
         <strong>用 {tool.goal.count} 块，已经摆了 {mat!.flat().reduce((a,x)=>a+x,0)} 块</strong>
+        {tool.mode==='出题'&&<svg viewBox="0 0 800 205" role="img" aria-label={'从'+tool.side+'面看'}>
+          <g transform="translate(400 78)"><CubeFace s={tool.look!}/>
+            <text y="110" fill={inkColor} textAnchor="middle" fontSize="33">从{tool.side}面看</text>
+          </g>
+        </svg>}
         {tool.goal.front&&<svg viewBox="0 0 800 218" role="img" aria-label="给定的视图">
           {[tool.goal.front,tool.goal.top].map((s,i)=>s&&<g key={i} transform={'translate('+(tool.goal!.top?250+i*300:400)+' 83)'}>
             <CubeFace s={s}/><text y="123" fill={inkColor} textAnchor="middle" fontSize="33">从{i?'上':'前'}面看</text>
@@ -156,5 +175,51 @@ export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
       </div>
       {build&&<small>下边是前排</small>}
     </div>}
+  </div>;
+}
+
+// 同伴只能看到两幅图。试搭的实物和上色顺序留在原卷，关闭小窗以后仍可修改。
+export function CubeQuestionLab({tool,blanks,ids,disabled,at,change}:{
+  tool:CubeViews;blanks:MathBlank[];ids:string[];disabled:boolean;at(id:string):Point[][];change(id:string,ink:Point[][]):void
+}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [model,dir,draw]=blanks,[base,pick,grid]=ids;
+  if(dir.kind!=='choice'||draw.kind!=='cubeMarks')return null;
+  const side=mathSelections(at(pick),dir.choices)[0];
+  const marked=readCubes(draw,at(grid))??readCubes(draw,[])!,sketch=cubeCode(trimCubes(marked));
+  const toggle=(i:number,j:number)=>{
+    if(disabled)return;
+    const next=marked.map(row=>[...row]);
+    next[i][j]=1-next[i][j];
+    change(grid,cubeInk(next));
+  };
+  return <div className="bk-cube-views">
+    <CubeViewsLab field={model} tool={tool} id={base} disabled={disabled} ink={at(base)} onChange={v=>change(base,v)}/>
+    <div data-paper-cell={pick}>
+      <div>{dir.label}</div>
+      <div className="bk-math-options">{dir.choices.map((s,i)=>
+        <button type="button" key={s} disabled={disabled} aria-pressed={side===s}
+          onClick={()=>change(pick,toggleChoice(dir,at(pick),i))}>画{s}</button>)}</div>
+    </div>
+    <div data-paper-cell={grid}>
+      <div>{side?'从'+side+'看':'选好方向再画图'} · 点格子涂色或擦掉</div>
+      <div className="bk-cube-grid" style={{gridTemplateColumns:'repeat('+draw.cols+',1fr)'}}>
+        {marked.map((row,i)=>row.map((v,j)=><button type="button" key={i*10+j} onClick={()=>toggle(i,j)}
+          disabled={disabled} aria-label={'画第'+(i+1)+'行第'+(j+1)+'格'} aria-pressed={!!v}/>))}
+      </div>
+    </div>
+    <div data-paper-nav className="bk-math-options">
+      <button type="button" disabled={!side||!sketch} onClick={()=>dialog.current?.showModal()}>只给同伴看两幅图</button>
+      <dialog ref={dialog} className="bk-cube-puzzle" aria-label="猜一猜我的摆法">
+        <div>用 {tool.goal!.count} 块积木，可以怎样摆？</div>
+        <svg role="img" aria-label="两幅视图" viewBox="0 0 570 270">
+          {[tool.look!,sketch].map((s,i)=>s&&<g key={i} transform={'translate('+(145+i*280)+' 105)'}>
+            <CubeFace s={s}/>
+            <text y="143" fill={inkColor} textAnchor="middle" fontSize="32">从{i?side:tool.side+'面'}看</text>
+          </g>)}
+        </svg>
+        <button type="button" onClick={()=>dialog.current?.close()}>回到积木</button>
+      </dialog>
+    </div>
   </div>;
 }

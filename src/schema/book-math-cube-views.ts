@@ -150,6 +150,37 @@ export function describeCubes(b:CubeMarks,ink:Point[][]){
   const m=readCubes(b,ink);
   return m&&ink.length?(b.limit===1?'从上到下涂格，1为涂色，0为空。':'从后排到前排，每个数字是该列的层数。')+cubeCode(m)+'。':'';
 }
+// 初始视图只有一层。以每次添一块的方式列出平铺的连通摆法，只消去平移，转动和翻面后要重新判断。
+// 备选答案逐列对齐，“另外一个方向”由孩子自己选，图必须来自同一组积木。
+export function cubePuzzles(count:number,side:CubeSide,look:string){
+  const choices=['上面',side==='左'?'前面':'左面'];
+  const none={choices,keys:[[],[],[]] as string[][],models:[] as string[]};
+  if(side==='上'||!/^1{1,4}$/.test(look)||count>4||count<2)return none;
+  let group=new Set(['1']);
+  for(let n=1;n<count;n++){
+    const next=new Set<string>();
+    for(const code of group){
+      const rows=cubeRows(code),pad=Array.from({length:rows.length+2},()=>Array<number>(rows[0].length+2).fill(0));
+      rows.forEach((r,i)=>r.forEach((v,j)=>{pad[i+1][j+1]=v;}));
+      rows.forEach((r,i)=>r.forEach((v,j)=>{
+        if(!v)return;
+        for(const [x,y] of [[j,i+1],[j+2,i+1],[j+1,i],[j+1,i+2]]){
+          if(pad[y][x])continue;
+          pad[y][x]=1;
+          next.add(cubeCode(trimCubes(pad)));
+          pad[y][x]=0;
+        }
+      }));
+    }
+    group=next;
+  }
+  const models=[...group].filter(s=>cubeFace(s,side)===look).sort();
+  const answers=models.flatMap(s=>{
+    const faces=cubeFaces(cubeRows(s)),all=faces.join('|');
+    return [[all,choices[0],faces[1]],[all,choices[1],faces[side==='左'?0:2]]];
+  });
+  return {choices,models,keys:[0,1,2].map(i=>answers.map(a=>a[i]))};
+}
 export const cubeLabels=['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩'];
 export function cubeSelection(models:string[],side:CubeSide,look:string){
   const faces=models.map(m=>cubeFace(m,side));
@@ -161,6 +192,10 @@ export function cubeLinks(s:string,beam:boolean,pictures:string[]){
 export function cubeViewsDrawing(t:CubeViews,plan:ReturnType<typeof layout>){
   if(t.mode==='转体'){
     for(const letter of 'ABCD')plan.add('turn',swipe([476,308],[723,308]),undefined,'转一转图'+letter+'，和左边比一比');
+  }else if(t.mode==='出题'){
+    plan.add('ready',tap(161,145),undefined,'先看已知的方向，想想几排、几层');
+    plan.add('move',tap(543,155),undefined,'摆出符合这幅图的一种组合体');
+    plan.add('turn',swipe([424,282],[696,282]),undefined,'在另一个方向画图，藏起积木让同学猜');
   }else if(t.mode==='试搭'){
     plan.add('ready',tap(176,152),undefined,'先按题目定下块数和方向');
     plan.add('move',swipe([472,255],[472,86]),undefined,'从贴着桌面的积木开始搭');

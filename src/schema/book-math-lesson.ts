@@ -180,6 +180,7 @@ import { areaPaintDrawing, paintedAreaMark } from './book-math-area-paint.ts';
 import { stackRowsDrawing } from './book-math-stack-rows.ts';
 import { tileProbeDrawing } from './book-math-tile-probe.ts';
 import { tileStudioDrawing, tileDraftMark } from './book-math-tile-studio.ts';
+import { chanceDrawDrawing } from './book-math-chance-draw.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -727,6 +728,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'tileStudio':
       tileStudioDrawing(tool, drawing);
+      break;
+    case 'chanceDraw':
+      chanceDrawDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

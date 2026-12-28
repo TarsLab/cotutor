@@ -170,6 +170,7 @@ import { pairGraphDrawing } from './book-math-pair-graph.ts';
 import { hundredWindowDrawing, windowNumbersMark } from './book-math-hundred-window.ts';
 import { areaTransformDrawing } from './book-math-area-transform.ts';
 import { areaRulerDrawing, rulerFootMark } from './book-math-area-ruler.ts';
+import { areaNumbersDrawing } from './book-math-area-numbers.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -687,6 +688,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'areaRuler':
       areaRulerDrawing(tool, drawing);
+      break;
+    case 'areaNumbers':
+      areaNumbersDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

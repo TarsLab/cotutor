@@ -164,6 +164,7 @@ import { cardMoverDrawing } from './book-math-card-mover.ts';
 import { patternBenchDrawing, patternTilesMark } from './book-math-pattern-bench.ts';
 import { tryValuesDrawing } from './book-math-try-values.ts';
 import { equalPanDrawing } from './book-math-equal-pan.ts';
+import { areaLettersDrawing } from './book-math-area-letters.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -663,6 +664,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'equalPan':
       equalPanDrawing(tool, drawing);
+      break;
+    case 'areaLetters':
+      areaLettersDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

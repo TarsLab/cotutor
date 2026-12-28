@@ -30,3 +30,27 @@ for(let i=0;i<18000;i++){
 }
 for(const s of ['(0.1+2)3+4','1.1+(2+3))','1+(2.0)','1.0+2.0+3−4−5','1.1×2+3','1+2+3','−1.1+2+3','01.1+2+3','4.−3+2'])assert.equal(decimalTrace(s),undefined);
 console.log('小数加减的括号、符号、逐步验算及题稿核对通过');
+
+import {mixWork} from '../src/schema/book-math-decimal-mix.ts';
+for(const [expression,route,pivot,after,results] of [
+  ['0.25×4.78×4','配对',undefined,'4.78×(0.25×4)',['4.78','1','4.78']],
+  ['0.65×202','分配',200,'0.65×200+0.65×2',['130','1.3','131.3']],
+  ['2.73×99','分配',100,'2.73×100−2.73×1',['273','2.73','270.27']],
+  ['4.75×99+4.75','提取',undefined,'(99+1)×4.75',['100','475']],
+  ['56×1.25','拆乘',8,'7×(8×1.25)',['10','70']],
+  ['6.1×3.6+3.6×3.9','提取',undefined,'(6.1+3.9)×3.6',['10','36']],
+  ['32.5×1.6+3','顺序',undefined,'32.5×1.6+3',['52','55']],
+  ['16−0.6×8','顺序',undefined,'16−0.6×8',['4.8','11.2']],
+  ['7.2÷(3.4+0.2)','顺序',undefined,'7.2÷(3.4+0.2)',['3.6','2']]
+] as const){
+  const t=decimalMixTool.parse({kind:'decimalMix',expression,route,pivot});
+  const w=mixWork(t)!;
+  assert.equal(w.rows[0].line,after);
+  assert.deepEqual(w.values,results);
+  const blanks=w.values.map(()=>({kind:'decimalKeys' as const,mode:'等值' as const,label:'填数'}));
+  assert.equal(decimalMixProblem(t,blanks,w.demo,w.values.map(v=>[v])),undefined);
+  assert.ok(decimalMixProblem(t,blanks,w.demo,w.values.map(()=>['9999'])));
+}
+for(const [expression,route,pivot] of [['1.2×1.4+0.2','提取'],['11.5÷3','顺序'],['1.23×5','配对'],['7.3×9','分配'],['4.8×10','拆乘',7]])
+  assert.ok(!decimalMixTool.safeParse({kind:'decimalMix',expression,route,pivot}).success);
+console.log('小数简算、配对回填和乘除加减混合计算通过');

@@ -1,13 +1,16 @@
-/** 小数加减混合按原式推导过程格和得数格，过程格只对应每一步新算出的数。 */
+/** 按原式核对各步得数。配对后按书上的顺序填写两个乘数与积。 */
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
-import {decimalTrace,type DecimalMix} from './book-math-decimal-mix.ts';
+import {decimalRoute} from './book-math-decimal-route.ts';
+import {decimalTrace,mixWork,type DecimalMix} from './book-math-decimal-mix.ts';
 export const decimalMixTool=z.strictObject({kind:z.literal('decimalMix'),final:z.literal(true).optional(),
-  expression:z.string().refine(s=>!!decimalTrace(s),'请给三至五项的小数加减式，最多一组小括号，各步得数不为负')});
+  route:z.enum(['顺序','分配','提取','配对','拆乘']).optional(),pivot:z.int().min(1).max(10000).optional(),
+  expression:z.string().max(35)}).refine(t=>t.route?!!decimalRoute(t):!t.pivot&&!!decimalTrace(t.expression),
+    '请核对小数各步运算、改写方式和计算范围，中间不取近似值');
 export function decimalMixProblem(t:DecimalMix,blanks:MathBlank[],demo:string[],keys:string[][]){
-  const w=decimalTrace(t.expression)!;
+  const w=mixWork(t)!;
   const select=!t.final&&w.choices.length>1;
-  const values=t.final?[w.result]:w.rows.map(r=>r.value);
+  const values=t.final?[w.result]:w.values;
   const [first]=blanks;
   if(demo.join()!==w.demo.join()||blanks.length!==values.length+Number(select)||
     (select&&(first.kind!=='choice'||first.many||first.choices.join()!==w.choices.join()||keys[0].join()!==w.rows[0].formula)))

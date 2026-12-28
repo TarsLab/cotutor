@@ -3,6 +3,7 @@
  * 不显示最短值或尚未连出的配对。触屏可依次点两端，也可从一个点拖向另一个点。
  */
 import { useRef, useState, type PointerEvent } from 'react';
+import { ballColors } from '../../schema/book-math-chance-draw.ts';
 import { CubeFace } from './book-math-cube-views.tsx';
 import { capturePencil } from './pencil.tsx';
 import { longPairs, linkWidth, networkSteps, diagramRoutes, roadLength, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
@@ -10,13 +11,18 @@ import type { BookInk } from '../../schema/index.ts';
 
 const ink = '#193f50', selected = '#087565', blue = '#1462aa', orange = '#b45b20';
 function Link({ g, edge, progress=1, road }: { g:Links; edge:Edge; progress?:number; road?:number|true }) {
-  const [p,q] = edge.map(i=>g.dots[i]);
+  let [p,q] = edge.map(i=>g.dots[i]);
+  if(g.rule==='boxes'){
+    const i=Math.min(...edge),j=Math.max(...edge),side=j<8?-1:1;
+    p={...g.dots[i],x:400+73*side,y:g.dots[i].y+(j%4-1.5)*12};
+    q={...g.dots[j],x:400+191*side,y:g.dots[j].y+(i-1.5)*11};
+  }
   const a = q.x-p.x, b = q.y-p.y;
   const vertical = Math.abs(a)<Math.abs(b);
   const x = (p.x+q.x)/2 + (vertical ? 43 : 0), y = (p.y+q.y)/2 + (vertical ? 1 : -16);
   return <g>
     <path d={'M'+p.x+' '+p.y+'l'+a*progress+' '+b*progress}
-      stroke={road ? g.map ? '#d5ad45' : '#cdd5cc' : selected} strokeWidth={road ? 12 : g.rule === 'path' ? 6.5 : 3.5} strokeLinecap="round"/>
+      stroke={road ? g.map ? '#d5ad45' : '#cdd5cc' : g.rule==='boxes'?['#216997','#b04d1c','#684db0','#186843'][Math.min(...edge)]:selected} strokeWidth={road ? 12 : g.rule === 'path' ? 6.5 : 3.5} strokeLinecap="round"/>
     {typeof road==='number' && <text x={x} y={y+2} fill={ink} fontSize="21">{road}米</text>}
   </g>;
 }
@@ -44,6 +50,12 @@ function Net({ g, edges, at, partial, previous, pictures }: { pictures?:string[]
         <rect x="-98" y="-66" width="196" height="132" rx="18" fill={i===at?'#fff5df':'#fffef9'} stroke={color} strokeWidth={i===at?8:4}/>
         {i<3?<text y="19" fontSize="56" fill={color}>{name}</text>:
           <g transform="scale(.73)"><CubeFace s={pictures[i-3]}/></g>}
+      </g>;
+      if(g.rule==='boxes'&&i<4)return <g key={i} data-dot={i} transform={`translate(${x} ${y})`}>
+        <rect x="-74" y="-36" width="148" height="72" rx="12" fill={i===at?'#fff0d2':'#f0f8fb'} stroke={color} strokeWidth={i===at?5:3}/>
+        <text x="-53" y="10" fontSize="28" fill={ink}>{i+1}</text>
+        {[...name].map((c,k)=><circle key={k} r="12" cx={-16+33*(k%3)} cy={k<3?-16:16}
+          stroke={ink} strokeWidth="1.3" fill={ballColors[c as keyof typeof ballColors]}/>)}
       </g>;
       const label = route && i === 0 ? '起点' : route && i === g.dots.length-1 ? '终点' : '';
       return <g key={i} data-dot={i}>
@@ -146,6 +158,20 @@ export function NetworkPaper({ g, pictures, id, ink, disabled, onChange }:Props)
         aria-pressed={i===at} aria-disabled={disabled} data-link-index={i} fill="transparent" tabIndex={disabled?-1:0}
         onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }}/>)}
     </svg>
+    {g.rule==='boxes'&&<div data-paper-nav>
+      <div className="bk-math-options">
+        {g.dots.slice(0,4).map(({name},i)=><button type="button" key={i} aria-pressed={at===i}
+          disabled={disabled} onClick={()=>select(i)}>{i+1}号盒 · {name}</button>)}
+      </div>
+      <div className="bk-math-options">
+        {g.dots.slice(4).map(({name},j)=>{
+          const boxes=edges.filter(e=>e.includes(4+j)).map(e=>Math.min(...e)+1).sort();
+          return <button type="button" key={j} aria-pressed={at===4+j} disabled={disabled} onClick={()=>select(4+j)}>
+            {name}{boxes.length?' · '+boxes.join('、')+'号':''}
+          </button>;
+        })}
+      </div>
+    </div>}
     {(compact || longPairs(g))&&<div className="bk-net-pairs" data-compact={compact||undefined} data-six={g.dots.length===12||undefined} data-paper-nav="">
       {[0,g.split!].map((from,col)=><div key={from} className="bk-math-options">
         {g.dots.slice(from,col?undefined:g.split).map(({name},j)=>{

@@ -108,3 +108,20 @@ assert.ok(linkProblem(six, [answer.replace('L','M')]));
 assert.ok(linkProblem({...six,rule:'pairs'}, [answer]));
 assert.ok(linkProblem({...six,dots:six.dots.map((p,i)=>i? p : {...p,x:99})}, [answer]));
 for (const [i,d] of six.dots.entries()) assert.ok(linkWidth(six,i)<=116 && linkWidth(six,i)>=17*d.name.length);
+
+const boxNames=['蓝蓝红蓝红红','黄黄黄黄黄黄','蓝蓝蓝蓝蓝蓝','蓝红黄蓝红黄','一定摸到黄球','可能摸到黄球','可能摸到红球','不可能摸到红球',
+  '一定摸到蓝球','可能摸到蓝球','不可能摸到蓝球','不可能摸到黄球'];
+const boxes:Links={kind:'links',label:'摸球连线',rule:'boxes',split:4,
+  dots:boxNames.map((name,i)=>({name,x:[400,108,692][Math.floor(i/4)],y:44+i%4*84}))};
+const related:Edge[]=[[0,6],[0,9],[0,11],[1,4],[1,7],[1,10],[2,7],[2,8],[2,11],[3,5],[3,6],[3,9]];
+assert.deepEqual(networkSteps(boxes).flat(),related);
+assert.equal(linkProblem(boxes,[edgeKey(related)]),undefined);
+assert.equal(networkDemo(boxes),'3+3+3+3=12');
+assert.ok(linkProblem(boxes,[edgeKey(related.slice(1))]));
+assert.ok(linkProblem({...boxes,split:5},[edgeKey(related)]));
+const reversed=related.map(([i,j]):Edge=>[j,i]).reverse();
+assert.equal(mathMark(boxes,linkInk(reversed)),edgeKey(related));
+assert.equal(joinDots(boxes,related,6,3).length,11);
+assert.equal(joinDots(boxes,related,0,1).length,12);
+assert.equal(joinDots(boxes,related,1,5).length,13);
+assert.equal(mathMark(boxes,linkInk([[0,5],[5,0]])),undefined);

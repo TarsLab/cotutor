@@ -9,7 +9,7 @@ const dot = z.strictObject({
   name: z.string().trim().min(1).max(13).regex(/^[^\r\n]+$/),
 });
 export const linksShape = {
-  kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match']),
+  kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match','boxes']),
   dots:z.array(dot).min(2).max(12), split:z.int().min(1).max(9).optional(),
   equalDecimals:z.literal(true).optional(), unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
   map:z.enum(['任意','最近','最远']).optional(),
@@ -33,7 +33,14 @@ export function networkDemo(g: Links) {
 
 export function linkProblem(g: Links, keys: string[]) {
   const n = g.dots.length;
-  if (n > 10 && (n !== 12 || g.rule !== 'match' || !g.unique || g.split !== 6 ||
+  if(g.rule==='boxes'){
+    if(n!==12||g.split!==4||new Set(g.dots.map(p=>p.name)).size!==n||
+      g.dots.some(({name,x,y},i)=>x!==[400,108,692][Math.floor(i/4)]||y!==44+i%4*84||
+        (i<4?!/^[红黄蓝绿]{6}$/.test(name):!/^(一定|可能|不可能)摸到[红黄蓝绿]球$/.test(name))))return '四盒各放六个球，两侧各列四个说法';
+    const lines=networkSteps(g);
+    if(lines.length!==4||new Set(lines.flat().map(e=>e[1])).size!==8)return '每个盒子和说法都要有能连的另一端';
+  }
+  if (n > 10 && g.rule!=='boxes' && (n !== 12 || g.rule !== 'match' || !g.unique || g.split !== 6 ||
       g.dots.some((p,i) => p.name.length > 6 || linkWidth(g,i) < p.name.length*17 ||
         g.dots.slice(0,i).some(q => Math.abs(p.y-q.y) < 60 && Math.abs(p.x-q.x) < 122))))
     return '十二点请排为六组独立配对，点框之间留空';
@@ -42,7 +49,7 @@ export function linkProblem(g: Links, keys: string[]) {
         j<i && Math.abs(y-q.y)<60 && Math.abs(x-q.x)<(linkWidth(g,i)+linkWidth(g,j))/2+6))))
     return '长读法请在配对图中分列放置，给字框留出足够空间';
   if (g.dots.some(({x,y},i)=>g.dots.slice(0,i).some(p=>Math.hypot(x-p.x,y-p.y) < 60))) return '图中两个点太近';
-  if ((g.rule === 'path') !== !!(g.roads||g.segments) || !!g.map!==!!g.segments || g.map&&g.roads || (g.rule === 'match' || g.rule === 'cross') !== !!g.split ||
+  if ((g.rule === 'path') !== !!(g.roads||g.segments) || !!g.map!==!!g.segments || g.map&&g.roads || (g.rule === 'match' || g.rule === 'cross' || g.rule === 'boxes') !== !!g.split ||
       g.split && g.split >= n || g.unique && (g.rule !== 'match' || g.split! * 2 > n) ||
       g.distinct && g.rule !== 'cross') return '连线的分组、限制或道路与题型不符';
   if (g.map && (g.dots.some(d=>d.y>279||d.name.length>1)||

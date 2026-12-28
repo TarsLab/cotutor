@@ -12,6 +12,7 @@ export type Edge = [number,number];
 export const longPairs=(g:Links)=>g.rule==='match'&&(g.dots.length===12||g.dots.some(p=>p.name.length>9));
 export function linkWidth(g:Links,i:number){
   const {x,name}=g.dots[i];
+  if(g.rule==='boxes')return i<4?148:202;
   return Math.min(g.dots.length===12?116:longPairs(g)?336:142,Math.max(50,name.length*25+22),2*(Math.min(x,800-x)-4));
 }
 type Ink = [number, number][][];
@@ -108,13 +109,23 @@ export function diagramRoutes(g: Links, which=g.map) {
   return all.filter(r=>Math.abs(r.length-best)<1e-7);
 }
 
+/** 一定、可能、不可能是这张分类图中互斥的三类。图上允许自由改连，只在示范和核对时判断。 */
+export function boxFits(balls:string,sentence:string){
+  const color=sentence.at(-2);
+  if(!color)return false;
+  const all=[...balls].every(c=>c===color);
+  return sentence.startsWith('一定')?all:sentence.startsWith('不可能')?!balls.includes(color):
+    !all&&balls.includes(color);
+}
+
 export function networkSteps(g: Links): Edge[][] {
   if(g.map)return diagramRoutes(g)[0]?.edges.map(edge=>[edge])??[];
   if (g.rule === 'path') return shortestRoutes(g)[0]?.edges.map(edge=>[edge]) ?? [];
   const groups: Edge[][] = [];
   for (let i=0; i<g.dots.length; i++) {
     const row: Edge[] = [];
-    for (let j=i+1; j<g.dots.length; j++) if (canJoin(g,i,j)) row.push([i,j]);
+    for (let j=i+1; j<g.dots.length; j++) if (canJoin(g,i,j) &&
+      (g.rule!=='boxes'||boxFits(g.dots[i].name,g.dots[j].name))) row.push([i,j]);
     if (row.length) groups.push(row);
   }
   return groups;
@@ -124,6 +135,6 @@ export function networkDrawing(g: Links, plan: ReturnType<typeof layout>) {
   for (const row of networkSteps(g)) {
     const [a,b] = row[0], p = g.dots[a], q = g.dots[b];
     if (g.rule === 'path') plan.add('group', swipe([p.x,p.y],[q.x,q.y]),undefined,'沿着道路走到下一站');
-    else plan.add('ready', tap(p.x,p.y),undefined,'从这个点出发，连尚未配过的点');
+    else plan.add('ready', tap(p.x,p.y),undefined,g.rule==='boxes'?'从这个盒子出发，找出两边符合的说法':'从这个点出发，连尚未配过的点');
   }
 }

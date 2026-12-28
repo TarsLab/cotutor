@@ -70,7 +70,7 @@ export function pixelStorage(score:Step){
 }
 
 export function pixelLoop(node:Step,resolve:Resolve,charge:(cost?:number,depth?:number)=>number):Run|undefined{
-  if(typeof WebAssembly==='undefined'||!hasPixelStore(node))return;
+  if(typeof WebAssembly==='undefined'||!Array.isArray(node)||(node[0]!=='block'&&!hasPixelStore(node)))return;
   const variants:Run[]=[];
   let done=false;
   return (frame,host)=>{
@@ -115,7 +115,10 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
   const unique=(k:string)=>{if(locals.has(k)||typeof k!=='string')unsupported();};
   function bind(k:string){unique(k);const i=slot();locals.set(k,i);put(i);}
   function source(n:any):Reader{
-    if(n[0]==='$'&&!locals.has(n[1]))return resolve(n[1])??unsupported();
+    if(n[0]==='$'&&!locals.has(n[1])){
+      if(batch&&!scope&&n[1]===grid?.name)unsupported();
+      return resolve(n[1])??unsupported();
+    }
     if(n[0]==='.'&&typeof n[2]==='string'&&!rejected.has(n[2])){
       const read=source(n[1]),k=n[2];
       return f=>{
@@ -138,7 +141,7 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
       externals.set(key,l);fields.push(0);
       checks.push(f=>{
         const v=accessor(f);
-        if(typeof v!=='number'&&typeof v!=='boolean')return false;
+        if(typeof v!=='number'&&(batch||typeof v!=='boolean'))return false;
         fields[i]=Number(v);return true;
       });
       if(i>=header/8)unsupported();
@@ -148,9 +151,11 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
   }
 
   // 以局部变量作扫描起点的短循环常见于三角网格，单帧会调用数千次，不能为每个三角形复制整张深度图。
-  const resident=localBounds(node)?mapped.get(host)?.pool:undefined;
+  // 网格批次与描边可以一次处理整幅画，使用暂存区以便同时容纳普通数组和多个视图。
+  const batch=node[0]==='block';
+  const resident=!batch&&localBounds(node)?mapped.get(host)?.pool:undefined;
   const short=typeof node[2]?.[2]==='number'&&node[2][2]<=64;
-  const direct=!resident&&(short||localBounds(node)||(copied.get(host)??0)>=copyLimit);
+  const direct=!batch&&!resident&&(short||localBounds(node)||(copied.get(host)??0)>=copyLimit);
   type Span={data:Pixels; offset:number; length:number; width:number; dirty:boolean};
   type Region={span:Span; base?:number; limit?:number};
   const spans:Span[]=[], buffers=new Map<string,Region>();
@@ -162,10 +167,15 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
   });
   let bytesUsed=header;
   const widthOf=(v:any)=>v instanceof Uint8ClampedArray?1:v instanceof Float32Array?4:Array.isArray(v)?8:0;
+  // 一个 ArrayBuffer 可包含互不相交的深度和颜色视图。只有字节区间重叠时不能分开复制。
+  function overlaps(a:Pixels,b:Pixels){
+    return !Array.isArray(a)&&!Array.isArray(b)&&a.buffer===b.buffer&&
+      a.byteOffset<b.byteOffset+b.byteLength&&b.byteOffset<a.byteOffset+a.byteLength;
+  }
   function reserve(read:Reader):Span{
     const data=read(sample),width=widthOf(data);
     if(!width||!data.length||spans.length>=48)unsupported();
-    if(!resident&&width!==8&&spans.some(s=>!Array.isArray(s.data)&&s.data.buffer===data.buffer))unsupported();
+    if(!resident&&spans.some(s=>overlaps(s.data,data)))unsupported();
     if(resident&&(data.buffer!==resident.buffer||data.byteOffset<header))unsupported();
     const span={data,width,length:data.length,offset:resident?data.byteOffset:direct?spans.length:bytesUsed,dirty:false};
     if(!direct&&!resident)bytesUsed+=Math.ceil(data.length*width/8)*8;
@@ -182,8 +192,9 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
   }
   function region(n:any,write=false){
     const key=scope+JSON.stringify(n);
-    if(!buffers.has(key))buffers.set(key,{span:reserve(source(n))});
-    const r=buffers.get(key)!;
+    const ref=refOf(n);
+    if(!ref&&!buffers.has(key))buffers.set(key,{span:reserve(source(n))});
+    const r=ref?('array' in ref?ref.array:unsupported()):buffers.get(key)!;
     if(write){
       if(r.span.width===8)unsupported();
       r.span.dirty=true;
@@ -317,6 +328,8 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
     const key=scope+JSON.stringify(callee);
     if(!seenFns.has(key)){seenFns.add(key);checks.push(f=>ref(f)===fn);}
     if(!scalar.has(name)||fn!==(builtins[name]??Math[name as keyof Math])){
+      // 批次只展开直接调用的画笔，顶点投影和着色表达式限于无副作用的内置数学运算。
+      if(batch)unsupported();
       if(!closures.has(fn)){
         const c=scoreClosure(fn)??unsupported();
         captures.set(closures.size+1,c);
@@ -338,6 +351,126 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
       for(const arg of args)value(arg);
       emit(0x10,functions.get(tag)!);
     }
+  }
+  // 负槽只表示编译期引用。行、顶点、缓冲区都不能作为数值使用，也不能自行构造地址。
+  type Ref={row:number}|{point:number}|{array:Region};
+  const refs:Ref[]=[];
+  const reference=(r:Ref)=>-1-refs.push(r);
+  const deref=(id:number)=>refs[-id-2]; // -1 保留给不允许数值读取的局部对象。
+  const refOf=(n:any)=>n[0]==='$'?deref(locals.get(n[1])??0):undefined;
+  let grid:{read:Reader;name:string;rows:number;cols:number}|undefined;
+  const columns=new Map<string,number>(),inputsByKey=new Map<string,number>();
+  function column(k:string){
+    return columns.get(k)??unsupported();
+  }
+  // 输入按字段铺成双精度列，行列分别检查。输出是本次调用的局部投影表，绝不回写原顶点。
+  function pack(f:Frame,buffer:ArrayBuffer){
+    const {read,rows,cols}=grid!,table=read(f);
+    if(!Array.isArray(table)||table.length!==rows)return false;
+    const data=new Float64Array(buffer);
+    let at=0;
+    for(let j=0;j<rows;j++){
+      const row=table[j];
+      if(!Array.isArray(row)||row.length!==cols)return false;
+      for(let i=0;i<cols;i++){
+        const point=row[i];
+        if(!point||Object.getPrototypeOf(point)!==null)return false;
+        for(const [k,offset] of inputsByKey){
+          const value=point[k];
+          if(typeof value!=='number')return false;
+          data[offset/8+at]=value;
+        }
+        at++;
+      }
+    }
+    return true;
+  }
+  function project(binding:any){
+    const [name,map]=binding[1],outer=map[3],inner=outer?.[2]?.[1],fn=inner?.[3];
+    const one=(f:any)=>f?.[0]==='fn'&&f[1].length===1&&f[1][0][1][0]==='void'&&!f[1][0][2];
+    const row=outer?.[1]?.[0]?.[0],pattern=fn?.[1]?.[0]?.[0],body=fn?.[2];
+    if(!host.reserveGrid||map[1]?.[0]!=='$'||map.length!==4||!one(outer)||typeof row!=='string'||outer[2][0]!=='return'||
+      inner?.[0]!=='method'||inner[1]?.[0]!=='$'||inner[1][1]!==row||inner[2]!=='map'||inner.length!==4||
+      !one(fn)||pattern?.[0]!=='fields'||body?.[0]!=='block'||body.at(-1)?.[0]!=='return'||
+      body.at(-1)[1][0]!=='object')unsupported();
+    const read=source(map[1]),v=read(sample);
+    if(!Array.isArray(v)||!Array.isArray(v[0])||!v[0].length||v.length*v[0].length>65536)unsupported();
+    const rows=v.length,cols=v[0].length,count=rows*cols;
+    grid={read,name,rows,cols};
+    const space=()=>{
+      const offset=bytesUsed;bytesUsed+=count*8;
+      if(bytesUsed>pages*65536||inputsByKey.size+columns.size>=32)unsupported();
+      return offset;
+    };
+    // 两层 map 分别调用一次行回调和每个点的回调，和解释器共用调用深度与帧额度。
+    maxDepth=2;budget(rows+count);
+    const index=slot();
+    emit(...f64(0));put(index);
+    emit(0x03,0x40);
+    unique(row);locals.set(row,-1);
+    for(const [key,local,def] of pattern.slice(1)){
+      if(def[0]!=='void'||typeof local!=='string'||rejected.has(key))unsupported();
+      if(!inputsByKey.has(key))inputsByKey.set(key,space());
+      get(index);emit(0xaa,0x2b,3,...u(inputsByKey.get(key)!));bind(local);
+    }
+    for(const part of body.slice(1,-1)){
+      if(part[0]!=='bind')unsupported();
+      run(part);
+    }
+    for(const [key,x] of body.at(-1)[1].slice(1)){
+      if(columns.has(key)||rejected.has(key))unsupported();
+      const offset=space();columns.set(key,offset);
+      get(index);emit(0xaa);value(x);emit(0x39,3,...u(offset));
+    }
+    get(index);emit(...f64(8),0xa0,0x22,...u(index),...f64(count*8),0x63,0x0d,0,0x0b);
+    locals.clear();
+  }
+  // 先限行再限列，避免超出一行的下标落在下一行或相邻的字段列。
+  function checkedIndex(n:any,length:number){
+    const i=slot();value(n);put(i);
+    get(i);emit(0x9d);get(i);emit(0x61);get(i);emit(...f64(0),0x66,0x71);
+    get(i);emit(...f64(length),0x63,0x71,0x45,0x04,0x40,0x00,0x0b);
+    get(i);
+  }
+  function gridIndex(n:any):number{
+    const [,obj,at]=n;
+    const base=obj[0]==='index'?deref(gridIndex(obj)):refOf(obj);
+    const i=slot();
+    if(base){
+      if(!('row' in base))return unsupported();
+      checkedIndex(at,grid!.cols);get(base.row);emit(0xa0,...f64(8),0xa2);put(i);
+      return reference({point:i});
+    }
+    if(!grid||obj[0]!=='$'||locals.has(obj[1])||grid.name!==obj[1])return unsupported();
+    checkedIndex(at,grid.rows);emit(...f64(grid.cols),0xa2);put(i);
+    return reference({row:i});
+  }
+  // 将一批相同画笔调用放进同一段循环。被调用者只能取顶点字段和原有视图，
+  // 自由变量依然按定义处解析；早退只越过本次调用，循环和调用分别扣费。
+  function paintCall(n:any){
+    if(depth||scope||n[1][0]!=='$'||++expanded>80)unsupported();
+    const read=source(n[1]),fn=read(sample),captured=scoreClosure(fn)??unsupported();
+    const [,params,body]=captured.node as any;
+    if(body[0]!=='block'||params.length!==n.length-2||!hasPixelStore(body))unsupported();
+    checks.push(f=>read(f)===fn);
+    const entries=new Map<string,number>();
+    for(const [i,[k,d,rest]] of params.entries()){
+      if(typeof k!=='string'||d[0]!=='void'||rest)unsupported();
+      const arg=n[i+2];
+      entries.set(k,arg[0]==='index'?gridIndex(arg):reference({array:region(arg)}));
+    }
+    const outer={locals,resolve,scope};
+    locals=entries;resolve=k=>()=>captured.read(k);scope=-expanded;
+    budget();maxDepth=Math.max(maxDepth,1);
+    emit(0x02,0x40);
+    for(const part of body.slice(1)){
+      if(part[0]==='if'&&part[2][0]==='return'&&part[2][1][0]==='void'&&part[3].length===1&&part[3][0]==='block'){
+        condition(part[1]);emit(0x0d,0);
+      }else if(part[0]==='bind')run(part);
+      else if(part[0]==='loop')nested(part,0);
+      else unsupported();
+    }
+    emit(0x0b);({locals,resolve,scope}=outer);
   }
   function condition(n:any){
     const op=n[0];
@@ -371,10 +504,16 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
     get(result);emit(0xaa,0x05);get(result);emit(0x10,int32,0xaa,0x0b);
   }
   function value(n:any):void{
+    // 批次中的标量还会用作网格下标。布尔值可以控制分支，但不可作为数值槽或下标。
+    if(batch&&(typeof n==='boolean'||n?.[0]==='pre!'||Object.hasOwn(compare,n?.[0])))unsupported();
     if(typeof n==='number'||typeof n==='boolean'){emit(...f64(Number(n)));return;}
     if(!Array.isArray(n))return unsupported();
     const [op,a,b,c]=n;
     if(op==='$'&&locals.has(a)){const i=locals.get(a)!;if(i<0)unsupported();get(i);return;}
+    if(op==='.'&&batch){
+      const point=refOf(a);
+      if(point&&'point' in point){get(point.point);emit(0xaa,0x2b,3,...u(column(b)));return;}
+    }
     if(op==='$'||op==='.')return external(n);
     if(op==='index'){value(b);put(pos);index(region(a),pos,false);if(direct)emit(0x10,load);return;}
     if(op==='call')return invoke(a,n.slice(2));
@@ -387,7 +526,7 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
       emit(0x04,0x7c);value(b);emit(0x05);get(temp);emit(0x0b);return;
     }
     if(Object.hasOwn(compare,op)||op==='pre!'){condition(n);emit(0xb8);return;}
-    if(op==='='&&a[0]==='index'&&!depth)return save(a,b,op);
+    if(op==='='&&a[0]==='index'&&!depth&&!batch)return save(a,b,op);
     // 例如带数值种子的纸纹函数。只允许写自己的数值槽，完成后才把最终种子写回。
     if(op==='='&&a[0]==='$'&&depth&&!locals.has(a[1])){
       const name=a[1],key=scope+JSON.stringify(a);
@@ -416,6 +555,12 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
   }
   function change(n:any){
     const [op,a,b]=n;
+    if(batch&&!scope&&op==='call')return paintCall(n);
+    if(batch&&!scope&&op==='='&&a[0]==='.'){
+      const point=refOf(a[1]);
+      if(!point||!('point' in point))return unsupported();
+      get(point.point);emit(0xaa);value(b);emit(0x39,3,...u(column(a[2])));return;
+    }
     if(op===','){change(a);change(b);return;}
     if(!['=','+=','*=','-=','post++','post--','pre++','pre--'].includes(op))unsupported();
     if(a[0]==='index'){
@@ -445,7 +590,8 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
       case 'bind':
         for(const [key,v] of n.slice(1)){
           if(Array.isArray(key)&&key[0]==='fields'){selectFields(key,v);continue;}
-          if(v[0]==='void')emit(...f64(NaN));else value(v);
+          if(batch&&!scope&&v[0]==='index'){unique(key);locals.set(key,gridIndex(v));continue;}
+          if(v[0]==='void'&&!batch)emit(...f64(NaN));else value(v);
           bind(key);
         }
         return;
@@ -474,7 +620,11 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
       default:unsupported();
     }
   }
-  run(node);
+  if(batch){
+    project(node[1]);
+    for(const loop of node.slice(2))nested(loop,0);
+    if(writes.size||!spans.some(s=>s.dirty))unsupported();
+  }else run(node);
   emit(0x10,remaining);get(fuel);emit(0xa1,0x10,tick,0x1a);
   for(const [id,w] of writes){
     if(compared.has(w.name)||[...externals.keys()].some(k=>k!==id&&k.endsWith(JSON.stringify(['$',w.name]))))unsupported();
@@ -501,6 +651,7 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
     const total=(copied.get(host)??0)+2*(bytesUsed-header);
     if(total>copyLimit){copied.set(host,copyLimit);return false;}
     copied.set(host,total);
+    if(grid&&!pack(f,pool.buffer))return false;
     const raw=new Uint8Array(pool.buffer,0,bytesUsed);
     for(let i=0;i<spans.length;i++){
       const {data,offset}=spans[i];
@@ -509,11 +660,12 @@ function build(node:any,resolve:Resolve,charge:(cost?:number,depth?:number)=>num
         // 同一组像素经不同变量别名引用时，分开复制会丢写入顺序。
         for(let j=0;j<i;j++){
           const other=spans[j].data;
-          if(!Array.isArray(other)&&other.buffer===data.buffer)return false;
+          if(overlaps(other,data))return false;
         }
         raw.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),offset);
       }
     }
+    if(grid)host.reserveGrid!(grid.rows*(grid.cols+1));
     exec();
     for(const {dirty,data,offset} of spans)if(dirty&&!Array.isArray(data)){
       new Uint8Array(data.buffer,data.byteOffset,data.byteLength).set(raw.subarray(offset,offset+data.byteLength));

@@ -13,6 +13,7 @@ type Frame = Value[];
 type Eval = (frame:Frame)=>Value;
 type PixelLoop=(frame:Frame,host:PaintHost)=>boolean;
 export interface PaintHost {
+  reserveGrid?:(cells:number)=>void; // 投影表消去后，仍按两层 map 的合计长度扣点组额度。
   pixelLoop?:(node:Step,resolve:(name:string)=>Eval|undefined,charge:(cost?:number,depth?:number)=>number)=>PixelLoop|undefined;
   globals:Record<string,Value>;
   get:(object:Value,key:string)=>Value;
@@ -354,13 +355,48 @@ export function linkScore(data:Animation,renderer:string) {
       default:return invalid('运算 '+op);
     }
   }
+  function accelerated(n:Step,s:Scope,fallback:Eval):Eval{
+    let kernel:PixelLoop|undefined|null=null;
+    return f=>{
+      if(kernel===null)kernel=host.pixelLoop?.(n,name=>{
+        const ref=slot(s,name,false);
+        if(ref)return ref.get;
+        if(globals.has(name))return ()=>host.globals[name];
+      },charge);
+      if(!kernel?.(f,host))return fallback(f);
+    };
+  }
+  // 只有局部投影表的全部使用者都是紧随其后的扫描，才允许画笔省去中间对象。
+  // 原语句仍逐条链接，包含闭包捕获、参数和字段检查，任一条件不符即原样执行。
+  function statements(parts:Value[],sub:Scope){
+    const body:Eval[]=[];
+    let tried=false;
+    for(let i=0;i<parts.length;i++){
+      const n=parts[i];
+      if(n[0]==='def')continue;
+      const first=statement(n,sub);
+      const name=n[1]?.[0],init=n[1]?.[1];
+      if(tried||n[0]!=='bind'||n.length!==2||typeof name!=='string'||init?.[0]!=='method'||init[2]!=='map'||
+         init[3]?.[2]?.[1]?.[2]!=='map'||parts[i+1]?.[0]!=='loop'){body.push(first);continue;}
+      // 每个块最多扫描一次，避免大量相邻声明造成二次方开销。
+      tried=true;
+      const uses=(x:Value):boolean=>Array.isArray(x)&&((x[0]==='$'&&x[1]===name)||x.some(uses));
+      let end=i+1;
+      while(parts[end]?.[0]==='loop'&&uses(parts[end]))end++;
+      if(end===i+1||parts.some((x,j)=>(j<=i||j>=end)&&uses(x))){body.push(first);continue;}
+      const group=parts.slice(i,end),runs=[first,...group.slice(1).map(x=>statement(x,sub))];
+      body.push(accelerated(['block',...group],sub,sequence(runs)));
+      i=end-1;
+    }
+    return body;
+  }
   function statement(n:Value,s:Scope):Eval{
     const [op,a,b,c,d]=branch(n);
     switch(op){
       case 'block':{
         const sub=inner(s),parts=n.slice(1),defs=parts.filter((x:Step)=>branch(x)[0]==='def');
         const ids=defs.map((x:Value)=>declare(sub,x[1]));
-        const body=parts.filter((x:Step)=>branch(x)[0]!=='def').map((v:Step)=>statement(v,sub));
+        const body=statements(parts,sub);
         return sequence([...defs.map((x:Value,i:number)=>{
           const make=expr(x[2],sub);
           return (f:Frame)=>{f[ids[i]]=make(f);};
@@ -387,15 +423,8 @@ export function linkScore(data:Animation,renderer:string) {
       case 'loop':{
         // 延迟绘制的闭包要保留本轮坐标。只给含闭包的循环创建逐轮环境，其余像素循环复用局部槽。
         const capture=containsFunction(d);
-        let kernel:PixelLoop|undefined|null=null;
         const sub=inner(s,capture),init=statement(a,sub),test=expr(b,sub),update=expr(c,sub),body=statement(d,sub);
-        return f=>{
-          if(kernel===null)kernel=host.pixelLoop?.(n,name=>{
-            const ref=slot(s,name,false);
-            if(ref)return ref.get;
-            if(globals.has(name))return ()=>host.globals[name];
-          },charge);
-          if(kernel?.(f,host))return;
+        return accelerated(n,s,f=>{
           if(capture)f=[f];
           for(init(f);test(f);update(f)){
             charge();
@@ -404,7 +433,7 @@ export function linkScore(data:Animation,renderer:string) {
             if(r!==undefined&&r!==next)return r;
             if(capture)f=f.slice();
           }
-        };
+        });
       }
       case 'each':{
         const capture=containsFunction(c);

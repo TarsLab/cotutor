@@ -59,7 +59,7 @@ function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement,data:Animation)
   const from=(src:V,fn:V)=>Array.from({length:allocate(src.length)},(v,i)=>fn(v,i));
   const viewport=Object.create(null);
   const api:PaintHost={
-    pixelLoop,
+    pixelLoop,reserveGrid:allocate,
     globals:dict({
       undefined,Infinity,NaN,parseInt,viewport,brushes:pens,
       Math:dict(Object.fromEntries(numbers.map(k=>[k,Math[k as keyof Math]]))),

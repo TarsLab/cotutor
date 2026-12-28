@@ -6,6 +6,7 @@ import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import { computedRow } from '../../schema/book-math-computed-row.ts';
 import { lawMismatches } from '../../schema/book-math-operation-law.ts';
+import { exchangeMismatch } from '../../schema/book-math-exchange-sheet.ts';
 import { surveyMismatch } from '../../schema/book-math-survey-product.ts';
 import { priceMismatches } from '../../schema/book-math-book-price.ts';
 import { splitMismatches } from '../../schema/book-math-split-product.ts';
@@ -77,6 +78,7 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
   if (row && row.kind !== 'numberWorkshop') {
     const clean=values.map(v=>mathText(v!));
     const mismatch=row.kind==='operationLaw'?lawMismatches(row,clean):
+      row.kind==='exchangeSheet'?exchangeMismatch(row,clean):
       row.kind==='surveyProduct'?surveyMismatch(row,clean):
       row.kind==='bookPrice'?priceMismatches(clean):splitMismatches(row,clean);
     if (!mismatch)return {verdict:'unclear'};

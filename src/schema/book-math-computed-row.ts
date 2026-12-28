@@ -5,6 +5,6 @@ import {isNumberTable} from './book-math-number-workshop.ts';
 
 export function computedRow(part:MathPart){
   const {tool}=part;
-  if(tool.kind==='surveyProduct'||tool.kind==='bookPrice'||tool.kind==='splitProduct'||tool.kind==='numberWorkshop'&&isNumberTable(part))return tool;
+  if(tool.kind==='exchangeSheet'||tool.kind==='surveyProduct'||tool.kind==='bookPrice'||tool.kind==='splitProduct'||tool.kind==='numberWorkshop'&&isNumberTable(part))return tool;
   return lawExample(part);
 }

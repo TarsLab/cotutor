@@ -54,6 +54,7 @@ import { RateStripLab } from './book-math-rate-strip.tsx';
 import { TierCostLab } from './book-math-tier-cost.tsx';
 import { DecimalDivideLab } from './book-math-decimal-divide.tsx';
 import { WholePortionsLab } from './book-math-whole-portions.tsx';
+import { ExchangeSheetLab } from './book-math-exchange-sheet.tsx';
 import { SurveyProductLab } from './book-math-survey-product.tsx';
 import { DecimalProductLab, DotPaper } from './book-math-decimal-product.tsx';
 import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx';
@@ -190,7 +191,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const sideRoom = new Set<MathTool['kind']>([
-  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
   'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
@@ -229,6 +230,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'tierCost' && <TierCostLab tool={part.tool}/>}
       {part.tool.kind === 'decimalDivide' && <DecimalDivideLab tool={part.tool}/>}
       {part.tool.kind === 'wholePortions' && <WholePortionsLab tool={part.tool}/>}
+      {part.tool.kind === 'exchangeSheet' && <ExchangeSheetLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'surveyProduct' && <SurveyProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'decimalProduct' && (part.tool.work || part.tool.mode === '变倍' || part.tool.mode === '验算') &&
         <DecimalProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}

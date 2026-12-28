@@ -67,7 +67,9 @@ try {
   await writeFile(third.mp3, Buffer.alloc(third.bytes.length));
   await maintainGuides(ws, () => false);
   assert.equal(await active(), third.dir);
-  await maintainGuides(ws, () => true);
+  await maintainGuides(ws, () => true, []);
+  assert.equal(await active(), third.dir, '未上架的册不做日常巡检');
+  await maintainGuides(ws, () => true, [source]);
   assert.equal(await active(), first.dir, '录音等长损坏');
   assert.equal(await blocked(3), true);
   const fourth = await install(4);

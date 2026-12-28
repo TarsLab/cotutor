@@ -134,12 +134,12 @@ export async function parentMemberRoute(method: string, url: URL, ctx: AppContex
       if (!input.success) return bad('请选择目录中的一册基础分块。');
       if (path === '/textbooks/preview') return { status: 200, json: await previewMemberTextbook(input.data) };
       if (path === '/textbooks/compare') return { status: 200, json: await compareMemberTextbook(ctx.ws, input.data) };
-      return { status: 200, json: await installMemberTextbook(ctx.ws, input.data) };
+      return { status: 200, json: await installMemberTextbook(ctx.ws, input.data, () => ctx.ws) };
     }
     if (path === '/textbooks/update' && method === 'POST') {
       const input = bookUpdate.safeParse(body);
       if (!input.success) return bad('请确认本次更新，选择要采用新版的冲突页。');
-      return { status: 200, json: await updateMemberTextbook(ctx.ws, input.data) };
+      return { status: 200, json: await updateMemberTextbook(ctx.ws, input.data, () => ctx.ws) };
     }
     if (path === '/textbooks/rollback' && method === 'POST') {
       const input = bookRollback.safeParse(body);

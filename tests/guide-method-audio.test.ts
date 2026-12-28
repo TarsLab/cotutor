@@ -85,6 +85,18 @@ try {
   assert.equal(get.status, 200);
   assert.doesNotMatch(get.body!.toString(), /textSha256|clips/);
   assert.equal(JSON.parse(get.body!.toString()).methods.length, 2);
+  ctx.ws.config.tutors[tutor].hidden = true;
+  for (const program of ['0', '1']) {
+    const hidden = await route('GET', '/api/kid/textbook/guide?' +
+      new URLSearchParams({ b: file, page: '1', id: zone, generation, program }), ctx);
+    assert.equal(hidden.status, 404, '撤下后不能用旧地址取讲稿或程序');
+  }
+  const lines = await route('GET', '/api/kid/textbook/lines?' +
+    new URLSearchParams({ b: file, p: '1-2', e: lesson, generation }), ctx);
+  assert.equal(lines.status, 200, '旧课还能看原页');
+  assert.doesNotMatch(JSON.stringify(lines.json), /"explanation"|"programs"|"clips"|"activities"|"generation"/);
+  assert.equal((lines.json as { zones: { zones: { id: string }[] }[] }).zones[0].zones[0].id, zone, '沿用原题区定位旧笔迹');
+  ctx.ws.config.tutors[tutor].hidden = false;
   const newer = { ...content, revision: 2 };
   const corrupt = { ...pack.audio, [clip(main.steps[0].say).sha256]: Buffer.alloc(144).toString('base64') };
   await assert.rejects(installZonePack(ws, JSON.stringify({ v: 4, content: newer, sha256: jsonDigest(newer), audio: corrupt })), /录音校验/);
@@ -95,6 +107,9 @@ try {
   ctx.runner.homeworkExample = () => homeworkExample(ws, tutor, now, source);
   const kid = (audio: string) => route('GET', '/api/kid/homework/example?' +
     new URLSearchParams({ tutor, date, job: '1234-1', thread: '1234-2', slot: '1', audio }), ctx);
+  ctx.ws.config.tutors[tutor].hidden = true;
+  assert.equal((await kid('1')).status, 204, '已隐藏的课本不再给旧作业提供例题录音');
+  ctx.ws.config.tutors[tutor].hidden = false;
   const visible = await kid('0');
   assert.equal((visible.json as { recorded: boolean }).recorded, true);
   assert.doesNotMatch(JSON.stringify(visible.json), /textSha256|recording|clips/);

@@ -77,7 +77,9 @@ function publish(revision: number, markers: number[], long = false) {
   return release;
 }
 const dir = join(root, GRADE_AUDIO_DIR);
-const sync = () => syncBookAudio(ws, bookSha256);
+// 合成配音对应的真实 PDF 不随测试分发。安装器使用调度器传来的在架复核，缺原件路径另验。
+const selected = async () => true;
+const sync = () => syncBookAudio(ws, bookSha256, selected);
 const shipped = () => readFile(join(root, SHIPPED_FILE), 'utf8');
 const checkAudio = async () => (await doctorWorkspace(root, { probeEnv: false })).checks.find(c => c.name === 'gradeAudio.' + name);
 try {
@@ -89,6 +91,8 @@ try {
   const credential = join(auth, digest(base) + '.json');
   await writeFile(credential, JSON.stringify({ base, token }), { mode: 0o600 });
   assert.equal(await syncBookAudio(ws, digest('其他版本')), undefined);
+  assert.equal(await syncBookAudio(ws, bookSha256), undefined, '未放原件不取审音');
+  assert.equal(await syncBookAudio(ws, bookSha256, async () => false), undefined, '课本已撤下不取审音');
   await mkdir(ws.paths.textbooks, { recursive: true });
   await writeFile(join(ws.paths.textbooks, '语文.pdf'), '另一个原件');
   await assert.rejects(fetchGradeAudio(ws, '语文.pdf'), /没有匹配/);
@@ -138,7 +142,7 @@ try {
   const items = [{ scene: 'prose', requestSha256: digest('跟学'), sha256: digest(clip) }];
   const manifest = file(Buffer.from(JSON.stringify({ ...m, items, reviewedAt: '2026-12-22T11:00:00+08:00' })));
   release = { ...m, name: cross.name, count: 1, manifest, clips: [file(clip)] };
-  assert.equal((await syncBookAudio(ws, cross.bookSha256))?.ok, true);
+  assert.equal((await syncBookAudio(ws, cross.bookSha256, selected))?.ok, true);
   const mixed = await readManifest(root);
   assert.equal(mixed.teachingPack.grade, 2);
   assert.equal(mixed.gradeAudio?.find(x => x.bookSha256 === cross.bookSha256)?.grade, 6);

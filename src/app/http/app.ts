@@ -18,6 +18,7 @@
  */
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
 import { pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { enabledBookFiles } from '../textbook-shelf.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookFilm, readFilmCanvas, readLandscape } from './book-film.ts';
 import { bookProse } from './book-prose.ts';
@@ -421,6 +422,10 @@ async function kidBookMaterial(ws: Workspace, q: URLSearchParams, linesOnly = fa
   const want = bookPages(q.get('p') ?? '');
   const book = want.length ? await bookOpen(ws, q.get('b') ?? '', want, q.get('generation') ?? undefined) : null;
   if (!book) return null;
+  // 已撤下的书仍可回看原页和旧笔，不能从整课接口绕过逐题取稿。语文另有独立的已审音库。
+  const inactive = !ws.sandbox && (generationId(book.index) || book.index.layout === 'prose' && !linesOnly) &&
+    !(await enabledBookFiles(ws)).has(book.file);
+  if (inactive && !linesOnly) return null;
   const key = q.get('e');
   const at = bookLesson(book.index, key ?? q.get('l'));
   // 旧录像保留拍摄时的页数。只让文字层按原范围读取，交卷、点读仍核对完整目录项。
@@ -430,7 +435,7 @@ async function kidBookMaterial(ws: Workspace, q: URLSearchParams, linesOnly = fa
   const entry = matches ? at?.entry : undefined;
   const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
   const zones = pickBookZones(book.index, book.zones, want, entry).pages;
-  return { index: book.index, pages: lentPages(book, pages, zones, entry), zones, source: book, entry };
+  return { index: book.index, pages: lentPages(book, pages, zones, entry), zones, source: book, entry, inactive };
 }
 
 /**
@@ -1051,7 +1056,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const empty = { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
         if (!/^\d{4}-\d+$/.test(job) || !/^[12]$/.test(slot)) return empty;
         const clip = await ctx.runner.homeworkExample(tutor, date, thread, job, Number(slot)).catch(() => null);
-        if (!clip) return empty;
+        if (!clip || !ws.sandbox && !(await enabledBookFiles(ws, ctx.now())).has(clip.file)) return empty;
         const { recording, ...visible } = clip;
         if (q.get('audio') !== '1') return { status: 200, json: recording ? { ...visible, recorded: true } : visible, cacheControl: 'no-store' };
         // 只给借例的几步配音，拖到音频末尾也听不到后续解法。
@@ -1164,6 +1169,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const book = await kidBookMaterial(ws, url.searchParams, true);
       if (!book) return { status: 404, json: { error: 'not_found' } };
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
+      if (book.inactive) {
+        // 旧笔迹按题区和格号定位，保留公开的框。只改这次响应，不动已装的原稿。
+        for (const sheet of material.zones) walkZones(sheet.zones, z => {
+          delete z.explanation;
+          delete z.prose;
+        });
+        return { status: 200, json: material, cacheControl: 'no-store' };
+      }
       const generation = generationId(book.index);
       const followZones: string[] = [];
       const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
@@ -1192,6 +1205,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');
+      if (!ws.sandbox && !(await enabledBookFiles(ws, ctx.now())).has(q.get('b') ?? ''))
+        return { status: 404, json: { error: 'not_found' } };
       const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
       const page = Number(q.get('page')), id = q.get('id') ?? '';
       const json = index && await questionText(ws.root, index, page, id);
@@ -1643,7 +1658,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 /** 这个进程的启动号:每个 JSON 响应都带(x-cotutor-boot)。页面轮询时见它变了 = 服务重起过(多半是换了新代码),空下来就自己重载——iPad 上下拉刷新常拉不到位 */
 const BOOT = Date.now().toString(36);
 
-export function createHandler(ctx: AppContext, checkGuides?: () => void): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHandler(ctx: AppContext, checkGuides?: (changed?: boolean) => void): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     void (async () => {
       let r: RouteResult;
@@ -1673,8 +1688,9 @@ export function createHandler(ctx: AppContext, checkGuides?: () => void): (req: 
         if (checkGuides && r.status === 200 && req.headers['sec-fetch-site'] !== 'cross-site' &&
             (req.method === 'GET' && (pathname === '/api/kid/home' || pathname === '/api/parent/books' ||
               pathname === '/api/kid/textbook/lines' && !url.searchParams.has('generation')) ||
+             req.method === 'PUT' && ['/api/parent/books/use', '/api/parent/books/auto', '/api/parent/books/shelf'].includes(pathname) ||
              req.method === 'POST' && pathname === '/api/parent/member/login/poll'))
-          res.once('finish', checkGuides);
+          res.once('finish', () => checkGuides(req.method !== 'GET'));
       } catch (err) {
         r = err instanceof UsageError ? { status: 400, json: { error: 'usage', message: err.message } } : { status: 500, json: { error: 'internal', message: err instanceof Error ? err.message : String(err) } };
         if (r.status === 500) console.error(err);

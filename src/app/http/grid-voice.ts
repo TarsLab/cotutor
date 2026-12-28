@@ -5,6 +5,7 @@
  * 有逐句录音的题只读本机，旧题与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
  * 缓存键包含音色，页面地址不含音色，换老师声音后浏览器必须回家庭服务重取。
  */
+import { enabledBookFiles } from '../textbook-shelf.ts';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { readGuideClip } from '../../memory/textbook-guide-audio.ts';
@@ -44,7 +45,7 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   if (!q.has('b') && !q.has('generation')) return pageCues(zone, Number(start))[Number(cue)];
   // 与 /guide 绑定同一代。取不到时保留画面节拍，不能在换版后念到另一份讲词。
   const b = q.get('b'), generation = q.get('generation');
-  if (!b || !generation || !zone) return;
+  if (!b || !generation || !zone || !ws.sandbox && !(await enabledBookFiles(ws)).has(b)) return;
   const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, 'installed', generation);
   if (index?.layout !== 'math' || !index.sha256) return;
   const page = await questionPage(index, zone);

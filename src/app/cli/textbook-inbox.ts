@@ -7,10 +7,9 @@ import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SAFE, bookFingerprint, indexBookFile, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
 import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textbook-zones.ts';
-import { bookShelf } from '../../memory/textbook-shelf.ts';
-import { listActivities } from '../../runtime/activities.ts';
-import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
-import { HOME_TILES, tutorTiles, canonicalSubject, englishSeriesTitle, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { bookNeeds, bookTeachers } from '../textbook-shelf.ts';
+export { bookNeeds };
+import { canonicalSubject, englishSeriesTitle, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { syncBookAudio } from '../member/grade-audio.ts';
 import { UsageError } from '../workspace.ts';
 
@@ -26,24 +25,6 @@ export async function inboxDir(ws: Workspace): Promise<string> {
   const st = await statIfExists(dir);
   if (st && !st.isDirectory()) throw new UsageError('教材/待整理 要是教材目录里的文件夹');
   return dir;
-}
-
-async function bookTeachers(ws: Workspace) {
-  const tutors = [];
-  for (const [tutor, config] of Object.entries(ws.config.tutors)) {
-    const activities: string[] = [];
-    for (const ref of await listActivities(join(ws.root, 'agents'), tutor)) {
-      if ((await usableActivity(ws, tutor, ref.name))?.base !== 'textbook') continue;
-      activities.push(ref.name);
-    }
-    if (!activities.length) continue;
-    const tiles = HOME_TILES.filter(t => activities.includes(t.activity));
-    const onHome = config.enabled && !config.hidden && tiles.some(t => tutorTiles(config).includes(t.id));
-    const optionalBook = tiles.length > 0 && tiles.every(t => 'optionalBook' in t && t.optionalBook);
-    const order = tutorOrder(ws).indexOf(tutor);
-    tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject), activities, onHome, optionalBook, order });
-  }
-  return tutors.sort((a, b) => (a.order < 0 ? Infinity : a.order) - (b.order < 0 ? Infinity : b.order));
 }
 
 const samples = new Map<string, { stamp: string; sample: ReturnType<typeof sampleBook> }>();
@@ -72,11 +53,6 @@ export async function inboxFiles(ws: Workspace) {
     }
   }
   return files;
-}
-
-export async function bookNeeds(ws: Workspace, now = new Date()) {
-  const [shelf, teachers] = await Promise.all([bookShelf(ws, now), bookTeachers(ws)]);
-  return teachers.map(t => ({ ...t, ...shelf(t.tutor) }));
 }
 
 export async function inboxCommand(ws: Workspace, now = new Date()) {

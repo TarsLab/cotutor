@@ -10,6 +10,7 @@ import { readZoneBook } from '../../memory/textbook-zones.ts';
 import { installedZonesDir } from '../../memory/textbook-disk.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import type { GuideUpdateGuard } from '../../memory/textbook-install.ts';
+import { bookSelection } from '../textbook-shelf.ts';
 import { bookFile, pdfIdentity } from '../../memory/textbook-pdf.ts';
 import { installProgramPatch, rollbackProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { PACKAGE_VERSION } from '../cli/skeleton.ts';
@@ -56,7 +57,7 @@ export async function autoUpdateProgram(ws: Workspace, session: Pick<Awaited<Ret
   await installProgramPatch(ws, data, proof, guard);
 }
 
-export async function programAction(ws: Workspace, file: string, action: 'check' | 'install' | 'rollback', body: unknown) {
+export async function programAction(ws: Workspace, file: string, action: 'check' | 'install' | 'rollback', body: unknown, workspace = () => ws) {
   const pdf = await bookFile(ws.paths.textbooks, file);
   if (!pdf || (await pdfIdentity(pdf)).sha256 !== MATH_2B_SOURCE) throw new Error('请先匹配试点使用的人教数学二下原件。');
   if (action === 'rollback') {
@@ -64,6 +65,8 @@ export async function programAction(ws: Workspace, file: string, action: 'check'
     if (!back.success) throw new Error('请刷新课本页再回退。');
     return rollbackProgramPatch(ws, MATH_2B_SOURCE, back.data.token);
   }
+  const selected = bookSelection(ws, file, MATH_2B_SOURCE, workspace);
+  if (!await selected.current()) throw new Error('请先把这册课本设为在学或摆到孩子首页。');
   if ((await readZoneBook(installedZonesDir(ws.root, MATH_2B_SOURCE)))?.pack?.commit)
     throw new Error('这册已安装会员讲稿，第 61 页随整册更新。');
   const session = await memberSession(PACKAGE_VERSION);
@@ -80,10 +83,12 @@ export async function programAction(ws: Workspace, file: string, action: 'check'
   if (await isGuideBlocked(installedZonesDir(ws.root, MATH_2B_SOURCE), revision, 'program'))
     throw new Error('这版转盘已停用，请等待新版本。');
   if (!url) return { revision, bytes, sha256 };
-  const selected = choice.safeParse(body);
-  if (!selected.success || selected.data.revision !== revision || selected.data.sha256 !== sha256)
+  const requested = choice.safeParse(body);
+  if (!requested.success || requested.data.revision !== revision || requested.data.sha256 !== sha256)
     throw new Error('下载版本有变化，请重新检查更新。');
+  if (!await selected.current()) throw new Error('课本已更换或撤下，请重新选择。');
   const data = await download({ url, bytes, sha256 });
+  if (!await selected.current()) throw new Error('课本已更换或撤下，请重新选择。');
   await installProgramPatch(ws, data, proof);
   return { revision };
 }

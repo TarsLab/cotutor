@@ -242,6 +242,10 @@ try {
       method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: '{}' });
     return { status: response.status, text: await response.text() };
   };
+  // 同科还留着另一份不同指纹的试验原件。按家庭操作明确选定要领讲稿的这册，CLI 也要读到新配置。
+  const selectedBook = await fetch(base + '/api/parent/books/use?tutor=chinese-tutor&file=' + encodeURIComponent(file), {
+    method: 'PUT', headers: { origin: base, 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(selectedBook.status, 200);
   const release4 = member.textbooks.release;
   member.textbooks.release = undefined;
   const refused = await fetchBook();

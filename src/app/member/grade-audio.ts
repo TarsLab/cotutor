@@ -6,7 +6,8 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cardVoice, gradeAudioClipFits, GradeAudioReleaseSchema, type GradeAudioManifest, type GradeAudioDependency, type GradeAudioRelease, type Workspace } from '../../schema/index.ts';
 import { GRADE_AUDIO_DIR } from '../../schema/workspace.ts';
-import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../../memory/textbook-pdf.ts';
+import { bookSelection, enabledBooks } from '../textbook-shelf.ts';
+import { bookFile, pdfIdentity } from '../../memory/textbook-pdf.ts';
 import { audioDigest, audioManifest, readAudioPack, verifiedClip } from '../grade-audio.ts';
 import { gradeAudioCatalog } from '../cli/grade-audio.ts';
 import { workspaceGradePack } from '../cli/grades.ts';
@@ -18,7 +19,7 @@ import { withMemberInstallLock } from './install.ts';
 
 async function dependencies(ws: Workspace) {
   const pack = await workspaceGradePack(ws.root);
-  const voices = Object.keys(ws.config.tutors).filter(k => ws.config.tutors[k].subject === '语文')
+  const voices = Object.keys(ws.config.tutors).filter(k => ws.config.tutors[k].subject === '语文' && ws.config.tutors[k].enabled && !ws.config.tutors[k].hidden)
     .map(k => cardVoice(ws.config.tutors, k));
   return { grade: pack.grade, entries: (await gradeAudioCatalog(pack)).filter(d => voices.includes(d.voice)) };
 }
@@ -99,7 +100,12 @@ async function receiveBatch({ file, segments }: Batch, previous: string | null, 
   return downloaded;
 }
 
-async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAudioRelease): Promise<Result> {
+type Current = () => Promise<boolean>;
+async function requireBook(current: Current) {
+  if (!await current()) throw new AudioSyncError('请先把这册课本设为在学或摆到孩子首页。');
+}
+
+async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAudioRelease, selected: Current, proceed?: () => boolean): Promise<Result> {
   const { grade, bookSha256, voice, revision, count, name, manifest } = release;
   const hash = manifest.sha256, base = join(ws.root, GRADE_AUDIO_DIR);
   const shipped = await readManifest(ws.root);
@@ -117,6 +123,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
   const stage = await mkdtemp(join(base, '.stage-'));
   let downloaded = 0;
   try {
+    await requireBook(selected);
     const current = existing && await readAudioPack(dest, grade).catch(() => null);
     const ready = current?.hash === hash;
     if (!ready) await writeFile(join(stage, 'manifest.json'), await receive(manifest));
@@ -127,6 +134,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
     if (!ready) {
       // 短录音至多四路，长录音独占一路，避免多份大文件同时驻留。写完本批后再收下一批。
       for (let i = 0; i < batches.length;) {
+        if (proceed && !proceed()) throw new AudioSyncError('家庭配置或课堂状态已改变，暂停同步配音。');
         let end = i + 1, bytes = batches[i].file.bytes;
         while (end < batches.length && end - i < 4 && bytes + batches[end].file.bytes <= 8 * 1024 * 1024) {
           bytes += batches[end++].file.bytes;
@@ -140,6 +148,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
       }
       if ((await readAudioPack(stage, grade)).hash !== hash) throw new AudioSyncError('配音写入后校验失败。');
     }
+    await requireBook(selected);
     const latest = await readManifest(ws.root);
     if (latest.teachingPack.grade !== shipped.teachingPack.grade || JSON.stringify(latest.gradeAudio) !== JSON.stringify(shipped.gradeAudio))
       throw new AudioSyncError('安装期间年级或配音发生了变化，请重试。');
@@ -161,12 +170,13 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
   } finally { await rm(stage, { recursive: true, force: true }); }
 }
 
-async function sync(ws: Workspace, grade: number, d: GradeAudioDependency): Promise<Result> {
+async function sync(ws: Workspace, grade: number, d: GradeAudioDependency, current: Current, proceed?: () => boolean): Promise<Result> {
   try {
+    await requireBook(current);
     const request = await memberRequest();
     const data = await request('/v1/grade-audio/v1/' + (d.grade ?? grade) + '/' + d.bookSha256 + '/' + audioDigest(d.voice) + '.json');
     const release = GradeAudioReleaseSchema.parse(data);
-    return await withMemberInstallLock(ws, () => install(ws, d, release));
+    return await withMemberInstallLock(ws, () => install(ws, d, release, current, proceed));
   } catch (e) {
     if (e instanceof MemberRequestError) {
       if (e.status === 401) throw Error('请先在家长端登录会员。');
@@ -178,7 +188,7 @@ async function sync(ws: Workspace, grade: number, d: GradeAudioDependency): Prom
   }
 }
 
-export async function fetchGradeAudio(ws: Workspace, file: string) {
+export async function fetchGradeAudio(ws: Workspace, file: string, workspace = () => ws) {
   const pdf = await bookFile(ws.paths.textbooks, file).catch(() => null);
   if (!pdf) throw Error('请先放好这份课本 PDF。');
   const [{ sha256 }, { grade, entries }] = await Promise.all([pdfIdentity(pdf), dependencies(ws)]).catch(() => {
@@ -186,18 +196,20 @@ export async function fetchGradeAudio(ws: Workspace, file: string) {
   });
   const d = entries.find(e => e.bookSha256 === sha256);
   if (!d) throw Error('当前年级、教材或语文老师音色没有匹配的已审配音。');
-  return sync(ws, grade, d);
+  const { current, proceed } = bookSelection(ws, file, sha256, workspace);
+  return sync(ws, grade, d, current, proceed);
 }
 
 type Step = { name: string; ok: boolean; note: string };
 /** 自动同步为附加操作。没有登录时不联网，失败不阻塞课本安装，也不替换任何已装版本。 */
-export async function syncBookAudio(ws: Workspace, bookSha256: string): Promise<Step | undefined> {
+export async function syncBookAudio(ws: Workspace, bookSha256: string,
+  current: Current = async () => (await enabledBooks(ws)).has(bookSha256), proceed?: () => boolean): Promise<Step | undefined> {
   try {
     const { grade, entries } = await dependencies(ws);
     const d = entries.find(e => e.bookSha256 === bookSha256);
-    if (!d || !await memberCacheScope()) return;
+    if (!d || ws.sandbox || !await memberCacheScope() || !await current()) return;
     try {
-      const r = await sync(ws, grade, d);
+      const r = await sync(ws, grade, d, current, proceed);
       return { name: d.name, ok: true, note: `第 ${r.revision} 版，${r.count} 处，本次下载 ${r.downloaded} 段` };
     } catch (e) { return { name: d.name, ok: false, note: (e as Error).message }; }
   } catch { return; }
@@ -207,11 +219,9 @@ export async function refreshGradeAudio(ws: Workspace) {
   const steps: Step[] = [];
   if (!await memberCacheScope()) return steps;
   const wanted = new Set((await dependencies(ws)).entries.map(d => d.bookSha256));
-  for (const file of await listBooks(ws.paths.textbooks, null)) {
-    if (!wanted.size) break;
-    const pdf = await cachedPdfIdentity(join(ws.paths.textbooks, file)).catch(() => null);
-    if (!pdf || !wanted.delete(pdf.sha256)) continue;
-    const step = await syncBookAudio(ws, pdf.sha256);
+  for (const source of (await enabledBooks(ws)).keys()) {
+    if (!wanted.has(source)) continue;
+    const step = await syncBookAudio(ws, source);
     if (step) steps.push(step);
   }
   return steps;

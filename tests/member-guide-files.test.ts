@@ -58,6 +58,13 @@ try {
     { revision: 59, files: audio.slice(0, 50).map(c => ({ ...link(c.sha256), url: 'http://test.invalid/file' })) },
   ]) await assert.rejects(install(guideFiles(release, async () => wrong)));
   assert.equal(downloaded, 0);
+  let allowed = true;
+  const interrupted = guideFiles(release, async (_key, revision, ids) => {
+    allowed = false;
+    return { revision, files: ids.map(link) };
+  }, () => allowed);
+  await assert.rejects(install(interrupted), /暂停取包/);
+  assert.equal(downloaded, 0, '签名后停用课本，不再取文件');
   const batches: string[][] = [];
   let interrupt = true;
   const receive = () => guideFiles(release, async (key, revision, ids) => {

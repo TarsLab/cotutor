@@ -353,7 +353,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   if (!saved?.isFile() && !saved?.isSymbolicLink()) return missing();
   if (method === 'POST' && ['/program-check', '/program-install', '/program-rollback'].includes(path)) {
     const action = path === '/program-check' ? 'check' : path === '/program-install' ? 'install' : 'rollback';
-    try { return ok(await programAction(ws, file, action, body)); }
+    try { return ok(await programAction(ws, file, action, body, () => ctx.ws)); }
     catch (e) {
       if (e instanceof MemberRequestError) return error(e.status, e.message);
       return error(e instanceof ZoneInstallConflict ? 409 : 400,
@@ -362,14 +362,14 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   }
   if (path === '/grade-audio' && method === 'POST') {
     try {
-      const { revision, count, downloaded } = await fetchGradeAudio(ws, file);
+      const { revision, count, downloaded } = await fetchGradeAudio(ws, file, () => ctx.ws);
       return ok({ revision, count, downloaded });
     } catch (e) { return installError(e, '已审配音未同步'); }
   }
   if (path === '/fetch' && method === 'POST') {
     const source = url.searchParams.get('source');
     if (source !== 'community' && source !== 'member') return error(400, '请选择一个分块包来源');
-    try { return ok(await fetchZonePack(ws, file, source)); }
+    try { return ok(await fetchZonePack(ws, file, source, () => ctx.ws)); }
     catch (e) { return installError(e, '分块包未下载'); }
   }
   if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);

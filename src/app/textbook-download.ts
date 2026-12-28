@@ -1,8 +1,9 @@
-/** 课本目录与本地状态匹配。样课、基础分块和首次获取由家长发起，已装会员讲稿也供后台更新。 */
+/** 课本目录与本地状态匹配。样课和基础分块可由家长发起，会员资源只为首页启用的本机课本获取。 */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type GuideRelease, type MemberTextbook, type Workspace } from '../schema/index.ts';
+import { bookSelection, enabledBookFiles } from './textbook-shelf.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
 import { type GuideUpdateGuard, installPage76Trial, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
@@ -10,7 +11,7 @@ import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
 import { isGuideBlocked } from '../memory/textbook-guide-safety.ts';
-import { guideObjectsDir, installedZonesDir, withGuideObjects } from '../memory/textbook-disk.ts';
+import { activeZoneDir, guideObjectsDir, installedZonesDir, withGuideObjects } from '../memory/textbook-disk.ts';
 import { readZoneBook } from '../memory/textbook-zones.ts';
 import { originalPack } from '../memory/textbook-update.ts';
 import { checkGuideParts, rebuildGuideUnit } from '../memory/textbook-guide-parts.ts';
@@ -109,10 +110,10 @@ async function memberBookPack(ws: Workspace, choice: TextbookChoice, expected: '
   return { data: bytes.toString('utf8'), book };
 }
 
-export async function installMemberTextbook(ws: Workspace, choice: TextbookChoice) {
+export async function installMemberTextbook(ws: Workspace, choice: TextbookChoice, workspace = () => ws) {
   const { data, book } = await memberBookPack(ws, choice, 'ready');
   const { file, revision, pages } = await installBasicZonePack(ws, data, book);
-  return withBookAudio(ws, book.source, { file, revision, pages });
+  return withBookAudio(workspace, book.source, { file, revision, pages });
 }
 
 export async function compareMemberTextbook(ws: Workspace, choice: TextbookChoice) {
@@ -120,19 +121,21 @@ export async function compareMemberTextbook(ws: Workspace, choice: TextbookChoic
   return compareBasicZonePack(ws, data, book);
 }
 
-export async function updateMemberTextbook(ws: Workspace, choice: TextbookChoice & { token: string; take: number[] }) {
+export async function updateMemberTextbook(ws: Workspace, choice: TextbookChoice & { token: string; take: number[] }, workspace = () => ws) {
   const { data, book } = await memberBookPack(ws, choice, 'update');
   const { file, revision, pages, kept, rollback } = await updateBasicZonePack(ws, data, book, choice.token, choice.take);
-  return withBookAudio(ws, book.source, { file, revision, pages, kept, rollback });
+  return withBookAudio(workspace, book.source, { file, revision, pages, kept, rollback });
 }
 
 // 只有家长确认的会员安装才附带配音。预览、比较和社区分块都不触发会员下载。
-async function withBookAudio<T extends object>(ws: Workspace, source: string | undefined, result: T) {
-  const gradeAudio = source && await syncBookAudio(ws, source);
+async function withBookAudio<T extends { file: string }>(workspace: () => Workspace, source: string | undefined, result: T) {
+  const ws = workspace();
+  const selected = source && bookSelection(ws, result.file, source, workspace);
+  const gradeAudio = source && selected && await syncBookAudio(ws, source, selected.current, selected.proceed);
   return { ...result, ...(gradeAudio ? { gradeAudio } : {}) };
 }
 
-export async function fetchZonePack(ws: Workspace, file: string, source: 'community' | 'member') {
+export async function fetchZonePack(ws: Workspace, file: string, source: 'community' | 'member', workspace = () => ws) {
   const pdf = await bookFile(ws.paths.textbooks, file);
   if (!pdf) throw new Error('请先把这份 PDF 放进教材目录');
   const { sha256 } = await pdfIdentity(pdf);
@@ -140,7 +143,9 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   let manifest: unknown, base: URL | undefined, locked: MemberRequestError | undefined;
   if (source === 'member') {
     const session = await memberSession(PACKAGE_VERSION);
-    const found = await session.guideRelease(key).catch(e => {
+    const selected = bookSelection(ws, file, sha256, workspace);
+    const enabled = await selected.current();
+    const found = enabled && await session.guideRelease(key).catch(e => {
       if (e instanceof MemberRequestError && e.status === 404 && e.reason === 'guide_missing') return null;
       // 有讲稿但这家没开通这一册，仍可以装基础分块
       if (e instanceof MemberRequestError && e.status === 403 && e.reason === 'book_not_owned') { locked = e; return null; }
@@ -150,7 +155,10 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
       const release = GuideReleaseSchema.parse(found);
       if (release.source !== sha256 || release.extractor !== BOOK_INDEX_VERSION || !memberCompatible(PACKAGE_VERSION, release.minCotutor))
         throw new Error('讲稿与选定的原件或播放器版本不符');
-      return withBookAudio(ws, sha256, await downloadGuideUnits(ws, release, undefined, session.guideFiles));
+      if (!await selected.current()) throw new Error('课本已更换或撤下，请重新选择。');
+      const active = await activeZoneDir(installedZonesDir(ws.root, sha256));
+      const installed = await downloadGuideUnits(ws, release, { active, ...selected }, session.guideFiles);
+      return withBookAudio(workspace, sha256, installed);
     }
     manifest = await session.zoneRelease(key).catch(e => {
       throw locked && e instanceof MemberRequestError && e.status === 404 ? locked : e;
@@ -167,7 +175,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   if (release.source !== sha256 || release.extractor !== BOOK_INDEX_VERSION) throw new Error('下载清单与选定的原件或提取版本不符');
   const data = await download(release, base);
   const installed = await installZonePack(ws, data.toString('utf8'), release);
-  return withBookAudio(ws, source === 'member' && !locked ? sha256 : undefined, { ...installed, ...(locked ? { guide: 'locked' as const } : {}) });
+  return withBookAudio(workspace, source === 'member' && !locked ? sha256 : undefined, { ...installed, ...(locked ? { guide: 'locked' as const } : {}) });
 }
 
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
@@ -225,7 +233,7 @@ export async function downloadGuideUnits(ws: Workspace, release: GuideRelease, g
   return withGuideObjects(ws.root, release.source, async () => {
     if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'book')) throw new Error('这版讲稿已停用。');
     verifyGuidePrograms(release);
-    const receive = guideFiles(release, sign);
+    const receive = guideFiles(release, sign, guard?.proceed);
     const combined = await downloadUnits(ws, release, receive);
     checkGuideRelease(combined, release.minCotutor);
     return installZonePack(ws, JSON.stringify(combined), undefined, release, receive, guard);
@@ -242,6 +250,7 @@ export async function requestPage76Trial(ws: Workspace, file: string, revision?:
     throw new Error('请先匹配第 76 页试点使用的人教数学二上原件');
   if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1))
     throw new Error('第 76 页试点修订号不符');
+  if (!(await enabledBookFiles(ws)).has(file)) throw new Error('请先把这册课本设为在学或摆到孩子首页。');
   const session = await memberSession(page76Version);
   const key = zoneCatalogPath(SQUARES_SOURCE, BOOK_INDEX_VERSION);
   const result = GuideReleaseSchema.safeParse(await session.pageGuideRelease(key, revision));
@@ -260,7 +269,8 @@ export async function downloadPage76Trial(ws: Workspace, release: GuideRelease, 
     throw new Error('第 76 页试点清单与原件或播放器不符');
   return withGuideObjects(ws.root, release.source, async () => {
     if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'page')) throw new Error('这版讲稿已停用。');
-    const pack = await downloadUnits(ws, release);
-    return installPage76Trial(ws, pack, release, guideFiles(release), guard);
+    const receive = guideFiles(release, undefined, guard?.proceed);
+    const pack = await downloadUnits(ws, release, receive);
+    return installPage76Trial(ws, pack, release, receive, guard);
   });
 }

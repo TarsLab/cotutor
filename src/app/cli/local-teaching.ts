@@ -9,14 +9,19 @@ import { BOOK_INDEX_VERSION, GuideBookSchema, LOCAL_TEACHING_FILE, LocalTeaching
 import { buildGuideUnit, combineGuideUnits } from '../../memory/textbook-guide-pack.ts';
 import { updateLocalGuide } from '../../memory/textbook-install.ts';
 import { expandPath, redactHome } from '../workspace.ts';
+import { enabledBooks } from '../textbook-shelf.ts';
 import { BUILD } from '../build.ts';
 import { syncShippedActivities } from './activities.ts';
 import { makeBackup } from './backup.ts';
 
-async function guideData(file: string) {
-  if (file.endsWith('.zones.json')) return readFile(file, 'utf8');
+async function guideData(file: string, enabled: ReadonlySet<string>) {
+  if (file.endsWith('.zones.json')) {
+    const data = await readFile(file, 'utf8');
+    return enabled.has(JSON.parse(data).content.source.sha256) ? data : undefined;
+  }
   if (basename(file) !== 'book.json') throw new Error('请指定 book.json 或 *.zones.json');
   const book = GuideBookSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+  if (!enabled.has(book.source)) return;
   const packs = [];
   for (const unit of book.units) packs.push(await buildGuideUnit(join(dirname(file), 'units', unit.id)));
   return JSON.stringify(combineGuideUnits(packs, book.source, BOOK_INDEX_VERSION, book.revision));
@@ -55,11 +60,16 @@ export async function syncLocalTeaching(ws: Workspace) {
       warnings.push(`教案更新未完成，${reason(err)}`);
     }
   }
+  if (!config.guides.length) return result;
+  const enabled = new Set((await enabledBooks(ws)).keys());
+  if (!enabled.size) return result;
   let current = 0;
   for (const source of new Set(config.guides)) {
     const file = expandPath(source, ws.root);
     try {
-      const installed = await updateLocalGuide(ws, await guideData(file), backup);
+      const data = await guideData(file, enabled);
+      if (!data) continue;
+      const installed = await updateLocalGuide(ws, data, backup);
       if (installed) notes.push(`已更新《${installed.file}》的讲稿至第 ${installed.revision} 版`);
       else current++;
     } catch (err) {

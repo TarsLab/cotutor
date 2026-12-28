@@ -7,7 +7,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { autoUpdateProgram, programRelease } from '../src/app/member/program.ts';
-import { firstMathGuideTarget } from '../src/memory/textbook-install.ts';
+import { firstGuideTarget } from '../src/memory/textbook-install.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { activeZoneDir, installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { blockGuideRevision, isGuideBlocked, recoverGuide } from '../src/memory/textbook-guide-safety.ts';
@@ -81,12 +81,12 @@ try {
     guard.active = await activeZoneDir(dir);
     assert.equal((await programPatchStatus(ws, record.source))?.revision, 14);
     const sha = (await readZoneBook(dir))!.sha;
-    assert.equal(await firstMathGuideTarget(ws, sha), undefined, '不能把已装试点当作空册');
-    assert.equal(await firstMathGuideTarget(ws, sha, 15), undefined, '必须认准本次看到的那版试点');
-    assert.equal(await firstMathGuideTarget(ws, sha, 14), guard.active);
+    assert.equal(await firstGuideTarget(ws, record.source, sha), undefined, '不能把已装试点当作空册');
+    assert.equal(await firstGuideTarget(ws, record.source, sha, 15), undefined, '必须认准本次看到的那版试点');
+    assert.equal(await firstGuideTarget(ws, record.source, sha, 14), guard.active);
     const page = join(guard.active, zoneFile('61')), saved = await readFile(page);
     await writeFile(page, Buffer.concat([saved, Buffer.from('\n')]));
-    assert.equal(await firstMathGuideTarget(ws, sha, 14), undefined, '本地手校不切整册');
+    assert.equal(await firstGuideTarget(ws, record.source, sha, 14), undefined, '本地手校不切整册');
     await writeFile(page, saved);
     calls.length = 0;
     await update();

@@ -120,6 +120,10 @@ try {
   assert.equal((await stat(shipped)).mtimeMs, 1000, '没有改动不重写出厂记录');
   assert.deepEqual(await listBackups(root), backups, '没有改动不重复备份');
   await writeFile(question, script('先看第二排。'));
+  ws.config.tutors['math-tutor'].hidden = true;
+  await syncLocalTeaching(ws);
+  assert.equal(await current(), before, '撤下的册跳过本机备课');
+  ws.config.tutors['math-tutor'].hidden = false;
   await syncLocalTeaching(ws);
   assert.equal(await say(), '先看第二排。', '同一修订号内改讲词也要更新');
   const changed = await current();

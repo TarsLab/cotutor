@@ -9,10 +9,14 @@ import { download } from './download.ts';
 type File = { sha256: string; bytes: number; url?: string };
 type Sign = Awaited<ReturnType<typeof memberSession>>['guideFiles'];
 
-export function guideFiles(release: GuideRelease, sign?: Sign) {
+export function guideFiles(release: GuideRelease, sign?: Sign, proceed?: () => boolean) {
   const key = zoneCatalogPath(release.source, release.extractor);
   const invalid = () => new Error('讲稿文件清单与请求不一致，请重新获取。');
+  const check = () => {
+    if (proceed && !proceed()) throw new Error('家庭配置或课堂状态已改变，暂停取包。');
+  };
   const direct = (file: File) => {
+    check();
     if (!file.url) throw invalid();
     return download({ ...file, url: file.url });
   };
@@ -22,6 +26,7 @@ export function guideFiles(release: GuideRelease, sign?: Sign) {
   const prepare = async (files: File[]) => {
     const hashes = [...new Set(files.map(f => f.sha256))];
     if (!sign || !hashes.length || hashes.length > GUIDE_FILE_BATCH || files.some(f => f.url !== undefined)) throw invalid();
+    check();
     const result = GuideLinksSchema.parse(await sign(key, release.revision, hashes));
     const next = new Map(result.files.map(f => [f.sha256, memberHttpUrl(f.url).href]));
     if (result.revision !== release.revision || result.files.length !== hashes.length ||

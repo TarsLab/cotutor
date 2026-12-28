@@ -370,7 +370,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         ids={groups[group]} at={at} change={change}/>}
       {part.tool.kind === 'patternBench' && <PatternBenchLab tool={part.tool} disabled={disabled}
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
-      {part.tool.kind === 'hundredWindow' && <HundredWindowLab tool={part.tool} disabled={disabled}
+      {part.tool.kind === 'hundredWindow' && <HundredWindowLab id={groups[group][0]} tool={part.tool} disabled={disabled}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}

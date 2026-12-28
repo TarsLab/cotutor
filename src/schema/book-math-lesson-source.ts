@@ -191,7 +191,8 @@ import { z } from 'zod';
 import { TeachingToolRefSchema } from './book-teaching-tool.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { independentSteps, mathText, reduceExpression } from './book-math-order.ts';
-import { mathMapping, mathPrintedText, type MathPart } from './book-math-lesson.ts';
+import { mathMapping, type MathPart } from './book-math-part.ts';
+import { mathPrintedText } from './book-math-options.ts';
 
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
 const pos = z.number().min(0).max(1000);
@@ -305,9 +306,13 @@ export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
   coupled: z.literal(true).optional(), calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
+  // API 2 另附画面，保留原题的公开条件、作答编码和判题规则。
+  instrument: TeachingToolRefSchema.extend({ api: z.literal(2) }).optional(),
 }).refine(p => p.blanks.length <= 9 || p.tool.kind === 'chanceTable' || p.tool.kind === 'numberWorkshop' && p.tool.mode === '举数' || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'productPuzzle' || p.tool.kind === 'lattice' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
   p.tool.kind === 'longProduct' && (p.tool.paper === 'align' || p.tool.paper === 'digits'),
   '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表')
+  .refine(p => !p.instrument || p.tool.kind !== 'instrument', '同一小问只能引用一份随书教具')
+  .refine(p => p.blanks.length > 0 || !p.instrument?.modes.some(mode => mode === 'paper'), '观察问不能申请答卷试做')
   // 试做只改教具局面。单选和手写由答卷收取，观察问不挂答卷入口。
   .refine(p => p.tool.kind !== 'instrument' || (
     p.tool.ref.modes.length === (p.blanks.length ? 2 : 1) && !p.calculator && !p.form &&

@@ -4,6 +4,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
+import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
+import type { MathPart } from '../src/schema/book-math-part.ts';
+import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
+import { instrumentPaper } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
 
 const slider = { kind: 'slider', id: 'move', label: '滑动', min: -1, max: 1, step: .1, value: .2 };
@@ -53,3 +57,63 @@ const cancelled = new AbortController();
 cancelled.abort();
 await assert.rejects(loadTool({ preview }, item, cancelled.signal));
 assert.equal(received.length, 2);
+
+const drawing: TeachingTreeFrame = { state: {}, tree: ['g', { transform: 'rotate(-30) scale(1.5)' },
+  ['clipPath', { id: 'mask' }, ['rect', { x: 0, y: 1, width: 40, height: 50 }]],
+  ['text', { clipPath: 'url(#mask)', letterSpacing: 5 }, '转过一个角']] };
+validateTeachingTree(drawing, 'guide');
+const paper: TeachingTreeFrame = { state: { n: 0 }, tree: [
+  ['div', { style: { width: 'min(90%, 450px)' } },
+    ['button', { onClick: 'a' }, '换一下'], ['button', { onClick: 'b', disabled: true }, '请稍等'],
+    ['input', { type: 'range', onChange: 'c', min: 0, max: 10, value: 1 }],
+    ['svg', { viewBox: '0 0 30 30', onPointerDown: 'd' }, ['circle', { r: 6 }]]],
+] };
+validateTeachingTree(paper, 'paper');
+assert.throws(() => validateTeachingTree(paper, 'guide'));
+assert.ok(teachingTreeAllows(paper, { type: 'click', target: 'a' }));
+assert.ok(!teachingTreeAllows(paper, { type: 'click', target: 'b' }));
+assert.ok(!teachingTreeAllows(paper, { type: 'change', target: 'a', value: '3' }));
+assert.ok(teachingTreeAllows(paper, { type: 'change', target: 'c', value: '8' }));
+assert.ok(!teachingTreeAllows(paper, { type: 'change', target: 'c', value: '20' }));
+assert.ok(!teachingTreeAllows(paper, { type: 'pointerdown', target: 'd', x: Infinity, y: 0, width: 30, height: 30 }));
+assert.ok(teachingTreeAllows(paper, { type: 'pointerdown', target: 'd', x: 1, y: 2, width: 30, height: 30 }));
+let tooDeep: unknown = 'x';
+for (let i = 0; i < 10000; i++) tooDeep = ['g', {}, tooDeep];
+for (const tree of [
+  ['script', {}, 'x=3'], ['input', { type: 'file' }], ['input', { type: 'range', name: 'x' }],
+  ['svg', {}, ['foreignObject', {}]], ['svg', {}, ['path', { fill: 'url(https://example.test)' }]],
+  ['svg', {}, ['g', { clipPath: 'url(#outside) url(https://example.test)' }]],
+  ['div', { dangerouslySetInnerHTML: { __html: '<a>' } }], ['div', { style: { background: 'url(abc)' } }],
+  ['button', { onClick: 'alert(1)' }], ['span', { style: { position: 'fixed' } }],
+  ['span', { 'data-paper-cell': 'another' }], ['span', { className: 'external-class' }],
+  ['svg', {}, tooDeep], Array(4097).fill(['br', {}]),
+]) assert.throws(() => validateTeachingTree({ state: {}, tree }, 'paper'));
+assert.throws(() => validateTeachingTree({ state: { x: '字'.repeat(5500) }, tree: ['g', {}] }, 'guide'));
+assert.throws(() => validateTeachingTree({ state: {}, tree: ['g', { onClick: 'test' }] }, 'guide'));
+
+validateTeachingTree({ state: {}, tree: ['g', { style: { transition: 'transform .6s ease-in-out' } }] }, 'guide');
+for (const transition of ['all 1s ease-in-out', 'transform 10s ease-in-out', 'transform .6s ease-in-out, top .3s'])
+  assert.throws(() => validateTeachingTree({ state: {}, tree: ['g', { style: { transition } }] }, 'guide'));
+
+// 旧题面仍可在一卷里混排只跟学的题和随书试做。观察问不产生答格，专用记录绝不能拆成普通手写。
+const spec = { id: 'trial', slot: 'frame', modes: ['guide', 'paper'], api: 2, params: {}, stateVersion: 1 } as const;
+const question = (tool: string, kinds: string[], paper: boolean) => ({
+  tool: { kind: tool }, instrument: { ...spec, modes: paper ? ['guide','paper'] : ['guide'] },
+  prompt: '合成题', lines: 1, blanks: kinds.map(kind => ({ kind, label: '试一试', choices: ['左', '右'] })),
+}) as MathPart;
+const pure = { ...question('tiles', ['choice'], true), instrument: undefined,
+  tool: { kind: 'instrument', ref: { ...spec, modes: ['guide','paper'] } } } as MathPart;
+assert.equal(paperMode([pure]), 'basic');
+const draw = question('stickTriangle', ['choice'], true);
+const read = question('tiles', ['choice'], false);
+const mixed = [question('protractor', [], false), pure, draw, read, question('decimalShift', ['decimalKeys'], true)];
+assert.equal(paperMode(mixed), 'legacy');
+assert.ok(instrumentPaper(mixed));
+for (const difficult of [
+  question('stickTriangle', ['choice'], false), question('protractor', ['ray'], true),
+  question('barChart', ['barHeights'], false), question('longDivision', ['digits'], true),
+  question('fraction', ['digits','digits'], false), question('regroup', ['choice'], true),
+  question('decimalProduct', ['choice'], false), question('placeValue', ['digits'], true),
+  { ...read, instrument: undefined }, { ...draw, calculator: '计算' as const },
+]) assert.ok(!instrumentPaper([draw, difficult]));
+assert.equal(paperMode([{ ...pure, blanks: question('protractor', ['ray'], true).blanks }]), 'custom');

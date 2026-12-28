@@ -37,6 +37,9 @@ release.programSignature = sign(null, guideProgramMessage(release), privateKey).
 verifyGuidePrograms(GuideReleaseSchema.parse(release), publicKey);
 assert.equal(JSON.parse(guideProgramMessage(base).toString())[0], 'cotutor.guide-programs.v1');
 const tools = release.tools!;
+const v2 = { ...release, minCotutor: '0.6.17', tools: { ...tools, scripts: [{ ...scripts[0], api: 2 }] } };
+assert.ok(GuideReleaseSchema.safeParse(v2).success);
+assert.ok(!GuideReleaseSchema.safeParse({ ...v2, tools: { ...tools, scripts: [{ ...scripts[0], api: 3 }] } }).success);
 for (const invalid of [{ v: 1 }, { tools: undefined }, { minCotutor: '0.6.15' }, { programSignature: undefined },
   { tools: { ...tools, scripts: scripts.concat(scripts) } }, { tools: { ...tools, scripts: [{ ...scripts[0], api: 2 }] } },
   { tools: { ...tools, indexes: [{ ...tools.indexes[0], unit: 'other' }] } }])

@@ -4,9 +4,9 @@
  * 局部函数、循环次数、图元与中间值有单帧上限。重画从空的局部环境开始，回拖不受上一帧影响。
  */
 import { createElement, Fragment, useId, type ComponentType, type ReactNode } from 'react';
-import type { MathPicture } from '../../schema/book-math-lesson.ts';
-import type { MathDrawing } from '../../schema/math-drawing.ts';
-import { paintKey } from '../../schema/math-drawing-program.ts';
+import type { MathPicture } from '../../../schema/book-math-part.ts';
+import type { MathDrawing } from '../../../schema/math-drawing.ts';
+import { paintKey } from '../../../schema/math-drawing-program.ts';
 import { mathPen, checkPaint } from './book-math-pen.ts';
 
 export type DrawingInputs = Readonly<Record<string, unknown>>;

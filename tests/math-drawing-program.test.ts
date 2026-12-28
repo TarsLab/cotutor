@@ -7,7 +7,7 @@ import samples from './fixtures/math-drawings.json' with { type: 'json' };
 import { validateMathDrawing, type MathDrawings, type MathDrawing } from '../src/schema/math-drawing.ts';
 import type { DrawingProgram } from '../src/schema/math-drawing-program.ts';
 import { tileX, barY } from '../src/schema/book-math-geometry.ts';
-import { paintFrame } from '../src/ui/stage/book-math-program.ts';
+import { paintFrame } from '../src/ui/stage/legacy-math/book-math-program.ts';
 
 const { tiles: cards, bars } = samples as unknown as MathDrawings;
 function withLogic(program: DrawingProgram): MathDrawing {

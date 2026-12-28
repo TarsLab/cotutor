@@ -1,5 +1,5 @@
 /** 路边、木板和池塘用同一组点段关系演示。纸面点一处栽一棵，再点可收回。空心圈表示还没种的位置。 */
-import type {MathBlank} from '../../schema/book-math-lesson.ts';
+import type {MathBlank} from '../../schema/book-math-part.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {plantInk,plantPattern,treeRowMark,type Planting,type TreeRow} from '../../schema/book-math-planting.ts';

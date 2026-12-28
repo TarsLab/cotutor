@@ -20,15 +20,15 @@ function slots(pack: ZonePack) {
   for (const sheet of pack.content.pages) {
     function visit(q: PackedZone) {
       const activity = q.teacher?.activity;
-      if (activity?.layout === 'mathLesson') {
+      const refs = activity?.layout === 'mathLesson'
+        ? activity.parts.map(({ tool, instrument }) => tool.kind === 'instrument' ? tool.ref : instrument)
+        : q.explanation?.follow?.entries.map(entry => entry.kind === 'lesson' ? entry.stage?.instrument : undefined);
+      if (refs?.some(Boolean)) {
         const steps = q.explanation?.methods[0].steps;
         const starts = steps?.flatMap((step, i) => !i || step.hit ? [i] : []);
-        for (const [i, { tool }] of activity.parts.entries()) {
-          if (tool.kind !== 'instrument') continue;
-          if (sheet.fallback || !starts || starts.length !== activity.parts.length || pack.content.layout !== 'math')
-            throw Error(q.id + ' 的随书教具缺少正式题稿或小问入口');
-          result.push({ sheet, q, start: starts[i], ref: tool.ref });
-        }
+        if (sheet.fallback || !starts || starts.length !== refs.length || pack.content.layout !== 'math')
+          throw Error(q.id + ' 的随书教具缺少正式题稿或小问入口');
+        for (const [i, ref] of refs.entries()) if (ref) result.push({ sheet, q, start: starts[i], ref });
       }
       q.children?.forEach(visit);
     }
@@ -38,7 +38,16 @@ function slots(pack: ZonePack) {
 }
 
 export function toolIds(pack: ZonePack) {
-  return [...new Set(slots(pack).map(s => s.ref.id))];
+  return toolScripts(pack).map(s => s.id);
+}
+
+export function toolScripts(pack: ZonePack) {
+  const scripts = new Map<string, TeachingToolRef['api']>();
+  for (const { ref: { id, api } } of slots(pack)) {
+    if (scripts.has(id) && scripts.get(id) !== api) throw Error('同一教具不能混用多个接口版本');
+    scripts.set(id, api);
+  }
+  return [...scripts].map(([id, api]) => ({ id, api }));
 }
 
 function bindings(pack: ZonePack, scripts: GuideTools['scripts']) {
@@ -88,8 +97,8 @@ export async function checkToolFiles(objects: string, tools: GuideTools) {
 
 export async function prepareGuideTools(objects: string, pack: ZonePack, release: GuideRelease, receive: ReceiveGuideClip) {
   const tools = release.tools!;
-  const ids = new Set(toolIds(pack));
-  if (ids.size !== tools.scripts.length || tools.scripts.some(s => !ids.has(s.id)))
+  const ids = new Map(toolScripts(pack).map(s => [s.id, s.api]));
+  if (ids.size !== tools.scripts.length || tools.scripts.some(s => ids.get(s.id) !== s.api))
     throw Error('随书教具清单与本册引用不符');
   const dir = join(objects, 'tools');
   await cacheFiles(dir, toolFiles(tools), receive);

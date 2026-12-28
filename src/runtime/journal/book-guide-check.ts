@@ -4,7 +4,7 @@
  */
 import { DRAWING_MIN_VERSION } from '../../schema/math-drawing.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
-import { TEACHING_TOOL_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
+import { TEACHING_TOOL_MIN_VERSION, TEACHING_TOOL_V2_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { guideAudioObjects } from '../../memory/textbook-guide-audio.ts';
@@ -26,12 +26,18 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
     const t = q.prose?.task;
     return t?.kind === 'order' || t?.kind === 'write' && t.blanks.some(b => b.as) || t?.kind === 'oral' && t.seal === '查过' || !!q.children?.some(hasNewTask);
   };
-  let drawings = false, instruments = false;
+  let drawings = false, api = 0;
   function check(q: PackedZone) {
     const activity = q.teacher?.activity;
-    if (activity?.layout === 'mathLesson' && activity.parts.some(p => p.tool.kind === 'instrument')) {
+    if (activity?.layout === 'mathLesson') for (const part of activity.parts) {
+      const ref = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
+      if (!ref) continue;
       if (!math) throw Error(q.id + ' 随书教具须用于逐问数学题');
-      instruments = true;
+      api = Math.max(api, ref.api);
+    }
+    if (q.explanation?.follow?.entries.some(e => e.kind === 'lesson' && e.stage?.instrument)) {
+      if (!math || !activity || activity.layout === 'mathLesson') throw Error(q.id + ' 跟学教具与题面不符');
+      api = 2;
     }
     if (q.explanation?.follow?.drawings) {
       if (!math || q.teacher?.activity?.layout !== 'mathLesson') throw Error(q.id + ' 教具画法缺少逐问题面');
@@ -41,7 +47,8 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   }
   for (const page of content.pages) page.zones.forEach(check);
   const audio = guideAudioObjects(content);
-  const minimum = instruments ? TEACHING_TOOL_MIN_VERSION : drawings ? DRAWING_MIN_VERSION : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
+  const minimum = api === 2 ? TEACHING_TOOL_V2_MIN_VERSION : api === 1 ? TEACHING_TOOL_MIN_VERSION
+    : drawings ? DRAWING_MIN_VERSION : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6'
     : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))

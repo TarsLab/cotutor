@@ -27,7 +27,7 @@ export function checkLessonChunks(raw) {
         throw Error(file + ' 包含教具推演规则 ' + input);
     }
   }
-  const panels = ['book-lesson-guide', 'book-lesson-paper', 'book-math-lesson-picture', 'book-math-lesson-paper'];
+  const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/book-math-lesson-picture', 'book-math-lesson-paper', 'book-math-scratch', 'book-lesson-picture'];
   const entries = panels.map(name => {
     const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
     if (!entry) throw Error(name + ' 缺少按需入口');
@@ -40,13 +40,14 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
-        if (roots.includes(root) && /\/math-drawing-(?:bindings|slots)\.json$/.test(input))
+        if (root !== entries[2] && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
+            input.includes('/stage/legacy-math/') && !(root === entries[3] && input.endsWith('/legacy-math/paper-mode.ts'))))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
         // QuickJS 和帧校验只在教具首次打开时加载。通用答卷可与混排答卷共享行和控件。
-        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame)\.ts$/.test(input) ||
+        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame|teaching-tree)\.ts$/.test(input) ||
             (input.endsWith('/stage/book-instrument-paper.tsx') && root !== basic && root !== entries[3]))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));

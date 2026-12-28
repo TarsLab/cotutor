@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { codeBands, serialDigits, serialInk } from '../../schema/book-math-code.ts';
-import type { MathBlank } from '../../schema/book-math-lesson.ts';
+import type { MathBlank } from '../../schema/book-math-part.ts';
 import type { BookInk } from '../../schema/index.ts';
 
 const colors = ['#0a7363','#1b6297','#975110','#6e4c9b','#8e414b'];

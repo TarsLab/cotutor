@@ -66,7 +66,8 @@ async function followTo(tab, stage, q, start, tools, shot) {
     const lines = await stage.locator(here + '[data-demo="ready"] .bk-roll-current .bk-lesson-answer')
       .evaluate(node => [...node.children].map(e => e.textContent), undefined, { timeout: 30000 });
     assert.deepEqual(lines, frames.at(-1).demo);
-    if (at !== start) assert.equal(tools.length, 0, '前一问不能预取下一问的教具');
+    if (at !== start) assert.ok(tools.every(req => starts.slice(0, i + 1).includes(
+      Number(new URL(req.url()).searchParams.get('start')))), '前一问不能预取下一问的教具');
     if (at === start) {
       await stage.locator(here + ' .bk-square-exit').tap();
       await stage.locator('.bk-lesson-guide').waitFor({ state: 'detached' });
@@ -76,8 +77,11 @@ async function followTo(tab, stage, q, start, tools, shot) {
 }
 
 async function tryControls(tab, host, shot) {
+  const tree = await host.getAttribute('data-instrument-trial') !== null;
+  if (tree) await host.locator('button[aria-expanded=false]').first().tap();
   const slider = host.locator('input[type="range"][aria-label]').first();
-  const art = host.locator('g[data-instrument-art]');
+  const art = host.locator(tree ? 'svg' : 'g[data-instrument-art]').first();
+  await art.waitFor();
   const picture = () => art.innerHTML();
   await host.scrollIntoViewIfNeeded();
   await slider.scrollIntoViewIfNeeded();
@@ -87,16 +91,19 @@ async function tryControls(tab, host, shot) {
   await tab.mouse.move(x + width / 2, y + height / 2);
   await tab.mouse.down();
   await tab.mouse.move(x + width * target, y + height / 2, { steps: 8 });
-  assert.notEqual(await picture(), initial, '拖动时图形应跟着手指变化');
+  const changed = async before => {
+    await tab.waitForFunction(([node, html]) => node.innerHTML !== html, [await art.elementHandle(), before]);
+  };
+  await changed(initial);
   await tab.mouse.up();
   assert.notEqual(await slider.inputValue(), value, '松手后保留滑杆值');
   await shot('paper');
   const before = await picture();
-  await host.locator('button').first().tap();
-  assert.notEqual(await picture(), before, '试做按钮应该改变画面');
+  await host.locator(tree ? 'button:not([aria-expanded])' : 'button').first().tap();
+  await changed(before);
 }
 
-async function submit(tab, paper, activity, page) {
+async function submit(tab, paper, activity, page, lastShown) {
   const cells = activity.groups.flat().map(id => page + '.' + id);
   const submissions = [];
   for (const [i, part] of activity.parts.entries()) for (const [j, blank] of part.blanks.entries()) {
@@ -106,7 +113,7 @@ async function submit(tab, paper, activity, page) {
     assert.equal(await options.locator('[aria-pressed=true]').count(), 0, '试做不能代填答案');
     const answer = activity.keys[k][0], labels = blank.many ? answer.split('、') : [answer];
     for (const label of labels) await options.getByRole('button', { name: label, exact: true }).tap();
-    submissions.push({ cell, strokes: labels.map(label => [[blank.choices.indexOf(label) + 1, 0]]), help: 'shown' });
+    submissions.push({ cell, strokes: labels.map(label => [[blank.choices.indexOf(label) + 1, 0]]), ...(i <= lastShown && { help: 'shown' }) });
   }
   const [response] = await Promise.all([
     tab.waitForResponse(async r => r.url().includes('/grid-grade?') && r.request().method() === 'POST' &&
@@ -156,7 +163,8 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     assert.equal(tools.length, 0, '课本首屏不能取教具源码');
     await number.tap();
     const part = await followTo(tab, stage, q, start, tools, shot);
-    assert.equal(tools.length, 1, '跟学只在进到目标小问时申请教具');
+    const target = () => tools.filter(req => new URL(req.url()).searchParams.get('start') === String(start));
+    assert.equal(target().length, 1, '跟学只在进到目标小问时申请教具');
     const pencil = stage.locator('.bk-page-pencil' + zone);
     // 一题可能占整页。按当前课本的滚动方式把页边铅笔移回视口。
     const box = await pencil.boundingBox();
@@ -167,13 +175,19 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     const activity = q.teacher.activity;
     const row = activity.parts.slice(0, part).filter(p => p.blanks.length).length;
     await tryControls(tab, paper.locator('.bk-paper-row[data-group="' + row + '"] [data-paper-nav][aria-busy=false]'), shot);
-    const submitted = await submit(tab, paper, activity, page);
+    const submitted = await submit(tab, paper, activity, page, part);
     const { cells } = await readSheet(service.workspace, source, page);
     for (const item of submitted) assert.deepEqual(cells[item.cell], item.strokes, '原页保留孩子选择');
-    assert.equal(tools.length, 2, '答卷复核许可，试做不重复请求');
+    assert.equal(target().length, 2, '答卷复核许可，试做不重复请求');
+    const starts = q.explanation.methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+    const expected = activity.parts.flatMap(({ tool, instrument, blanks }, i) =>
+      blanks.length && (instrument ?? tool.ref)?.modes.includes('paper') ? [starts[i]] : []);
+    const requested = tools.map(req => new URL(req.url()).searchParams)
+      .filter(q => q.get('mode') === 'paper').map(q => Number(q.get('start')));
+    assert.deepEqual(requested.sort(), expected.sort(), '答卷只申请需要试做的问');
     let known;
     for (const [i, mode] of ['guide', 'paper'].entries()) {
-      const req = tools[i], query = new URL(req.url()).searchParams;
+      const req = target()[i], query = new URL(req.url()).searchParams;
       assert.deepEqual(Object.fromEntries(query), { b, generation, page: String(page), id, start: String(start), slot, mode, ...(known && { known }) });
       const file = await (await req.response()).json();
       if (!known) {

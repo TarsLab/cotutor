@@ -16,8 +16,9 @@ export function useOpening(plan?: MathLessonPlan, start?: number) {
   const scope = useToolScope();
   const opening = useMemo(() => {
     const items = plan?.parts.flatMap((part, i) => {
-      if (part.tool.kind !== 'instrument' || (start === undefined ? !part.blanks.length : start !== plan.starts[i])) return [];
-      const { id, slot } = part.tool.ref;
+      const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
+      if (!spec || (start === undefined ? !part.blanks.length || !spec.modes.some(m => m === 'paper') : start !== plan.starts[i])) return [];
+      const { id, slot } = spec;
       return [{ id, slot, start: plan.starts[i] }];
     });
     return items?.length && scope ? { items, scope } : null;

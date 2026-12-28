@@ -452,7 +452,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     return { zone, answers: new Map(ids.map((id, i) => [id, expected[i]])), alternatives,
       ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
   }
-  const edition = jsonDigest(config);
+  // API 2 的引用只换画面。复用原题的批改凭据，保留原来的题面、格序、选项和解码条件。
+  const edition = jsonDigest(config.layout === 'mathLesson' && config.parts.some(p => p.instrument)
+    ? { ...config, parts: config.parts.map(({ instrument: _instrument, ...part }) => part) } : config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
     zone, answers, edition, ...(feedback && { feedback }),

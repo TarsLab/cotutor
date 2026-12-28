@@ -4,7 +4,7 @@
  */
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { usePaperModule, useMathPicture } from './book-math-modules.ts';
+import { lessonEntry, useIllustration, usePaperModule, useMathPicture } from './book-math-modules.ts';
 import { useOpening, OpenTools } from './book-resources.tsx';
 import { moduleLoader } from './book-module.ts';
 
@@ -23,11 +23,14 @@ function Waiting({ failed, onClose }: { failed: boolean; onClose(): void }) {
 type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>;
 export function LessonGuide({ pending, ...props }: GuideProps & { pending?: boolean }) {
   const plan = mathLessonPlan(props.zone);
-  const math = !!plan && plan.parts[plan.starts.indexOf(props.start)]?.tool.kind !== 'instrument';
+  const part = plan?.parts[plan.starts.indexOf(props.start)];
+  const math = !!part && !part.instrument && part.tool.kind !== 'instrument';
   const files = useOpening(plan, props.start);
   const guide = useGuide(), picture = useMathPicture(math);
-  if (pending || files === undefined || !guide || math && !picture)
-    return <Waiting failed={guide === null || picture === null} onClose={props.onClose}/>;
+  const legacy = !plan && !pending && !lessonEntry(props.zone, props.start, props.script)?.stage?.instrument;
+  const illustration = useIllustration(legacy);
+  if (pending || files === undefined || !guide || math && !picture || legacy && !illustration)
+    return <Waiting failed={guide === null || picture === null || illustration === null} onClose={props.onClose}/>;
   return <OpenTools.Provider value={files}><guide.LessonGuide {...props}/></OpenTools.Provider>;
 }
 

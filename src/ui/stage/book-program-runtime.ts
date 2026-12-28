@@ -13,7 +13,7 @@ export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
 }
 
 export function isolatedRuntime<Input extends object, Frame>(source: string,
-  parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void) {
+  parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void, limit = 32768) {
   const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
   let worker: Worker;
   // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
@@ -37,7 +37,7 @@ export function isolatedRuntime<Input extends object, Frame>(source: string,
     window.clearTimeout(timer);
     let frame: Frame;
     try {
-      if (typeof data !== 'string' || data.length > 32768) throw new Error();
+      if (typeof data !== 'string' || data.length > limit) throw new Error();
       frame = parse(JSON.parse(data));
     } catch {
       close();

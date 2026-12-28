@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { BookGridToolSchema } from './book-grid.ts';
+import { TeachingToolRefSchema } from './book-teaching-tool.ts';
 import { SQUARE_PHASES } from './book-squares.ts';
 import type { Action } from './book-lesson-story.ts';
 
@@ -22,12 +23,14 @@ function action(p: ReturnType<typeof point>): z.ZodType<Action> {
 const picture = z.record(z.string().min(1).max(120), z.json());
 export const LessonStageSchema = z.strictObject({
   picture,
+  // 其他数学布局只更换跟学画面，不接管原有活动和试做入口。
+  instrument: TeachingToolRefSchema.extend({ api: z.literal(2), modes: z.tuple([z.literal('guide')]) }).optional(),
   beats: z.array(z.strictObject({
     step, action: action(point(800, 340)).optional(), ms: ms.optional(),
     note: z.string().max(240).optional(),
     revealed: z.array(z.string().min(1).max(180)).max(512).optional(),
   })).min(1).max(64),
-});
+}).refine(s => !s.instrument || s.picture.kind !== 'mathLesson', '逐问数学教具须与小问题面绑定');
 
 export const PageStageSchema = z.strictObject({
   picture,

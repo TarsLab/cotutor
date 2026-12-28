@@ -9,7 +9,7 @@ import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
 import { explorePlan, usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
-import type { MathBlank } from '../../schema/book-math-lesson.ts';
+import type { MathBlank } from '../../schema/book-math-part.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';

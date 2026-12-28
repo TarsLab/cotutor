@@ -2,9 +2,9 @@
  * 读盘时先找单位，再从标数读到针尖。等量替换只展示吃水的变化。
  * 石堆和盐包是示意物，不用画出的件数推断真实质量。
  */
-import { dialCentre, dialPoint, dialValue, replacement, type Boat, type Dial } from '../../schema/book-math-weigh.ts';
-import { piece } from '../../schema/book-distance-board.ts';
-import { ArticleDrawing } from './book-distance-articles.tsx';
+import { dialCentre, dialPoint, dialValue, replacement, type Boat, type Dial } from '../../../schema/book-math-weigh.ts';
+import { piece } from '../../../schema/book-distance-board.ts';
+import { ArticleDrawing } from '../book-distance-articles.tsx';
 
 const ink = '#204656', red = '#b73636', green = '#076d63', blue = '#146791';
 type Motion = { step:number; fraction:number };

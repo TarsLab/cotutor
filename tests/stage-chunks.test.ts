@@ -19,23 +19,29 @@ const lessons = {
   'shared.js': entry('book'),
   'guide.js': entry('book-lesson-guide'),
   'paper.js': entry('book-lesson-paper'),
-  'picture.js': entry('book-math-lesson-picture', 'drawing.js'),
+  'picture.js': entry('legacy-math/book-math-lesson-picture', 'drawing.js'),
   'fields.js': entry('book-math-lesson-paper', 'drawing.js'),
   'drawing.js': entry('book-math-compass'),
   'basic.js': entry('book-instrument-paper'),
+  'scratch.js': entry('book-math-scratch'),
+  'illustration.js': entry('book-lesson-picture'),
 };
 checkLessonChunks(lessons);
 for (const [file, name, spec] of [
   ['shared.js', 'book', 'guide.js'],
+  ['guide.js', 'book-lesson-guide', 'scratch.js'],
+  ['guide.js', 'book-lesson-guide', 'illustration.js'],
+  ['illustration.js', 'book-lesson-picture', 'picture.js'],
+  ['scratch.js', 'book-math-scratch', 'picture.js'],
   ['guide.js', 'book-lesson-guide', 'drawing.js'],
   ['paper.js', 'book-lesson-paper', 'basic.js'],
   ['basic.js', 'book-instrument-paper', 'drawing.js'],
-  ['picture.js', 'book-math-lesson-picture', 'fields.js'],
+  ['picture.js', 'legacy-math/book-math-lesson-picture', 'fields.js'],
   ['fields.js', 'book-math-lesson-paper', 'picture.js'],
 ]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
 checkLessonChunks({ ...lessons, 'fields.js': entry('book-math-lesson-paper', 'basic.js') });
-for (const name of ['book-tool-runtime', 'book-program-runtime', 'teaching-frame']) {
+for (const name of ['book-tool-runtime', 'book-program-runtime', 'teaching-frame', 'teaching-tree']) {
   const runtime = { ...entry('book'), inputs: { [`src/ui/stage/${name}.ts`]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': runtime }), /提前加载/);
 }
@@ -50,10 +56,11 @@ for (const name of ['book-math-lesson', 'book-lesson-steps']) {
     assert.throws(() => checkLessonChunks({ ...lessons, [file]: rule }), /包含教具推演规则/);
 }
 
-for (const input of ['src/schema/math-drawing-slots.json', 'src/schema/math-drawing-bindings.json']) {
+for (const input of ['src/schema/math-drawing-slots.json', 'src/schema/math-drawing-bindings.json', 'src/ui/stage/legacy-math/book-math-program.ts']) {
   const template = { ...entry('book'), inputs: { [input]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': template }), /提前加载了数学画法/);
-  checkLessonChunks({ ...lessons, 'drawing.js': template });
+  assert.throws(() => checkLessonChunks({ ...lessons, 'drawing.js': template }), /提前加载了数学画法/);
+  checkLessonChunks({ ...lessons, 'picture.js': { ...lessons['picture.js'], inputs: template.inputs } });
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-stage-chunks-'));

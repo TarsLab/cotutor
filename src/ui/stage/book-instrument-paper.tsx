@@ -1,7 +1,10 @@
 /**
- * 只含随书教具的数学答卷走这个入口。混排时同样使用这里的行组件和选项控件。
+ * 随书教具只配普通答格时走这个入口。混排时同样使用这里的行组件、键盘和选项控件。
  * 答卷只给程序公开参数。起点取完整小问表中的位置，不能按去掉观察问的答卷行号取。
  */
+import { useState } from 'react';
+import { LetterKeys } from './book-letter-keys.tsx';
+import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
@@ -51,32 +54,56 @@ export function Choice({ input, blank, id, selected }: {
   </div>;
 }
 
-export function InstrumentRow({ input, part, group, count }: { input: Props; part: MathPart; group: number; count: number }) {
+/** 保留原书行间的等号、括号等印刷内容，数字格、运算符和末行的单位分别存笔。 */
+export function Working({ rows, field }: { rows: string[]; field(index: number): React.ReactNode }) {
+  let index = 0;
+  return <div className="bk-math-form">{rows.map((row, i) => <div key={i}>
+    {row.split('□').map((label, j) => <span key={j}>{j > 0 && field(index++)}{label}</span>)}
+  </div>)}</div>;
+}
+
+type Typing = { typing: string; setTyping(id: string): void };
+export function Keyboard({ input, id, blank, typing, setTyping }: Typing & {
+  input: Props; id: string; blank: Extract<MathBlank, { kind: 'decimalKeys' | 'letterKeys' }>;
+}) {
+  const props = { id, ink: input.at(id), onChange: (ink: Ink) => input.change(id, ink), disabled: input.disabled,
+    open: typing === id, toggle: () => setTyping(typing === id ? '' : id) };
+  return blank.kind === 'letterKeys' ? <LetterKeys cell={blank} {...props}/> : <DecimalKeys cell={blank} {...props}/>;
+}
+
+export function InstrumentRow({ input, part, group, count, typing, setTyping }: Typing &
+  { input: Props; part: MathPart; group: number; count: number }) {
   const { plan, disabled, voice, groups, at, field, crop, sy } = input;
-  if (part.tool.kind !== 'instrument') return null;
+  const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
   return <section data-group={group} className="bk-paper-row">
     <div className="bk-math-prompt">
       {count > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>
     </div>
     {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
-    <InstrumentHost spec={part.tool.ref} start={plan.starts[plan.parts.indexOf(part)]} mode="paper" {...{ disabled, voice }}/>
-    <div className="bk-math-fields">{part.blanks.map((blank, index) => {
+    {spec?.modes.some(m => m === 'paper') &&
+      <InstrumentHost spec={spec} start={plan.starts[plan.parts.indexOf(part)]} mode="paper" {...{ part, disabled, voice }}/>}
+    {part.form ? <Working rows={part.form} field={i => field(group, i)}/> : <div className="bk-math-fields">{part.blanks.map((blank, index) => {
       const id = groups[group][index];
       return <div key={id} className="bk-math-field" data-blank={blank.kind}>
-        <span><Formula text={blank.label}/></span>
+        <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>
         {blank.kind === 'choice'
-          ? <Choice {...{ input, blank, id }} selected={mathSelections(at(id), blank.choices)}/>
+          ? <Choice {...{ input, blank, id }} selected={mathSelections(at(id), blank.choices, blank.many)}/>
+          : blank.kind === 'decimalKeys' || blank.kind === 'letterKeys'
+          ? <Keyboard {...{ input, id, blank, typing, setTyping }}/>
           : field(group, index)}
         {'suffix' in blank && blank.suffix && <span>{blank.suffix}</span>}
       </div>;
-    })}</div>
+    })}</div>}
   </section>;
 }
 
 export function MathLessonPaper(input: Props) {
   const rows = mathRows(input.plan.parts);
-  return <div className="bk-lesson-stem bk-math-paper" data-side-room="true">
-    {rows.map((part, group) => <InstrumentRow key={group} {...{ input, part, group }} count={rows.length}/>)}
+  const [typing, setTyping] = useState('');
+  const room = rows.some(p => p.tool.kind === 'instrument' || p.instrument?.modes.some(m => m === 'paper') ||
+    p.blanks.some(b => b.kind === 'decimalKeys' || b.kind === 'letterKeys'));
+  return <div className="bk-lesson-stem bk-math-paper" data-side-room={room || undefined}>
+    {rows.map((part, group) => <InstrumentRow key={group} {...{ input, part, group, typing, setTyping }} count={rows.length}/>)}
   </div>;
 }

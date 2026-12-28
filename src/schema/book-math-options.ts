@@ -1,6 +1,6 @@
 /** 选择、拨数和组式可回填原页。舞台回显与交卷共用这些读法，无需载入其他教具和演示步骤。 */
-import type { MathBlank, MathPart } from './book-math-lesson.ts';
-export type { MathBlank, MathPart, MathTool } from './book-math-lesson.ts';
+import type { MathBlank, MathPart } from './book-math-part.ts';
+export type { MathBlank, MathPart, MathTool } from './book-math-part.ts';
 import { longDigits } from './book-math-calculator.ts';
 import { integerMark } from './book-math-integer-rings.ts';
 import { placeMark } from './book-math-place-value.ts';

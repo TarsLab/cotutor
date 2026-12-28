@@ -1,0 +1,25 @@
+/** 数学小问的公开题面和格序。制包、安装与旧版编排共用，核对新画面无需推演旧动作。 */
+import type { z } from 'zod';
+import type { mathPart } from './book-math-lesson-source.ts';
+import type { Links } from './book-math-network.ts';
+
+export type MathPart = z.infer<typeof mathPart>;
+export type MathTool = MathPart['tool'];
+export type MathBlank = MathPart['blanks'][number];
+export type MathPicture = { kind: 'mathLesson'; tool: MathTool; graph?: Links; piece?: Extract<MathBlank, { kind:'shade' }>['shape'];
+  instrument?: MathPart['instrument'] };
+export function mathMapping(parts: MathPart[], printed: string[]) {
+  let slot = 0;
+  const fields = parts.map(part => part.blanks.map(() => slot++));
+  return { fields, groups: fields.filter(row => row.length).map(row => row.length), printed: printed.length };
+}
+
+/** 听数题的公开答卷只有表宽。进入跟学后，才从这一问的首句还原示范。 */
+export function mathPicture({ tool, blanks, instrument }: MathPart, speech?: string): MathPicture {
+  const marks = blanks.find(b => b.kind === 'shade');
+  const graph = tool.kind === 'network' && blanks[0]?.kind === 'links' ? blanks[0] : undefined;
+  const shown = tool.kind === 'placeValue' && tool.listen && speech !== undefined
+    ? { kind: 'placeValue' as const, mode: '写数' as const, reading: speech.replace(/。$/, '') } : tool;
+  return { kind: 'mathLesson', tool: shown, ...(marks && { piece: marks.shape }), ...(graph && { graph }),
+    ...(instrument && { instrument }) };
+}

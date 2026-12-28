@@ -11,7 +11,6 @@ import { divideDecimals } from './book-math-decimal-quotient.ts';
 import { roundQuotient } from './book-math-decimal-divide.ts';
 export type ExchangeSheet=Extract<MathTool,{kind:'exchangeSheet'}>;
 export const exchangeUnits=['年','月','日','元','元','元','元','元','美元'];
-export const exchangeLabels=['年份','月份','日期','1美元折合','1欧元折合','100日元折合','玩具折合的准确积','玩具的人民币价到分','能换到的美元到分'];
 export function conversion(t:ExchangeSheet,rate:string) {
   const product=multiplyDecimals(t.dollars,rate).result;
   const [whole,part='']=product.split('.');

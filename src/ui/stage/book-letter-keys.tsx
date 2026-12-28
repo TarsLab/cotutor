@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {letterInk,letterLimit,letterMark,letterPalette,type LetterField} from '../../schema/book-math-letters.ts';
-import './book-math-letter-keys.css';
+import './book-letter-keys.css';
 
 export function LetterKeys({cell,id,ink,open,toggle,disabled,onChange}:{
   cell:LetterField;id:string;ink:Point[][];open:boolean;toggle():void;disabled:boolean;onChange(v:Point[][]):void

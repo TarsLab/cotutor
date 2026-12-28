@@ -222,7 +222,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   const { picture } = frame;
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
-  const math = useMathPicture(picture.kind === 'mathLesson');
+  const math = useMathPicture(picture.kind === 'mathLesson' && !picture.instrument && picture.tool.kind !== 'instrument');
   if (picture.kind === 'mathLesson') return math && <math.MathLessonPicture drawing={frame.drawing} tool={picture.tool} graph={picture.graph} piece={picture.piece} {...progress}/>;
   if (picture.kind === 'explore') return <ExploreIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'review') return <ReviewIllustration picture={picture} {...progress}/>;

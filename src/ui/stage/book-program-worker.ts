@@ -6,16 +6,19 @@ import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 import type { ProgramInput } from '../../schema/book-program.ts';
 import type { TeachingInput } from '../../schema/teaching-frame.ts';
+import type { TeachingTreeInput } from '../../schema/teaching-tree.ts';
 
 const engine = newQuickJSWASMModuleFromVariant(variant);
-self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingInput }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingInput | TeachingTreeInput }>) => {
   try {
     const module = await engine;
     const ctx = module.newContext();
     try {
-      ctx.runtime.setMemoryLimit(4 * 1024 * 1024);
-      ctx.runtime.setMaxStackSize(256 * 1024);
-      const until = performance.now() + 80;
+      // 树式画面允许更多图元和局面。旧程序沿用原预算。
+      const tree = 'api' in data.input && data.input.api === 2;
+      ctx.runtime.setMemoryLimit((tree ? 8 : 4) * 1024 * 1024);
+      ctx.runtime.setMaxStackSize((tree ? 512 : 256) * 1024);
+      const until = performance.now() + (tree ? 100 : 80);
       ctx.runtime.setInterruptHandler(() => performance.now() > until);
       // 教具由宿主传入固定种子。独立探究旧版沿用原来的环境。
       const setup = 'api' in data.input ? 'delete globalThis.Date; delete Math.random; ' : '';
@@ -27,7 +30,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramI
       }
       const raw = result.value.consume(v => ctx.typeof(v) === 'string' ? ctx.getString(v) : '');
       // 已执行完却没有返回值或返回过大，给播放器一个明确的非法画面。空串保留给运行故障。
-      self.postMessage(raw && raw.length <= 32768 ? raw : 'null');
+      self.postMessage(raw && raw.length <= (tree ? 524288 : 32768) ? raw : 'null');
     } finally { ctx.dispose(); }
   } catch { self.postMessage(''); }
 };

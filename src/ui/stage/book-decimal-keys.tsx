@@ -3,7 +3,7 @@ import {cycleDot,cycleDigits,switchCycleDot} from '../../schema/book-math-cycle.
 import {useEffect,useRef} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalInk,decimalKeysMark,decimalKeyLimit,decimalPalette,type DecimalEntry} from '../../schema/book-math-decimal-keys.ts';
-import './book-math-decimal-keys.css';
+import './book-decimal-keys.css';
 
 export function DecimalKeys({id,cell,ink,open,toggle,disabled,onChange}:{
   id:string;cell:DecimalEntry;ink:Point[][];open:boolean;toggle():void;disabled:boolean;onChange(ink:Point[][]):void;

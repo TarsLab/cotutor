@@ -1,26 +1,43 @@
 /**
  * 随书教具共用的跟学图和答卷试做。加载按当前题、主讲起点和用途隔离，卸载会中止请求和 Worker。
- * 拖动只更新有限的 SVG 变换。答卷松手后才提交滑杆值，试做不接触原笔、讲评或示范。
+ * 第一版拖动只更新宿主的 SVG 变换，第二版合并本拍连续进度。试做不接触原笔、讲评或示范。
  */
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { TeachingToolRef } from '../../schema/book-teaching-tool.ts';
+import type { LessonFrame, LessonPicture } from '../../schema/book-lesson-steps.ts';
+import type { TeachingView } from '../../schema/teaching-tree.ts';
+import type { MathPart } from '../../schema/book-math-part.ts';
+import { TeachingTree } from './book-teaching-tree.tsx';
 import type { TeachingAction, TeachingFrame, TeachingShape, TeachingTransform } from '../../schema/teaching-frame.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { watchGesture } from './book-guide-gesture.ts';
-import type { Display, toolRuntime } from './book-tool-runtime.ts';
+import type { Display, ToolAction, ToolFrame, toolRuntime } from './book-tool-runtime.ts';
 import { loadTool } from './book-tool-source.ts';
 import { OpenTools, useToolScope } from './book-resources.tsx';
 
 type Mode = 'guide' | 'paper';
 type Props = { spec: TeachingToolRef; mode: Mode; start: number; step?: number; beat?: number; fraction?: number;
-  disabled?: boolean; voice?: GridVoice };
+  disabled?: boolean; voice?: GridVoice; picture?: TeachingView | LessonPicture; part?: MathPart; demo?: string[]; finished?: boolean };
 
-export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, start: number, beat = 0, step = 0) {
+export function frameTool(frame?: LessonFrame) {
+  if (!frame) return;
+  const p = frame.picture;
+  return p.kind === 'mathLesson' ? p.instrument ?? (p.tool.kind === 'instrument' ? p.tool.ref : undefined) : frame.instrument;
+}
+
+// 逐问数学只公开作图参数。其他讲解的图本身就是完整的公开题面，-1 表示尚未碰到第一件物品。
+function viewOf(p?: TeachingView | LessonPicture): TeachingView | undefined {
+  return p && (!('kind' in p) || p.kind === 'mathLesson') ? { tool: p.tool, graph: p.graph, piece: p.piece } : p;
+}
+
+export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, start: number, beat = 0, step = 0,
+  picture?: TeachingView | LessonPicture, part?: MathPart, demo?: string[]) {
   const scope = useToolScope(), prepared = useContext(OpenTools)?.get(start);
-  const key = useMemo(() => ({ spec, mode, start, scope }), [spec, mode, start, scope]);
-  const [out, set] = useState<{ key: typeof key; frame: TeachingFrame | null; position?: Display }>();
+  const key = useMemo(() => ({ spec, mode, start, scope, picture, part }), [spec, mode, start, scope, picture, part]);
+  const [out, set] = useState<{ key: typeof key; frame: ToolFrame | null; position?: Display }>();
   const active = useRef<ReturnType<typeof toolRuntime>>();
-  const target = useRef({ beat, step });
+  const lesson = !!picture && 'kind' in picture && picture.kind !== 'mathLesson';
+  const target = useRef<Display>({ beat, step, fraction: 0 });
   useLayoutEffect(() => {
     const abort = new AbortController(), { signal } = abort;
     if (!spec) return;
@@ -37,18 +54,26 @@ export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, sta
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: file.ticket }),
         }).catch(() => undefined);
         fail();
-      });
+      }, viewOf(picture), part);
       active.current.display(target.current);
     }).catch(fail);
     return () => { abort.abort(); active.current?.close(); active.current = undefined; };
   }, [key, mode, prepared, scope, spec, start]);
   useLayoutEffect(() => {
-    target.current = { beat, step };
+    target.current = lesson ? { beat, step, demo, finished: false, fraction: -1 } : { beat, step, fraction: 0 };
     active.current?.display(target.current);
-  }, [beat, step]);
+  }, [beat, step, demo, lesson]);
   const frame = out?.key === key && (!out.position || out.position.beat === beat && out.position.step === step)
     ? out.frame : undefined;
-  return { frame, send: (action: TeachingAction) => active.current?.act(action) };
+  const move = useCallback((fraction: number, finished = false) => {
+    if (spec?.api !== 2) return;
+    if (!lesson) fraction = Math.max(0, fraction);
+    if (fraction === target.current.fraction && (!lesson || finished === target.current.finished)) return;
+    target.current = { ...target.current, fraction, ...(lesson && { finished }) };
+    active.current?.display(target.current);
+  }, [spec, lesson]);
+  const send = useCallback((action: ToolAction) => active.current?.act(action), []);
+  return { frame, send, move, completed: !lesson || !spec || !!out?.position?.finished };
 }
 
 function transforms(items: TeachingTransform[], inputs: Map<string, number>) {
@@ -71,7 +96,10 @@ function slide(c: Extract<TeachingFrame['controls'][number], { kind: 'slider' }>
   const tick = Math.min(end, Math.round(fraction * span / c.step));
   return Math.min(c.max, c.min + tick * c.step);
 }
-export function InstrumentArt({ frame, fraction = 0, drag }: { frame: TeachingFrame; fraction?: number; drag?: Drag }) {
+export function InstrumentArt({ frame, fraction = 0, drag }: { frame: ToolFrame; fraction?: number; drag?: Drag }) {
+  if ('tree' in frame) return <svg width="800" height="340" overflow="hidden" pointerEvents="none">
+    <g data-instrument-art=""><TeachingTree frame={frame}/></g>
+  </svg>;
   const inputs = new Map([['fraction', Math.max(0, Math.min(1, fraction))]]);
   for (const c of frame.controls) if (c.kind === 'slider') {
     const value = drag?.id === c.id ? drag.value : c.value;
@@ -96,8 +124,10 @@ export function InstrumentArt({ frame, fraction = 0, drag }: { frame: TeachingFr
 
 const subscribe = () => () => {};
 const running = () => false;
-export function InstrumentHost({ spec, start, mode, step, beat, fraction, disabled, voice }: Props) {
-  const { frame, send } = useInstrument(spec, mode, start, beat, step);
+export function InstrumentHost({ spec, start, mode, step, beat, fraction, disabled, voice, picture, part, demo, finished }: Props) {
+  const view = useMemo(() => picture ?? (part && { tool: part.tool }), [part, picture]);
+  const { frame, send, move: display } = useInstrument(spec, mode, start, beat, step, view, part, demo);
+  useLayoutEffect(() => { if (mode === 'guide') display(finished ? 1 : fraction ?? -1, finished); }, [mode, display, beat, step, fraction, finished]);
   const paused = useSyncExternalStore(voice?.subscribe ?? subscribe, voice?.isPaused ?? running);
   const [drag, move] = useState<Drag>();
   const [busy, lock] = useState(false);
@@ -109,6 +139,11 @@ export function InstrumentHost({ spec, start, mode, step, beat, fraction, disabl
   if (mode === 'guide') return frame ? <InstrumentArt frame={frame} fraction={fraction}/> : null;
   if (frame === null) return null;
   const blocked = disabled || paused || busy;
+  if (spec.api === 2) return <div data-paper-nav="" data-instrument-trial="" aria-busy={!frame}
+    style={{ width: '100%', contain: 'layout paint style', isolation: 'isolate' }}>
+    {frame && 'tree' in frame && <TeachingTree frame={frame} disabled={blocked} send={send}/>}
+  </div>;
+  if (frame && 'tree' in frame) return null;
   function act(action: TeachingAction) {
     if (!blocked && send(action)) lock(true);
     else cancel();

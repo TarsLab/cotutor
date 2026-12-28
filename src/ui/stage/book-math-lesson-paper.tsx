@@ -38,8 +38,6 @@ import { CubeViewsLab, CubeQuestionLab } from './book-math-cube-views.tsx';
 import { LawExamplePaper, DecimalExamplePreview } from './book-math-operation-law.tsx';
 import { PairCards } from './book-math-regroup.tsx';
 import { SplitProductLab } from './book-math-split-product.tsx';
-import { LetterKeys } from './book-math-letter-keys.tsx';
-import { DecimalKeys } from './book-math-decimal-keys.tsx';
 import { DecimalTrackLab } from './book-math-decimal-track.tsx';
 import { DecimalPaintLab } from './book-math-decimal-paint.tsx';
 import { MetricRankLab, RankList } from './book-math-metric-rank.tsx';
@@ -172,7 +170,9 @@ import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts'
 import { lessonExtras } from '../../schema/book-squares.ts';
 import { mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-options.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
-import { Choice, Formula, InstrumentRow, paperFields as basicFields, type Props } from './book-instrument-paper.tsx';
+import { instrumentRow } from './legacy-math/paper-mode.ts';
+import { InstrumentHost } from './book-instrument.tsx';
+import { Choice, Formula, InstrumentRow, Working, Keyboard, paperFields as basicFields, type Props } from './book-instrument-paper.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-math-lesson.css';
 
@@ -189,14 +189,6 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
   }
   return { actions, draft, digit };
-}
-
-/** 保留原书行间的等号、括号等印刷内容，数字格、运算符和末行的单位分别存笔。 */
-function Working({ rows, field }: { rows: string[]; field(index: number): React.ReactNode }) {
-  let index = 0;
-  return <div className="bk-math-form">{rows.map((row, i) => <div key={i}>
-    {row.split('□').map((label, j) => <span key={j}>{j > 0 && field(index++)}{label}</span>)}
-  </div>)}</div>;
 }
 
 function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:GridVoice;disabled:boolean}) {
@@ -239,8 +231,8 @@ export function MathLessonPaper(input: Props) {
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
     data-side-room={rows.some(needsSideRoom) || undefined}>
-    {rows.map((part, group) => part.tool.kind === 'instrument'
-      ? <InstrumentRow key={group} {...{ input, part, group }} count={rows.length}/>
+    {rows.map((part, group) => instrumentRow(part)
+      ? <InstrumentRow key={group} {...{ input, part, group, typing, setTyping }} count={rows.length}/>
       : <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
@@ -251,6 +243,10 @@ export function MathLessonPaper(input: Props) {
         <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>)}
       {part.tool.kind === 'placeValue' && part.tool.listen &&
         <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
+      {part.instrument?.modes.some(m => m === 'paper')
+        ? <InstrumentHost spec={part.instrument} mode="paper" start={plan.starts[plan.parts.indexOf(part)]}
+            {...{ part, disabled, voice }}/>
+        : <>
       {part.tool.kind === 'rateStrip' && <RateStripLab tool={part.tool}/>}
       {part.tool.kind === 'tierCost' && <TierCostLab tool={part.tool}/>}
       {part.tool.kind === 'decimalDivide' && <DecimalDivideLab tool={part.tool}/>}
@@ -486,6 +482,7 @@ export function MathLessonPaper(input: Props) {
         ink={at(groups[group][0])} disabled={disabled} onChange={ink => change(groups[group][0], ink)}/>}
       {part.tool.kind==='operationLaw'&&part.tool.decimal&&!part.tool.numbers&&
         <DecimalExamplePreview tool={part.tool} inks={groups[group].map(at)}/>}
+      </>}
       {part.tool.kind === 'frequency' && (part.tool.ask==='分组'||part.tool.ask==='合计') ?
         <StatFields title={part.tool.ask==='合计'?'合计人数':part.tool.groups[0].name+'人数'}
           items={binNames(part.tool)} field={i=>field(group,i)}/> :
@@ -578,12 +575,8 @@ export function MathLessonPaper(input: Props) {
             ? <NetworkPaper g={blank} pictures={part.tool.kind==='cubeViews'?part.tool.pictures:undefined} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
             : blank.kind === 'shade'
             ? <ShadePaper blank={blank} id={id} ink={at(id)} disabled={disabled} onChange={ink => change(id, ink)}/>
-            : blank.kind==='letterKeys'
-            ? <LetterKeys cell={blank} id={id} ink={at(id)} onChange={ink=>change(id,ink)} disabled={disabled}
-              open={typing===id} toggle={()=>setTyping(typing===id?'':id)}/>
-            : blank.kind==='decimalKeys'
-            ? <DecimalKeys cell={blank} id={id} ink={at(id)} onChange={ink=>change(id,ink)} disabled={disabled}
-              open={typing===id} toggle={()=>setTyping(typing===id?'':id)}/>
+            : blank.kind === 'letterKeys' || blank.kind === 'decimalKeys'
+            ? <Keyboard {...{ input, id, blank, typing, setTyping }}/>
             : blank.kind === 'choice' && part.tool.kind==='decimalProduct' && part.tool.mode==='点位'
             ? <DotPaper choices={blank.choices} selected={selected} id={id} disabled={disabled}
               choose={i=>change(id,toggleChoice(blank,at(id),i))}/>

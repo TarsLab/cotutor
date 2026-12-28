@@ -1,6 +1,7 @@
 /**
  * probe-mixed-book --tools 专用。用本地会员路由和临时家庭实际发两代，内容身份全部来自报告。
  * GUIDE_COMMIT、GUIDE_BOOK_PATH 可指定首版制稿提交和册目录。GUIDE_NEXT_COMMIT 可再验更新版。
+ * 可用 TOOL_ZONE 指定含滑杆、按钮和单选的验收题，复用同一脚本的其他问仍检查逐问许可。
  * 两个提交都从 GUIDE_CHECKOUT 或相邻制稿仓重建。设 PLAYWRIGHT_CORE 另走孩子端操作。
  */
 import assert from 'node:assert/strict';
@@ -131,8 +132,15 @@ export async function check([, pdf, input, updated], keys) {
     }
     if (process.env.PLAYWRIGHT_CORE) {
       const { checkToolStage } = await import('./_tool-stage-probe.mjs');
-      for (const [i, params] of slots.entries()) if (bindings[i].modes.includes('paper'))
+      const selected = slots.filter(({ id }, i) => bindings[i].modes.includes('paper') &&
+        (!process.env.TOOL_ZONE || id === process.env.TOOL_ZONE));
+      if (process.env.TOOL_ZONE) assert.ok(selected.length, '指定的试做题没有引用本次更新的教具');
+      // 同题可有多行试做。只选第一次进入这道题的位置，答卷另核对各行的许可。
+      const seen = new Set();
+      for (const params of selected) if (!seen.has(params.id)) {
+        seen.add(params.id);
         await checkToolStage(service, b, { ...params, source });
+      }
     }
     const report = ticket => request('kid/textbook/program-failure', {}, { ticket });
     const one = await tool(c);

@@ -56,6 +56,24 @@ for (const file of files) {
     if (!tool.uses.has(book)) tool.uses.set(book, item.zone);
   }
 }
+// 编排记录实际引用。公开题面名可能由多个脚本共用，普通讲解也可以单独绑定脚本。
+const scripted = new Map();
+for (const file of files.filter(f => f.includes('/数学/') && f.endsWith('/stage.json'))) {
+  const { source, questions } = read(file);
+  const book = books.get(source);
+  if (!book) throw Error('教具编排缺少同原件的题稿 ' + file);
+  for (const { zone, entries } of questions) for (const { kind, picture, instrument } of entries) {
+    if (kind !== 'lesson') continue;
+    const ref = instrument ?? picture.instrument ?? (picture.tool?.kind === 'instrument' && picture.tool.ref);
+    if (!ref) continue;
+    if (!scripted.has(ref.id)) scripted.set(ref.id, { api: ref.api, count: 0, trials: 0, uses: new Map() });
+    const tool = scripted.get(ref.id);
+    if (ref.api !== tool.api) throw Error('教具编号跨版混用 ' + ref.id);
+    tool.count++;
+    if (ref.modes.includes('paper')) tool.trials++;
+    if (!tool.uses.has(book)) tool.uses.set(book, zone);
+  }
+}
 if (!books.size || !painters.size) throw Error('请检查讲稿仓目录和舞台画法入口');
 const shared = [...tools.values()].filter(t => t.uses.size > 1).length;
 const used = new Set(scenes.map(s => s.renderer));
@@ -75,7 +93,12 @@ table('逐册统计', ['课本', '题稿', '带工具字段的数学题', '工�
   [...books.values()].map(b => [label(b), b.questions, b.typed, b.kinds.size, b.scenes]));
 table('未使用工具字段的数学题', ['课本', '布局', '题数'],
   [...books.values()].flatMap(b => [...b.layouts].map(([layout, count]) => [label(b), layout, count])));
-table('数学教具', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
+console.log('\n按各题主编排共引用 ' + scripted.size + ' 个独立教具，' +
+  [...scripted.values()].reduce((n, t) => n + t.count, 0) + ' 个跟学入口。试做栏统计声明的用途。');
+table('数学随书脚本', ['教具', '接口', '跟学', '试做', '各册示例题号'],
+  [...scripted].sort(([a], [b]) => a.localeCompare(b)).map(([id, tool]) => [id, tool.api, tool.count, tool.trials,
+    [...tool.uses].map(([b, zone]) => label(b) + ' ' + zone).join('、')]));
+table('数学公开题面', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
   [...tools].sort((a,b) => b[1].uses.size - a[1].uses.size || b[1].count - a[1].count)
     .map(([name,t]) => [name, [...t.layouts].join('、'), t.count, t.uses.size,
       [...t.uses].map(([b,id]) => label(b) + ' ' + id + (selections[b.source]?.includes(name) ? '（随书）' : '')).join('、')]));

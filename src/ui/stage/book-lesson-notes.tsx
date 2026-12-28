@@ -3,8 +3,8 @@
  * 不挂载旧组的手势、配音或计时器。棋图保留添法，口诀表的各行共用同一幅图。
  */
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
-import { InstrumentHost } from './book-instrument.tsx';
-import { LessonIllustration } from './book-lesson-picture.tsx';
+import { frameTool, InstrumentHost } from './book-instrument.tsx';
+import { LegacyIllustration } from './book-legacy-illustration.tsx';
 import { demoInk } from './piano-demo.ts';
 
 // 数字和算式按笔顺写在印好的答句中，收起即消失。各行共用同一个落笔时钟。
@@ -58,10 +58,15 @@ export function Blackboard({ frame, start, beat }: { frame: LessonFrame; start: 
       <span className="bk-lesson-answer"><Demo lines={demo}/></span>
     </div>;
   }
-  if (picture.kind === 'reasoning' && picture.task === 'patterns') {
+  const chess = picture.kind === 'reasoning' && picture.task === 'patterns';
+  const spec = frameTool(frame);
+  const layer = spec ? <InstrumentHost spec={spec} picture={picture} mode="guide"
+    start={start} beat={beat} step={frame.step} demo={frame.demo} finished={chess}/>
+    : <LegacyIllustration frame={frame} finished={chess} preview={null}/>;
+  if (chess) {
     return <div className="bk-page-art bk-chess">
       <svg viewBox="28 0 368 340" aria-hidden="true" textAnchor="middle">
-        <LessonIllustration frame={frame} finished preview={null}/>
+        {layer}
       </svg>
       <ChessNotes frame={frame}/>
     </div>;
@@ -69,9 +74,7 @@ export function Blackboard({ frame, start, beat }: { frame: LessonFrame; start: 
   const recall = picture.kind === 'multiples';
   return <div className="bk-roll-row">
     <svg viewBox="0 0 800 340" aria-hidden="true" textAnchor="middle">
-      {picture.kind === 'mathLesson' && picture.tool.kind === 'instrument'
-        ? <InstrumentHost spec={picture.tool.ref} mode="guide" start={start} beat={beat} step={frame.step}/>
-        : <LessonIllustration frame={frame} finished={false} preview={null}/>}
+      {layer}
     </svg>
     <div className="bk-roll-notes">
       {!recall && <span>{frame.caption}</span>}

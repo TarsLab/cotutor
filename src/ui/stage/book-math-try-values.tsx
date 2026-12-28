@@ -1,6 +1,6 @@
 /** 让孩子把自己的式子送入试值表。等式两边的数分列显示，不作正误标记。 */
 import {useState} from 'react';
-import type {MathBlank} from '../../schema/book-math-lesson.ts';
+import type {MathBlank} from '../../schema/book-math-part.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {letterMark} from '../../schema/book-math-letters.ts';
 import {substitution,type TryValues} from '../../schema/book-math-try-values.ts';

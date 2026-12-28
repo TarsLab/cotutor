@@ -3,7 +3,8 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
-import { localMathBlank, mathMark } from '../../schema/book-math-lesson.ts';
+import { mathMark } from '../../schema/book-math-mark.ts';
+import { localMathBlank } from '../../schema/book-math-options.ts';
 import { explorePlan, listOfDigits, mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';

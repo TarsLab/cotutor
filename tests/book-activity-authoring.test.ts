@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { lessonActivities, withBookActivities, withWritingActivities } from '../src/memory/textbook-activities.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
+import { LessonStageSchema } from '../src/schema/book-stage.ts';
+import { TEACHING_TOOL_V2_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { addStage } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
@@ -202,6 +204,32 @@ try {
     assert.equal(activityIndex(partial, false).rows.size, 1);
     return content;
   });
+  // 口算题只可换跟学图，原先的讲解节拍、动作、答卷和批改都留在原布局。
+  {
+    const content = structuredClone(books[0]), sha = content.source.sha256;
+    const pages = content.pages as ZonePage[], summary = practiceSummary(pages, sha);
+    const follow = pages[0].zones[0].explanation!.follow!, entry = follow.entries[0];
+    assert.ok(entry.kind === 'lesson' && entry.stage);
+    const stage = entry.stage;
+    const frames = () => withBookActivities(summary.activities, () => followFrames(SQUARES_ZONE, 0, follow), sha);
+    const old = frames();
+    assert.equal(old.length, 3);
+    stage.instrument = { id: 'custom-picture', api: 2, modes: ['guide'], slot: 'board', params: {}, stateVersion: 1 };
+    const release = () => ({ v: 4 as const, content, sha256: jsonDigest(content) });
+    assert.deepEqual(LessonStageSchema.parse(stage), stage);
+    assert.equal(checkGuideRelease(release()), TEACHING_TOOL_V2_MIN_VERSION);
+    assert.throws(() => checkGuideRelease(release(), '0.6.16'), /低估/);
+    assert.deepEqual(frames(), old.map(f => ({ ...f, instrument: stage.instrument })));
+    assert.deepEqual(practiceSummary(pages, sha), summary);
+    for (const bad of [{ api: 1 }, { modes: ['guide', 'paper'] }])
+      assert.throws(() => LessonStageSchema.parse({ ...stage, instrument: { ...stage.instrument, ...bad } }));
+    assert.throws(() => LessonStageSchema.parse({ ...stage, picture: { kind: 'mathLesson' } }));
+    const initial = stage.beats[0];
+    stage.beats[0] = { ...initial, revealed: [cell] };
+    assert.throws(() => checkGuideRelease(release()), /编排/);
+    stage.beats[0] = { ...initial, action: { gesture: 'swipe', from: [0, 0], to: [100, 100] } };
+    assert.throws(() => checkGuideRelease(release()), /编排/);
+  }
   await Promise.all(books.map(({ pages, source: { sha256 } }, i) => {
     const sheets = pages as ZonePage[];
     const { activities } = practiceSummary(sheets, sha256);

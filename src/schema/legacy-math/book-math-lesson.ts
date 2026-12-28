@@ -1,0 +1,771 @@
+/**
+ * 为未附随书脚本的旧数学题推演跟学动作和停点，安装旧稿时仍须逐帧核对。
+ * 新题由 textbook-stage 直接对照题稿检验动作与揭晓格，不调用这份分派。
+ */
+import { mathPicture, type MathPart } from '../book-math-part.ts';
+import type { LessonLayout } from '../book-lesson-layout.ts';
+import { calcX, calcY, tileX, barY } from '../book-math-geometry.ts';
+import { layout } from '../book-lesson-layout.ts';
+import { tap, swipe } from '../book-lesson-story.ts';
+import { fractionDrawing } from '../book-math-fraction.ts';
+import { networkDrawing } from '../book-math-network.ts';
+import { rulerDrawing } from '../book-math-ruler.ts';
+import { rentalDrawing } from '../book-math-rental.ts';
+import { meetingDrawing } from '../book-math-meeting.ts';
+import { wallDrawing } from '../book-math-wall.ts';
+import { tangramDrawing } from '../book-math-tangram.ts';
+import { snipDrawing } from '../book-math-snip.ts';
+import { cornersDrawing } from '../book-math-corners.ts';
+import { angleDrawing } from '../book-math-angle.ts';
+import { compassDrawing, transferDrawing } from '../book-math-compass.ts';
+import { straightDrawing } from '../book-math-straight.ts';
+import { observeDrawing } from '../book-math-observe.ts';
+import { foldDrawing } from '../book-math-fold.ts';
+import { codeDrawing } from '../book-math-code.ts';
+import { weighDrawing } from '../book-math-weigh.ts';
+import { mirrorDrawing } from '../book-math-mirror.ts';
+import { motionDrawing, overlayDrawing } from '../book-math-motion.ts';
+import { paperCutDrawing } from '../book-math-paper-cut.ts';
+import { turnDrawing } from '../book-math-turn-series.ts';
+import { polygonDrawing } from '../book-math-polygon.ts';
+import { mosaicDrawing } from '../book-math-mosaic.ts';
+import { craftDrawing } from '../book-math-paper-craft.ts';
+import { borderDrawing } from '../book-math-border.ts';
+import { perimeterDrawing } from '../book-math-perimeter.ts';
+import { rectangleDrawing } from '../book-math-rectangle.ts';
+import { stepShapeDrawing } from '../book-math-step-shape.ts';
+import { joinShapesDrawing } from '../book-math-join.ts';
+import { areaGridDrawing } from '../book-math-area-grid.ts';
+import { unitGridDrawing } from '../book-math-unit-grid.ts';
+import { tallyDrawing } from '../book-math-tally.ts';
+import { statTableDrawing } from '../book-math-stat-table.ts';
+import { frequencyDrawing } from '../book-math-frequency.ts';
+import { dateSpanDrawing } from '../book-math-date-span.ts';
+import { almanacDrawing } from '../book-math-almanac.ts';
+import { dayClockDrawing } from '../book-math-day-clock.ts';
+import { solarTermsDrawing } from '../book-math-solar-terms.ts';
+import { decimalNameDrawing } from '../book-math-decimal-name.ts';
+import { decimalUnitsDrawing } from '../book-math-decimal-units.ts';
+import { decimalLineDrawing } from '../book-math-decimal-line.ts';
+import { decimalOrderDrawing } from '../book-math-decimal-order.ts';
+import { overlapDrawing } from '../book-math-overlap.ts';
+import { decimalCardsDrawing } from '../book-math-decimal-cards.ts';
+import { studyMapDrawing } from '../book-math-study-map.ts';
+import { partitionDrawing } from '../book-math-partition.ts';
+import { gardenDrawing } from '../book-math-garden.ts';
+import { awardsDrawing } from '../book-math-awards.ts';
+import { vennDrawing } from '../book-math-venn.ts';
+import { integerRingsDrawing } from '../book-math-integer-rings.ts';
+import { sumDrawing } from '../book-math-place-sum.ts';
+import { puzzleDrawing } from '../book-math-division-puzzle.ts';
+import { estimateDrawing, shareUnitsDrawing } from '../book-math-quotient.ts';
+import { divisionDrawing } from '../book-math-division.ts';
+import { longProductDrawing } from '../book-math-long-product.ts';
+import { protractorDrawing } from '../book-math-protractor.ts';
+import { placeValueDrawing } from '../book-math-place-value.ts';
+import { barChartDrawing } from '../book-math-bar-chart.ts';
+import { courierDrawing } from '../book-math-courier.ts';
+import { digitGameDrawing } from '../book-math-digit-game.ts';
+import { integerLineDrawing } from '../book-math-integer-line.ts';
+import { batchScaleDrawing } from '../book-math-batch-scale.ts';
+import { productPuzzleDrawing } from '../book-math-product-puzzle.ts';
+import { latticeDrawing } from '../book-math-lattice.ts';
+import { productPatternDrawing } from '../book-math-product-pattern.ts';
+import { productCardsDrawing } from '../book-math-product-cards.ts';
+import { boundProductDrawing } from '../book-math-bound-product.ts';
+import { basketDrawing } from '../book-math-basket.ts';
+import { quantityDrawing } from '../book-math-quantity.ts';
+import { paceDrawing } from '../book-math-pace.ts';
+import { linePairDrawing } from '../book-math-line-pair.ts';
+import { setSquareDrawing } from '../book-math-set-square.ts';
+import { edgeSortDrawing } from '../book-math-edge-sort.ts';
+import { creaseDrawing } from '../book-math-crease.ts';
+import { quadDrawing } from '../book-math-quad.ts';
+import { shapeHuntDrawing } from '../book-math-shape-hunt.ts';
+import { paperSliceDrawing } from '../book-math-paper-slice.ts';
+import { quadChangeDrawing } from '../book-math-quad-change.ts';
+import { tileAssemblyDrawing } from '../book-math-tile-assembly.ts';
+import { paperBandDrawing } from '../book-math-paper-band.ts';
+import { headingDialDrawing } from '../book-math-heading-dial.ts';
+import { campusMapDrawing } from '../book-math-campus-map.ts';
+import { treasurePlanDrawing } from '../book-math-treasure-plan.ts';
+import { topicTreeDrawing } from '../book-math-topic-tree.ts';
+import { numberWorkshopDrawing } from '../book-math-number-workshop.ts';
+import { zooMapDrawing } from '../book-math-zoo-map.ts';
+import { paperAngleDrawing } from '../book-math-paper-angle.ts';
+import { tunnelDrawing } from '../book-math-tunnel.ts';
+import { cageDrawing } from '../book-math-cage.ts';
+import { cageTableDrawing } from '../book-math-cage.ts';
+import { areaStripDrawing } from '../book-math-area-strip.ts';
+import { sumGridDrawing } from '../book-math-sum-grid.ts';
+import { makeFormulaDrawing } from '../book-math-make-formula.ts';
+import { cubeViewsDrawing } from '../book-math-cube-views.ts';
+import { operationLawDrawing } from '../book-math-operation-law.ts';
+import { regroupDrawing } from '../book-math-regroup.ts';
+import { pairSeriesDrawing } from '../book-math-pair-series.ts';
+import { splitProductDrawing } from '../book-math-split-product.ts';
+import { unitPartsDrawing } from '../book-math-unit-parts.ts';
+import { decimalPlaceDrawing } from '../book-math-decimal-place.ts';
+import { decimalTrackDrawing } from '../book-math-decimal-track.ts';
+import { decimalPaintDrawing } from '../book-math-decimal-paint.ts';
+import { decimalProofDrawing } from '../book-math-decimal-proof.ts';
+import { decimalRewriteDrawing } from '../book-math-decimal-rewrite.ts';
+import { decimalCompareDrawing } from '../book-math-decimal-compare.ts';
+import { metricRankDrawing } from '../book-math-metric-rank.ts';
+import { decimalShiftDrawing } from '../book-math-decimal-shift.ts';
+import { metricChangeDrawing } from '../book-math-metric-change.ts';
+import { bookPriceDrawing } from '../book-math-book-price.ts';
+import { decimalApproxDrawing } from '../book-math-decimal-approx.ts';
+import { triangleHeightDrawing } from '../book-math-triangle-height.ts';
+import { triangleSortDrawing } from '../book-math-triangle-sort.ts';
+import { stickTriangleDrawing } from '../book-math-stick-triangle.ts';
+import { braceFrameDrawing } from '../book-math-brace-frame.ts';
+import { polygonFanDrawing } from '../book-math-polygon-fan.ts';
+import { joinCornersDrawing } from '../book-math-join-corners.ts';
+import { triangleAnglesDrawing } from '../book-math-triangle-angles.ts';
+import { countTrianglesDrawing } from '../book-math-count-triangles.ts';
+import { decimalColumnDrawing } from '../book-math-decimal-column.ts';
+import { decimalMixDrawing } from '../book-math-decimal-mix.ts';
+import { runningScoresDrawing } from '../book-math-running-scores.ts';
+import { shoppingSlipDrawing } from '../book-math-shopping-slip.ts';
+import { rideRoutesDrawing } from '../book-math-ride-routes.ts';
+import { fallIntervalsDrawing } from '../book-math-fall-intervals.ts';
+import { symmetryAxesDrawing } from '../book-math-symmetry-axes.ts';
+import { gridMotionDrawing } from '../book-math-grid-motion.ts';
+import { axisDistanceDrawing } from '../book-math-axis-distance.ts';
+import { foldStripDrawing } from '../book-math-fold-strip.ts';
+import { shiftBoardDrawing } from '../book-math-shift-board.ts';
+import { movePieceDrawing } from '../book-math-move-piece.ts';
+import { meanPileDrawing } from '../book-math-mean-pile.ts';
+import { localWeekDrawing } from '../book-math-local-week.ts';
+import { stackedBarsDrawing } from '../book-math-stacked-bars.ts';
+import { lunchTrayDrawing } from '../book-math-lunch-tray.ts';
+import { lunchPollDrawing } from '../book-math-lunch-poll.ts';
+import { twoKindsDrawing } from '../book-math-two-kinds.ts';
+import { triangleCasesDrawing } from '../book-math-triangle-cases.ts';
+import { doubleCheckDrawing } from '../book-math-double-check.ts';
+import { rectangleCountDrawing } from '../book-math-rectangle-count.ts';
+import { cashBookDrawing } from '../book-math-cash-book.ts';
+import { decimalPuzzleDrawing } from '../book-math-decimal-puzzle.ts';
+import { decimalProductDrawing } from '../book-math-decimal-product.ts';
+import { surveyProductDrawing } from '../book-math-survey-product.ts';
+import { rateStripDrawing } from '../book-math-rate-strip.ts';
+import { tierCostDrawing } from '../book-math-tier-cost.ts';
+import { decimalDivideDrawing } from '../book-math-decimal-divide.ts';
+import { cycleStripDrawing } from '../book-math-cycle-strip.ts';
+import { wholePortionsDrawing } from '../book-math-whole-portions.ts';
+import { exchangeSheetDrawing } from '../book-math-exchange-sheet.ts';
+import { comparePointsDrawing } from '../book-math-compare-points.ts';
+import { spinDialDrawing } from '../book-math-spin-dial.ts';
+import { cardMoverDrawing } from '../book-math-card-mover.ts';
+import { patternBenchDrawing } from '../book-math-pattern-bench.ts';
+import { tryValuesDrawing } from '../book-math-try-values.ts';
+import { equalPanDrawing } from '../book-math-equal-pan.ts';
+import { areaLettersDrawing } from '../book-math-area-letters.ts';
+import { growthRowsDrawing } from '../book-math-growth-rows.ts';
+import { pairGraphDrawing } from '../book-math-pair-graph.ts';
+import { hundredWindowDrawing } from '../book-math-hundred-window.ts';
+import { areaTransformDrawing } from '../book-math-area-transform.ts';
+import { areaRulerDrawing } from '../book-math-area-ruler.ts';
+import { areaNumbersDrawing } from '../book-math-area-numbers.ts';
+import { areaUnitsDrawing } from '../book-math-area-units.ts';
+import { baseHeightsDrawing } from '../book-math-base-heights.ts';
+import { measureTrapDrawing } from '../book-math-measure-trap.ts';
+import { latticeAreaDrawing } from '../book-math-lattice-area.ts';
+import { areaPartsDrawing } from '../book-math-area-parts.ts';
+import { areaPaintDrawing } from '../book-math-area-paint.ts';
+import { stackRowsDrawing } from '../book-math-stack-rows.ts';
+import { tileProbeDrawing } from '../book-math-tile-probe.ts';
+import { tileStudioDrawing } from '../book-math-tile-studio.ts';
+import { chanceDrawDrawing } from '../book-math-chance-draw.ts';
+import { sampleLogDrawing } from '../book-math-sample-log.ts';
+import { chancePaintDrawing } from '../book-math-chance-paint.ts';
+import { chanceTableDrawing } from '../book-math-chance-table.ts';
+import { diceTrialDrawing } from '../book-math-dice-trial.ts';
+import { plantingDrawing } from '../book-math-planting.ts';
+import { bladeTurnDrawing } from '../book-math-blade-turn.ts';
+import { paperAreaDrawing } from '../book-math-paper-area.ts';
+import { productLineDrawing } from '../book-math-product-line.ts';
+import { legSquaresDrawing } from '../book-math-leg-squares.ts';
+import { productDrawing } from '../book-math-product.ts';
+import { reduceExpression } from '../book-math-order.ts';
+
+export function mathDrawing(part: MathPart): LessonLayout {
+  const { tool, lines } = part;
+  const picture = mathPicture(part);
+  const { graph } = picture;
+  const drawing = layout(picture);
+  switch (tool.kind) {
+    case 'network':
+      if (graph) networkDrawing(graph, drawing);
+      break;
+    case 'compass':
+      compassDrawing(tool, drawing);
+      break;
+    case 'transfer':
+      transferDrawing(tool, drawing);
+      break;
+    case 'rental':
+      rentalDrawing(tool,drawing);
+      break;
+    case 'meeting':
+      meetingDrawing(tool,drawing);
+      break;
+    case 'wall':
+      wallDrawing(tool,drawing);
+      break;
+    case 'tangram':
+      tangramDrawing(tool,drawing);
+      break;
+    case 'snip':
+      snipDrawing(tool,drawing);
+      break;
+    case 'corners':
+      cornersDrawing(tool, drawing);
+      break;
+    case 'angle':
+      angleDrawing(tool, drawing);
+      break;
+    case 'straight':
+      straightDrawing(tool, drawing);
+      break;
+    case 'observe':
+      observeDrawing(tool, drawing);
+      break;
+    case 'fold':
+      foldDrawing(tool, drawing);
+      break;
+    case 'code':
+      codeDrawing(tool, drawing);
+      break;
+    case 'dial': case 'boat':
+      weighDrawing(tool, drawing);
+      break;
+    case 'ruler':
+      rulerDrawing(tool, drawing);
+      break;
+    case 'fraction':
+      fractionDrawing(tool, drawing);
+      break;
+    case 'shareUnits':
+      shareUnitsDrawing(tool, drawing);
+      break;
+    case 'estimateDivision':
+      estimateDrawing(tool, drawing);
+      break;
+    case 'mirror':
+      mirrorDrawing(tool, drawing);
+      break;
+    case 'motion':
+      motionDrawing(tool, drawing);
+      break;
+    case 'overlay':
+      overlayDrawing(tool, drawing);
+      break;
+    case 'paperCut':
+      paperCutDrawing(tool, drawing);
+      break;
+    case 'turnSeries':
+      turnDrawing(tool, drawing);
+      break;
+    case 'polygon':
+      polygonDrawing(tool, drawing);
+      break;
+    case 'mosaic':
+      mosaicDrawing(tool, drawing);
+      break;
+    case 'paperCraft':
+      craftDrawing(tool, drawing);
+      break;
+    case 'border':
+      borderDrawing(tool, drawing);
+      break;
+    case 'perimeter':
+      perimeterDrawing(tool, drawing);
+      break;
+    case 'rectangle':
+      rectangleDrawing(tool, drawing);
+      break;
+    case 'stepShape':
+      stepShapeDrawing(tool, drawing);
+      break;
+    case 'joinShapes':
+      joinShapesDrawing(tool, drawing);
+      break;
+    case 'areaGrid':
+      areaGridDrawing(tool, drawing);
+      break;
+    case 'unitGrid':
+      unitGridDrawing(tool, drawing);
+      break;
+    case 'tally':
+      tallyDrawing(tool, drawing);
+      break;
+    case 'statTable':
+      statTableDrawing(tool, drawing);
+      break;
+    case 'frequency':
+      frequencyDrawing(tool, drawing);
+      break;
+    case 'dateSpan':
+      dateSpanDrawing(tool, drawing);
+      break;
+    case 'almanac':
+      almanacDrawing(tool, drawing);
+      break;
+    case 'dayClock':
+      dayClockDrawing(tool, drawing);
+      break;
+    case 'solarTerms':
+      solarTermsDrawing(tool, drawing);
+      break;
+    case 'decimalName':
+      decimalNameDrawing(tool, drawing);
+      break;
+    case 'decimalUnits':
+      decimalUnitsDrawing(tool, drawing);
+      break;
+    case 'decimalLine':
+      decimalLineDrawing(tool, drawing);
+      break;
+    case 'decimalOrder':
+      decimalOrderDrawing(tool, drawing);
+      break;
+    case 'overlap':
+      overlapDrawing(tool, drawing);
+      break;
+    case 'decimalCards':
+      decimalCardsDrawing(tool, drawing);
+      break;
+    case 'studyMap':
+      studyMapDrawing(tool, drawing);
+      break;
+    case 'partition':
+      partitionDrawing(tool, drawing);
+      break;
+    case 'garden':
+      gardenDrawing(tool, drawing);
+      break;
+    case 'awards':
+      awardsDrawing(tool, drawing);
+      break;
+    case 'venn':
+      vennDrawing(tool, drawing);
+      break;
+    case 'integerRings':
+      integerRingsDrawing(tool, drawing);
+      break;
+    case 'placeSum':
+      sumDrawing(tool, drawing);
+      break;
+    case 'divisionPuzzle':
+      puzzleDrawing(tool, drawing);
+      break;
+    case 'longDivision':
+      divisionDrawing(tool, drawing);
+      break;
+    case 'longProduct':
+      longProductDrawing(tool, drawing);
+      break;
+    case 'protractor':
+      protractorDrawing(tool, drawing);
+      break;
+    case 'placeValue':
+      placeValueDrawing(tool, drawing);
+      if (tool.listen) return { ...drawing, frames: [...drawing.frames, { phase: 'fill', demo: lines }],
+        pictureFor: rows => mathPicture(part, rows[0].speech) };
+      break;
+    case 'barChart':
+      barChartDrawing(tool, drawing);
+      break;
+    case 'courier':
+      courierDrawing(tool, drawing);
+      break;
+    case 'digitGame':
+      digitGameDrawing(tool, drawing);
+      break;
+    case 'integerLine':
+      integerLineDrawing(tool, drawing);
+      break;
+    case 'batchScale':
+      batchScaleDrawing(tool, drawing);
+      break;
+    case 'productPuzzle':
+      productPuzzleDrawing(tool, drawing);
+      break;
+    case 'lattice':
+      latticeDrawing(tool, drawing);
+      break;
+    case 'productPattern':
+      productPatternDrawing(tool, drawing);
+      break;
+    case 'productCards':
+      productCardsDrawing(tool, drawing);
+      break;
+    case 'boundProduct':
+      boundProductDrawing(tool, drawing);
+      break;
+    case 'basket':
+      basketDrawing(tool, drawing);
+      break;
+    case 'quantity':
+      quantityDrawing(tool, drawing);
+      break;
+    case 'pace':
+      paceDrawing(tool, drawing);
+      break;
+    case 'linePair':
+      linePairDrawing(tool, drawing);
+      break;
+    case 'setSquare':
+      setSquareDrawing(tool, drawing);
+      break;
+    case 'edgeSort':
+      edgeSortDrawing(tool, drawing);
+      break;
+    case 'crease':
+      creaseDrawing(tool, drawing);
+      break;
+    case 'quad':
+      quadDrawing(tool, drawing);
+      break;
+    case 'shapeHunt':
+      shapeHuntDrawing(tool, drawing);
+      break;
+    case 'paperSlice':
+      paperSliceDrawing(tool, drawing);
+      break;
+    case 'quadChange':
+      quadChangeDrawing(tool, drawing);
+      break;
+    case 'tileAssembly':
+      tileAssemblyDrawing(tool, drawing);
+      break;
+    case 'paperBand':
+      paperBandDrawing(tool, drawing);
+      break;
+    case 'headingDial':
+      headingDialDrawing(tool, drawing);
+      break;
+    case 'campusMap':
+      campusMapDrawing(tool, drawing);
+      break;
+    case 'treasurePlan':
+      treasurePlanDrawing(tool, drawing);
+      break;
+    case 'topicTree':
+      topicTreeDrawing(tool, drawing);
+      break;
+    case 'numberWorkshop':
+      numberWorkshopDrawing(tool, drawing);
+      break;
+    case 'zooMap':
+      zooMapDrawing(tool, drawing);
+      break;
+    case 'paperAngle':
+      paperAngleDrawing(tool, drawing);
+      break;
+    case 'tunnel':
+      tunnelDrawing(tool, drawing);
+      break;
+    case 'cage':
+      cageDrawing(tool, drawing);
+      break;
+    case 'cageTable':
+      cageTableDrawing(tool, drawing);
+      break;
+    case 'areaStrip':
+      areaStripDrawing(tool, drawing);
+      break;
+    case 'sumGrid':
+      sumGridDrawing(tool, drawing);
+      break;
+    case 'makeFormula':
+      makeFormulaDrawing(tool, drawing);
+      break;
+    case 'cubeViews':
+      cubeViewsDrawing(tool, drawing);
+      break;
+    case 'operationLaw':
+      operationLawDrawing(tool, drawing);
+      break;
+    case 'regroup':
+      regroupDrawing(tool, drawing);
+      break;
+    case 'pairSeries':
+      pairSeriesDrawing(tool, drawing);
+      break;
+    case 'splitProduct':
+      splitProductDrawing(tool, drawing);
+      break;
+    case 'unitParts':
+      unitPartsDrawing(tool, drawing);
+      break;
+    case 'decimalPlace':
+      decimalPlaceDrawing(tool, drawing);
+      break;
+    case 'decimalTrack':
+      decimalTrackDrawing(tool, drawing);
+      break;
+    case 'decimalPaint':
+      decimalPaintDrawing(tool, drawing);
+      break;
+    case 'decimalProof':
+      decimalProofDrawing(tool, drawing);
+      break;
+    case 'decimalRewrite':
+      decimalRewriteDrawing(tool, drawing);
+      break;
+    case 'decimalCompare':
+      decimalCompareDrawing(tool, drawing);
+      break;
+    case 'metricRank':
+      metricRankDrawing(tool, drawing);
+      break;
+    case 'decimalShift':
+      decimalShiftDrawing(tool, drawing);
+      break;
+    case 'metricChange':
+      metricChangeDrawing(tool, drawing);
+      break;
+    case 'bookPrice':
+      bookPriceDrawing(tool, drawing);
+      break;
+    case 'decimalApprox':
+      decimalApproxDrawing(tool, drawing);
+      break;
+    case 'triangleHeight':
+      triangleHeightDrawing(tool, drawing);
+      break;
+    case 'triangleSort':
+      triangleSortDrawing(tool, drawing);
+      break;
+    case 'stickTriangle':
+      stickTriangleDrawing(tool, drawing);
+      break;
+    case 'braceFrame':
+      braceFrameDrawing(tool, drawing);
+      break;
+    case 'polygonFan':
+      polygonFanDrawing(tool, drawing);
+      break;
+    case 'joinCorners':
+      joinCornersDrawing(tool, drawing);
+      break;
+    case 'triangleAngles':
+      triangleAnglesDrawing(tool, drawing);
+      break;
+    case 'countTriangles':
+      countTrianglesDrawing(tool, drawing);
+      break;
+    case 'decimalColumn':
+      decimalColumnDrawing(tool, drawing);
+      break;
+    case 'decimalMix':
+      decimalMixDrawing(tool, drawing);
+      break;
+    case 'runningScores':
+      runningScoresDrawing(tool, drawing);
+      break;
+    case 'shoppingSlip':
+      shoppingSlipDrawing(tool, drawing);
+      break;
+    case 'rideRoutes':
+      rideRoutesDrawing(tool, drawing);
+      break;
+    case 'fallIntervals':
+      fallIntervalsDrawing(tool, drawing);
+      break;
+    case 'symmetryAxes':
+      symmetryAxesDrawing(tool, drawing);
+      break;
+    case 'gridMotion':
+      gridMotionDrawing(tool, drawing);
+      break;
+    case 'axisDistance':
+      axisDistanceDrawing(tool, drawing);
+      break;
+    case 'foldStrip':
+      foldStripDrawing(tool, drawing);
+      break;
+    case 'shiftBoard':
+      shiftBoardDrawing(tool, drawing);
+      break;
+    case 'movePiece':
+      movePieceDrawing(tool, drawing);
+      break;
+    case 'meanPile':
+      meanPileDrawing(tool, drawing);
+      break;
+    case 'localWeek':
+      localWeekDrawing(tool, drawing);
+      break;
+    case 'stackedBars':
+      stackedBarsDrawing(tool, drawing);
+      break;
+    case 'lunchTray':
+      lunchTrayDrawing(tool, drawing);
+      break;
+    case 'lunchPoll':
+      lunchPollDrawing(tool, drawing);
+      break;
+    case 'twoKinds':
+      twoKindsDrawing(tool, drawing);
+      break;
+    case 'triangleCases':
+      triangleCasesDrawing(tool, drawing);
+      break;
+    case 'doubleCheck':
+      doubleCheckDrawing(tool, drawing);
+      break;
+    case 'rectangleCount':
+      rectangleCountDrawing(tool, drawing);
+      break;
+    case 'cashBook':
+      cashBookDrawing(tool, drawing);
+      break;
+    case 'decimalPuzzle':
+      decimalPuzzleDrawing(tool, drawing);
+      break;
+    case 'decimalProduct':
+      decimalProductDrawing(tool, drawing);
+      break;
+    case 'surveyProduct':
+      surveyProductDrawing(tool, drawing);
+      break;
+    case 'rateStrip':
+      rateStripDrawing(tool, drawing);
+      break;
+    case 'tierCost':
+      tierCostDrawing(tool, drawing);
+      break;
+    case 'decimalDivide':
+      decimalDivideDrawing(tool, drawing);
+      break;
+    case 'cycleStrip':
+      cycleStripDrawing(tool, drawing);
+      break;
+    case 'wholePortions':
+      wholePortionsDrawing(tool, drawing);
+      break;
+    case 'exchangeSheet':
+      exchangeSheetDrawing(tool, drawing);
+      break;
+    case 'comparePoints':
+      comparePointsDrawing(tool, drawing);
+      break;
+    case 'spinDial':
+      spinDialDrawing(tool, drawing);
+      break;
+    case 'cardMover':
+      cardMoverDrawing(tool, drawing);
+      break;
+    case 'patternBench':
+      patternBenchDrawing(tool, drawing);
+      break;
+    case 'tryValues':
+      tryValuesDrawing(tool, drawing);
+      break;
+    case 'equalPan':
+      equalPanDrawing(tool, drawing);
+      break;
+    case 'areaLetters':
+      areaLettersDrawing(tool, drawing);
+      break;
+    case 'growthRows':
+      growthRowsDrawing(tool, drawing);
+      break;
+    case 'pairGraph':
+      pairGraphDrawing(tool, drawing);
+      break;
+    case 'hundredWindow':
+      hundredWindowDrawing(tool, drawing);
+      break;
+    case 'areaTransform':
+      areaTransformDrawing(tool, drawing);
+      break;
+    case 'areaRuler':
+      areaRulerDrawing(tool, drawing);
+      break;
+    case 'areaNumbers':
+      areaNumbersDrawing(tool, drawing);
+      break;
+    case 'areaUnits':
+      areaUnitsDrawing(tool, drawing);
+      break;
+    case 'baseHeights':
+      baseHeightsDrawing(tool, drawing);
+      break;
+    case 'measureTrap':
+      measureTrapDrawing(tool, drawing);
+      break;
+    case 'latticeArea':
+      latticeAreaDrawing(tool, drawing);
+      break;
+    case 'areaParts':
+      areaPartsDrawing(tool, drawing);
+      break;
+    case 'areaPaint':
+      areaPaintDrawing(tool, drawing);
+      break;
+    case 'stackRows':
+      stackRowsDrawing(tool, drawing);
+      break;
+    case 'tileProbe':
+      tileProbeDrawing(tool, drawing);
+      break;
+    case 'tileStudio':
+      tileStudioDrawing(tool, drawing);
+      break;
+    case 'chanceDraw':
+      chanceDrawDrawing(tool, drawing);
+      break;
+    case 'sampleLog':
+      sampleLogDrawing(tool, drawing);
+      break;
+    case 'chancePaint':
+      chancePaintDrawing(tool, drawing);
+      break;
+    case 'chanceTable':
+      chanceTableDrawing(tool, drawing);
+      break;
+    case 'diceTrial':
+      diceTrialDrawing(tool, drawing);
+      break;
+    case 'planting':
+      plantingDrawing(tool, drawing);
+      break;
+    case 'bladeTurn':
+      bladeTurnDrawing(tool, drawing);
+      break;
+    case 'paperArea':
+      paperAreaDrawing(tool, drawing);
+      break;
+    case 'productLine':
+      productLineDrawing(tool, drawing);
+      break;
+    case 'legSquares':
+      legSquaresDrawing(tool, drawing);
+      break;
+    case 'product':
+      productDrawing(tool, drawing);
+      break;
+    case 'order': {
+      const { rows } = reduceExpression(tool.expression)!;
+      rows.forEach(({ line, op }, i) => drawing.add('ready', tap(calcX(op, line.length), calcY(i, rows.length))));
+      break;
+    }
+    case 'tiles':
+      tool.items.forEach((_, i) => drawing.add('ready', tap(tileX(i, tool.items.length), 167)));
+      break;
+    case 'bars':
+      tool.rows.forEach(({ blocks }, i) => {
+        const y = barY(i, tool.rows.length);
+        const end = 160 + blocks.reduce((s, b) => s + b.width, 0) * .6;
+        drawing.add('group', swipe([165, y], [end, y]));
+      });
+      break;
+  }
+  drawing.show(lines);
+  return drawing;
+}

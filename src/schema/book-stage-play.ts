@@ -6,11 +6,13 @@ import type { LessonFrame } from './book-lesson-steps.ts';
 export function stageFrames({ stage, title, frames }: LessonEntry, drawings?: BookFollow['drawings']): LessonFrame[] {
   if (!stage || frames.length !== stage.beats.length) return [];
   const picture = stage.picture as LessonFrame['picture'];
-  const drawing = picture.kind === 'mathLesson' && drawings?.[picture.tool.kind];
+  // 同一题的其他小问仍可能使用同名旧画法。
+  const drawing = picture.kind === 'mathLesson' && !picture.instrument && drawings?.[picture.tool.kind];
   return stage.beats.map(({ step, action, note, ms }, index) => {
     const line = frames[index], caption = line.caption!, demo = line.demo?.slice();
     const summary = [title, caption, ...(demo ?? [])].join('，') + (note ?? '');
-    return { step, phase: line.phase, title, picture, ...(drawing && { drawing }), caption, speech: line.speech, summary,
+    return { step, phase: line.phase, title, picture, ...(drawing && { drawing }),
+      ...(stage.instrument && { instrument: stage.instrument }), caption, speech: line.speech, summary,
       action, demo, ms: ms ?? line.ms, ...(line.counts && { counts: line.counts.slice() }) };
   });
 }

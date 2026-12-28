@@ -3,7 +3,7 @@
  * 缓存按本代题稿对象区分，切换课本或更新模板不会复用同名旧图。
  */
 import { createElement, type ReactElement, type ReactNode } from 'react';
-import { validateMathDrawing, type MathDrawing, type PaintNode, type PaintValue } from '../../schema/math-drawing.ts';
+import { validateMathDrawing, type MathDrawing, type PaintNode, type PaintValue } from '../../../schema/math-drawing.ts';
 
 type Inputs = Record<string, unknown>;
 export type MathPen = (part: number, inputs?: Inputs) => ReactElement;

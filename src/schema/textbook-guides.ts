@@ -7,7 +7,7 @@ import { BookExplanationSchema } from './book-explanation.ts';
 import { BookProseSchema } from './book-prose.ts';
 import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema, ZoneFieldsSchema } from './zones.ts';
 import { MemberId, MemberVersion, memberCompatible } from './member.ts';
-import { TEACHING_TOOL_MIN_VERSION, teachingToolId } from './book-teaching-tool.ts';
+import { TEACHING_TOOL_MIN_VERSION, TEACHING_TOOL_V2_MIN_VERSION, teachingToolApi, teachingToolId } from './book-teaching-tool.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const title = z.string().trim().min(1).max(160);
@@ -100,7 +100,7 @@ export type GuideResource = z.infer<typeof GuideResourceSchema>;
 
 // v2 把教具正文与逐单元绑定表分开签入清单。两者只能经本册的批量授权取件。
 const GuideToolsSchema = z.strictObject({
-  scripts: z.array(z.strictObject({ id: teachingToolId, api: z.literal(1), sha256: hash, bytes: positive.max(131072) })).min(1).max(512),
+  scripts: z.array(z.strictObject({ id: teachingToolId, api: teachingToolApi, sha256: hash, bytes: positive.max(131072) })).min(1).max(512),
   indexes: z.array(z.strictObject({ unit: MemberId, sha256: hash, bytes: positive.max(2097152) })).min(1).max(256),
 }).refine(t => new Set(t.scripts.map(s => s.id)).size === t.scripts.length &&
   new Set(t.indexes.map(i => i.unit)).size === t.indexes.length, '随书教具或绑定表重复');
@@ -147,7 +147,8 @@ export const GuideReleaseSchema = z
     if ((b.v === 2) !== !!b.tools || !!(b.programs || b.resources || b.tools) !== !!b.programSignature) return false;
     if (b.tools) {
       const ids = new Set(b.units.map(u => u.id));
-      if (!batch || !memberCompatible(b.minCotutor, TEACHING_TOOL_MIN_VERSION) || !b.units.every(u => u.parts) ||
+      const minimum = b.tools.scripts.some(s => s.api === 2) ? TEACHING_TOOL_V2_MIN_VERSION : TEACHING_TOOL_MIN_VERSION;
+      if (!batch || !memberCompatible(b.minCotutor, minimum) || !b.units.every(u => u.parts) ||
           !b.tools.scripts.every(valid) || !b.tools.indexes.every(i => ids.has(i.unit) && valid(i))) return false;
     }
     if (b.resources) {

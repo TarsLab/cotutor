@@ -9,6 +9,8 @@ import { mathDrawingSlots, validateMathDrawing, type MathDrawings } from '../sch
 import { BookFollowSchema, type BookFollow } from '../schema/book-explanation.ts';
 import { gridModes, gridWidth, seriesTool } from '../schema/book-grid-series.ts';
 import { lessonDrawing, revealedAnswers } from '../schema/book-lesson-steps.ts';
+import { mathPicture } from '../schema/book-math-part.ts';
+import { mathRevealed } from '../schema/book-math-reveal.ts';
 import { pageLayout } from '../schema/book-page-steps.ts';
 import { pageParts } from '../schema/book-squares.ts';
 import { withBookActivities } from './textbook-activity-context.ts';
@@ -33,7 +35,7 @@ export function drawingKinds(follow: BookFollow) {
   const kinds = new Set<string>();
   for (const entry of follow.entries) {
     const picture = entry.kind === 'lesson' && entry.stage?.picture;
-    if (!picture || picture.kind !== 'mathLesson') continue;
+    if (!picture || picture.kind !== 'mathLesson' || picture.instrument) continue;
     const kind = (picture.tool as { kind?: unknown } | null)?.kind;
     if (typeof kind === 'string' && Object.hasOwn(mathDrawingSlots, kind)) kinds.add(kind);
   }
@@ -98,13 +100,14 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
       if (entry.kind === 'lesson') {
         const { stage, frames } = entry;
         if (!stage || stage.beats.length !== frames.length) return fail();
-        const tool = plan.layout === 'mathLesson' && plan.parts[i].tool;
-        if (tool && tool.kind === 'instrument') {
-          // 不执行随书程序来推演画面。第一版每句对应一步，只有末句揭晓本问的全部格。
-          if (!same(stage.picture, { kind: 'mathLesson', tool })) return fail();
+        const part = plan.layout === 'mathLesson' && plan.parts[i];
+        if (part && stage.instrument) return fail();
+        if (part && (part.instrument || part.tool.kind === 'instrument')) {
+          // 画面由脚本生成。宿主只核对公开参数、动作和各步可以揭晓的格，不重演旧画法。
+          if (!same(stage.picture, mathPicture(part, frames[0].speech))) return fail();
           for (const [index, beat] of stage.beats.entries()) {
             if (beat.step !== index || beat.action?.gesture !== frames[index].gesture ||
-                !isDeepStrictEqual(beat.revealed, index === frames.length - 1 ? parts[i].cells : [])) fail();
+                !isDeepStrictEqual(beat.revealed, mathRevealed(part, parts[i].cells, index, frames.length - 1))) fail();
           }
           return;
         }
@@ -112,8 +115,10 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
         if (!drawing || !same(stage.picture, drawing.pictureFor?.(frames) ?? drawing.picture)) return fail();
         for (const [index, beat] of stage.beats.entries()) {
           const ref = drawing.frames[beat.step], line = frames[index];
-          if (!ref || beat.note !== ref.note || beat.action?.gesture !== line.gesture ||
-            !isDeepStrictEqual(beat.revealed, revealedAnswers(parts[i], beat.step))) fail();
+          if (!ref || beat.note !== ref.note || beat.action?.gesture !== line.gesture) return fail();
+          const revealed = part ? mathRevealed(part, parts[i].cells, beat.step, drawing.frames.length - 1)
+            : revealedAnswers(parts[i], beat.step);
+          if (!isDeepStrictEqual(beat.revealed, revealed)) fail();
         }
       } else if (entry.kind === 'page') {
         const original = pageLayout(zone, i, plan);

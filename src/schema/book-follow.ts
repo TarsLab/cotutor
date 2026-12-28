@@ -22,8 +22,8 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     const start = starts[i];
     const mismatch = '跟学触点或画面不符：' + entry.hit;
     if (entry.hit !== steps[start].hit) return [mismatch];
-    if (plan.layout === 'mathLesson' && plan.parts[i].tool.kind === 'instrument') {
-      // 题稿给出动作与讲词，安装时再对照随题节拍。只有末帧停留并揭晓本问示范。
+    if (plan.layout === 'mathLesson' && (plan.parts[i].instrument || plan.parts[i].tool.kind === 'instrument')) {
+      // 随题动作不依赖内置推演。示范只在末帧，逐格揭晓另按本问的格序核对。
       if (entry.kind !== 'lesson' || entry.frames.length < 2 || entry.frames.some((line, j) => {
         const last = j === entry.frames.length - 1;
         return !line.caption || line.phase === 'write' || line.phase === 'submitted' ||

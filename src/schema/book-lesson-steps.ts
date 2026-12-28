@@ -7,17 +7,9 @@ import {
   arrayLayout, arraySlot, berryX, columnX, columnY, gateX, lotusX, objectX, petalPoint, sourceX, trayPitch, trayX, triangle, weekY,
 } from './book-lesson-geometry.ts';
 export * from './book-lesson-geometry.ts';
-import { sumRevealed } from './book-math-place-sum.ts';
-import { puzzleRevealed } from './book-math-division-puzzle.ts';
-import { divisionRevealed } from './book-math-division.ts';
-import { longProductRevealed } from './book-math-long-product.ts';
-import { placeValueRevealed } from './book-math-place-value.ts';
-import { integerLineRevealed } from './book-math-integer-line.ts';
-import { batchScaleRevealed } from './book-math-batch-scale.ts';
-import { latticeRevealed } from './book-math-lattice.ts';
-import { decimalPuzzleRevealed } from './book-math-decimal-puzzle.ts';
-import { productRevealed } from './book-math-product.ts';
-import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
+import { mathRevealed } from './book-math-reveal.ts';
+import type { MathPicture } from './book-math-part.ts';
+import { mathDrawing } from './legacy-math/book-math-lesson.ts';
 import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
 import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
@@ -83,6 +75,7 @@ export type LessonPicture =
 
 export interface LessonFrame {
   drawing?: import('./math-drawing.ts').MathDrawing;
+  instrument?: import('./book-teaching-tool.ts').TeachingToolRef;
   step: number;
   phase: SquarePhase;
   speech: string;
@@ -274,28 +267,9 @@ function dotFacts(rows: number, cols: number) {
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
   if (relation?.layout === 'mathLesson') {
+    const p = relation.parts[relation.starts.indexOf(part.start)];
     const drawing = lessonDrawing(part.zone, part.start);
-    if (drawing?.frames[step]?.demo) return part.cells;
-    const { tool, blanks, form } = relation.parts[relation.starts.indexOf(part.start)];
-    if (tool.kind === 'placeSum') return sumRevealed(tool, step, part.cells);
-    if (tool.kind === 'divisionPuzzle' || tool.kind === 'productPuzzle') return puzzleRevealed(tool, step, part.cells);
-    if (tool.kind === 'longDivision') return divisionRevealed(tool, step, part.cells);
-    if (tool.kind === 'longProduct') return longProductRevealed(tool, step, part.cells);
-    if (tool.kind === 'placeValue') return placeValueRevealed(tool, step, part.cells);
-    if (tool.kind === 'integerLine') return integerLineRevealed(tool, step, part.cells);
-    if (tool.kind === 'batchScale') return batchScaleRevealed(tool, step, part.cells);
-    if (tool.kind === 'lattice') return latticeRevealed(tool, step, part.cells);
-    if (tool.kind === 'decimalPuzzle') return decimalPuzzleRevealed(tool, step, part.cells);
-    if (tool.kind === 'product') return productRevealed(tool, step, part.cells);
-    if (tool.kind !== 'order') return [];
-    if (form) {
-      const shown = step - ((drawing?.frames.length ?? 1) - 1 - form.length);
-      const n = form.slice(0, Math.max(0, shown)).join('').split('□').length - 1;
-      return part.cells.slice(0, n);
-    }
-    const select = Number(blanks[0]?.kind === 'choice');
-    const shown = step - ((drawing?.frames.length ?? 1) - 1 - (blanks.length - select));
-    return part.cells.slice(0, select + Math.max(0, shown));
+    return drawing ? mathRevealed(p, part.cells, step, drawing.frames.length - 1) : [];
   }
   if (relation?.layout === 'explore') {
     const tool = relation.parts[relation.starts.indexOf(part.start)].tool;
@@ -423,7 +397,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   if (i < 0) return;
   switch (plan.layout) {
     // 通用教具由随题的 stage 提供完整节拍，不补推演出来的动作或示范。
-    case 'mathLesson': return plan.parts[i].tool.kind === 'instrument' ? undefined : mathDrawing(plan.parts[i]);
+    case 'mathLesson': return plan.parts[i].instrument || plan.parts[i].tool.kind === 'instrument' ? undefined : mathDrawing(plan.parts[i]);
     case 'explore': return exploreSteps(plan.parts[i].tool);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);

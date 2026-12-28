@@ -1,0 +1,153 @@
+/**
+ * probe-mixed-book --tools 专用。用本地会员路由和临时家庭实际发两代，内容身份全部来自报告。
+ * GUIDE_COMMIT、GUIDE_BOOK_PATH 可指定首版制稿提交和册目录。GUIDE_NEXT_COMMIT 可再验更新版。
+ * 两个提交都从 GUIDE_CHECKOUT 或相邻制稿仓重建。设 PLAYWRIGHT_CORE 另走孩子端操作。
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { probeDir } from './_guard.mjs';
+import { pageService } from './_page-service.mjs';
+import { bookMember } from './_book-guide-member.mjs';
+import { mixedApi } from './_mixed-book-probe.mjs';
+import { loadWorkspace } from '../src/app/workspace.ts';
+import { installedZonesDir, guideObjectsDir } from '../src/memory/textbook-disk.ts';
+import { toolFiles } from '../src/memory/textbook-guide-tools.ts';
+
+const read = path => JSON.parse(readFileSync(path, 'utf8'));
+const hash = data => createHash('sha256').update(data).digest('hex');
+const objects = r => [...r.units, ...r.audio ?? [], ...r.programs ?? [], ...toolFiles(r.tools).values()];
+
+export async function check([, pdf, input, updated], keys) {
+  const b = basename(pdf), first = read(join(input, 'report.json')), next = read(join(updated, 'report.json'));
+  const { source } = first;
+  assert.equal(hash(readFileSync(pdf)), source);
+  assert.equal(next.source, source);
+  assert.ok(next.revision > first.revision);
+  for (const k of ['units', 'audio', 'resources', 'programs']) assert.deepEqual(next[k], first[k], k + ' 不应改变');
+  const before = new Set(objects(first).map(r => r.sha256));
+  const changes = objects(next).filter(r => !before.has(r.sha256));
+  const [script, ...rest] = next.tools.scripts.filter(r => !before.has(r.sha256));
+  assert.ok(script && !rest.length && changes.length > 1);
+  const bindings = first.tools.indexes.flatMap(ref => read(join(input, 'tools', ref.sha256 + '.json')).bindings)
+    .filter(row => row.id === script.id).sort((a, b) => a.start - b.start);
+  const slots = bindings.map(({ page, zone: id, start, slot }) => ({ b, page, id, start, slot }));
+  const [main] = slots;
+  assert.ok(main && bindings.every(r => r.modes.includes('guide')));
+  const { GUIDE_COMMIT: commit, GUIDE_BOOK_PATH: bookPath } = process.env;
+  assert.equal(!!commit, !!bookPath);
+  const checkout = process.env.GUIDE_CHECKOUT || fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
+  const proof = commit ? { commit, bookPath, checkout } : undefined;
+  const second = process.env.GUIDE_NEXT_COMMIT;
+  if (second) assert.ok(proof);
+  const home = probeDir('cotutor-member-probe-');
+  let cloud, service;
+  try {
+    cloud = await bookMember(home, resolve(input), undefined, keys, undefined, source, proof);
+    if (proof) console.log('已从提交重建首版', commit);
+    service = await pageService(probeDir('cotutor-probe-tools-'), {
+      mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,
+    });
+    const { request } = mixedApi(service, b);
+    const root = installedZonesDir(service.workspace, source);
+    const active = () => readFileSync(join(root, '.current'), 'utf8');
+    const tool = (generation, params = {}) => request('kid/textbook/tool', { ...main, generation, mode: 'guide', ...params });
+    const refused = (generation, params) => assert.rejects(tool(generation, params), /tool 404/);
+    const visit = async () => {
+      await service.advanceGuideDay();
+      await request('kid/home');
+      await service.guideIdle();
+    };
+    const files = (label, expected) => {
+      const refs = new Map(expected.map(f => [f.sha256, f.bytes]));
+      const want = [...refs.keys()].sort();
+      assert.deepEqual(cloud.downloads.splice(0).sort(), want, label);
+      assert.deepEqual(cloud.batches.splice(0).flat().sort(), want);
+      console.log(label, want.length, '件', [...refs.values()].reduce((n, v) => n + v, 0), '字节');
+    };
+    const originalPath = join(loadWorkspace(service.workspace).paths.textbooks, b);
+    renameSync(originalPath, originalPath + '.absent');
+    await visit();
+    files('缺少原件', []);
+    renameSync(originalPath + '.absent', originalPath);
+    await service.setTextbookEnabled(false);
+    await visit();
+    files('尚未启用', []);
+    await service.setTextbookEnabled(true);
+    await visit();
+    files('整册首次安装', objects(first));
+    const a = active();
+    const original = await tool(a);
+    assert.equal(hash(original.source), bindings[0].script);
+    assert.ok(original.programTicket);
+    for (const [i, params] of slots.entries()) {
+      for (const mode of bindings[i].modes) {
+        const result = await tool(a, { ...params, mode, known: original.sha256 });
+        assert.equal(result.sha256, original.sha256);
+        assert.equal(result.source, undefined);
+      }
+      const guide = await request('kid/textbook/guide', { ...params, generation: a });
+      assert.ok(guide.follow && !guide.programs && !guide.teacher && !JSON.stringify(guide).includes(original.source));
+    }
+    for (const mismatch of [{ slot: 'missing' }, { id: 'missing' }, { start: -1 }, { start: 99999 }, { mode: 'unsupported' }])
+      await refused(a, { ...mismatch, known: original.sha256 });
+    await service.setTextbookEnabled(false);
+    await refused(a, { known: original.sha256 });
+    await service.setTextbookEnabled(true);
+    const oldFile = join(guideObjectsDir(service.workspace, source), 'tools', original.sha256 + '.js');
+    writeFileSync(oldFile, 'damaged');
+    await refused(a);
+    await visit();
+    files('损坏修复', first.tools.scripts.filter(s => s.id === script.id));
+    assert.equal(active(), a);
+    assert.equal((await tool(a)).source, original.source);
+    await cloud.publish(resolve(updated), second ? { ...proof, commit: second } : undefined);
+    if (second) console.log('已从提交重建脚本更新', second);
+    cloud.damageOnce(script.sha256);
+    await visit();
+    assert.equal(active(), a, '下载损坏不能切代');
+    assert.equal((await tool(a)).source, original.source);
+    assert.ok(cloud.downloads.includes(script.sha256));
+    cloud.downloads.length = cloud.batches.length = 0;
+    await visit();
+    files('只更新脚本', changes);
+    const c = active();
+    assert.notEqual(c, a);
+    const renewed = await tool(c, { known: original.sha256 });
+    assert.equal(hash(renewed.source), script.sha256);
+    const old = await tool(a);
+    assert.ok(old.source === original.source && !old.programTicket);
+    await visit();
+    files('重查无更新', []);
+    await cloud.close();
+    cloud = undefined;
+    await service.restartOffline();
+    assert.equal(active(), c);
+    for (const params of slots) {
+      assert.equal((await tool(c, params)).source, renewed.source);
+      assert.equal((await tool(a, params)).source, original.source);
+    }
+    if (process.env.PLAYWRIGHT_CORE) {
+      const { checkToolStage } = await import('./_tool-stage-probe.mjs');
+      for (const [i, params] of slots.entries()) if (bindings[i].modes.includes('paper'))
+        await checkToolStage(service, b, { ...params, source });
+    }
+    const report = ticket => request('kid/textbook/program-failure', {}, { ticket });
+    const one = await tool(c);
+    await report(one.programTicket);
+    await report(one.programTicket);
+    if (slots.length > 1) await report((await tool(c, slots[1])).programTicket);
+    assert.equal(active(), c, '同票重用、跨问误报不能回退');
+    await report((await tool(c)).programTicket);
+    assert.equal(active(), a);
+    await refused(c);
+    assert.equal((await tool(a)).source, original.source);
+    assert.equal(service.offlineFetches, 0);
+    console.log('验证通过', script.id, slots.map(s => [s.page, s.id, s.start]), '旧课固定、断网重开、同问两次故障回退');
+  } finally {
+    try { await service?.close(); }
+    finally { await cloud?.close(); rmSync(home, { recursive: true, force: true }); }
+  }
+}

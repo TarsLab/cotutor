@@ -254,7 +254,7 @@ const inputs = {
   decimalOrder: DecimalOrderPicture, decimalCards: DecimalCardsPicture, studyMap: StudyMapPicture,
   partition: PartitionPicture, awards: AwardsPicture, placeSum: PlaceSumPicture,
 } satisfies Record<DrawingKind, DrawingInputs>;
-type Native = Exclude<Tool, { kind: keyof typeof inputs | 'network' }>;
+type Native = Exclude<Tool, { kind: keyof typeof inputs | 'network' | 'instrument' }>;
 const pictures: { [K in Native['kind']]: ComponentType<Panel<Extract<Native, { kind: K }>>> } = {
   integerLine: IntegerLinePicture, batchScale: BatchScalePicture, pace: PacePicture,
   linePair: LinePairPicture, setSquare: SetSquarePicture, edgeSort: EdgeSortPicture,
@@ -287,6 +287,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction, drawing 
   const kind = tool.kind, scripted = usesDrawing(kind), t = Math.max(0, fraction);
   if (scripted) return drawing ? <ProgramPicture key={tool.kind} inputs={inputs[kind]} drawing={drawing}
     tool={tool} step={step} fraction={t} piece={piece}/> : null;
+  if (kind === 'instrument') return null; // 当前小问与回看板书由通用宿主挂载。
   if (kind === 'network') return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
   const Picture = pictures[kind] as ComponentType<Panel<typeof tool>>;
   return <Picture tool={tool} step={step} fraction={t} piece={piece}/>;

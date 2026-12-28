@@ -17,7 +17,7 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
   return seen;
 }
 
-// 跟学、答卷和两种逐问画法必须各有按需入口。只检查静态链，允许共用图元和舞台题面数据。
+// 跟学、答卷和逐问画法各有按需入口。纯随书答卷无需内置实验组件，混排答卷可复用随书答格。
 export function checkLessonChunks(raw) {
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
   // 逐问布局推算只用于制稿、装包和家庭服务核对，按需分片也只读取绑定好的教具编排。
@@ -33,8 +33,10 @@ export function checkLessonChunks(raw) {
     if (!entry) throw Error(name + ' 缺少按需入口');
     return entry;
   });
+  const basic = js.find(file => raw[file].entryPoint?.endsWith('/stage/book-instrument-paper.tsx'));
+  if (!basic) throw Error('book-instrument-paper 缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
-  for (const root of [...roots, ...entries]) {
+  for (const root of [...roots, ...entries, basic]) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
@@ -43,6 +45,10 @@ export function checkLessonChunks(raw) {
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
+        // QuickJS 和帧校验只在教具首次打开时加载。通用答卷可与混排答卷共享行和控件。
+        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame)\.ts$/.test(input) ||
+            (input.endsWith('/stage/book-instrument-paper.tsx') && root !== basic && root !== entries[3]))
+          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         const math = /\/stage\/book-math-.*\.tsx$/.test(input);
         if ((panel >= 0 && entries[panel] !== root) || (math && !entries.slice(2).includes(root)))

@@ -3072,7 +3072,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           paused={!!squarePaused} onOpen={setProseOpen} onDesk={setPaperDesk} onClose={closeProse}
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
-        {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+        {part && voice && !pad && lessonGuide ? <LessonGuide pending={!!pendingFollow} script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           peek={area && guidePeek(area.script, part.start)} onWrite={writeHere} attempts={attempts}
           records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
             image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}
@@ -3080,7 +3080,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onChoose={paperPlace ? undefined : start => learnNumber(part.zone, undefined, start)}
           onNext={paperPlace && (explorePlan(part.zone) || studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
-        : part && voice && !pad ? <PageGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+        : pendingFollow ? null : part && voice && !pad ? <PageGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
         : follow && !pad ? <SquareLesson key={follow.squares.area.id} zone={follow.squares.area.id} start={follow.squares.parts[squareAt].start}

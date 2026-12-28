@@ -12,6 +12,7 @@ import { installedZonesDir, activeZoneDir } from '../src/memory/textbook-disk.ts
 import { bookIndex, pdfIdentity } from '../src/memory/textbook-pdf.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { hash } from '../src/memory/textbook-update.ts';
+import { isGuideBlocked } from '../src/memory/textbook-guide-safety.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { installedZonePage, readZoneBook, readZoneDir, writeZonePages } from '../src/memory/textbook-zones.ts';
 
@@ -265,6 +266,17 @@ try {
   requests.length = 0;
   await syncInstalledGuides(ws);
   assert.equal(requests.length, 0, '已有手校页也不再取新版');
+  const edited = await activeZoneDir(dir);
+  const meta = (await readZoneBook(edited))!;
+  meta.pack!.programs = hash('本册还登记了签名程序');
+  await writeFile(join(edited, 'book.json'), JSON.stringify(meta));
+  assert.deepEqual(await round(), [], '手校后只查签名修订，不下载新版');
+  response = { status: 410, data: { ...withdrawal, revision: 3, withdrawn: [3] } };
+  assert.deepEqual(await round(), []);
+  assert.equal(await isGuideBlocked(dir, 3, 'book'), true);
+  assert.equal(await activeZoneDir(dir), edited);
+  assert.equal((await installedZonePage(dir, 1))?.zones[0].label, '家长手校');
+  response = undefined;
   console.log('会员讲稿自动更新、并发去重、失败重试、停服与手校保护通过');
 
   const pdf = process.env.COTUTOR_TEST_PROGRAM_PDF, folder = process.env.COTUTOR_TEST_PROGRAM_DIR;

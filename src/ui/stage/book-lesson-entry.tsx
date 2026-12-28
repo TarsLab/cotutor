@@ -4,7 +4,8 @@
  */
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { useMathPaper, useMathPicture } from './book-math-modules.ts';
+import { usePaperModule, useMathPicture } from './book-math-modules.ts';
+import { useOpening, OpenTools } from './book-resources.tsx';
 import { moduleLoader } from './book-module.ts';
 
 const useGuide = moduleLoader(() => import('./book-lesson-guide.tsx'));
@@ -20,18 +21,21 @@ function Waiting({ failed, onClose }: { failed: boolean; onClose(): void }) {
 }
 
 type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>;
-export function LessonGuide(props: GuideProps) {
-  const math = !!mathLessonPlan(props.zone);
+export function LessonGuide({ pending, ...props }: GuideProps & { pending?: boolean }) {
+  const plan = mathLessonPlan(props.zone);
+  const math = !!plan && plan.parts[plan.starts.indexOf(props.start)]?.tool.kind !== 'instrument';
+  const files = useOpening(plan, props.start);
   const guide = useGuide(), picture = useMathPicture(math);
-  if (!guide || math && !picture)
+  if (pending || files === undefined || !guide || math && !picture)
     return <Waiting failed={guide === null || picture === null} onClose={props.onClose}/>;
-  return <guide.LessonGuide {...props}/>;
+  return <OpenTools.Provider value={files}><guide.LessonGuide {...props}/></OpenTools.Provider>;
 }
 
 type PaperProps = ComponentPropsWithoutRef<typeof import('./book-lesson-paper.tsx').LessonPaper>;
 export const LessonPaper = forwardRef<HTMLDivElement, PaperProps>(function LessonPaper(props, ref) {
-  const math = !!mathLessonPlan(props.zone);
-  const paper = usePaper(), fields = useMathPaper(math);
-  if (!paper || math && !fields) return <Waiting failed={paper === null || fields === null} onClose={props.onClose}/>;
-  return <paper.LessonPaper {...props} ref={ref}/>;
+  const math = mathLessonPlan(props.zone);
+  const files = useOpening(math);
+  const paper = usePaper(), fields = usePaperModule(math);
+  if (files === undefined || !paper || math && !fields) return <Waiting failed={paper === null || fields === null} onClose={props.onClose}/>;
+  return <OpenTools.Provider value={files}><paper.LessonPaper {...props} ref={ref}/></OpenTools.Provider>;
 });

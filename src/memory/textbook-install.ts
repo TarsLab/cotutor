@@ -16,6 +16,7 @@ import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHa
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { guideProgramReceipt, prepareGuidePrograms, repairProgramReceipt } from './textbook-guide-programs.ts';
+import { toolIds } from './textbook-guide-tools.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
@@ -172,6 +173,7 @@ function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
 
 async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
   const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
+  if (!release && !ws.sandbox && toolIds(pack).length) throw Error('随书教具需要签名的整册清单');
   // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
   if (interactiveMath(c) && (release || c.pages.some(p => p.zones.some(hasGuide))))
     checkedActivityIndex(c, !!release && !opts.page76);

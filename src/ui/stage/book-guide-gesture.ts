@@ -43,6 +43,19 @@ export function guideMotion(from: Position, to: Position, down: Position) {
 }
 
 type Contact = { id: number; read: ReturnType<typeof guideMotion> };
+
+// 转屏以后旧指针的位置已不可用，切走页面也不能把中途停下当作松手提交。
+export function watchGesture(cancel: () => void) {
+  window.addEventListener('resize', cancel);
+  window.addEventListener('blur', cancel);
+  document.addEventListener('visibilitychange', cancel);
+  return () => {
+    window.removeEventListener('resize', cancel);
+    window.removeEventListener('blur', cancel);
+    document.removeEventListener('visibilitychange', cancel);
+  };
+}
+
 export function useGuideGesture(action: Action | undefined, area: GuideArea | undefined,
   count: (fraction: number) => void, complete: () => void) {
   const surface = useRef<HTMLSpanElement>(null);
@@ -56,8 +69,9 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
     setPreview(null);
   };
   useLayoutEffect(() => {
-    if (!action) cancel();
-    return () => cancelAnimationFrame(animation.current);
+    if (!action) return cancel();
+    const stop = watchGesture(cancel);
+    return () => { stop(); cancelAnimationFrame(animation.current); };
   }, [action]);
 
   useLayoutEffect(() => {

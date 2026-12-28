@@ -120,9 +120,11 @@ export async function recoverGuide(ws: Workspace, source: string, failure?: Fail
           await revisionOf(active, source, failure.kind) !== failure.revision) return false;
       // 当前版最后写。这样中途退出也不会因漏记更早的撤回而退到另一份坏稿。
       for (const n of failure.withdrawn ?? []) if (n !== failure.revision) await blockGuideRevision(root, n, failure.kind);
+      // 手校只阻止自动换走页面，已确认撤回的程序仍须立即停用。
+      if (failure.withdrawn) await blockGuideRevision(root, failure.revision, failure.kind);
     }
     if (!info) {
-      if (failure) await blockGuideRevision(root, failure.revision, failure.kind);
+      if (failure && !failure.withdrawn) await blockGuideRevision(root, failure.revision, failure.kind);
       return false;
     }
     const { revision, kind, editable } = info;

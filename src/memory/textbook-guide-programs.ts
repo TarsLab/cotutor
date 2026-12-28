@@ -16,6 +16,7 @@ import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { jsonDigest, parseZonePack } from './textbook-pack.ts';
 import { cacheFiles, object } from './textbook-guide-files.ts';
 import { prepareGuideResources, loadResourceFiles } from './textbook-guide-resources.ts';
+import { checkToolFiles, loadTeachingTool, prepareGuideTools, toolIds, type ToolRequest } from './textbook-guide-tools.ts';
 import { readZoneBook } from './textbook-zones.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 
@@ -105,11 +106,13 @@ export async function prepareGuidePrograms(objects: string, pack: ZonePack, page
     rejectInline(q);
     if (q.teacher?.activity?.layout === 'explore') targets.set(q.id, { page: page.page, q });
   });
-  if (!release.programs && !release.resources) return;
+  if (!release.tools && toolIds(pack).length) throw Error('缺少随书教具的签名清单');
+  if (!release.programs && !release.resources && !release.tools) return;
   if (!receive || release.delivery !== 'batch' || release.programs && content.layout !== 'math' || release.source !== content.source.sha256 ||
       release.revision !== content.revision || release.extractor !== content.extractor)
     throw new Error('互动清单与原件或修订不符');
   if (release.resources) await prepareGuideResources(objects, release, receive);
+  if (release.tools) await prepareGuideTools(objects, pack, release, receive);
   if (release.programs) await cacheFiles(join(objects, 'scripts'),
     new Map(release.programs.map(({ sha256, bytes }) => [sha256 + '.js', { sha256, bytes }])), receive);
   for (const p of release.programs ?? []) {
@@ -148,15 +151,27 @@ export async function installedResourceRefs(dir: string, pages: number[]) {
   const book = await readZoneBook(dir);
   const release = await signedReceipt(dir, book);
   if (!book || !release?.resources) return;
-  const selected = new Set(pages);
+  const original = await originalPages(dir, book, new Set(pages));
+  const resources = release.resources.filter(r => r.targets.some(t => original.has(t.page)));
+  return { source: release.source, revision: release.revision, resources };
+}
+
+async function originalPages(dir: string, book: NonNullable<Awaited<ReturnType<typeof readZoneBook>>>, selected: Set<number>) {
   const original = new Set<number>();
   for (const [name, page] of Object.entries(book.pages)) {
     if (!selected.has(page.pdf) || page.by !== 'pack' || !page.digest) continue;
     const path = join(dir, zoneFile(name));
     if ((await lstat(path)).isFile() && digest(await readFile(path)) === page.digest) original.add(page.pdf);
   }
-  const resources = release.resources.filter(r => r.targets.some(t => original.has(t.page)));
-  return { source: release.source, revision: release.revision, resources };
+  return original;
+}
+
+export async function readTeachingTool(objects: string, dir: string, source: string, request: ToolRequest) {
+  const book = await readZoneBook(dir);
+  const release = await signedReceipt(dir, book);
+  if (!book || !release?.tools || release.source !== source ||
+      !(await originalPages(dir, book, new Set([request.page]))).has(request.page)) return;
+  return loadTeachingTool(objects, release, request);
 }
 
 async function signedReceipt(dir: string, book: Awaited<ReturnType<typeof readZoneBook>>) {
@@ -167,7 +182,7 @@ async function signedReceipt(dir: string, book: Awaited<ReturnType<typeof readZo
   const raw = await readFile(path);
   if (digest(raw) !== meta.programs) throw new Error('本机互动清单已改变');
   const r = GuideReleaseSchema.parse(JSON.parse(raw.toString('utf8')));
-  if ((!r.programs && !r.resources) || r.source !== meta.sha256 || r.commit !== meta.commit || r.revision !== meta.revision)
+  if ((!r.programs && !r.resources && !r.tools) || r.source !== meta.sha256 || r.commit !== meta.commit || r.revision !== meta.revision)
     throw new Error('本机互动清单与安装代不符');
   verifyGuidePrograms(r);
   return r;
@@ -199,11 +214,12 @@ export async function guideProgramsComplete(objects: string, dir: string) {
   try {
     const release = await installedGuidePrograms(dir);
     if (!release) return true;
-    const units = new Set([...(release.programs ?? []).map(p => p.unit),
+    const units = new Set([...(release.programs ?? []).map(p => p.unit), ...(release.tools?.indexes ?? []).map(i => i.unit),
       ...(release.resources ?? []).flatMap(r => r.targets.map(t => t.unit))]);
     for (const u of release.units) if (units.has(u.id) && !await object(join(objects, u.sha256 + '.zones.json'), u)) return false;
     for (const p of release.programs ?? []) await loadProgram(objects, p);
     if (release.resources) await loadResourceFiles(objects, release.resources);
+    if (release.tools) await checkToolFiles(objects, release.tools);
     return true;
   } catch { return false; }
 }

@@ -3,6 +3,7 @@
  * 不挂载旧组的手势、配音或计时器。棋图保留添法，口诀表的各行共用同一幅图。
  */
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
+import { InstrumentHost } from './book-instrument.tsx';
 import { LessonIllustration } from './book-lesson-picture.tsx';
 import { demoInk } from './piano-demo.ts';
 
@@ -47,7 +48,7 @@ export function separateTitle(frame: LessonFrame) {
   return !['lotus', 'objects', 'petals', 'cards', 'machine', 'formula'].includes(p.kind);
 }
 
-export function Blackboard({ frame }: { frame: LessonFrame }) {
+export function Blackboard({ frame, start, beat }: { frame: LessonFrame; start: number; beat: number }) {
   const { picture, demo } = frame;
   if (!demo) return null;
   if (picture.kind === 'multiples' && picture.motif !== 'recall') {
@@ -68,7 +69,9 @@ export function Blackboard({ frame }: { frame: LessonFrame }) {
   const recall = picture.kind === 'multiples';
   return <div className="bk-roll-row">
     <svg viewBox="0 0 800 340" aria-hidden="true" textAnchor="middle">
-      <LessonIllustration frame={frame} finished={false} preview={null}/>
+      {picture.kind === 'mathLesson' && picture.tool.kind === 'instrument'
+        ? <InstrumentHost spec={picture.tool.ref} mode="guide" start={start} beat={beat} step={frame.step}/>
+        : <LessonIllustration frame={frame} finished={false} preview={null}/>}
     </svg>
     <div className="bk-roll-notes">
       {!recall && <span>{frame.caption}</span>}

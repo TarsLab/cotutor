@@ -15,7 +15,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
-import { useMathPaper } from './book-math-modules.ts';
+import { usePaperModule } from './book-math-modules.ts';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
@@ -137,7 +137,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const math = spec?.layout === 'mathLesson' ? spec : undefined;
-  const mathPaper = useMathPaper(!!math);
+  const mathPaper = usePaperModule(math);
   const rowFields = math ? mathPaper?.paperFields(math, groups) : undefined;
   const actions = rowFields?.actions ?? new Set<string>();
   const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);

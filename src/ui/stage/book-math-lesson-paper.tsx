@@ -170,16 +170,16 @@ import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
 import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-options.ts';
+import { mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-options.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
-import type { BookInk } from '../../schema/index.ts';
-import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
+import { Choice, Formula, InstrumentRow, paperFields as basicFields, type Props } from './book-instrument-paper.tsx';
+import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-math-lesson.css';
 
 // 逐问答卷的落笔方式由本题工具决定。普通答卷无需加载竖式演算、位数和逐问选项规则。
 export function paperFields(plan: MathLessonPlan, groups: string[][]) {
   const maths = mathRows(plan.parts);
-  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
+  const { actions } = basicFields(plan, groups);
   const draft = (g: number) => divisionDraft(maths[g]?.tool) || productDraft(maths[g]?.tool);
   function digit(g: number, i: number) {
     const part = maths[g], tool = part?.tool;
@@ -189,32 +189,6 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
       i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
   }
   return { actions, draft, digit };
-}
-
-type Ink = BookInk['ink'];
-interface Props extends PaperImage {
-  plan: MathLessonPlan; zone: string; voice?: GridVoice;
-  groups: string[][];
-  field(group: number, index: number): React.ReactNode;
-  draft(group: number): React.ReactNode;
-  disabled: boolean;
-  at(id: string): Ink;
-  change(id: string, ink: Ink): void;
-  note(id: string, ink: Ink): void;
-}
-
-/** 用原书的上下排法显示分数。线和字都是卷面图元，老师看到的交卷图也有分数线。 */
-function Formula({ text }: { text: string }) {
-  return <>{text.split(/(\d+\/[1-9]\d*)/).map((token, i) => {
-    if (i % 2 === 0) return token;
-    const [a, b] = token.split('/'), w = Math.max(a.length, b.length) * 14 + 8;
-    return <svg key={i} className="bk-math-ratio" role="img" aria-label={b + '分之' + a}
-      viewBox={'0 0 ' + w + ' 54'} textAnchor="middle" fill="#193f50" fontSize="22">
-      <text x={w/2} y="21">{a}</text>
-      <path d={'M0 27H' + w} stroke="#193f50" strokeWidth="1.6"/>
-      <text x={w/2} y="50">{b}</text>
-    </svg>;
-  })}</>;
 }
 
 /** 保留原书行间的等号、括号等印刷内容，数字格、运算符和末行的单位分别存笔。 */
@@ -248,7 +222,7 @@ const sideRoom = new Set<MathTool['kind']>([
   'decimalLine', 'decimalOrder', 'overlap', 'decimalCards', 'rental',
 ]);
 function needsSideRoom({ tool, blanks, calculator }: MathPart) {
-  return calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
+  return calculator || tool.kind === 'instrument' || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
     blanks.some(b => b.kind === 'letterKeys' || b.kind === 'decimalKeys' || b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
 }
 
@@ -259,12 +233,15 @@ const writtenByTool = new Set<MathBlank['kind']>([
   'barHeights', 'ray', 'segment', 'faces',
 ]);
 
-export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice }: Props) {
+export function MathLessonPaper(input: Props) {
+  const { zone, plan, groups, field, draft, disabled, at, change, note, crop, sy, voice } = input;
   const [typing,setTyping]=useState('');
   const rows = mathRows(plan.parts);
   return <div className="bk-lesson-stem bk-math-paper"
     data-side-room={rows.some(needsSideRoom) || undefined}>
-    {rows.map((part, group) => <section key={group} data-group={group} className="bk-paper-row">
+    {rows.map((part, group) => part.tool.kind === 'instrument'
+      ? <InstrumentRow key={group} {...{ input, part, group }} count={rows.length}/>
+      : <section key={group} data-group={group} className="bk-paper-row">
       <div className="bk-math-prompt">
         {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
         <span><Formula text={part.prompt}/></span>
@@ -613,10 +590,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
             : blank.kind === 'choice' && part.tool.kind==='regroup'
             ? <PairCards tool={part.tool} disabled={disabled} id={id} field={blank} ink={at(id)} onChange={ink=>change(id,ink)}/>
             : blank.kind === 'choice'
-            ? <div className="bk-math-options" data-paper-cell={id} role="group" aria-label={blank.label}>
-              {blank.choices.map((label, i) => <button key={i} type="button" aria-pressed={selected.includes(label)}
-                disabled={disabled} onClick={() => change(id, toggleChoice(blank, at(id), i))}>{label}</button>)}
-            </div>
+            ? <Choice {...{ input, blank, id, selected }}/>
             : field(group, index)}
           {'suffix' in blank && blank.suffix && <span>{blank.suffix}</span>}
         </div>;

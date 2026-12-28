@@ -188,6 +188,7 @@ import { productLineTool, productLineProblem } from './book-math-product-line-so
 import { legSquaresTool, legSquaresProblem } from './book-math-leg-squares-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
+import { TeachingToolRefSchema } from './book-teaching-tool.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { independentSteps, mathText, reduceExpression } from './book-math-order.ts';
 import { mathMapping, mathPrintedText, type MathPart } from './book-math-lesson.ts';
@@ -197,6 +198,7 @@ const pos = z.number().min(0).max(1000);
 const crop = z.tuple([pos, pos, pos, pos]).refine(([l,t,r,b]) => l < r && t < b);
 const block = z.strictObject({ label: text(12), width: z.int().min(50).max(1000), dashed: z.literal(true).optional() });
 const tool = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('instrument'), ref: TeachingToolRefSchema }),
   mirrorTool, motionTool, overlayTool, paperCutTool, turnTool, polygonTool, mosaicTool, craftTool,
   borderTool, perimeterTool, rectangleTool, stepShapeTool, joinShapesTool, areaGridTool, unitGridTool,
   tallyTool, statTableTool, frequencyTool, dateSpanTool, almanacTool, dayClockTool, solarTermsTool,
@@ -305,7 +307,12 @@ export const mathPart = z.strictObject({
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
 }).refine(p => p.blanks.length <= 9 || p.tool.kind === 'chanceTable' || p.tool.kind === 'numberWorkshop' && p.tool.mode === '举数' || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'productPuzzle' || p.tool.kind === 'lattice' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
   p.tool.kind === 'longProduct' && (p.tool.paper === 'align' || p.tool.paper === 'digits'),
-  '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表');
+  '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表')
+  // 试做只改教具局面。单选和手写由答卷收取，观察问不挂答卷入口。
+  .refine(p => p.tool.kind !== 'instrument' || (
+    p.tool.ref.modes.length === (p.blanks.length ? 2 : 1) && !p.calculator && !p.form &&
+    p.blanks.every(b => b.kind === 'digits' || (b.kind === 'choice' && !b.many))
+  ), '随书教具只用单选和手写数字，有答格时须同时支持跟学和答卷');
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(text(41)).max(256),
   keys: z.array(z.array(text(68)).min(1).max(32)).max(256).optional(),
@@ -431,6 +438,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const j = fields[i].indexOf(cells.indexOf(w.at));
       return !printed.includes(w.at) || j < 0 || mathPrintedText(part.blanks[j], expected[j]) !== w.text;
     })) return '示范须对应本问原格';
+    // 通用教具只核对上面的格、主讲和示范。教具本身的数学含义由制稿端检查。
+    if (part.tool.kind === 'instrument') continue;
     if (part.form && (part.tool.kind !== 'order' || part.blanks.some(b => b.kind === 'choice' || b.kind === 'faces' || b.suffix) ||
         part.form.some(row => !/^=[0-9+−×÷()（）\[\]□]*□[0-9+−×÷()（）\[\]□]*$/.test(row)) ||
         part.form.join('').split('□').length - 1 !== part.blanks.length))

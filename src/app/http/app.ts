@@ -7,6 +7,7 @@
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
  * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
+ * GET /api/kid/textbook/tool?b&generation&page&id&start&slot&mode[&known] 本代小问的跟学或答卷程序。命中摘要仍须授权。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
@@ -111,7 +112,7 @@ import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
 import { readInstrument, readSceneResources } from '../../memory/textbook-guide-resources.ts';
-import { installedResourceRefs, readGuideProgram } from '../../memory/textbook-guide-programs.ts';
+import { installedResourceRefs, readGuideProgram, readTeachingTool } from '../../memory/textbook-guide-programs.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
@@ -1211,6 +1212,30 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (isObj(body) && typeof body.ticket === 'string' && Object.keys(body).length === 1)
         await programHealth.report(ws, body.ticket).catch(() => undefined);
       return { status: 200, json: { ok: true } };
+    }
+    if (p === '/api/kid/textbook/tool' && method === 'GET') {
+      const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', id = q.get('id');
+      const page = Number(q.get('page')), start = Number(q.get('start')), slot = q.get('slot'), mode = q.get('mode');
+      const missing = { status: 404, json: { error: 'not_found' } };
+      const enabled = async () => ws.sandbox || (await enabledBookFiles(ws, ctx.now())).has(b);
+      if (!generation || !id || !slot || !Number.isSafeInteger(page) || page <= 0 || !Number.isSafeInteger(start) ||
+          start < 0 || String(start) !== q.get('start') || mode !== 'guide' && mode !== 'paper' || !await enabled()) return missing;
+      const cache = join(ws.root, '.cotutor', 'textbooks');
+      const index = await bookIndex(ws.paths.textbooks, cache, b, false, generation);
+      if (!index?.sha256 || generationId(index) !== generation) return missing;
+      const source = index.sha256, active = indexGeneration.get(index);
+      if (!active) return missing;
+      const zones = await bookZones(ws.paths.textbooks, cache, index, [page], true);
+      const matches: Zone[] = [];
+      walkZones(zones.vault[page]?.zones ?? [], zone => { if (zone.id === id) matches.push(zone); });
+      if (matches.length !== 1 || matches[0].teacher?.activity?.layout !== 'mathLesson') return missing;
+      const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
+        { page, zone: matches[0], start, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
+      if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book') || !await enabled()) return missing;
+      const ticket = await programHealth.issue(ws, { active, revision: entry.revision,
+        book: { source, zone: JSON.stringify([page, id, start, slot, mode]) } });
+      return { status: 200, cacheControl: 'no-store', json: { sha256: entry.sha256, bytes: entry.bytes,
+        ...(entry.sha256 !== q.get('known') && { source: entry.source }), ...(ticket && { programTicket: ticket }) } };
     }
     if (p === '/api/kid/textbook/instrument' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', kind = q.get('kind');

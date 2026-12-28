@@ -96,9 +96,20 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
     const parts = pageParts(zone);
     follow.entries.forEach((entry, i) => {
       if (entry.kind === 'lesson') {
-        const { stage, frames } = entry, drawing = lessonDrawing(zone, plan.starts[i], plan);
-        if (!stage || !drawing || stage.beats.length !== frames.length ||
-          !same(stage.picture, drawing.pictureFor?.(frames) ?? drawing.picture)) return fail();
+        const { stage, frames } = entry;
+        if (!stage || stage.beats.length !== frames.length) return fail();
+        const tool = plan.layout === 'mathLesson' && plan.parts[i].tool;
+        if (tool && tool.kind === 'instrument') {
+          // 不执行随书程序来推演画面。第一版每句对应一步，只有末句揭晓本问的全部格。
+          if (!same(stage.picture, { kind: 'mathLesson', tool })) return fail();
+          for (const [index, beat] of stage.beats.entries()) {
+            if (beat.step !== index || beat.action?.gesture !== frames[index].gesture ||
+                !isDeepStrictEqual(beat.revealed, index === frames.length - 1 ? parts[i].cells : [])) fail();
+          }
+          return;
+        }
+        const drawing = lessonDrawing(zone, plan.starts[i], plan);
+        if (!drawing || !same(stage.picture, drawing.pictureFor?.(frames) ?? drawing.picture)) return fail();
         for (const [index, beat] of stage.beats.entries()) {
           const ref = drawing.frames[beat.step], line = frames[index];
           if (!ref || beat.note !== ref.note || beat.action?.gesture !== line.gesture ||

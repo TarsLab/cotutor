@@ -422,7 +422,8 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   const i = plan.starts.indexOf(start);
   if (i < 0) return;
   switch (plan.layout) {
-    case 'mathLesson': return mathDrawing(plan.parts[i]);
+    // 通用教具由随题的 stage 提供完整节拍，不补推演出来的动作或示范。
+    case 'mathLesson': return plan.parts[i].tool.kind === 'instrument' ? undefined : mathDrawing(plan.parts[i]);
     case 'explore': return exploreSteps(plan.parts[i].tool);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);

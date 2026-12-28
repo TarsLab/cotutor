@@ -38,18 +38,19 @@ async function publishFormer(bucket, commit) {
   return release;
 }
 
-export async function bookMember(home, dir, previous, localKeyPair, trial, source = trial?.source ?? SQUARES_SOURCE) {
+export async function bookMember(home, dir, previous, localKeyPair, trial, source = trial?.source ?? SQUARES_SOURCE, proof) {
   if (trial) programs.checked(trial);
   const bucket = memoryGuideBucket();
-  const publish = async path => {
-    const book = await prepareBookGuide(path, 'd'.repeat(40), undefined, localKeyPair);
+  const publish = async (path, origin) => {
+    const book = await prepareBookGuide(path, origin?.commit ?? 'd'.repeat(40), origin, localKeyPair);
+    if (origin) assert.ok(book.sourceChecked, '必须重建指定提交中的整册与脚本');
     assert.equal(book.release.source, source);
     const before = bucket.files.size;
     await publishBetaGuides(book, bucket, { local: true });
     console.log('内存桶发布', book.release.revision, '新增对象（含清单）', bucket.files.size - before);
     return book.release;
   };
-  const first = previous ? await publishFormer(bucket, previous) : await publish(dir);
+  const first = previous ? await publishFormer(bucket, previous) : await publish(dir, proof);
   const env = 'beta-test', token = randomBytes(32).toString('base64url');
   const stub = 'https://' + env + '.api.tcloudbasegateway.com/v1/storages/object/sign/cotutor-beta/';
   const sign = new Map(), batches = [], downloads = [], checks = [];
@@ -144,7 +145,7 @@ export async function bookMember(home, dir, previous, localKeyPair, trial, sourc
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    const older = first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
+    const older = first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
     assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');

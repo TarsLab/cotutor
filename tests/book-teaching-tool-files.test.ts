@@ -1,0 +1,73 @@
+/** 只用临时签名密钥和合成稿。覆盖版本隔离、重建绑定、跨问拒收、缓存复用和坏件重补。 */
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { guideProgramMessage, verifyGuidePrograms } from '../src/schema/guide-programs.ts';
+import { GuideReleaseSchema, type GuideRelease, type Zone } from '../src/schema/index.ts';
+import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
+import { prepareGuidePrograms } from '../src/memory/textbook-guide-programs.ts';
+import { checkToolFiles, loadTeachingTool, prepareGuideTools, toolIds, toolIndex } from '../src/memory/textbook-guide-tools.ts';
+import { compile, sha256 as source } from './_book-teaching-tool.ts';
+
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+const pack = parseZonePack(JSON.stringify(compile()));
+pack.sha256 = jsonDigest(pack.content);
+const raw = Buffer.from(JSON.stringify(pack));
+const ref = (data: Buffer) => ({ bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') });
+const { baseSha256, questions } = splitGuideUnit(pack);
+const unit = { id: 'geometry', title: '图形', ...ref(raw), parts: { v: 1, revision: 1, baseSha256,
+  questions: questions.map(({ page, zone, data }) => ({ page, zone, ...ref(data) })) } } as const;
+const [id] = toolIds(pack);
+assert.deepEqual(toolIds(pack), ['unregistered-bars']);
+const script = Buffer.from('input => { throw Error("安装或取件不得执行") }\n');
+const scripts = [{ id, api: 1 as const, ...ref(script) }];
+const index = toolIndex(unit.id, pack, scripts)!;
+assert.throws(() => toolIndex(unit.id, pack, []), /缺失/);
+const rows = JSON.parse(index.toString()).bindings;
+assert.deepEqual(rows.map((r: { start: number }) => r.start), [2, 4]);
+assert.equal(rows[0].questionSha256, unit.parts.questions[0].sha256);
+assert.equal(rows[0].hit, '拉一拉');
+const base: GuideRelease = { v: 1, title: '合成', source, extractor: pack.content.extractor, revision: 1,
+  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.16' };
+const release: GuideRelease = { ...base, v: 2, tools: { scripts, indexes: [{ unit: unit.id, ...ref(index) }] } };
+release.programSignature = sign(null, guideProgramMessage(release), privateKey).toString('base64');
+verifyGuidePrograms(GuideReleaseSchema.parse(release), publicKey);
+assert.equal(JSON.parse(guideProgramMessage(base).toString())[0], 'cotutor.guide-programs.v1');
+const tools = release.tools!;
+for (const invalid of [{ v: 1 }, { tools: undefined }, { minCotutor: '0.6.15' }, { programSignature: undefined },
+  { tools: { ...tools, scripts: scripts.concat(scripts) } }, { tools: { ...tools, scripts: [{ ...scripts[0], api: 2 }] } },
+  { tools: { ...tools, indexes: [{ ...tools.indexes[0], unit: 'other' }] } }])
+  assert.equal(GuideReleaseSchema.safeParse({ ...release, ...invalid }).success, false);
+for (const changed of [{ revision: 2 }, { tools: { ...tools, scripts: [{ ...scripts[0], id: 'different' }] } },
+  { tools: { ...tools, indexes: [{ ...tools.indexes[0], bytes: 1 }] } }, { v: 1, tools: undefined }])
+  assert.throws(() => verifyGuidePrograms(GuideReleaseSchema.parse({ ...release, ...changed }), publicKey));
+
+const dir = await mkdtemp(join(tmpdir(), 'cotutor-tool-'));
+try {
+  await writeFile(join(dir, unit.sha256 + '.zones.json'), raw);
+  await assert.rejects(prepareGuidePrograms(dir, pack, [], base), /签名清单/);
+  const downloads: string[] = [];
+  const files = new Map([[scripts[0].sha256, script], [tools.indexes[0].sha256, index]]);
+  const receive = async ({ sha256 }: { sha256: string }) => { downloads.push(sha256); return files.get(sha256)!; };
+  await prepareGuideTools(dir, pack, release, receive);
+  await prepareGuideTools(dir, pack, release, receive);
+  assert.deepEqual(downloads, [...files.keys()]);
+  const zone = pack.content.pages[0].zones[0] as Zone;
+  const request = { page: 7, zone, start: 2, slot: 'frame', mode: 'paper' as const };
+  assert.equal((await loadTeachingTool(dir, release, request))!.source, script.toString());
+  for (const bad of [{ page: 8 }, { slot: 'other' }, { start: 0 }, { start: 4 }, { zone: { ...zone, teacher: undefined } }])
+    assert.equal(await loadTeachingTool(dir, release, { ...request, ...bad }), undefined);
+  const wrong = Buffer.from(index.toString().replace('拉一拉', '推一推'));
+  files.set(ref(wrong).sha256, wrong);
+  const changed = { ...tools, indexes: [{ unit: unit.id, ...ref(wrong) }] };
+  await assert.rejects(prepareGuideTools(dir, pack, { ...release, tools: changed }, receive), /绑定/);
+  await writeFile(join(dir, 'tools', scripts[0].sha256 + '.js'), Buffer.alloc(script.length));
+  await assert.rejects(checkToolFiles(dir, tools), /改动/);
+  await assert.rejects(loadTeachingTool(dir, release, request), /改动/);
+  downloads.length = 0;
+  await prepareGuideTools(dir, pack, release, receive);
+  assert.deepEqual(downloads, [scripts[0].sha256]);
+} finally { await rm(dir, { recursive: true, force: true }); }

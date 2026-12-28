@@ -22,15 +22,23 @@ const lessons = {
   'picture.js': entry('book-math-lesson-picture', 'drawing.js'),
   'fields.js': entry('book-math-lesson-paper', 'drawing.js'),
   'drawing.js': entry('book-math-compass'),
+  'basic.js': entry('book-instrument-paper'),
 };
 checkLessonChunks(lessons);
 for (const [file, name, spec] of [
   ['shared.js', 'book', 'guide.js'],
   ['guide.js', 'book-lesson-guide', 'drawing.js'],
+  ['paper.js', 'book-lesson-paper', 'basic.js'],
+  ['basic.js', 'book-instrument-paper', 'drawing.js'],
   ['picture.js', 'book-math-lesson-picture', 'fields.js'],
   ['fields.js', 'book-math-lesson-paper', 'picture.js'],
 ]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
+checkLessonChunks({ ...lessons, 'fields.js': entry('book-math-lesson-paper', 'basic.js') });
+for (const name of ['book-tool-runtime', 'book-program-runtime', 'teaching-frame']) {
+  const runtime = { ...entry('book'), inputs: { [`src/ui/stage/${name}.ts`]: { bytesInOutput: 1 } } };
+  assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': runtime }), /提前加载/);
+}
 for (const name of ['stage.js', 'cover.js', 'guide-review.js']) {
   const rule = { ...entry('book'), inputs: { 'src/schema/book-math-options.ts': { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, [name]: entry('main', 'shared.js'), 'shared.js': rule }), /提前加载了题面规则/);

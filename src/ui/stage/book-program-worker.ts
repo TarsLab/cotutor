@@ -5,9 +5,10 @@
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 import type { ProgramInput } from '../../schema/book-program.ts';
+import type { TeachingInput } from '../../schema/teaching-frame.ts';
 
 const engine = newQuickJSWASMModuleFromVariant(variant);
-self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingInput }>) => {
   try {
     const module = await engine;
     const ctx = module.newContext();
@@ -16,7 +17,9 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramI
       ctx.runtime.setMaxStackSize(256 * 1024);
       const until = performance.now() + 80;
       ctx.runtime.setInterruptHandler(() => performance.now() > until);
-      const result = ctx.evalCode('JSON.stringify((\n' + data.source + '\n)(' + JSON.stringify(data.input) + '))',
+      // 教具由宿主传入固定种子。独立探究旧版沿用原来的环境。
+      const setup = 'api' in data.input ? 'delete globalThis.Date; delete Math.random; ' : '';
+      const result = ctx.evalCode(setup + 'JSON.stringify((\n' + data.source + '\n)(' + JSON.stringify(data.input) + '))',
         'lesson.js', { type: 'global', strict: true });
       if (result.error) {
         result.error.dispose();

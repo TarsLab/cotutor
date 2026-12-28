@@ -41,11 +41,14 @@ async function installed(ws: Workspace, source: string) {
   }
   const meta = await readZoneBook(active), pack = meta?.pack;
   if (!meta || pack?.sha256 !== source || !pack.commit || !pack.digest || !pack.units?.length ||
-      !Object.keys(meta.pages).length || Object.values(meta.pages).some(p => p.by !== 'pack')) return;
+      !Object.keys(meta.pages).length) return;
+  const edited = Object.values(meta.pages).some(p => p.by !== 'pack');
+  // 已经手校的册不能自动替换。其他原装页仍可取签名程序，须继续查询当前修订的撤回通知。
+  if (edited && !pack.programs) return;
   const trial = pack.units.some(u => u.id === 'math-2a-p76');
   if (trial && (source !== SQUARES_SOURCE || pack.units.length !== 1 ||
       Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81)) return;
-  return { active, kind: trial ? 'page' as const : 'book' as const, revision: pack.revision, programs: pack.programs };
+  return { active, kind: trial ? 'page' as const : 'book' as const, revision: pack.revision, programs: pack.programs, edited };
 }
 
 async function sources(ws: Workspace) {
@@ -134,6 +137,11 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
         const key = zoneCatalogPath(source, BOOK_INDEX_VERSION);
         const revision = await isGuideBlocked(installedZonesDir(ws.root, source), local.revision, local.kind)
           ? undefined : local.revision;
+        if (local.edited) {
+          if (revision !== undefined) await session.guideRelease(key, revision);
+          if (await current()) options.checked?.(scope, source, delay);
+          continue;
+        }
         const release = GuideReleaseSchema.parse(await (local.kind === 'page'
           ? session.pageGuideRelease(key, undefined, revision) : session.guideRelease(key, revision)));
         if (release.source !== source || release.extractor !== BOOK_INDEX_VERSION ||

@@ -17,6 +17,8 @@ import type { Reveal } from './book-square-grade.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
+import type { TeachingFrame } from '../../schema/teaching-frame.ts';
+import { InstrumentArt, useInstrument } from './book-instrument.tsx';
 import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
@@ -85,13 +87,14 @@ function GuessTable({ frame, paused, material }: { material: StudyMaterial['hide
   </div>;
 }
 
-function Picture({ frame, paused, finished, count, complete }: {
+function Picture({ frame, paused, finished, count, complete, art }: {
+  art?: TeachingFrame;
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const action = !paused && !finished ? frame.action : undefined;
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
-  const math = useMathPicture(frame.picture.kind === 'mathLesson');
+  const math = useMathPicture(frame.picture.kind === 'mathLesson' && frame.picture.tool.kind !== 'instrument');
   if (frame.demo && frame.picture.kind === 'explore') {
     const { tool } = frame.picture, props = { title: frame.title, demo: frame.demo, paused };
     if (tool.kind === 'rank' && tool.mode !== 'compare') return <RankPlay tool={tool} {...props}/>;
@@ -113,7 +116,8 @@ function Picture({ frame, paused, finished, count, complete }: {
     {...handlers}>
     {separateTitle(frame) && <span className="bk-lesson-title">{frame.title}</span>}
     <svg viewBox={chess ? '28 0 368 340' : '0 0 800 340'} aria-hidden="true" textAnchor="middle">
-      <LessonIllustration frame={frame} finished={finished} preview={preview}/>
+      {art ? <InstrumentArt frame={art} fraction={finished ? 1 : preview ?? 0}/>
+        : <LessonIllustration frame={frame} finished={finished} preview={preview}/>}
       {action && preview === null && <TouchCue {...(frame.phase === 'jump' && action.gesture !== 'tap'
         ? { ...action, rise: trackRise } : action)}/>}
     </svg>
@@ -154,8 +158,8 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
   const frames = useMemo(() => read(start), [read, start]);
   const stage = lessonEntry(zone, start, script)?.stage;
   const boards = useMemo(() => (past ?? []).flatMap(at => {
-    const last = read(at).at(-1);
-    return last ? [{ start: at, last, content: <Blackboard frame={last}/> }] : [];
+    const frames = read(at), last = frames.at(-1);
+    return last ? [{ start: at, last, content: <Blackboard frame={last} start={at} beat={frames.length - 1}/> }] : [];
   }), [read, past]);
   const initial = frames[from]?.action ? from : 0;
   const [index, setIndex] = useState(initial);
@@ -171,6 +175,9 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     return () => voice.pause(false, 'notebook');
   }, [voice, writing]);
   const frame = frames[index];
+  const spec = frame?.picture.kind === 'mathLesson' && frame.picture.tool.kind === 'instrument' ? frame.picture.tool.ref : undefined;
+  const { frame: art } = useInstrument(spec, 'guide', start, index, frame?.step);
+  const waiting = !!spec && !art;
   const callbacks = useRef({ onProgress, onClose, bookmark });
   callbacks.current = { onProgress, onClose, bookmark };
   useEffect(() => {
@@ -180,23 +187,23 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     return () => voice.stop();
   }, [zone, start, voice, script, initial, frames]);
   useLayoutEffect(() => {
-    if (!frame) callbacks.current.onClose();
-    else {
+    if (!frame || art === null) callbacks.current.onClose();
+    else if (!waiting) {
       callbacks.current.bookmark?.(frame.action ? index : 0);
       // 进度按讲稿顺序记。两个节拍可以停在同一幅图上，揭晓位置和帮助记录各取当拍。
       const reveal = () => stage?.beats[index].revealed;
       callbacks.current.onProgress({ phase: frame.phase, step: index }, reveal);
     }
-  }, [frame, index, stage]);
+  }, [frame, index, stage, waiting, art]);
   useEffect(() => {
-    if (!frame) return;
+    if (!frame || waiting) return;
     let stopped = false, cancel: () => void;
     const hold = new Promise<void>(resolve => { cancel = voice.after(frame.ms, resolve); });
     void Promise.all([voice.speak(frame.speech), hold]).then(() => {
       if (!stopped) setSpoken(index);
     });
     return () => { stopped = true; cancel(); };
-  }, [voice, frame, index]);
+  }, [voice, frame, index, waiting]);
   useLayoutEffect(() => {
     if (!paused && spoken === index && frame && !frame.demo && (!frame.action || acted === index)
       && (!frame.counts || counted === index)) setIndex(index + 1);
@@ -262,7 +269,8 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
           <MultiplesIllustration picture={overview.picture} step={overview.step} fraction={1} overview/>
         </svg>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
-      <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count} complete={complete}/>
+      {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
+        <Picture key={index} frame={frame} art={art ?? undefined} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
     {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>

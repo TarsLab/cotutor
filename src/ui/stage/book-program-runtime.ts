@@ -1,5 +1,5 @@
 /**
- * 随题程序的舞台适配器。只有打开这类题才下发含 WASM 的分片。
+ * 独立探究和逐问教具按需共用含 WASM 的分片。每个实例独占 Worker，每次只收一帧。
  * Worker 里另有执行预算，这里防止初始化、内存不足或意外卡住锁住记录页。
  */
 import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';
@@ -12,13 +12,13 @@ export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
   reports.set(bundle, report);
 }
 
-export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame, input: ProgramInput) => void, fallback: () => void) {
+export function isolatedRuntime<Input extends object, Frame>(source: string,
+  parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void) {
   const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
   let worker: Worker;
   // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
   try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
-  let timer: number | undefined, input: ProgramInput | undefined, closed = false;
-  let actions: string[] = [];
+  let timer: number | undefined, input: Input | undefined, closed = false;
   function close() {
     if (closed) return;
     closed = true;
@@ -27,7 +27,7 @@ export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame
     worker.terminate();
     URL.revokeObjectURL(url);
   }
-  function fail() { if (closed) return; close(); fallback(); }
+  function fail() { if (closed) return; close(); fallback(false); }
   worker.onerror = e => { console.warn('随题程序未启动', e.message); fail(); };
   worker.onmessageerror = fail;
   worker.onmessage = ({ data }) => {
@@ -35,32 +35,54 @@ export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame
     const sent = input;
     input = undefined;
     window.clearTimeout(timer);
-    let frame: ProgramFrame;
+    let frame: Frame;
     try {
-      frame = ProgramFrameSchema.parse(JSON.parse(data));
-      if (!bundle.clips.some(c => c.id === frame.cue)) throw new Error();
+      if (typeof data !== 'string' || data.length > 32768) throw new Error();
+      frame = parse(JSON.parse(data));
     } catch {
-      fail();
+      close();
       // 空串是引擎初始化、资源不足或执行异常。只有拿到不合约定的画面才报告。
-      if (typeof data === 'string' && data.length) {
-        const report = reports.get(bundle);
-        reports.delete(bundle);
-        report?.();
-      }
+      fallback(typeof data === 'string' && !!data.length);
       return;
     }
-    actions = programActions(frame);
     show(frame, sent);
   };
   return {
     close,
-    allows(action: string) { return !closed && actions.includes(action); },
-    step(action: string, state: string, random = Math.random()) {
-      if (closed || input || !Number.isFinite(random) || random < 0 || random >= 1) return false;
-      input = { action, state, random };
-      timer = window.setTimeout(fail, action === 'open' ? 4500 : 1200);
-      worker.postMessage({ source: bundle.source, input });
+    step(next: Input, opening: boolean) {
+      if (closed || input) return false;
+      input = next;
+      timer = window.setTimeout(fail, opening ? 4500 : 1200);
+      try { worker.postMessage({ source, input }); } catch { fail(); return false; }
       return true;
+    },
+  };
+}
+
+export function programRuntime(bundle: ProgramBundle, show: (frame: ProgramFrame, input: ProgramInput) => void, fallback: () => void) {
+  let actions: string[] = [];
+  const runtime = isolatedRuntime<ProgramInput, ProgramFrame>(bundle.source, raw => {
+    const frame = ProgramFrameSchema.parse(raw);
+    if (!bundle.clips.some(c => c.id === frame.cue)) throw new Error();
+    return frame;
+  }, (frame, sent) => {
+    actions = programActions(frame);
+    show(frame, sent);
+  }, invalid => {
+    actions = [];
+    fallback();
+    if (invalid) {
+      const report = reports.get(bundle);
+      reports.delete(bundle);
+      report?.();
+    }
+  });
+  return {
+    close() { actions = []; runtime.close(); },
+    allows(action: string) { return actions.includes(action); },
+    step(action: string, state: string, random = Math.random()) {
+      if (!Number.isFinite(random) || random < 0 || random >= 1) return false;
+      return runtime.step({ action, state, random }, action === 'open');
     },
   };
 }

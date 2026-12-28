@@ -93,6 +93,7 @@ try {
   const before = await readFile(eighth.meta, 'utf8');
   await writeFile(eighth.meta, before.replace('数学', '家长手校'));
   assert.equal(await recoverGuide(ws, source, eighth.failure), false);
+  assert.equal(await blocked(8), true, '撤回版本须停用，手校页面仍留在原位');
   assert.equal(await active(), eighth.dir);
   await writeFile(eighth.meta, before);
   await writeFile(first.meta, '{}');

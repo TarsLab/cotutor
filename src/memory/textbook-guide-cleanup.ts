@@ -12,6 +12,7 @@ import { activeZoneDir, guideObjectsDir, installedZonesDir, retireGuideGeneratio
 import { guideGenerationComplete, GuideRestoreSchema, guideRestoreFile as receipt, isGuideBlocked } from './textbook-guide-safety.ts';
 import { generationHash, hash } from './textbook-update.ts';
 import { resourceFiles } from './textbook-guide-resources.ts';
+import { toolFiles } from './textbook-guide-tools.ts';
 import { guideProgramReceipt, installedGuidePrograms } from './textbook-guide-programs.ts';
 import { readZoneBook } from './textbook-zones.ts';
 
@@ -35,6 +36,7 @@ async function generation(dir: string, source: string) {
     const release = await installedGuidePrograms(dir);
     if (!release) return;
     for (const name of resourceFiles(release.resources ?? []).keys()) objects.add(join('resources', name));
+    if (release.tools) for (const name of toolFiles(release.tools).keys()) objects.add(join('tools', name));
     for (const p of release.programs ?? []) {
       objects.add(join('scripts', p.sha256 + '.js'));
       for (const clip of p.clips) objects.add(join('audio', clip.sha256 + '.mp3'));

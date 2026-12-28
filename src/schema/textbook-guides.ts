@@ -7,6 +7,7 @@ import { BookExplanationSchema } from './book-explanation.ts';
 import { BookProseSchema } from './book-prose.ts';
 import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema, ZoneFieldsSchema } from './zones.ts';
 import { MemberId, MemberVersion, memberCompatible } from './member.ts';
+import { TEACHING_TOOL_MIN_VERSION, teachingToolId } from './book-teaching-tool.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const title = z.string().trim().min(1).max(160);
@@ -97,9 +98,17 @@ export const GuideResourceSchema = z.strictObject({
 }, '动景须绑定唯一目录项、原图和远近声，教具须绑定互不重复的题区');
 export type GuideResource = z.infer<typeof GuideResourceSchema>;
 
+// v2 把教具正文与逐单元绑定表分开签入清单。两者只能经本册的批量授权取件。
+const GuideToolsSchema = z.strictObject({
+  scripts: z.array(z.strictObject({ id: teachingToolId, api: z.literal(1), sha256: hash, bytes: positive.max(131072) })).min(1).max(512),
+  indexes: z.array(z.strictObject({ unit: MemberId, sha256: hash, bytes: positive.max(2097152) })).min(1).max(256),
+}).refine(t => new Set(t.scripts.map(s => s.id)).size === t.scripts.length &&
+  new Set(t.indexes.map(i => i.unit)).size === t.indexes.length, '随书教具或绑定表重复');
+export type GuideTools = z.infer<typeof GuideToolsSchema>;
+
 export const GuideReleaseSchema = z
   .strictObject({
-    v: z.literal(1),
+    v: z.union([z.literal(1), z.literal(2)]),
     title,
     source: hash,
     extractor: positive,
@@ -109,6 +118,7 @@ export const GuideReleaseSchema = z
     minCotutor: MemberVersion,
     delivery: z.literal('batch').optional(),
     resources: z.array(GuideResourceSchema).min(1).max(38).optional(),
+    tools: GuideToolsSchema.optional(),
     programs: z.array(GuideProgramSchema).min(1).max(512).optional(),
     programSignature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/).optional(),
     audio: z.array(z.strictObject({
@@ -134,7 +144,12 @@ export const GuideReleaseSchema = z
       return true;
     };
     const audio = b.audio ?? [];
-    if (!!(b.programs || b.resources) !== !!b.programSignature) return false;
+    if ((b.v === 2) !== !!b.tools || !!(b.programs || b.resources || b.tools) !== !!b.programSignature) return false;
+    if (b.tools) {
+      const ids = new Set(b.units.map(u => u.id));
+      if (!batch || !memberCompatible(b.minCotutor, TEACHING_TOOL_MIN_VERSION) || !b.units.every(u => u.parts) ||
+          !b.tools.scripts.every(valid) || !b.tools.indexes.every(i => ids.has(i.unit) && valid(i))) return false;
+    }
     if (b.resources) {
       if (!batch || !memberCompatible(b.minCotutor, resourceMinimum(b.resources)) ||
           new Set(b.resources.map(x => x.kind)).size !== b.resources.length) return false;

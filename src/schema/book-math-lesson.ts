@@ -183,6 +183,7 @@ import { tileStudioDrawing, tileDraftMark } from './book-math-tile-studio.ts';
 import { chanceDrawDrawing } from './book-math-chance-draw.ts';
 import { sampleLogDrawing, trialMarksMark } from './book-math-sample-log.ts';
 import { chancePaintDrawing, chanceFillMark } from './book-math-chance-paint.ts';
+import { chanceTableDrawing } from './book-math-chance-table.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -739,6 +740,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'chancePaint':
       chancePaintDrawing(tool, drawing);
+      break;
+    case 'chanceTable':
+      chanceTableDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -179,6 +179,7 @@ import { tileStudioTool, tileStudioProblem, tileDraftShape } from './book-math-t
 import { chanceDrawTool, chanceDrawProblem } from './book-math-chance-draw-source.ts';
 import { sampleLogTool, sampleLogProblem, trialMarksShape } from './book-math-sample-log-source.ts';
 import { chancePaintTool, chancePaintProblem, chanceFillShape } from './book-math-chance-paint-source.ts';
+import { chanceTableTool, chanceTableProblem } from './book-math-chance-table-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -201,7 +202,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, areaPartsTool, areaPaintTool, stackRowsTool, tileProbeTool, tileStudioTool, chanceDrawTool, sampleLogTool, chancePaintTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, areaPartsTool, areaPaintTool, stackRowsTool, tileProbeTool, tileStudioTool, chanceDrawTool, sampleLogTool, chancePaintTool, chanceTableTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -293,9 +294,9 @@ export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
   coupled: z.literal(true).optional(), calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
-}).refine(p => p.blanks.length <= 9 || p.tool.kind === 'numberWorkshop' && p.tool.mode === '举数' || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'productPuzzle' || p.tool.kind === 'lattice' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
+}).refine(p => p.blanks.length <= 9 || p.tool.kind === 'chanceTable' || p.tool.kind === 'numberWorkshop' && p.tool.mode === '举数' || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'productPuzzle' || p.tool.kind === 'lattice' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
   p.tool.kind === 'longProduct' && (p.tool.paper === 'align' || p.tool.paper === 'digits'),
-  '超过九格请用逐位竖式、格子乘法或整行数位表');
+  '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表');
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(text(41)).max(256),
   keys: z.array(z.array(text(68)).min(1).max(32)).max(256).optional(),
@@ -1121,6 +1122,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'chancePaint') {
       const issue = chancePaintProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'chanceTable') {
+      const issue = chanceTableProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

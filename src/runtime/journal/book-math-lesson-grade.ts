@@ -7,6 +7,7 @@ import type { PaperVerdict } from '../../schema/book-squares.ts';
 import { computedRow } from '../../schema/book-math-computed-row.ts';
 import { lawMismatches } from '../../schema/book-math-operation-law.ts';
 import { sampleMismatch } from '../../schema/book-math-sample-log.ts';
+import { chanceTableMismatch } from '../../schema/book-math-chance-table.ts';
 import { paintMismatch } from '../../schema/book-math-area-paint.ts';
 import { latticeMismatch } from '../../schema/book-math-lattice-area.ts';
 import { trapMismatch } from '../../schema/book-math-measure-trap.ts';
@@ -85,6 +86,7 @@ export function gradeMathRow(plan: MathLessonPlan, group: string[], values: (str
     const clean=values.map(v=>mathText(v!));
     const mismatch=row.kind==='operationLaw'?lawMismatches(row,clean):
       row.kind==='sampleLog'?sampleMismatch(row,clean):
+      row.kind==='chanceTable'?chanceTableMismatch(row,clean):
       row.kind==='areaPaint'?paintMismatch(row,clean):
       row.kind==='latticeArea'?latticeMismatch(clean):
       row.kind==='measureTrap'?trapMismatch(clean):

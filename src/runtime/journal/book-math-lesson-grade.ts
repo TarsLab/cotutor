@@ -12,6 +12,7 @@ import { priceMismatches } from '../../schema/book-math-book-price.ts';
 import { splitMismatches } from '../../schema/book-math-split-product.ts';
 import { isAboveHundredMillion } from '../../schema/book-math-number-workshop.ts';
 import { formulaMatches } from '../../schema/book-math-make-formula.ts';
+import { letterMatches } from '../../schema/book-math-letters.ts';
 import { decimalKeyValue, decimalCanonical } from '../../schema/book-math-decimal-keys.ts';
 import { mathText, independentSteps } from '../../schema/book-math-order.ts';
 
@@ -35,6 +36,7 @@ export function gradeMathBlank(plan: MathLessonPlan, cell: string, read: string,
   if (blank.kind==='decimalKeys' && blank.mode==='等值')
     return decimalKeyValue(blank.mode,read)&&answers.some(s=>decimalCanonical(s)===decimalCanonical(read))?'correct':'retry';
   if (blank.kind==='decimalKeys'||blank.kind === 'choice') return answers.includes(read) ? 'correct' : 'retry';
+  if (blank.kind==='letterKeys')return answers.some(s=>letterMatches(blank.mode,read,s))?'correct':'retry';
   let value = mathText(read);
   if (blank.kind === 'text' && value === '/') value = '÷';
   if (blank.kind === 'expression' || blank.kind === 'fraction') {

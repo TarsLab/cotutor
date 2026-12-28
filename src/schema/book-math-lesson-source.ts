@@ -101,6 +101,7 @@ import { operationLawTool, operationLawProblem } from './book-math-operation-law
 import { regroupTool, regroupProblem } from './book-math-regroup-source.ts';
 import { pairSeriesTool, pairSeriesProblem } from './book-math-pair-series-source.ts';
 import { splitProductTool, splitProductProblem, factorCutShape } from './book-math-split-product-source.ts';
+import { letterAllowed } from './book-math-letters.ts';
 import { decimalKeyValue } from './book-math-decimal-keys.ts';
 import { unitPartsTool, unitPartsProblem } from './book-math-unit-parts-source.ts';
 import { decimalPlaceTool, decimalPlaceProblem } from './book-math-decimal-place-source.ts';
@@ -218,6 +219,8 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...rankCardsShape }),
   z.strictObject({ ...field, ...decimalFillShape }),
   z.strictObject({ ...field, ...scalePointsShape }),
+  z.strictObject({ ...field, kind:z.literal('letterKeys'), letters:z.string().regex(/^[a-zA-Z]{1,8}$/).refine(s=>new Set(s).size===s.length),
+    mode:z.enum(['等值','简写','原样']) }),
   z.strictObject({ ...field, kind:z.literal('decimalKeys'), mode:z.enum(['等值','原样','读法','循环']) }),
   z.strictObject({ ...field, ...factorCutShape }),
   z.strictObject({ ...field, ...cubeMarksShape }),
@@ -290,7 +293,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const lists = fields[i].map(index => keys[index]);
       const size = lists[0]?.length;
       if (lists.length < 2 || !size || size < 2 || lists.some(v => v?.length !== size)) return '配套答案的格数或组数不符';
-      const solutions = lists[0].map((_, k) => JSON.stringify(lists.map(list => mathText(list[k]))));
+      const solutions = lists[0].map((_, k) => JSON.stringify(lists.map((list,j) => part.blanks[j].kind==='letterKeys'?list[k]:mathText(list[k]))));
       if (new Set(solutions).size !== size) return '配套解法重复';
     }
     for (const [j, b] of part.blanks.entries()) {
@@ -368,7 +371,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
           if (b.choices.filter(v => selected.includes(v)).join('、') !== value) return '选项或作答依据不符，请按题面顺序填写';
         }
       }
-      if (!part.coupled && new Set(values.map(v => mathText(v))).size !== values.length) return '同一格写法重复';
+      if (!part.coupled && new Set(values.map(v => b.kind==='letterKeys'?v:mathText(v))).size !== values.length) return '同一格写法重复';
+      if (b.kind==='letterKeys'&&values.some(v=>!letterAllowed(b,v)))return '请核对字母键盘的符号、式子或简写要求';
       if (b.kind==='decimalKeys'&&values.some(v=>!decimalKeyValue(b.mode,v)))return '小数键盘的依据应为数值或读法';
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
       if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {

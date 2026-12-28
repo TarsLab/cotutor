@@ -105,6 +105,7 @@ import { operationLawDrawing } from './book-math-operation-law.ts';
 import { regroupDrawing } from './book-math-regroup.ts';
 import { pairSeriesDrawing } from './book-math-pair-series.ts';
 import { splitProductDrawing, factorCutMark } from './book-math-split-product.ts';
+import { letterMark } from './book-math-letters.ts';
 import { decimalKeysMark } from './book-math-decimal-keys.ts';
 import { unitPartsDrawing } from './book-math-unit-parts.ts';
 import { decimalPlaceDrawing } from './book-math-decimal-place.ts';
@@ -736,6 +737,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'formulaKeys') return formulaKeysMark(blank,strokes);
   if (blank.kind === 'cubeMarks') return cubeMarksMark(blank,strokes);
   if (blank.kind === 'factorCut') return factorCutMark(blank,strokes);
+  if (blank.kind==='letterKeys') return letterMark(blank,strokes);
   if (blank.kind==='decimalKeys') return decimalKeysMark(blank.mode,strokes);
   if (blank.kind === 'scalePoints') return scalePointsMark(blank,strokes);
   if (blank.kind === 'decimalFill') return decimalFillMark(blank.view,strokes);

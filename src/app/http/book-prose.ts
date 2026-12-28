@@ -1,6 +1,6 @@
 /**
  * 语文跟学的家庭接口。题目由课里正铺着的那一页和分块版本认定，孩子端只报题号、步骤和笔迹。
- *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision        这一课几道题的进度，键为 <PDF 页>.<题>
+ *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision[&generation]  这一课几道题的进度，键为 <PDF 页>.<题>
  *   PUT  同上&page&zone  {step} | {cell,strokes} | {links}                记下讲到哪一步、写了什么、连了什么
  *   POST 同上&page&zone                                                   交给老师看，回应带配音编号
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
@@ -72,6 +72,7 @@ export async function bookProse(o: {
   const page = lessonPage(await readLesson(ws, tutor, date, thread));
   if (page?.kind !== 'book' || page.layout !== 'prose' || page.id !== q.get('base')) return changed;
   const book = await o.material(new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
+    ...(q.has('generation') ? { generation: q.get('generation')! } : {}),
     ...(page.entry ? { e: page.entry } : { l: page.title }) }));
   if (!book || kidBookLines(book.index.sha, book.pages, book.zones).revision !== q.get('revision')) return changed;
   const source = book.index.sha256 ?? book.index.sha, all = prosesOf(book.zones);

@@ -161,6 +161,14 @@ ${faviconLinks()}
   #home[data-dev="phone"] #tabs .av { width:26px; height:26px; }
   #home[data-dev="phone"] #tabs .sub { font-size:15px; }
   #home[data-dev="phone"] #deck .pc { padding-block:17px 22px; }
+  /* 老师未连通时仍能打开本地课本。矮横屏把说明并成一行，书架留出能点到封面的高度。 */
+  @media (orientation:landscape) and (max-height:465px) {
+    body.gated.local-books #gate { margin:0; padding:2px 0; font-size:15px; }
+    body.gated.local-books #gate small { display:inline; margin-inline-start:1em; }
+    body.gated.local-books #home[data-dev="phone"] #home-head { display:flex; padding:3px 3px 0; }
+    body.gated.local-books #home[data-dev="phone"] #tabs { max-width:calc(100% - 116px); }
+    body.gated.local-books #home[data-dev="phone"] #deck .pc { padding-block:8px 12px; }
+  }
   body.offline #deck .pc, body.gated:not(.local-books) #deck .pc, body.offline #tabs, body.gated:not(.local-books) #tabs { pointer-events:none; }
   body.offline #rest { display:block; }
   body.offline .c-tutor, body.gated:not(.local-books) .c { pointer-events:none; }

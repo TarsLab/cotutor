@@ -3,6 +3,7 @@
  * 用家庭原件在临时孩子端验数学课本的跟学与自己做，配音连本机测试端点。走书架导入、审稿页对照和数学课本。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> --squares|--ink [--browser webkit|chromium] [--out <截图库>]
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
+ * --squares --ink-http --guide-audio --pack <带录音的 v4 文件> 在断网临时家庭安装后冷启，核对首听、重听及家长两种讲法的录音。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
  * --squares --lesson-page 页码 验题目索引已收录的整页跟学与独立交卷。73～83 以外需 --pack 传整册讲稿，76 另用 --page76。
  * 第 1～9 页验读图填表、树叶点涂、分纽扣与圈车，转屏、重进后检查每一项选择。
@@ -33,6 +34,7 @@ import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { cellDesk, closeDesk, deskInk } from './_cell-desk.mjs';
 import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.mjs';
+import { watchGuideAudio, probeGuideMethods } from './_book-guide-audio.mjs';
 import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
 import { paperAnswers, probeLessonPage } from './_book-lesson-page.mjs';
@@ -49,11 +51,15 @@ const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', out = opt('--o
 if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const squares = process.argv.includes('--squares');
+const guideAudio = process.argv.includes('--guide-audio');
+if (guideAudio && (!squares || !opt('--pack') || !process.argv.includes('--ink-http') ||
+    ['--page76', '--lesson-page', '--live-brain', '--ink'].some(flag => process.argv.includes(flag))))
+  throw new Error('随包录音仅用于第 76 页三图，请用 --squares --ink-http --guide-audio --pack <带录音的 v4 文件>');
 const mathPage = Number(opt('--lesson-page')) || undefined;
 const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
 if (!squares && !process.argv.includes('--ink') && !process.argv.includes('--ink-http')) throw new Error('请选 --squares 或 --ink');
 const pack = squares ? original : genericGridPack(original);
-const { pages: material, revision: packRevision, lessons } = JSON.parse(pack).content;
+const { content: { pages: material, revision: packRevision, lessons }, audio } = JSON.parse(pack);
 const activities = lessonActivities(material);
 bindBookActivities(() => activities);
 const plans = Object.values(activities);
@@ -70,14 +76,17 @@ if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用'
 const mathTitle = lessons?.find(l => !l.parent && l.from <= mathPage && l.to >= mathPage)?.title;
 if (mathPage && !material.some(p => p.page === mathPage + 5)) throw new Error('请通过 --pack 提供包含这一页的整册讲稿');
 const questions = material.find(p => p.page === 81).zones[0].children;
+if (guideAudio && (!audio || !questions[2].explanation.audio)) throw new Error('讲稿包缺少第 76 页三图录音');
 const temp = probeDir('cotutor-probe-math-book-');
 const transcript = '老师，我这一步怎么想';
-const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
+const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180, offlineOnly: guideAudio,
   mathPage, mathTitle, squareAnswers: wholePage ? paperAnswers(mathPage) : mathPage ? lessonAnswers(mathPage, material.find(p => p.page === mathPage + 5))
     : page76 ? pageAnswers.slice() : squares ? ['?', '31', '32', '32', '25'] : undefined });
-let browser, checkImages, kidPage;
+let browser, checkImages, kidPage, checkAudio;
 try {
   await probe();
+  checkAudio?.();
+  if (guideAudio) await probeGuideMethods(browser, service, basename(file), questions[2], audio, out);
 } finally {
   // 交卷后重进会重新请求首页，等正在进行的本机请求完成再关页面。
   await kidPage?.unrouteAll({ behavior: 'wait' });
@@ -85,11 +94,7 @@ try {
   await service.close();
 }
 checkImages?.(service.squareImages);
-async function probe() {
-  const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: pack });
-  assert.equal(imported.status, 200, await imported.text());
-  browser = await playwright[engine].launch(engine === 'chromium'
-    ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--use-mock-keychain'] } : {});
+async function reviewGuide() {
   // 同一份原页模拟只有前两步的上版，核对两版并排、待复核和退出对照后停的步。
   const review = await browser.newPage();
   const interactive = squares && !mathPage && questions[2].explanation.follow;
@@ -151,11 +156,24 @@ async function probe() {
   await compare.click();
   await review.locator('.bk-guide[data-zone="76-1.3"][data-method="配十"][data-step="2"]').waitFor();
   await review.close();
+}
+async function probe() {
+  const imported = await fetch(service.base + '/api/parent/books/import', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: pack, ...(guideAudio && { redirect: 'error' }),
+  });
+  assert.equal(imported.status, 200, await imported.text());
+  // 先重启再打开新浏览器，避免审稿预览或安装进程替孩子预热录音。
+  if (guideAudio) await service.restartOffline();
+  browser = await playwright[engine].launch(engine === 'chromium'
+    ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--use-mock-keychain'] }
+    : { executablePath: process.env.WEBKIT_BIN });
+  if (!guideAudio) await reviewGuide();
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   kidPage = page;
   if (squares) {
     checkImages = watchPapers(page, engine, out);
     await prepareSquares(page);
+    if (guideAudio) checkAudio = await watchGuideAudio(page, service, questions[2], audio);
   } else {
     // 写字这一项按没有独立批改的入口走，真实讲稿与题图保持不变。
     await page.route('**/api/kid/textbook/lines?*', async route => {

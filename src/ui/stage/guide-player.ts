@@ -1,6 +1,6 @@
 /** 讲稿预览的播放器：照孩子听到的放一整种讲法。
- *  有配音（家长端，同孩子端一条合成、带每一步的起点）就放那一条，按声音的时刻推进步骤；
- *  没有配音就用系统朗读，一步一句排队连着念，每句开念时对齐到那一步，句内按估时走。都不行时只走字幕和动作。
+ *  家长端按随题录音或合成配音的时刻推进步骤。缺失随题录音时只走字幕和动作。
+ *  旧题没有配音就用系统朗读，一步一句排队连着念，每句开念时对齐到那一步，句内按估时走。
  *  每一步完整放过一次报 done，审稿页据此记「已核」。 */
 import type { GuideStep } from '../../chalk/kit/guide-script.ts';
 
@@ -8,8 +8,10 @@ export interface Track {
   /** 每一步从第几毫秒起 */
   times: number[];
   end: number;
-  /** true = 合成配音的真时刻；false = 按字数估的 */
+  /** true = 配音的真时刻；false = 按字数估的 */
   exact: boolean;
+  /** 随题录音不能退回系统语音。 */
+  recorded?: boolean;
   /** 整条配音的地址 */
   src?: string;
 }
@@ -88,6 +90,7 @@ export class GuidePlayer {
     const start = seg.at ?? seg.track.times[seg.from];
     const stop = seg.to < seg.track.times.length ? seg.track.times[seg.to] : Infinity;
     const seek = () => {
+      if (token !== this.token) return;
       try {
         a.currentTime = start / 1000;
       } catch {
@@ -100,6 +103,10 @@ export class GuidePlayer {
     const finish = () => {
       if (token !== this.token) return;
       cancelAnimationFrame(this.raf);
+      // ended 与最后一次动画帧可能不同步，结束必须停在本段的末步和截止时刻。
+      a.onended = null;
+      a.onerror = null;
+      seg.onStep(seg.to - 1, 1, seg.track.times[seg.to] ?? seg.track.end);
       for (let s = reported + 1; s < seg.to; s++) if (seg.track.times[s] >= start - 50) seg.onDone(s);
       a.pause();
       next();
@@ -114,26 +121,28 @@ export class GuidePlayer {
       this.raf = requestAnimationFrame(tick);
     };
     a.onended = finish;
-    a.onerror = () => {
-      if (token !== this.token) return;
-      this.on.status('配音放不出来，改用系统朗读。');
+    // 加载失败可能同时触发 error 事件和 play() 拒绝，只接管一次时钟。
+    let failed = false;
+    const fallback = () => {
+      if (token !== this.token || failed) return;
+      failed = true;
+      cancelAnimationFrame(this.raf);
+      a.onended = null;
+      if (!seg.track.recorded) this.on.status('配音放不出来，改用系统朗读。');
       this.speak({ ...seg, track: { ...seg.track, src: undefined } }, token, next);
     };
+    a.onerror = fallback;
     a.play().then(
       () => {
-        if (token === this.token) tick();
+        if (token === this.token && !failed) tick();
       },
-      () => {
-        if (token !== this.token) return;
-        this.on.status('配音放不出来，改用系统朗读。');
-        this.speak({ ...seg, track: { ...seg.track, src: undefined } }, token, next);
-      }
+      fallback
     );
   }
 
   /** 系统朗读：一步一句排队连着念。2 秒内没开念（没有中文声音）就只走字幕和动作。 */
   private speak(seg: Segment, token: number, next: () => void) {
-    const synth = window.speechSynthesis;
+    const synth = seg.track.recorded ? undefined : window.speechSynthesis;
     let step = seg.from,
       anchor = performance.now(),
       mode: 'wait' | 'speech' | 'silent' = synth ? 'wait' : 'silent';
@@ -189,7 +198,7 @@ export class GuidePlayer {
         this.held.push(u);
         synth.speak(u);
       }
-    else this.on.status('这台设备不能朗读，只放字幕和动作。');
+    else this.on.status(seg.track.recorded ? '随题录音不可用，只放字幕和动作。' : '这台设备不能朗读，只放字幕和动作。');
     this.timer = window.setTimeout(silent, 2000);
     tick();
   }

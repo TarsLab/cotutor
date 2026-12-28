@@ -1,0 +1,120 @@
+/* 题图和教具能上下滑，提示和按钮留在孩子点开的地方。转屏、读长题也能随时作答。 */
+.bk-page-guide.bk-lesson-guide.bk-explore-start[data-roll] {
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+.bk-explore-start .bk-roll-heading { gap:10px; color:#295660; }
+.bk-lesson-guide[data-model="explore"] .bk-explore-choose {
+  /* WebKit 的原生选择器会忽略最小高度。仍用系统选项列表，放大手指按下的区域。 */
+  appearance:none; -webkit-appearance:none; min-height:44px; padding-inline:10px 26px;
+  background-image:linear-gradient(45deg,transparent 50%,#176869 50%),linear-gradient(135deg,#176869 50%,transparent 50%);
+  background-size:6px 6px; background-position:right 15px center, right 9px center; background-repeat:no-repeat;
+}
+.bk-explore-start .bk-explore-choose { max-width:65%; }
+.bk-try-body {
+  width:100%; height:100%; min-height:0; overflow:auto; overscroll-behavior:contain;
+  text-align:center; touch-action:pan-y; display:flex;
+}
+.bk-try-content {
+  box-sizing:border-box; padding:clamp(16px,4vh,40px) 12px; width:min(100%,880px); margin:auto;
+  display:flex; align-items:center; flex-direction:column; gap:clamp(16px,3.5vh,32px);
+  font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.6 -apple-system,sans-serif; color:#173f49;
+}
+.bk-try-question {
+  display:flex; flex-direction:column; align-items:center; gap:inherit; min-width:0; max-width:100%;
+}
+.bk-try-body .bk-lesson-crop {
+  object-fit:contain; height:auto; width:auto; max-width:100%; max-height:min(34vh,320px);
+}
+.bk-try-question .bk-try-program {
+  width:min(100%,82vh,648px); aspect-ratio:800/390; padding:0; border:0;
+  background:#fffcf5; touch-action:pan-y; overflow:hidden;
+}
+.bk-try-program svg { width:100%; height:100%; pointer-events:none; }
+.bk-explore-start[data-phase="peek"] .bk-try-program { width:min(100%,61vh,580px); }
+.bk-try-prompt { max-width:24em; margin:0; font-weight:600; text-wrap:balance; overflow-wrap:anywhere; }
+.bk-try-bottom {
+  box-sizing:border-box; width:100%; display:flex; flex-direction:column; align-items:center;
+  gap:10px; padding:clamp(8px,2vh,21px) 0; border-top:1px solid #dce5e3;
+  font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.45 -apple-system,sans-serif;
+}
+.bk-try-hint {
+  box-sizing:border-box; display:flex; align-items:flex-start; gap:.45em; max-width:25em;
+  text-align:left; text-wrap:pretty; font-size:.81em; padding:.55em .85em;
+  color:#684414; background:#fff2d7; border-radius:18px;
+}
+.bk-try-hint svg { flex:none; margin-top:.22em; width:1.12em; height:1.12em; color:#a45d12; }
+.bk-try-actions,.bk-try-tools,.bk-try-help { display:flex; gap:clamp(7px,1.6vw,16px); justify-content:center; flex-wrap:wrap; }
+:where(.bk-try-content,.bk-try-bottom) button,.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) {
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:.35em;
+  background:white; color:#175e62; border:1.5px solid #aacec9; border-radius:16px; cursor:pointer;
+  min-height:46px; min-width:44px; padding:.49em 1.1em; -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation; font:600 clamp(17px,min(2.5vw,3.4vh),24px)/1.4 -apple-system,sans-serif;
+}
+.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) { font-size:clamp(15px,1.8vw,22px); padding:.35em .65em; white-space:nowrap; }
+.bk-try-tools button,.bk-roll-heading .bk-try-write {
+  background:#08776c; border-color:#08776c; color:white;
+}
+.bk-try-tools button { padding-inline:1em; }
+@media (min-width:760px) and (orientation:landscape) {
+  .bk-try-content:has(.bk-lesson-crop):has(.bk-try-play,.bk-try-divide) {
+    display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); width:min(100%,1200px);
+    font-size:clamp(20px,2.55vw,32px); justify-items:center;
+  }
+  .bk-try-content:has(.bk-lesson-crop) :is(.bk-try-play,.bk-try-divide) { min-width:0; }
+  .bk-try-content:has(.bk-try-divide) .bk-try-loose { max-width:100%; }
+  .bk-try-content:has(.bk-lesson-crop) .bk-try-play:not(.bk-try-counter) > svg { height:clamp(156px,28vh,331px); }
+}
+@media (max-width:759px), (orientation:portrait) {
+  .bk-try-content:has(.bk-try-play) .bk-lesson-crop { max-height:22vh; }
+  .bk-try-content:has(.bk-lesson-crop) .bk-try-play:not(.bk-try-counter) > svg { height:clamp(151px,23vh,289px); }
+}
+.bk-try-tools button:active,.bk-roll-heading .bk-try-write:active { background:#075f58; }
+.bk-try-help button[aria-expanded=true] { background:#fff5df; border-color:#dbb472; color:#744a13; }
+.bk-lesson-guide[data-model="explore"] .bk-roll-heading { flex-wrap:wrap; gap:6px; padding-block:6px; }
+.bk-lesson-guide[data-model="explore"] .bk-roll-heading > button { margin-inline-start:0; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-try-content { gap:13px; padding:12px 6px; }
+  :where(.bk-try-content,.bk-try-bottom) button { padding:8px 12px; }
+  .bk-try-body .bk-lesson-crop { max-height:30vh; }
+  .bk-try-bottom { gap:6px; padding-block:6px; }
+  .bk-try-hint { font-size:17px; padding:.36em .6em; }
+  .bk-try-actions,.bk-try-tools,.bk-try-help { max-width:100%; gap:6px; }
+  .bk-try-bottom button { font-size:16px; padding:6px 10px; }
+  .bk-lesson-guide[data-model="explore"] .bk-roll-heading { padding-inline:2px; }
+  .bk-explore-start .bk-roll-heading { font-size:15px; }
+  .bk-explore-start .bk-explore-choose { font-size:14px; padding:3px; }
+  .bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) { padding:3px 7px; }
+}
+
+/* 提示占一到两行时，平板仍能同时看到题面和教具下的控制键。 */
+@media (min-width:760px) and (max-height:830px) {
+  .bk-explore-start[data-phase="peek"] .bk-try-content { padding-block:8px; gap:12px; }
+  .bk-explore-start[data-phase="peek"] .bk-try-body .bk-lesson-crop { max-height:30vh; }
+  .bk-explore-start[data-phase="peek"] .bk-try-play.bk-try-counter { width:min(100%,55vh,530px); }
+  .bk-explore-start[data-phase="peek"] .bk-try-play.bk-abacus-play > svg { height:clamp(162px,27vh,250px); }
+}
+@media (max-width:640px) {
+  .bk-try-content:has(.bk-try-play,.bk-try-divide) { gap:9px; padding-block:8px; }
+  .bk-try-content:has(.bk-try-divide) .bk-lesson-crop { max-height:13vh; }
+  .bk-try-content .bk-try-sets button { min-width:54px; min-height:51px; padding:4px; }
+  .bk-try-content .bk-try-sets { gap:6px; }
+  .bk-try-content .bk-try-sets button > span + span { max-width:67px; }
+}
+@media (max-height:465px) and (orientation:landscape) {
+  .bk-explore-start .bk-try-content { padding-block:6px; gap:7px; }
+  .bk-try-question:has(.bk-lesson-crop,.bk-try-program) { flex-direction:row; justify-content:center; }
+  .bk-try-question .bk-try-program { flex:none; max-width:43%; }
+  .bk-try-question .bk-lesson-crop { max-width:42%; }
+  .bk-try-content:has(.bk-try-play,.bk-try-divide) .bk-try-question { flex-direction:column; }
+  .bk-try-content:has(.bk-try-play,.bk-try-divide) .bk-lesson-crop { max-width:100%; max-height:23vh; }
+  .bk-try-content:has(.bk-lesson-crop):has(.bk-try-play,.bk-try-divide) {
+    font-size:18px; align-items:start;
+  }
+  .bk-try-content:has(.bk-try-play,.bk-try-divide) .bk-try-question { gap:5px; line-height:1.4; }
+}
+@media (max-width:360px) {
+  .bk-try-play.bk-abacus-play .bk-clock-tools { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .bk-try-play.bk-abacus-play .bk-clock-tools button:first-child { grid-row:auto; }
+  .bk-explore-start[data-phase="peek"] .bk-try-question { gap:6px; line-height:1.4; }
+  .bk-explore-start[data-phase="peek"] .bk-try-question .bk-lesson-crop { max-height:22vh; }
+}

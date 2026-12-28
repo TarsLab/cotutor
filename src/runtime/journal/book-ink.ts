@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
 import { withWritingActivities } from '../../memory/textbook-activities.ts';
+import { projectCell } from '../../schema/book-explore-work.ts';
 import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 import { receiptCells } from './book-grade-rules.ts';
 
@@ -42,6 +43,11 @@ export async function readBookInk(root: string, page: Book): Promise<BookInk> {
     out.ink.push(...shift(sheet.ink, book.tops[i]));
     Object.assign(out.cells, sheet.cells);
   });
+  if (book.unitStart && !page.pages.includes(book.unitStart)) {
+    const shared = await readSheet(root, book.source, book.unitStart);
+    for (const [key, ink] of Object.entries(shared.cells))
+      if (projectCell(key, book.unitStart)) out.cells[key] = ink;
+  }
   return out;
 }
 
@@ -75,6 +81,20 @@ function revise(stored: BookInk['ink'], before: BookInk['ink'], after: BookInk['
 async function writeChanges(root: string, old: Paper, page: Paper) {
   const book = page.notebook!, a = old.kid, b = page.kid;
   if (a.ink === b.ink && a.cells === b.cells) return;
+  // 子课的原页列表不含单元首页。只合并改动的作品格，不允许借此改写首页上的原笔、答卷或批改凭据。
+  const owner = book.unitStart;
+  if (owner && !page.pages.includes(owner)) {
+    const edits = Object.keys({ ...a.cells, ...b.cells })
+      .filter(key => projectCell(key, owner) && a.cells?.[key] !== b.cells?.[key]);
+    if (edits.length) await updateSheet(root, book.source, owner, stored => {
+      for (const key of edits) {
+        const value = b.cells?.[key];
+        if (value) stored.cells[key] = value;
+        else delete stored.cells[key];
+      }
+      return true;
+    });
+  }
   await Promise.all(page.pages.map(async (n, i) => {
     const cells = Object.keys({ ...a.cells, ...b.cells })
       .filter(id => id.startsWith(n + '.') && a.cells?.[id] !== b.cells?.[id]);

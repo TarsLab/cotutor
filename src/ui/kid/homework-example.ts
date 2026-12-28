@@ -1,5 +1,5 @@
 /**
- * 内联进孩子页。老师讲完才露出课本例题，孩子点开时借用点读的声音和通话开关。
+ * 内联进孩子页。老师讲完才露出课本例题，孩子点开时优先用随题录音，旧题用点读的声音。
  * 单独的舞台只画一道题。作业本留在原来的 iframe，笔迹、缩放和给老师看的窗图都不动。
  */
 import { EXAMPLE_OFFER } from './bubble-actions.ts';
@@ -172,7 +172,7 @@ export const EXAMPLE_JS = String.raw`
     if (!steps?.length) { exampleClear(); return; }
     p.clip = clip;
     p.captions = steps.map(s => s.caption ?? s.say);
-    p.voice = S.tutor.hasVoice && !S.gated ? api('GET', url + '&audio=1').catch(() => null) : null;
+    p.voice = (clip.recorded || S.tutor.hasVoice) && !S.gated ? api('GET', url + '&audio=1').catch(() => null) : null;
     $('#hw-scene').replaceChildren(scene);
   };
   // 没有配音时，按字数估每句字幕停多久，例题照样走完。

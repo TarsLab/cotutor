@@ -30,6 +30,7 @@ const load = (change: Record<string, string> = {}) => gridVoice(ws, new URLSearc
 }));
 try {
   const invalid: Record<string, string>[] = [
+    { peek: '1' }, { peek: '1', cue: '', b: '数学.pdf', generation: '试读' }, { peek: '0' },
     { b: '数学.pdf' }, { generation: '仅指定一代' },
     { tutor: 'english' }, { tutor: 'missing' }, { tutor: 'other' }, { start: '1' }, { zone: 'constructor' },
     { zone: '76-1.9' }, { cue: '' }, { cue: '-1' }, { cue: '500' }, { cue: 'abc' }, { cue: '4', start: '2' },

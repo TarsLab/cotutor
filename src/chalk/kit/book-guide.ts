@@ -1,5 +1,6 @@
 /** 教材讲解的题区和触点。孩子舞台、家长「当孩子点」和原页审稿共用同一套命中顺序。 */
 import { walkZones, zoneRegions, type BookExplanation, type Box, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 
 export interface BookGuideArea {
   id: string; label: string; depth: number; page: number; top: number; sy: number;
@@ -13,9 +14,9 @@ export function bookGuideAreas(page: ZonePage, top = 0, sy = 1): BookGuideArea[]
   const guides: BookGuideArea[] = [];
   walkZones(page.zones, (z, depth) => {
     if (!z.explanation) return;
-    const regions = zoneRegions(z), own = z.regions ?? [];
+    const regions = z.explanation.nested ? exerciseRegions(z) : zoneRegions(z), own = z.regions ?? [];
     guides.push({ id: z.id, label: z.label, depth, page: page.page, top, sy, box: z.box, script: z.explanation,
-      regions, ...(regions.length > own.length ? { ownRegions: own } : {}) });
+      regions, ...(!z.explanation.nested && regions.length > own.length ? { ownRegions: own } : {}) });
   });
   const area = (g: BookGuideArea) => (g.box[2] - g.box[0]) * (g.box[3] - g.box[1]);
   return guides.sort((a, b) => b.depth - a.depth || area(a) - area(b));

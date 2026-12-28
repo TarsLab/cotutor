@@ -1,0 +1,45 @@
+/* 游戏和旁边的记录纸同属当前小问。窄屏按玩家分行，转盘停靠在表格上方。 */
+.bk-play,.bk-play-cards,.bk-hand,.bk-turn,.bk-turn-tables,.bk-spin-player {
+  display:flex; flex-direction:column; align-items:center; gap:clamp(8px,1.9vh,22px);
+}
+.bk-play { flex:1; justify-content:space-evenly; text-align:center; font-variant-numeric:tabular-nums; container-type:inline-size; }
+.bk-play button {
+  position:static; min-height:44px; padding:8px 16px; font:600 1em/1.25 -apple-system,sans-serif;
+  color:#0c5d56; border-radius:13px; border:1px solid #88b8b0; background:#fff; touch-action:manipulation;
+}
+.bk-play button:enabled:active { transform:translateY(2px); }
+.bk-play button:disabled { opacity:.57; }
+.bk-play [data-who="0"] { --player:#156d66; --sheet:#dcf0e6; }
+.bk-play [data-who="1"] { --player:#385c9a; --sheet:#e3ecff; }
+.bk-play-again,.bk-card-deck,.bk-play-row,.bk-card-players,.bk-play-spinner {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:clamp(4px,1.1cqw,14px);
+}
+.bk-card-deck { display:grid; grid-template-columns:repeat(10,1fr); }
+.bk-card-deck button,.bk-play-row button {
+  padding:0; width:clamp(44px,min(7.8cqw,10vh),90px); height:clamp(50px,min(10cqw,12vh),112px);
+  font-size:clamp(22px,min(4.7cqw,5.6vh),42px); border-width:2px;
+}
+.bk-card-deck button { background:#146e76; color:white; border:4px double white; box-shadow:0 3px 2px #174e6526; }
+.bk-card-deck button[data-who] { opacity:1; background:var(--sheet); color:var(--player); border:1px solid currentColor; box-shadow:none; }
+.bk-hand,.bk-spin-player { background:var(--sheet); border-radius:18px; color:var(--player); padding:clamp(8px,1.55cqw,20px); }
+.bk-play-row button { color:inherit; border-color:currentColor; }
+.bk-play-row button[data-placed=true] { opacity:.22; }
+.bk-play-row button[data-take]:disabled { background:transparent; border:2px dashed; font-size:1em; }
+.bk-turn svg { width:min(33cqw,48vh,430px); }
+.bk-turn button { background:#0d7169; color:white; }
+.bk-spinner-arrow { transition:transform .8s cubic-bezier(.18,.55,.25,1); }
+.bk-play-spinner { width:100%; justify-content:space-evenly; }
+.bk-turn-tables { width:55%; }
+.bk-spin-player { box-sizing:border-box; width:100%; gap:.25em; padding:.5em; }
+.bk-spin-player div { display:grid; grid-template-columns:repeat(5,1fr); width:100%; min-height:2.8em; }
+.bk-spin-player table { border-collapse:collapse; background:white; table-layout:fixed; width:100%; }
+.bk-spin-player td,.bk-spin-player th { border:1px solid #96b6ba; padding:.12em; }
+.bk-game-notes { align-self:center; font-variant-numeric:tabular-nums; }
+@container (max-width:570px) {
+  .bk-card-deck { grid-template-columns:repeat(5,1fr); }
+  .bk-turn-tables { width:100%; }
+  .bk-turn svg { width:min(60cqw,30vh); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .bk-spinner-arrow { transition:none; }
+}

@@ -8,7 +8,7 @@ import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
 import { matchPosition } from '../../schema/book-practice-lines.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
 import { mathSlot } from './book-math-lesson-grade.ts';
-import { mathLessonPlan, connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { explorePlan, listOfDigits, mathLessonPlan, connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { studyLocation } from './book-study-grade.ts';
@@ -122,10 +122,14 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
         position = '下方算式区第' + (printed.indexOf(group) + 1) + '行' + part;
       }
     }
+    const explore = explorePlan(zone);
+    if (explore) position += '（' + explore.parts.flatMap(p => p.slots)[index].label + '）';
     const math = mathLessonPlan(zone);
     const blank = math && mathSlot(math, cell)?.blank;
     if (blank) position += '，' + blank.label;
-    const what = blank?.kind === 'expression' && math && mathSlot(math, cell)?.part.tool.kind === 'fraction'
+    const what = explore && listOfDigits(explore, cell) ? '逐个抄录所有手写数字，保留顺序和分隔符'
+      : explore ? (kind === 'digits' ? '原样抄写格内数字' : '照抄手写的字、符号或算式，保留余数点号与单位')
+      : blank?.kind === 'expression' && math && mathSlot(math, cell)?.part.tool.kind === 'fraction'
       ? '抄写分数算式，上下排写的分数用分子/分母表示，保留中间运算符'
       : blank?.kind === 'expression' ? '逐字抄写手写数字或算式，保留小数点、末尾的零、运算符和括号，不补印好的部分'
       : blank?.kind === 'fraction' ? '抄写分数，分子在前，用斜线隔开分母'

@@ -2,11 +2,13 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
 import { initialFollow } from '../../schema/book-follow.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceAnswers } from './book-distance-grade.ts';
 import { campusAnswers } from './book-campus-grade.ts';
@@ -49,6 +51,8 @@ import { reasoningAnswers } from './book-reasoning-grade.ts';
 
 export type SquareRule = {
   zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback;
+  alternatives?: Map<string, string[][]>;
+  divisionPairs?: Map<string, NonNullable<ExplorePart['divisionPair']>>;
   inkFloors?: ReadonlyMap<string, number>;
 };
 
@@ -263,11 +267,11 @@ export function gradingRows(zone: string) {
 
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
+  const current = bookPlan(zone);
+  if (current?.layout === 'explore' || current?.layout === 'mathLesson') return current.groups.map(() => 'wide');
   const connection = connectionPlan(zone);
   const practice = practicePlan(zone);
   const relation = relationPlan(zone);
-  const math = bookPlan(zone);
-  if (math?.layout === 'mathLesson') return math.groups.map(() => 'wide');
   if (relation) return relation.groups.map(() => relation.model.kind === 'family' || relation.model.kind === 'split' ? 'square' : 'wide');
   if (isQuestionPlan(practice)) return practice.groups.map(row => row.length === 2 ? 'long' : 'wide');
   if (practice) return practice.groups.map((row, i) => practice.task === 'classify' ||
@@ -410,6 +414,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   }
   switch (config.layout) {
     case 'mathLesson': return checked(normalized?.layout === 'mathLesson' ? normalized.keys?.map(values => JSON.stringify(values)) : undefined);
+    case 'explore': return normalized?.layout === 'explore' ? checked(normalized.keys?.flatMap(row => row[0]) ?? []) : undefined;
     case 'illustration': return checked(illustrationAnswers(config, q));
     case 'lengthLesson': return checked(distanceAnswers(config, writes(), normalized?.layout === 'lengthLesson' ? normalized.distanceKey : undefined));
     case 'campus': return checked(campusAnswers(config, writes(), normalized?.layout === 'campus' ? normalized.clueAnswers : undefined));
@@ -450,6 +455,20 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
   // 两道题可能共用题号、答格甚至得数。换过题面就不能沿用原来的批改凭据。
+  const source = q.teacher?.activity;
+  if (config.layout === 'explore' && source?.layout === 'explore' && source.keys && expected) {
+    const alternatives = new Map<string, string[][]>();
+    const divisionPairs = new Map<string, NonNullable<ExplorePart['divisionPair']>>();
+    const parts = source.parts.filter(p => p.slots.length);
+    for (const [row, choices] of source.keys.entries()) {
+      const first = config.page + '.' + config.groups[row][0];
+      const pair = parts[row].divisionPair;
+      if (pair) divisionPairs.set(first, pair);
+      else if (choices.length > 1) alternatives.set(first, choices);
+    }
+    return { zone, answers: new Map(ids.map((id, i) => [id, expected[i]])), alternatives,
+      ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
+  }
   const edition = activitySource() === SQUARES_SOURCE && originalActivity(zone, config) ? undefined : jsonDigest(config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
@@ -490,8 +509,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     const answers = multiplesAnswers(config, zone, method.steps.flatMap(s => s.write ?? []));
     return answers && rule(answers);
   }
-  if (q.regions?.length !== cells.length || !cells.every(id =>
-    q.regions?.some(r => r.id === id && answerRegion(r)))) return;
+  const regions = exerciseRegions(q);
+  if (regions.length !== cells.length || !cells.every(id =>
+    regions.some(r => r.id === id && answerRegion(r)))) return;
   const writes = method.steps.flatMap(s => s.write ?? []);
   if (writes.length !== cells.length) return;
   // 三行的落点和下方的跳数使用同一把尺。课本印出的第一跳不算一空。

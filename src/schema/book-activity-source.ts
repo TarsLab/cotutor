@@ -4,6 +4,7 @@
  */
 import { mathGroupLimit, mathMaterial, mathLessonProblem } from './book-math-lesson-source.ts';
 import { mathMapping } from './book-math-lesson.ts';
+import { exploreLayout, exploreMaterial, exploreProblem } from './book-explore-source.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
 import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit, type ItemList, itemLayout, rowLimit as handwritingLimit, validItemFields } from './book-exercise-slots.ts';
@@ -31,6 +32,7 @@ import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { box, checkDemos, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
+import { exerciseRegions } from './book-regions.ts';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
 import { answerRegion, assignments, pageCellNames, nestedCells, tasks } from './book-reasoning.ts';
@@ -111,6 +113,9 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, ...mathMaterial, layout: z.literal('mathLesson'), notes: z.array(name).min(1).max(64).optional(),
     groups: z.array(z.array(name).min(1).max(mathGroupLimit)).max(64),
     fields: z.array(z.array(z.int().min(0).max(255)).max(mathGroupLimit)).min(1).max(64) }),
+  z.strictObject({ ...sequenced, layout: z.literal('explore'), ...exploreMaterial,
+    groups: z.array(z.array(name).min(1).max(handwritingLimit)).max(64),
+    fields: z.array(z.array(z.int().min(0).max(575)).max(handwritingLimit)).min(1).max(64) }),
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
     material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(exerciseLimit).optional(),
     groups: itemGroups, notes: z.array(name).min(1).max(10).optional(),
@@ -195,6 +200,7 @@ type LessonLayout = { groups: number[]; fields: number[][]; printed: number; lis
 export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   switch (a?.layout) {
     case 'mathLesson': return mathMapping(a.parts, a.printed);
+    case 'explore': return exploreLayout(a);
     case 'lengthLesson':
     case 'sharingLesson': {
       const shape = a.layout === 'lengthLesson' ? distanceLayouts[a.task] : sharingLayouts[a.task];
@@ -225,12 +231,16 @@ export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
   }
 }
 
-export function activityProblems(q: Item): string[] {
+export function activityProblems(q: Item, programReference = false): string[] {
   const a = q.teacher?.activity;
   if (!a) return q.teacher?.feedback ? ['交卷讲评缺少互动题配置'] : [];
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];
+  if (a.layout === 'explore' && q.explanation) {
+    const issue = exploreProblem(a, q.explanation, programReference);
+    if (issue) errors.push(issue);
+  }
   if (a.layout === 'illustration') {
     const issue = illustrationProblem(a);
     if (issue) errors.push(issue);
@@ -395,7 +405,7 @@ export function activityProblems(q: Item): string[] {
   function allRegions(node: Item): NonNullable<Item['regions']> {
     return [...node.regions ?? [], ...(node.children ?? []).flatMap(allRegions)];
   }
-  const regions = nestedCells(a) ? allRegions(q) : q.regions ?? [];
+  const regions = nestedCells(a) ? allRegions(q) : exerciseRegions(q);
   if(a.layout==='relations' && a.notes && a.model.kind==='reflection' && 'rows' in a.model) {
     const {rows}=a.model;
     if(a.notes.some((id,i)=>{
@@ -403,9 +413,19 @@ export function activityProblems(q: Item): string[] {
       return !r || !rows[i] || rows[i].y<r.box[1] || rows[i].y>r.box[3];
     })) errors.push('自评原格必须按行与回忆卡对齐');
   }
+  if (a.layout === 'explore') for (const p of a.parts) {
+    const paint = p.work?.paint;
+    if (!paint) continue;
+    const [x, end, y] = paint.centers;
+    if (!regions.some(({ id, kind, box: [l, t, r, b] }) =>
+      id === paint.cell && kind === 'draw' && l <= x && x < end && end <= r && t <= y && y <= b))
+      errors.push('涂色条两端的圆心须在原图绘图区内');
+  }
+  if (a.layout === 'explore' && a.flowers && regions.some(r => r.kind !== 'tick' && r.kind !== 'draw'))
+    errors.push('自评只在勾选或涂色区点花');
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || (a.layout !== 'mathLesson' && regions.length !== printed.length) ||
-    printed.some(id => !regions.some(r => r.id === id && answerRegion(r, false, a))))
+    printed.some(id => !regions.some(r => r.id === id && (answerRegion(r, false, a) || a.layout === 'explore' && a.notes?.includes(id)))))
     errors.push('作答格与原题不符，附卷需页边入口');
   if (a.layout === 'reasoning') {
     const def = assignments[a.task];

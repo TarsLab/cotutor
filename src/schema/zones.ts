@@ -17,6 +17,7 @@
  */
 import { z } from 'zod';
 import { printedTick } from './book-reasoning.ts';
+import { exerciseRegions } from './book-regions.ts';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
@@ -246,6 +247,7 @@ export const ZoneBookSchema = z.object({
   sha: z.string().regex(/^[0-9a-f]{16}$/),
   /** 规则出的:规则的版本(ZONES_RULES_VERSION)、照哪一版索引出的(BOOK_INDEX_VERSION) */
   pack: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), revision: z.int().positive(), digest: z.string().regex(/^[a-f0-9]{64}$/).optional(), commit: z.string().regex(/^[a-f0-9]{40}$/).optional(),
+    programs: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     units: z.array(z.object({ id: z.string(), title: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })).optional() }).optional(),
   rules: z.object({ v: z.number().int(), index: z.number().int() }).optional(),
   /** 每页(页名)是 PDF 第几页、最后是谁写的、什么时候 */
@@ -306,7 +308,7 @@ export function zonePageProblems(p: ZonePage): string[] {
         out.push(w + '的数学点读分组须对应本页原行，不能重复或漏掉题干');
     }
     flat(w, z.box);
-    if (z.explanation) out.push(...explanationProblems(z.explanation, z.teacher?.activity?.layout === 'mathLesson' ? zoneRegions(z) : z.regions ?? [], z.box).map(s => w + '：' + s));
+    if (z.explanation) out.push(...explanationProblems(z.explanation, z.teacher?.activity?.layout === 'mathLesson' ? zoneRegions(z) : exerciseRegions(z), z.box).map(s => w + '：' + s));
     if (z.prose) {
       if (z.explanation) out.push(w + '：跟学和分讲法的讲稿只能有一份');
       out.push(...proseProblems(z.prose, zoneRegions(z)).map(s => w + '：' + s));

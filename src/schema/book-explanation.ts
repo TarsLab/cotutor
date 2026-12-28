@@ -1,6 +1,6 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
-import { SQUARE_PHASES } from './book-squares.ts';
+import { PRACTICE_PHASES, SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { WorkInputSchema, workEntry } from './book-work.ts';
@@ -66,8 +66,22 @@ export const BookFollowSchema = z.strictObject({
 });
 export type BookFollow = z.infer<typeof BookFollowSchema>;
 
+// 普通数学题按原文摘要复用跟学和不同讲法的录音。这里只带随稿的引用，MP3 不进课页。
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const GuideClipSchema = z.strictObject({
+  textSha256: digest, sha256: digest, bytes: z.int().positive().max(1024 * 1024), durationMs: z.int().positive().max(120_000),
+});
+export type GuideClip = z.infer<typeof GuideClipSchema>;
+const audio = z.strictObject({
+  v: z.literal(1), voice: z.string().trim().min(1).max(100),
+  clips: z.array(GuideClipSchema).min(1).max(512),
+});
+
 export const BookExplanationSchema = z.strictObject({
   follow: BookFollowSchema.optional(),
+  audio: audio.optional(),
+  /** 连同小问和图表里的格一起定位。 */
+  nested: z.literal(true).optional(),
   /** 旧讲稿里讲解入口的位置，读得进来，不再画。 */
   entry: z.tuple([permille, permille]).optional(),
   /** 例题印了解答时，提示和借看的动画只露到这一行（相对整页的千分比）。 */
@@ -124,12 +138,20 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
   return starts;
 }
 
+/** 只取作者明确标成独立观察的一句话。不能从跟学手势或完整示范倒推提示。 */
+export function guidePeek(script: BookExplanation, start: number) {
+  const step = script.methods[0]?.steps[start];
+  if (step?.hit && step.peekSteps === 1 && step.hintSteps && step.hintSteps > 1 && !step.write?.length)
+    return step.say;
+}
+
 /** 跟学、答卷里提问时停在哪一问，按纸面版本和小问键核对。 */
 export const BookPracticePositionSchema = z.object({
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
   key: z.string().min(1).max(160),
   square: z.strictObject({
-    cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(63).optional(), closed: z.boolean().optional(),
+    // 跟学稿最多 64 帧。四位算盘的上、下珠要分步拨，最后几帧也能提出问题。
+    cell: z.string().min(1).max(80), phase: z.enum(PRACTICE_PHASES), step: z.int().min(0).max(63).optional(), closed: z.boolean().optional(),
     row: z.int().min(1).max(5).optional(), lit: z.int().min(0).max(9).optional(), spoken: z.int().min(0).max(9).optional(),
     reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),

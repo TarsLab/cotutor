@@ -1,8 +1,9 @@
 /** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题、语文问字验收可单独启用真脑。 */
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { cpSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawn } from './_guard.mjs';
 import { fileURLToPath } from 'node:url';
 import { bookPartBounds } from '../src/schema/index.ts';
@@ -22,6 +23,7 @@ export function lessonAt(lessons, page, box) {
 
 export async function pageService(dir, options = {}) {
   const live = options.liveMathBrain || options.liveChineseBrain;
+  if (options.offlineOnly && (live || options.catalog || options.member)) throw new Error('断网探针只支持临时家庭和本机替身');
   if (live) {
     const math = options.liveMathBrain && options.mathTextbook && !options.liveChineseBrain && !options.chineseTextbook;
     const chinese = options.liveChineseBrain && options.chineseTextbook && !options.liveMathBrain && !options.mathTextbook;
@@ -29,26 +31,94 @@ export async function pageService(dir, options = {}) {
         || options.scienceTextbook || options.textbook || options.homePage || options.tutor)
       throw new Error('真脑验收仅限 --live-brain 指定的数学交题或语文认字课本沙盒');
   }
+  const { catalog, member, ...settings } = options;
+  // 只为回环会员模拟跨日使用，真会员验收不能改变自动检查节奏。
+  if (options.autoGuides && (!member?.url || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(member.url).hostname)))
+    throw new Error('自动更新探针只允许回环会员服务');
+  if (catalog && (live || !options.sandbox || !options.mathTextbook))
+    throw new Error('云端样包只在数学课本试用副本验收');
+  // 正式会员路径必须用单独登录的临时 HOME。只让在线子进程使用，离线重启不带任何会员登录。
+  const memberHome = member?.home && realpathSync(member.home);
+  if (member && (catalog || live || options.sandbox || !options.mathTextbook ||
+      memberHome && (dirname(memberHome) !== realpathSync(tmpdir()) || !/^cotutor-member-probe-[A-Za-z0-9]+$/.test(basename(memberHome)))))
+    throw new Error('会员探针需要临时家庭和独立的 cotutor-member-probe- 开头的临时 HOME');
   const home = join(dir, 'service');
   mkdirSync(home);
-  const args = [fileURLToPath(import.meta.url), home, JSON.stringify(options)];
-  if (live) args.push(process.env.HOME);
-  const child = spawn(process.execPath, args, {
-    env: { ...process.env, HOME: home, USERPROFILE: home },
-    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-  });
-  const exit = new Promise((resolve) => child.once('exit', resolve));
-  const base = await new Promise((resolve, reject) => {
-    child.once('message', resolve);
-    child.once('error', reject);
-    child.once('exit', (code) => reject(new Error('测试服务启动失败 ' + code)));
-  });
   const squareImages = [];
-  if (options.squareAnswers) child.on('message', msg => {
-    if (msg?.squareImage) squareImages.push(msg.squareImage);
-  });
+  let child, exit, base, workspace, offlineFetches = 0;
+  async function start(offline = false) {
+    const userHome = (!offline && memberHome) || home;
+    const env = { ...process.env, HOME: userHome, USERPROFILE: userHome };
+    if (member) {
+      delete env.COTUTOR_ZONES_URL;
+      delete env.COTUTOR_PROGRAM_KEY;
+      if (!offline && member.url) env.COTUTOR_MEMBER_URL = member.url;
+      else delete env.COTUTOR_MEMBER_URL;
+    }
+    const args = [fileURLToPath(import.meta.url), home, JSON.stringify(settings)];
+    if (options.offlineOnly) {
+      delete env.COTUTOR_ZONES_URL;
+      delete env.COTUTOR_MEMBER_URL;
+    }
+    if (offline) {
+      delete env.COTUTOR_ZONES_URL;
+      args.push('', workspace);
+    } else if (catalog) env.COTUTOR_ZONES_URL = catalog;
+    else if (live) args.push(process.env.HOME);
+    child = spawn(process.execPath, args, { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    exit = new Promise(resolve => child.once('exit', resolve));
+    const ready = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', code => reject(new Error('测试服务启动失败 ' + code)));
+      child.on('message', msg => {
+        if (msg?.base) resolve(msg);
+        if (msg?.squareImage) squareImages.push(msg.squareImage);
+        if (msg?.offlineFetch) offlineFetches++;
+      });
+    });
+    base = ready.base;
+    workspace = ready.workspace;
+  }
+  async function stop() {
+    if (child.connected) child.disconnect();
+    await exit;
+  }
+  // 父进程只能等已触发的任务、推进检查时钟，不能由 IPC 代替家庭页面发起更新。
+  let serial = 0;
+  function guideCheckpoint(advance) {
+    const id = ++serial;
+    return new Promise((resolve, reject) => {
+      const target = child;
+      const finish = error => {
+        clearTimeout(timer);
+        target.off('message', received);
+        target.off('exit', stopped);
+        if (error) reject(error);
+        else resolve();
+      };
+      const received = msg => { if (msg?.guideIdle === id) finish(); };
+      const stopped = () => finish(new Error('家庭服务已停止'));
+      const timer = setTimeout(() => finish(new Error('家庭自动检查超时')), 45_000);
+      target.once('exit', stopped);
+      target.on('message', received);
+      target.send({ guideCheckpoint: id, advance }, error => { if (error) finish(error); });
+    });
+  }
+  await start();
   return {
-    base, squareImages,
+    get base() { return base; },
+    workspace, squareImages,
+    ...(options.autoGuides && {
+      advanceGuideDay: () => guideCheckpoint(true),
+      guideIdle: () => guideCheckpoint(false),
+    }),
+    get offlineFetches() { return offlineFetches; },
+    ...((catalog || member || options.offlineOnly) && {
+      async restartOffline() {
+        await stop();
+        await start(true);
+      },
+    }),
     // 后一句要听了上一轮老师的话才能生成。等临时服务收好这句转写，再从页面按发送。
     async enqueueTranscript(text) {
       await new Promise((resolve, reject) => {
@@ -73,8 +143,7 @@ export async function pageService(dir, options = {}) {
         browser.kill();
         await closed;
       }
-      if (child.connected) child.disconnect();
-      await exit;
+      await stop();
       rmSync(home, { recursive: true, force: true });
       rmSync(join(dir, 'chrome'), { recursive: true, force: true });
       if (!readdirSync(dir).length) rmSync(dir, { recursive: true });
@@ -82,8 +151,20 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides, practiceOnly }, brainHome, offlineRoot) {
   delete process.env.COTUTOR_WORKSPACE;
+  if (offlineRoot || offlineOnly || autoGuides) {
+    // 冷启动仅保留本机替身。不能让回环地址通过重定向把请求转到外网。
+    const request = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+        if (process.connected) process.send({ offlineFetch: true });
+        throw new Error('断网探针禁止外部请求');
+      }
+      return request(input, { ...init, redirect: 'error' });
+    };
+  }
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
   if (Array.isArray(transcript)) mouth.kidTexts = transcript;
@@ -107,23 +188,28 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const { makeLiveUpgrade } = await import('../src/app/ws/route.ts');
   const { localDate } = await import('../src/shared/time.ts');
 
-  const workspace = await initWorkspace({ slug: 'probe', name: '小明', dir: join(home, 'ws') });
-  const root = sandbox ? (await openSandbox(workspace.root)).root : workspace.root;
+  let root = offlineRoot;
+  if (!root) {
+    const workspace = await initWorkspace({ slug: 'probe', name: '小明', dir: join(home, 'ws') });
+    root = sandbox ? (await openSandbox(workspace.root)).root : workspace.root;
+  }
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
-  if (teacher) cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
   const guideFile = mathTextbook ?? chineseTextbook ?? scienceTextbook;
-  if (guideFile) {
-    const { writeKeys } = await import('../tests/_keys.ts');
-    writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
-    const who = mathTextbook ? 'math-tutor' : 'chinese-tutor';
-    cfg.tutors[who].book = basename(guideFile);
-    if (scienceTextbook) cfg.tutors[who].subject = '科学';
-    cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [who]: 'Serena' } };
+  if (!offlineRoot) {
+    if (teacher) cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
+    if (guideFile) {
+      const { writeKeys } = await import('../tests/_keys.ts');
+      writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
+      const who = mathTextbook ? 'math-tutor' : 'chinese-tutor';
+      cfg.tutors[who].book = basename(guideFile);
+      if (scienceTextbook) cfg.tutors[who].subject = '科学';
+      cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [who]: 'Serena' } };
+    }
+    if (openMic) cfg.live = { ...cfg.live, listen:'open' };
+    if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
+    writeFileSync(cf, JSON.stringify(cfg));
   }
-  if (openMic) cfg.live = { ...cfg.live, listen:'open' };
-  if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
-  writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   // 单独给 runner 选线。临时 HOME、通话和配音仍用测试配置，不把真实密钥放进测试目录或交给本机替身。
   // 只替换手写认图。把实际收到的图的摘要交回探针，防止交的是整题，识别时仍改成逐格竖排。
@@ -151,7 +237,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
   // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。
   if (guideFile) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });
-  if (textbook) {
+  if (!offlineRoot && textbook) {
     // 用测试书的同一批字和坐标画 PDF，放入临时教材库。PDF 与分块都不需要家里的教材。
     const { pages, bookIndexOf } = await import('../tests/_book.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
@@ -197,7 +283,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     }
     await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
   }
-  if (guideFile) {
+  if (!offlineRoot && guideFile) {
     const { bookIndex } = await import('../src/memory/textbook-pdf.ts');
     const { bookLesson } = await import('../src/board/lesson-fit.ts');
     const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
@@ -217,7 +303,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
       await rememberBook(ctx.ws, file, title, new Date(), [0, y, 1000, y + 700]);
     }
   }
-  if (dictation) {
+  if (!offlineRoot && dictation) {
     const { dictationBook } = await import('../tests/_dictation-book.ts');
     const { createHash } = await import('node:crypto');
     const pdf = Buffer.from('%PDF-1.4\nword-table-fixture');
@@ -228,29 +314,48 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     writeFileSync(join(ctx.ws.paths.textbooks, dictationBook.file), pdf);
     writeFileSync(join(cache, sha + '.json'), JSON.stringify({ ...dictationBook, sha }));
   }
-  if (homePage) {
+  if (!offlineRoot && homePage) {
     for (const dir of ['bundles','lectures']) cpSync(fileURLToPath(new URL('../tests/fixtures/' + dir, import.meta.url)), join(root, dir), { recursive: true });
     cfg.kid ??= {};
     cfg.kid.tutorOrder = ['chinese-tutor', 'math-tutor', 'english-tutor'];
     writeFileSync(cf, JSON.stringify(cfg));
     await ctx.reload();
   }
-  if (lectureWorkbook) {
+  if (!offlineRoot && lectureWorkbook) {
     const { writePracticeLecture, writePracticeWorkbook } = await import('../tests/_lecture-workbook.ts');
     writePracticeLecture(ctx.ws.dirs.lectures);
     writePracticeWorkbook(ctx.ws.paths.workbooks);
   }
-  for (const who of tutor ? [tutor] : homePage ? Object.keys(cfg.tutors) : []) {
+  for (const who of offlineRoot ? [] : tutor ? [tutor] : homePage ? Object.keys(cfg.tutors) : []) {
     const turn = await ctx.runner.send(who, { from: 'kid', text: '看一下作业', activity: { name: '检查作业', params: {} }, newThread: true, live: {} });
     await turn.done;
   }
   const upgrade = makeLiveUpgrade({ endpoint: mouth.endpoint });
-  const server = createServer(createHandler(ctx));
+  let guides, checkGuides;
+  // 整册试课只用随包录音，特别是 Safari 和真机上不应申请麦克风或进入实时通话。
+  if (autoGuides || practiceOnly) ctx.bailian = { ...ctx.bailian, blocked: () => true };
+  if (autoGuides) {
+    const { guideUpdates, maintainGuides } = await import('../src/app/member/guide-updates.ts');
+    await maintainGuides(ctx.ws);
+    let now = Date.now(), running;
+    const busy = () => upgrade.openCalls() > 0 || Object.keys(ctx.ws.config.tutors).some(t => ctx.runner.running(t) !== null);
+    guides = guideUpdates(() => ctx.ws, busy, () => now);
+    checkGuides = () => { running = guides.check() ?? running; };
+    process.on('message', async msg => {
+      if (!msg?.guideCheckpoint) return;
+      await running;
+      if (msg.advance) now += 86_400_000;
+      if (process.connected) process.send({ guideIdle: msg.guideCheckpoint });
+    });
+  }
+  const server = createServer(createHandler(ctx, checkGuides));
   server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then((ok) => { if (!ok) socket.destroy(); }); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   return {
     base: 'http://127.0.0.1:' + server.address().port,
+    workspace: root,
     async close() {
+      guides?.stop();
       mouth.close();
       server.closeAllConnections();
       await Promise.all([teacher?.close(), tts.close(), new Promise((r) => server.close(r))]);
@@ -259,7 +364,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
 }
 
 if (process.send && process.argv[1] === fileURLToPath(import.meta.url)) {
-  const server = await serve(process.argv[2], JSON.parse(process.argv[3]), process.argv[4]);
+  const server = await serve(process.argv[2], JSON.parse(process.argv[3]), process.argv[4], process.argv[5]);
   process.once('disconnect', async () => { await server.close(); process.exit(0); });
-  process.send(server.base);
+  process.send({ base: server.base, workspace: server.workspace });
 }

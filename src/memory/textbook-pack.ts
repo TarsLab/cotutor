@@ -1,13 +1,16 @@
 /** 分块包两端共用的绑定与校验。正文和点读稿从家庭原件取字，生成包和首次安装都校验同一份页索引。 */
 import { indexContentProblems } from './textbook-index.ts';
 import { createHash } from 'node:crypto';
-import { BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, bookLessonKey, bookPartBounds, walkZones, zonePageProblems, type BookIndex, type BookPage, type BookScene, type PackedPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
+import { exerciseRegions } from '../schema/book-regions.ts';
+import { ZoneRegionSchema, BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, bookLessonKey, bookPartBounds, walkZones, zonePageProblems, type BookIndex, type BookPage, type BookScene, type PackedPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
 
 export const jsonDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const pageSource = (page: BookPage): string => page.lines.map(line => line.text).join('\n');
 
-export function guideAnchor(page: PackedPage, zone: PackedZone): string {
-  return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions: zone.regions });
+export function guideAnchor(page: PackedPage, zone: PackedZone, nested = zone.explanation?.nested): string {
+  // 制作端可直接读原始 JSON。先按同一契约排列，避免子块属性书写次序影响定位。
+  const regions = nested ? exerciseRegions(zone, true).map(r => ZoneRegionSchema.parse(r)) : zone.regions;
+  return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions });
 }
 
 /** 编稿、合单元和安装时都要对回原页。合篇挂在单篇，园地的独立阅读材料挂在带题名的那一题。 */

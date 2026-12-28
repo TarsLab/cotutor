@@ -66,9 +66,11 @@ import { dividerMark, readDividers } from '../../schema/book-math-partition.ts';
 import { allNames, memberPlaces } from '../../schema/book-math-venn.ts';
 import { gridOpening, readAngles, kinds as angleKinds } from '../../schema/book-math-angle.ts';
 import { readStrides } from '../../schema/book-math-compass.ts';
+import { guidePeek } from '../../schema/book-explanation.ts';
 import { shopping, shopLocation } from '../../schema/book-shop.ts';
 import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
+import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
 import { studyLocation } from '../journal/book-study-grade.ts';
@@ -174,7 +176,8 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
 }
 
 function validCell(q: Zone, cell: string) {
-  return attachedCell(q.id, cell) || zoneRegions(q).some(r => pageNumber(q.id) + '.' + r.id === cell &&
+  const regions = q.explanation?.nested ? exerciseRegions(q) : zoneRegions(q);
+  return attachedCell(q.id, cell) || regions.some(r => pageNumber(q.id) + '.' + r.id === cell &&
     answerRegion(r, false, q.teacher?.activity));
 }
 
@@ -200,7 +203,7 @@ function screen(s: Square, index: number, { rows, cols }: GridSeries) {
 
 function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
   if (!hit || s.step !== undefined ||
-      !zone.regions?.some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
+      !exerciseRegions(zone).some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
   const index = bookPlan(zone.id)!.starts.indexOf(start);
   const lines = gridScript(zone, index, hit);
   if (!lines) return;
@@ -234,6 +237,18 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit, tool = pageTool(q.id);
+  if (s.phase === 'prompt' || s.phase === 'peek') {
+    if (q.teacher?.activity?.layout !== 'explore' || !q.explanation || !method || !hit || s.reviewStart !== undefined ||
+        s.row !== undefined || s.lit !== undefined || s.spoken !== undefined || s.step !== undefined) return;
+    const index = method.steps.slice(0, part.start).filter(v => v.hit).length;
+    const item = q.teacher.activity.parts[index];
+    const peek = s.phase === 'peek' && guidePeek(q.explanation, part.start);
+    if (!item || (s.phase === 'peek' && !peek)) return;
+    const where = location(q.id) + '「' + hit + '」' + (s.closed ? '收起前' : '提问时') +
+      '，题面「' + item.prompt + '」。' + (peek ? '显示的一句提示是「' + peek + '」。' : '正在看题，未展开提示。') +
+      '还不能判断孩子做到了哪一步。';
+    return { cell: part.cells.length ? s.cell : undefined, where, teacher: teachingNotes(q, hit) ?? [] };
+  }
   if (tool === 'grid') return gridContext(q, part.start, s, hit);
   if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
   if (!tool) {
@@ -642,6 +657,13 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     return position +
       (chosen && slot.blank.kind === 'shade' ? '孩子涂的数量是「' + chosen + '」' +
         (slot.blank.colors ? '，先红后蓝。' : '。') : chosen ? '孩子选的是「' + chosen + '」。' : '');
+  }
+  if (spec?.layout === 'explore') {
+    const i = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);
+    const p = spec.parts[spec.fields.findIndex(row => row.includes(i))];
+    const slot = spec.parts.flatMap(part => part.slots)[i];
+    if (!p || !slot) return '';
+    return '本问题干「' + p.prompt + '」，正在写「' + slot.label + '」。';
   }
   if (spec?.layout === 'practice' && isQuestionPlan(spec) ||
       (spec?.layout === 'timesLesson' || spec?.layout === 'relations') && shopping(spec)) {

@@ -3,6 +3,8 @@
  * 等老师说完再出现下一次指引。按住头像提问时沿用课本配音的暂停时钟。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { explorePlan } from '../../schema/book-activity.ts';
+import { pageCues } from '../../schema/book-grid-voice.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
@@ -17,6 +19,15 @@ import { LessonIllustration } from './book-lesson-picture.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import type { TryDraft } from './book-explore-material.tsx';
+import { ExploreChoice, ExploreStart, workLabel } from './book-explore-start.tsx';
+import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
+import { RankPlay } from './book-explore-rank.tsx';
+import { AbacusPlay } from './book-explore-abacus.tsx';
+import { AxisPlay } from './book-explore-axis.tsx';
+import { ColumnPlay } from './book-explore-column.tsx';
+import { PlacePlay } from './book-explore-place.tsx';
+import { ClockPlay } from './book-explore-clock.tsx';
 import { StudyTable } from './book-study-guide.tsx';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
 import { quotient } from '../../schema/book-lesson-story.ts';
@@ -29,8 +40,14 @@ import './book-study-guide.css';
 interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
+  records?: WorkProps;
+  // 家庭端传入整题的临时尝试。制稿台已点过「跟着学」，直接走跟学步骤并使用台上的逐句字幕。
+  attempts?: Map<number, TryDraft>;
+  peek?: string;
+  onWrite?(): void;
   onReview(start?: number): void;
   onNext?(start: number): void;
+  onChoose?(start: number): void;
   onProgress(progress: SquareProgress): void;
   onClose(): void;
 }
@@ -73,6 +90,15 @@ function Picture({ frame, paused, finished, count, complete }: {
   const action = !paused && !finished ? frame.action : undefined;
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
+  if (frame.demo && frame.picture.kind === 'explore') {
+    const { tool } = frame.picture, props = { title: frame.title, demo: frame.demo, paused };
+    if (tool.kind === 'rank' && tool.mode !== 'compare') return <RankPlay tool={tool} {...props}/>;
+    if (tool.kind === 'abacus') return <AbacusPlay tool={tool} {...props}/>;
+    if (tool.kind === 'axis') return <AxisPlay tool={tool} {...props}/>;
+    if (tool.kind === 'column' && !tool.unit) return <ColumnPlay tool={tool} {...props}/>;
+    if (tool.kind === 'place') return <PlacePlay tool={tool} {...props}/>;
+    if (tool.kind === 'clock') return <ClockPlay tool={tool} {...props}/>;
+  }
   if (frame.picture.kind === 'study' && frame.picture.task === 'hideCell' && frame.picture.index === 1 && frame.demo) {
     return <GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
@@ -99,29 +125,60 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, script, onProgress, onClose, onNext, past, onReview }: Props) {
+// 每个入口按小问键重新挂载。只有选择跟学后才计算教具、预取声音和恢复上一问的板书。
+export function LessonGuide(props: Props) {
+  const [from, begin] = useState<number>();
+  const [draft, setDraft] = useState<TryDraft>(() => props.attempts?.get(props.start) ?? {});
+  const change = (next: TryDraft) => {
+    props.attempts?.set(props.start, next);
+    setDraft(next);
+  };
+  const plan = props.attempts && explorePlan(props.zone);
+  if (plan && from === undefined) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
+  // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
+  function bookmark(resume: number) {
+    if ((draft.resume ?? 0) !== resume) change({ ...draft, resume });
+  }
+  return <Guided {...props} from={from ?? 0} bookmark={plan ? bookmark : undefined}
+    onPrompt={plan ? () => begin(undefined) : undefined}/>;
+}
+
+function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
+  Props & { from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = followFrames(zone, start, script).at(-1)!;
     return { start, last, content: <Blackboard frame={last}/> };
   }), [zone, past, script]);
-  const [index, setIndex] = useState(0);
+  const initial = frames[from]?.action ? from : 0;
+  const [index, setIndex] = useState(initial);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
   const [counted, setCounted] = useState(-1);
   const tally = useRef({ index: -1, n: 0 });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
+  const [writing, setWriting] = useState(false);
+  useLayoutEffect(() => {
+    if (!writing) return;
+    voice.pause(true, 'notebook');
+    return () => voice.pause(false, 'notebook');
+  }, [voice, writing]);
   const frame = frames[index];
-  const callbacks = useRef({ onProgress, onClose });
-  callbacks.current = { onProgress, onClose };
+  const callbacks = useRef({ onProgress, onClose, bookmark });
+  callbacks.current = { onProgress, onClose, bookmark };
   useEffect(() => {
-    voice.prepare(zone, start, 0, script);
+    // 数数片段也占录音位置，重复的词只占一次。续做时按原句定位，不能把画面序号当录音序号。
+    const cue = initial ? pageCues(zone, start, script).indexOf(frames[initial].speech) : 0;
+    voice.prepare(zone, start, Math.max(0, cue), script);
     return () => voice.stop();
-  }, [zone, start, voice, script]);
+  }, [zone, start, voice, script, initial, frames]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onClose();
-    else callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
-  }, [frame]);
+    else {
+      callbacks.current.bookmark?.(frame.action ? index : 0);
+      callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
+    }
+  }, [frame, index]);
   useEffect(() => {
     if (!frame) return;
     let stopped = false, cancel: () => void;
@@ -139,8 +196,13 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const ready = frame.demo && spoken === index;
   const next = nextGuideStart(zone, start);
+  const explore = explorePlan(zone);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
+  // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
+  const part = explore?.starts.indexOf(start) ?? -1;
+  const work = explore?.parts[part]?.work;
+  const manual = !!explore;
   const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
     : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
@@ -159,6 +221,13 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
       if (tally.current.n === ticks.length) void clip.then(() => setCounted(index));
     }
   }
+  // 线索只供观察和讨论。也可以用按钮翻卡，和手势共用同一次停顿，不抢掉正在说的那句。
+  const cards = picture.kind === 'explore' && picture.tool.kind === 'clues';
+  function complete() {
+    if (voice.isPaused()) return;
+    count(1);
+    setActed(index);
+  }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-near-scroll={nearScroll || undefined} data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
@@ -166,20 +235,34 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}</div>
+    <div className="bk-roll-heading">
+      {explore ? <span className="bk-guide-method">{lessonHeading(zone)}</span>
+        : picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
+      {explore && onChoose && explore.starts.length > 1 &&
+        <ExploreChoice plan={explore} start={start} paused={paused} choose={onChoose}/>}
+      {onPrompt && <button type="button" className="bk-try-back" disabled={paused} onClick={onPrompt}>看题目</button>}
+      {onWrite && <button type="button" className="bk-try-write" disabled={paused} onClick={onWrite}>我来写</button>}
+      {work && records && <button type="button" className="bk-work-open" disabled={paused}
+        onClick={() => setWriting(true)}>{workLabel(work)}</button>}
+      {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
+        disabled={paused} onClick={() => onNext(next)}>下一问</button>}
+    </div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>
           <MultiplesIllustration picture={overview.picture} step={overview.step} fraction={1} overview/>
         </svg>}
-      ready={!!ready} onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
-      <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count}
-        complete={() => {
-          if (voice.isPaused()) return;
-          count(1);
-          setActed(index);
-        }}/>
+      ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
+      <Picture key={index} frame={frame} paused={paused} finished={acted === index} count={count} complete={complete}/>
     </GuideRoll>
+    {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
+      <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
+      <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>
+      {cards && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}
+        onClick={complete}>{frames[index + 1]?.demo ? '看示范' : '下一步'}</button>}
+    </div>}
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
+    {writing && work && records && explore && <ExploreWork {...records} page={explore.page} zone={zone}
+      part={part} work={work} close={() => setWriting(false)}/>}
   </section>;
 }

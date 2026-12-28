@@ -3,10 +3,11 @@
  * 比较令牌绑定两版及所有本地文件。回退只指向这次更新的直接前代，后续编辑会使令牌失效。
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { walkZones, zoneFile, zonePageProblems, type BookIndex, type MemberTextbook, type PackedZone, type Workspace, type ZoneBook, type ZonePage, type ZonePack } from '../schema/index.ts';
+import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { jsonDigest, materializePack, parseZonePack } from './textbook-pack.ts';
 import { readZoneBook, readZoneDir, zonePageFiles } from './textbook-zones.ts';
@@ -25,6 +26,22 @@ export function checkedBasic(data: string, book: MemberTextbook) {
   if (c.source.sha256 !== book.source || c.extractor !== book.extractor || c.revision !== book.revision ||
       c.source.pages !== book.pages || !wholeBasic(c)) conflict('下载的内容与所选整册基础分块不符。');
   return pack;
+}
+
+export const sourceCache = (ws: Workspace, source: string) => join(ws.root, '.cotutor', 'textbooks', 'original', source);
+const layoutTitle = (layout: BookIndex['layout']) => ({ prose: '课文', math: '数学', science: '科学', english: '英语' })[layout];
+
+export async function findSource(ws: Workspace, pack: ZonePack) {
+  const c = pack.content;
+  for (const file of await textbookFiles(ws.paths.textbooks)) {
+    const pdf = join(ws.paths.textbooks, file), before = await stat(pdf);
+    if (before.size !== c.source.bytes) continue;
+    const id = await pdfIdentity(pdf);
+    if (id.sha256 !== c.source.sha256) continue;
+    const base = await indexBookFile(pdf, sourceCache(ws, id.sha256), layoutTitle(c.layout), false, id.sha);
+    return {file, pdf, id, base, before};
+  }
+  return conflict('教材目录中没有与分块包 SHA-256 相符的 PDF，请核对原件。');
 }
 
 export async function originalPack(root: string, meta: ZoneBook) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lessonActivities, withBookActivities } from '../src/memory/textbook-activities.ts';
+import { lessonActivities, withBookActivities, withWritingActivities } from '../src/memory/textbook-activities.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
@@ -12,13 +12,16 @@ import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareRule, gradeSquares, lessonGrades, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { activityIndex, interactiveMath } from '../src/memory/textbook-activity-index.ts';
+import { activityIndex, checkedActivityIndex, interactiveMath } from '../src/memory/textbook-activity-index.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { readSheet, updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { pageParts, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
-import { BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
+import { pageParts, pageZones, SQUARES_SOURCE, SQUARES_ZONE, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
+import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
+import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
+import { exerciseRegions } from '../src/schema/book-regions.ts';
+import { zonePageProblems, zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 
 const id = '76-1.6', method = '看符号', cell = '76-口算', hit = '38+7';
 const sheet: PackedPage = {
@@ -90,6 +93,62 @@ const missing = structuredClone(zones);
 delete missing[0].zones[0].explanation!.follow;
 assert.deepEqual(practiceSummary(missing).practiceZones, [], '不把旧版讲词套到没有跟学稿的新题');
 assert.deepEqual(practiceSummary([...zones, ...newer]).practiceZones, [], '遇到重号，不能任选一题给孩子');
+
+// 二下修订从本册算。同一题号不能借用二上兼容讲词，局部包也不能冒充整册。
+const lower = structuredClone(built);
+lower.source.sha256 = MATH_2B_SOURCE;
+lower.source.pages = 106;
+lower.revision = 5;
+assert.equal(checkedActivityIndex(lower, false).rows.size, 1);
+assert.throws(() => checkedActivityIndex(lower), /完整的 97 页/);
+const lowerQ = lower.pages[0].zones[0];
+delete lowerQ.teacher!.feedback;
+assert.throws(() => checkedActivityIndex(lower, false), /交卷题缺少讲评/);
+lowerQ.teacher!.feedback = source.feedback;
+delete lowerQ.explanation!.follow;
+assert.throws(() => checkedActivityIndex(lower, false), /缺少跟学脚本/);
+delete lowerQ.teacher;
+delete lowerQ.explanation;
+assert.throws(() => checkedActivityIndex(lower, false), /缺少互动题/);
+const oldId = structuredClone(missing);
+oldId[0].zones[0].id = '76-1.2';
+delete oldId[0].zones[0].teacher;
+assert.ok(lessonActivities(oldId)['76-1.2']);
+assert.deepEqual(Object.keys(lessonActivities(oldId, MATH_2B_SOURCE)), []);
+
+// 图中小表保留原格与点读层级。位置变了要重审，旁边的整题不能借格。
+const nestedPage = structuredClone(sheet);
+const question = nestedPage.zones[0];
+question.children = [{ kind: 'sub', id: id + '.1', label: '算式', box: question.box,
+  children: [{ kind: 'table', id: id + '.1.1', label: '表格', box: question.box, regions: question.regions }] }];
+delete question.regions;
+const sub = question.children[0].children![0];
+const fromTable = { ...source, anchor: guideAnchor(nestedPage, question, true), explanation: { ...source.explanation, nested: true } };
+const nestedCompile = (q: typeof source) => {
+  const n = { ...content, source: { ...content.source, sha256: MATH_2B_SOURCE }, pages: [nestedPage] };
+  return compileGuideUnit(JSON.stringify({ v: 4, content: n, sha256: jsonDigest(n) }), [{ name: id, text: JSON.stringify(q) }]).content;
+};
+assert.throws(() => nestedCompile({ ...source, anchor: guideAnchor(nestedPage, question) }), /找不到示范格/);
+const packed = nestedCompile(fromTable);
+const nestedZones = packed.pages as ZonePage[];
+const kid = zonesKidPage(nestedZones[0]);
+assert.deepEqual(zonePageProblems(nestedZones[0]), []);
+assert.equal(kid.zones[0].regions, undefined);
+assert.equal(kid.zones[0].children![0].children![0].regions![0].id, cell);
+withBookActivities(practiceSummary(nestedZones, MATH_2B_SOURCE).activities, () => {
+  const [paper] = practicePage(bookGuideAreas(kid));
+  assert.deepEqual(paper.groups, [['81.' + cell]]);
+  assert.equal(squareRule(nestedZones[0], id)?.answers.get('81.' + cell), '45');
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'b'.repeat(16), key: paper.parts[0].key,
+    square: { cell: '81.' + cell, phase: 'count', step: 1 } });
+  assert.match(squareContext(pos, nestedZones)!.where, /先到四十/);
+});
+sub.regions![0].box[0]++;
+assert.throws(() => nestedCompile(fromTable), /核对定位/);
+sub.kind = 'column';
+assert.equal(exerciseRegions(question, true)[0].id, cell, '例题中回顾栏目内的答格也属于整题');
+sub.kind = 'problem';
+assert.deepEqual(exerciseRegions(question, true), []);
 
 // 同号题交错等待。完成、抛错和嵌套检查都要回到进入时的版本。
 await Promise.all([first, second].map(({ activities }, i) => withBookActivities(activities, async () => {
@@ -194,6 +253,21 @@ try {
     const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule);
     assert.equal(result.medal, true);
     assert.equal((await lessonGrades(root, zones))[id].medal, true);
+    const lowerPage = { ...page, notebook: { source: MATH_2B_SOURCE, tops: [0] } };
+    const lowerPlans = practiceSummary(zones, MATH_2B_SOURCE);
+    await withBookActivities(lowerPlans.activities, async () => {
+      assert.equal((await lessonGrades(root, zones))[id].medal, false);
+      assert.equal(await withWritingActivities(root, MATH_2B_SOURCE, 81, () => bookPlan('76-1.2')), undefined);
+      await updateSheet(root, MATH_2B_SOURCE, 81, s => { s.cells[key] = item.strokes; return true; });
+      await rememberSquareHelp(root, key, 'guided', rule);
+      assert.deepEqual(await squareHistory(root, key, zones), { help: 'guided' });
+      const graded = await gradeSquares(root, lowerPage, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule);
+      assert.equal(graded.medal, true);
+      assert.deepEqual(await squareHistory(root, key, zones), { help: 'guided', accepted: 'guided' });
+      await updateSheet(root, MATH_2B_SOURCE, 81, s => { delete s.cells[key]; return true; });
+      assert.equal((await lessonGrades(root, zones))[id].medal, false);
+    }, MATH_2B_SOURCE);
+    assert.deepEqual(await squareHistory(root, key, zones), { help: undefined, accepted: 'direct' });
     const other = await withBookActivities(second.activities, () => lessonGrades(root, newer));
     assert.equal(other[id].medal, false, '同号、同格、同得数也不能借用另一题的凭据');
     assert.equal((await lessonGrades(root, zones))[id].medal, true);

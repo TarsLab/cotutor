@@ -38,7 +38,11 @@ export const ZonePackContentSchema = z.object({
   extractor: positive, revision: positive, layout: z.enum(['prose', 'math', 'science', 'english']),
   toc: z.array(positive), lessons: z.array(lesson), pages: z.array(page).nonempty(),
 });
-export const ZonePackSchema = z.strictObject({ v: z.literal(4), sha256: hash, content: ZonePackContentSchema });
+// 本地导入允许带齐 MP3。摘要与字节数由 content 内的逐题引用绑定，会员单元另下缺少的对象。
+export const ZonePackSchema = z.strictObject({
+  v: z.literal(4), sha256: hash, content: ZonePackContentSchema,
+  audio: z.record(hash, z.string().min(4).max(1_398_104)).optional(),
+});
 export type ZonePack = z.infer<typeof ZonePackSchema>;
 export type PackedPage = ZonePack['content']['pages'][number];
 

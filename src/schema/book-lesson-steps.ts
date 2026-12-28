@@ -14,7 +14,8 @@ import { latticeRevealed } from './book-math-lattice.ts';
 import { decimalPuzzleRevealed } from './book-math-decimal-puzzle.ts';
 import { productRevealed } from './book-math-product.ts';
 import { mathDrawing, type MathPicture } from './book-math-lesson.ts';
-import type { PagePart, SquareProgress } from './book-squares.ts';
+import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
+import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
@@ -49,6 +50,7 @@ export type DivisionPicture =
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
   | MathPicture
+  | ExplorePicture
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
@@ -78,7 +80,7 @@ export type LessonPicture =
 
 export interface LessonFrame {
   step: number;
-  phase: SquareProgress['phase'];
+  phase: SquarePhase;
   speech: string;
   ms: number;
   summary: string;
@@ -315,6 +317,15 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     const shown = step - ((drawing?.frames.length ?? 1) - 1 - (blanks.length - select));
     return part.cells.slice(0, select + Math.max(0, shown));
   }
+  if (relation?.layout === 'explore') {
+    const tool = relation.parts[relation.starts.indexOf(part.start)].tool;
+    if (tool.kind === 'divide' && tool.mode === 'column') {
+      const slots = relation.parts[relation.starts.indexOf(part.start)].slots;
+      return part.cells.filter((_, i) => step >= (slots[i].role === 'quotient' ? 2 :
+        ['product', 'tens', 'ones'].includes(slots[i].role ?? '') ? 3 : 4));
+    }
+    return step >= exploreSteps(tool).frames.length - 1 ? part.cells : [];
+  }
   if (relation?.layout === 'lengthLesson') return distanceReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'campus') return campusReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'sorting') return sortingReveal(relation, relation.starts.indexOf(part.start), step);
@@ -443,6 +454,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   if (i < 0) return;
   switch (plan.layout) {
     case 'mathLesson': return mathDrawing(plan.parts[i]);
+    case 'explore': return exploreSteps(plan.parts[i].tool);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);
     case 'sorting': return sortingLayoutSteps(plan, i);

@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { MemberDownload, MemberItem } from '../src/schema/member.ts';
+import type { ProgramPatch } from '../src/schema/program-patch.ts';
 import type { MemberTextbook, ZoneRelease } from '../src/schema/zone-pack.ts';
 
 export async function fakeMember() {
@@ -19,7 +20,7 @@ export async function fakeMember() {
   }
   const item: MemberItem = { id: 'train', title: '火车', grade: 2, term: '上', subject: '数学', source: { edition: '人教版' }, summary: '', minCotutor: '0.5.0', version: 1, size: 0, parts: [{ kind:'lecture', name:'train' }, { kind:'workbook', name:'火车' }] };
   const content: Record<string,string | Buffer> = { 'lectures/train/lecture.md': '第一版', 'lectures/train/video.mp4': '影片', 'workbooks/火车/workbook.json': '习题' };
-  const state: { error: number; reason?: string; empty?: boolean; corrupt: string; badPath: boolean; onObject?: (path: string) => Promise<void> } = { error: 0, corrupt: '', badPath: false };
+  const state: { error: number; reason?: string; empty?: boolean; corrupt: string; interrupt?: string; badPath: boolean; onObject?: (path: string) => Promise<void> } = { error: 0, corrupt: '', badPath: false };
   const listen = async (server: ReturnType<typeof createServer>) => {
     await new Promise<void>(yes=>server.listen(0,'127.0.0.1', yes));
     return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
@@ -28,10 +29,16 @@ export async function fakeMember() {
     await record(req, true);
     const path = decodeURIComponent(req.url!.slice(1));
     await state.onObject?.(path);
+    if (path === state.interrupt) {
+      const file = Buffer.from(content[path]);
+      res.writeHead(200, { 'content-length': file.length });
+      res.write(file.subarray(0, file.length >> 1), () => res.destroy());
+      return;
+    }
     res.end(path === state.corrupt ? '坏' : content[path]);
   });
   const objectUrl = await listen(objects);
-  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; locked?: boolean; preview?: unknown } = { books: [] };
+  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; locked?: boolean; preview?: unknown; program?: ProgramPatch } = { books: [] };
   function manifest(): MemberDownload {
     const files = Object.entries(content).map(([path, data]) => ({
       path, size: Buffer.byteLength(data), sha256: 'sha256:' + createHash('sha256').update(data).digest('hex'), url: objectUrl + '/' + encodeURIComponent(path),
@@ -71,6 +78,12 @@ export async function fakeMember() {
     if (/^\/v1\/textbooks\/[a-f0-9]{64}\/preview$/.test(q.url))
       return textbooks.preview ? send(textbooks.preview) : send({ reason: 'preview_missing' }, 404);
     if (q.url.startsWith('/v1/guides/')) return textbooks.locked ? send({ reason: 'book_not_owned' }, 403) : send({ reason: 'guide_missing' }, 404);
+    if (q.url.startsWith('/v1/programs/')) {
+      if (textbooks.locked) return send({ reason: 'book_not_owned' }, 403);
+      if (!textbooks.program) return send({ reason: 'program_missing' }, 404);
+      return send(new URL(q.url, url).searchParams.get('check') === '1' ? textbooks.program :
+        { ...textbooks.program, url: objectUrl + '/program.zones.json' });
+    }
     if (q.url.startsWith('/v1/zones/')) {
       return textbooks.release ? send({ ...textbooks.release, url: objectUrl + '/basic.zones.json' }) : send({ reason:'missing' },404);
     }

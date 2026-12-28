@@ -1,0 +1,44 @@
+/* 作品页保留图画本比例，课本的左手设置仍把老师签留在另一侧。 */
+.bk-explore-work {
+  position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; align-items:stretch; gap:1vh;
+  box-sizing:border-box; padding:calc(1vh + env(safe-area-inset-top)) 2vw calc(2vh + env(safe-area-inset-bottom)) 118px;
+  color:#204d59; background:#f4f9f6; font:500 clamp(16px,2vw,24px)/1.4 -apple-system,sans-serif;
+  overflow:auto;
+}
+.kt-hand-left .bk-explore-work { padding-inline:2vw 118px; }
+.bk-work-bar,.bk-work-tabs,.bk-work-timer {
+  display:flex; gap:clamp(5px,1.2vw,20px); align-items:center; flex-wrap:wrap; justify-content:center;
+}
+.bk-work-bar { justify-content:space-between; }
+.bk-work-bar strong { flex:1; min-width:8em; text-align:center; }
+.bk-work-bar button,.bk-work-timer button,.bk-roll-heading .bk-work-open {
+  display:inline-flex; justify-content:center; align-items:center; gap:.25em; padding:.45em .76em;
+  border:1px solid #91c6bf; border-radius:13px; background:#fff; color:#116859; font:600 clamp(15px,1.95vw,23px)/1.25 -apple-system,sans-serif;
+  min-height:44px; position:static; white-space:nowrap; touch-action:manipulation;
+}
+.bk-roll-heading .bk-work-open { margin-inline-start:10px; }
+.bk-project-page {
+  box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; padding:6px 12px;
+  border:1px solid #79b5ac; border-radius:12px; background:white; color:#075e53;
+  font:600 clamp(16px,1.95vw,22px)/1.4 -apple-system,sans-serif; text-overflow:ellipsis;
+}
+.bk-work-bar button[aria-pressed=true],.bk-work-timer button { background:#08756d; color:#fff; }
+.bk-work-bar button:disabled { opacity:.52; }
+.bk-work-paper { flex:1; min-height:100px; display:grid; place-items:center; container-type:size; }
+.bk-work-surface {
+  position:relative; width:min(100cqw,166.66cqh); aspect-ratio:5/3;
+  background:white; box-shadow:0 3px 17px #194f4515; border-radius:6px;
+}
+.bk-work-surface .bk-lesson-crop { position:absolute; inset:4%; width:92%; height:92%; object-fit:contain; }
+.bk-work-surface svg {
+  position:absolute; inset:0; width:100%; height:100%; touch-action:none; user-select:none; cursor:crosshair;
+}
+.bk-work-timer svg { height:clamp(54px,13vh,132px); }
+.bk-work-timer output { font-weight:650; min-width:6em; font-size:1.35em; font-variant-numeric:tabular-nums; }
+@media (max-width:640px) {
+  .bk-explore-work { padding-inline:86px 8px; }
+  .kt-hand-left .bk-explore-work { padding-inline:8px 86px; }
+  .bk-roll-heading:has(.bk-work-open) { flex-wrap:wrap; gap:4px; }
+  .bk-work-bar,.bk-work-tabs { justify-content:center; }
+  .bk-work-timer output { font-size:1.1em; }
+}

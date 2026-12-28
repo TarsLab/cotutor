@@ -27,6 +27,7 @@ import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
 import { RelationPaper } from './book-relation-paper.tsx';
 import { tableHeaders } from '../../schema/book-practice-tables.ts';
+import { ExplorePaper } from './book-explore-paper.tsx';
 import { PracticePaper } from './book-practice-paper.tsx';
 import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
@@ -67,6 +68,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     if (spec.task === 'petals' || spec.task === 'links' || spec.task === 'jump') return;
     return spec.pictures?.[group] ?? undefined;
   }
+  if (spec?.layout === 'explore') return spec.parts.filter(p => p.slots.length)[group]?.crop;
   if (spec?.layout === 'lengthLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
   if (spec?.layout === 'campus') {
     if (spec.task === 'clues') return spec.material.items[group]?.picture;
@@ -166,7 +168,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   // 铅笔打开附卷。首行上方留出第（4）问题干和大表末行，接着写时也让待写算式靠近卷首。
   useLayoutEffect(() => {
     const view = desk.question.current;
-    if (!view || !browse || place || spec?.layout !== 'connections') return;
+    if (!view || !browse || place || (spec?.layout !== 'connections' && spec?.layout !== 'explore')) return;
     const row = view.querySelector('[data-group="' + group + '"]');
     if (row) view.scrollTop += row.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 4;
     desk.reveal(start);
@@ -349,7 +351,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const gesture = { image, blocked, onSave: storeMove };
   const number = spec && 'badge' in spec ? spec.badge : undefined;
   // 栏目名可能有好几个字，放进印刷题号的圆圈会遮到题干。完整名称仍由按钮读出。
-  const badge = spec?.layout === 'mathLesson' && number && !/^([0-9]{1,2}|.)$/u.test(number) ? '学' : number;
+  const badge = (spec?.layout === 'mathLesson' || spec?.layout === 'explore') && number && !/^([0-9]{1,2}|.)$/u.test(number) ? '学' : number;
   const headings = illustrated?.headings;
   const title = lessonHeading(zone);
   const question = (ids: string[], group: number) => {
@@ -419,6 +421,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
             if (pending || pen.current) return;
             edit(); desk.close(); select(id); input.save(id, strokes);
           }}/>
+        : spec?.layout === 'explore' ? <ExplorePaper plan={spec} field={fieldAt} illustrate={illustration}/>
         : distance ? <div className="bk-lesson-stem bk-relation-paper bk-distance-paper">
           <DistancePaper plan={distance} {...choiceProps}/>
         </div>

@@ -5,11 +5,11 @@
 import type { BookFollow } from './book-explanation.ts';
 import { multiplicationFact } from './book-lesson-story.ts';
 import { bookPlan } from './book-activity.ts';
-import type { SquareProgress } from './book-squares.ts';
+import type { SquarePhase } from './book-squares.ts';
 import { legacyBook } from './book-legacy.ts';
 
 export type PianoLine = 'white' | 'black' | 'answer';
-type Beat = { phase: SquareProgress['phase']; step: number };
+type Beat = { phase: SquarePhase; step: number };
 type Move = Beat & { direction: 'left' | 'right'; cue: string };
 type Read = Beat & { demo?: PianoLine };
 type Words = { speech: string; ms: number };

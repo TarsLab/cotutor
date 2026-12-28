@@ -7,6 +7,7 @@ import {
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
 import { MathLessonPicture } from './book-math-lesson-picture.tsx';
+import { ExploreIllustration } from './book-explore-picture.tsx';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
 import { TrackScene } from './book-track-picture.tsx';
 import { WordIllustration } from './book-word-picture.tsx';
@@ -222,6 +223,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
   if (picture.kind === 'mathLesson') return <MathLessonPicture tool={picture.tool} graph={picture.graph} piece={picture.piece} {...progress}/>;
+  if (picture.kind === 'explore') return <ExploreIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'review') return <ReviewIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'distance') return <DistanceIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'campus') return <CampusIllustration picture={picture} {...progress} demo={!!frame.demo}/>;

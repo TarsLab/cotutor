@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { MemberClaimSchema, MemberDeviceKey, MemberErrorSchema, MemberPairSchema, MemberRefreshSchema, MemberStatusSchema, MemberToken, type MemberStatus } from '../../schema/member.ts';
+import { GuideWithdrawalSchema, MemberClaimSchema, MemberDeviceKey, MemberErrorSchema, MemberPairSchema, MemberRefreshSchema, MemberStatusSchema, MemberToken, type MemberStatus } from '../../schema/member.ts';
 import { readOptional, writeJson } from './files.ts';
 
 const endpoint = 'https://cotutor-env-d2g0rrl8m08d46dec-1257277811.ap-shanghai.app.tcloudbase.com/cotutor-beta';
@@ -43,7 +43,7 @@ async function readCredential(t: Target): Promise<Credential | null> {
   const parsed = saved.safeParse(await readRecord(t.file));
   return parsed.success && parsed.data.base === t.base ? parsed.data : null;
 }
-/** 只给本机目录缓存区分登录。新设备会话按同一登录的固定标识区分，兼容没有设备标识的老凭据。 */
+/** 本机目录缓存和后台更新用它区分登录。新设备会话按同一登录的固定标识区分，兼容没有设备标识的老凭据。 */
 export async function memberCacheScope() {
   const login = await readCredential(target());
   if (!login) return null;
@@ -83,6 +83,14 @@ export class MemberRequestError extends Error {
   }
 }
 
+export class GuideWithdrawn extends MemberRequestError {
+  readonly revisions: number[];
+  constructor(revisions: number[]) {
+    super(410, 'guide_withdrawn', '当前讲稿已撤回。');
+    this.revisions = revisions;
+  }
+}
+
 const errors: Record<string, string> = {
   invalid_label: '请用 1 至 32 个汉字、字母或数字为电脑命名。',
   invalid_pair: '确认信息无效，请重新发起登录。',
@@ -101,7 +109,11 @@ async function call(t: Target, path: string, body?: unknown, token?: string) {
   try {
     res = await fetch(t.base + path, {
       method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(path.startsWith('/v1/items/') ? 30_000 : 12_000),
-      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(!body && path.startsWith('/v1/guides/') ? { 'X-Cotutor-Guide-Delivery': 'batch' } : {}),
+      },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch { throw network(); }
@@ -111,6 +123,15 @@ async function call(t: Target, path: string, body?: unknown, token?: string) {
     return null;
   });
   if (!res.ok) {
+    if (res.status === 410 && token && !body) {
+      const parsed = GuideWithdrawalSchema.safeParse(reply);
+      const url = new URL(path, t.base);
+      if (parsed.success) {
+        const { source, extractor, revision, withdrawn } = parsed.data;
+        if (['guides', 'page-guides', 'programs'].some(type => url.pathname === '/v1/' + type + '/v4/' + extractor + '/' + source + '.json') &&
+            url.searchParams.get('current') === String(revision)) throw new GuideWithdrawn(withdrawn);
+      }
+    }
     const err = MemberErrorSchema.safeParse(reply);
     const reason = err.success ? err.data.reason : 'service';
     if (reason === 'switch_limited' && err.success && err.data.retryAt) {

@@ -2,11 +2,13 @@
  * 服务的路由层:route(method, path, ctx, body) → {status, json|html},测试不用起端口。
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
- * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
+ * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
+ * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
+ * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
@@ -84,6 +86,7 @@ import { parentVaultRoute } from './parent-vault.ts';
 import { PARENT_COURSEWARE_PAGE } from '../../ui/parent/parent-courseware-page.ts';
 import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
 import { sayBookPreview } from './book-preview.ts';
+import { guideTrack } from './guide-track.ts';
 import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
 import { parentMemberRoute } from './parent-member.ts';
@@ -99,8 +102,14 @@ import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import { learnedRoute } from './learned.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
+import type { Zone } from '../../schema/zones.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
+import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
-import { generationId } from '../../memory/textbook-disk.ts';
+import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
+import { readGuideProgram } from '../../memory/textbook-guide-programs.ts';
+import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
@@ -628,7 +637,7 @@ export interface RouteClient {
 // 课本页也能动用这台电脑的会员登录，和会员页共用 PIN、同源及 JSON 请求检查。
 function isMemberRequest({ pathname, searchParams }: URL) {
   return pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/') ||
-    pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
+    pathname.startsWith('/api/parent/books/program-') || pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
 }
 
 /** who:请求是谁发的(createHandler 按来源地址与 cookie 算);直接调 route 的测试与 CLI 缺省 local = 本机免密 */
@@ -818,6 +827,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const source = page.notebook.source;
       if (!all && !q.has('zone') && source !== SQUARES_SOURCE) return invalid;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
+        ...(q.has('generation') ? { generation: q.get('generation')! } : {}),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
       if (!book || book.index.layout !== 'math' || book.index.sha256 !== source) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
@@ -1042,11 +1052,17 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!/^\d{4}-\d+$/.test(job) || !/^[12]$/.test(slot)) return empty;
         const clip = await ctx.runner.homeworkExample(tutor, date, thread, job, Number(slot)).catch(() => null);
         if (!clip) return empty;
-        if (q.get('audio') !== '1') return { status: 200, json: clip, cacheControl: 'no-store' };
-        // 和课本点读用同一个声音与字时间。只合成这几步，拖动音频也听不到后续解法。
-        const voice = cardVoice(ws.config.tutors, tutor);
+        const { recording, ...visible } = clip;
+        if (q.get('audio') !== '1') return { status: 200, json: recording ? { ...visible, recorded: true } : visible, cacheControl: 'no-store' };
+        // 只给借例的几步配音，拖到音频末尾也听不到后续解法。
         const guide = clip.zonePage.zones[0]?.explanation;
-        if (!voice || !guide) return empty;
+        if (!guide) return empty;
+        if (recording) {
+          const track = await guideTrack(ws, recording.source, { ...guide, audio: recording.audio }, guide.methods[0].steps, 'example');
+          return track ? { status: 200, json: { times: [track.times], end: track.end, audio: track.audio }, cacheControl: 'no-store' } : empty;
+        }
+        const voice = cardVoice(ws.config.tutors, tutor);
+        if (!voice) return empty;
         const texts = [{ no: 1, line: { n: clip.zonePage.page, i: -1 }, rows: [], sents: guide.methods[0].steps.map(s => s.say) }];
         const r = await synthesizeTimed({ text: readLessonText(texts), voice }, { cacheDir: ws.dirs.tts, env: process.env });
         return r.file ? { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') }, cacheControl: 'no-store' } : empty;
@@ -1157,6 +1173,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (script.follow) followZones.push(z.id);
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         z.explanation = {
+          // 首屏要先把每个小问的原格和整题对应起来，点题后才会另取完整跟学稿。
+          ...(script.nested && { nested: true }),
           targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
           methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
             say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
@@ -1167,11 +1185,49 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 200, json: { ...material, generation, ...practice,
         ...(followZones.length ? { followZones } : {}) } };
     }
+    if (p === '/api/kid/textbook/program-failure' && method === 'POST') {
+      if (isObj(body) && typeof body.ticket === 'string' && Object.keys(body).length === 1)
+        await programHealth.report(ws, body.ticket).catch(() => undefined);
+      return { status: 200, json: { ok: true } };
+    }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');
       const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
-      const json = index && await questionText(ws.root, index, Number(q.get('page')), q.get('id') ?? '');
-      return json ? { status: 200, body: Buffer.from(json), contentType: 'application/json' } : { status: 404, json: { error: 'not_found' } };
+      const page = Number(q.get('page')), id = q.get('id') ?? '';
+      const json = index && await questionText(ws.root, index, page, id);
+      if (!json && index && index.sha256 && (await questionIndex(index))?.[JSON.stringify([page, id])])
+        void checkGuideFiles(ws, index.sha256);
+      // 普通家庭只交付本代签名覆盖的题稿。未签名或校验失败仍可打开原来的跟学和记录纸。
+      if (index && json && q.get('program') === '1') {
+        const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), index, [page], true);
+        const matches: Zone[] = [];
+        walkZones(zones.vault[page]?.zones ?? [], z => { if (z.id === id) matches.push(z); });
+        const [zone] = matches, activity = zone?.teacher?.activity;
+        if (matches.length === 1 && activity?.layout === 'explore') {
+          const explanation = JSON.parse(json);
+          const matching = isDeepStrictEqual(zone.explanation, explanation);
+          const active = indexGeneration.get(index), source = index.sha256;
+          if (matching && active && source && generationId(index) &&
+              activity.parts.some(part => part.work?.program && !part.work.program.bundle)) {
+            const entry = await readGuideProgram(guideObjectsDir(ws.root, source), active, source, page, zone)
+              .catch(() => { void checkGuideFiles(ws, source); });
+            if (entry && !await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book')) {
+              const programTicket = await programHealth.issue(ws, { active, revision: entry.revision, book: { source, zone: id } });
+              return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs: [entry.program],
+                ...(programTicket && { programTicket }) } };
+            }
+          }
+          const verified = !ws.sandbox && matching && await verifiedProgramPatch(index, page, zone);
+          if (ws.sandbox || verified) {
+            const programs = activity.parts.flatMap(p => p.work?.program ?? []);
+            const programTicket = verified && await programHealth.issue(ws, verified);
+            return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs, ...(programTicket && { programTicket }) } };
+          }
+        }
+      }
+      if (!json) return { status: 404, json: { error: 'not_found' } };
+      const { audio: _audio, ...script } = JSON.parse(json);
+      return { status: 200, body: Buffer.from(JSON.stringify(script)), contentType: 'application/json' };
     }
     if (p === '/api/kid/textbook/film' && method === 'GET') {
       const q = url.searchParams, k = q.get('k') ?? '';
@@ -1513,7 +1569,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const model = '/api/parent/books/guides?' + new URLSearchParams({ file: url.searchParams.get('file') ?? '', lesson: url.searchParams.get('lesson') ?? '' });
       return { status: 200, html: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>随书讲稿</title><link rel="stylesheet" href="/stage/guide-review.css"><div id="root" data-model="${esc(model)}"></div><script type="module" src="/stage/guide-review.js"></script></html>` };
     }
-    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
+    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload, body);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;
     const blr = await bailianRoute(method, p, ctx, body, who); if (blr) return blr;
@@ -1587,7 +1643,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 /** 这个进程的启动号:每个 JSON 响应都带(x-cotutor-boot)。页面轮询时见它变了 = 服务重起过(多半是换了新代码),空下来就自己重载——iPad 上下拉刷新常拉不到位 */
 const BOOT = Date.now().toString(36);
 
-export function createHandler(ctx: AppContext): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHandler(ctx: AppContext, checkGuides?: () => void): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     void (async () => {
       let r: RouteResult;
@@ -1613,6 +1669,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
+        // 只在家庭实际使用后唤醒后台，不让检查讲稿拖慢首屏、登录或打开课本。
+        if (checkGuides && r.status === 200 && req.headers['sec-fetch-site'] !== 'cross-site' &&
+            (req.method === 'GET' && (pathname === '/api/kid/home' || pathname === '/api/parent/books' ||
+              pathname === '/api/kid/textbook/lines' && !url.searchParams.has('generation')) ||
+             req.method === 'POST' && pathname === '/api/parent/member/login/poll'))
+          res.once('finish', checkGuides);
       } catch (err) {
         r = err instanceof UsageError ? { status: 400, json: { error: 'usage', message: err.message } } : { status: 500, json: { error: 'internal', message: err instanceof Error ? err.message : String(err) } };
         if (r.status === 500) console.error(err);

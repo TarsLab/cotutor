@@ -67,8 +67,9 @@ function store(query: string, refresh: () => void) {
 export type ProseStore = ReturnType<typeof store>;
 
 /** query 是这一课的定位，换课、换讲稿版本就重取 */
-export function useProseStore(session: GridSession | undefined, base: string | undefined, revision: string | undefined, on: boolean) {
-  const query = on && session && base && revision ? new URLSearchParams({ tutor: session.tutor, date: session.date, thread: session.thread, base, revision }).toString() : '';
+export function useProseStore(session: GridSession | undefined, base: string | undefined, revision: string | undefined, on: boolean, generation?: string) {
+  const query = on && session && base && revision ? new URLSearchParams({ tutor: session.tutor, date: session.date, thread: session.thread, base, revision,
+    ...(generation ? { generation } : {}) }).toString() : '';
   const [, refresh] = useReducer(n => n + 1, 0);
   const s = useMemo(() => store(query, refresh), [query]);
   useEffect(() => { void s.load(); }, [s]);

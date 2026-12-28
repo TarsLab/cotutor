@@ -2,6 +2,7 @@
  * 制包、开课和交题按题面独立验算口诀题。写在原格的示范只供核对，换卡游戏的
  * 两次演示和独立作答分别算，不能用演示的四道式子批改孩子抽到的另一张卡。
  */
+import { exerciseRegions, type ExerciseTree } from './book-regions.ts';
 import type { Zone } from './zones.ts';
 import { answerRegion } from './book-reasoning.ts';
 import { cardLines, machineTerms, missingTerm, type DivisionPlan } from './book-division.ts';
@@ -46,7 +47,7 @@ function solution(p: DivisionPlan) {
   }
 }
 
-export function divisionAnswers(p: DivisionPlan, q: Pick<Zone, 'regions' | 'explanation'>) {
+export function divisionAnswers(p: DivisionPlan, q: ExerciseTree & Pick<Zone, 'explanation'>) {
   const script = q.explanation, method = script?.methods[0], result = solution(p);
   if (!result || !script || !method) return;
   const { answers, fields = answers.map((_, i) => [i]), demos } = result;
@@ -73,9 +74,10 @@ export function divisionAnswers(p: DivisionPlan, q: Pick<Zone, 'regions' | 'expl
     }
   }
   const writes = method.steps.flatMap(s => s.write ?? []);
-  if (extra ? q.regions?.length || writes.length
-    : q.regions?.length !== cells.length || writes.length !== cells.length ||
-      cells.some((id, i) => !q.regions?.some(r => r.id === id && answerRegion(r)) ||
+  const regions = exerciseRegions(q);
+  if (extra ? regions.length || writes.length
+    : regions.length !== cells.length || writes.length !== cells.length ||
+      cells.some((id, i) => !regions.some(r => r.id === id && answerRegion(r)) ||
         !writes.some(w => w.at === id && w.text === answers[i]))) return;
   if (script.follow) {
     if (script.follow.entries.length !== demos.length) return;

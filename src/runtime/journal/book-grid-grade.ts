@@ -4,7 +4,7 @@
  */
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { localMathBlank, mathMark } from '../../schema/book-math-lesson.ts';
-import { mathLessonPlan } from '../../schema/book-activity.ts';
+import { explorePlan, listOfDigits, mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { checkDistance, distanceMark } from './book-distance-grade.ts';
@@ -35,6 +35,7 @@ import { readPianoPaper } from './piano-paper.ts';
 import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
 import { checkReasoning, type RowResult } from './book-reasoning-grade.ts';
+import { matchesDivisionPair, orderedDigits } from '../../schema/book-explore-math.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
 import { largePaper, readLargePaper } from './book-large-paper.ts';
 import { readSheet, updateSheet } from './book-ink.ts';
@@ -85,6 +86,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
   const sorting = sortingPlan(zone), length = lengthLessonPlan(zone);
   const math = mathLessonPlan(zone);
+  const explore = explorePlan(zone);
   const comparison = practice?.task === 'symbols' || length?.task === 'compare';
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
@@ -105,12 +107,12 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const { l, r, t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
-    const symbol = blank?.kind === 'text' || comparison || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
+    const symbol = blank?.kind === 'text' || comparison || (relation?.model.kind === 'split' || !!sharing || !!times || !!explore) && kind === 'character';
     const horizontal = (symbol || kind === 'fact' || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
     const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
     // 填四则符号时横笔本身就是减号，不能用其它符号的笔高门槛筛掉它。
-    const singleLine = (blank?.kind === 'text' || sharing?.task === 'operators' || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
+    const singleLine = (blank?.kind === 'text' || sharing?.task === 'operators' || explore && symbol || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
     const normal = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
     const floor = Math.min(normal, rule.inkFloors?.get(cells[i]) ?? normal);
     return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
@@ -169,6 +171,15 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
     if (math) {
       if (text.length && text.length <= 100) result[i] = text;
+      return;
+    }
+    if (explore) {
+      if (listOfDigits(explore, cells[i])) {
+        result[i] = orderedDigits(text) ?? '?';
+        return;
+      }
+      const normalized = text.replace(/[xX*]/g, '×').replaceAll('/', '÷').replace(/(?:…+|[.。·]{2,}|余)/gu, '……');
+      if (/^[0-9+×÷=<>()%:…\p{Script=Han}a-zA-Z-]{1,40}$/u.test(normalized)) result[i] = normalized;
       return;
     }
     if (campusPlan(zone)?.task === 'record') {
@@ -455,6 +466,19 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
         if (math) return gradeMathRow(math, group, values, rule.answers);
+        if (rule.alternatives) {
+          const choices = rule.alternatives.get(group[0]) ?? [group.map(id => rule.answers.get(id)!)];
+          const blurred = group.filter((_, i) => values[i] === '?');
+          if (blurred.length) return { verdict: 'unclear', corrections: blurred };
+          const pair = rule.divisionPairs?.get(group[0]);
+          if (pair) return matchesDivisionPair(pair, values)
+            ? { verdict: 'correct' } : { verdict: 'retry', corrections: group.filter(id => submitted.has(id)) };
+          // 即使只交了一部分，也须在同一种填法里同时成立。无须指定选哪一种装法。
+          const matches = choices.some(row => values.every((v, j) => v === undefined || row[j] === v));
+          if (matches) return { verdict: 'correct' };
+          const missing = group.filter((_, j) => values[j] !== undefined && !choices.some(row => row[j] === values[j]));
+          return { verdict: 'retry', corrections: missing.length ? missing : group.filter(id => submitted.has(id)) };
+        }
         if (length) return checkDistance(group[0], values[0], rule.answers.get(group[0])!);
         if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!), practice.material.words);

@@ -1,0 +1,77 @@
+/* 独立尝试用原教具的物件。位置按可用宽度换行，避免从预留的框数倒猜答案。 */
+.bk-try-lines {
+  display:flex; flex-direction:column; color:#225d66; line-height:1.5;
+  max-width:100%; font-variant-numeric:tabular-nums; text-wrap:balance; overflow-wrap:anywhere;
+}
+.bk-try-lines[data-vertical] {
+  text-align:right; white-space:pre; font-family:ui-monospace,monospace;
+  font-weight:600; line-height:1.36;
+}
+.bk-try-lines[data-vertical] > span:last-child { border-top:2px solid currentColor; }
+.bk-try-divide {
+  box-sizing:border-box; width:min(100%,750px); font-size:clamp(16px,2.2vw,22px);
+  padding:10px; border:1px solid #d5e7df; border-radius:20px; background:#f8fcfa;
+}
+.bk-try-instruction {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 18px;
+  margin-bottom:10px; color:#2d5b5f;
+}
+.bk-try-instruction button { font-size:inherit; min-height:44px; padding:6px 10px; }
+.bk-try-instruction button:disabled { opacity:.52; }
+.bk-try-loose,.bk-try-sets,.bk-try-sets > span,.bk-try-sets button > span {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center;
+}
+.bk-try-loose { width:fit-content; max-width:100%; margin:auto; min-height:44px; }
+.bk-try-divide[data-kind="pack"] .bk-try-loose { justify-content:start; max-width:min(100%,440px); }
+.bk-try-loose svg { flex:none; width:37px; height:37px; }
+.bk-try-loose button {
+  width:44px; height:44px; padding:0; border:0; min-height:44px; border-radius:10px; background:none;
+}
+.bk-try-loose button:active,.bk-try-sets button:active { background:#ffe5a3; }
+.bk-try-sets { gap:8px; }
+.bk-try-sets:not(:empty) { padding-top:10px; margin-top:10px; border-top:1px dashed #a6c6be; }
+.bk-try-sets > span { padding:5px; border:2px solid #65a69d; border-radius:16px; background:white; }
+.bk-try-sets svg { width:24px; height:24px; }
+.bk-try-sets button {
+  font-size:inherit; flex-direction:column; padding:5px; min-width:64px; min-height:82px;
+  border:2px dashed #65a69d; align-self:stretch;
+}
+.bk-try-sets button > span + span { max-width:98px; }
+.bk-try-sets button:not([data-size="0"]) { border-style:solid; background:#e7f4ed; }
+.bk-try-sets button:disabled { opacity:1; }
+@media (max-height:520px), (max-width:640px) {
+  .bk-try-divide { padding:6px; }
+  .bk-try-sets svg { width:20px; height:20px; }
+}
+
+.bk-try-dial { width:min(100%,32vh,315px); }
+.bk-try-play {
+  display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;
+  font-size:clamp(16px,2vw,22px);
+}
+.bk-try-play > svg { display:block; width:min(100%,760px); height:clamp(160px,32vh,344px); }
+.bk-try-play > svg[data-clock-play] { width:min(100%,34vh); }
+.bk-try-play .bk-clock-tools { max-width:100%; }
+.bk-try-play .bk-clock-tools button { padding:7px 10px; font-size:inherit; min-height:44px; }
+.bk-try-play .bk-clock-tools button[aria-pressed=true] { color:white; background:#08776c; }
+.bk-try-play.bk-abacus-play .bk-clock-tools button:first-child { grid-row:span 2; }
+.bk-try-content:has(.bk-try-play,.bk-try-divide) { padding-block:14px; gap:clamp(10px,2.4vh,22px); }
+@media (max-width:680px) {
+  .bk-try-play.bk-abacus-play .bk-clock-tools button { padding:4px; font-size:14px; min-width:0; }
+  .bk-try-play .bk-clock-tools button { padding-inline:7px; }
+}
+
+.bk-try-play.bk-try-counter { width:min(100%,63vh,580px); gap:3px; container-type:inline-size; }
+.bk-try-play.bk-try-counter > svg { width:100%; height:auto; }
+.bk-try-rods { position:relative; width:100%; height:44px; }
+.bk-try-rods button {
+  box-sizing:border-box; position:absolute; transform:translateX(-50%); min-width:44px; width:13%; height:44px;
+  min-height:44px; padding:0; font-size:25px; font-weight:500; line-height:1;
+}
+.bk-try-rods button:disabled { opacity:.5; }
+/* 五档珠子的中心距为纸宽的 17.5%。不足 44px 时并排分配触区，防止相邻按钮重叠。 */
+@container (max-width:252px) {
+  .bk-try-rods { display:flex; justify-content:center; }
+  .bk-try-counter .bk-try-rods button { position:static; transform:none; flex:0 0 44px; }
+}
+.bk-try-counter .bk-clock-tools { align-items:center; margin-top:6px; gap:12px; }

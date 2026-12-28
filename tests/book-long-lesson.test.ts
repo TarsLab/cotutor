@@ -1,4 +1,4 @@
-/** 按二上、三下和最长单元的实际页数合成课本，核对从旧版 13、18、20 页续课、原页笔迹和旧录像的文字层。 */
+/** 按二上、二下、三下和最长单元的实际页数合成课本，核对从旧版 13、18、20 页续课、原页笔迹和旧录像的文字层。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -32,6 +32,7 @@ try {
     lessons: [
       { title: '表内乘法', kind: 'lesson', unit: null, no: null, from: 10, to: 29, pages: [10, 29] },
       { title: '表内除法', kind: 'lesson', unit: null, no: null, from: 30, to: 48, pages: [30, 48] },
+      { title: '万以内数的认识', kind: 'lesson', unit: null, no: null, from: 49, to: 71, pages: [49, 71] },
       { title: '乘除法', kind: 'lesson', unit: null, no: null, from: 73, to: 90, pages: [73, 90] },
       { title: '除数是一位数的除法', kind: 'lesson', unit: null, no: null, from: 91, to: 119, pages: [91, 119] },
       { title: '最长单元', kind: 'lesson', unit: null, no: null, from: 120, to: 158, pages: [120, 158] },
@@ -53,7 +54,7 @@ try {
       assert.equal(r.status, 200);
       assert.equal((r.json as { pages: unknown[] }).pages.length, count);
     }
-    for (const count of [12, 14, 17, 19, 21, 28, 29, 38, 40]) {
+    for (const count of [12, 14, 17, 19, 21, 22, 24, 28, 29, 38, 40]) {
       if (count !== length) assert.equal((await lines(first, count)).status, 404);
     }
     for (const count of [...history, length]) {

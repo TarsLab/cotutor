@@ -35,12 +35,21 @@ export function bookPlan(zone: string) {
 }
 // 这些题的手写格使用整张卷面定位。点击和摆放操作直接读存下的笔迹。
 export function usesFullPaper(layout: GuideActivity['layout']) {
-  return ['mathLesson', 'lengthLesson', 'campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);
+  return ['mathLesson', 'explore', 'lengthLesson', 'campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);
 }
 export type MathLessonPlan = Extract<CompiledActivity, { layout: 'mathLesson' }>;
 export function mathLessonPlan(zone: string) {
   const p = bookPlan(zone);
   if (p?.layout === 'mathLesson') return p;
+}
+export type ExplorePlan = Extract<CompiledActivity, { layout: 'explore' }>;
+export function explorePlan(zone: string): ExplorePlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'explore') return p;
+}
+export function listOfDigits(plan: ExplorePlan, cell: string) {
+  const index = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
+  return index >= 0 && plan.parts.some((p, i) => p.inequality && plan.fields[i][1] === index);
 }
 export type LengthLessonPlan = Extract<CompiledActivity, { layout: 'lengthLesson' }>;
 export function lengthLessonPlan(zone: string): LengthLessonPlan | undefined {
@@ -158,6 +167,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
     const k = p.parts.flatMap(part => part.blanks)[index].kind;
     return k === 'expression' || k === 'fraction' ? 'equation' : k === 'text' ? 'unit' : 'digits';
   }
+  if (p.layout === 'explore') return p.parts.flatMap(part => part.slots)[index].as;
   if (p.layout === 'lengthLesson') {
     const { mode } = distanceLayouts[p.task];
     return mode === 'sign' ? 'character' : mode === 'unit' ? 'unit' : 'digits';

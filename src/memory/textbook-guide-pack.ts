@@ -1,6 +1,7 @@
 /** 制作工具和会员上架器从逐题源稿和可选的单篇动景重建单元。题区、原页和示范格改变后须重新核定位置。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { exerciseRegions } from '../schema/book-regions.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
 import { BookSceneSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
@@ -56,7 +57,8 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
     try {
       const q = GuideSourceSchema.parse(JSON.parse(text));
       const target = anchors.get(q.zone);
-      if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone))
+      const nested = 'explanation' in q ? q.explanation.nested : undefined;
+      if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone, nested))
         throw new Error('原页或题区已改变，请核对定位');
       // 家庭已有这一页时，安装会沿用旧页，写在这里的讲稿就到不了孩子那里。
       if (target.page.fallback) throw new Error('这一页标着底页，写了讲稿就要去掉 fallback');
@@ -77,7 +79,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
         if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };
         continue;
       }
-      const errors = explanationProblems(q.explanation, q.activity?.layout === 'mathLesson' ? zoneRegions(target.zone) : target.zone.regions ?? [], target.zone.box);
+      const errors = explanationProblems(q.explanation, q.activity?.layout === 'mathLesson' ? zoneRegions(target.zone) : exerciseRegions(target.zone, nested), target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));

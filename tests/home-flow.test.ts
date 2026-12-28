@@ -2,9 +2,17 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { homePaperFrame } from '../src/ui/kid/home-panels.ts';
+import { panelSpread } from '../src/shared/panels.ts';
 import { check, done } from './_check.ts';
 import { kidSend as liveSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
+
+for (const [width, height] of [[522, 174], [798, 215], [905, 240], [344, 320], [644, 848]]) {
+  const paper = homePaperFrame(width, height);
+  const book = panelSpread([{ id: '二下', tier: '大', shape: '常竖', minShort: 76 }], paper).groups[0]?.cells[0]?.rect;
+  check('本地课本的题签留在首屏 ' + width + '×' + height, !!book && book.w >= 76 && book.h <= height + .01);
+}
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-home-flow-')));
 process.env.HOME = home;

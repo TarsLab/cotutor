@@ -67,6 +67,12 @@ export const MemberQuerySchema = z.strictObject({
 }).refine(q => !!q.grade === !!q.term, '年级和学期要一起给');
 export const MemberCatalogSchema = z.strictObject({ items: z.array(MemberItemSchema) }).refine(c => unique(c.items.map(i => i.id)));
 export const MemberDownloadRequest = z.strictObject({ cotutor: MemberVersion });
+/** 仅用于已装讲稿的撤回通知。旧服务缺少版本、权限或返回任意错误均不能触发本地回退。 */
+export const GuideWithdrawalSchema = z.strictObject({
+  reason: z.literal('guide_withdrawn'), source: z.string().regex(/^[0-9a-f]{64}$/),
+  extractor: z.int().positive(), revision: z.int().positive(),
+  withdrawn: z.array(z.int().positive()).min(1).max(1000),
+}).refine(r => r.withdrawn.includes(r.revision) && new Set(r.withdrawn).size === r.withdrawn.length);
 export const MemberErrorSchema = z.strictObject({
   reason: z.string(), message: z.string().min(1).optional(), minCotutor: MemberVersion.optional(), retryAt: timestamp.optional(),
 });

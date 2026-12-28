@@ -2,7 +2,7 @@
  * 家长「看一课」按课堂实际挑中的页和分块给预览，点的位置换成课堂坐标后判断。
  * GET /api/parent/books/lesson?file&lesson[&tutor]。加 page、x、y（页上千分比）取这一下的结果。
  * POST /api/parent/books/say。家长按 {b,lesson,zone,tutor,version} 念已存的块，工作台用 {b|w,text} 试听草稿。
- * GET /api/parent/books/guide-read?file&lesson&zone&method[&tutor][&audio=1]。一种讲法整条合成，供家长审讲稿时试听。
+ * GET /api/parent/books/guide-read?file&lesson&zone&method[&version][&tutor][&audio=1]。家长按讲法试听，version 对应打开的预览。
  */
 import { createHash } from 'node:crypto';
 import { bookGuideAreas, guideHit } from '../../chalk/kit/book-guide.ts';
@@ -29,6 +29,7 @@ import {
 } from '../../schema/index.ts';
 import { loadBook, previewLessons } from '../textbook-editor.ts';
 import type { RouteResult } from './app.ts';
+import { guideTrack } from './guide-track.ts';
 
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });
 const ok = (json: unknown): RouteResult => ({ status: 200, json });
@@ -235,25 +236,32 @@ export async function guidePreview(ws: Workspace, file: string, lesson: string |
   const { book, title, pages, picked } = got;
   const generation = indexGeneration.get(book.index);
   const meta = generation && await readZoneBook(generation);
-  return ok({ title, family: true, file, lesson, source: book.index.sha256, pdf: '/api/kid/textbook/pdf?' + new URLSearchParams({ b: file }),
+  return ok({ title, family: true, file, lesson, version: got.version, source: book.index.sha256, pdf: '/api/kid/textbook/pdf?' + new URLSearchParams({ b: file }),
     revision: meta ? meta.pack?.revision : undefined, commit: meta ? meta.pack?.commit : undefined,
     pages: pages.map(p => ({ ...zonesKidPage(picked.pages.find(z => z.page === p.n) ?? { page: p.n, zones: [] }), printed: p.printed })),
   });
 }
 
-/** 家长审讲稿时试听：整种讲法一条配音，回每一步从第几毫秒起；没配点读声或合成失败 404，页面改用估时。 */
+/** 整种讲法一条配音，回每一步从第几毫秒起。有随题录音时只读本地，旧题仍用老师的点读声。 */
 export async function guideReadPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
   const got = await pickedLesson(ws, file, q.get('lesson'));
   if (!got) return error(404, '找不到这一课');
-  const tutor = matchingTutor(ws, file, q.get('tutor'));
-  const voice = tutor && cardVoice(ws.config.tutors, tutor);
-  if (!voice) return error(404, '没有配点读的声音');
+  if (q.has('version') && q.get('version') !== got.version) return error(409, '讲稿已更新，请重新打开再试听');
   const { pages, picked } = got;
   const id = q.get('zone');
   let at: { page: number; script: NonNullable<Zone['explanation']> } | undefined;
   for (const sheet of picked.pages) walkZones(sheet.zones, z => { if (z.id === id && z.explanation) at ??= { page: sheet.page, script: z.explanation }; });
   const preset = at?.script.methods.find(m => m.id === q.get('method'));
   if (!at || !preset) return error(404, '这道题没有这种讲法');
+  if (at.script.audio) {
+    const track = await guideTrack(ws, got.book.index.sha256, at.script, preset.steps, 'parent');
+    if (!track) return error(404, '讲稿录音不完整，请重新安装');
+    const { file, ...meta } = track;
+    return q.get('audio') === '1' ? { status: 200, file, contentType: 'audio/mpeg' } : ok(meta);
+  }
+  const tutor = matchingTutor(ws, file, q.get('tutor'));
+  const voice = tutor && cardVoice(ws.config.tutors, tutor);
+  if (!voice) return error(404, '没有配点读的声音');
   const read = [{ no: 1, line: { n: at.page, i: -1 }, rows: [], sents: preset.steps.map((s) => s.say) }];
   const r = await synthesizeTimed({ text: readLessonText(read), voice }, { cacheDir: ws.dirs.tts, env: process.env });
   if (!r.file) return error(404, r.error ?? '没合成出来');

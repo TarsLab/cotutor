@@ -3,6 +3,7 @@
  * 题稿不用另抄一份组数，示范里写出的得数也不能拿来推算题面。
  */
 import { publicMathLesson } from './book-math-lesson-source.ts';
+import { publicExplore } from './book-explore-source.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
@@ -25,6 +26,7 @@ import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
   if (a.layout === 'mathLesson') return publicMathLesson(a, script);
+  if (a.layout === 'explore') return publicExplore(a, script);
   if (a.layout === 'study') return publicStudy(a, script);
   if (a.layout === 'connections') return publicConnection(a, script);
   if (a.layout === 'lengthLesson') return publicDistance(a, script);

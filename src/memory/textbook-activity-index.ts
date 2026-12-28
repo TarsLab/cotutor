@@ -2,6 +2,8 @@
  * 整册数学互动题的来源和安装约束。公开题面从本代讲稿编译，旧包仍要核对内置讲词适配的题面。
  * 本地可单独导入一课。会员整册必须覆盖全部正文，部分包里的底页不能代替将要更新的题。
  */
+import { createHash } from 'node:crypto';
+import { projectCell } from '../schema/book-explore-work.ts';
 import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,7 +16,7 @@ import { activities } from '../schema/book-activity-data.ts';
 import { divisionAnswers } from '../schema/book-division-check.ts';
 import { isDivision } from '../schema/book-division.ts';
 import { followProblems } from '../schema/book-follow.ts';
-import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { MATH_2B_SOURCE, paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
@@ -43,6 +45,7 @@ type Content = ZonePack['content'];
 
 export function interactiveMath(content: Content) {
   if (content.layout !== 'math') return false;
+  if (content.source.sha256 === MATH_2B_SOURCE) return true;
   if (content.source.sha256 === SQUARES_SOURCE) return content.revision >= 36;
   // 纯分块、普通讲解仍可单独安装。新册只要有一道互动题，就按随书协议核对。
   const hasActivity = (q: PackedZone): boolean =>
@@ -56,15 +59,23 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const legacy = sourceId === SQUARES_SOURCE;
   if (!legacy && !script?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
   const normalized = legacy && activity ? normalizedActivity(q.id, activity) : activity;
+  if (sourceId === MATH_2B_SOURCE && activity?.groups.length && !q.teacher?.feedback) throw new Error(q.id + '：交卷题缺少讲评');
   if (normalized?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
   if (normalized?.layout === 'illustration' && printed !== undefined && printed !== normalized.printed) throw new Error(q.id + '：原图题页码与底页不符');
-  const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } });
+  const problems = activityProblems(normalized === activity ? q : { ...q, teacher: { ...q.teacher, activity: normalized } },
+    printed === undefined);
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!normalized || !script || !main || !q.teacher?.teaching ||
       (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' &&
+        !(q.kind === 'table' && normalized.layout === 'explore') &&
         !(normalized.layout === 'mathLesson' && (q.kind === 'group' || q.kind === 'figure' || q.kind === 'note' || q.kind === 'table' || q.kind === 'bubble')) &&
         !(q.kind === 'group' && normalized.layout === 'relations' && normalized.model.kind === 'reflection')))
     throw new Error(q.id + '：无效的互动题');
+  if (normalized.layout === 'explore') for (const part of normalized.parts) {
+    const program = part.work?.program;
+    if (program?.bundle && createHash('sha256').update(program.bundle.source).digest('hex').slice(0, 16) !== program.id)
+      throw new Error(q.id + '：程序版本与脚本不符');
+  }
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
@@ -94,7 +105,10 @@ export function activityIndex(content: Content, whole = true) {
   // 修订号只在同一原件内有意义。二上的旧稿按当时的门槛检查，其余册从首版交齐参数。
   const legacy = content.source.sha256 === SQUARES_SOURCE;
   const revision = legacy ? content.revision : Infinity;
-  const printed = new Set(content.pages.map(p => p.printed));
+  const lower = content.source.sha256 === MATH_2B_SOURCE;
+  const printed = new Set(content.pages.filter(p => !p.fallback).map(p => p.printed));
+  if (lower && whole && Array.from({ length: 97 }, (_, i) => i + 1).some(n => !printed.has(n)))
+    throw new Error('请用完整的 97 页讲稿，不能用局部样包发布整册');
   if (legacy && whole && Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
     throw new Error('请用完整的 100 页讲稿，不能用局部样包发布整册');
   if (!legacy && whole) {
@@ -110,6 +124,7 @@ export function activityIndex(content: Content, whole = true) {
     for (const child of q.children ?? []) visit(child, page);
     const activity = q.teacher?.activity;
     if (!activity) {
+      if (lower && (q.kind === 'problem' || q.kind === 'example')) throw new Error(q.id + '：缺少互动题');
       if (revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
       if (!legacy && whole && !q.cont && (q.kind === 'problem' || q.kind === 'example'))
         throw new Error(q.id + '：整题缺少互动配置');
@@ -136,17 +151,30 @@ export function activityIndex(content: Content, whole = true) {
   const interactive = new Set<number>();
   for (const page of content.pages) {
     if (!whole && page.fallback) continue;
+    if (lower && page.printed && page.page !== page.printed + 5) throw new Error('印刷页与二下原件不符：' + page.printed);
     const before = rows.size;
     for (const q of page.zones) visit(q, page);
     if (rows.size > before) interactive.add(page.page);
-    else if (revision >= 36 && page.printed && (legacy ? page.printed <= 100 : whole))
+    else if (revision >= 36 && page.printed && (legacy ? page.printed <= 100 : lower ? page.printed <= 97 : whole))
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
   // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
-  const notes = new Set<string>();
+  const notes = new Set<string>(), projects = new Map<string, string>();
   for (const [zone, plan] of rows) {
+    if (plan.layout === 'explore') for (const { work } of plan.parts) {
+      const p = work?.project;
+      if (!p) continue;
+      const owners = content.lessons.filter(l => !l.parent && l.pages[0] === p.owner &&
+        plan.page >= p.owner && plan.page <= l.pages[1]);
+      if (owners.length !== 1 || !content.pages.some(s => s.page === p.owner && !s.fallback))
+        throw new Error(zone + '：共享作品须归本单元的首页');
+      const key = p.owner + '.' + p.id, spec = JSON.stringify([p.title, p.sheets, work.pages]);
+      if (projects.has(key) && projects.get(key) !== spec) throw new Error(zone + '：同一作品册的页名或顺序不同');
+      projects.set(key, spec);
+    }
     for (const id of paperNotes(zone, plan)) {
-      if (notes.has(id)) throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
+      if (notes.has(id) && !projectCell(id))
+        throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
       notes.add(id);
     }
   }
@@ -154,7 +182,7 @@ export function activityIndex(content: Content, whole = true) {
   for (const [zone, plan] of rows) {
     for (const cell of [...plan.groups.flat(), ...('notes' in plan ? plan.notes ?? [] : [])]) {
       const id = plan.page + '.' + cell;
-      if (notes.has(id)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
+      if (notes.has(id) || projectCell(id, plan.page)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
       if (fields.has(id)) throw new Error(zone + '：同页多题使用同一个作答格或记录格 ' + cell);
       fields.add(id);
     }

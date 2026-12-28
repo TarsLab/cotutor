@@ -53,6 +53,7 @@ interface Review {
   unit?: string;
   units?: { id: string; title: string }[];
   family?: boolean;
+  version?: string;
   file?: string;
   lesson?: string;
 }
@@ -499,7 +500,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     return () => ro.disconnect();
   }, []);
   /** 家长端点了题但配音的时刻还没取到：取到再放（声音已在手势里解锁） */
-  const [autoplay, setAutoplay] = useState<{ key: string; from: number } | null>(null);
+  const [autoplay, setAutoplay] = useState<{ key: string; from: number; clip?: Clip } | null>(null);
   useEffect(() => () => player.current?.stop(), []);
 
   const page = model.pages.find((p) => p.page === pageNo)!;
@@ -534,7 +535,10 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   // 家长端：取这种讲法整条配音的每一步时刻
   const trackKey = method && zone ? zone.id + '|' + method.id : '';
   const audioFor = (z?: Zone, m?: GuideMethod) =>
-    family && model.file && model.lesson && z && m ? new URLSearchParams({ file: model.file, lesson: model.lesson, zone: z.id, method: m.id }) : null;
+    family && model.file && model.lesson && z && m ? new URLSearchParams({
+      file: model.file, lesson: model.lesson, zone: z.id, method: m.id, ...(model.version && { version: model.version }),
+    }) : null;
+  const recorded = family && !!zone?.explanation?.audio;
   const audioQuery = audioFor(zone, method);
   useEffect(() => {
     if (!audioQuery || exact[trackKey]) return;
@@ -546,7 +550,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
           live &&
           setExact((x) => ({
             ...x,
-            [trackKey]: { times: j.times, end: j.end, exact: true, src: '/api/parent/books/guide-read?' + audioQuery + '&audio=1' },
+            [trackKey]: { times: j.times, end: j.end, exact: true, recorded, src: '/api/parent/books/guide-read?' + audioQuery + '&audio=1' },
           })),
         () => live && setExact((x) => ({ ...x, [trackKey]: 'none' }))
       );
@@ -556,7 +560,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackKey, family]);
   const got = exact[trackKey];
-  const track: Track | null = method ? (got && got !== 'none' ? got : { ...estimateTimes(method.steps), exact: false }) : null;
+  const track: Track | null = method ? (got && got !== 'none' ? got : { ...estimateTimes(method.steps), exact: false, recorded }) : null;
   const prevTrack: Track | null = prevMethod ? { ...estimateTimes(prevMethod.steps), exact: false } : null;
   const about = track && !track.exact ? '约' : '';
 
@@ -594,6 +598,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
 
   function select(n: number, id: string, m = '', s = 0) {
     player.current?.stop();
+    setAutoplay(null);
     setPlaying(null);
     setStatus('');
     setComposer(null);
@@ -604,6 +609,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   }
   function park(s: number) {
     player.current?.stop();
+    setAutoplay(null);
     setPlaying(null);
     setSpot({ step: s, from: 0, fraction: 1, version: 'now' });
   }
@@ -629,12 +635,12 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     setStatus('');
     if (family && audioFor(z, m) && have === undefined) {
       player.current!.unlock();
-      setAutoplay({ key, from: s });
+      setAutoplay({ key, from: s, clip });
       setPlaying('now');
       setSpot({ step: s, from: s, fraction: 0, version: 'now' });
       return;
     }
-    const t = have && have !== 'none' ? have : { ...estimateTimes(m.steps), exact: false };
+    const t = have && have !== 'none' ? have : { ...estimateTimes(m.steps), exact: false, recorded: family && !!z.explanation?.audio };
     setPlaying('now');
     setSpot({ step: s, from: clip?.from ?? s, clip, fraction: 0, version: 'now', ms: at ?? t.times[s] });
     player.current!.setRate(rate);
@@ -643,7 +649,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   useEffect(() => {
     if (!autoplay || exact[autoplay.key] === undefined || autoplay.key !== trackKey) return;
     setAutoplay(null);
-    playFrom(autoplay.from);
+    playFrom(autoplay.from, undefined, zone, method, autoplay.clip);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoplay, exact, trackKey]);
   function playStep(which: Version[]) {
@@ -660,6 +666,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   function toggle() {
     if (playing) {
       player.current!.stop();
+      setAutoplay(null);
       setPlaying(null);
       setSpot((p) => ({ ...p, version: 'now' }));
       return;
@@ -897,7 +904,9 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
         {rate}×
       </button>
       <span className="voice">
-        {track.exact
+        {recorded
+          ? got === undefined ? '正在取随题录音……' : track.exact ? '随题录音' : '录音不可用，只放字幕和动作'
+          : track.exact
           ? family
             ? '用孩子老师的声音，和孩子听到的一样'
             : '老师点读声 · 和孩子端同一条配音'

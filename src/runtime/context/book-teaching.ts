@@ -163,7 +163,7 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
 
 function validCell(q: Zone, cell: string) {
   return attachedCell(q.id, cell) || zoneRegions(q).some(r => pageNumber(q.id) + '.' + r.id === cell &&
-    answerRegion(r));
+    answerRegion(r, false, q.teacher?.activity));
 }
 
 function screen(s: Square, index: number, { rows, cols }: GridSeries) {

@@ -405,7 +405,7 @@ export function activityProblems(q: Item): string[] {
   }
   const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || (a.layout !== 'mathLesson' && regions.length !== printed.length) ||
-    printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))
+    printed.some(id => !regions.some(r => r.id === id && answerRegion(r, false, a))))
     errors.push('作答格与原题不符，附卷需页边入口');
   if (a.layout === 'reasoning') {
     const def = assignments[a.task];

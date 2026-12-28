@@ -146,8 +146,20 @@ export const assignments: Record<ReasoningTask, Assignment> = {
   transfer: { ...twoSteps, starts: 4 },
 };
 
+// 只有配了“打勾或留空”单选的原框才是数学答格。自评、观察记录和没编讲稿的框仍可自由画。
+export function printedTick(plan: GuideActivity | undefined, id: string) {
+  if (plan?.layout !== 'mathLesson' || !plan.printed.includes(id)) return false;
+  const slot = plan.groups.flat().indexOf(id);
+  return slot >= 0 && plan.parts.some((part, i) => {
+    const field = part.blanks[plan.fields[i]?.indexOf(slot)];
+    return field?.kind === 'choice' && field.onPage && !field.many && field.choices.length === 2 &&
+      !!field.unmarked && field.choices.includes(field.unmarked);
+  });
+}
+
 // 编者量出的算式横线没有印刷格型。孩子端已去掉量图来源，和课本画布一样按空格定位。
-export function answerRegion(r: ZoneRegion, kid = false) {
+export function answerRegion(r: ZoneRegion, kid = false, plan?: GuideActivity) {
+  if (r.kind === 'tick') return printedTick(plan, r.id);
   return r.kind === 'write' && (r.cell === 'blank' || r.cell === 'table' ||
     (!r.cell && !r.tian && (kid || r.src === 'measured')));
 }

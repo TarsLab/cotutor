@@ -30,7 +30,7 @@ export function practicePage(guides: BookGuideArea[]) {
     const regions = nestedCells(plan) ? area.regions : area.ownRegions ?? area.regions;
     const ids = pageCellNames(plan);
     if ((plan.layout !== 'mathLesson' && regions.length !== ids.length) || ids.some(id => !regions.some(r =>
-      r.id === id && answerRegion(r, true)))) return [];
+      r.id === id && answerRegion(r, true, plan)))) return [];
     const parts = pageParts(zone);
     const steps = area.script.methods[0].steps;
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);

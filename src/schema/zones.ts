@@ -16,6 +16,7 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
+import { printedTick } from './book-reasoning.ts';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
@@ -324,7 +325,16 @@ export function zonePageProblems(p: ZonePage): string[] {
 
 /** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐法、逐问或独立备课。 */
 function visiblePage(p: ZonePage, review: boolean): ZonePage {
-  const region = (r: ZoneRegion): ZoneRegion => ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
+  // 只把有单选绑定的勾框在显示页映射成可点空格，底稿、页码和区域标识仍照原样。
+  const ticks = new Set<string>();
+  walkZones(p.zones, z => {
+    const activity = z.teacher?.activity;
+    if (activity?.layout === 'mathLesson' && activity.printed.length)
+      for (const r of zoneRegions(z)) if (r.kind === 'tick' && printedTick(activity, r.id)) ticks.add(r.id);
+  });
+  const region = (r: ZoneRegion): ZoneRegion => r.kind === 'tick' && ticks.has(r.id)
+    ? { id: r.id, kind: 'write', cell: 'blank', label: '格', box: r.box }
+    : ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
   const zone = (z: Zone): Zone => ({
     id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),

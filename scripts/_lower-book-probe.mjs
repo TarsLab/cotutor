@@ -26,6 +26,7 @@ import { verifyGuidePrograms } from '../src/schema/guide-programs.ts';
 import { zoneFile } from '../src/schema/zones.ts';
 import { next as trial } from '../tests/_signed-program.ts';
 
+const initialFiles = r => [...r.units, ...r.audio, ...r.programs, ...r.resources ?? []];
 const questions = release => release.units.flatMap(u => u.parts.questions);
 const spinner = release => release.programs.find(p => p.zone === trial.zone);
 const total = rows => rows.reduce((n, f) => n + f.bytes, 0);
@@ -101,7 +102,7 @@ async function upgradeTrial(cloud, home, pdf, bytes) {
     checkFiles([], '试点页手校保护');
     writeFileSync(page, saved);
     await visit(true, [[null, 200]]);
-    checkFiles([...first.units, ...first.audio, ...first.programs], '试点转整册');
+    checkFiles(initialFiles(first), '试点转整册');
     const installed = active();
     assert.notEqual(installed, original);
     assert.equal(await programPatchStatus(ws, source), undefined);
@@ -149,7 +150,7 @@ async function upgradeBasic(cloud, home, pdf, path) {
     checkFiles([], '基础分块有手校时不请求整册');
     writeFileSync(page, raw);
     await visit(true, [[null, 200]]);
-    checkFiles([...first.units, ...first.audio, ...first.programs], '纯分块家庭自动取得整册');
+    checkFiles(initialFiles(first), '纯分块家庭自动取得整册');
     assert.notEqual(active(), prior);
     await tap(active(), spinner(first), true);
     assert.ok(readFileSync(page).equals(raw));
@@ -158,7 +159,6 @@ async function upgradeBasic(cloud, home, pdf, path) {
 }
 
 export async function check([pdf, base, script, line, trialPath, basic], keys) {
-  assert.equal(PACKAGE_VERSION, '0.6.9');
   const home = probeDir('cotutor-member-probe-');
   let cloud, current, clean;
   try {
@@ -166,6 +166,7 @@ export async function check([pdf, base, script, line, trialPath, basic], keys) {
     const { first } = cloud;
     verifyGuidePrograms(first);
     assert.equal(first.source, source);
+    assert.equal(PACKAGE_VERSION, first.resources ? '0.6.10' : '0.6.9');
     assert.equal(first.minCotutor, PACKAGE_VERSION);
     assert.equal(first.units.length, 7);
     assert.equal(questions(first).length, 302);
@@ -181,7 +182,7 @@ export async function check([pdf, base, script, line, trialPath, basic], keys) {
     checkFiles([], '新家庭只有试点权限');
     cloud.ownsBook = true;
     await visit(true, [[null, 200]]);
-    checkFiles([...first.units, ...first.audio, ...first.programs], '新家庭自动首装');
+    checkFiles(initialFiles(first), '新家庭自动首装');
     assert.equal(await revision(), first.revision);
     assert.equal(Object.keys((await readZoneBook(root)).pages).length, 97);
     const old = active();

@@ -3,12 +3,11 @@
  * 这里只接收题面条件。没有自动分组、示范答案或写入答卷的路径。
  */
 import type { ExplorePart, ExploreTool } from '../../schema/book-explore-source.ts';
-import type { Column } from '../../schema/book-explore-abacus.ts';
+import { usesAbacus, type Column } from '../../schema/book-explore-abacus.ts';
 import { clockFacts, type Hand } from '../../schema/book-explore-clock.ts';
-import { ClockPlay, Dial } from './book-explore-clock.tsx';
+import { AbacusPlay, ClockPlay, Dial } from './book-explore-instrument.tsx';
 import { RankPlay } from './book-explore-rank.tsx';
 import { AxisPlay } from './book-explore-axis.tsx';
-import { AbacusPlay } from './book-explore-abacus.tsx';
 import { countingStart } from '../../schema/book-explore-place.ts';
 import { CounterTry } from './book-explore-place.tsx';
 import type { Scratch } from './book-explore-scratch.tsx';
@@ -101,7 +100,7 @@ export function TryMaterial({ part, ...props }: TryProps & { part: ExplorePart }
   // 数轴和跳格题保留原图。指明上珠或下珠的题用算盘，十进位计数器不区分两类珠子。
   if (tool.kind === 'place' && tool.mode === 'count' && !part.crop) {
     const start = countingStart(tool, part.prompt, part.lines);
-    if (part.prompt.includes('算盘') && /[上下]珠/.test(part.prompt))
+    if (usesAbacus(part))
       return <AbacusPlay tool={{ kind: 'abacus', mode: 'read', amount: start, offset: 0 }} trial={props} paused={props.paused}/>;
     return <CounterTry tool={tool} start={start} {...props}/>;
   }

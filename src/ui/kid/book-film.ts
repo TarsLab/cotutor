@@ -81,7 +81,7 @@ export const FILM_JS = String.raw`
     const info = await api('GET', url).catch(() => null);
     if ((!info?.available && !info?.canvas) || RD.menu !== menu || menu.filmTitle !== k || LS.l?.at !== page.id) return;
     if (info.canvas) menu.landscape = url + '&play=landscape';
-    if (info.available) menu.film = { video:url + '&play=1', canvas:info.canvas ? url + '&play=canvas' : null };
+    if (info.available) menu.film = { video:url + '&play=1', canvas:info.canvas && !info.landscapeOnly ? url + '&play=canvas' : null };
     lsShow();
   };
   const filmUnload = () => {

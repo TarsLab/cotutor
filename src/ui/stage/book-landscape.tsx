@@ -6,10 +6,9 @@ import { Fragment, forwardRef, useImperativeHandle, useLayoutEffect, useRef, use
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { BOOK_W, type BookSheet, type ReadPart } from '../../chalk/index.ts';
 import type { LandscapeDesign } from '../../schema/index.ts';
+import type { SceneLayers } from '../../schema/scene-layers.ts';
 import { loadLib } from './pdf.ts';
 import type { LandscapeEvent, LandscapeFrame } from './protocol.ts';
-import { createLandscapePainter } from './lushan-background.ts';
-import { createTowerPainter } from './tower-background.ts';
 import { createPeaksPainter } from './peaks-background.ts';
 import { createWellPainter } from './well-background.ts';
 import { createHazePainter } from './haze-background.ts';
@@ -162,7 +161,6 @@ import { createLotusleafPainter } from './lotusleaf-background.ts';
 import { createStormsignsPainter } from './stormsigns-background.ts';
 import { createDuckweedPainter } from './duckweed-background.ts';
 import { createMagpiesPainter } from './magpies-background.ts';
-import { createBudtipPainter } from './budtip-background.ts';
 import { createSandfoamPainter } from './sandfoam-background.ts';
 import { createInsectyardPainter } from './insectyard-background.ts';
 import { createFireflywalkPainter } from './fireflywalk-background.ts';
@@ -306,10 +304,12 @@ function paperBand(kind: LandscapeDesign['renderer'] | undefined, index: number)
 }
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean, presence?: number, foot?: number, viewportTop?: number) => void;
-function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number): Paint {
+async function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number, layers?: SceneLayers): Promise<Paint> {
+  // 同一册的新版图层和旧稿画笔只取其一。坏图层让出原页，避免用另一版画法套用本代素材。
+  if (layers !== undefined) return (await import('./scene-painter.ts')).createScenePainter(canvas, ink, d, layers);
   switch (d.renderer) {
-    case 'waterfall': return createLandscapePainter(canvas, ink, d.art);
-    case 'tower': return createTowerPainter(canvas, ink, d.art);
+    case 'waterfall': return (await import('./lushan-background.ts')).createLandscapePainter(canvas, ink, d.art);
+    case 'tower': return (await import('./tower-background.ts')).createTowerPainter(canvas, ink, d.art);
     case 'peaks': return createPeaksPainter(canvas, ink, d.art, offset);
     case 'well': return createWellPainter(canvas, ink, d.art);
     case 'haze': return createHazePainter(canvas, ink, d.art, offset);
@@ -454,7 +454,7 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'stormsigns': return createStormsignsPainter(canvas, ink, d.art, offset);
     case 'duckweed': return createDuckweedPainter(canvas, ink, d.art, offset);
     case 'magpies': return createMagpiesPainter(canvas, ink, d.art, offset);
-    case 'budtip': return createBudtipPainter(canvas, ink, d.art, offset);
+    case 'budtip': return (await import('./budtip-background.ts')).createBudtipPainter(canvas, ink, d.art, offset);
     case 'sandfoam': return createSandfoamPainter(canvas, ink, d.art, offset);
     case 'insectyard': return createInsectyardPainter(canvas, ink, d.art, offset);
     case 'fireflywalk': return createFireflywalkPainter(canvas, ink, d.art, offset);
@@ -509,7 +509,7 @@ function usableDesign(design: LandscapeDesign | undefined): design is LandscapeD
 export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLandscape({ page, sheets, pdf, notify }, ref) {
   const group = useRef<HTMLDivElement>(null);
   const latest = useRef(-1);
-  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; time: number; distance: number; ready: boolean; manual?: boolean; dragSheet?: number; frame?: boolean }>();
+  const active = useRef<{ session: number; ink: string; design: LandscapeDesign; layers?: SceneLayers; time: number; distance: number; ready: boolean; manual?: boolean; dragSheet?: number; frame?: boolean }>();
   const [target, setTarget] = useState<{ session: number; sheet: number; count: number }>();
   const session = target?.session;
   const pages = target ? sheets.filter(sh => sh.n >= target.sheet && sh.n < target.sheet + target.count) : [];
@@ -534,7 +534,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
           notify({ type: 'landscapeReady', page, session: m.session, ok: false });
           return;
         }
-        active.current = { session: m.session, ink: m.ink, design: m.design, time: Math.min(m.design.clock.end, time), distance, ready: false };
+        active.current = { session: m.session, ink: m.ink, design: m.design, layers: m.layers, time: Math.min(m.design.clock.end, time), distance, ready: false };
         setTarget({ session: m.session, sheet: m.sheet, count });
       } else if (active.current?.session === m.session) {
         active.current.time = Math.min(active.current.design.clock.end, time);
@@ -1079,9 +1079,11 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
         const surface: Surface = {};
         surfaces.set(i, surface);
         // 快速来回翻同一页时，旧的 getPage、印字或取消结果都不能影响后来那一张。
-        void Promise.all([atlas, print(pages[i], i, surface)]).then(() => {
+        void Promise.all([atlas, print(pages[i], i, surface)]).then(async () => {
           if (!valid() || surfaces.get(i) !== surface) return;
-          surface.paint = painter(canvases[i], ink, scene.design, i, sheet.height);
+          const paint = await painter(canvases[i], ink, scene.design, i, sheet.height, scene.layers);
+          if (!valid() || surfaces.get(i) !== surface) return;
+          surface.paint = paint;
           if (!frame) sync();
         }).catch(() => {
           if (surfaces.get(i) === surface) finish(true);

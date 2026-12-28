@@ -352,7 +352,7 @@ export const LANDSCAPE_JS = String.raw`
     landscapeRange.setAttribute('aria-label',slider.label);
     p.distance = p.manual ?? landscapeDepth(0, design.clock);
     landscapeControls();
-    landscapePost(p, { ink:data.ink, design, sheet:data.page ?? 45, time:p.time, distance:p.distance });
+    landscapePost(p, { ink:data.ink, design, layers:data.layers, sheet:data.page ?? 45, time:p.time, distance:p.distance });
     // 水声解码独立于图和原有朗读。即使没有可用的音频环境，也可在书上看画。
     try {
       const decode = src => {

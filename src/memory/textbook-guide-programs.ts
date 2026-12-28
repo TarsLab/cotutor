@@ -3,24 +3,24 @@
  * 制作、发布、安装时把引用还原成完整程序核对。家庭只在点题时组装当前安装代的一道题。
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { BookProgramSchema } from '../schema/book-program.ts';
 import { verifyGuidePrograms } from '../schema/guide-programs.ts';
 import { GuideReleaseSchema, type GuideProgram, type GuideRelease, type PackedZone, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
-import { walkZones } from '../schema/zones.ts';
+import { walkZones, zoneFile } from '../schema/zones.ts';
 import { checkGuideMp3 } from '../shared/guide-mp3.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { jsonDigest, parseZonePack } from './textbook-pack.ts';
-import { GUIDE_FILE_BATCH } from '../schema/textbook-guides.ts';
+import { cacheFiles, object } from './textbook-guide-files.ts';
+import { prepareGuideResources, loadResourceFiles } from './textbook-guide-resources.ts';
 import { readZoneBook } from './textbook-zones.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 type Read = (hash: string, kind: 'script' | 'audio') => Buffer;
-type File = { sha256: string; bytes: number };
 
 function visit(zones: readonly PackedZone[], apply: (q: PackedZone) => void) {
   for (const q of zones) {
@@ -76,33 +76,6 @@ export function attachGuidePrograms(pack: ZonePack, programs: GuideProgram[], re
 
 export const guideProgramReceipt = '.guide-programs.json';
 
-async function object(file: string, ref: File) {
-  const stat = await lstat(file).catch(() => undefined);
-  if (!stat?.isFile() || stat.size !== ref.bytes) return;
-  const data = await readFile(file);
-  if (digest(data) === ref.sha256) return data;
-}
-
-async function scripts(objects: string, programs: GuideProgram[], receive: ReceiveGuideClip) {
-  const dir = join(objects, 'scripts');
-  await mkdir(dir, { recursive: true });
-  if (!(await lstat(dir)).isDirectory()) throw new Error('互动脚本目录无效');
-  const unique = new Map(programs.map(({ sha256, bytes }) => [sha256, { sha256, bytes }]));
-  const missing: File[] = [];
-  for (const ref of unique.values()) if (!await object(join(dir, ref.sha256 + '.js'), ref)) missing.push(ref);
-  for (let i = 0; i < missing.length; i += GUIDE_FILE_BATCH) {
-    const batch = missing.slice(i, i + GUIDE_FILE_BATCH);
-    await receive.prepare?.(batch);
-    for (const ref of batch) {
-      const data = await receive(ref);
-      if (data.length !== ref.bytes || digest(data) !== ref.sha256) throw new Error('互动脚本下载校验失败');
-      const tmp = join(dir, randomUUID() + '.tmp');
-      try { await writeFile(tmp, data, { flag: 'wx' }); await rename(tmp, join(dir, ref.sha256 + '.js')); }
-      finally { await rm(tmp, { force: true }); }
-    }
-  }
-}
-
 async function loadProgram(objects: string, p: GuideProgram) {
   const data = new Map<string, Buffer>();
   for (const [folder, ext, refs] of [['scripts', '.js', [p]], ['audio', '.mp3', p.clips]] as const) {
@@ -132,12 +105,14 @@ export async function prepareGuidePrograms(objects: string, pack: ZonePack, page
     rejectInline(q);
     if (q.teacher?.activity?.layout === 'explore') targets.set(q.id, { page: page.page, q });
   });
-  if (!release.programs) return;
-  if (!receive || release.delivery !== 'batch' || content.layout !== 'math' || release.source !== content.source.sha256 ||
+  if (!release.programs && !release.resources) return;
+  if (!receive || release.delivery !== 'batch' || release.programs && content.layout !== 'math' || release.source !== content.source.sha256 ||
       release.revision !== content.revision || release.extractor !== content.extractor)
     throw new Error('互动清单与原件或修订不符');
-  await scripts(objects, release.programs, receive);
-  for (const p of release.programs) {
+  if (release.resources) await prepareGuideResources(objects, release, receive);
+  if (release.programs) await cacheFiles(join(objects, 'scripts'),
+    new Map(release.programs.map(({ sha256, bytes }) => [sha256 + '.js', { sha256, bytes }])), receive);
+  for (const p of release.programs ?? []) {
     const sheet = content.pages.find(s => s.page === p.page);
     const slot = targets.get(p.zone);
     if (!sheet || !slot || slot.page !== p.page) throw new Error(p.zone + '：题稿与程序不匹配');
@@ -165,14 +140,34 @@ export async function repairProgramReceipt(dir: string, receipt: string, expecte
 }
 
 export async function installedGuidePrograms(dir: string) {
-  const meta = (await readZoneBook(dir))?.pack;
+  return signedReceipt(dir, await readZoneBook(dir));
+}
+
+// 工作台手校或删除页面后，册的发布记录仍然存在。只让原装且逐字未变的页继续用这一代的画面。
+export async function installedResourceRefs(dir: string, pages: number[]) {
+  const book = await readZoneBook(dir);
+  const release = await signedReceipt(dir, book);
+  if (!book || !release?.resources) return;
+  const selected = new Set(pages);
+  const original = new Set<number>();
+  for (const [name, page] of Object.entries(book.pages)) {
+    if (!selected.has(page.pdf) || page.by !== 'pack' || !page.digest) continue;
+    const path = join(dir, zoneFile(name));
+    if ((await lstat(path)).isFile() && digest(await readFile(path)) === page.digest) original.add(page.pdf);
+  }
+  const resources = release.resources.filter(r => r.targets.some(t => original.has(t.page)));
+  return { source: release.source, revision: release.revision, resources };
+}
+
+async function signedReceipt(dir: string, book: Awaited<ReturnType<typeof readZoneBook>>) {
+  const meta = book?.pack;
   if (!meta?.programs) return;
   const path = join(dir, guideProgramReceipt);
   if (!(await lstat(path)).isFile()) throw new Error('本机互动清单无效');
   const raw = await readFile(path);
   if (digest(raw) !== meta.programs) throw new Error('本机互动清单已改变');
   const r = GuideReleaseSchema.parse(JSON.parse(raw.toString('utf8')));
-  if (!r.programs || r.source !== meta.sha256 || r.commit !== meta.commit || r.revision !== meta.revision)
+  if ((!r.programs && !r.resources) || r.source !== meta.sha256 || r.commit !== meta.commit || r.revision !== meta.revision)
     throw new Error('本机互动清单与安装代不符');
   verifyGuidePrograms(r);
   return r;
@@ -182,7 +177,7 @@ export async function installedGuidePrograms(dir: string) {
 export async function readGuideProgram(objects: string, active: string, source: string, page: number, zone: Zone) {
   const release = await installedGuidePrograms(active);
   if (!release || release.source !== source) return;
-  const p = release.programs!.find(p => p.page === page && p.zone === zone.id);
+  const p = release.programs?.find(p => p.page === page && p.zone === zone.id);
   if (!p) return;
   const unit = release.units.find(u => u.id === p.unit)!;
   const raw = await object(join(objects, unit.sha256 + '.zones.json'), unit);
@@ -204,9 +199,11 @@ export async function guideProgramsComplete(objects: string, dir: string) {
   try {
     const release = await installedGuidePrograms(dir);
     if (!release) return true;
-    const units = new Set(release.programs!.map(p => p.unit));
+    const units = new Set([...(release.programs ?? []).map(p => p.unit),
+      ...(release.resources ?? []).flatMap(r => r.targets.map(t => t.unit))]);
     for (const u of release.units) if (units.has(u.id) && !await object(join(objects, u.sha256 + '.zones.json'), u)) return false;
-    for (const p of release.programs!) await loadProgram(objects, p);
+    for (const p of release.programs ?? []) await loadProgram(objects, p);
+    if (release.resources) await loadResourceFiles(objects, release.resources);
     return true;
   } catch { return false; }
 }

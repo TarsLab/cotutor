@@ -2,7 +2,7 @@
  * 十三档算盘每档二上五下。每排从靠梁的一颗编号，拨动一颗时与梁之间的珠子一起动。
  * 自由操作允许五颗下珠和一颗上珠两种表示，满十后可以整理为相邻档上的一颗。
  */
-import type { ExploreTool } from './book-explore-source.ts';
+import type { ExplorePart, ExploreTool } from './book-explore-source.ts';
 import { readNumber, rodsAt, rodValue } from './book-explore-place.ts';
 
 export type AbacusTool = Extract<ExploreTool, { kind: 'abacus' }>;
@@ -15,6 +15,12 @@ export const beadY = (half: Half, index: number, active: boolean) =>
 export const beadDigit = (c: Column) => c.upper * 5 + c.lower;
 export const beadCount = (cols: Column[]) => cols.reduce((total, c) => total + c.upper + c.lower, 0);
 export const abacusValue = (cols: Column[]) => rodValue(cols.map(beadDigit));
+
+// 计数题提到“上珠/下珠”时也会在试做里借用算盘。随书清单和舞台须认出同一批引用。
+export function usesAbacus({ tool, crop, prompt }: ExplorePart) {
+  return tool.kind === 'abacus' || tool.kind === 'place' && tool.mode === 'count' && !crop &&
+    prompt.includes('算盘') && /[上下]珠/.test(prompt);
+}
 
 export function abacusAt(amount: number) {
   return rodsAt(amount, 5).map(n => ({ upper: Math.floor(n / 5), lower: n % 5 }));

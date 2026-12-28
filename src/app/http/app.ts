@@ -5,7 +5,8 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
- * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
+ * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,landscapeOnly?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
+ * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
@@ -109,7 +110,8 @@ import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
-import { readGuideProgram } from '../../memory/textbook-guide-programs.ts';
+import { readInstrument, readSceneResources } from '../../memory/textbook-guide-resources.ts';
+import { installedResourceRefs, readGuideProgram } from '../../memory/textbook-guide-programs.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
@@ -415,6 +417,14 @@ async function bookOpen(ws: Workspace, name: string, wanted?: number[], generati
   const pages = index.layout === 'math' || index.layout === 'english' ? wanted : undefined;
   const zones = await bookZones(ws.paths.textbooks, cache, index, pages).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
   return zones ? { file: name, index, zones } : null;
+}
+
+async function bookResources(ws: Workspace, index: LessonBook['index'], pages: number[]) {
+  const active = indexGeneration.get(index), source = index.sha256;
+  if (!active || !source || !generationId(index)) return;
+  const release = await installedResourceRefs(active, pages).catch(() => { void checkGuideFiles(ws, source); });
+  if (release?.source === source && release.resources &&
+      !await isGuideBlocked(installedZonesDir(ws.root, source), release.revision, 'book')) return release.resources;
 }
 
 /** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
@@ -1203,6 +1213,20 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         await programHealth.report(ws, body.ticket).catch(() => undefined);
       return { status: 200, json: { ok: true } };
     }
+    if (p === '/api/kid/textbook/instrument' && method === 'GET') {
+      const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', kind = q.get('kind');
+      const missing = { status: 404, json: { error: 'not_found' } };
+      if (!generation || kind !== 'clock' && kind !== 'abacus' ||
+          !ws.sandbox && !(await enabledBookFiles(ws, ctx.now())).has(b)) return missing;
+      const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, false, generation);
+      if (!index?.sha256 || generationId(index) !== generation) return missing;
+      const source = index.sha256;
+      const ref = (await bookResources(ws, index, [Number(q.get('page'))]))?.find(r => r.kind === kind && r.targets.some(t =>
+        t.page === Number(q.get('page')) && t.zone === q.get('id')));
+      if (!ref) return missing;
+      const json = await readInstrument(guideObjectsDir(ws.root, source), ref).catch(() => { void checkGuideFiles(ws, source); });
+      return json ? { status: 200, cacheControl: 'no-store', json } : missing;
+    }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');
       if (!ws.sandbox && !(await enabledBookFiles(ws, ctx.now())).has(q.get('b') ?? ''))
@@ -1247,10 +1271,21 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/film' && method === 'GET') {
       const q = url.searchParams, k = q.get('k') ?? '';
       const book = /^\d+$/.test(k) && q.has('e') ? await kidBookMaterial(ws, q) : null;
-      const film = book?.entry && await bookFilm(ws.root, book.index, book.entry, book.pages, book.zones, Number(k));
+      const scenePages = book ? book.zones.filter(z => z.scene).map(z => z.page) : [];
+      const refs = book && scenePages.length ? await bookResources(ws, book.index, scenePages) : undefined;
+      const film = book?.entry && await bookFilm(ws.root, book.index, book.entry, book.pages, book.zones, Number(k), refs);
       const play = q.get('play');
-      if (play !== '1' && play !== 'canvas' && play !== 'landscape') return { status: 200, json: { available: Boolean(film?.video), ...(film?.canvas ? { canvas: true } : {}) } };
+      if (play !== '1' && play !== 'canvas' && play !== 'landscape') return { status: 200, json: {
+        available: Boolean(film?.video), ...(film?.canvas || film?.resource ? { canvas: true } : {}),
+        ...(film?.video && film.resource && !film.canvas ? { landscapeOnly: true } : {}),
+      } };
       if (play === 'canvas' || play === 'landscape') {
+        if (play === 'landscape' && book?.index.sha256 && film?.resource && film.scene) {
+          const source = book.index.sha256;
+          const json = await readSceneResources(guideObjectsDir(ws.root, source), film.resource, film.scene)
+            .catch(() => { void checkGuideFiles(ws, source); });
+          if (json) return { status: 200, cacheControl: 'no-store', json };
+        }
         const json = film?.canvas && (play === 'landscape' ? await readLandscape(film.canvas, film.scene) : await readFilmCanvas(film.canvas));
         return json ? { status: 200, json } : { status: 404, json: { error: 'not_found' } };
       }

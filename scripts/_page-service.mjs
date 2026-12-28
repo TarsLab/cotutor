@@ -39,7 +39,8 @@ export async function pageService(dir, options = {}) {
     throw new Error('云端样包只在数学课本试用副本验收');
   // 正式会员路径必须用单独登录的临时 HOME。只让在线子进程使用，离线重启不带任何会员登录。
   const memberHome = member?.home && realpathSync(member.home);
-  if (member && (catalog || live || options.sandbox || !options.mathTextbook ||
+  const localProse = options.autoGuides && options.chineseTextbook && memberHome;
+  if (member && (catalog || live || options.sandbox || !options.mathTextbook && !localProse ||
       memberHome && (dirname(memberHome) !== realpathSync(tmpdir()) || !/^cotutor-member-probe-[A-Za-z0-9]+$/.test(basename(memberHome)))))
     throw new Error('会员探针需要临时家庭和独立的 cotutor-member-probe- 开头的临时 HOME');
   const home = join(dir, 'service');
@@ -85,7 +86,7 @@ export async function pageService(dir, options = {}) {
   }
   // 父进程只能等已触发的任务、推进检查时钟，不能由 IPC 代替家庭页面发起更新。
   let serial = 0;
-  function guideCheckpoint(advance) {
+  function guideCheckpoint(advance, textbookEnabled) {
     const id = ++serial;
     return new Promise((resolve, reject) => {
       const target = child;
@@ -101,7 +102,7 @@ export async function pageService(dir, options = {}) {
       const timer = setTimeout(() => finish(new Error('家庭自动检查超时')), 45_000);
       target.once('exit', stopped);
       target.on('message', received);
-      target.send({ guideCheckpoint: id, advance }, error => { if (error) finish(error); });
+      target.send({ guideCheckpoint: id, advance, textbookEnabled }, error => { if (error) finish(error); });
     });
   }
   await start();
@@ -111,6 +112,7 @@ export async function pageService(dir, options = {}) {
     ...(options.autoGuides && {
       advanceGuideDay: () => guideCheckpoint(true),
       guideIdle: () => guideCheckpoint(false),
+      setTextbookEnabled: enabled => guideCheckpoint(false, enabled),
     }),
     get offlineFetches() { return offlineFetches; },
     ...((catalog || member || options.offlineOnly) && {
@@ -344,6 +346,10 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     process.on('message', async msg => {
       if (!msg?.guideCheckpoint) return;
       await running;
+      if (typeof msg.textbookEnabled === 'boolean') {
+        const tutor = ctx.ws.config.tutors[mathTextbook ? 'math-tutor' : 'chinese-tutor'];
+        tutor.tiles = { ...tutor.tiles, textbook: msg.textbookEnabled };
+      }
       if (msg.advance) now += 86_400_000;
       if (process.connected) process.send({ guideIdle: msg.guideCheckpoint });
     });

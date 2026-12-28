@@ -10,10 +10,9 @@ import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-exp
 import { Column } from './book-explore-column.tsx';
 import { Ratio } from './book-explore-ratio.tsx';
 import { Rank } from './book-explore-rank.tsx';
-import { Abacus } from './book-explore-abacus.tsx';
+import { Abacus, Clock } from './book-explore-instrument.tsx';
 import { Axis } from './book-explore-axis.tsx';
 import { Place } from './book-explore-place.tsx';
-import { Clock } from './book-explore-clock.tsx';
 import { Cycle, Flower } from './book-explore-cycle.tsx';
 
 export type ExploreScene = { picture: ExplorePicture; step: number; fraction: number };

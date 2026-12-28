@@ -1,5 +1,5 @@
 /**
- * 数学整册交付探针的本机会员端。复用发布校验、云函数路由与私有对象签名逻辑，
+ * 整册交付探针的本机会员端。复用发布校验、云函数路由与私有对象签名逻辑，
  * 原件和音频仅进临时家庭与内存桶。会话、权益、撤回均仅在本进程存在。
  */
 import assert from 'node:assert/strict';
@@ -38,8 +38,7 @@ async function publishFormer(bucket, commit) {
   return release;
 }
 
-export async function bookMember(home, dir, previous, localKeyPair, trial) {
-  const source = trial?.source ?? SQUARES_SOURCE;
+export async function bookMember(home, dir, previous, localKeyPair, trial, source = trial?.source ?? SQUARES_SOURCE) {
   if (trial) programs.checked(trial);
   const bucket = memoryGuideBucket();
   const publish = async path => {
@@ -76,6 +75,7 @@ export async function bookMember(home, dir, previous, localKeyPair, trial) {
         return { status: 200, books: owned ? [...entitlements, guides.bookNames.get(source)] : entitlements };
       },
       async record() {},
+      async gradeAudio() { return null; }, // 本探针只上架随书资源，没有独立的年级字词音库。
       programManifest: async () => trial,
       withdrawals: (...args) => policy.withdrawals(bucket, ...args),
       guides: guides.reader(bucket, localKeyPair?.publicKey),
@@ -144,7 +144,7 @@ export async function bookMember(home, dir, previous, localKeyPair, trial) {
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    const older = trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
+    const older = first.resources ? '0.6.9' : trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
     assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');

@@ -1,9 +1,9 @@
 {
   "name": "cotutor",
-  "version": "0.6.9",
+  "version": "0.6.10",
   "releaseNotes": [
-    "孩子首页已启用的本机课本可自动获取会员讲稿、录音和互动程序，更新时复用已有资源",
-    "数学二下支持随题互动，断网后仍能使用已安装的讲稿"
+    "数学二下的钟面和算盘、语文《小池》《望庐山瀑布》《登鹳雀楼》的动景支持随课本更新",
+    "打开教具或动景时再加载画面，已经下载的插图和环境声可以重复使用"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

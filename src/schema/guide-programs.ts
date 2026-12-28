@@ -12,12 +12,16 @@ export function guideProgramMessage(r: GuideRelease) {
     r.units.map(u => [u.id, u.sha256, u.bytes]),
     r.programs?.map(p => [p.unit, p.page, p.zone, p.questionSha256, p.label, p.sha256, p.bytes,
       p.clips.map(c => [c.id, c.text, c.sha256, c.bytes, c.durationMs])]),
+    // 无资源的旧版保持签名字节不变。
+    ...(r.resources ? [r.resources.map(x => [x.kind, x.sha256, x.bytes,
+      x.targets.map(t => [t.unit, t.page, t.zone, t.anchor, t.entry]),
+      x.assets ? [x.assets.ink, x.assets.far, x.assets.near].map(a => [a.sha256, a.bytes]) : null])] : []),
   ]));
 }
 
 export function verifyGuidePrograms(release: GuideRelease, key = programPublicKey) {
-  if (!release.programs && !release.programSignature) return;
+  if (!release.programs && !release.resources && !release.programSignature) return;
   const signature = Buffer.from(release.programSignature ?? '', 'base64');
-  if (!release.programs?.length || signature.toString('base64') !== release.programSignature ||
+  if ((!release.programs?.length && !release.resources?.length) || signature.toString('base64') !== release.programSignature ||
       !verify(null, guideProgramMessage(release), key, signature)) throw new Error('整册互动讲稿未通过签名验证');
 }

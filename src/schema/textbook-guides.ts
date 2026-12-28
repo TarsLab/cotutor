@@ -76,6 +76,21 @@ export const GuideProgramSchema = z.strictObject({
 });
 export type GuideProgram = z.infer<typeof GuideProgramSchema>;
 
+// 同册同一种教具只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
+export const RESOURCE_MIN_VERSION = '0.6.10';
+const asset = z.strictObject({ sha256: hash, bytes: positive.max(4 * 1024 * 1024) });
+export const GuideResourceSchema = z.strictObject({
+  kind: z.enum(['clock', 'abacus', 'budtip', 'waterfall', 'tower']),
+  sha256: hash, bytes: positive.max(256 * 1024),
+  targets: z.array(z.strictObject({ unit: MemberId, ...slot, anchor: hash, entry: title.optional() })).min(1).max(512),
+  assets: z.strictObject({ ink: asset, far: asset, near: asset }).optional(),
+}).refine(r => {
+  const scene = r.kind !== 'clock' && r.kind !== 'abacus';
+  return !!r.assets === scene && (!scene || r.targets.length === 1) && r.targets.every(t => !!t.entry === scene)
+    && new Set(r.targets.map(t => t.zone)).size === r.targets.length;
+}, '动景须绑定唯一目录项、原图和远近声，教具须绑定互不重复的题区');
+export type GuideResource = z.infer<typeof GuideResourceSchema>;
+
 export const GuideReleaseSchema = z
   .strictObject({
     v: z.literal(1),
@@ -87,6 +102,7 @@ export const GuideReleaseSchema = z
     review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
     delivery: z.literal('batch').optional(),
+    resources: z.array(GuideResourceSchema).min(1).max(5).optional(),
     programs: z.array(GuideProgramSchema).min(1).max(512).optional(),
     programSignature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/).optional(),
     audio: z.array(z.strictObject({
@@ -104,7 +120,7 @@ export const GuideReleaseSchema = z
     '逐题清单的单元修订或播放器版本不符')
   .refine(b => {
     const batch = b.delivery === 'batch';
-    if (batch && (!memberCompatible(b.minCotutor, '0.6.7') || !b.audio && !b.units.some(u => u.parts))) return false;
+    if (batch && (!memberCompatible(b.minCotutor, '0.6.7') || !b.audio && !b.resources && !b.units.some(u => u.parts))) return false;
     const seen = new Map<string, number>();
     const valid = (f: { sha256: string; bytes: number; url?: string }) => {
       if (batch !== (f.url === undefined) || seen.has(f.sha256) && seen.get(f.sha256) !== f.bytes) return false;
@@ -112,7 +128,15 @@ export const GuideReleaseSchema = z
       return true;
     };
     const audio = b.audio ?? [];
-    if (!!b.programs !== !!b.programSignature) return false;
+    if (!!(b.programs || b.resources) !== !!b.programSignature) return false;
+    if (b.resources) {
+      if (!batch || !memberCompatible(b.minCotutor, RESOURCE_MIN_VERSION) ||
+          new Set(b.resources.map(x => x.kind)).size !== b.resources.length) return false;
+      const ids = new Set(b.units.map(u => u.id));
+      for (const r of b.resources) {
+        if (!valid(r) || !r.targets.every(t => ids.has(t.unit)) || r.assets && !Object.values(r.assets).every(valid)) return false;
+      }
+    }
     if (b.programs) {
       if (!batch || !memberCompatible(b.minCotutor, '0.6.8') || !b.units.every(u => u.parts)) return false;
       const clips = new Map(audio.map(c => [c.sha256, c.bytes]));

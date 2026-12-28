@@ -11,6 +11,7 @@ import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, retireGuideGeneration, withGuideObjects, withZoneWrite } from './textbook-disk.ts';
 import { guideGenerationComplete, GuideRestoreSchema, guideRestoreFile as receipt, isGuideBlocked } from './textbook-guide-safety.ts';
 import { generationHash, hash } from './textbook-update.ts';
+import { resourceFiles } from './textbook-guide-resources.ts';
 import { guideProgramReceipt, installedGuidePrograms } from './textbook-guide-programs.ts';
 import { readZoneBook } from './textbook-zones.ts';
 
@@ -32,8 +33,9 @@ async function generation(dir: string, source: string) {
   const objects = new Set<string>();
   if (pack.programs) {
     const release = await installedGuidePrograms(dir);
-    if (!release?.programs) return;
-    for (const p of release.programs) {
+    if (!release) return;
+    for (const name of resourceFiles(release.resources ?? []).keys()) objects.add(join('resources', name));
+    for (const p of release.programs ?? []) {
       objects.add(join('scripts', p.sha256 + '.js'));
       for (const clip of p.clips) objects.add(join('audio', clip.sha256 + '.mp3'));
     }

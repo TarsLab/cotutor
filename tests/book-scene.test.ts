@@ -655,6 +655,17 @@ try {
     for (const [dir] of shelves) await writeFile(join(dir, filename), JSON.stringify(assets));
     await writeFile(join(folder, filename), JSON.stringify(assets));
     assert.deepEqual(await offer(prose), { canvas, scene:prose });
+    if (design.renderer === 'budtip') {
+      const ref = { sha256: prose.anchor, bytes: 100 };
+      const resource = { ...ref, kind: 'budtip' as const, assets: { ink: ref, near: ref, far: ref },
+        targets: [{ unit: 'pond', page: n, zone: prose.zone, entry: prose.entry, anchor: prose.anchor }] };
+      const video = join(shelf, prose.entry + '.mp4');
+      await writeFile(video, 'film');
+      const bundled = await bookFilm(dir, { ...index, sha256:edition, lessons:[lesson] },
+        lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene:prose }], 0, [resource]);
+      assert.deepEqual(bundled, { video, canvas, scene:prose, resource });
+      await rm(video);
+    }
     assert.deepEqual(await readLandscape(canvas, prose), { ...assets, page:n, design });
     assert.equal(await offer(), null);
     assert.equal(await offer(prose, sha256), null);

@@ -6,6 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
+import type { SceneLayers } from '../../schema/scene-layers.ts';
 import type { BookInkEdit, LandscapeDesign, ProsePosition } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
@@ -41,7 +42,7 @@ export interface StageRead {
 /** 课本原页插画。每次开启递增 session，底图和动景稿仅首帧一起传。后续帧更新分镜和远近，水流另计自然时间。 */
 export type LandscapeFrame = { type: 'landscape'; page: string; session: number } & (
   { off: true } | ({ off?: false; time: number; distance: number; frame?: boolean; manual?: boolean } & (
-    { ink: string; design: LandscapeDesign; sheet: number } | { ink?: never; design?: never; sheet?: never }
+    { ink: string; design: LandscapeDesign; sheet: number; layers?: SceneLayers } | { ink?: never; design?: never; sheet?: never; layers?: never }
   ))
 );
 export type LandscapeEvent = { page: string; session: number } & (

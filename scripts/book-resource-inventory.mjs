@@ -1,5 +1,5 @@
 /**
- * 迁移前按原件盘点讲稿仓已跟踪的数学教具、语文动景与舞台画法。只读源稿和源码，不读取家庭目录和录音库，输出不含讲稿正文和答案。
+ * 按原件盘点讲稿仓已跟踪的数学教具、语文动景与舞台画法。只读源稿和源码，不读取家庭目录和录音库，输出不含讲稿正文和答案。
  * node scripts/book-resource-inventory.mjs ../cotutor-textbook-guides > inventory.md
  */
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,9 @@ const read = file => JSON.parse(readFileSync(join(guides, file), 'utf8'));
 const stage = readFileSync(join(root, 'src/ui/stage/book-landscape.tsx'), 'utf8');
 const imports = new Map([...stage.matchAll(/import \{ (\w+Painter) \} from '\.\/([^']+)'/g)].map(m => [m[1], m[2]]));
 const painters = new Map([...stage.matchAll(/case '([^']+)': return (\w+Painter)\(/g)].map(m => [m[1], imports.get(m[2])]));
+const selections = read('resources/books.json');
+for (const [, kind, file] of stage.matchAll(/case '([^']+)': return \(await import\('\.\/([^']+)'\)\)/g))
+  painters.set(kind, file + '（旧版按需）');
 const books = new Map(), tools = new Map(), scenes = [];
 let references = 0;
 for (const file of files) {
@@ -27,7 +30,8 @@ for (const file of files) {
   const item = read(file);
   if (file.includes('/scenes/')) {
     const renderer = item.design.renderer;
-    scenes.push({ book, entry: item.entry, renderer, file: painters.get(renderer) });
+    scenes.push({ book, entry: item.entry, renderer, file: selections[source]?.includes(renderer) && painters.has(renderer)
+      ? 'resources/' + renderer + '.json · ' + painters.get(renderer) : painters.get(renderer) });
     book.scenes++;
     continue;
   }
@@ -71,6 +75,6 @@ table('未使用工具字段的数学题', ['课本', '布局', '题数'],
 table('数学教具', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
   [...tools].sort((a,b) => b[1].uses.size - a[1].uses.size || b[1].count - a[1].count)
     .map(([name,t]) => [name, [...t.layouts].join('、'), t.count, t.uses.size,
-      [...t.uses].map(([b,id]) => label(b) + ' ' + id).join('、')]));
-table('语文动景', ['课本', '目录项', '画法', '舞台源文件（src/ui/stage 下）'],
+      [...t.uses].map(([b,id]) => label(b) + ' ' + id + (selections[b.source]?.includes(name) ? '（随书）' : '')).join('、')]));
+table('语文动景', ['课本', '目录项', '画法', '讲稿仓资源与舞台画法'],
   scenes.map(s => [label(s.book), s.entry, s.renderer, s.file ?? '核对画法入口']));

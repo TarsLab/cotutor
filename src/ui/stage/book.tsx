@@ -46,6 +46,7 @@
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 互动数学题只点题号跟学，正文留给孩子圈画。没有跟学的题轻点只听题。数学原页用橡皮逐笔擦。
  */
+import { BookResources } from './book-resources.tsx';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
@@ -2953,6 +2954,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     {hasInk && <button type="button" aria-label={'清空' + name} onClick={() => edit(target, 'clear')}>清空</button>}
   </>;
   return (
+    <BookResources query={page?.kind === 'book' && generation && area
+      ? new URLSearchParams({ b: page.src, generation, page: String(area.page), id: area.id }).toString() : undefined}>
     <div className={`kt-wrap${hand === 'left' ? ' kt-hand-left' : ''}`}>
       <div className="kt-board bk-board" data-phase={phase} data-marks={marks}>
         <div className="bk-view" ref={view}
@@ -3105,5 +3108,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onHeight={px => { deskHeight.current = px; revealCell(); }} /> : null}
       </div>
     </div>
+    </BookResources>
   );
 });

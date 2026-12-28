@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { constants, lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { GuideResource } from '../../schema/textbook-guides.ts';
 import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
 import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
@@ -129,7 +130,7 @@ export async function readLandscape(file: string, scene?: BookScene) {
   return { version, ink, far, near, design: scene.design, page: scene.page };
 }
 
-export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number): Promise<{ video?: string; canvas?: string; scene?: BookScene } | null> {
+export async function bookFilm(root: string, index: BookIndex, entry: BookLesson, pages: BookPage[], zones: ZonePage[], k: number, resources?: GuideResource[]): Promise<{ video?: string; canvas?: string; scene?: BookScene; resource?: GuideResource } | null> {
   const sha = index.sha256;
   if (index.layout !== 'prose' || !sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
   const garden = entry.kind === 'garden';
@@ -157,10 +158,15 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     if (!lesson || /[/:\\\0]/.test(lesson.title)) return null;
     key = bookLessonKey(lesson);
   }
+  // 旧版影片可以与新版动景并存。只在已还原标题、所在页、印次与目录键一致时提供随书资源。
+  const resource = scene && entries && scene.entry === key && scene.page === part.line.n && entries[scene.design.renderer] === key
+    ? resources?.find(r => r.kind === scene.design.renderer && r.targets.some(t => t.entry === key &&
+        t.zone === scene.zone && t.page === scene.page && t.anchor === scene.anchor)) : undefined;
+  const bundled = resource ? { resource, scene } : null;
   let dir = root;
   for (const segment of ['.cotutor', 'book-films', sha]) {
     dir = join(dir, segment);
-    if (!(await lstat(dir).catch(() => null))?.isDirectory()) return null;
+    if (!(await lstat(dir).catch(() => null))?.isDirectory()) return bundled;
   }
   const video = join(dir, key + '.mp4');
   const st = garden ? null : await lstat(video).catch(() => null);
@@ -173,8 +179,9 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     const pack = await lstat(canvas).catch(() => null);
     // 原页动画沿用课本朗读，仅依赖插画和环境声。
     if (pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT) {
-      return { ...clip, canvas, ...(scene && { scene }) };
+      // 有全屏旧包时仍把它交给视频播放器，原页动景独立使用已签名的图层。
+      return { ...clip, canvas, ...(scene && { scene }), ...bundled };
     }
   }
-  return clip;
+  return bundled ? { ...clip, ...bundled } : clip;
 }

@@ -1,5 +1,5 @@
 /**
- * 连页画笔的随书数据只能替换受控绘图参数。用全部本地画笔验证签名所绑定的格式；
+ * 第二版连页画笔用旧数据槽。用冻结快照验证签名所绑定的格式。
  * 这套检查在没有讲稿仓、课本和浏览器的干净检出上也必须能运行。
  */
 import './_check.ts';
@@ -10,18 +10,22 @@ import { SceneLayersSchema } from '../src/schema/scene-layers.ts';
 import { GuideReleaseSchema, resourceMinimum } from '../src/schema/textbook-guides.ts';
 import { LandscapeDesignSchema } from '../src/schema/book-scene.ts';
 
-const { brushes, brushTemplate } = await import(new URL('../scripts/scene-brushes.mjs', import.meta.url).href);
-const templates = brushes() as Map<string,{renderer:SceneBrushes['renderer'];fn:string}>;
-const names = [...templates.values()].map(b=>b.renderer);
+import { readdirSync, readFileSync } from 'node:fs';
+import { restoreScore, type Snapshot } from '../src/ui/stage/scene-legacy.ts';
+const dir = new URL('../assets/scene-v2/',import.meta.url);
+const names = readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>f.slice(0,-5)) as SceneBrushes['renderer'][];
 assert.deepEqual(names.sort(),Object.keys(brushSlots).sort());
 assert.deepEqual([...names,'budtip','waterfall','tower'].sort(),
   LandscapeDesignSchema.options.map(s=>s.shape.renderer.value).sort());
 let sample: SceneBrushes | undefined;
-for (const [file, entry] of templates) {
-  const {spec,defaults} = brushTemplate(file,entry);
-  assert.deepEqual(spec,brushSlots[entry.renderer],entry.renderer);
-  const data: SceneBrushes = {v:2,renderer:entry.renderer,template:spec[0],speed:1,...defaults};
-  checkBrushes(data, entry.renderer,spec);
+for (const renderer of names) {
+  const snapshot:Snapshot=JSON.parse(readFileSync(new URL(renderer+'.json',dir),'utf8'));
+  const {spec,defaults}=snapshot;
+  assert.deepEqual(spec,brushSlots[renderer],renderer);
+  const data: SceneBrushes = {v:2,renderer,template:spec[0],speed:1,...defaults};
+  checkBrushes(data, renderer,spec);
+  assert.deepEqual(restoreScore(renderer,snapshot,data),restoreScore(renderer,snapshot));
+  SceneLayersSchema.parse(restoreScore(renderer,snapshot,data));
   assert.equal(SceneLayersSchema.safeParse(data).success,true);
   if (data.paths.length && data.marks.length) sample=data;
 }

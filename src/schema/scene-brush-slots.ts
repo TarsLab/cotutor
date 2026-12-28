@@ -1,6 +1,6 @@
 /**
  * 逐篇画笔的固定接口。依次为模板指纹、各色位数、轮廓总数和各笔的落点类型。
- * scripts/scene-brushes.mjs 在构建时与实际画笔逐一核对。改色、改线或移动落点不改接口。
+ * 仅用于旧版快照和受支持的篇目名。新版编排在包内自带完整的动作、色值和轮廓。
  */
 import type { BrushSlots, SceneBrushes } from './scene-brush-data.ts';
 

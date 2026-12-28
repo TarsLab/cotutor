@@ -6,7 +6,7 @@ import { Fragment, forwardRef, useImperativeHandle, useLayoutEffect, useRef, use
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { BOOK_W, type BookSheet, type ReadPart } from '../../chalk/index.ts';
 import type { LandscapeDesign } from '../../schema/index.ts';
-import type { SceneBrushes, SceneLayers } from '../../schema/scene-layers.ts';
+import type { SceneLayers } from '../../schema/scene-layers.ts';
 import { loadLib } from './pdf.ts';
 import type { LandscapeEvent, LandscapeFrame } from './protocol.ts';
 import { upperPaper, upperReading, upperSpread } from './upper-paper.ts';
@@ -137,196 +137,17 @@ function paperBand(kind: LandscapeDesign['renderer'] | undefined, index: number)
 }
 
 type Paint = (time: number, elapsed: number, distance: number, manual: boolean, presence?: number, foot?: number, viewportTop?: number) => void;
-// 逐篇模块在构建时把本地画笔常量编成数据槽。没有随书数据的旧课直接用原值。
-function bindBrush<T>(create:T, layers?:SceneBrushes):T {
-  if (!layers) return create;
-  return (create as T & { withBrushes(data:SceneBrushes):T }).withBrushes(layers);
-}
-
+// 第一版图层和原三篇旧画法保留独立入口。其余课文共用一套引擎，只有旧课补取冻结编排。
 async function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeDesign, offset: number, firstHeight: number, layers?: SceneLayers): Promise<Paint> {
-  // 同一册的新版图层和旧稿画笔只取其一。坏图层让出原页，避免用另一版画法套用本代素材。
+  if (layers && layers.renderer !== d.renderer) throw Error('动景与课文不符');
   if (layers?.v === 1) return (await import('./scene-painter.ts')).createScenePainter(canvas, ink, d, layers);
-  if (layers && (layers.v !== 2 || layers.renderer !== d.renderer)) throw Error('动景画笔与课文不符');
-  const draw = await nativePainter(canvas, ink, d, offset, firstHeight, layers);
-  if (!layers || layers.speed === 1) return draw;
-  // 只调整自然流动的节奏。朗读时标、观察进度和手动拖动不变。
-  return (time, elapsed, ...rest) => draw(time, elapsed * layers.speed, ...rest);
-}
-
-async function nativePainter(canvas:HTMLCanvasElement, ink:HTMLImageElement, d:LandscapeDesign, offset:number,
-  firstHeight:number, layers?:SceneBrushes):Promise<Paint> {
   switch (d.renderer) {
     case 'waterfall': return (await import('./lushan-background.ts')).createLandscapePainter(canvas, ink, d.art);
     case 'tower': return (await import('./tower-background.ts')).createTowerPainter(canvas, ink, d.art);
-    case 'peaks': return bindBrush((await import('./peaks-background.ts')).createPeaksPainter, layers)(canvas, ink, d.art, offset);
-    case 'well': return bindBrush((await import('./well-background.ts')).createWellPainter, layers)(canvas, ink, d.art);
-    case 'haze': return bindBrush((await import('./haze-background.ts')).createHazePainter, layers)(canvas, ink, d.art, offset);
-    case 'grass': return bindBrush((await import('./grass-background.ts')).createGrassPainter, layers)(canvas, ink, d.art);
-    case 'stars': return bindBrush((await import('./stars-background.ts')).createStarsPainter, layers)(canvas, ink, d.art, offset);
-    case 'sword': return bindBrush((await import('./sword-background.ts')).createSwordPainter, layers)(canvas, ink, d.art);
-    case 'gifts': return bindBrush((await import('./gifts-background.ts')).createGiftsPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'forest': return bindBrush((await import('./forest-background.ts')).createForestPainter, layers)(canvas, ink, d.art);
-    case 'pond': return bindBrush((await import('./pond-background.ts')).createPondPainter, layers)(canvas, ink, d.art, offset);
-    case 'weather': return bindBrush((await import('./weather-background.ts')).createWeatherPainter, layers)(canvas, ink, d.art, offset);
-    case 'seeds': return bindBrush((await import('./seeds-background.ts')).createSeedsPainter, layers)(canvas, ink, d.art, offset);
-    case 'plum': return bindBrush((await import('./plum-background.ts')).createPlumPainter, layers)(canvas, ink, d.art);
-    case 'parcel': return bindBrush((await import('./parcel-background.ts')).createParcelPainter, layers)(canvas, ink, d.art);
-    case 'vine': return bindBrush((await import('./vine-background.ts')).createVinePainter, layers)(canvas, ink, d.art, offset);
-    case 'snow': return bindBrush((await import('./snow-background.ts')).createSnowPainter, layers)(canvas, ink, d.art);
-    case 'ducks': return bindBrush((await import('./ducks-background.ts')).createDucksPainter, layers)(canvas, ink, d.art);
-    case 'river': return bindBrush((await import('./river-background.ts')).createRiverPainter, layers)(canvas, ink, d.art, offset);
-    case 'fields': return bindBrush((await import('./fields-background.ts')).createFieldsPainter, layers)(canvas, ink, d.art, offset);
-    case 'lake': return bindBrush((await import('./lake-background.ts')).createLakePainter, layers)(canvas, ink, d.art);
-    case 'homes': return bindBrush((await import('./homes-background.ts')).createHomesPainter, layers)(canvas, ink, d.art, offset);
-    case 'temple': return bindBrush((await import('./temple-background.ts')).createTemplePainter, layers)(canvas, ink, d.art);
-    case 'grove': return bindBrush((await import('./grove-background.ts')).createGrovePainter, layers)(canvas, ink, d.art);
-    case 'fishing': return bindBrush((await import('./fishing-background.ts')).createFishingPainter, layers)(canvas, ink, d.art);
-    case 'grapes': return bindBrush((await import('./grapes-background.ts')).createGrapesPainter, layers)(canvas, ink, d.art, offset);
-    case 'thaw': return bindBrush((await import('./thaw-background.ts')).createThawPainter, layers)(canvas, ink, d.art, offset);
-    case 'nines': return bindBrush((await import('./thawing-river.ts')).createNinesPainter, layers)(canvas, ink, d.art);
-    case 'counters': return bindBrush((await import('./counters-background.ts')).createCountersPainter, layers)(canvas, ink, d.art);
-    case 'hillside': return bindBrush((await import('./hillside-background.ts')).createHillsidePainter, layers)(canvas, ink, d.art, offset);
-    case 'hometown': return bindBrush((await import('./hometown-background.ts')).createHometownPainter, layers)(canvas, ink, d.art, offset);
-    case 'rainbow': return bindBrush((await import('./rainbow-background.ts')).createRainbowPainter, layers)(canvas, ink, d.art, offset);
-    case 'clap': return bindBrush((await import('./clap-background.ts')).createClapPainter, layers)(canvas, ink, d.art, offset);
-    case 'blossoms': return bindBrush((await import('./blossoms-background.ts')).createBlossomsPainter, layers)(canvas, ink, d.art);
-    case 'courtyard': return bindBrush((await import('./courtyard-background.ts')).createCourtyardPainter, layers)(canvas, ink, d.art);
-    case 'praise': return bindBrush((await import('./praise-background.ts')).createPraisePainter, layers)(canvas, ink, d.art, offset);
-    case 'lamplight': return bindBrush((await import('./lamplight-background.ts')).createLamplightPainter, layers)(canvas, ink, d.art, offset);
-    case 'festival': return bindBrush((await import('./festival-background.ts')).createFestivalPainter, layers)(canvas, ink, d.art, offset);
-    case 'storm': return bindBrush((await import('./storm-background.ts')).createStormPainter, layers)(canvas, ink, d.art);
-    case 'starfruit': return bindBrush((await import('./starfruit-background.ts')).createStarfruitPainter, layers)(canvas, ink, d.art, offset);
-    case 'ford': return bindBrush((await import('./ford-background.ts')).createFordPainter, layers)(canvas, ink, d.art, offset);
-    case 'marsh': return bindBrush((await import('./marsh-background.ts')).createMarshPainter, layers)(canvas, ink, d.art, offset);
-    case 'kite': return bindBrush((await import('./kite-background.ts')).createKitePainter, layers)(canvas, ink, d.art);
-    case 'sprouts': return bindBrush((await import('./sprouts-background.ts')).createSproutsPainter, layers)(canvas, ink, d.art);
-    case 'trail': return bindBrush((await import('./trail-background.ts')).createTrailPainter, layers)(canvas, ink, d.art, offset);
-    case 'crayons': return bindBrush((await import('./crayons-background.ts')).createCrayonsPainter, layers)(canvas, ink, d.art, offset);
-    case 'nest': return bindBrush((await import('./nest-background.ts')).createNestPainter, layers)(canvas, ink, d.art, offset);
-    case 'orioles': return bindBrush((await import('./orioles-background.ts')).createOriolesPainter, layers)(canvas, ink, d.art);
-    case 'lotus': return bindBrush((await import('./lotus-background.ts')).createLotusPainter, layers)(canvas, ink, d.art);
-    case 'cocoon': return bindBrush((await import('./cocoon-background.ts')).createCocoonPainter, layers)(canvas, ink, d.art, offset);
-    case 'meadow': return bindBrush((await import('./meadow-background.ts')).createMeadowPainter, layers)(canvas, ink, d.art, offset);
-    case 'kingfisher': return bindBrush((await import('./kingfisher-background.ts')).createKingfisherPainter, layers)(canvas, ink, d.art, offset);
-    case 'tianmen': return bindBrush((await import('./tianmen-background.ts')).createTianmenPainter, layers)(canvas, ink, d.art);
-    case 'cricket': return bindBrush((await import('./cricket-background.ts')).createCricketPainter, layers)(canvas, ink, d.art, offset);
-    case 'dongting': return bindBrush((await import('./dongting-background.ts')).createDongtingPainter, layers)(canvas, ink, d.art);
-    case 'westlake': return bindBrush((await import('./westlake-background.ts')).createWestlakePainter, layers)(canvas, ink, d.art);
-    case 'avenue': return bindBrush((await import('./avenue-background.ts')).createAvenuePainter, layers)(canvas, ink, d.art, offset);
-    case 'palette': return bindBrush((await import('./palette-background.ts')).createPalettePainter, layers)(canvas, ink, d.art, offset);
-    case 'geese': return bindBrush((await import('./geese-background.ts')).createGeesePainter, layers)(canvas, ink, d.art, offset);
-    case 'reef': return bindBrush((await import('./reef-background.ts')).createReefPainter, layers)(canvas, ink, d.art, offset);
-    case 'birch': return bindBrush((await import('./birch-background.ts')).createBirchPainter, layers)(canvas, ink, d.art, offset);
-    case 'concert': return bindBrush((await import('./concert-background.ts')).createConcertPainter, layers)(canvas, ink, d.art, offset);
-    case 'zhaozhou': return bindBrush((await import('./zhaozhou-background.ts')).createZhaozhouPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'lotuspond': return bindBrush((await import('./lotuspond-background.ts')).createLotusPondPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'deepsea': return bindBrush((await import('./deepsea-background.ts')).createDeepSeaPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'sunset': return bindBrush((await import('./sunset-background.ts')).createSunsetPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'sanqu': return bindBrush((await import('./sanqu-background.ts')).createSanquPainter, layers)(canvas, ink, d.art);
-    case 'swallows': return bindBrush((await import('./swallows-background.ts')).createSwallowsPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'millpond': return bindBrush((await import('./millpond-background.ts')).createMillpondPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'prawns': return bindBrush((await import('./prawns-background.ts')).createPrawnsPainter, layers)(canvas, ink, d.art, offset);
-    case 'whisker': return bindBrush((await import('./whisker-background.ts')).createWhiskerPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'soap': return bindBrush((await import('./soap-background.ts')).createSoapPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'gust': return bindBrush((await import('./gust-background.ts')).createGustPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'wonders': return bindBrush((await import('./wonders-background.ts')).createWondersPainter, layers)(canvas, ink, d.art, offset, firstHeight);
-    case 'tide': return bindBrush((await import('./tide-background.ts')).createTidePainter, layers)(canvas, ink, d.art, offset);
-    case 'xilin': return bindBrush((await import('./xilin-background.ts')).createXilinPainter, layers)(canvas, ink, d.art);
-    case 'creeper': return bindBrush((await import('./creeper-background.ts')).createCreeperPainter, layers)(canvas, ink, d.art, offset);
-    case 'yihe': return bindBrush((await import('./yihe-background.ts')).createYihePainter, layers)(canvas, ink, d.art, offset);
-    case 'stargaze': return bindBrush((await import('./stargaze-background.ts')).createStargazePainter, layers)(canvas, ink, d.art, offset);
-    case 'egrets': return bindBrush((await import('./egrets-background.ts')).createEgretsPainter, layers)(canvas, ink, d.art);
-    case 'echo': return bindBrush((await import('./echo-background.ts')).createEchoPainter, layers)(canvas, ink, d.art, offset);
-    case 'burrow': return bindBrush((await import('./burrow-background.ts')).createBurrowPainter, layers)(canvas, ink, d.art, offset);
-    case 'pangu': return bindBrush((await import('./pangu-background.ts')).createPanguPainter, layers)(canvas, ink, d.art, offset);
-    case 'jingwei': return bindBrush((await import('./jingwei-background.ts')).createJingweiPainter, layers)(canvas, ink, d.art);
-    case 'sparrow': return bindBrush((await import('./sparrow-background.ts')).createSparrowPainter, layers)(canvas, ink, d.art, offset);
-    case 'rampart': return bindBrush((await import('./rampart-background.ts')).createRampartPainter, layers)(canvas, ink, d.art, offset);
-    case 'cave': return bindBrush((await import('./cave-background.ts')).createCavePainter, layers)(canvas, ink, d.art, offset);
-    case 'skylight': return bindBrush((await import('./skylight-background.ts')).createSkylightPainter, layers)(canvas, ink, d.art, offset);
-    case 'sunrise': return bindBrush((await import('./sunrise-background.ts')).createSunrisePainter, layers)(canvas, ink, d.art, offset);
-    case 'amber': return bindBrush((await import('./amber-background.ts')).createAmberPainter, layers)(canvas, ink, d.art, offset);
-    case 'earlygrass': return bindBrush((await import('./earlygrass-background.ts')).createEarlygrassPainter, layers)(canvas, ink, d.art);
-    case 'firstsnow': return bindBrush((await import('./firstsnow-background.ts')).createFirstsnowPainter, layers)(canvas, ink, d.art, offset);
-    case 'finch': return bindBrush((await import('./finch-background.ts')).createFinchPainter, layers)(canvas, ink, d.art, offset);
-    case 'pyramid': return bindBrush((await import('./pyramid-background.ts')).createPyramidPainter, layers)(canvas, ink, d.art, offset);
-    case 'gondola': return bindBrush((await import('./gondola-background.ts')).createGondolaPainter, layers)(canvas, ink, d.art, offset);
-    case 'honeybee': return bindBrush((await import('./honeybee-background.ts')).createHoneybeePainter, layers)(canvas, ink, d.art, offset);
-    case 'racehorse': return bindBrush((await import('./racehorse-background.ts')).createRacehorsePainter, layers)(canvas, ink, d.art, offset);
-    case 'oxbow': return bindBrush((await import('./oxbow-background.ts')).createOxbowPainter, layers)(canvas, ink, d.art, offset);
-    case 'icedisc': return bindBrush((await import('./icedisc-background.ts')).createIcediscPainter, layers)(canvas, ink, d.art, offset);
-    case 'reedmoon': return bindBrush((await import('./reedmoon-background.ts')).createReedmoonPainter, layers)(canvas, ink, d.art, offset);
-    case 'mistfleet': return bindBrush((await import('./mistfleet-background.ts')).createMistfleetPainter, layers)(canvas, ink, d.art, offset);
-    case 'curtainfall': return bindBrush((await import('./curtainfall-background.ts')).createCurtainfallPainter, layers)(canvas, ink, d.art, offset);
-    case 'silkites': return bindBrush((await import('./silkites-background.ts')).createSilkitesPainter, layers)(canvas, ink, d.art, offset);
-    case 'mast': return bindBrush((await import('./mast-background.ts')).createMastPainter, layers)(canvas, ink, d.art, offset);
-    case 'polder': return bindBrush((await import('./polder-background.ts')).createPolderPainter, layers)(canvas, ink, d.art, offset);
-    case 'nile': return bindBrush((await import('./nile-background.ts')).createNilePainter, layers)(canvas, ink, d.art, offset);
-    case 'grassland': return bindBrush((await import('./grassland-background.ts')).createGrasslandPainter, layers)(canvas, ink, d.art, offset);
-    case 'lakesquall': return bindBrush((await import('./lakesquall-background.ts')).createLakesquallPainter, layers)(canvas, ink, d.art, offset);
-    case 'bamboodoll': return bindBrush((await import('./bamboodoll-background.ts')).createBamboodollPainter, layers)(canvas, ink, d.art, offset);
-    case 'draftmark': return bindBrush((await import('./draftmark-background.ts')).createDraftmarkPainter, layers)(canvas, ink, d.art, offset);
-    case 'lilac': return bindBrush((await import('./lilac-background.ts')).createLilacPainter, layers)(canvas, ink, d.art, offset);
-    case 'nightpath': return bindBrush((await import('./nightpath-background.ts')).createNightpathPainter, layers)(canvas, ink, d.art, offset);
-    case 'palace': return bindBrush((await import('./palace-background.ts')).createPalacePainter, layers)(canvas, ink, d.art, offset);
-    case 'planet': return bindBrush((await import('./planet-background.ts')).createPlanetPainter, layers)(canvas, ink, d.art, offset);
-    case 'fieldgate': return bindBrush((await import('./fieldgate-background.ts')).createFieldgatePainter, layers)(canvas, ink, d.art, offset);
-    case 'gears': return bindBrush((await import('./gears-background.ts')).createGearsPainter, layers)(canvas, ink, d.art, offset);
-    case 'melon': return bindBrush((await import('./melon-background.ts')).createMelonPainter, layers)(canvas, ink, d.art, offset);
-    case 'reflections': return bindBrush((await import('./reflections-background.ts')).createReflectionsPainter, layers)(canvas, ink, d.art, offset);
-    case 'gander': return bindBrush((await import('./gander-background.ts')).createGanderPainter, layers)(canvas, ink, d.art, offset);
-    case 'dayflow': return bindBrush((await import('./dayflow-background.ts')).createDayflowPainter, layers)(canvas, ink, d.art, offset);
-    case 'springnight': return bindBrush((await import('./springnight-background.ts')).createSpringnightPainter, layers)(canvas, ink, d.art, offset);
-    case 'distantgrass': return bindBrush((await import('./distantgrass-background.ts')).createDistantgrassPainter, layers)(canvas, ink, d.art, offset);
-    case 'newyear': return bindBrush((await import('./newyear-background.ts')).createNewyearPainter, layers)(canvas, ink, d.art, offset);
-    case 'porridge': return bindBrush((await import('./porridge-background.ts')).createPorridgePainter, layers)(canvas, ink, d.art, offset);
-    case 'shipwreck': return bindBrush((await import('./shipwreck-background.ts')).createShipwreckPainter, layers)(canvas, ink, d.art, offset);
-    case 'sunday': return bindBrush((await import('./sunday-background.ts')).createSundayPainter, layers)(canvas, ink, d.art, offset);
-    case 'rockbamboo': return bindBrush((await import('./rockbamboo-background.ts')).createRockbambooPainter, layers)(canvas, ink, d.art, offset);
-    case 'homeward': return bindBrush((await import('./homeward-background.ts')).createHomewardPainter, layers)(canvas, ink, d.art, offset);
-    case 'fishers': return bindBrush((await import('./fishers-background.ts')).createFishersPainter, layers)(canvas, ink, d.art, offset);
-    case 'apricot': return bindBrush((await import('./apricot-background.ts')).createApricotPainter, layers)(canvas, ink, d.art, offset);
-    case 'pebbles': return bindBrush((await import('./pebbles-background.ts')).createPebblesPainter, layers)(canvas, ink, d.art, offset);
-    case 'lotusfish': return bindBrush((await import('./lotusfish-background.ts')).createLotusfishPainter, layers)(canvas, ink, d.art, offset);
-    case 'sunshadow': return bindBrush((await import('./sunshadow-background.ts')).createSunshadowPainter, layers)(canvas, ink, d.art, offset);
-    case 'gooseline': return bindBrush((await import('./gooseline-background.ts')).createGooselinePainter, layers)(canvas, ink, d.art, offset);
-    case 'moonboat': return bindBrush((await import('./moonboat-background.ts')).createMoonboatPainter, layers)(canvas, ink, d.art, offset);
-    case 'snowprints': return bindBrush((await import('./snowprints-background.ts')).createSnowprintsPainter, layers)(canvas, ink, d.art, offset);
-    case 'rainpair': return bindBrush((await import('./rainpair-background.ts')).createRainpairPainter, layers)(canvas, ink, d.art, offset);
-    case 'seasonwheel': return bindBrush((await import('./seasonwheel-background.ts')).createSeasonwheelPainter, layers)(canvas, ink, d.art, offset);
-    case 'tails': return bindBrush((await import('./tails-background.ts')).createTailsPainter, layers)(canvas, ink, d.art, offset);
-    case 'couplets': return bindBrush((await import('./couplets-background.ts')).createCoupletsPainter, layers)(canvas, ink, d.art, offset);
-    case 'groves': return bindBrush((await import('./groves-background.ts')).createGrovesPainter, layers)(canvas, ink, d.art, offset);
-    case 'dayarc': return bindBrush((await import('./dayarc-background.ts')).createDayarcPainter, layers)(canvas, ink, d.art, offset);
-    case 'lotusleaf': return bindBrush((await import('./lotusleaf-background.ts')).createLotusleafPainter, layers)(canvas, ink, d.art, offset);
-    case 'stormsigns': return bindBrush((await import('./stormsigns-background.ts')).createStormsignsPainter, layers)(canvas, ink, d.art, offset);
-    case 'duckweed': return bindBrush((await import('./duckweed-background.ts')).createDuckweedPainter, layers)(canvas, ink, d.art, offset);
-    case 'magpies': return bindBrush((await import('./magpies-background.ts')).createMagpiesPainter, layers)(canvas, ink, d.art, offset);
     case 'budtip': return (await import('./budtip-background.ts')).createBudtipPainter(canvas, ink, d.art, offset);
-    case 'sandfoam': return bindBrush((await import('./sandfoam-background.ts')).createSandfoamPainter, layers)(canvas, ink, d.art, offset);
-    case 'insectyard': return bindBrush((await import('./insectyard-background.ts')).createInsectyardPainter, layers)(canvas, ink, d.art, offset);
-    case 'fireflywalk': return bindBrush((await import('./fireflywalk-background.ts')).createFireflywalkPainter, layers)(canvas, ink, d.art, offset);
-    case 'moonlight': return bindBrush((await import('./moonlight-background.ts')).createMoonlightPainter, layers)(canvas, ink, d.art, offset);
-    case 'monkeytrail': return bindBrush((await import('./monkeytrail-background.ts')).createMonkeytrailPainter, layers)(canvas, ink, d.art, offset);
-    case 'papaya': return bindBrush((await import('./papaya-background.ts')).createPapayaPainter, layers)(canvas, ink, d.art, offset);
-    case 'gecko': return bindBrush((await import('./gecko-background.ts')).createGeckoPainter, layers)(canvas, ink, d.art, offset);
-    case 'pinebrook': return bindBrush((await import('./pinebrook-background.ts')).createPinebrookPainter, layers)(canvas, ink, d.art);
-    case 'egret': return bindBrush((await import('./egret-background.ts')).createEgretPainter, layers)(canvas, ink, d.art, offset);
-    case 'osmanthus': return bindBrush((await import('./osmanthus-background.ts')).createOsmanthusPainter, layers)(canvas, ink, d.art, offset);
-    case 'peanut': return bindBrush((await import('./peanut-background.ts')).createPeanutPainter, layers)(canvas, ink, d.art, offset);
-    case 'tunnel': return bindBrush((await import('./tunnel-background.ts')).createTunnelPainter, layers)(canvas, ink, d.art, offset);
-    case 'speed': return bindBrush((await import('./speed-background.ts')).createSpeedPainter, layers)(canvas, ink, d.art, offset);
-    case 'solar': return bindBrush((await import('./solar-background.ts')).createSolarPainter, layers)(canvas, ink, d.art, offset);
-    case 'sewing': return bindBrush((await import('./sewing-background.ts')).createSewingPainter, layers)(canvas, ink, d.art, offset);
-    case 'porter': return bindBrush((await import('./porter-background.ts')).createPorterPainter, layers)(canvas, ink, d.art, offset);
-    case 'butterfly': return bindBrush((await import('./butterfly-background.ts')).createButterflyPainter, layers)(canvas, ink, d.art);
-    case 'afterrain': return bindBrush((await import('./afterrain-background.ts')).createAfterrainPainter, layers)(canvas, ink, d.art, offset);
-    case 'goose': return bindBrush((await import('./goose-background.ts')).createGoosePainter, layers)(canvas, ink, d.art, offset);
-    case 'farm': return bindBrush((await import('./farm-background.ts')).createFarmPainter, layers)(canvas, ink, d.art, offset);
-    case 'springwater': return bindBrush((await import('./springwater-background.ts')).createSpringwaterPainter, layers)(canvas, ink, d.art);
-    case 'emerald': return bindBrush((await import('./emerald-background.ts')).createEmeraldPainter, layers)(canvas, ink, d.art, offset);
-    case 'frostbirch': return bindBrush((await import('./frostbirch-background.ts')).createFrostbirchPainter, layers)(canvas, ink, d.art);
   }
+  const data = layers?.v === 3 ? layers : await (await import('./scene-legacy.ts')).legacyAnimation(d.renderer, layers);
+  return (await import('./scene-animation.ts')).createAnimation(canvas, ink, d, offset, firstHeight, data);
 }
 
 export interface LandscapeHandle {

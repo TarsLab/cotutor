@@ -1,9 +1,9 @@
 {
   "name": "cotutor",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "releaseNotes": [
-    "小学语文十二册的原页动画随已启用课本更新，单篇改动可以单独下载",
-    "打开课文动画时再加载对应画笔，减少孩子端首次打开时的下载和请求"
+    "语文十二册的连页动景支持独立更新，改动作和动画顺序只需下载这一篇",
+    "打开课文时加载通用画笔，旧课和断网时仍可看原来的画面"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",
@@ -100,6 +100,7 @@
     "@types/react-dom": "^18.3.7",
     "esbuild": "^0.28.2",
     "mpg123-decoder": "1.0.3",
+    "pako": "2.0.3",
     "pdfjs-dist": "6.5.438",
     "quickjs-emscripten-core": "0.32.0",
     "react": "^18.3.1",

@@ -17,9 +17,9 @@
  *
  * 跑法:pnpm run build:stage(prepublishOnly 也跑);开发时缺了 doctor 点名。
  */
+import { sceneSnapshots } from './scene-snapshots.mjs';
 import { bundleStage } from './stage-chunks.mjs';
 import { programDefine } from './book-program-build.mjs';
-import { sceneBrushes } from './scene-brushes.mjs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ const r = await bundleStage({
   // cover.js:孩子端首页画课本封面用的那一小块(src/ui/stage/pdf.ts),不带 React、excalidraw
   entryPoints: { 'guide-review': join(root, 'src', 'ui', 'stage', 'guide-review.tsx'), stage: join(root, 'src', 'ui', 'stage', 'main.tsx'), cover: join(root, 'src', 'ui', 'stage', 'pdf.ts') },
   bundle: true,
-  plugins: [sceneBrushes()],
+  plugins:[sceneSnapshots],
   outdir: out,
   entryNames: '[name]',
   chunkNames: 'chunk-[hash]',

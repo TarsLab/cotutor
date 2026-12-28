@@ -80,18 +80,21 @@ export type GuideProgram = z.infer<typeof GuideProgramSchema>;
 // 同册同一种教具只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
 export const RESOURCE_MIN_VERSION = '0.6.10';
 export const BRUSH_MIN_VERSION = '0.6.11';
-export function resourceMinimum(resources:{kind:string}[]) {
+export const ANIMATION_MIN_VERSION = '0.6.12';
+export function resourceMinimum(resources:{kind:string;animation?:3}[]) {
+  if (resources.some(r => r.animation === 3)) return ANIMATION_MIN_VERSION;
   return resources.some(r => Object.hasOwn(brushSlots,r.kind)) ? BRUSH_MIN_VERSION : RESOURCE_MIN_VERSION;
 }
 const asset = z.strictObject({ sha256: hash, bytes: positive.max(4 * 1024 * 1024) });
 export const GuideResourceSchema = z.strictObject({
   kind: z.enum(['clock', 'abacus', 'budtip', 'waterfall', 'tower', ...(Object.keys(brushSlots) as (keyof typeof brushSlots)[])]),
   sha256: hash, bytes: positive.max(256 * 1024),
+  animation: z.literal(3).optional(),
   targets: z.array(z.strictObject({ unit: MemberId, ...slot, anchor: hash, entry: title.optional() })).min(1).max(512),
   assets: z.strictObject({ ink: asset, far: asset, near: asset }).optional(),
 }).refine(r => {
   const scene = r.kind !== 'clock' && r.kind !== 'abacus';
-  return !!r.assets === scene && (!scene || r.targets.length === 1) && r.targets.every(t => !!t.entry === scene)
+  return (!r.animation || Object.hasOwn(brushSlots,r.kind)) && !!r.assets === scene && (!scene || r.targets.length === 1) && r.targets.every(t => !!t.entry === scene)
     && new Set(r.targets.map(t => t.zone)).size === r.targets.length;
 }, '动景须绑定唯一目录项、原图和远近声，教具须绑定互不重复的题区');
 export type GuideResource = z.infer<typeof GuideResourceSchema>;

@@ -42,6 +42,13 @@ async function locate(request, b, generation, lesson, title, { page, zone }) {
 function revise(file) {
   const data = read(file);
   const change = c => c === '#346a81' ? '#346a82' : '#346a81';
+  // 与发布相同的完整指令。改《乌鸦喝水》的进场横移，其余逐篇调整一处绘图常量。
+  if (data.v === 3) {
+    const original = JSON.stringify(data);
+    if (data.renderer === 'pebbles') return original.replace('["*",83,["-",1,["$","enter"]]]', '["*",13,["-",1,["$","enter"]]]');
+    const edited = original.replace(/#[0-9a-f]{6}/i, change);
+    return edited === original ? original.replace('"speed":1','"speed":2') : edited;
+  }
   if (data.v !== 2) return JSON.stringify(data).replace(/#[0-9a-f]{6}/i, change);
   // 只改六位色值，保留画笔模板规定的位数。没有六位色的篇目改速度。
   const key = data.palette.findIndex(c => /^#[0-9a-f]{6}$/i.test(c));

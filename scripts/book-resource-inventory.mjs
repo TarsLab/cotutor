@@ -14,8 +14,10 @@ const files = git('ls-files', '-z', '--', 'books').split('\0').filter(f => f.end
 const read = file => JSON.parse(readFileSync(join(guides, file), 'utf8'));
 const stage = readFileSync(join(root, 'src/ui/stage/book-landscape.tsx'), 'utf8');
 const painters = new Map();
-for (const [, kind, file] of stage.matchAll(/case '([^']+)': return bindBrush\(\(await import\('\.\/([^']+)'\)\)/g))
-  painters.set(kind, file + '（按篇加载）');
+for (const file of git('ls-files', '-z', '--', 'resources/animation').split('\0')) {
+  const kind = file.match(/\/([a-z]+)-background\.ts$/)?.[1];
+  if (kind) painters.set(kind, file);
+}
 const selections = read('resources/books.json');
 for (const [, kind, file] of stage.matchAll(/case '([^']+)': return \(await import\('\.\/([^']+)'\)\)/g))
   painters.set(kind, file + '（旧版按需）');
@@ -32,7 +34,7 @@ for (const file of files) {
   if (file.includes('/scenes/')) {
     const renderer = item.design.renderer;
     scenes.push({ book, entry: item.entry, renderer, file: selections[source]?.includes(renderer) && painters.has(renderer)
-      ? 'resources/' + renderer + '.json · ' + painters.get(renderer) : painters.get(renderer) });
+      ? (painters.get(renderer).startsWith('resources/') ? painters.get(renderer) : 'resources/' + renderer + '.json') : undefined });
     book.scenes++;
     continue;
   }
@@ -67,7 +69,7 @@ console.log('# 数学教具与语文动景清单\n');
 console.log('按讲稿仓工作区内已跟踪文件统计，基于提交 `' + git('rev-parse', '--short', 'HEAD').trim() + '`。按完整原件指纹区分册，表中显示前八位。');
 console.log('\n数学小问的 `activity.parts[].tool.kind` 有 ' + tools.size + ' 个不同名称，共引用 ' + references +
   ' 次。其中 ' + shared + ' 个名称跨册出现。同名工具要再核对布局和参数。无此字段的题也计入题稿总数。');
-console.log('\n动景 ' + scenes.length + ' 份，引用 ' + used.size + ' 种画法。舞台登记 ' + painters.size +
+console.log('\n动景 ' + scenes.length + ' 份，引用 ' + used.size + ' 种画法。登记 ' + painters.size +
   ' 种，缺少对应实现的动景 ' + scenes.filter(s => !s.file).length + ' 份。');
 table('逐册统计', ['课本', '题稿', '带工具字段的数学题', '工具名', '动景'],
   [...books.values()].map(b => [label(b), b.questions, b.typed, b.kinds.size, b.scenes]));

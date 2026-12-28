@@ -15,7 +15,8 @@ export function guideProgramMessage(r: GuideRelease) {
     // 无资源的旧版保持签名字节不变。
     ...(r.resources ? [r.resources.map(x => [x.kind, x.sha256, x.bytes,
       x.targets.map(t => [t.unit, t.page, t.zone, t.anchor, t.entry]),
-      x.assets ? [x.assets.ink, x.assets.far, x.assets.near].map(a => [a.sha256, a.bytes]) : null])] : []),
+      x.assets ? [x.assets.ink, x.assets.far, x.assets.near].map(a => [a.sha256, a.bytes]) : null,
+      ...(x.animation ? [x.animation] : [])])] : []),
   ]));
 }
 

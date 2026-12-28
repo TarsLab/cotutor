@@ -67,7 +67,7 @@ function instrument(raw: unknown, kind: string) {
 function landscape(raw: unknown, r: GuideResource, scene: BookScene, read: Read) {
   const layers = SceneLayersSchema.parse(raw);
   const [t] = r.targets;
-  if (!r.assets || layers.renderer !== r.kind || r.kind !== scene.design.renderer || t.entry !== scene.entry ||
+  if ((layers.v === 3) !== (r.animation === 3) || !r.assets || layers.renderer !== r.kind || r.kind !== scene.design.renderer || t.entry !== scene.entry ||
       t.page !== scene.page || t.zone !== scene.zone || t.anchor !== scene.anchor) throw Error('动景与本课不符');
   checkSceneLayers(layers, scene.design);
   for (const k of media) {

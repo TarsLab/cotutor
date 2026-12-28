@@ -209,7 +209,7 @@ const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...field, ...rankCardsShape }),
   z.strictObject({ ...field, ...decimalFillShape }),
   z.strictObject({ ...field, ...scalePointsShape }),
-  z.strictObject({ ...field, kind:z.literal('decimalKeys'), mode:z.enum(['等值','原样','读法']) }),
+  z.strictObject({ ...field, kind:z.literal('decimalKeys'), mode:z.enum(['等值','原样','读法','循环']) }),
   z.strictObject({ ...field, ...factorCutShape }),
   z.strictObject({ ...field, ...cubeMarksShape }),
   z.strictObject({ ...field, ...formulaKeysShape }),

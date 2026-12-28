@@ -14,3 +14,15 @@
 .bk-decimal-pad button:active { background:#bee8dd; }
 .bk-decimal-pad button:nth-child(17) { grid-column:1 / 3; }
 .bk-decimal-pad button:nth-child(18) { grid-column:3 / -1; }
+
+/* 循环节的上点用单独的圆。不依赖设备字体是否会把组合点放在数字正上方。 */
+.bk-cycle-number, .bk-cycle-pad { font:500 21px/1.2 system-ui,sans-serif; }
+.bk-cycle-pad { margin:6px 0; }
+.bk-cycle-pad > div:first-child { font-size:15px; line-height:1.5; }
+.bk-cycle-pad > div:last-child { display:flex; flex-wrap:wrap; gap:4px; }
+.bk-cycle-pad button { min-width:44px; padding:9px 4px 2px; }
+.bk-cycle-number span { display:inline-block; padding-top:6px; }
+.bk-cycle-pad [aria-pressed=true] { background:#d0eee5; border-color:#097362; }
+.bk-decimal-keys [data-dot] { position:relative; }
+.bk-decimal-keys [data-dot]::before { content:''; position:absolute; top:3px; left:50%; transform:translateX(-50%);
+  width:5px; height:5px; border-radius:50%; background:currentColor; }

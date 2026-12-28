@@ -1,61 +1,19 @@
 /**
  * 两种购物教具共用的题面。价签和小问决定观察入口、算式与答句的位置，页码不参与。
- * 旧稿只列整题的购买条件，读入时还原成同一组小问，后续不再按题型名猜问法。
  */
 import type { AnswerKind, RelationPlan, TimesLessonPlan } from './book-activity.ts';
-import type { RelationModel } from './book-relations.ts';
-import type { TimesMaterial } from './book-times-source.ts';
 import type { FixedPurchase, ShopQuestion, ShopSheet } from './book-shop-source.ts';
 import type { Demonstration } from './book-exercise-material.ts';
 import { mappedQuestions, questionEntries, questionShape, validQuestionFields } from './book-question-rows.ts';
 
-const moneyUnits = ['元', '块钱', '块'];
 type TimesShop = 'stationery' | 'paint' | 'food';
-type Shop = Extract<RelationModel, { kind: 'shop' }>;
 type Grid = { groups: string[][]; fields: number[][] };
 export const isShopTask = (task: string): task is TimesShop =>
   task === 'stationery' || task === 'paint' || task === 'food';
 
-export function timesShop(m: TimesMaterial[TimesShop]): ShopSheet {
-  if ('questions' in m) return m;
-  const items = m.items.map(([name, price, unit], i) =>
-    ({ name, price, units: [unit], aliases: 'aliases' in m ? m.aliases[i] : undefined }));
-  const money = 'units' in m ? m.units[0] : moneyUnits;
-  const buy = { item: m.buy[0], count: m.buy[1] };
-  const example = { item: m.example[0], count: m.example[1] };
-  const prompt = '再提一个用乘法解决的问题并解答。';
-  if (!('student' in m)) return { items, money, questions: [
-    { kind: 'pose', prompt, operation: 'multiply', example, exclude: [buy], separate: true },
-  ] };
-  if ('mix' in m) return { items, money, intro: true, questions: [
-    { kind: 'mix', items: m.mix, form: 'equation' },
-    { kind: 'cost', ...buy, family: m.student, form: 'equation' },
-    { kind: 'pose', prompt: '再提一个数学问题并解答。', operation: 'any', example },
-  ] };
-  return { items, money, questions: [
-    { kind: 'cost', ...buy, buyer: m.student, observe: true, form: 'equation' },
-    { kind: 'pose', prompt, operation: 'multiply', example },
-  ] };
-}
-
-export function relationShop(m: Shop): ShopSheet {
-  if ('questions' in m) return m;
-  const items = m.items.map(([name, price]) => ({ name, price, units: m.units[name] }));
-  const first = { kind: 'cost', item: 0, count: m.first, form: 'equation' } as const;
-  return m.equivalent ? { items, money: moneyUnits, intro: true, questions: [
-    { ...first, observe: true },
-    { kind: 'cost', item: 1, count: m.second, equivalent: { name: m.equivalent, units: m.units[m.equivalent] }, form: 'equation', observe: true },
-    { kind: 'equivalent', form: 'answer', printed: true, observe: true },
-    { kind: 'pose', prompt: '再提一个用乘法解决的问题。', operation: 'multiply', example: { item: 2, count: m.example }, observe: true },
-  ] } : { items, money: moneyUnits, questions: [
-    first, { kind: 'quantity', item: 1, budget: m.second, form: 'equation' },
-    { kind: 'pose', prompt: '再提一个用除法解决的问题。', operation: 'divide', example: { item: 2, budget: m.example } },
-  ] };
-}
-
 export function shopping(plan?: TimesLessonPlan | RelationPlan) {
-  if (plan?.layout === 'relations') return plan.model.kind === 'shop' ? relationShop(plan.model) : undefined;
-  if (plan && (plan.task === 'stationery' || plan.task === 'paint' || plan.task === 'food')) return timesShop(plan.material);
+  if (plan?.layout === 'relations') return plan.model.kind === 'shop' ? plan.model : undefined;
+  if (plan && (plan.task === 'stationery' || plan.task === 'paint' || plan.task === 'food')) return plan.material;
 }
 
 // 等价商品与同价的一组物品属于原题同一问，单独留格，沿用前一问的编号。

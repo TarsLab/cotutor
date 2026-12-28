@@ -58,3 +58,24 @@ export const store = {
     ],
   },
 } satisfies RelationPlan;
+
+// 铅笔和钢笔同用「支」，只有铅笔接受「枝」。两套文具题共用价签，分别核对数量和换价。
+type Shop = ShopSheet & { kind: 'shop' };
+export const shop: Shop = {
+  kind: 'shop', money: ['元', '块钱', '块'],
+  items: [{ name: '钢笔', price: 6, units: ['支'] }, { name: '铅笔', price: 3, units: ['支', '枝'] },
+    { name: '练习本', price: 4, units: ['本'] }],
+  questions: [
+    { kind: 'cost', item: 0, count: 3, form: 'equation' },
+    { kind: 'quantity', item: 1, budget: 24, form: 'equation' },
+    { kind: 'pose', prompt: '再提一个用除法解决的问题。', operation: 'divide', example: { item: 2, budget: 24 } },
+  ],
+};
+export const samePrice: Shop = {
+  ...shop, intro: true, questions: [
+    { kind: 'cost', item: 0, count: 3, form: 'equation', observe: true },
+    { kind: 'cost', item: 1, count: 2, form: 'equation', observe: true, equivalent: { name: '书包', units: ['只'] } },
+    { kind: 'equivalent', form: 'answer', printed: true, observe: true },
+    { kind: 'pose', prompt: '再提一个用乘法解决的问题。', operation: 'multiply', example: { item: 2, count: 6 }, observe: true },
+  ],
+};

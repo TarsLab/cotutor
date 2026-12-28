@@ -5,7 +5,7 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { checkDemos, withMaterial, type Demonstration } from './book-exercise-material.ts';
-import { legacyRouteGrid, routeMove, routeStart } from './book-route-moves.ts';
+import { routeMove, routeStart } from './book-route-moves.ts';
 import { product, quotient } from './book-lesson-story.ts';
 import { cardRanking, rectangles, discCount, reversedDividend } from './book-review.ts';
 
@@ -35,7 +35,7 @@ function checkBoard(op: NonNullable<Source['operation']>, script: Script) {
     if (tool?.kind !== 'work') return true;
     const { board } = tool;
     if (board.mode !== 'route' || board.map.kind !== 'split' || board.map.parts !== op.parts[i]) return false;
-    const { cols, rows } = board.map.grid ?? legacyRouteGrid;
+    const { cols, rows } = board.map.grid;
     if (cols !== op.cols || rows !== op.rows) return false;
     let state = routeStart(board);
     for (const move of moves) {

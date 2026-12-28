@@ -6,7 +6,7 @@ import { shopLayout, shopping } from './book-shop.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
-import { animalQuestions, isQuestionPlan, questionField } from './book-practice-combinations.ts';
+import { isQuestionPlan, questionField } from './book-practice-combinations.ts';
 import { tableHeaders } from './book-practice-tables.ts';
 import { sortingKind } from './book-sorting-tasks.ts';
 import { timesLayouts } from './book-times-tasks.ts';
@@ -126,7 +126,7 @@ export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
   if (((plan?.layout === 'timesLesson' || plan?.layout === 'relations') && shopping(plan)?.questions.at(-1)?.kind === 'pose') ||
       (plan?.layout === 'practice' && (plan.task === 'factsLife' ||
-        plan.task === 'poultry' && animalQuestions(plan.material).at(-1)?.kind === 'pose')))
+        plan.task === 'poultry' && plan.material.questions.at(-1)?.kind === 'pose')))
     return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
 }

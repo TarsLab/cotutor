@@ -2,63 +2,26 @@
  * 分物、比长短和两类动物共用小问。题稿按问法列条件，fields 按讲解入口指向原笔。
  * 观察不新增格子，整式和答数各有自己的原笔。识图、答卷和批改按格的用途查找，不能用余数猜。
  */
-import { mappedQuestions, questionEntries, questionShape } from './book-question-rows.ts';
+import { mappedQuestions, questionEntries } from './book-question-rows.ts';
 export { questionRoles } from './book-question-rows.ts';
 import type { PracticePlan } from './book-activity.ts';
-import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
+import type { PracticeMaterial } from './book-practice-source.ts';
 
-type Sachet = Extract<PracticeMaterial['sachets'], { questions: unknown }>['questions'][number];
-type Comparison = NonNullable<PracticeMaterial['compareLengths']['questions']>[number];
-type Animal = NonNullable<PracticeMaterial['poultry']['questions']>[number];
-export type PracticeQuestion = Sachet | Comparison | Animal;
 type Task = 'sachets' | 'compareLengths' | 'poultry';
+type Sachet = PracticeMaterial['sachets']['questions'][number];
+export type PracticeQuestion = PracticeMaterial[Task]['questions'][number];
 export type QuestionPlan = Extract<PracticePlan, { task: Task }>;
 export const isQuestionTask = (task?: string): task is Task =>
   task === 'sachets' || task === 'compareLengths' || task === 'poultry';
 export const isQuestionPlan = (p?: PracticePlan): p is QuestionPlan =>
   isQuestionTask(p?.task);
 
-// 第 55 版及以前只给整题的数量。兼容时保留本题数字，不查同号题。
-export function sachetQuestions(m: PracticeMaterial['sachets']): Sachet[] {
-  return 'questions' in m ? m.questions : [
-    { kind: 'total', form: 'split' }, { kind: 'each', parts: m.strings, form: 'split' },
-    { kind: 'parts', each: m.perString, form: 'split' },
-  ];
-}
-export function comparisons(m?: Pick<PracticeMaterial['compareLengths'], 'questions'>): Comparison[] {
-  return m?.questions ?? [
-    { kind: 'shorter', form: 'answer', measure: true }, { kind: 'longer', form: 'answer', measure: false },
-  ];
-}
-export function animalQuestions(m?: Pick<PracticeMaterial['poultry'], 'questions'>): Animal[] {
-  return m?.questions ?? [
-    { kind: 'sum', form: 'equation', observe: true }, { kind: 'product', form: 'equation', observe: true },
-    { kind: 'pose', prompt: '请提出其他数学问题并解答。', example: 'total' },
-  ];
-}
-
-export function questions({ task, material: m }: QuestionPlan): PracticeQuestion[] {
-  switch (task) {
-    case 'sachets': return sachetQuestions(m);
-    case 'compareLengths': return comparisons(m);
-    case 'poultry': return animalQuestions(m);
-  }
-}
-
 export function animalEntries(m: PracticeMaterial['poultry']) {
-  return questionEntries(animalQuestions(m)).map(({ question, phase }) => ({ question, observe: phase === 'observe' }));
-}
-
-export function questionMapping(task: Task, data?: PracticeSourceMaterial) {
-  // 更早的源稿在补齐用词和旧材料前也要能检查原笔。
-  const rows = data && 'questions' in data && data.questions ? data.questions
-    : task === 'poultry' ? animalQuestions() : task === 'compareLengths' ? comparisons() : undefined;
-  const shape = questionShape(rows ?? Array.from({ length: 3 }, () => ({ form: 'split' as const })));
-  return { ...shape, order: 'questions' as const };
+  return questionEntries(m.questions).map(({ question, phase }) => ({ question, observe: phase === 'observe' }));
 }
 
 export function questionRows(p: QuestionPlan) {
-  return mappedQuestions(p, questions(p));
+  return mappedQuestions<PracticeQuestion>(p, p.material.questions);
 }
 
 export function questionField(p: QuestionPlan, slot: number) {

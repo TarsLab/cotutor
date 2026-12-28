@@ -2,7 +2,7 @@
  * 数量关系教具按题面排实物、价签和点阵。舞台和跟学稿校验共用每排的起终点、
  * 经过的组数和示范行数。一排的标题取本步字幕，换稿时跟着字幕一起换。
  */
-import { exchangeCost, relationShop, shopDemoLines, shopEntries, shopGroups } from './book-shop.ts';
+import { exchangeCost, shopDemoLines, shopEntries, shopGroups } from './book-shop.ts';
 import type { RelationPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
@@ -75,8 +75,8 @@ function ask({ item, total, count, more }: Model<'ask'>, index: number) {
   return finish();
 }
 
-function shop(model: Model<'shop'>, index: number) {
-  const m = relationShop(model), step = shopEntries(m)[index];
+function shop(m: Model<'shop'>, index: number) {
+  const step = shopEntries(m)[index];
   const { line, finish } = groups(index);
   const unknown = exchangeCost(m)?.equivalent;
   const priced = ({ name, price }: typeof m.items[number]) => ({ item: name, size: 1, label: price + ' ' + m.money[0] });

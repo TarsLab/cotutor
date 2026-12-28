@@ -3,7 +3,6 @@
  * 根据算式提问只写问句，商店自拟题还要写答数，两种任务共用手写和口述入口。
  */
 import { ShopPaper } from './book-shop-paper.tsx';
-import { relationShop } from '../../schema/book-shop.ts';
 import type { RelationPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
@@ -45,7 +44,7 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
         <div>{price} × {m.more} = {price * m.more}（元）</div>
       </>;
     }
-    case 'shop': return <ShopPaper shop={relationShop(m)} {...{ plan, groups, field, at, change, disabled, openAnswer }}/>;
+    case 'shop': return <ShopPaper shop={m} {...{ plan, groups, field, at, change, disabled, openAnswer }}/>;
     case 'divide': {
       const { item, parts, total, units: [unit] } = m, each = total / parts;
       if (m.mode === 'share') return <>

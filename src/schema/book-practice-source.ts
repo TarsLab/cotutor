@@ -2,7 +2,7 @@
  * 整册练习材料的制稿契约。核对题目给出的原图、数量和跟学示范，
  * 未知材料、非整除的分组、不能唯一确定的符号都在装包前拦截。单位答案只留在服务端。
  */
-import { animalEntries, animalIndex, comparisons, sachetQuestions } from './book-practice-combinations.ts';
+import { animalEntries, animalIndex } from './book-practice-combinations.ts';
 import { questionEquation } from './book-practice-equations.ts';
 import { exerciseLimit, inlineGroups } from './book-exercise-slots.ts';
 import { z } from 'zod';
@@ -36,11 +36,6 @@ const vehicle = z.strictObject({
 const room = z.strictObject({ name: label.max(4), icon: z.int().min(0).max(3).optional(), at: z.tuple([percent, percent]) });
 const distinct = (items: unknown[]) => new Set(items).size === items.length;
 const symbolPair = z.tuple([z.string().max(6), z.string().max(6)]).refine(pair => !!practiceSymbol(pair));
-// 第 54 版及以前，原题的左右算式和中间口诀共用一列纵坐标。只有同号旧题可在编译前补布局。
-const legacyMatch = z.strictObject({ expressions: z.array(fact).length(10), rhymes: z.array(label).length(5),
-  links: z.strictObject({ x: grid(4), y: grid(5) }) });
-const legacySymbols = z.strictObject({ pairs: z.array(symbolPair).length(8) });
-const legacyMeasure = z.strictObject({ segments: pair });
 const rhyme = label.refine(s => {
   const number = (c: string) => '零一二三四五六七八九'.indexOf(c);
   const a = number(s[0]), b = number(s[1]);
@@ -51,7 +46,6 @@ const options = z.strictObject({
   comparisons: z.array(z.enum(['>', '=', '<'])).min(2).max(3).refine(distinct),
 });
 const guide = z.strictObject({ label: label.max(6), reference: z.union([z.literal('unit'), z.int().nonnegative()]) });
-// 新稿明确每问所求、给定数和写法。只在读旧稿时接受整套旧参数。
 const form = z.enum(['answer', 'equation']);
 const split = z.enum(['answer', 'equation', 'split']);
 const sachet = z.discriminatedUnion('kind', [
@@ -84,15 +78,11 @@ const schemas = {
       return [...first, ...again].every(b => b.ids.length) && first.flatMap(b => b.ids).length === cards.length &&
         again.flatMap(b => b.ids).length === first[words.again.column]?.ids.length;
     }),
-  sachets: z.union([
-    z.strictObject({ ...divided, strand: box.optional(), questions: z.array(sachet).min(1).max(exerciseLimit) })
-      .refine(({ rows, cols, questions }) => {
-        const keys = questions.map(q => q.kind === 'each' ? 'each' + q.parts : q.kind === 'parts' ? 'parts' + q.each : 'total');
-        return distinct(keys) && questions.every(q => q.kind === 'total' || divisible(rows * cols, q.kind === 'each' ? q.parts : q.each));
-      }),
-    z.strictObject({ ...divided, strings: digit, perString: digit, strand: box })
-      .refine(m => [m.strings, m.perString].every(n => divisible(m.rows * m.cols, n))),
-  ]),
+  sachets: z.strictObject({ ...divided, strand: box.optional(), questions: z.array(sachet).min(1).max(exerciseLimit) })
+    .refine(({ rows, cols, questions }) => {
+      const keys = questions.map(q => q.kind === 'each' ? 'each' + q.parts : q.kind === 'parts' ? 'parts' + q.each : 'total');
+      return distinct(keys) && questions.every(q => q.kind === 'total' || divisible(rows * cols, q.kind === 'each' ? q.parts : q.each));
+    }),
   matchFacts: z.strictObject({
     expressions: z.array(fact).min(1).max(20), rhymes: z.array(rhyme).min(1).max(10),
     links: z.strictObject({ x: grid(4), y: grid(1, 10), columns: z.tuple([grid(0, 10), grid(0, 10)]) }),
@@ -104,7 +94,7 @@ const schemas = {
   }),
   mixed: z.strictObject({ expressions: z.array(mixed).min(1).max(exerciseLimit) }),
   compareLengths: z.strictObject({ pencilCm: digit.max(8), knifeCm: digit, picture, words: words.compareLengths.optional(),
-    questions: z.array(compare).min(1).max(2).refine(byKind).optional() }).refine(m => m.pencilCm > m.knifeCm),
+    questions: z.array(compare).min(1).max(2).refine(byKind) }).refine(m => m.pencilCm > m.knifeCm),
   measure: z.strictObject({ segments: z.array(z.int().min(1).max(10)).min(1).max(6), guides: z.array(guide).min(1).max(6) })
     .refine(({ segments, guides }) => segments.length === guides.length && distinct(guides.map(g => g.label)) &&
       guides.every((g, i) => g.reference === 'unit' || g.reference < i)),
@@ -134,12 +124,11 @@ const schemas = {
     }),
   poultry: z.strictObject({ owner: label.max(5), chickens: pair, duckKinds: digit.max(4), each: digit, words: words.poultry.optional(),
     questions: z.array(animal).min(1).max(3).refine(qs => byKind(qs) && qs.every((q, i) =>
-      q.kind !== 'pose' || i === qs.length - 1)).optional() }),
+      q.kind !== 'pose' || i === qs.length - 1)) }),
 } satisfies Record<PracticeTask, z.ZodType>;
 
 export const practiceMaterial = z.union([schemas.factsLife, schemas.classify, schemas.sachets, schemas.matchFacts,
-  schemas.symbols, schemas.mixed, schemas.compareLengths, schemas.measure, schemas.lengthUnits, schemas.homes, schemas.cars, schemas.poultry,
-  legacyMatch, legacySymbols, legacyMeasure]);
+  schemas.symbols, schemas.mixed, schemas.compareLengths, schemas.measure, schemas.lengthUnits, schemas.homes, schemas.cars, schemas.poultry]);
 export type PracticeSourceMaterial = z.infer<typeof practiceMaterial>;
 export type PracticeMaterial = { [K in PracticeTask]: Described<z.infer<typeof schemas[K]>> };
 export type PracticeData = { [K in PracticeTask]: { task: K; material: PracticeMaterial[K] } }[PracticeTask];
@@ -174,7 +163,7 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
     case 'compareLengths':
     case 'poultry': {
       const entries = p.task === 'poultry' ? animalEntries(p.material) :
-        (p.task === 'sachets' ? sachetQuestions(p.material) : comparisons(p.material)).map(question => ({ question, observe: false }));
+        p.material.questions.map(question => ({ question, observe: false }));
       rows = entries.map<Demonstration>(({ question: q, observe }, i) => {
         const { text, unit, left, right, result } = questionEquation(p, q);
         if (observe) return [{ numbers: [left, right], terms: [unit] }];

@@ -39,8 +39,6 @@ const expression = z.string().regex(/^[1-9]×[1-9][+−-][1-9]\d?$/).refine(s =>
 const item = z.tuple([label.max(4), digit, unit]);
 const items = (n: number) => z.array(item).length(n).refine(xs => distinct(xs.map(x => x[1])));
 const buy = (n: number) => z.tuple([z.int().min(0).max(n - 1), count]);
-const shop = (n: number) => ({ items: items(n), buy: buy(n), example: buy(n) });
-const fresh = ({ buy, example }: { buy: number[]; example: number[] }) => buy.join() !== example.join();
 const word = z.tuple([label.length(1), z.array(z.tuple([z.int().min(65).max(735), z.int().min(65).max(275)])).min(1).max(4)]);
 const coord = z.tuple([small, small]);
 const square = z.strictObject({ factor: small.max(3) });
@@ -126,14 +124,12 @@ const schemas = {
     .refine(m => distinct(m.parts.map(([name]) => name)) && m.counts[0] < m.counts[1] && m.counts[1] < m.end),
   desks: z.strictObject({ pair: row }),
   pouch: z.strictObject({ items: items(4), buy: buy(4) }),
-  stationery: z.union([shopMaterial, z.strictObject({ ...shop(4), pictures: pictures() }).refine(m => fresh(m) && distinct(m.items.map(x => x[0])))]),
-  paint: z.union([shopMaterial, z.strictObject({ ...shop(3), pictures: pictures(), student: label, units }).refine(fresh)]),
+  stationery: shopMaterial,
+  paint: shopMaterial,
   tiles: z.strictObject({ pair: row, student: label, units }),
   forest: z.strictObject({ base: label.length(1), strokes: digit, words: z.array(word).length(2), units }),
   bouquets: z.strictObject({ flowers: z.array(z.tuple([label.max(4), count])).length(2), each: count, units: unitRows.length(2) }),
-  food: z.union([shopMaterial, z.strictObject({ ...shop(3), aliases: z.array(z.array(label).max(5)).length(3),
-    mix: z.tuple([z.int().min(0).max(2), z.int().min(0).max(2)]).refine(distinct), student: label, units })
-    .refine(m => fresh(m) && distinct(m.items.map(x => x[0])) && distinct(m.items.map(x => x[2])))]),
+  food: shopMaterial,
   sticks: z.strictObject({ first: digit.min(4).max(7), last: digit, pictures: pictures(), units }).refine(m => m.first + 2 === m.last),
   review: z.strictObject({ ...grid, example: reversible }),
   rhymes: z.strictObject({ masks: z.array(z.array(z.string().max(3)).max(6)).length(6), example: small.min(2) })

@@ -2,6 +2,7 @@
  * 从书页入口走到示范。检查各组实物与手势、数数同步，容易混用的数量和单位分别核对。
  * 示例问法和仿写不代填答卷，自评每一行单独播放，不设进度或得分。
  */
+import { samePrice } from './_book-shop.ts';
 import { guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { relationPlan, type RelationPlan } from '../src/schema/book-activity.ts';
@@ -57,8 +58,7 @@ for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5)))
 // 新商品、新价签和新触点只给题面与分句。上排的标题是自己的字幕，不能被下一帧或另一版覆盖。
 const stationery: RelationPlan = {
   ...relationPlan('99-3')!, page: 555, starts: [0, 1, 4, 5, 6, 7, 10, 11, 14],
-  model: { kind: 'shop', items: [['钢笔', 6], ['铅笔', 3], ['练习本', 4]], first: 3, second: 2,
-    equivalent: '书包', example: 6, units: { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'], 书包: ['只'] } },
+  model: samePrice,
 };
 const exchange = relationLayoutSteps(stationery, 6);
 const entry: LessonEntry = {

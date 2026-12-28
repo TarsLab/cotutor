@@ -20,6 +20,7 @@ import { relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
 import { wordLayoutSteps, wordWork } from '../src/schema/book-word-steps.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { mathLesson, mathPaper } from './_book-math-paper.ts';
+import { shop, samePrice } from './_book-shop.ts';
 import { activities, guides } from './_book-current.ts';
 
 type Plan = RelationPlan | WordPlan;
@@ -61,8 +62,8 @@ const examples: Record<string, Example> = {
     before: { fixed: '12 ÷ 3 4 元' }, after: { fixed: '30 ÷ 6 5 粒' },
   },
   '45-4': {
-    model: { kind: 'shop', items: [['钢笔', 7], ['铅笔', 3], ['练习本', 4]], units: { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'] },
-      first: 3, second: 21, example: 24 },
+    model: { ...shop, items: [{ ...shop.items[0], price: 7 }, shop.items[1], shop.items[2]],
+      questions: [shop.questions[0], { kind: 'quantity', item: 1, budget: 21, form: 'equation' }, shop.questions[2]] },
     before: { fixed: '5×6=30 30 24÷4=6 6', open: [question(2, '24元可以买几顶帽子', '24÷6', '4顶', '顶')] },
     after: { fixed: '3×7=21元 21 21÷3=7枝 7支', open: [question(2, '20元能买几本练习本', '20÷4', '5本', '本')] },
   },
@@ -78,8 +79,11 @@ const examples: Record<string, Example> = {
     after: { fixed: '', open: [question(0, '一支彩笔要多少元', '28÷4'), question(1, '买6支彩笔多少钱', '6×7')] },
   },
   '99-3': {
-    model: { kind: 'shop', items: [['水杯', 6], ['铅笔', 3], ['练习本', 4]], units: { 水杯: ['个'], 铅笔: ['支'], 练习本: ['本'], 书包: ['只'] },
-      first: 3, second: 8, equivalent: '书包', example: 5 },
+    model: { ...samePrice, items: [{ name: '水杯', price: 6, units: ['个'] }, { name: '铅笔', price: 3, units: ['支'] }, shop.items[2]],
+      questions: [samePrice.questions[0],
+        { kind: 'cost', item: 1, count: 8, form: 'equation', observe: true, equivalent: { name: '书包', units: ['只'] } },
+        samePrice.questions[2],
+        { kind: 'pose', prompt: '再提一个用乘法解决的问题。', operation: 'multiply', example: { item: 2, count: 5 }, observe: true }] },
     printed: ['24元'],
     before: { fixed: '8×5=40 40 5×9=45 45 45', open: [question(3, '买4个羽毛球多少钱', '3×4', '12元')] },
     after: { fixed: '6×3=18 18 8×3=24 24 24元', open: [question(3, '买3本练习本多少钱', '3×4', '12元')] },

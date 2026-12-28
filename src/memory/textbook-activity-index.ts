@@ -33,7 +33,6 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const activity = q.teacher?.activity, script = q.explanation, main = script?.methods[0];
   if (!script?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
   if (sourceId === MATH_2B_SOURCE && activity?.groups.length && !q.teacher?.feedback) throw new Error(q.id + '：交卷题缺少讲评');
-  if (activity?.layout === 'custom') throw new Error(q.id + '：新题须指定原图教具');
   if (activity?.layout === 'illustration' && printed !== undefined && printed !== activity.printed) throw new Error(q.id + '：原图题页码与底页不符');
   const problems = activityProblems(q, printed === undefined);
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
@@ -105,7 +104,6 @@ export function activityIndex(content: Content, whole = true) {
     if (!q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
     if (activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
       throw new Error(q.id + '：须在题稿中给齐题面参数');
-    if (activity.layout === 'custom') throw new Error(q.id + '：须指定原图教具');
     if ((
       activity.layout === 'timesLesson' && isShopTask(activity.task) && !activity.material?.questions ||
       activity.layout === 'relations' && activity.model.kind === 'shop' && !('questions' in activity.model)))
@@ -126,7 +124,7 @@ export function activityIndex(content: Content, whole = true) {
     else if (page.printed && (upper ? page.printed <= 100 : lower ? page.printed <= 97 : whole))
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
-  // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
+  // 题图标记与摆放的点号和横线可能落到同一个格名。所有题型都要核对。
   const notes = new Set<string>(), projects = new Map<string, string>();
   for (const [zone, plan] of rows) {
     if (plan.layout === 'explore') for (const { work } of plan.parts) {

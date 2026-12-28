@@ -2,7 +2,6 @@
  * 随书方向、路线和几何点线题的起手图。地点按示意图空间标注，不能把示范路径或分割结果交给孩子。
  * 画布宽 1100、高 700。坐标描述位置，编号按题图排，经过顺序、连哪两个点、房间归谁由实际操作决定。
  */
-import { legacyRouteGrid } from './book-route-moves.ts';
 import { z } from 'zod';
 
 const label = z.string().trim().min(1).max(8);
@@ -25,11 +24,11 @@ const map = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('edges'), points, segments: z.array(tuple).min(2).max(36) }),
   z.strictObject({ kind: z.literal('join'), points }),
   z.strictObject({ kind: z.literal('split'), parts: z.int().min(2).max(81),
-    grid: z.strictObject({ cols: z.int().min(1).max(9), rows: z.int().min(1).max(9) }).optional() }),
+    grid: z.strictObject({ cols: z.int().min(1).max(9), rows: z.int().min(1).max(9) }) }),
   z.strictObject({ kind: z.literal('cube') }),
 ]).refine(m => {
   if (m.kind === 'split') {
-    const { cols, rows } = m.grid ?? legacyRouteGrid;
+    const { cols, rows } = m.grid;
     return !(cols * rows % m.parts);
   }
   if (m.kind === 'homes') return !m.places.includes(m.center) &&

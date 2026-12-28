@@ -3,6 +3,7 @@
  * 答句、只听一听的入口和原书留白混在一起。用新参数检验跟学和批改取自同一道题。
  */
 import './_book-current.ts';
+import { shop, samePrice } from './_book-shop.ts';
 import assert from 'node:assert/strict';
 import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { answerKind, attachedCell, hasQuestionPair, relationPlan } from '../src/schema/book-activity.ts';
@@ -16,16 +17,17 @@ function change(zone: string, model: unknown) {
   return GuideActivitySchema.safeParse({ ...activity, model });
 }
 for (const model of [
-  { kind: 'compare', packs: [[3, 6], [2, 7]], buy: 4 },
-  { kind: 'compare', packs: [[3, 6], [2, 4]] },
-  { kind: 'compare', packs: [[3, 6], [3, 9]] },
-  { kind: 'compare', packs: [[3, 7], [2, 4]] },
-  { kind: 'shop', items: [['文具', 3]], first: 2, second: 9 },
-  { kind: 'shop', items: [['毛巾', 5], ['茶杯', 4], ['帽子', 6]], first: 2, second: 10 },
-  { kind: 'family', each: 4, groups: 4 },
-  { kind: 'split', total: 17, parts: 5 },
-  { kind: 'ask', total: 20, count: 3, more: 5, item: '面包' },
-  { kind: 'rules', expressions: ['5÷5', '6÷2', '3÷3', '7÷1', '4÷4', '9÷1'] },
+  { kind: 'compare', item: '袜子', units: ['双'], packs: [[3, 6], [2, 7]], buy: 4 },
+  { kind: 'compare', item: '袜子', units: ['双'], packs: [[3, 6], [2, 4]] },
+  { kind: 'compare', item: '袜子', units: ['双'], packs: [[3, 6], [3, 9]] },
+  { kind: 'compare', item: '袜子', units: ['双'], packs: [[3, 7], [2, 4]] },
+  { kind: 'compare', packs: [[3, 18], [4, 20]] },
+  { kind: 'shop', items: [['毛巾', 5], ['茶杯', 4], ['帽子', 6]], first: 2, second: 24, example: 12,
+    units: { 毛巾: ['条'], 茶杯: ['个'], 帽子: ['顶'] } },
+  { kind: 'family', each: 4, groups: 4, item: '花', unit: '朵', groupUnit: '束', picture: ['花', 20, 30, 480, 240] },
+  { kind: 'split', total: 17, parts: 5, token: '糖', units: ['颗'], picture: ['糖', 20, 30, 480, 240] },
+  { kind: 'ask', total: 20, count: 3, more: 5, item: '面包', unit: '个', buyer: '小明' },
+  { kind: 'rules', examples: [4, 5], expressions: ['5÷5', '6÷2', '3÷3', '7÷1', '4÷4', '9÷1'] },
   { kind: 'reflection', answer: 3 },
 ]) assert.equal(change('99-1', model).success, false, JSON.stringify(model));
 
@@ -36,24 +38,21 @@ const variant = { ...plan, model };
 assert.deepEqual(relationAnswers(variant, []), ['6', '5', '4']);
 
 // 商品换名、换序时，题面、跟学和批改使用同一组量词。同为「支」的商品可以接受不同别称。
-const items: [string, number][] = [['钢笔', 6], ['铅笔', 3], ['练习本', 4]];
-const units = { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'] };
-const shop = { kind: 'shop' as const, items, units, example: 24, first: 3, second: 24 };
+const { items } = shop;
 assert.ok(change('45-4', shop).success);
-for (const bad of [{ 钢笔: ['支'] }, { ...units, 茶杯: ['只'] }, { ...units, 练习本: [] },
-  { ...units, 铅笔: ['支', '支'] }, { ...units, 铅笔: ['支|顶'] }])
-  assert.equal(change('45-4', { ...shop, units: bad }).success, false);
+for (const units of [undefined, [], ['支', '支'], ['支|顶']])
+  assert.equal(change('45-4', { ...shop, items: [items[0], { ...items[1], units }, items[2]] }).success, false);
 assert.equal(checkRelation(shop, 2, ['式'], ['24÷3=8支'], ['24÷3=8']).verdict, 'correct');
 assert.equal(checkRelation(shop, 3, ['答'], ['8枝'], ['8']).verdict, 'correct');
 assert.equal(checkRelation(shop, 3, ['答'], ['8个'], ['8']).verdict, 'unit');
 const swapped = { ...shop, items: [items[0], items[2], items[1]] };
 assert.ok(change('45-4', swapped).success);
 assert.equal(checkRelation(swapped, 3, ['答'], ['6本'], ['6']).verdict, 'correct');
-const legacyItems: [string, number][] = [['毛巾', 5], ['帽子', 6], ['茶杯', 4]];
-const legacy = { kind: 'shop' as const, items: legacyItems, example: 24, units: { 毛巾: ['条'], 帽子: ['顶'], 茶杯: ['个', '只'] }, first: 6, second: 24 };
-assert.ok(change('45-4', legacy).success);
-assert.equal(checkRelation(legacy, 3, ['答'], ['4顶'], ['4']).verdict, 'correct');
-assert.equal(relationProblem(legacy, 2)!.matches!('用24元买几只茶杯', '24÷4', '只', 2), true);
+const household = { ...shop, items: [{ name: '毛巾', price: 5, units: ['条'] },
+  { name: '帽子', price: 6, units: ['顶'] }, { name: '茶杯', price: 4, units: ['个', '只'] }] };
+assert.ok(change('45-4', household).success);
+assert.equal(checkRelation(household, 3, ['答'], ['4顶'], ['4']).verdict, 'correct');
+assert.equal(relationProblem(household, 2)!.matches!('用24元买几只茶杯', '24÷4', '只', 2), true);
 const sale = relationProblem(shop, 2)!;
 assert.equal(sale.matches!('用18元买几支铅笔', '18÷3', '支', 2), true);
 assert.equal(sale.matches!('用18元买几支铅笔', '18÷3', '本', 2), false);
@@ -65,9 +64,9 @@ assert.equal(result.verdict, 'correct');
 assert.equal(questionUnit('花18元买几支铅笔'), '支');
 assert.equal(questionUnit('花18元买多少盒彩笔', ['盒']), '盒');
 
-const samePrice = { ...shop, example: 6, second: 2, equivalent: '书包', units: { ...units, 书包: ['只'] } };
 assert.ok(change('99-3', samePrice).success);
-assert.equal(change('99-3', { ...samePrice, units }).success, false);
+const incomplete = samePrice.questions.map(q => q.kind === 'cost' && q.equivalent ? { ...q, equivalent: { name: '书包' } } : q);
+assert.equal(change('99-3', { ...samePrice, questions: incomplete }).success, false);
 assert.match(relationProblem(samePrice, 3)!.stems[3], /2支铅笔的钱正好可以买一只书包/);
 
 const ask = { kind: 'ask' as const, buyer: '小雨', item: '铅笔', unit: '支', total: 24, count: 3, more: 9 };

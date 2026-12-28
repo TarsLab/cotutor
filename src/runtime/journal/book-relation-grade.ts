@@ -2,7 +2,6 @@
  * 家庭服务按价签、份数和实物图核对数量关系。识图只抄固定格，另交的提问须独立列式。
  * 一幅图两道除法可以换位，但不能拼接不同次的答案。只提问题的横线不应凭印刷得数过关。
  */
-import { relationShop } from '../../schema/book-shop.ts';
 import { checkShop, shopProblem, shopValues } from './book-shop-grade.ts';
 import type { RelationPlan } from '../../schema/book-activity.ts';
 import { comparePacks, type RelationModel } from '../../schema/book-relations.ts';
@@ -30,7 +29,7 @@ function samples(plan: RelationPlan): string[] {
       const unit = m.unit;
       return ['一' + unit + m.item + '多少钱', '买' + num(m.more) + unit + '这样的' + m.item + '要多少钱'];
     }
-    case 'shop': return shopValues(relationShop(m), plan, true);
+    case 'shop': return shopValues(m, plan, true);
     case 'divide': {
       const { total, parts } = m;
       return [parts, total / parts].flatMap(n => [
@@ -53,7 +52,7 @@ export function relationAnswers(plan: RelationPlan, writes: { at: string; text: 
   const demo = new Map(writes.map(w => [w.at, w.text]));
   for (const id of printed) {
     const value = demo.get(id), target = expected[ids.indexOf(id)];
-    if (value !== target && !(plan.model.kind === 'shop' && value === target + relationShop(plan.model).money[0])) return;
+    if (value !== target && !(plan.model.kind === 'shop' && value === target + plan.model.money[0])) return;
   }
   return expected;
 }
@@ -116,11 +115,11 @@ function askProblem({ item, unit: piece, total, count, more }: Extract<RelationM
 }
 
 export function relationProblem(m: RelationModel, last: number) {
-  return m.kind === 'ask' ? askProblem(m) : m.kind === 'shop' ? shopProblem(relationShop(m), last) : undefined;
+  return m.kind === 'ask' ? askProblem(m) : m.kind === 'shop' ? shopProblem(m, last) : undefined;
 }
 
 export function checkRelation(m: RelationModel, index: number, cells: string[], values: (string | undefined)[], expected: string[], plan?: RelationPlan) {
-  if (m.kind === 'shop') return checkShop(relationShop(m), index, cells, values, plan);
+  if (m.kind === 'shop') return checkShop(m, index, cells, values, plan);
   if (m.kind === 'family') return checkFamily(cells, values, expected);
   return checkFixed(m, index, cells[0], clean(values[0]!), expected[0]);
 }

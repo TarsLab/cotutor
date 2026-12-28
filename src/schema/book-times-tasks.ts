@@ -6,7 +6,7 @@ import type { ItemList } from './book-exercise-slots.ts';
 import type { AnswerKind } from './book-activity.ts';
 
 const kinds: Record<string, AnswerKind> = {
-  d: 'digits', e: 'equation', f: 'fact', o: 'character', u: 'unit', q: 'question',
+  d: 'digits', e: 'equation', f: 'fact', o: 'character', u: 'unit',
 };
 type Layout = {
   list?: ItemList; single?: AnswerKind;
@@ -26,6 +26,8 @@ const items = (key: ItemList['key'], single: AnswerKind = 'digits'): Layout =>
   ({ ...paper(''), list: { key }, single });
 const listen = (n: number) => paper('', Array(n).fill(-1));
 const attached = (lines: string, order?: number[]) => paper(lines, order, true);
+// 购物题只有附卷属性固定，作答行和讲解入口由 shopLayout 按本题的小问生成。
+const shop = attached('');
 const intro = (n: number) => [-1, ...range(n)];
 
 export const timesLayouts = {
@@ -45,9 +47,9 @@ export const timesLayouts = {
   families: paper(repeat(9), [...range(9), -1]), compare: attached('d d'),
   table: paper(repeat(33), [-1, ...intro(4), -1, 4, 5, 6, 7, 8, ...range(4).flatMap(r => [-1, ...range(6).map(c => r * 6 + 9 + c)])]),
   signs: items('rows', 'character'), factors: listen(3), life: listen(2), frogs: paper('ddd ddd', [-1, 0, 1, -1]),
-  desks: listen(5), pouch: listen(5), stationery: { ...attached('qd'), fields: [[0], [1]] },
-  paint: attached('ed qd', intro(2)), tiles: attached('ed', intro(1)), forest: attached('ed ed'),
-  bouquets: attached('ed ed'), food: attached('ed ed qd', intro(3)), sticks: attached('ed ed', intro(2)),
+  desks: listen(5), pouch: listen(5), stationery: shop,
+  paint: shop, tiles: attached('ed', intro(1)), forest: attached('ed ed'),
+  bouquets: attached('ed ed'), food: shop, sticks: attached('ed ed', intro(2)),
   review: listen(3), rhymes: paper('f f f f f f f f f ff f ff ff ff f ff ff ff ff f f', [...intro(21), -1, 18, -1, -1]),
   chains: items('expressions'), cars: attached('ed ed'), batteries: attached('ed ed', intro(2)),
   cats: paper('doddu', [0, -1]), journal: listen(2),

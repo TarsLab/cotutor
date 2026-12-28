@@ -2,7 +2,7 @@
  * 小导游、数线段和点连接头的画法。例题动画和审稿页按每步的摆法画出一张示范图。
  */
 import type { RouteTool } from '../../schema/book-route.ts';
-import { legacyRouteGrid, roomSides, routePiece } from '../../schema/book-route-moves.ts';
+import { roomSides, routePiece } from '../../schema/book-route-moves.ts';
 
 type P = [number, number];
 const ink = '#23423f', mint = '#187565', blue = '#2670a3', gold = '#b56216';
@@ -10,7 +10,7 @@ const center: P = [550, 350];
 const cross: P[] = [[550, 95], [853, 350], [550, 605], [247, 350]];
 const compass = ['北', '东', '南', '西'];
 
-function splitBoard({ cols, rows } = legacyRouteGrid) {
+function splitBoard({ cols, rows }: Extract<RouteTool['map'], { kind: 'split' }>['grid']) {
   const side = Math.min(760 / cols, 380 / rows);
   const point = (x: number, y: number): P => [550 + side * (x - cols / 2), 350 + side * (y - rows / 2)];
   return { side, point, cols, rows, count: cols + rows - 2 };

@@ -2,7 +2,6 @@
  * 跟学用的图尺。量线段时零刻度随手指贴上左端，比较长短时两件文具与尺保持对齐。
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
-import { comparisons } from '../../schema/book-practice-combinations.ts';
 import { cmX, rulerHome, rulerLine, unitIllustration } from '../../schema/book-length-steps.ts';
 import { measureReference } from '../../schema/book-practice-lines.ts';
 import { demoUnits } from '../../schema/book-practice.ts';
@@ -28,7 +27,7 @@ function Ruler({ y, marks = [] }: { y: number; marks?: number[] }) {
 
 function Comparison({ index, step, fraction, material }:
   Progress & { material: PracticeMaterial['compareLengths'] }) {
-  const { pencilCm, knifeCm, words } = material, { measure } = comparisons(material)[index];
+  const { pencilCm, knifeCm, words } = material, { measure } = material.questions[index];
   const p = cmX(pencilCm), k = cmX(knifeCm), x = cmX(0);
   const pencil = !measure || step > 0, knife = !measure || step > 1;
   const gap = progress(step, fraction, measure ? 2 : 0);

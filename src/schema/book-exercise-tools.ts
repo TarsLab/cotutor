@@ -2,7 +2,7 @@
  * 制作、装包和打开答卷时核对主讲教具与本题条件。教具可省，已有的分组、分物、
  * 换乘等动作须能画出题稿写的数量。分物可以借用备选讲法，由 practiceTool 解析。
  */
-import { animalEntries, sachetQuestions } from './book-practice-combinations.ts';
+import { animalEntries } from './book-practice-combinations.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { practiceTool } from './book-math.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
@@ -111,7 +111,7 @@ export function exerciseToolsMatch(plan: Plan, script: BookExplanation) {
         return true;
       }
       case 'sachets': {
-        const q = sachetQuestions(m)[i];
+        const q = m.questions[i];
         if (tool.mode === 'groups') return q?.kind === 'total' && groups(m.cols, m.rows);
         if (tool.mode === 'share') return tool.total === m.rows * m.cols && ('parts' in tool
           ? q?.kind === 'each' && q.parts === tool.parts : q?.kind === 'parts' && q.each === tool.each);

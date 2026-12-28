@@ -41,8 +41,7 @@ export function divisionPlan(zone: string): DivisionPlan | undefined {
 
 // 题面上的例号与数据里的分块编号无关。合并到单元长页后仍以书上的称呼为准。
 export function questionName(zone: string) {
-  const p = bookPlan(zone);
-  const plan = p?.layout === 'custom' ? undefined : p;
+  const plan = bookPlan(zone);
   if (plan?.layout === 'mathLesson' && !/^[0-9]+$/.test(plan.badge)) return plan.badge;
   if (plan?.layout === 'explore' && (plan.kind === 'table' || plan.kind === 'column' || !/^\d+$/.test(plan.badge))) return plan.badge;
   if (plan?.layout === 'relations' && plan.model.kind === 'contrast') return '想一想';

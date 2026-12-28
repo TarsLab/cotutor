@@ -2,8 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
-import { validQuestionFields } from './book-question-rows.ts';
-import { comparisons, questionMapping } from './book-practice-combinations.ts';
+import { questionShape, validQuestionFields } from './book-question-rows.ts';
 import { inlineGroups, itemLayout, validItemFields } from './book-exercise-slots.ts';
 import type { PracticeMaterial, PracticeSourceMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
@@ -54,7 +53,8 @@ export function practiceMapping(task: PracticeTask, data: PracticeSourceMaterial
     const second = data && 'headings' in data ? 2 * data.headings.length - 1 : groups[1]?.length ?? 0;
     return { sizes: [n, second], fields: [[], ...oneAtATime(n), [], [], ...index(second, n).map(i => [i])], order: 'groups' as const };
   }
-  return questionMapping(task, data);
+  const questions = data && 'questions' in data ? data.questions : [];
+  return { ...questionShape(questions), order: 'questions' as const };
 }
 
 // 全卷的格名覆盖和跨组检查在 activityProblems。这里核对每个入口按用途应收哪些原笔。
@@ -110,7 +110,7 @@ export function poultryStem({ owner, chickens: [a, b], duckKinds, each, words }:
 
 export function comparisonLabel(m: PracticeMaterial['compareLengths'], i: number) {
   const [long, short] = m.words.items;
-  return comparisons(m)[i].kind === 'longer' ? long + '比' + short + '长' : short + '比' + long + '短';
+  return m.questions[i].kind === 'longer' ? long + '比' + short + '长' : short + '比' + long + '短';
 }
 
 /** 每行依次给出起点和对应项。备选区按所列行号排版，额外的文字项只供辨别，不画线。 */

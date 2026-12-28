@@ -2,7 +2,7 @@
  * 核对表内乘法跟学的板书。算式、口诀和操作卡片按材料推演，叙述句只核对数值。
  * 这里不生成讲词，也不从示范反推判题条件，纯跟学和无原书格的附卷同样要核对。
  */
-import { shopDemos, timesShop } from './book-shop.ts';
+import { shopDemos } from './book-shop.ts';
 import type { BookFollow } from './book-explanation.ts';
 import { turnGroups } from './book-times-groups.ts';
 import { timesLessonLayoutSteps } from './book-times-lesson.ts';
@@ -110,7 +110,7 @@ export function timesDemos({ task, material: m }: TimesData, answerUnits: string
       const a = m.items[m.buy[0]][1], n = m.buy[1];
       return [[[a]], [[n, a]], [withUnit(addition(a, n), '元')], [withUnit(product(a, n), '元')], explain([a, n])];
     }
-    case 'stationery': case 'paint': case 'food': return shopDemos(timesShop(m), 'timesLesson');
+    case 'stationery': case 'paint': case 'food': return shopDemos(m, 'timesLesson');
     case 'tiles': return [[m.pair], both(m.pair).map(s => withUnit(s, m.units[0][0]))];
     case 'forest': return m.words.map((_, i) => [withUnit(product(m.strokes, wordParts(m, i).length), m.units[0][0])]);
     case 'bouquets': return [[withUnit(plus(m.flowers[0][1], m.flowers[1][1]), m.units[0][0])],

@@ -1,5 +1,5 @@
 /** 乘法实际问题的分组图和价签。自拟问题按题稿指定的商品演示一种问法。 */
-import { shopEntries, timesShop, shopGroups, shopDemoLines } from './book-shop.ts';
+import { shopEntries, shopGroups, shopDemoLines } from './book-shop.ts';
 import { count, num } from './book-lesson-story.ts';
 import { dots, groups, repeat } from './book-times-groups.ts';
 import { tags } from './book-times-cards.ts';
@@ -49,14 +49,14 @@ export function applyTimes({ task, material: m }: Extract<TimesData, { task: Tas
     }
     case 'pouch': return i ? price(m.items, m.buy, i === 4) : shelf(m.items, m.buy[0]);
     case 'stationery': case 'paint': case 'food': {
-      const shop = timesShop(m), step = shopEntries(shop)[i], [money] = shop.money;
-      const items: Items = shop.items.map(t => [t.name, t.price, t.units[0]]);
+      const step = shopEntries(m)[i], [money] = m.money;
+      const items: Items = m.items.map(t => [t.name, t.price, t.units[0]]);
       if (step.phase === 'intro') return shelf(items, undefined, money);
-      const q = step.question, { selected, count, work } = shopGroups(shop, q);
+      const q = step.question, { selected, count, work } = shopGroups(m, q);
       const [{ name, price: each, units: [unit] }] = selected;
       if (step.phase === 'observe') {
         if (q.kind === 'equivalent') return tags([count + ' ' + unit + name, '同样多的钱'], ['看件数', '想单价']);
-        return selected.length === 1 ? shelf(items, shop.items.indexOf(selected[0]), money) :
+        return selected.length === 1 ? shelf(items, m.items.indexOf(selected[0]), money) :
           shelf(selected.map(t => [t.name, t.price, t.units[0]]), undefined, money);
       }
       if (step.phase === 'ask') return tags(['选' + name, '每' + unit + ' ' + each + ' ' + money,

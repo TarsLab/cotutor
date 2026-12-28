@@ -2,7 +2,7 @@
  * 乘法单元的示范校对与独立批改。先从题面算出格值，再检查原稿写入位置。
  * 同一道题中，连加的方向、乘数和单位要对应。可以任选分法的题不拿示范当唯一答案。
  */
-import { isShopTask, shopping, timesShop } from '../../schema/book-shop.ts';
+import { isShopTask, shopping } from '../../schema/book-shop.ts';
 import { checkShop, shopProblem, shopValues } from './book-shop-grade.ts';
 import { valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { TimesLessonPlan } from '../../schema/book-activity.ts';
@@ -70,7 +70,7 @@ function expectedValues(plan: TimesLessonPlan, answers: string[]): (number | str
     case 'table': return tableEntries(m).flatMap(([r, c]) => c ? [r * c] : []);
     case 'signs': return m.rows.map(operatorFor);
     case 'frogs': return m.counts.flatMap(n => partCounts(m, n));
-    case 'stationery': case 'paint': case 'food': return shopValues(timesShop(m), plan);
+    case 'stationery': case 'paint': case 'food': return shopValues(m, plan);
     case 'tiles': return times(...m.pair);
     case 'forest': return m.words.flatMap((_, i) => times(m.strokes, wordParts(m, i).length));
     case 'bouquets': return [...plus(m.flowers[0][1], m.flowers[1][1]), ...times(m.each, m.flowers[1][1])];

@@ -14,7 +14,9 @@ const face = board({ kind: 'face', places }), compass = board({ kind: 'compass',
 const plan = board({ kind: 'plan', places }), homes = board({ kind: 'homes', center: '树洞', places });
 const walk = board({ kind: 'walk', view: 'floor', points, crop: [120, 390, 920, 884] });
 const join = board({ kind: 'join', points }), edges = board({ kind: 'edges', points, segments: [[0, 1], [2, 1]] });
-const split = board({ kind: 'split', parts: 4 }), cube = board({ kind: 'cube' });
+const grid = { cols: 4, rows: 2 };
+assert.ok(!RouteToolSchema.safeParse({ mode: 'route', instruction: '试一试', map: { kind: 'split', parts: 4 } }).success);
+const split = board({ kind: 'split', parts: 4, grid }), cube = board({ kind: 'cube' });
 function run(tool: RouteTool, ...inputs: number[][]) {
   let v = routeStart(tool);
   for (const input of inputs) {
@@ -66,11 +68,11 @@ assert.equal(routeMove(edges, [], [2]), undefined);
 check('连线的两端不分先后，选边与取消保留次序，不能选不存在的边', true);
 
 const cut = run(split, [1], [3], [5, 2, 0]);
-assert.deepEqual(routePiece(cut.slice(3), 5), { x: 0, y: 1, w: 2, h: 1 });
+assert.deepEqual(routePiece(cut.slice(3), 5, grid), { x: 0, y: 1, w: 2, h: 1 });
 assert.deepEqual(cut, [5, 2, 0, 1, 3]);
 assert.equal(routeMove(split, cut, [0, 3, 1]), undefined);
 assert.deepEqual(routeMove(split, cut, [3]), [-1, 0, 0, 1]);
-assert.deepEqual(routePiece([0, 1, 2, 3], 7), { x: 3, y: 1, w: 1, h: 1 });
+assert.deepEqual(routePiece([0, 1, 2, 3], 7, grid), { x: 3, y: 1, w: 1, h: 1 });
 check('只平移完整拼块，不能超出蓝点图，换分法后不留下旧副本', true);
 
 for (const map of [

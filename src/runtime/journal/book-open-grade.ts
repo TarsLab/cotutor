@@ -3,7 +3,7 @@
  * 家庭服务复核图中数量、计算和单位。只用核实过的数字和量词生成讲评，不转述模型或孩子的指令。
  */
 import { parseCalculation, type Calculation } from './book-calculation.ts';
-import { animalAnswer, animalQuestions } from '../../schema/book-practice-combinations.ts';
+import { animalAnswer } from '../../schema/book-practice-combinations.ts';
 import { animalEquation } from '../../schema/book-practice-equations.ts';
 import { z } from 'zod';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -87,7 +87,7 @@ const life: OpenProblem = {
     'boxes分别是问题和答数，答数可省单位。按问题真实所求给出单位。不要因为答数错误否决成立的问题。',
 };
 function poultryProblem(m: PracticeMaterial['poultry']): OpenProblem | undefined {
-  const questions = animalQuestions(m), pose = questions.at(-1);
+  const questions = m.questions, pose = questions.at(-1);
   if (pose?.kind !== 'pose') return;
   const { chickens, ducks } = poultryCounts(m);
   const { animals: [a, b], unit, groups } = m.words;
@@ -224,7 +224,7 @@ function flockTotal(m: PracticeMaterial['poultry'], question: string) {
 
 function repeatsQuestion(m: PracticeMaterial['poultry'], question: string) {
   const kind = flockTotal(m, question);
-  return animalQuestions(m).some(q => q.kind === kind);
+  return m.questions.some(q => q.kind === kind);
 }
 
 // 识图可能用合计数，也可能展开每一群。加减法允许合并同号项的书写顺序，但不能把

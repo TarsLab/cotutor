@@ -9,6 +9,7 @@ import { installZonePack } from '../src/memory/textbook-install.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/lib/textbook.ts';
 import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
+import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import type { PackedZone, Zone } from '../src/schema/index.ts';
 
 const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
@@ -97,9 +98,7 @@ assert.throws(local, /80-1.2.*用词/);
 poster.poster.words = words;
 const original = keys.teacher!.activity!;
 const { groups, fields, anchor, whole, extra, pencil } = original;
-keys.teacher!.activity = { layout: 'custom', groups, fields, anchor, whole, extra, pencil };
-assert.throws(local, /须指定原图教具/);
-keys.teacher!.activity = original;
+assert.equal(GuideActivitySchema.safeParse({ layout: 'custom', groups, fields, anchor, whole, extra, pencil }).success, false);
 
 const q = questions.find(q => q.id === '73-4')!;
 const activity = q.teacher!.activity!;

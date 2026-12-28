@@ -6,7 +6,7 @@ import { orderValues, valuesBySlot } from '../../schema/book-exercise-slots.ts';
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import { parsePracticeFact } from '../../schema/book-practice-lines.ts';
 import { questionEquation } from '../../schema/book-practice-equations.ts';
-import { isQuestionPlan, questionField, questionRoles, questions, type QuestionPlan } from '../../schema/book-practice-combinations.ts';
+import { isQuestionPlan, questionField, questionRoles, type QuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { cardGroups, carTotals, homeRooms, practiceOrder, residentName } from '../../schema/book-practice-tables.ts';
 import { practiceSymbol } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
@@ -56,7 +56,7 @@ function answersFor(e: ReturnType<typeof questionEquation>, swap = false) {
 }
 
 function examples(plan: PracticePlan, measureUnits?: string[]): string[] {
-  if (isQuestionPlan(plan)) return questions(plan).flatMap(q => {
+  if (isQuestionPlan(plan)) return plan.material.questions.flatMap(q => {
     if (q.kind === 'pose') return ['自拟问题', '相应答数'];
     const values = answersFor(questionEquation(plan, q));
     return questionRoles(q).map(role => values[role]);

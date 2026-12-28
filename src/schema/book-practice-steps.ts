@@ -3,7 +3,6 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
-import { sachetQuestions } from './book-practice-combinations.ts';
 import { factModel, matchPosition, parsePracticeFact } from './book-practice-lines.ts';
 import { cardGroups } from './book-practice-tables.ts';
 import { practiceSymbol } from './book-practice.ts';
@@ -88,7 +87,7 @@ function classify(i: number, { add, show }: Board, m: PracticeMaterial['classify
 
 export function sachetLayout(m: PracticeMaterial['sachets'], index: number) {
   const total = m.rows * m.cols;
-  const q = sachetQuestions(m)[index], strings = q.kind !== 'total';
+  const q = m.questions[index], strings = q.kind !== 'total';
   const cols = q.kind === 'total' ? m.cols : q.kind === 'each' ? q.parts : total / q.each;
   const rows = total / cols;
   const dx = (strings ? 530 : 588) / (cols - 1), dy = (strings ? 204 : 192) / (rows - 1);

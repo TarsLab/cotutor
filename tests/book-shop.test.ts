@@ -45,6 +45,14 @@ function prepare(zone: keyof typeof plans, expected: string[], demos: string[][]
       hasQuestionPair(zone, pageParts(zone)[i].cells[0]) ? [] : pageParts(zone)[i].cells);
   }
   assert.deepEqual(GuideActivitySchema.parse(a), a);
+  if (a.layout === 'timesLesson') {
+    assert.equal(GuideActivitySchema.safeParse({ ...a, material: undefined }).success, false);
+    const material = {
+      items: [['钢笔', 6, '支'], ['铅笔', 3, '支'], ['练习本', 4, '本'], ['橡皮', 2, '块']],
+      pictures: [['文具', 20, 30, 480, 240]], buy: [0, 3], example: [1, 4],
+    };
+    assert.equal(GuideActivitySchema.safeParse({ ...a, task: 'stationery', material }).success, false);
+  }
   assert.deepEqual(activityProblems(q), []);
   assert.deepEqual(followProblems(zone, e), []);
   assert.deepEqual(publicActivity(a, e), a);

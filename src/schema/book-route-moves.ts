@@ -4,8 +4,6 @@
  */
 import type { RouteTool } from './book-route.ts';
 
-// 未标尺寸的旧教具使用原来的网格。分割线从左至右，再从上至下编号。
-export const legacyRouteGrid = { cols: 4, rows: 2 };
 function routeIn(n: number, count: number) {
   return Number.isInteger(n) && n >= 0 && n < count;
 }
@@ -16,7 +14,7 @@ function routeToggle(ids: number[], id: number) {
   return ids.includes(id) ? ids.filter(n => n !== id) : [...ids, id];
 }
 
-// 旧地图按顺时针给出四个房位。缺方位的地图须列明房位，不从住户顺序猜。
+// 四向地图按顺时针给出四个房位。缺方位的地图须列明房位，不从住户顺序猜。
 export function roomSides(map: Extract<RouteTool['map'], { kind: 'homes' }>) {
   return map.sides ?? ['北', '东', '南', '西'];
 }
@@ -33,8 +31,8 @@ export function routeStart({ map: m }: RouteTool): number[] {
   }
 }
 
-// 点中一格即可提起整块。只平移副本，原图和分割线始终保留。
-export function routePiece(cuts: number[], cell: number, { cols, rows } = legacyRouteGrid) {
+// 分割线从左至右，再从上至下编号。点中一格即可提起整块。只平移副本，原图和分割线始终保留。
+export function routePiece(cuts: number[], cell: number, { cols, rows }: { cols: number; rows: number }) {
   let x = cell % cols, end = x + 1, y = Math.floor(cell / cols), bottom = y + 1;
   while (x > 0 && !cuts.includes(x - 1)) x--;
   while (end < cols && !cuts.includes(end - 1)) end++;
@@ -59,7 +57,7 @@ export function routeValid({ map: m }: RouteTool, v: number[]): boolean {
       return routeUnique(v, n * n) && v.every(k => Math.floor(k / n) < k % n);
     }
     case 'split': {
-      const { cols, rows } = m.grid ?? legacyRouteGrid;
+      const { cols, rows } = m.grid;
       if (v.length < 3 || !routeUnique(v.slice(3), cols + rows - 2)) return false;
       if (v[0] === -1) return v[1] === 0 && v[2] === 0;
       const { w, h } = routePiece(v.slice(3), v[0], m.grid);
@@ -103,7 +101,7 @@ export function routeMove(tool: RouteTool, v: number[], input: number[]): number
       next = routeToggle(v, Math.min(a, b) * m.points.length + Math.max(a, b));
       break;
     case 'split': {
-      const { cols, rows } = m.grid ?? legacyRouteGrid;
+      const { cols, rows } = m.grid;
       if (single && routeIn(a, cols + rows - 2)) next = [-1, 0, 0, ...routeToggle(v.slice(3), a)];
       else if (input.length === 3 && routeIn(a, cols * rows)) next = [a, b, c, ...v.slice(3)];
       else return;

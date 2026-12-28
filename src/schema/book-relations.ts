@@ -18,7 +18,6 @@ export function comparePacks(packs: [number, number][], buy = 1) {
 
 const digits = (n: number): AnswerKind[] => Array(n).fill('digits');
 const pair: AnswerKind[] = ['equation', 'digits'];
-const question: AnswerKind[] = ['question', 'digits'];
 const observe = (n: number): number[][] => Array.from({ length: n }, () => []);
 
 /** rows 是交卷时的行，fields 是每个讲解入口涉及的格。 */
@@ -31,14 +30,9 @@ export function relationLayout(model: Source['model'], raw?: Pick<Source, 'field
     }
     case 'ask':
       return { rows: [['question'], ['question']], fields: [[], [], [0], [0], [1], [1]], printed: [0, 1] };
-    case 'shop':
-      if ('questions' in model) return shopLayout(model, raw);
-      return model.equivalent
-        ? { rows: [pair, pair, digits(1), question], fields: [[], [], [0, 1], [], [2, 3], [], [4], [], [5, 6]], printed: [4] }
-        : { rows: [pair, pair, question], fields: [[0, 1], [2, 3], [4, 5]], printed: [] };
+    case 'shop': return shopLayout(model, raw);
     case 'divide':
-      // 旧包在补齐材料前，只按原有格序检查结构。正式答卷始终由完整模型排版。
-      return ('mode' in model ? model.mode === 'price' : raw?.groups[0]?.length === 4)
+      return model.mode === 'price'
         ? { rows: [[...digits(2), ...pair], [...digits(2), ...pair]], fields: [[0, 1], [2, 3], [4, 5], [6, 7], []], printed: [0, 1, 4, 5] }
         : { rows: [pair, pair], fields: [[0, 1], [2, 3]], printed: [] };
     case 'rules':
@@ -49,7 +43,7 @@ export function relationLayout(model: Source['model'], raw?: Pick<Source, 'field
     case 'split':
       return { rows: [['digits', 'character', 'digits', 'digits', 'unit']], fields: [[], [0, 1, 2, 3, 4]], printed: [0, 1, 2, 3, 4] };
     case 'reflection':
-      return { rows: [], fields: observe('rows' in model ? 1 + model.rows.length : raw?.fields.length ?? 0), printed: [] };
+      return { rows: [], fields: observe(1 + model.rows.length), printed: [] };
     case 'contrast': case 'draw': case 'brushes':
       return { rows: [], fields: observe(model.kind === 'contrast' ? 2 : 4), printed: [] };
   }

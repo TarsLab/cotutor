@@ -21,6 +21,7 @@ import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { relationModel, wordMaterial } from './book-relation-source.ts';
 import { words } from './book-exercise-words.ts';
+import { isQuestionTask } from './book-practice-combinations.ts';
 import { practiceMaterial } from './book-practice-source.ts';
 import { practiceMapping, practiceTasks, validPracticeFields } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
@@ -136,18 +137,19 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
     material: z.record(z.string(), z.unknown()).optional(), answerUnits: z.array(z.string().regex(/^\p{Script=Han}{1,3}$/u)).min(1).max(3).optional(),
     groups: itemGroups, fields: itemFields(8) })
-    .refine(a => a.material === undefined || validTimesMaterial(a.task, a.material), '表内乘法的题面条件与题型不符'),
+    .refine(a => a.material === undefined ? !isShopTask(a.task) : validTimesMaterial(a.task, a.material), '表内乘法的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('sharingLesson'), task: z.enum(sharingTasks),
     material: z.record(z.string(), z.unknown()).optional(),
     groups: itemGroups, fields: itemFields(4) })
     .refine(a => a.material === undefined || validSharingMaterial(a.task, a.material), '平均分与求商的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('relations'), model: relationModel,
     groups: itemGroups, fields: itemFields(5), notes:z.array(name).min(1).max(11).optional() })
-    .refine(a=>!a.notes || a.model.kind==='reflection' && 'rows' in a.model && a.notes.length===a.model.rows.length,
+    .refine(a=>!a.notes || a.model.kind==='reflection' && a.notes.length===a.model.rows.length,
       '自评表每行对应一个自己记录的格子'),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
     material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).min(1).max(exerciseLimit).optional(),
-    fields: itemFields(5) }),
+    fields: itemFields(5) }).refine(a => !isQuestionTask(a.task) || !!a.material && 'questions' in a.material,
+      '组合题须按小问列明条件和写法'),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
     material: z.record(z.string(), z.unknown()).optional(),
@@ -172,7 +174,6 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     relay: z.strictObject({ factor: count, rows: z.int().min(3).max(9), targets: pair }).optional(),
     fingers: z.strictObject({ examples: z.tuple([count, count, count, count]), target: count }).optional(),
     poster: z.strictObject({ rows: count, cols: count, newRows: count, words: words.pose.optional() }).optional() }),
-  z.strictObject({ ...cells, layout: z.literal('custom') }),
   z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, picture: figure.picture.optional(), long: z.array(name) }),
   z.strictObject({ ...headed, layout: z.literal('meaning'), rows: count.optional(), cols: count.optional(), picture: figure.picture.optional() }),
   z.strictObject({ ...headed, layout: z.literal('multiples'), motif: z.enum(['tangram', 'petals', 'plum', 'recall']),
@@ -213,12 +214,11 @@ export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
       return { groups, fields, printed: printed.length };
     }
     case 'timesLesson': {
-      if (isShopTask(a.task) && a.material?.questions) {
+      if (isShopTask(a.task)) {
         const sheet = shopMaterial.safeParse(a.material);
-        if (sheet.success) {
-          const { rows, fields } = shopLayout(sheet.data, a);
-          return { groups: rows.map(row => row.length), fields, printed: 0 };
-        }
+        if (!sheet.success) return;
+        const { rows, fields } = shopLayout(sheet.data, a);
+        return { groups: rows.map(row => row.length), fields, printed: 0 };
       }
       const { rows, fields, extra, list } = timesLayouts[a.task];
       if (list) return itemLayout(list, a.material, a.groups);

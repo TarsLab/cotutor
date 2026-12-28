@@ -8,7 +8,7 @@ import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
 import { checkHomes, checkQuestionGroup, practiceAnswers, readCars, readClassification } from '../src/runtime/journal/book-practice-grade.ts';
 import { practicePlan, type PracticePlan } from '../src/schema/book-activity.ts';
 import { words } from '../src/schema/book-exercise-words.ts';
-import { publicPractice } from '../src/schema/book-practice-source.ts';
+import { practiceMaterial, publicPractice } from '../src/schema/book-practice-source.ts';
 import { matchRoute, practiceLayoutSteps, sachetLayout } from '../src/schema/book-practice-steps.ts';
 import { comparisonLabel, demoUnits, practiceTasks, type PracticeTask } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
@@ -27,6 +27,13 @@ for (const original of Object.values(activities)) {
   if (original.layout !== 'practice') continue;
   const p = structuredClone(original);
   const id = '另编-' + p.task;
+  if ('questions' in p.material) {
+    const { questions, ...conditions } = p.material;
+    assert.ok(questions.length);
+    assert.equal(practiceMaterial.safeParse(conditions).success, false, id);
+    if (p.task === 'sachets')
+      assert.equal(practiceMaterial.safeParse({ ...conditions, strings: 6, perString: 4 }).success, false);
+  }
   p.page = 108;
   p.groups = p.groups.map((row, i) => row.map((_, j) => p.task + i + '-' + j));
   let expected: string[];
@@ -56,12 +63,14 @@ for (const original of Object.values(activities)) {
       expected = ['36', '9', '×', '4', '36', '6', '36', '÷', '6', '6', '4', '36', '÷', '9', '4'];
       break;
     case 'matchFacts':
+      assert.equal(practiceMaterial.safeParse({ ...p.material, links: { x: p.material.links.x, y: p.material.links.y } }).success, false);
       p.material.rhymes.reverse();
       p.material.links.y[0] = 540;
       assert.equal(matchRoute(0, p.material).row, 1);
       expected = '3 1 4 4 6 2 32 4 35 3 16 0 9 1 8 4 5 3 8 0'.split(' ');
       break;
     case 'symbols':
+      assert.equal(practiceMaterial.safeParse({ pairs: p.material.pairs }).success, false);
       p.material.pairs[0] = ['6', '1=6'];
       assert.equal(publicPractice(p, {}), undefined, '乘一和除以一都成立时不能唯一判题');
       p.material.pairs[0] = ['24', '3=8'];
@@ -79,6 +88,7 @@ for (const original of Object.values(activities)) {
       expected = ['4', '4'];
       break;
     case 'measure':
+      assert.equal(practiceMaterial.safeParse({ segments: p.material.segments }).success, false);
       p.material.segments = [6, 3];
       assert.equal(practiceLayoutSteps(p, 1).frames[2].counts, 3);
       expected = ['6', '3'];
@@ -118,7 +128,7 @@ for (const original of Object.values(activities)) {
       break;
     }
     case 'poultry':
-      p.material = { owner: '王爷爷', chickens: [5, 7], duckKinds: 2, each: 3,
+      p.material = { ...p.material, owner: '王爷爷', chickens: [5, 7], duckKinds: 2, each: 3,
         words: { animals: ['金鱼', '鲤鱼'], unit: '条', icon: 'labels', groups: ['缸'] } };
       assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[0]], ['7+5=12（条）']).verdict, 'correct');
       assert.equal(checkQuestionGroup(p, [p.page + '.' + p.groups.flat()[0]], ['7+5=12（只）']).verdict, 'unit');

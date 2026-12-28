@@ -10,7 +10,6 @@ import { multiplicationFact } from '../../schema/book-lesson-story.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
 import { ShopPaper } from './book-shop-paper.tsx';
-import { timesShop } from '../../schema/book-shop.ts';
 import { FactRows, ProductTable, RhymeTable } from './book-times-tables.tsx';
 import './book-times-paper.css';
 
@@ -56,7 +55,7 @@ function Problems({ plan, groups, field, illustrate, at, change, disabled, openA
   </div>;
   switch (task) {
     case 'stationery': case 'paint': case 'food':
-      return <>{illustrate(0)}<ShopPaper shop={timesShop(m)} {...{ plan, groups, field, at, change, disabled, openAnswer }}/></>;
+      return <>{illustrate(0)}<ShopPaper shop={m} {...{ plan, groups, field, at, change, disabled, openAnswer }}/></>;
     case 'tiles': return <><div>{m.student}家阳台上的地砖，每行有 {m.pair[0]} 块，每列有 {m.pair[1]} 块。</div>{calculation(0, '一共铺了', '块地砖')}</>;
     case 'forest': return <><div>“{m.base}”字的笔画是 {m.strokes} 画。</div>
       {calculation(0, '“' + m.words[0][0] + '”字要写', '画')}{calculation(1, '“' + m.words.map(w => w[0]).join('') + '”两字要写', '画')}</>;

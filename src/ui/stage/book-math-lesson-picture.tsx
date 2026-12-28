@@ -150,6 +150,7 @@ import { WholePortionsPicture } from './book-math-whole-portions.tsx';
 import { ExchangeSheetPicture } from './book-math-exchange-sheet.tsx';
 import { ComparePointsPicture } from './book-math-compare-points.tsx';
 import { SpinDialPicture } from './book-math-spin-dial.tsx';
+import { CardMoverPicture } from './book-math-card-mover.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -283,6 +284,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'exchangeSheet': return <ExchangeSheetPicture tool={tool} step={step} fraction={t}/>;
     case 'comparePoints': return <ComparePointsPicture tool={tool} step={step} fraction={t}/>;
     case 'spinDial': return <SpinDialPicture tool={tool} step={step} fraction={t}/>;
+    case 'cardMover': return <CardMoverPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

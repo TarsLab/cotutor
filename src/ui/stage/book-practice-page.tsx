@@ -19,7 +19,7 @@ import './book-practice-page.css';
 
 // 书上把「□○□＝□」印成四个格子。整行共用一支笔，触摸等号或任一格都落到同一答题框。
 export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind; checkbox?: boolean;
-  option?: Extract<MathBlank, { kind:'choice'|'integers'|'placeKeys'|'longDigits'|'decimalKeys'|'letterKeys'|'terms'|'formulaKeys' }> };
+  option?: Extract<MathBlank, { kind:'choice'|'integers'|'placeKeys'|'longDigits'|'decimalKeys'|'letterKeys'|'terms'|'trialMarks'|'formulaKeys' }> };
 export function joinEquations(cells: SceneCell[], zones: string[] = []): WritingCell[] {
   const lines = zones.flatMap(zone => {
     const plan = multiplesPlan(zone);
@@ -32,7 +32,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     if (plan.layout === 'mathLesson') {
       const ids = plan.groups.flat();
       plan.parts.forEach((part, i) => part.blanks.forEach((blank, j) => {
-        if (blank.kind === 'integers' || blank.kind === 'placeKeys' || blank.kind === 'longDigits' || blank.kind === 'decimalKeys' || blank.kind === 'letterKeys' || blank.kind === 'terms' || blank.kind === 'formulaKeys' || blank.kind === 'choice' && blank.onPage) options.set(ids[plan.fields[i][j]], blank);
+        if (blank.kind === 'integers' || blank.kind === 'placeKeys' || blank.kind === 'longDigits' || blank.kind === 'decimalKeys' || blank.kind === 'letterKeys' || blank.kind === 'terms' || blank.kind === 'trialMarks' || blank.kind === 'formulaKeys' || blank.kind === 'choice' && blank.onPage) options.set(ids[plan.fields[i][j]], blank);
       }));
     }
     return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id), option: options.get(id),

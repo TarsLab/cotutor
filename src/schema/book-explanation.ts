@@ -1,5 +1,6 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
+import { GridStageSchema, LessonStageSchema, PageStageSchema } from './book-stage.ts';
 import { PRACTICE_PHASES, SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
@@ -47,7 +48,7 @@ const step = z.strictObject({
   }).optional(),
 });
 // 同题的普通讲解和互动跟学各自分句。沿用主讲法的 hit 绑定，夹在两帧间的
-// 数词由手势触发。几何和可执行动作属于播放器，题稿只能选定动作及其文字。
+// 数词由手势触发。编排与题稿一起按题取得，旧版未带编排时才由播放器推算。
 const spoken = z.string().trim().min(1).max(180);
 const followFrame = z.strictObject({
   phase: z.enum(SQUARE_PHASES), speech: spoken, caption: spoken.optional(),
@@ -59,9 +60,9 @@ const followFrame = z.strictObject({
 export const BookFollowSchema = z.strictObject({
   v: z.literal(1),
   entries: z.array(z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('lesson'), hit: name, title: spoken, frames: z.array(followFrame).min(1).max(64) }),
-    z.strictObject({ kind: z.literal('page'), hit: name, frames: z.array(followFrame).min(1).max(64) }),
-    z.strictObject({ kind: z.literal('grid'), hit: name, cues: z.array(spoken).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('lesson'), hit: name, stage: LessonStageSchema.optional(), title: spoken, frames: z.array(followFrame).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('page'), hit: name, stage: PageStageSchema.optional(), frames: z.array(followFrame).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('grid'), hit: name, stage: GridStageSchema.optional(), cues: z.array(spoken).min(1).max(64) }),
   ])).min(1).max(160),
 });
 export type BookFollow = z.infer<typeof BookFollowSchema>;

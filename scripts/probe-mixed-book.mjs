@@ -1,4 +1,5 @@
 /**
+ * node scripts/probe-mixed-book.mjs --math-stage <原件.pdf> <新编排册> <旧册> <只改一道题编排的册>
  * node scripts/probe-mixed-book.mjs --resources <原件.pdf> <含随书资源的整册草稿目录>
  * node scripts/probe-mixed-book.mjs --expand-scenes <语文原件.pdf> <新版整册> <上版整册>
  * node scripts/probe-mixed-book.mjs <二上.pdf> <初版> <只换脚本> <换题稿和一句录音>
@@ -14,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { probeDir } from './_guard.mjs';
 
 const inputs = process.argv.slice(2);
-const resources = inputs.length === 3 && inputs[0] === '--resources' || inputs.length === 4 && inputs[0] === '--expand-scenes';
-const lower = inputs.length === 5 || inputs.length === 6;
+const resources = inputs.length === 5 && inputs[0] === '--math-stage' || inputs.length === 3 && inputs[0] === '--resources' || inputs.length === 4 && inputs[0] === '--expand-scenes';
+const lower = !resources && (inputs.length === 5 || inputs.length === 6);
 assert.ok(resources || lower || inputs.length === 4, '需要原件、初版、只换脚本、换题稿和录音，二下另加第 15 版试点包');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const home = probeDir('cotutor-mixed-build-'), copy = join(home, 'cotutor');
@@ -27,7 +28,8 @@ try {
     symlinkSync(join(root, dir), join(copy, dir), 'dir');
   for (const dir of ['scripts', 'src']) cpSync(join(root, dir), join(copy, dir), { recursive: true });
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const current = resources || lower && JSON.parse(readFileSync(join(inputs[1], 'report.json'), 'utf8')).resources;
+  const report = resources ? undefined : JSON.parse(readFileSync(join(inputs[1], 'report.json'), 'utf8'));
+  const current = resources || report.minCotutor === '0.6.13' || lower && report.resources;
   writeFileSync(join(copy, 'package.json'), JSON.stringify({ ...pkg, version: current ? pkg.version : lower ? '0.6.9' : '0.6.8' }));
   const keys = generateKeyPairSync('ed25519');
   const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).trim();

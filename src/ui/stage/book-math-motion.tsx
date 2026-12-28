@@ -1,7 +1,7 @@
 /** 运动跟学保留起点和两个标记。拖动试摆副本不翻面。旋转题可以自己转向，点选涂色另记一笔。 */
 import { useState } from 'react';
 import { moving, origin, partners, travel, trialTurn, turnStep, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
-import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-lesson.ts';
+import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { DotBoard } from './book-math-points.tsx';
 import './book-math-motion.css';

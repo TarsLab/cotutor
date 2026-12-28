@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import {
   alignment, blankPlaces, byPlace, carryNotes, carryStrokes, places, productColumns, trailing, type ProductTool,
 } from '../../schema/book-math-product.ts';
-import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { mathChoice } from '../../schema/book-math-options.ts';
 import type { BookInk } from '../../schema/index.ts';
 import './book-math-product.css';
 

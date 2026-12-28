@@ -11,6 +11,7 @@ import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { drawingFollow } from '../tests/_book-layout.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
+import { useLegacyLesson } from '../src/ui/stage/book-math-modules.ts';
 import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
 import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
 
@@ -42,6 +43,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 }
 
 async function render(lesson, visit) {
+  await useLegacyLesson.preload();
   const { zone, start, script } = lesson;
   const { picture, frames } = lessonDrawing(zone, start);
   const expected = script.entries[PAGE_STARTS[zone].indexOf(start)].frames.at(-1).demo;

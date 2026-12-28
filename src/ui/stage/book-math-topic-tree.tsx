@@ -1,6 +1,6 @@
 /** 讲解沿每支走到一个例子。答卷把已选的卡片挂在分支旁，用文字按钮让窄屏和键盘也能重排。 */
 import {useState} from 'react';
-import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import {branchY,type TopicTree} from '../../schema/book-math-topic-tree.ts';
 import type {BookInk} from '../../schema/index.ts';
 import './book-math-topic-tree.css';

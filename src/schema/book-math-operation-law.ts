@@ -1,13 +1,11 @@
 /** 以数的身份对齐等式两侧。举例时不预填数字，交换强调换位置，结合强调只挪括号。 */
-import type {MathPart,MathTool} from './book-math-lesson.ts';
+import type {MathTool} from './book-math-lesson.ts';
 import {columnWork} from './book-math-decimal-column.ts';
 import {decimalCanonical,decimalKeyValue} from './book-math-decimal-keys.ts';
 import {swipe,tap} from './book-lesson-story.ts';
 import type {layout} from './book-lesson-layout.ts';
 export type OperationLaw=Extract<MathTool,{kind:'operationLaw'}>;
-export function lawExample({tool}:MathPart){
-  return tool.kind==='operationLaw'&&!tool.numbers?tool:undefined;
-}
+export { lawExample } from './book-math-computed-row.ts';
 export const lawForm={
   加法交换律:['a+b','b+a'],
   乘法交换律:['a×b','b×a'],

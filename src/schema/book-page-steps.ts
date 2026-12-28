@@ -11,7 +11,7 @@ import { legacyBook } from './book-legacy.ts';
 export type PianoLine = 'white' | 'black' | 'answer';
 type Beat = { phase: SquarePhase; step: number };
 type Move = Beat & { direction: 'left' | 'right'; cue: string };
-type Read = Beat & { demo?: PianoLine };
+type Read = Beat & { demo?: PianoLine; ms?: number };
 type Words = { speech: string; ms: number };
 export type PageFrame = Move | (Read & Words);
 type PageEntry = Extract<BookFollow['entries'][number], { kind: 'page' }>;
@@ -87,9 +87,10 @@ export function pageProblem(plan: PageLayout, entry: PageEntry) {
 
 export function pageGuide(zone: string, start: number, follow?: BookFollow) {
   const index = bookPlan(zone)?.starts.indexOf(start) ?? -1;
-  const plan = pageLayout(zone, index);
-  if (!plan) return;
   const entry = follow?.entries[index];
+  const stage = entry?.kind === 'page' && entry.stage;
+  const plan = stage ? { ...stage.picture, frames: stage.beats } as PageLayout : pageLayout(zone, index);
+  if (!plan) return;
   if (follow && (entry?.kind !== 'page' || pageProblem(plan, entry))) return;
   const old: Record<string, Words[][]> = legacyBook?.pages ?? {};
   const lines = entry?.kind === 'page' ? entry.frames : old[zone]?.[index];
@@ -98,7 +99,7 @@ export function pageGuide(zone: string, start: number, follow?: BookFollow) {
   const frames: PageFrame[] = plan.frames.map(f => {
     if ('direction' in f) return f;
     const { speech, ms } = lines[i++];
-    return { ...f, speech, ms };
+    return { ...f, speech, ms: f.ms ?? ms };
   });
   return { ...plan, frames };
 }

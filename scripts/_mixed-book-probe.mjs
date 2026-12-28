@@ -126,7 +126,9 @@ export async function check([pdf, base, script, line], { privateKey, publicKey }
   try {
     cloud = await bookMember(home, base, undefined, { privateKey, publicKey });
     const { downloads, batches, checks, first } = cloud;
-    assert.equal(first.minCotutor, '0.6.8');
+    const question = JSON.parse(readFileSync(join(base, 'questions', questions(first)[0].sha256 + '.json')));
+    assert.equal(first.minCotutor, question.explanation.follow.entries.some(e => e.stage) ? '0.6.13' : '0.6.8');
+    assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
     assert.deepEqual(first.programs.map(p => p.zone), [firstId, secondId]);
     service = await pageService(probeDir('cotutor-probe-mixed-book-'), {
       mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,

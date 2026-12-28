@@ -182,7 +182,8 @@ import { PaperAreaPicture } from './book-math-paper-area.tsx';
 import { ProductLinePicture } from './book-math-product-line.tsx';
 import { LegSquaresPicture } from './book-math-leg-squares.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
-import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
+import type { MathPicture } from '../../schema/book-math-lesson.ts';
+import { barY, calcPitch, calcX, calcY, tileX } from '../../schema/book-math-geometry.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
 
 const ink = '#193f50', blue = '#116e95', green = '#09796b', amber = '#af5725';

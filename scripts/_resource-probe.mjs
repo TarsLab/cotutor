@@ -60,7 +60,7 @@ function revise(file) {
   return JSON.stringify(data);
 }
 
-export async function check([, pdf, input, previous], keys) {
+export async function check([, pdf, input, previous, edited], keys) {
   const home = probeDir('cotutor-member-probe-'), base = resolve(input), b = basename(pdf);
   const report = read(join(base, 'report.json')), { source } = report;
   assert.ok(report.resources?.length && report.mode === 'draft');
@@ -139,6 +139,51 @@ export async function check([, pdf, input, previous], keys) {
     assert.deepEqual(cloud.checks, []);
     await service.setTextbookEnabled(true);
     const refs = [...resourceFiles(report.resources).values()];
+    if (edited) {
+      // 新旧讲稿沿用所有声音与独立脚本。单改动作时不能重下整单元或错误复用上一代的题稿。
+      const prior = read(join(previous, 'report.json')), next = read(join(edited, 'report.json'));
+      const questions = r => r.units.flatMap(u => u.parts.questions);
+      const changed = (a, b) => {
+        const old = new Set(questions(a).map(q => q.sha256));
+        return questions(b).filter(q => !old.has(q.sha256));
+      };
+      for (const r of [prior, next]) {
+        assert.equal(r.source, source);
+        for (const key of ['audio', 'resources']) assert.deepEqual(r[key], report[key]);
+        const programs = book => book.programs.map(({ questionSha256, ...p }) => p);
+        assert.deepEqual(programs(r), programs(report));
+      }
+      assert.ok(prior.revision < report.revision && report.revision < next.revision);
+      assert.equal(report.minCotutor, '0.6.13');
+      const migrated = changed(prior, report), delta = changed(report, next);
+      assert.equal(migrated.length, questions(report).length);
+      assert.equal(delta.length, 1);
+      const [{ page, zone }] = delta;
+      const follow = async generation =>
+        (await request('kid/textbook/guide', { b, generation, page, id: zone })).follow;
+      await visit([...prior.units, ...prior.audio, ...prior.programs, ...refs], prior.title + ' 旧版');
+      const old = active(), plain = await follow(old);
+      assert.ok(plain.entries.every(e => !e.stage));
+      await cloud.publish(base);
+      await visit(migrated, '迁移教具编排，复用全部声音和脚本');
+      const first = active(), before = await follow(first);
+      assert.ok(before.entries.every(e => e.stage));
+      await cloud.publish(edited);
+      await visit(delta, '单改 ' + zone + ' 编排');
+      const last = active(), after = await follow(last);
+      assert.notDeepEqual(before, after);
+      const remove = draft => draft.entries.map(({ stage, ...words }) => words);
+      assert.deepEqual(remove(before), remove(after));
+      assert.deepEqual(remove(before), plain.entries);
+      await visit([], '编排再次检查');
+      await service.restartOffline();
+      assert.deepEqual(await follow(last), after);
+      assert.deepEqual(await follow(first), before);
+      assert.deepEqual(await follow(old), plain);
+      assert.equal(service.offlineFetches, 0);
+      console.log('旧课、本次编排和单改编排断网重开一致');
+      return;
+    }
     if (previous) {
       const prior = read(join(previous, 'report.json'));
       assert.equal(source, prior.source);

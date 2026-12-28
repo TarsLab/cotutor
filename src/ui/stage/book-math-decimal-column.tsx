@@ -1,7 +1,7 @@
 /** 在同一个列网格上排小数。独立作答只移原数，跟学再显示补零、进退位、得数与验算。 */
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
-import {mathChoice} from '../../schema/book-math-lesson.ts';
+import {mathChoice} from '../../schema/book-math-options.ts';
 import {columnWork,initialSeats,seatInk,seatOffsets,type DecimalColumn} from '../../schema/book-math-decimal-column.ts';
 const blue='#1b4968',gold='#99450c',teal='#006d62';
 function Stack({tool:t,w,offsets,pad}:{tool:DecimalColumn;w:ReturnType<typeof columnWork>;offsets:number[];pad:boolean}){

@@ -4,7 +4,7 @@
  */
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { useMathPaper, useMathPicture } from './book-math-modules.ts';
+import { needsLegacyLesson, useLegacyLesson, useMathPaper, useMathPicture } from './book-math-modules.ts';
 import { moduleLoader } from './book-module.ts';
 
 const useGuide = moduleLoader(() => import('./book-lesson-guide.tsx'));
@@ -23,7 +23,9 @@ type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.ts
 export function LessonGuide(props: GuideProps) {
   const math = !!mathLessonPlan(props.zone);
   const guide = useGuide(), picture = useMathPicture(math);
-  if (!guide || math && !picture) return <Waiting failed={guide === null || picture === null} onClose={props.onClose}/>;
+  const old = needsLegacyLesson(props), legacy = useLegacyLesson(old);
+  if (!guide || math && !picture || old && !legacy)
+    return <Waiting failed={guide === null || picture === null || legacy === null} onClose={props.onClose}/>;
   return <guide.LessonGuide {...props}/>;
 }
 

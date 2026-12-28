@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import {dialWork,dialCenter,dialStep,petalSpots,type SpinDial} from '../../schema/book-math-spin-dial.ts';
 import {handEnd} from '../../schema/book-math-turn-series.ts';
-import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {DotBoard} from './book-math-points.tsx';
 const ink='#193f5a',jade='#007469',red='#b74013',gold='#e7a236';

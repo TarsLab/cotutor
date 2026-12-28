@@ -11,7 +11,7 @@ import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { questionAnchor, type SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { GridGuide, GridPicture } from './book-grid-guide.tsx';
-import { gridReview } from './book-grid-steps.ts';
+import { gridReview, gridStage } from './book-grid-steps.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
@@ -54,10 +54,12 @@ function Figure({ tool, live, children }: {
   </div>;
 }
 
-export function SquareLesson({ zone, start, tool, voice, script, index, tools, onNext, onReview, onProgress, onClose }: Props) {
+export function SquareLesson({ zone, start, tool: initial, voice, script, index, tools, onNext, onReview, onProgress, onClose }: Props) {
+  const read = (item: BookGridTool) => gridStage(item, script)?.tool ?? item;
+  const tool = read(initial);
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
-  const past = tools.slice(first, index).map((item, i) => ({
+  const past = tools.slice(first, index).map(read).map((item, i) => ({
     start: first + i, content: <Figure tool={item}><Formula frame={gridReview(item, script).at(-1)!}/></Figure>,
   }));
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);

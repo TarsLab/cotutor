@@ -1,7 +1,7 @@
 /** 左移由孩子自己选。两行进位用不同的草记序号，改对齐只移动这一行，不擦手写笔迹。 */
 import { useState, type ReactNode } from 'react';
 import type { BookInk } from '../../schema/index.ts';
-import { mathChoice } from '../../schema/book-math-lesson.ts';
+import { mathChoice } from '../../schema/book-math-options.ts';
 import { carryNotes, carryStrokes, places } from '../../schema/book-math-product.ts';
 import { longProductWork, offsets, type LongProduct } from '../../schema/book-math-long-product.ts';
 import './book-math-product.css';

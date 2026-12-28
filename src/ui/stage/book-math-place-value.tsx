@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { mathMark, toggleChoice, type MathBlank } from '../../schema/book-math-lesson.ts';
+import { pageMark, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import { Abacus, AbacusPicture } from './book-math-abacus.tsx';
 import { countTo, digitAt, loadedRods, isHeader, leadingDifference, maxPlace, placeInk, placeLayout, placeEntry, putPlace, ranks,
   readKeys, units, type PlaceValue } from '../../schema/book-math-place-value.ts';
@@ -80,14 +80,14 @@ function Header({tool:t,blanks,ids,disabled,at,change}:Props){
     <div className="bk-place-rank">{ranks[Math.floor(t.place!/4)]} · {t.mode==='数位'?'数位':'计数单位'}</div>
     <div className="bk-place-header-cells">
       {ids.map((id,j)=>{
-        const value=mathMark(blanks[j],at(id)),pos=t.place!+j+1;
+        const value=pageMark(blanks[j],at(id)),pos=t.place!+j+1;
         return <button type="button" data-paper-cell={id} key={id} aria-pressed={i===j} disabled={disabled} onClick={()=>focus(j)}>
           <small>第{pos}位</small><strong>{value||'□'}{'suffix' in blanks[j]?blanks[j].suffix:undefined}</strong>
         </button>;
       }).reverse()}
     </div>
     <div className="bk-math-options">
-      {current.choices.map((word,j)=><button type="button" key={word} aria-pressed={mathMark(current,at(ids[i]))===word}
+      {current.choices.map((word,j)=><button type="button" key={word} aria-pressed={pageMark(current,at(ids[i]))===word}
         disabled={disabled} onClick={()=>{
           const next=toggleChoice(current,at(ids[i]),j);
           change(ids[i],next);

@@ -8,8 +8,6 @@ import { lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { byDigit, longProductWork, productDraft } from '../../schema/book-math-long-product.ts';
-import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts';
 import { dependsOnRow } from '../../schema/book-row-check.ts';
 import { decodeOral, encodeOral, lessonExtras, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
@@ -17,7 +15,6 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
-import { mathRows, localMathBlank } from '../../schema/book-math-lesson.ts';
 import { useMathPaper } from './book-math-modules.ts';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
@@ -141,8 +138,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const math = spec?.layout === 'mathLesson' ? spec : undefined;
   const mathPaper = useMathPaper(!!math);
-  const maths = math ? mathRows(math.parts) : [];
-  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
+  const rowFields = math ? mathPaper?.paperFields(math, groups) : undefined;
+  const actions = rowFields?.actions ?? new Set<string>();
   const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
   const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
@@ -214,7 +211,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
   // 收起时只有能直接擦写的纸面和题图参与判断。口述编码、手势和分物都不是笔迹。
   const marks = grid ? illustrationInk(zone).marks : groups.flatMap((_, g) =>
-    divisionDraft(maths[g]?.tool) || productDraft(maths[g]?.tool) || times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
+    rowFields?.draft(g) || times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
     !actions.has(id) && (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
@@ -315,11 +312,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const slot = (g: number, i: number) => {
     const cell = cells.get(groups[g][i])!;
     const kind = answerKind(zone, cell.id);
-    const part = maths[g], tool = part?.tool;
-    const digit = tool?.kind === 'divisionPuzzle' || tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
-      tool?.kind === 'longProduct' && byDigit(tool) && i < longProductWork(tool).fields.length + Number(tool.paper === 'align') ||
-      tool?.kind === 'product' && tool.paper === 'digits' &&
-      i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
+    const digit = rowFields?.digit(g, i);
     const size: BlankSize = digit ? 'square' : ['fact', 'product', 'division', 'equation', 'question'].includes(kind) ? 'long' : sizes?.[g] ?? 'wide';
     return { cell, label: '第 ' + (ids.indexOf(cell.id) + 1) + ' 空', size, strokes: at(cell.id), question: kind === 'question' };
   };

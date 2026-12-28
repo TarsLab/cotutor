@@ -1,5 +1,6 @@
 /** 选择、拨数和组式可回填原页。舞台回显与交卷共用这些读法，无需载入其他教具和演示步骤。 */
-import type { MathBlank } from './book-math-lesson.ts';
+import type { MathBlank, MathPart } from './book-math-lesson.ts';
+export type { MathBlank, MathPart, MathTool } from './book-math-lesson.ts';
 import { longDigits } from './book-math-calculator.ts';
 import { integerMark } from './book-math-integer-rings.ts';
 import { placeMark } from './book-math-place-value.ts';
@@ -47,3 +48,10 @@ export function pageMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'trialMarks') return trialMarksMark(blank,strokes);
   if (blank.kind === 'choice') return mathChoice(strokes, blank.choices, blank.many);
 }
+
+export function mathRows(parts: MathPart[]) {
+  return parts.filter(part => part.blanks.length);
+}
+/** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
+export const localMathBlank = (blank: MathBlank) =>
+  blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';

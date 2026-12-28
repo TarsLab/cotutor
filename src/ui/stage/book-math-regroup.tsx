@@ -1,7 +1,7 @@
 /** 先点两张带符号的数卡。独立作答显示已选的运算，不提前算出小计，选择另一对可直接改。 */
 import {useState} from 'react';
 import {groupWork,termX,type Regroup} from '../../schema/book-math-regroup.ts';
-import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 
 export function RegroupPicture({tool,step,fraction}:{tool:Regroup;step:number;fraction:number}){

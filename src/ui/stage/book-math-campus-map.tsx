@@ -1,6 +1,6 @@
 /** 按题目切换校园、建筑物局部和楼层。作答时只标孩子选的位置，编号只在带标记的那张图出现。 */
 import {campusData,pins,type CampusMap} from '../../schema/book-math-campus-map.ts';
-import {mathChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 const ink='#174950',green='#087568',hot='#a9421c';

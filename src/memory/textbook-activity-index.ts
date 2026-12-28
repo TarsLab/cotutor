@@ -15,6 +15,7 @@ import { normalizedActivity } from '../schema/book-illustration-legacy.ts';
 import { activities } from '../schema/book-activity-data.ts';
 import { divisionAnswers } from '../schema/book-division-check.ts';
 import { isDivision } from '../schema/book-division.ts';
+import { checkStage } from './textbook-stage.ts';
 import { followProblems } from '../schema/book-follow.ts';
 import { MATH_2B_SOURCE, paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
@@ -96,6 +97,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
   const issues = followProblems(q.id, script, plan);
   if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
+  if (script.follow) checkStage(q.id, plan, script.follow, sourceId);
   return plan;
 }
 

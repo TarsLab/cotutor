@@ -1,11 +1,10 @@
 /** 举例时不限定哪一个大数。表格里未触及、明确留空、写了零是三种不同状态。互读和改写各保留一份孩子的原数。 */
 import {tap,swipe,type Point} from './book-lesson-story.ts';
 import type {layout} from './book-lesson-layout.ts';
-import type {MathPart} from './book-math-lesson.ts';
 import type {NumberWorkshop} from './book-math-number-workshop-source.ts';
 export type {NumberWorkshop};
 
-export const isNumberTable=({tool}:MathPart)=>tool.kind==='numberWorkshop'&&tool.mode==='举数';
+export { isNumberTable } from './book-math-computed-row.ts';
 export const digits='0123456789';
 export const tableKeys=['空',...digits];
 export const tableSample='   306070000';

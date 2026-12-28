@@ -1,7 +1,7 @@
 /** 跟学画一条路线，答卷只显示路、起终点与学生实际走过的线。辨向时每次都从狮虎山出发。 */
 import {useState} from 'react';
 import {NorthArrow} from './book-math-campus-map.tsx';
-import {mathChoice} from '../../schema/book-math-lesson.ts';
+import {mathChoice} from '../../schema/book-math-options.ts';
 import {compassNames} from '../../schema/book-math-heading-dial.ts';
 import {fromHill,maxVisits,newTrip,onRoad,readZoo,zooInk,zooPoint,zooRoads,zooSample,zoos,type ZooMap} from '../../schema/book-math-zoo-map.ts';
 import type {BookInk} from '../../schema/index.ts';

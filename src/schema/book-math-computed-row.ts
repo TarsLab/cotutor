@@ -1,7 +1,9 @@
 /** 孩子自选的数据决定这一整行的答案。提交、订正和制包探针共用入口，避免把示范值当成单格标准答案。 */
 import type {MathPart} from './book-math-lesson.ts';
-import {lawExample} from './book-math-operation-law.ts';
-import {isNumberTable} from './book-math-number-workshop.ts';
+export function lawExample({tool}:MathPart){
+  return tool.kind==='operationLaw'&&!tool.numbers?tool:undefined;
+}
+export const isNumberTable=({tool}:MathPart)=>tool.kind==='numberWorkshop'&&tool.mode==='举数';
 
 export function computedRow(part:MathPart){
   const {tool}=part;

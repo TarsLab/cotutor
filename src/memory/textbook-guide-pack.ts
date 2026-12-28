@@ -2,6 +2,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exerciseRegions } from '../schema/book-regions.ts';
+import { unitStage } from './textbook-stage.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
 import { BookSceneSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
@@ -22,14 +23,16 @@ async function sourceFiles(dir: string, folder: 'questions' | 'scenes'): Promise
 }
 
 export async function buildGuideUnit(dir: string) {
-  const [base, questions, scenes] = await Promise.all([
+  const [base, questions, scenes, stage] = await Promise.all([
     readFile(join(dir, 'base.zones.json'), 'utf8'), sourceFiles(dir, 'questions'), sourceFiles(dir, 'scenes'),
+    readFile(join(dir, 'stage.json'), 'utf8').catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; }),
   ]);
-  return compileGuideUnit(base, questions, scenes);
+  return compileGuideUnit(base, questions, scenes, stage ?? undefined);
 }
 
-export function compileGuideUnit(base: string, questions: readonly SourceFile[], scenes: readonly SourceFile[] = []) {
+export function compileGuideUnit(base: string, questions: readonly SourceFile[], scenes: readonly SourceFile[] = [], stage?: string) {
   const pack = parseZonePack(base);
+  const staging = stage === undefined ? undefined : unitStage(pack.content.source.sha256, stage);
   if (pack.content.pages.some(p => p.scene)) throw new Error('底页夹带动景稿，请单独写入 scenes');
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
@@ -79,6 +82,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
         if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };
         continue;
       }
+      if (staging) q.explanation.follow = staging.bind(q.zone, q.anchor, q.explanation.follow);
       const errors = explanationProblems(q.explanation, q.activity?.layout === 'mathLesson' ? zoneRegions(target.zone) : exerciseRegions(target.zone, nested), target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
@@ -96,6 +100,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
       throw new Error(file + '：' + (e as Error).message);
     }
   }
+  staging?.finish();
   pack.sha256 = jsonDigest(pack.content);
   return pack;
 }

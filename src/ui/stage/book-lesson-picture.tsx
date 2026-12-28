@@ -4,8 +4,8 @@
  */
 import {
   berryX, columnX, columnY, lotusX, objectX, petalPoint, sourcePitch, sourceX, trayPitch, trayX, weekY,
-  type LessonFrame, type LessonPicture,
-} from '../../schema/book-lesson-steps.ts';
+} from '../../schema/book-lesson-geometry.ts';
+import type { LessonFrame, LessonPicture } from '../../schema/book-lesson-steps.ts';
 import { useMathPicture } from './book-math-modules.ts';
 import { ExploreIllustration } from './book-explore-picture.tsx';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';

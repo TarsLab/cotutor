@@ -3,7 +3,7 @@
  * 图形沿用跟学时的轮廓，圈画直接落在三幅候选图上。
  */
 import { handEnd, turnAngle, turnFocus, type TurnSeries } from '../../schema/book-math-turn-series.ts';
-import { mathChoice, toggleChoice, type MathBlank } from '../../schema/book-math-lesson.ts';
+import { mathChoice, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { SpinShape } from './book-math-motion.tsx';
 import { DotBoard } from './book-math-points.tsx';

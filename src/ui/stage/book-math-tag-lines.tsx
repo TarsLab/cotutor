@@ -1,6 +1,6 @@
 /** 对一幅图连多项。连线跟随整行高度，右侧用文字按钮，窄屏不要求手指点中一段细线。 */
 import type {ReactNode} from 'react';
-import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import './book-math-tag-lines.css';
 export type TagProps={blank:Extract<MathBlank,{kind:'choice'}>;disabled:boolean;ink:Point[][];id:string;onChange(ink:Point[][]):void};

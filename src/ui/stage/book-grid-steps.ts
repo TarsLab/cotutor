@@ -5,6 +5,7 @@
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
+import { gridModes } from '../../schema/book-grid-series.ts';
 import { gridLines } from '../../schema/book-voice-cues.ts';
 import { drag, swipe, tap, type Action } from '../../schema/book-lesson-story.ts';
 import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
@@ -45,8 +46,15 @@ export function rowSwipe(lit: number, cols: number): [number, number] {
 // 转动前后都选橙块内的一格。偶数边长时取偏左的格心，避免手指落在切线上。
 const middle = (side: number) => Math.floor((side - 1) / 2) + .5;
 
+export function gridStage(tool: BookGridTool, script?: BookFollow) {
+  const entry = script?.entries[gridModes.indexOf(tool.mode)];
+  if (entry?.kind === 'grid') return entry.stage;
+}
+
 /** 图标和手指进度共用 SVG 路线，每格 100 个单位。 */
-export function gridGesture(tool: BookGridTool, { step, row, lit }: GridFrame): Action | undefined {
+export function gridGesture(tool: BookGridTool, { step, row, lit }: GridFrame, script?: BookFollow): Action | undefined {
+  const stage = gridStage(tool, script);
+  if (stage) return stage.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.action ?? undefined;
   const cols = tool.rows[0][1], side = tool.rows.length;
   if (step === 'swipe' && lit < cols) {
     const [start, end] = rowSwipe(lit, cols), y = row * 100 - 50;
@@ -59,7 +67,9 @@ export function gridGesture(tool: BookGridTool, { step, row, lit }: GridFrame): 
 }
 
 /** 以格为单位。只接管正在数的排、橙块和到缺口的短通道，阶梯旁的留白仍可回翻。 */
-export function gridAreas(tool: BookGridTool, { step, row, lit }: GridFrame): GuideArea[] {
+export function gridAreas(tool: BookGridTool, { step, row, lit }: GridFrame, script?: BookFollow): GuideArea[] {
+  const stage = gridStage(tool, script);
+  if (stage) return stage.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.areas ?? [];
   const cols = tool.rows[0][1], side = tool.rows.length;
   if (step === 'swipe' && lit < cols) return [{ left: 0, top: row - 1, right: cols, bottom: row }];
   if (step === 'slide') return [{ left: 0, top: 1, right: cols + 1, bottom: side - 1 }];
@@ -87,6 +97,8 @@ type GridReviewStep = {
 
 /** 括号只点一次。演示值从刚拼过的格子数出，和批改、书写无关。即使设备无声，画面也至少停留一拍。 */
 export function gridReview(tool: BookGridTool, script?: BookFollow): GridReviewStep[] {
+  const stage = gridStage(tool, script);
+  if (stage) return stage.review;
   const { mode, rows } = tool, lines = gridLines(tool, script);
   const addends = rows.map(([, width]) => width);
   const total = addends.reduce((sum, width) => sum + width, 0);
@@ -114,7 +126,7 @@ export function gridReview(tool: BookGridTool, script?: BookFollow): GridReviewS
 export function gridSteps({ tool, speak, onReady, script }: GridGuideProps, update: (next: GridFrame) => void) {
   const { mode, rows } = tool, cols = rows[0][1], lines = gridLines(tool, script);
   let frame = firstGridFrame(mode);
-  let finger: { x: number; y: number; from: number; read: ReturnType<typeof guideMotion>; cell: number } | undefined;
+  let finger: { x: number; y: number; from: number; action: Action; read: ReturnType<typeof guideMotion>; cell: number } | undefined;
   let stopped = false, reading = false;
   function paint(change: Partial<GridFrame>) {
     frame = { ...frame, ...change };
@@ -171,24 +183,25 @@ export function gridSteps({ tool, speak, onReady, script }: GridGuideProps, upda
     }
   }
   function down(x: number, y: number, cell: number) {
-    const action = gridGesture(tool, frame);
-    if (finger || stopped || !action || !gridAreas(tool, frame).some(a => x >= a.left && x <= a.right && y >= a.top && y <= a.bottom)) return false;
+    const action = gridGesture(tool, frame, script);
+    if (finger || stopped || !action || !gridAreas(tool, frame, script).some(a => x >= a.left && x <= a.right && y >= a.top && y <= a.bottom)) return false;
     const point = (u: number, v: number) => ({ x: u * cell / 100, y: v * cell / 100 });
     const read = action.gesture === 'tap'
       ? (u: number, v: number) => ({ fraction: 0, accepted: Math.hypot(u - x * cell, v - y * cell) < .75 * cell })
       : guideMotion(point(...action.from), point(...action.to), { x: x * cell, y: y * cell });
-    finger = { x, y, from: frame.lit, cell, read };
+    finger = { x, y, from: frame.lit, cell, action, read };
     return true;
   }
   function follow(x: number, y: number, up: boolean) {
     if (!finger) return;
-    const { from, cell } = finger, dx = x - finger.x, dy = y - finger.y;
+    const { from, cell, action } = finger, dx = x - finger.x, dy = y - finger.y;
     const { fraction, accepted } = finger.read(x * cell, y * cell);
     if (up) finger = undefined;
     switch (frame.step) {
       case 'swipe': {
         // 续划只剩两三格时，起止格心间的距离比格数少一格。即使取整偏了几像素，也能在箭尖前吸附。
-        const [start, end] = rowSwipe(from, cols);
+        if (action.gesture !== 'swipe') break;
+        const start = action.from[0] / 100, end = action.to[0] / 100;
         if (dx <= .13 || dx < .35 * Math.hypot(dx, dy)) break;
         const swept = fraction * (end - start);
         const enough = Math.min((cols - from) * .7, (end - start) * .86);

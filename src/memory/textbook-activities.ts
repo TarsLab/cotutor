@@ -2,23 +2,15 @@
  * 同一进程可同时审稿、上课、回看旧课。题号只在一份题稿里唯一，不能用全局可变表暂存本次的题。
  * 只把公开题面交给共享的画面和批改函数，备课、示范和答案仍从这一代的原页核对。
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { bindBookActivities, type BookActivities, type CompiledActivity } from '../schema/book-activity.ts';
+import { local, withBookActivities } from './textbook-activity-context.ts';
+export { activitySource, withBookActivities } from './textbook-activity-context.ts';
+import type { BookActivities, CompiledActivity } from '../schema/book-activity.ts';
 import { activities as legacy } from '../schema/book-activity-data.ts';
 import { walkZones, type ZonePage } from '../schema/index.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { installedZonesDir } from './textbook-disk.ts';
 import { installedZonePage } from './textbook-zones.ts';
 import { compileActivity, originalActivity } from './textbook-activity-index.ts';
-
-const local = new AsyncLocalStorage<{ plans: BookActivities; source: string }>();
-bindBookActivities(() => local.getStore()?.plans);
-// 旧三图接口没有册参数。按课调用时，笔迹、讲稿和旧版兼容判断共用一次绑定。
-export const activitySource = () => local.getStore()?.source ?? SQUARES_SOURCE;
-
-export function withBookActivities<T>(plans: BookActivities, run: () => T, source = SQUARES_SOURCE): T {
-  return local.run({ plans, source }, run);
-}
 
 /** 安装时已对照底页检查过印刷页号。家庭手校可能导致单题失效，不能据此替换成另一版同号题。 */
 export function lessonActivities(pages: readonly ZonePage[], source = SQUARES_SOURCE): BookActivities {

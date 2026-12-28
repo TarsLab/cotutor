@@ -2,8 +2,10 @@
  * 随书数学课按小问选教具，观察段允许没有答格。一问对应一组，格按孩子解题顺序排列。
  * 此文件只含公开题面和布局，作答依据由编稿器另行检查，舞台不需要加载参考解法。
  */
+import { calcX, calcY, tileX, barY } from './book-math-geometry.ts';
+export * from './book-math-geometry.ts';
 import { pageMark } from './book-math-options.ts';
-export { mathSelections, mathChoice, toggleChoice, mathPrintedText } from './book-math-options.ts';
+export { mathRows, localMathBlank, mathSelections, mathChoice, toggleChoice, mathPrintedText } from './book-math-options.ts';
 import type { z } from 'zod';
 import type { mathPart } from './book-math-lesson-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
@@ -196,20 +198,11 @@ export type MathPart = z.infer<typeof mathPart>;
 export type MathTool = MathPart['tool'];
 export type MathBlank = MathPart['blanks'][number];
 export type MathPicture = { kind: 'mathLesson'; tool: MathTool; graph?: Links; piece?: Extract<MathBlank, { kind:'shade' }>['shape'] };
-export function mathRows(parts: MathPart[]) {
-  return parts.filter(part => part.blanks.length);
-}
 export function mathMapping(parts: MathPart[], printed: string[]) {
   let slot = 0;
   const fields = parts.map(part => part.blanks.map(() => slot++));
   return { fields, groups: fields.filter(row => row.length).map(row => row.length), printed: printed.length };
 }
-export const calcPitch = (n: number) => Math.min(62, 650 / n);
-export const calcX = (i: number, n: number) => 400 + (i - (n - 1) / 2) * calcPitch(n);
-export const calcY = (i: number, rows: number) => 170 + (i - rows / 2) * Math.min(93, 252 / rows);
-export const tileX = (index: number, size: number) => 400 + (index - (size - 1) / 2) * (740 / size);
-export const barY = (i: number, n: number) => 170 + (i - (n - 1) / 2) * 94;
-
 export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   const marks = blanks.find(b => b.kind === 'shade');
   const graph = tool.kind === 'network' && blanks[0]?.kind === 'links' ? blanks[0] : undefined;
@@ -789,10 +782,6 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
   drawing.show(lines);
   return drawing;
 }
-
-/** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
-export const localMathBlank = (blank: MathBlank) =>
-  blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
 
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'outline') return outlineMark(blank, strokes);

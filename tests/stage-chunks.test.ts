@@ -32,9 +32,14 @@ for (const [file, name, spec] of [
 ]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
 for (const name of ['stage.js', 'cover.js', 'guide-review.js']) {
-  const rule = { ...entry('book'), inputs: { 'src/schema/book-math-lesson.ts': { bytesInOutput: 1 } } };
+  const rule = { ...entry('book'), inputs: { 'src/schema/book-math-options.ts': { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, [name]: entry('main', 'shared.js'), 'shared.js': rule }), /提前加载了题面规则/);
   checkLessonChunks({ ...lessons, 'drawing.js': rule });
+}
+for (const name of ['book-math-lesson', 'book-lesson-steps']) {
+  const legacy = { ...entry('book'), inputs: { ['src/schema/' + name + '.ts']: { bytesInOutput: 1 } } };
+  checkLessonChunks({ ...lessons, 'legacy.js': legacy });
+  assert.throws(() => checkLessonChunks({ ...lessons, 'drawing.js': legacy }), /提前加载了旧课推演规则/);
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-stage-chunks-'));

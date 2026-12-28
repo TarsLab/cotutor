@@ -93,11 +93,11 @@ function cue(f: GridFrame, tool: BookGridTool) {
 }
 
 /** 回看只画上一次拼成的图，不再创建引导手势、配音或收笔记录。 */
-export function GridPicture({ tool, frame = finalGridFrame(tool), hint = false, counted }: {
-  tool: BookGridTool; frame?: GridFrame; hint?: boolean; counted?: number;
+export function GridPicture({ tool, frame = finalGridFrame(tool), hint = false, counted, script }: {
+  tool: BookGridTool; frame?: GridFrame; hint?: boolean; counted?: number; script?: GridGuideProps['script'];
 }) {
   const cols = gridWidth(tool);
-  const action = hint && gridGesture(tool, frame);
+  const action = hint && gridGesture(tool, frame, script);
   return <svg className="bk-gg-picture" aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * tool.rows.length}`} preserveAspectRatio="none">
     {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} /> : <Strips tool={tool} frame={frame} counted={counted} />}
     {action && <TouchCue key={frame.step + '-' + frame.row + '-' + frame.lit} {...action}/>}
@@ -166,8 +166,8 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     data-step={frame.step} data-row={frame.row} disabled={props.paused}
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => { e.stopPropagation(); if (e.detail === 0 && finger.current === undefined) steps.current?.advance(); }}>
-    <GridPicture tool={tool} frame={frame} counted={props.counted} hint={hint}/>
-    {!props.paused && gridAreas(tool, frame).map(({ left, top, right, bottom }, i) =>
+    <GridPicture tool={tool} frame={frame} counted={props.counted} hint={hint} script={props.script}/>
+    {!props.paused && gridAreas(tool, frame, props.script).map(({ left, top, right, bottom }, i) =>
       <span key={i} className="bk-grid-area" aria-hidden="true" style={{
         left: left * 100 / cols + '%', top: top * 100 / rows + '%',
         width: (right - left) * 100 / cols + '%', height: (bottom - top) * 100 / rows + '%',

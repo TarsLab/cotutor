@@ -7,11 +7,13 @@ import { explorePlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
-import { useMathPicture } from './book-math-modules.ts';
+import { lessonEntry, needsLegacyLesson, useLegacyLesson, useMathPicture } from './book-math-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
-import { followFrames } from '../../schema/book-follow.ts';
-import { revealedAnswers, weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
+import { stageFrames } from '../../schema/book-stage-play.ts';
+import { weekY } from '../../schema/book-lesson-geometry.ts';
+import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
+import type { Reveal } from './book-square-grade.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
@@ -47,7 +49,7 @@ interface Props {
   onReview(start?: number): void;
   onNext?(start: number): void;
   onChoose?(start: number): void;
-  onProgress(progress: SquareProgress, reveal?: typeof revealedAnswers): void;
+  onProgress(progress: SquareProgress, reveal?: Reveal): void;
   onClose(): void;
 }
 
@@ -133,23 +135,30 @@ export function LessonGuide(props: Props) {
     props.attempts?.set(props.start, next);
     setDraft(next);
   };
+  const old = needsLegacyLesson(props), legacy = useLegacyLesson(old);
+  if (old && !legacy) return null;
   const plan = props.attempts && explorePlan(props.zone);
   if (plan && from === undefined) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
   // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
   function bookmark(resume: number) {
     if ((draft.resume ?? 0) !== resume) change({ ...draft, resume });
   }
-  return <Guided {...props} from={from ?? 0} bookmark={plan ? bookmark : undefined}
+  return <Guided {...props} legacy={legacy ?? undefined} from={from ?? 0} bookmark={plan ? bookmark : undefined}
     onPrompt={plan ? () => begin(undefined) : undefined}/>;
 }
 
-function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
-  Props & { from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
-  const frames = useMemo(() => followFrames(zone, start, script), [zone, start, script]);
-  const boards = useMemo(() => (past ?? []).map(start => {
-    const last = followFrames(zone, start, script).at(-1)!;
-    return { start, last, content: <Blackboard frame={last}/> };
-  }), [zone, past, script]);
+function Guided({ zone, start, voice, script, records, legacy, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
+  Props & { legacy?: typeof import('./book-lesson-legacy.ts'); from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
+  const read = useMemo(() => (at: number) => {
+    const entry = lessonEntry(zone, at, script);
+    return entry?.stage ? stageFrames(entry) : legacy?.followFrames(zone, at, script) ?? [];
+  }, [zone, script, legacy]);
+  const frames = useMemo(() => read(start), [read, start]);
+  const stage = lessonEntry(zone, start, script)?.stage;
+  const boards = useMemo(() => (past ?? []).flatMap(at => {
+    const last = read(at).at(-1);
+    return last ? [{ start: at, last, content: <Blackboard frame={last}/> }] : [];
+  }), [read, past]);
   const initial = frames[from]?.action ? from : 0;
   const [index, setIndex] = useState(initial);
   const [acted, setActed] = useState(-1);
@@ -176,9 +185,11 @@ function Guided({ zone, start, voice, script, records, onProgress, onClose, onNe
     if (!frame) callbacks.current.onClose();
     else {
       callbacks.current.bookmark?.(frame.action ? index : 0);
-      callbacks.current.onProgress({ phase: frame.phase, step: frame.step }, revealedAnswers);
+      // 进度按讲稿顺序记。两个节拍可以停在同一幅图上，揭晓位置和帮助记录各取当拍。
+      const reveal = stage ? () => stage.beats[index].revealed : legacy?.revealedAnswers;
+      callbacks.current.onProgress({ phase: frame.phase, step: index }, reveal);
     }
-  }, [frame, index]);
+  }, [frame, index, stage, legacy]);
   useEffect(() => {
     if (!frame) return;
     let stopped = false, cancel: () => void;

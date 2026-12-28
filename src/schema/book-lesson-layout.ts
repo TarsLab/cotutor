@@ -43,7 +43,7 @@ export function layoutProblem(plan: LessonLayout, entry: LessonEntry) {
   if (entry.frames.length !== plan.frames.length) return entry.hit + ' 的跟学帧数不符';
   for (const [i, line] of entry.frames.entries()) {
     const f = plan.frames[i];
-    if (!line.caption || f.phase !== line.phase || f.action?.gesture !== line.gesture ||
+    if (!f || !line.caption || f.phase !== line.phase || f.action?.gesture !== line.gesture ||
         line.counts?.length !== f.counts || line.demo?.length !== f.demo)
       return entry.hit + ' 的跟学动作、计数或示范不符，第 ' + (i + 1) + ' 帧';
   }

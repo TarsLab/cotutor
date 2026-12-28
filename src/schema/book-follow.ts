@@ -3,6 +3,7 @@
  * 避免某一问加减一步后，下一问念出错位的词。家庭服务在旧包缺稿时按课补齐。
  */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
+import { stageFrames } from './book-stage-play.ts';
 import { bookPlan } from './book-activity.ts';
 import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
 import { gridCues, gridCueCounts } from './book-grid-voice.ts';
@@ -58,7 +59,7 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     }
     const drawing = lessonDrawing(zone, start, plan);
     if (!drawing || entry.kind !== 'lesson') return [mismatch];
-    const issue = layoutProblem(drawing, entry);
+    const issue = entry.stage ? layoutProblem({ ...drawing, frames: entry.stage.beats.map(b => drawing.frames[b.step]) }, entry) : layoutProblem(drawing, entry);
     if (issue) return [issue];
   }
   return [];
@@ -71,6 +72,7 @@ export function followFrames(zone: string, start: number, follow?: BookFollow) {
   if (!plan) return [];
   const entry = follow.entries[plan.starts.indexOf(start)];
   if (entry?.kind !== 'lesson') return [];
+  if (entry.stage) return stageFrames(entry);
   const drawing = lessonDrawing(zone, start, plan);
   return drawing ? renderLayout(drawing, entry) : [];
 }

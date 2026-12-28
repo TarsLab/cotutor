@@ -1,6 +1,6 @@
 /** 路线上的两次点选与下方路长选项共用记录。窄屏也能点长度按钮画线，不依赖手指沿细弧描准。 */
 import {rideStops,routeCurve,routeWork,type RideRoutes} from '../../schema/book-math-ride-routes.ts';
-import {mathChoice,toggleChoice} from '../../schema/book-math-lesson.ts';
+import {mathChoice,toggleChoice} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 type Select=(side:number,i:number)=>void;
 function MapLines({tool:t,selected,pick,summary}:{tool:RideRoutes;selected:number[];pick?:Select;summary?:string}){

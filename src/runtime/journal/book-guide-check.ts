@@ -2,6 +2,7 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
 import { legacyRelation } from '../../schema/book-relation-source.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
@@ -42,7 +43,14 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const needsProjectOrPair = (q: PackedZone): boolean => !!(q.teacher?.activity?.layout === 'explore' &&
     q.teacher.activity.parts.some(p => p.work?.project || p.divisionPair) || q.children?.some(needsProjectOrPair));
   const audio = guideAudioObjects(content);
-  const minimum = content.pages.some(p => p.zones.some(needsProjectOrPair)) ? '0.6.9'
+  const hasStage = (q: PackedZone): boolean => !!(q.explanation?.follow?.entries.some(e => e.stage) || q.children?.some(hasStage));
+  const staged = content.pages.some(p => p.zones.some(hasStage));
+  // 旧册可以整册没有编排。新册漏掉一个单元会错误地走旧画法，须在发布和安装前截住。
+  const missing = (q: PackedZone): boolean => !!(q.teacher?.activity &&
+    !q.explanation?.follow?.entries.every(e => e.stage) || q.children?.some(missing));
+  if (staged && math && content.pages.some(p => p.zones.some(missing))) throw Error('数学讲稿缺少部分教具编排');
+  const minimum = staged ? STAGE_MIN_VERSION
+    : content.pages.some(p => p.zones.some(needsProjectOrPair)) ? '0.6.9'
     : content.pages.some(p => p.zones.some(hasProgram)) ? '0.6.8'
     : audio.size || content.source.sha256 === MATH_2B_SOURCE ||
       math && (content.source.sha256 !== SQUARES_SOURCE || content.pages.some(p => p.zones.some(hasMathLesson))) ? '0.6.7'

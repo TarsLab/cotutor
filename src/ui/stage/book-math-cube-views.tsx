@@ -1,6 +1,6 @@
 /** 同一组积木从斜视转到正视，跟学和试摆共用三维模型。正投影时重合的格只显示一次。 */
 import {useRef,useState} from 'react';
-import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {looking} from '../../schema/book-math-observe.ts';
 import {lerp,type View} from '../../schema/book-math-space.ts';

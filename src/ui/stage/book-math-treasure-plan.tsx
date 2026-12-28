@@ -1,7 +1,7 @@
 /** 同一台设备轮流藏宝和找宝。只在两人都放好点后并排看两张图。每次摆放和换手都随这一题存笔。 */
 import {useState} from 'react';
 import {mathLessonPlan} from '../../schema/book-activity.ts';
-import {mathRows} from '../../schema/book-math-lesson.ts';
+import {mathRows} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
 import {NorthArrow} from './book-math-campus-map.tsx';
 import {emptyMap,enough,landmarkInk,putDot,readLandmarks,schoolLayout,siteTitles,dotAt,

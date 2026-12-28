@@ -3,7 +3,7 @@ import { ProductPuzzlePaper } from './book-math-product-puzzle.tsx';
 import { LatticePaper } from './book-math-lattice.tsx';
 import { BoundPreview } from './book-math-bound-product.tsx';
 import { LongProductPaper } from './book-math-long-product-paper.tsx';
-import { byDigit, productDraft } from '../../schema/book-math-long-product.ts';
+import { byDigit, productDraft, longProductWork } from '../../schema/book-math-long-product.ts';
 import { ProtractorLab } from './book-math-protractor.tsx';
 import { PlaceValueLab } from './book-math-place-value.tsx';
 import { drawnSource } from '../../schema/book-math-bar-chart.ts';
@@ -168,13 +168,28 @@ import { AwardsLab } from './book-math-awards.tsx';
 import { PlaceSumPaper } from './book-math-place-sum.tsx';
 import { DivisionPaper, PuzzlePaper } from './book-math-division-paper.tsx';
 import { ProductPaper } from './book-math-product-paper.tsx';
-import { divisionDraft } from '../../schema/book-math-division.ts';
+import { divisionDraft, divisionWork } from '../../schema/book-math-division.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-lesson.ts';
+import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank, type MathTool } from '../../schema/book-math-options.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
 import './book-math-lesson.css';
+
+// 逐问答卷的落笔方式由本题工具决定。普通答卷无需加载竖式演算、位数和逐问选项规则。
+export function paperFields(plan: MathLessonPlan, groups: string[][]) {
+  const maths = mathRows(plan.parts);
+  const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
+  const draft = (g: number) => divisionDraft(maths[g]?.tool) || productDraft(maths[g]?.tool);
+  function digit(g: number, i: number) {
+    const part = maths[g], tool = part?.tool;
+    return tool?.kind === 'divisionPuzzle' || tool?.kind === 'longDivision' && tool.paper === 'digits' && i < divisionWork(tool).fields.length ||
+      tool?.kind === 'longProduct' && byDigit(tool) && i < longProductWork(tool).fields.length + Number(tool.paper === 'align') ||
+      tool?.kind === 'product' && tool.paper === 'digits' &&
+      i < String(tool.a * tool.b).length - (tool.prefill ?? 0);
+  }
+  return { actions, draft, digit };
+}
 
 type Ink = BookInk['ink'];
 interface Props extends PaperImage {

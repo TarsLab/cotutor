@@ -1,5 +1,5 @@
 /** 第一折后显示手里剩的纸，展开时按原纸位置画出全部折痕。答卷只展示孩子自己选的折法。 */
-import {mathChoice} from '../../schema/book-math-lesson.ts';
+import {mathChoice} from '../../schema/book-math-options.ts';
 import {creaseLines,creaseWork,foldWays,type Crease} from '../../schema/book-math-crease.ts';
 import type {BookInk} from '../../schema/index.ts';
 

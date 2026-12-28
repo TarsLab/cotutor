@@ -2,7 +2,8 @@
  * 乘除法跟做教具，与课堂提问和配音用同一份分步稿。方格和圆片留在原位，只改成组的方向。
  * 划一组时逐个点亮，接着划过其他组时显示组数。右侧保留已得到的关系，便于和下一步对照。
  */
-import { arrayLayout, arraySlot, gateX, triangle, type DivisionPicture } from '../../schema/book-lesson-steps.ts';
+import type { DivisionPicture } from '../../schema/book-lesson-steps.ts';
+import { arrayLayout, arraySlot, gateX, triangle } from '../../schema/book-lesson-geometry.ts';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#143f4e', green = '#137d72', blue = '#2769a4', gold = '#ad511c';

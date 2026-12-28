@@ -3,6 +3,10 @@
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
+import {
+  arrayLayout, arraySlot, berryX, columnX, columnY, gateX, lotusX, objectX, petalPoint, sourceX, trayPitch, trayX, triangle, weekY,
+} from './book-lesson-geometry.ts';
+export * from './book-lesson-geometry.ts';
 import { sumRevealed } from './book-math-place-sum.ts';
 import { puzzleRevealed } from './book-math-division-puzzle.ts';
 import { divisionRevealed } from './book-math-division.ts';
@@ -93,22 +97,6 @@ export interface LessonFrame {
   counts?: string[];
 }
 
-// 教具坐标系为 800 × 340。动作的起点和终点也供舞台摆放图形，用同一条线算手势进度。
-export const lotusX = (i: number) => 88 + 156 * i;
-export const columnX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 74;
-export const columnY = (i: number, each: number) => 148 + (i - (each - 1) / 2) * 30;
-export const weekY = (i: number) => 90 + 51 * i;
-export function petalPoint(position: number, radius: number, count: number): Point {
-  const angle = (position - .5) * 2 * Math.PI / count;
-  return [400 + radius * Math.sin(angle), 164 - radius * Math.cos(angle)];
-}
-export const berryX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 120;
-export const objectX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 112;
-export const sourcePitch = (total: number) => Math.min(68, 700 / total);
-export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * sourcePitch(total);
-export const trayPitch = (each: number, groups: number) => Math.min(62, (720 / groups - 14) / each - 5);
-export const trayX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * (720 / groups);
-
 function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round', total: number, groups: number) {
   const apple = item === 'apple', pack = by === 'pack', each = total / groups;
   const plan = layout({ kind: 'share', item, each, groups, by });
@@ -191,17 +179,9 @@ function objects(picture: Extract<LessonPicture, { kind: 'objects' }>) {
 
 // 方格、圆片和算式都先找一组，再沿垂直方向数有几组。换方向时整幅图留在原位。
 type ArrayPicture = Extract<DivisionPicture, { kind: 'array' }>;
-export function arrayLayout(rows: number, cols: number) {
-  // 只有两列时，滑动只跨一个间距，尽量用足高度让起点和箭尖分开。
-  const pitch = Math.min(54, 346 / cols, (cols === 2 ? 280 : 266) / rows);
-  const x = (col: number) => 211 + (col - (cols - 1) / 2) * pitch;
-  const y = (row: number) => 151 + (row - (rows - 1) / 2) * pitch;
-  return { x, y, pitch };
-}
 const missing = (each: number, total: number) => each + ' × □ = ' + total;
 const question = (answer: string, reveal = 2, prompt = answer.replace(/\d+$/, '□')) => ({ prompt, answer, reveal });
 const pick = (answer: string, reveal: number) => ({ ...question(answer, reveal), pick: true });
-export const arraySlot = (row: number, rows = 3): Point => [690, rows === 1 ? 201 : 167 + (row - (rows - 1) / 2) * 85];
 
 function arraySteps(picture: ArrayPicture) {
   const plan = layout(picture);
@@ -414,7 +394,6 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   return part.cells.filter((_, i) => step >= picture.lines[i === 1 ? 1 : 2].reveal);
 }
 
-export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * Math.min(63, 352 / (groups - 1));
 function machine({ total, each, first }: ReturnType<typeof machineTerms>[number]) {
   const groups = total / each;
   const plan = layout({ kind: 'machine', total, each, first });
@@ -424,7 +403,6 @@ function machine({ total, each, first }: ReturnType<typeof machineTerms>[number]
   return plan;
 }
 
-export const triangle: [Point, Point, Point] = [[221, 72], [95, 249], [347, 249]];
 function formulaCard(a: number, b: number) {
   const text = multiplicationFact(a, b);
   const equations = cardLines(a, b);

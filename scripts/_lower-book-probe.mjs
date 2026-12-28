@@ -168,7 +168,9 @@ export async function check([pdf, base, script, line, trialPath, basic], keys) {
     verifyGuidePrograms(first);
     assert.equal(first.source, source);
     assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
-    assert.equal(first.minCotutor, first.resources ? '0.6.10' : '0.6.9');
+    const firstQuestion = JSON.parse(readFileSync(join(base, 'questions', questions(first)[0].sha256 + '.json')));
+    const staged = firstQuestion.explanation.follow.entries.some(e => e.stage);
+    assert.equal(first.minCotutor, staged ? '0.6.13' : first.resources ? '0.6.10' : '0.6.9');
     assert.equal(first.units.length, 7);
     assert.equal(questions(first).length, 302);
     assert.deepEqual(first.programs.map(p => p.zone).sort(), ['61-1.3', '61-1.4', '78-2', '78-4.4', '79-3.1'].sort());

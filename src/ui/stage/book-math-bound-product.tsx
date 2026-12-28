@@ -1,6 +1,6 @@
 /** 跟学移动两个乘数，最后才比较。作答只回显孩子选的乘数，保留自己算和判断的机会。 */
 import {boundsFor,roundedOptions,type BoundProduct} from '../../schema/book-math-bound-product.ts';
-import {mathChoice} from '../../schema/book-math-lesson.ts';
+import {mathChoice} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
 
 const direction=(a:number,b:number)=>a===b?'不变':b>a?'往大估':'往小估';

@@ -1,6 +1,6 @@
 /** 盘上点按和下方文字共用选择笔迹。独立页只标参照方向和题目给的箭头，作答用另一种颜色。 */
 import {dialKey,dialNames,dialPoint,compassNames,type HeadingDial} from '../../schema/book-math-heading-dial.ts';
-import {mathChoice,type MathBlank} from '../../schema/book-math-lesson.ts';
+import {mathChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
 const blue='#16567a',red='#be402b',green='#057566';
 function Dial({tool:t,level,selected,pick}:{tool:HeadingDial;level:number;selected?:number;pick?(n:number):void}){

@@ -7,6 +7,7 @@ export function computedRow(part:MathPart){
   const {tool}=part;
   if(tool.kind==='sampleLog')return tool;
   if(tool.kind==='chanceTable')return tool;
+  if(tool.kind==='diceTrial'&&(tool.mode==='游戏'||tool.mode==='画图'))return tool;
   if(tool.kind==='areaPaint')return tool;
   if(tool.kind==='latticeArea'&&tool.task==='验证')return tool;
   if(tool.kind==='measureTrap'||tool.kind==='exchangeSheet'||tool.kind==='surveyProduct'||tool.kind==='bookPrice'||tool.kind==='splitProduct'||tool.kind==='numberWorkshop'&&isNumberTable(part))return tool;

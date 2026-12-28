@@ -184,6 +184,7 @@ import { chanceDrawDrawing } from './book-math-chance-draw.ts';
 import { sampleLogDrawing, trialMarksMark } from './book-math-sample-log.ts';
 import { chancePaintDrawing, chanceFillMark } from './book-math-chance-paint.ts';
 import { chanceTableDrawing } from './book-math-chance-table.ts';
+import { diceTrialDrawing, rollPaperMark } from './book-math-dice-trial.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -744,6 +745,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'chanceTable':
       chanceTableDrawing(tool, drawing);
       break;
+    case 'diceTrial':
+      diceTrialDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -846,6 +850,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'tileDraft') return tileDraftMark(blank,strokes);
   if (blank.kind === 'trialMarks') return trialMarksMark(blank,strokes);
   if (blank.kind === 'chanceFill') return chanceFillMark(blank,strokes);
+  if (blank.kind === 'rollPaper') return rollPaperMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

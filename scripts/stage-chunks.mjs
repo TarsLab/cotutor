@@ -17,6 +17,29 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
   return seen;
 }
 
+// 跟学、答卷和两种逐问画法必须各有按需入口。只检查静态链，允许共用图元和舞台题面数据。
+export function checkLessonChunks(raw) {
+  const js = Object.keys(raw).filter(file => file.endsWith('.js'));
+  const panels = ['book-lesson-guide', 'book-lesson-paper', 'book-math-lesson-picture', 'book-math-lesson-paper'];
+  const entries = panels.map(name => {
+    const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
+    if (!entry) throw Error(name + ' 缺少按需入口');
+    return entry;
+  });
+  const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
+  for (const root of [...roots, ...entries]) {
+    for (const file of reachable(raw, root)) {
+      for (const [input, info] of Object.entries(raw[file].inputs)) {
+        if (!info.bytesInOutput) continue;
+        const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
+        const math = /\/stage\/book-math-.*\.tsx$/.test(input);
+        if ((panel >= 0 && entries[panel] !== root) || (math && !entries.slice(2).includes(root)))
+          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
+      }
+    }
+  }
+}
+
 export async function bundleStage(options) {
   const first = await build({ ...options, write: false });
   const raw = first.metafile.outputs;

@@ -6,7 +6,32 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { bundleStage } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
+const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
+
+// 静态引用即使藏在共享分片里也要发现。普通题不附带逐问画法，跟学不附带答卷。
+function entry(name: string, ...imports: string[]) {
+  const entryPoint = 'src/ui/stage/' + name + '.tsx';
+  return { entryPoint, inputs: { [entryPoint]: { bytesInOutput: 1 } },
+    imports: imports.map(path => ({ path, kind: 'import-statement' })) };
+}
+const lessons = {
+  'stage.js': entry('main', 'shared.js'),
+  'shared.js': entry('book'),
+  'guide.js': entry('book-lesson-guide'),
+  'paper.js': entry('book-lesson-paper'),
+  'picture.js': entry('book-math-lesson-picture', 'drawing.js'),
+  'fields.js': entry('book-math-lesson-paper', 'drawing.js'),
+  'drawing.js': entry('book-math-compass'),
+};
+checkLessonChunks(lessons);
+for (const [file, name, spec] of [
+  ['shared.js', 'book', 'guide.js'],
+  ['guide.js', 'book-lesson-guide', 'drawing.js'],
+  ['picture.js', 'book-math-lesson-picture', 'fields.js'],
+  ['fields.js', 'book-math-lesson-paper', 'picture.js'],
+]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);
+assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
+
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-stage-chunks-'));
 try {
   const src = {

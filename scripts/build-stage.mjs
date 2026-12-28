@@ -18,7 +18,7 @@
  * 跑法:pnpm run build:stage(prepublishOnly 也跑);开发时缺了 doctor 点名。
  */
 import { sceneSnapshots } from './scene-snapshots.mjs';
-import { bundleStage } from './stage-chunks.mjs';
+import { bundleStage, checkLessonChunks } from './stage-chunks.mjs';
 import { programDefine } from './book-program-build.mjs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -49,6 +49,7 @@ const r = await bundleStage({
   logLevel: 'warning',
   metafile: true,
 });
+checkLessonChunks(r.raw);
 // 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
 for (const output of Object.values(r.raw)) {
   for (const [file, info] of Object.entries(output.inputs)) {
@@ -92,7 +93,8 @@ for (const f of ['jbig2.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg.wasm', 'ope
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
 const outs = r.linked;
 const eager = r.eager;
-for (const f of Object.keys(outs)) if (f.endsWith('.css')) eager.add(f);
+// index.html 只引用 stage.css。审稿和动态入口另出的 CSS 不会被浏览器自动请求。
+for (const f of Object.keys(outs)) if (f.endsWith('/stage.css')) eager.add(f);
 const kb = (b) => `${(b / 1024).toFixed(0)}K`;
 const sum = (files) => files.reduce((n, f) => n + outs[f].bytes, 0);
 const js = Object.keys(outs).filter((f) => f.endsWith('.js'));

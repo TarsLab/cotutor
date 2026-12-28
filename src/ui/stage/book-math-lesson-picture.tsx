@@ -1,4 +1,5 @@
 /** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
+export { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
 import { NetworkPicture } from './book-math-network.tsx';
 import { CompassPicture } from './book-math-compass.tsx';
 import { TransferPicture } from './book-math-transfer.tsx';

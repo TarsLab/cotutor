@@ -2,28 +2,13 @@
  * 这两种教具共用跟学、试做和示范后的入口。代码与本代画面并行取，旧稿才读兼容参数。
  * 钟面按钮样式也用于数轴、竖式和数卡，须随公共入口生效。
  */
-import { useEffect, useState } from 'react';
+import { moduleLoader } from './book-module.ts';
 import type { BookInstrument } from '../../schema/book-instrument.ts';
 import { useBookResource } from './book-resources.tsx';
 import './book-explore-clock.css';
 
-function moduleLoader<T>(load: () => Promise<T>) {
-  let cached: T | undefined;
-  return function useModule(enabled = true) {
-    const [module, setModule] = useState(cached);
-    useEffect(() => {
-      if (!enabled || module) return;
-      if (cached) { setModule(cached); return; }
-      let active = true;
-      load().then(value => { cached = value; if (active) setModule(value); }, error => console.warn('教具组件加载失败', error));
-      return () => { active = false; };
-    }, [enabled, module]);
-    return module;
-  };
-}
-
 type Art<K> = Extract<BookInstrument, { kind: K }>;
-function instrument<M, K extends BookInstrument['kind']>(kind: K, draw: () => Promise<M>, legacy: () => Promise<{ default: Art<K> }>) {
+function instrument<M extends object, K extends BookInstrument['kind']>(kind: K, draw: () => Promise<M>, legacy: () => Promise<{ default: Art<K> }>) {
   const useRenderer = moduleLoader(draw), useFallback = moduleLoader(legacy);
   return function useInstrument() {
     const module = useRenderer(), current = useBookResource<Art<K>>(kind);

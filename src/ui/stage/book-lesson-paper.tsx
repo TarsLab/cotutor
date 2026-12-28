@@ -17,7 +17,7 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
 import { mathRows, localMathBlank } from '../../schema/book-math-lesson.ts';
-import { MathLessonPaper } from './book-math-lesson-paper.tsx';
+import { useMathPaper } from './book-math-modules.ts';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
@@ -139,6 +139,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const math = spec?.layout === 'mathLesson' ? spec : undefined;
+  const mathPaper = useMathPaper(!!math);
   const maths = math ? mathRows(math.parts) : [];
   const actions = new Set(maths.flatMap((p, g) => p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
   const markCell = (id: string) => actions.has(id) || linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
@@ -414,7 +415,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
-        : math ? <MathLessonPaper zone={zone} voice={voice} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+        : math ? mathPaper && <mathPaper.MathLessonPaper zone={zone} voice={voice} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
           draft={g => area(lessonExtras(zone, g)[1], '在这里列竖式或验算', 'marks', 1000, 800, true)}
           note={(id, strokes) => { if (!pending && !pen.current) { edit(); input.save(id, strokes); } }}
           change={(id, strokes) => {
@@ -465,5 +466,3 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       onSubmit={grade.medal ? undefined : check}/>}
   </div>;
 });
-
-export { lessonPaperShot } from './book-hand-in.ts';

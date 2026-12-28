@@ -76,9 +76,9 @@ import { joinEquations, type WritingCell, PageMarks } from './book-practice-page
 import { equationPaths } from './blank-box.ts';
 import type { BookProgram } from '../../schema/book-program.ts';
 import type { TryDraft } from './book-explore-material.tsx';
-import { LessonGuide } from './book-lesson-guide.tsx';
+import { LessonGuide, LessonPaper } from './book-lesson-entry.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
-import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
+import { lessonPaperShot } from './book-hand-in.ts';
 import { PageGuide } from './book-page-guide.tsx';
 import { drawPianoPaper, PianoPad } from './piano-paper.tsx';
 import { bookRub } from './book-pencil.ts';

@@ -17,6 +17,7 @@ import '../src/ui/stage/book-paper.css';
 import { HandInPaperSchema } from '../src/schema/lesson.ts';
 import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
+import { useMathPaper, useMathPicture } from '../src/ui/stage/book-math-modules.ts';
 
 const mount = document.getElementById('book'), root = createRoot(mount);
 const render = node => flushSync(() => root.render(node));
@@ -24,7 +25,9 @@ const crop = document.createElement('canvas');
 const sy = Math.SQRT2;
 crop.width = 1000; crop.height = Math.round(crop.width*sy);
 let lessons, grades;
-function install(data) {
+async function install(data) {
+  // 下方逐帧同步测量，先取齐实际画法，不能让空的 SVG 或答卷通过检查。
+  await Promise.all([useMathPaper.preload(), useMathPicture.preload()]);
   lessons = data.lessons;
   bindBookActivities(()=>data.activities);
   grades = pageGrades('', Object.keys(data.activities).map(zone=>({zone})), ()=>{}).snapshot();

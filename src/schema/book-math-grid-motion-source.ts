@@ -1,7 +1,7 @@
 /** 格点作图只下发题设。编稿时先把整个图形依次翻折、平移，检查每一步是否都能在纸上画出来。 */
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
-import {gridWork,insideGrid,gridAnswer,type GridMotion} from './book-math-grid-motion.ts';
+import {fishPaths,gridWork,insideGrid,gridAnswer,type GridMotion} from './book-math-grid-motion.ts';
 const dot=z.tuple([z.int().min(0).max(22),z.int().min(0).max(20)]);
 const change=z.tuple([z.int().min(-22).max(22),z.int().min(-20).max(20)]).refine(([x,y])=>!!x!==!!y);
 const spec=z.strictObject({
@@ -11,10 +11,12 @@ const spec=z.strictObject({
   turn:z.strictObject({center:dot,name:z.enum(['O','A','B']),way:z.enum(['顺','逆','任选'])}).optional(),
   separate:z.array(change).min(2).max(3).optional(),
   moves:z.array(change).min(1).max(2).optional(),
-  dotted:z.literal(true).optional()
+  fish:z.literal(true).optional(),dotted:z.literal(true).optional()
 });
 export type GridSpec=z.infer<typeof spec>;
 const map=spec.refine(m=>{
+  if(m.fish&&(m.width!==14||m.height!==8||m.axis||m.turn||m.separate||m.dotted||
+    m.moves?.length!==1||JSON.stringify(m.paths)!==JSON.stringify(fishPaths)))return false;
   if(m.dotted&&(m.axis||m.moves?.length!==2))return false;
   if(m.turn){
     if(m.axis||m.moves||m.separate||!insideGrid(m,m.turn.center))return false;

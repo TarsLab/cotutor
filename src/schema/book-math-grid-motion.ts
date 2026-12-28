@@ -6,6 +6,10 @@ import type {layout} from './book-lesson-layout.ts';
 
 export type GridMotion=Extract<MathTool,{kind:'gridMotion'}>;
 type Trace=Extract<MathBlank,{kind:'latticeTrace'}>;
+export const fishPaths:Point[][]=[
+  [[7,4],[6,3],[7,2],[8,3],[7,4]],
+  [[7,2],[6,1],[8,1],[7,2]],
+];
 export const gridAnswer='所画线段完整';
 export const insideGrid=(m:GridSpec,[x,y]:Point)=>[x,y].every(Number.isInteger)&&x>=0&&x<=m.width&&y>=0&&y<=m.height;
 export const gridEdges=(paths:Point[][])=>paths.flatMap(p=>p.slice(1).map((q,i)=>[p[i],q]));
@@ -54,15 +58,26 @@ export function gridWork(m:GridSpec){
     demo.push('向'+direction+'平移'+count+'格');
     return {start,target,from:start[0][0],to:target[0][0],direction,count,dx,dy};
   });
-  return {place,scale,pairs,other,translations,lines,demo,direction,alternative};
+  const head=m.fish?translations[0]?.to:undefined;
+  if(head)demo.push('移动鱼头顶点，添上鱼眼');
+  return {place,scale,pairs,other,translations,lines,demo,direction,alternative,head};
+}
+// 鱼眼很小。用单点记下孩子选的鱼头顶点，显示时在它上方随鱼身放置小圆圈。
+export function sampleGridInk(m:GridSpec){
+  const {lines,head}=gridWork(m);
+  return head?[...lines,[head]]:lines;
 }
 export function readGridLines(m:GridSpec,ink:Point[][]){
-  if(ink.length>256||ink.some(p=>p.length!==2||same(p[0],p[1])||!p.every(q=>insideGrid(m,q))))return;
+  if(ink.length>256||m.fish&&ink.filter(p=>p.length===1).length>1||ink.some(p=>
+    !p.every(q=>insideGrid(m,q))||(p.length===1?!m.fish:p.length!==2||same(p[0],p[1]))))return;
   return ink;
 }
 export function latticeTraceMark({map}:Pick<Trace,'map'>,ink:Point[][]){
   if(!ink.length||!readGridLines(map,ink))return;
-  const {lines,alternative}=gridWork(map),given=fragments(gridEdges(map.paths)),drawn=fragments(ink);
+  const {lines,alternative,head}=gridWork(map),given=fragments(gridEdges(map.paths));
+  const eye=ink.find(p=>p.length===1);
+  if(head&&(!eye||!same(head,eye[0])))return eye?'鱼头位置不同':'还没画鱼眼';
+  const drawn=fragments(ink.filter(p=>p.length===2));
   const mark=compareLines(fragments(lines),given,drawn);
   if(mark!==gridAnswer&&alternative.length&&compareLines(fragments(alternative),given,drawn)===gridAnswer)return gridAnswer;
   return mark;
@@ -74,8 +89,10 @@ function compareLines(need:Set<number>,given:Set<number>,drawn:Set<number>){
 }
 export function describeGridLines(t:Trace,ink:Point[][]){
   const mark=latticeTraceMark(t,ink);
-  return mark?'从左上角起，横向右纵向下，起点算零。'+ink.length+'段，'+mark+'。最近画了'+
-    ink.slice(-6).map(([a,b])=>'（'+a+'）到（'+b+'）').join('、')+'。':'尚未连线。';
+  const lines=ink.filter(p=>p.length===2),eye=ink.find(p=>p.length===1);
+  return mark?'从左上角起，横向右纵向下，起点算零。'+(eye?'鱼头在（'+eye[0]+'）。':'')+
+    lines.length+'段，'+mark+'。'+(lines.length?'最近画了'+
+      lines.slice(-6).map(([a,b])=>'（'+a+'）到（'+b+'）').join('、')+'。':''):'尚未连线。';
 }
 export function gridMotionDrawing(t:GridMotion,plan:ReturnType<typeof layout>){
   const {place,pairs,translations}=gridWork(t.map);

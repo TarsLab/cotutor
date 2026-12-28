@@ -3,6 +3,7 @@ import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {gridWork,readGridLines,type GridMotion} from '../../schema/book-math-grid-motion.ts';
 import {along} from '../../schema/book-math-straight.ts';
+import {Fish,FourFish} from './book-math-fish.tsx';
 import {DotBoard} from './book-math-points.tsx';
 
 const graphite='#153e62',rust='#b14405',green='#007163';
@@ -23,7 +24,9 @@ function Sheet({m,at}:Plot){
     {axis&&<path d={'M'+at([top,0])+'L'+at([base,h])}
       stroke="#bb3242" strokeWidth="3" strokeDasharray="9 5"/>}
     {m.dotted&&<Lines paths={gridWork(m).translations[0].target} color="#677c8b" at={at} ghost/>}
-    <Lines paths={m.paths} at={at} color={graphite}/>
+    {m.fish?<g transform={'translate('+at([7,4])+') scale('+(at([8,4])[0]-at([7,4])[0])+')'}>
+      <FourFish numbers angle={0}/>
+    </g>:<Lines paths={m.paths} at={at} color={graphite}/>}
     {turn&&<g transform={'translate('+at(turn.center)+')'}>
       <circle r="6" fill={rust}/><text x={turn.center[0]===w?-19:10} y={turn.center[1]===h?-8:21}
         fontSize="21" fontWeight="bold" fill={rust} stroke="white" strokeWidth="3" paintOrder="stroke">{turn.name}</text>
@@ -76,7 +79,8 @@ export function GridMotionPicture({tool:{map:m},step,fraction}:{tool:GridMotion;
       const f=Math.min(1,p-shift-i),pos=([x,y]:Point)=>at([x+dx*f,y+dy*f]);
       return <g key={i}>
         <path d={'M'+at(from)+'L'+pos(from)} fill="none" stroke={rust} strokeDasharray="6 4" strokeWidth="2.6"/>
-        <Lines paths={start} at={pos} color={f<1?rust:green}/><Mark at={pos(from)}/>
+        {m.fish?<g transform={'translate('+pos([7,4])+') scale('+(at([8,4])[0]-at([7,4])[0])+')'}><Fish focus/></g>:
+          <Lines paths={start} at={pos} color={f<1?rust:green}/>}<Mark at={pos(from)}/>
       </g>;
     })}
   </>;
@@ -91,38 +95,52 @@ export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange,free=false}
   const at=([x,y]:Point):Point=>[24+x*36,24+y*36];
   const point=(i:number):Point=>[i%n,Math.floor(i/n)];
   const points=Array.from({length:size},(_,i)=>at(point(i)));
-  const edges=readGridLines(m,ink)??[];
+  const [placing,mode]=useState(false);
+  const strokes=readGridLines(m,ink)??[],edges=strokes.filter(p=>p.length===2);
+  const eye=strokes.find(p=>p.length===1)?.[0];
+  const markEye=(i:number)=>{
+    if(disabled)return;
+    const q=point(i);
+    if(edges.length<256)onChange(eye&&eye[0]===q[0]&&eye[1]===q[1]?edges:[...edges,[q]]);
+    mode(false);
+  };
   function connect(a:number,b:number){
     choose(undefined);if(a===b)return;
     const key=([x,y]:Point)=>x+n*y;
-    const i=edges.findIndex(([p,q])=>key(p)===a&&key(q)===b||key(q)===a&&key(p)===b);
-    if(i>=0)onChange(edges.filter((_,j)=>j!==i));
-    else if(edges.length<256)onChange([...edges,[point(a),point(b)]]);
+    const i=strokes.findIndex(([p,q])=>q&&(key(p)===a&&key(q)===b||key(q)===a&&key(p)===b));
+    if(i>=0)onChange(strokes.filter((_,j)=>j!==i));
+    else if(strokes.length<256)onChange([...strokes,[point(a),point(b)]]);
   }
-  const select=(i:number)=>start===undefined?choose(i):connect(start,i);
-  const empty=!edges.length&&start===undefined;
+  const select=(i:number)=>placing?markEye(i):start===undefined?choose(i):connect(start,i);
+  const empty=!strokes.length&&start===undefined;
   return <div style={{width:'100%',maxWidth:Math.min(785,n*48)}}>
     <p data-paper-nav>点两个交点或拖动连线，重复连可擦掉。需要微调时用方向键。</p>
     <DotBoard label={free?'自由画方格纸':'方格作图'} id={id} points={points} width={m.width*36+48} height={m.height*36+48}
       radius={23} disabled={disabled} name={i=>'左上角往右'+i%n+'格，往下'+Math.floor(i/n)+'格'}
-      join={connect} pressed={i=>start===i} select={i=>cursor===undefined?select(i):aim(i)}>
+      join={placing?undefined:connect} pressed={i=>start===i} select={i=>cursor===undefined?select(i):aim(i)}>
       <Sheet m={free?{width:m.width,height:m.height,paths:[]}:m} at={at}/>
       <Lines paths={edges} at={at} color={green}/>
+      {eye&&<circle cx={at(eye)[0]} cy={at(eye)[1]-10} r="3.7" stroke={green} strokeWidth="2.5" fill="white"/>}
       {start!==undefined&&<Mark at={points[start]}/>}
       {cursor!==undefined&&<circle cx={points[cursor][0]} cy={points[cursor][1]} r="12" stroke={rust} strokeWidth="4" fill="none"/>}
     </DotBoard>
+    {m.fish&&<div className="bk-math-options" data-paper-nav>
+      <button type="button" disabled={disabled} aria-pressed={placing}
+        onClick={()=>{choose(undefined);mode(!placing);}}>{placing?'改画线段':'贴鱼眼'}</button>
+      {placing&&<span>点新鱼头最下方的顶点</span>}
+    </div>}
     <div className="bk-math-options" data-paper-nav>
       <button type="button" disabled={disabled} aria-pressed={cursor!==undefined}
         onClick={()=>aim(cursor===undefined?(start??Math.floor(size/2)):undefined)}>方向键</button>
       <button type="button" disabled={disabled||empty}
-        onClick={()=>start===undefined?onChange(edges.slice(0,-1)):choose(undefined)}>退一步</button>
-      <button type="button" disabled={disabled||empty} onClick={()=>{choose(undefined);onChange([]);}}>重新画</button>
+        onClick={()=>start===undefined?onChange(strokes.slice(0,-1)):choose(undefined)}>退一步</button>
+      <button type="button" disabled={disabled||empty} onClick={()=>{mode(false);choose(undefined);onChange([]);}}>重新画</button>
     </div>
     {cursor!==undefined&&<div className="bk-math-options" data-paper-nav>
       {[-1,-n,n,1].map((delta,i)=><button type="button" key={i} aria-label={'向'+'左上下右'[i]+'一格'}
         disabled={disabled||[cursor%n===0,cursor<n,cursor>=size-n,cursor%n===n-1][i]}
         onClick={()=>aim(cursor+delta)}>{'←↑↓→'[i]}</button>)}
-      <button type="button" disabled={disabled} onClick={()=>select(cursor)}>{start===undefined?'定起点':'连到这里'}</button>
+      <button type="button" disabled={disabled} onClick={()=>select(cursor)}>{placing?'贴在这里':start===undefined?'定起点':'连到这里'}</button>
     </div>}
   </div>;
 }

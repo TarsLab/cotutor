@@ -4,12 +4,14 @@ import {axisWork,axesInk,type SymmetryAxes} from '../../schema/book-math-symmetr
 import {readDiagonals} from '../../schema/book-math-polygon-fan.ts';
 import {along} from '../../schema/book-math-straight.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
+import {FishPicture,FishLab,FourFish} from './book-math-fish.tsx';
 import {DotBoard} from './book-math-points.tsx';
 const blue='#175688',green='#007267',gold='#a64309',red='#b81f34';
 function Paper({tool}:{tool:SymmetryAxes}){
   const {boundary}=axisWork(tool);
   const edge=boundary.join(' ');
   switch(tool.shape){
+    case '四条鱼':return <g transform="scale(32)"><FourFish/></g>;
     case '直行标志':return <><circle r="104" fill="#354da6"/><polygon points={edge} fill="white"/></>;
     case '警告标志':return <><polygon points={edge} strokeWidth="10" fill="#ffbe61" stroke="#372a21" strokeLinejoin="round"/>
       <path d="M-9 -22Q0 -38 9 -22 L4 19H-4Z" fill="#2e241e"/><circle cy="39" r="8" fill="#2e241e"/></>;
@@ -44,6 +46,7 @@ function trace(a:Point,b:Point,key:number,focus=false){
   return <path d={'M'+a+'L'+b} key={key} stroke={focus?gold:green} strokeWidth="4" strokeDasharray="9 5" fill="none"/>;
 }
 export function SymmetryAxesPicture({tool,step,fraction}:{tool:SymmetryAxes;step:number;fraction:number}){
+  if(tool.target)return <FishPicture target={tool.target} step={step} fraction={fraction}/>;
   const {lines,points,n}=axisWork(tool),i=Math.floor(step/2),p=lines[i],fold=step%2===1;
   const done=step+fraction>=lines.length*2+1;
   return <>
@@ -66,6 +69,7 @@ export function SymmetryAxesLab({tool,id,ink,disabled,onChange}:{
   tool:SymmetryAxes;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void
 }){
   const [start,choose]=useState<number>(),{n,points}=axisWork(tool);
+  if(tool.target)return <FishLab target={tool.target}/>;
   const edges=readDiagonals(2*n,ink)??[];
   const connect=(a:number,b:number)=>{
     choose(undefined);if(a===b)return;

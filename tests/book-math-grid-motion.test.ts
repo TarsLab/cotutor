@@ -59,3 +59,19 @@ for(const map of [three,slash,kite]){
 for(const map of [{...kite,axis:2},{...kite,width:11},{...kite,turn:{...kite.turn,center:[20,1]}},{...kite,moves:[[1,0]]},
   {...three,separate:[[2,0]]},{...three,axis:2},{...slash,width:9}])
   assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map}).success,false);
+
+import {fishPaths,sampleGridInk} from '../src/schema/book-math-grid-motion.ts';
+{
+  const map:GridSpec={width:14,height:8,paths:fishPaths,fish:true,moves:[[4,0]]};
+  assert.ok(gridMotionTool.safeParse({kind:'gridMotion',map}).success);
+  const {lines}=gridWork(map);
+  assert.deepEqual(lines[0],[[11,4],[10,3]]);
+  assert.deepEqual(lines.at(-1),[[12,1],[11,2]]);
+  const all=sampleGridInk(map);
+  assert.equal(latticeTraceMark({map},all),gridAnswer);
+  assert.notEqual(latticeTraceMark({map},lines),gridAnswer);
+  assert.notEqual(latticeTraceMark({map},[...lines,[[10,4]]]),gridAnswer);
+  assert.notEqual(latticeTraceMark({map},[...lines.slice(0,4),[[11,4]]]),gridAnswer);
+  assert.equal(latticeTraceMark({map},[...all,[[11,4]]]),undefined);
+  assert.ok(!gridMotionTool.safeParse({kind:'gridMotion',map:{...map,paths:[fishPaths[0]]}}).success);
+}

@@ -178,6 +178,7 @@ import { latticeAreaDrawing, latticePathMark } from './book-math-lattice-area.ts
 import { areaPartsDrawing } from './book-math-area-parts.ts';
 import { areaPaintDrawing, paintedAreaMark } from './book-math-area-paint.ts';
 import { stackRowsDrawing } from './book-math-stack-rows.ts';
+import { tileProbeDrawing } from './book-math-tile-probe.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -719,6 +720,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'stackRows':
       stackRowsDrawing(tool, drawing);
+      break;
+    case 'tileProbe':
+      tileProbeDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

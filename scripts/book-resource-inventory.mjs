@@ -1,0 +1,76 @@
+/**
+ * 迁移前按原件盘点讲稿仓已跟踪的数学教具、语文动景与舞台画法。只读源稿和源码，不读取家庭目录和录音库，输出不含讲稿正文和答案。
+ * node scripts/book-resource-inventory.mjs ../cotutor-textbook-guides > inventory.md
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const guides = resolve(process.argv[2] ?? join(root, '../cotutor-textbook-guides'));
+const git = (...args) => execFileSync('git', ['-C', guides, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+const files = git('ls-files', '-z', '--', 'books').split('\0').filter(f => f.endsWith('.json'));
+const read = file => JSON.parse(readFileSync(join(guides, file), 'utf8'));
+const stage = readFileSync(join(root, 'src/ui/stage/book-landscape.tsx'), 'utf8');
+const imports = new Map([...stage.matchAll(/import \{ (\w+Painter) \} from '\.\/([^']+)'/g)].map(m => [m[1], m[2]]));
+const painters = new Map([...stage.matchAll(/case '([^']+)': return (\w+Painter)\(/g)].map(m => [m[1], imports.get(m[2])]));
+const books = new Map(), tools = new Map(), scenes = [];
+let references = 0;
+for (const file of files) {
+  if (!/\/(questions|scenes)\//.test(file)) continue;
+  const [, , subject, edition, term, source] = file.split('/');
+  if (!books.has(source)) books.set(source, {
+    label: subject + term + ' · ' + edition, source, questions: 0, typed: 0, layouts: new Map(), kinds: new Set(), scenes: 0,
+  });
+  const book = books.get(source);
+  const item = read(file);
+  if (file.includes('/scenes/')) {
+    const renderer = item.design.renderer;
+    scenes.push({ book, entry: item.entry, renderer, file: painters.get(renderer) });
+    book.scenes++;
+    continue;
+  }
+  book.questions++;
+  if (subject !== '数学') continue;
+  const parts = item.activity?.parts?.filter(p => p.tool?.kind) ?? [];
+  if (parts.length) book.typed++;
+  else {
+    const layout = item.activity?.layout ?? '未标布局';
+    book.layouts.set(layout, (book.layouts.get(layout) ?? 0) + 1);
+  }
+  for (const { tool: { kind } } of parts) {
+    references++;
+    book.kinds.add(kind);
+    if (!tools.has(kind)) tools.set(kind, { count: 0, layouts: new Set(), uses: new Map() });
+    const tool = tools.get(kind);
+    tool.count++;
+    tool.layouts.add(item.activity.layout);
+    if (!tool.uses.has(book)) tool.uses.set(book, item.zone);
+  }
+}
+if (!books.size || !painters.size) throw Error('请检查讲稿仓目录和舞台画法入口');
+const shared = [...tools.values()].filter(t => t.uses.size > 1).length;
+const used = new Set(scenes.map(s => s.renderer));
+const label = b => b.label + ' (' + b.source.slice(0, 8) + ')';
+const table = (title, headers, rows) => {
+  console.log('\n## ' + title + '\n');
+  for (const row of [headers, headers.map(() => '---'), ...rows])
+    console.log('| ' + row.map(s => String(s).replaceAll('|', '\\|')).join(' | ') + ' |');
+};
+console.log('# 数学教具与语文动景清单\n');
+console.log('按讲稿仓工作区内已跟踪文件统计，基于提交 `' + git('rev-parse', '--short', 'HEAD').trim() + '`。按完整原件指纹区分册，表中显示前八位。');
+console.log('\n数学小问的 `activity.parts[].tool.kind` 有 ' + tools.size + ' 个不同名称，共引用 ' + references +
+  ' 次。其中 ' + shared + ' 个名称跨册出现。同名工具要再核对布局和参数。无此字段的题也计入题稿总数。');
+console.log('\n动景 ' + scenes.length + ' 份，引用 ' + used.size + ' 种画法。舞台登记 ' + painters.size +
+  ' 种，缺少对应实现的动景 ' + scenes.filter(s => !s.file).length + ' 份。');
+table('逐册统计', ['课本', '题稿', '带工具字段的数学题', '工具名', '动景'],
+  [...books.values()].map(b => [label(b), b.questions, b.typed, b.kinds.size, b.scenes]));
+table('未使用工具字段的数学题', ['课本', '布局', '题数'],
+  [...books.values()].flatMap(b => [...b.layouts].map(([layout, count]) => [label(b), layout, count])));
+table('数学教具', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
+  [...tools].sort((a,b) => b[1].uses.size - a[1].uses.size || b[1].count - a[1].count)
+    .map(([name,t]) => [name, [...t.layouts].join('、'), t.count, t.uses.size,
+      [...t.uses].map(([b,id]) => label(b) + ' ' + id).join('、')]));
+table('语文动景', ['课本', '目录项', '画法', '舞台源文件（src/ui/stage 下）'],
+  scenes.map(s => [label(s.book), s.entry, s.renderer, s.file ?? '核对画法入口']));

@@ -75,6 +75,7 @@ import { TileProbeLab } from './book-math-tile-probe.tsx';
 import { ChanceDrawLab } from './book-math-chance-draw.tsx';
 import { ChanceTableLab } from './book-math-chance-table.tsx';
 import { PaperAreaLab } from './book-math-paper-area.tsx';
+import { ProductLineLab } from './book-math-product-line.tsx';
 import { SurveyProductLab } from './book-math-survey-product.tsx';
 import { DecimalProductLab, DotPaper } from './book-math-decimal-product.tsx';
 import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx';
@@ -222,7 +223,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const sideRoom = new Set<MathTool['kind']>([
-  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'comparePoints', 'spinDial', 'cardMover', 'tryValues', 'equalPan', 'areaLetters', 'growthRows', 'pairGraph', 'areaTransform', 'areaNumbers', 'areaUnits', 'baseHeights', 'measureTrap', 'areaParts', 'stackRows', 'tileProbe', 'chanceDraw', 'chanceTable', 'paperArea', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'comparePoints', 'spinDial', 'cardMover', 'tryValues', 'equalPan', 'areaLetters', 'growthRows', 'pairGraph', 'areaTransform', 'areaNumbers', 'areaUnits', 'baseHeights', 'measureTrap', 'areaParts', 'stackRows', 'tileProbe', 'chanceDraw', 'chanceTable', 'paperArea', 'productLine', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
   'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'patternBench', 'hundredWindow', 'areaRuler', 'latticeArea', 'areaPaint', 'tileStudio', 'sampleLog', 'chancePaint', 'diceTrial', 'planting', 'bladeTurn', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
@@ -283,6 +284,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'chanceTable' && <ChanceTableLab tool={part.tool} ids={groups[group]} {...{at,change,disabled}}/>}
       {part.tool.kind === 'paperArea' && <PaperAreaLab tool={part.tool} disabled={disabled} id={lessonExtras(zone,group)[2]}
         ink={at(lessonExtras(zone,group)[2])} onChange={v=>note(lessonExtras(zone,group)[2],v)}/>}
+      {part.tool.kind === 'productLine' && <ProductLineLab tool={part.tool}/>}
       {part.tool.kind === 'surveyProduct' && <SurveyProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'decimalProduct' && (part.tool.work || part.tool.mode === '变倍' || part.tool.mode === '验算') &&
         <DecimalProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}

@@ -482,11 +482,23 @@ try {
     width:610, height:603, shore:.138, crowd:.231, catch:.336, out:.461, farther:.554, boat:.652, roll:.733, tip:.788, hidden:.853, clear:.932, last:.977 } };
   const apricot: LandscapeDesign = { ...controls, renderer:'apricot', sound:{ ...controls.sound, accents:[firstHit] }, art:{
     width:668, height:478, step:.117, print:.216, moss:.281, door:.398, tap:.447, wait:.553, roof:.687, edge:.776, twig:.841, flower:.932, still:.977 } };
+  const firstAutumnSha = 'f8a9bba537d1925c16eced2ff79c6a2ae28804a12caf3ea362c5bbe51062013b';
+  const firstAutumnFolder = join(dir, '.cotutor', 'book-films', firstAutumnSha);
+  await mkdir(firstAutumnFolder, { recursive:true });
+  const pebbles: LandscapeDesign = { ...controls, renderer:'pebbles', sound:{ ...controls.sound, accents:[firstHit,secondHit,thirdHit] }, art:{
+    width:322, height:498, find:.107, reach:.215, short:.345, think:.421, choose:.493, lift:.541, first:.626, second:.718, third:.81, high:.869, drink:.956 } };
+  const lotusfish: LandscapeDesign = { ...controls, renderer:'lotusfish', art:{
+    width:746, height:1001, inlet:.111, cluster:.216, under:.338, east:.442, west:.606, south:.743, north:.904, rest:.978 } };
+  const sunshadow: LandscapeDesign = { ...controls, renderer:'sunshadow', art:{
+    width:336, height:691, sun:.077, front:.154, back:.332, follow:.429, left:.613, right:.775, walk:.878, rest:.962 } };
+  const gooseline: LandscapeDesign = { ...controls, renderer:'gooseline', art:{
+    width:747, height:842, chill:.095, yellow:.169, fall:.251, look:.363, sky:.446, south:.55, wedge:.647, row:.808, far:.949 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
     [sixthAutumnFolder,sixthAutumnSha],
-    [sixthSpringFolder,sixthSpringSha]] as const;
+    [sixthSpringFolder,sixthSpringSha],
+    [firstAutumnFolder,firstAutumnSha]] as const;
   for (const [n, title, design] of [
     [77,'雷雨',storm], [63,'画杨桃',starfruit], [66,'小马过河',ford], [95,'青蛙卖泥塘',marsh],
     [7,'村居',kite], [9,'找春天',sprouts], [11,'开满鲜花的小路',trail], [47,'彩色的梦',crayons],
@@ -540,6 +552,10 @@ try {
     [116,'采薇（节选）',homeward],
     [120,'江上渔者',fishers],
     [122,'游园不值',apricot],
+    [102,'乌鸦喝水',pebbles],
+    [67,'江南',lotusfish],
+    [91,'影子',sunshadow],
+    [65,'秋天',gooseline],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -563,7 +579,8 @@ try {
       'grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
     const sixthSpring = ['newyear','porridge','shipwreck','sunday','rockbamboo','homeward','fishers','apricot',
       'gander','dayflow','springnight','distantgrass'].includes(design.renderer);
-    const [shelf, edition] = shelves[sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
+    const firstAutumn = ['pebbles','lotusfish','sunshadow','gooseline'].includes(design.renderer);
+    const [shelf, edition] = shelves[firstAutumn ? 9 : sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
       lesson, [sheet], [{ page:n, zones:installed.zones[3].children!, scene }], 0);
@@ -699,6 +716,10 @@ try {
   rejectArt(homeward, { empty:.868 });
   rejectArt(fishers, { last:.932 });
   rejectArt(apricot, { still:.932 });
+  rejectArt(pebbles, { drink:.869 });
+  rejectArt(lotusfish, { rest:.904 });
+  rejectArt(sunshadow, { rest:.878 });
+  rejectArt(gooseline, { far:.808 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

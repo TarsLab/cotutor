@@ -5,7 +5,7 @@
  * 每份词表旁须有对应 MP3。只验《黄山奇石》的声音也可传 --peaks-words。
  * PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-prose-scenes.mjs
  *   --pdf <原书> --pack <整册分块> --assets <各篇 .canvas.json 所在目录> [--browser webkit|chromium] [--out <截图目录>] [--garden|--batch] [--first|--river|--altitude|--dive|--rainbow|--explore|--bloom|--courtyard|--second-term|--second-wave|--third-autumn|--third-wave|--third-spring|--third-spring-wave|--fourth-autumn|--fourth-autumn-wave|--fourth-spring|--fourth-spring-wave|--fifth-autumn|--fifth-autumn-wave]
- * 高年级的分册、分批开关和逐篇取景点见 _upper-readings.mjs。
+ * 一年级及高年级的分册、分批开关和逐篇取景点见 _upper-readings.mjs。
  * --fifth-autumn-wave 验五上后八篇，检查六处跨页、原画与手势、同组诗和缝纫机的远近声。
  * --fifth-autumn 验五上四篇，含单首和合篇、同一块草地、两次咯吱、落肩停笔与原尺寸图。
  * --fourth-spring-wave 验四下第二批八篇，含同页古诗、三处句内翻页、抖落露水、涉溪和三次鹅叫。
@@ -73,7 +73,7 @@ const fifthWave = process.argv.includes('--fifth-autumn-wave');
 const fifthAutumn = fifthWave || process.argv.includes('--fifth-autumn');
 const upper = upperReadings(process.argv);
 const grade = upper?.grade ?? (fifthAutumn ? 5 : fourth ? 4 : thirdAutumn || thirdWave || thirdSpring ? 3 : 2);
-const observe = grade >= 3 || secondWave;
+const observe = !!upper || grade >= 3 || secondWave;
 const chapters = observe || process.argv.includes('--second-term');
 const lessons = upper ? upper.lessons : fifthWave ? [
   { title:'山居秋暝', n:97, renderer:'pinebrook', sides:['空山','莲舟'], sheets:1, y:.122, read:0 },
@@ -390,7 +390,7 @@ async function run() {
   const titleRow = (zone,id) => {
     const rows = zone.zones.flatMap(z => [z, ...(z.children ?? [])]).find(z => z.id === id).rows;
     const area = ([l,t,r,b]) => (r-l)*(b-t);
-    return grade >= 3 ? rows.reduce((a,b) => area(a) >= area(b) ? a : b) : rows[0];
+    return upper || grade >= 3 ? rows.reduce((a,b) => area(a) >= area(b) ? a : b) : rows[0];
   };
   for (const { title, n, renderer, sides, sheets, y, read, turn, unit, back, top: inset = 0 } of lessons) {
     const scene = pages.find(p => p.page === n).scene;
@@ -1111,8 +1111,9 @@ async function run() {
         let heard = 0;
         for (const [i,name,sheet] of task?.stops ?? stops[renderer]) {
           const j = i - (times[0].length - 1);
-          const accent = accents[heard];
-          if (!sheet && accent && accent.at >= clock.marks[j] && accent.at < clock.marks[j+1]) {
+          // 《乌鸦喝水》前两颗石子在同一截里落下，核对每一次入水的时标和音段。
+          while (!sheet && accents[heard] && accents[heard].at >= clock.marks[j] && accents[heard].at < clock.marks[j+1]) {
+            const accent = accents[heard];
             const u = (accent.at-clock.marks[j]) / (clock.marks[j+1]-clock.marks[j]);
             const ms = marks[j] + u*(marks[j+1]-marks[j]);
             await page.evaluate(pos => {

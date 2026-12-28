@@ -1,5 +1,5 @@
 /**
- * 高年级原页动景的取景位置。书页与课后题留在原位，翻页时尽量保留上一页的插图。
+ * 原页动景的取景位置。书页与课后题留在原位，翻页时尽量保留上一页的插图。
  * 取景、裁纸和横滑共用同一份坐标，避免题目虽然露出，手指仍被动景接管。
  */
 import type { LandscapeDesign } from '../../schema/index.ts';
@@ -159,6 +159,14 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   homeward:[{ anchor:d => 65+614*ease(.331,.538,d), below:[454,1341], avoid:(x,local) => x>615 && local<895, fold:(_local,lower) => 1-ease(878,1320,lower) }],
   fishers:[{ anchor:675, below:[279,1339], avoid:(x,local) => x>622 && local<584, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
   apricot:[{ anchor:675, below:[279,1339], avoid:(x,local) => x>622 && local<584, fold:(_local,lower) => Math.max(0,Math.min(1,(1340-lower)/452)) }],
+  // 一上第一批
+  pebbles:[
+    { anchor:530, below:[441,1198], avoid:(x,local) => (local>280 && local<481 && x>103) || (local<198 && x>390 && x<710) || (local>1224 && x<496), fold:(_local,lower) => 1-ease(689,1190,lower) },
+    { anchor:0, bottom:432, carry:722, avoid:(_x,local) => local<420 },
+  ],
+  lotusfish:[{ anchor:718, below:[376,1360], fold:(_local,lower) => 1-ease(1095,1306,lower) }],
+  sunshadow:[{ anchor:d => 83+558*ease(.429,.57,d), below:[687,1214], avoid:(x,local) => (x>473 && local>240 && local<615) || (x<473 && local>737 && local<1103) || local>1217 }],
+  gooseline:[{ anchor:0, below:[412,1130], avoid:(x,local) => (local<270 && x>318 && x<671) || (local>1185 && x<684), fold:(local) => ease(41,220,local) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

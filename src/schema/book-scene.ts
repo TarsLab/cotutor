@@ -973,6 +973,33 @@ const apricot = z.strictObject({
   && accentsFit(s,clock.marks.at(-1)!),
   '从苔痕抬头到门环，在合拢的木门前等一等。视点留在墙外，过了墙头才见一枝红杏');
 
+// 一上第一批。原画尺寸与观察顺序逐篇校验。
+const pebbles = z.strictObject({
+  renderer:z.literal('pebbles'), ...controls, sound:threeAccents,
+  art:z.strictObject({ width:z.literal(322), height:z.literal(498),
+    find:unit, reach:unit, short:unit, think:unit, choose:unit, lift:unit, first:unit, second:unit, third:unit, high:unit, drink:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.find,a.reach,a.short,a.think,a.choose,.5,a.lift,a.first,a.second,a.third,a.high,a.drink,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '瓶口不动，三次投入的石子接触水面后才抬高水位，最后乌鸦低头');
+const lotusfish = z.strictObject({
+  renderer:z.literal('lotusfish'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(1001),
+    inlet:unit, cluster:unit, under:unit, east:unit, west:unit, south:unit, north:unit, rest:unit }),
+}).refine(({art:a}) => inOrder(0,a.inlet,a.cluster,a.under,a.east,.5,a.west,a.south,a.north,a.rest,1),
+  '同一叶柄作参照，鱼过叶下，依次出现在东、西、南、北');
+const sunshadow = z.strictObject({
+  renderer:z.literal('sunshadow'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(336), height:z.literal(691),
+    sun:unit, front:unit, back:unit, follow:unit, left:unit, right:unit, walk:unit, rest:unit }),
+}).refine(({art:a}) => inOrder(0,a.sun,a.front,a.back,a.follow,.5,a.left,a.right,a.walk,a.rest,1),
+  '光源和影子以鞋底为支点，和孩子面对同一方向看前后左右');
+const gooseline = z.strictObject({
+  renderer:z.literal('gooseline'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(747), height:z.literal(842),
+    chill:unit, yellow:unit, fall:unit, look:unit, sky:unit, south:unit, wedge:unit, row:unit, far:unit }),
+}).refine(({art:a}) => inOrder(0,a.chill,a.yellow,a.fall,a.look,a.sky,.5,a.south,a.wedge,a.row,a.far,1),
+  '枝上黄叶先落，再抬头看同一群雁展开成人字和一字');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -995,6 +1022,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   lilac, nightpath, palace, planet, fieldgate, gears, melon, reflections,
   gander, dayflow, springnight, distantgrass,
   newyear, porridge, shipwreck, sunday, rockbamboo, homeward, fishers, apricot,
+  pebbles, lotusfish, sunshadow, gooseline,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

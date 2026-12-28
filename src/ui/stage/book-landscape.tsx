@@ -146,6 +146,10 @@ import { createRockbambooPainter } from './rockbamboo-background.ts';
 import { createHomewardPainter } from './homeward-background.ts';
 import { createFishersPainter } from './fishers-background.ts';
 import { createApricotPainter } from './apricot-background.ts';
+import { createPebblesPainter } from './pebbles-background.ts';
+import { createLotusfishPainter } from './lotusfish-background.ts';
+import { createSunshadowPainter } from './sunshadow-background.ts';
+import { createGooselinePainter } from './gooseline-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -183,6 +187,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   lilac:2, nightpath:1, palace:5, planet:2, fieldgate:1, gears:3, melon:4, reflections:2,
   gander:6, dayflow:2, springnight:1, distantgrass:1,
   newyear:5, porridge:3, shipwreck:7, sunday:4, rockbamboo:1, homeward:1, fishers:1, apricot:1,
+  pebbles:2, lotusfish:1, sunshadow:1, gooseline:1,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -410,6 +415,10 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'homeward': return createHomewardPainter(canvas, ink, d.art, offset);
     case 'fishers': return createFishersPainter(canvas, ink, d.art, offset);
     case 'apricot': return createApricotPainter(canvas, ink, d.art, offset);
+    case 'pebbles': return createPebblesPainter(canvas, ink, d.art, offset);
+    case 'lotusfish': return createLotusfishPainter(canvas, ink, d.art, offset);
+    case 'sunshadow': return createSunshadowPainter(canvas, ink, d.art, offset);
+    case 'gooseline': return createGooselinePainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

@@ -9,7 +9,7 @@
  *
  * **splitting: true**(2026-09-11):整包 8 MB,但其中 mermaid / cytoscape / katex 这些是 excalidraw
  * 自己用 `import()` 懒加载的,不拆就被 esbuild 全部内联进一个文件,开个场景卡也得先下 8 MB。
- * 拆开之后打开舞台只要 stage.js + 它静态依赖的那几个 chunk(约 1.3 MB),其余按需取;
+ * stage-chunks.mjs 把舞台首屏共享的小分片合并，按需入口仍留到使用时加载。
  * chunk 是 stage.js 的相对 import,
  * 服务端 `/stage/<文件>` 本来就整目录给(src/app/http/stage.ts),不用另配路由。
  *
@@ -17,7 +17,7 @@
  *
  * 跑法:pnpm run build:stage(prepublishOnly 也跑);开发时缺了 doctor 点名。
  */
-import { build } from 'esbuild';
+import { bundleStage } from './stage-chunks.mjs';
 import { programDefine } from './book-program-build.mjs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -28,7 +28,7 @@ const pkgDir = (name) => join(root, 'node_modules', name);
 const out = join(root, 'dist', 'stage');
 await mkdir(out, { recursive: true });
 const t0 = Date.now();
-const r = await build({
+const r = await bundleStage({
   // cover.js:孩子端首页画课本封面用的那一小块(src/ui/stage/pdf.ts),不带 React、excalidraw
   entryPoints: { 'guide-review': join(root, 'src', 'ui', 'stage', 'guide-review.tsx'), stage: join(root, 'src', 'ui', 'stage', 'main.tsx'), cover: join(root, 'src', 'ui', 'stage', 'pdf.ts') },
   bundle: true,
@@ -47,6 +47,15 @@ const r = await build({
   logLevel: 'warning',
   metafile: true,
 });
+// 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
+for (const output of Object.values(r.raw)) {
+  for (const [file, info] of Object.entries(output.inputs)) {
+    if (!info.bytesInOutput) continue;
+    if (file.endsWith('book-illustration-legacy.ts')) throw new Error('舞台包含旧包判题依据 ' + file);
+    if (/book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
+  }
+}
+for (const file of r.files) await writeFile(file.path, file.contents);
 await writeFile(
   join(out, 'index.html'),
   `<!doctype html>
@@ -79,23 +88,8 @@ for (const f of ['jbig2.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg.wasm', 'ope
   'qcms_bg.wasm', 'LICENSE_QCMS', 'LICENSE_PDFJS_QCMS',
   'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG']) await cp(join(pkgDir('pdfjs-dist'), 'wasm', f), join(pdfOut, 'wasm', f));
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
-const outs = r.metafile.outputs;
-// 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
-for (const output of Object.values(outs)) {
-  for (const [file, info] of Object.entries(output.inputs)) {
-    if (!info.bytesInOutput) continue;
-    if (file.endsWith('book-illustration-legacy.ts')) throw new Error('舞台包含旧包判题依据 ' + file);
-    if (/book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
-  }
-}
-const entry = Object.keys(outs).find((f) => outs[f].entryPoint?.endsWith('main.tsx'));
-const eager = new Set();
-const walk = (f) => {
-  if (!f || eager.has(f) || !outs[f]) return;
-  eager.add(f);
-  for (const im of outs[f].imports ?? []) if (im.kind === 'import-statement') walk(im.path);
-};
-walk(entry);
+const outs = r.linked;
+const eager = r.eager;
 for (const f of Object.keys(outs)) if (f.endsWith('.css')) eager.add(f);
 const kb = (b) => `${(b / 1024).toFixed(0)}K`;
 const sum = (files) => files.reduce((n, f) => n + outs[f].bytes, 0);

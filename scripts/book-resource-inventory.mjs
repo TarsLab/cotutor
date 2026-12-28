@@ -13,8 +13,9 @@ const git = (...args) => execFileSync('git', ['-C', guides, ...args], { encoding
 const files = git('ls-files', '-z', '--', 'books').split('\0').filter(f => f.endsWith('.json'));
 const read = file => JSON.parse(readFileSync(join(guides, file), 'utf8'));
 const stage = readFileSync(join(root, 'src/ui/stage/book-landscape.tsx'), 'utf8');
-const imports = new Map([...stage.matchAll(/import \{ (\w+Painter) \} from '\.\/([^']+)'/g)].map(m => [m[1], m[2]]));
-const painters = new Map([...stage.matchAll(/case '([^']+)': return (\w+Painter)\(/g)].map(m => [m[1], imports.get(m[2])]));
+const painters = new Map();
+for (const [, kind, file] of stage.matchAll(/case '([^']+)': return bindBrush\(\(await import\('\.\/([^']+)'\)\)/g))
+  painters.set(kind, file + '（按篇加载）');
 const selections = read('resources/books.json');
 for (const [, kind, file] of stage.matchAll(/case '([^']+)': return \(await import\('\.\/([^']+)'\)\)/g))
   painters.set(kind, file + '（旧版按需）');

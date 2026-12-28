@@ -1,5 +1,6 @@
 /**
  * node scripts/probe-mixed-book.mjs --resources <原件.pdf> <含随书资源的整册草稿目录>
+ * node scripts/probe-mixed-book.mjs --expand-scenes <语文原件.pdf> <新版整册> <上版整册>
  * node scripts/probe-mixed-book.mjs <二上.pdf> <初版> <只换脚本> <换题稿和一句录音>
  * node scripts/probe-mixed-book.mjs <二下.pdf> <初版> <只换脚本> <换题稿和一句录音> <原试点 B.zones.json> [整册基础分块]
  * 只在独立副本声明待测整册的播放器版本并换入本次整册公钥。私钥只留在探针内存，原项目和真实家庭均不动。
@@ -13,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { probeDir } from './_guard.mjs';
 
 const inputs = process.argv.slice(2);
-const resources = inputs.length === 3 && inputs[0] === '--resources';
+const resources = inputs.length === 3 && inputs[0] === '--resources' || inputs.length === 4 && inputs[0] === '--expand-scenes';
 const lower = inputs.length === 5 || inputs.length === 6;
 assert.ok(resources || lower || inputs.length === 4, '需要原件、初版、只换脚本、换题稿和录音，二下另加第 15 版试点包');
 const root = fileURLToPath(new URL('../', import.meta.url));

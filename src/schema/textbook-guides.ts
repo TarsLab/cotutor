@@ -1,5 +1,6 @@
 /** 随书讲稿从私仓到家庭的契约。册清单完整列出本版单元，文件摘要对应实际下载字节。 */
 import { z } from 'zod';
+import { brushSlots } from './scene-brush-slots.ts';
 import { BookProgramSchema, ProgramBundleSchema } from './book-program.ts';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
@@ -78,9 +79,13 @@ export type GuideProgram = z.infer<typeof GuideProgramSchema>;
 
 // 同册同一种教具只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
 export const RESOURCE_MIN_VERSION = '0.6.10';
+export const BRUSH_MIN_VERSION = '0.6.11';
+export function resourceMinimum(resources:{kind:string}[]) {
+  return resources.some(r => Object.hasOwn(brushSlots,r.kind)) ? BRUSH_MIN_VERSION : RESOURCE_MIN_VERSION;
+}
 const asset = z.strictObject({ sha256: hash, bytes: positive.max(4 * 1024 * 1024) });
 export const GuideResourceSchema = z.strictObject({
-  kind: z.enum(['clock', 'abacus', 'budtip', 'waterfall', 'tower']),
+  kind: z.enum(['clock', 'abacus', 'budtip', 'waterfall', 'tower', ...(Object.keys(brushSlots) as (keyof typeof brushSlots)[])]),
   sha256: hash, bytes: positive.max(256 * 1024),
   targets: z.array(z.strictObject({ unit: MemberId, ...slot, anchor: hash, entry: title.optional() })).min(1).max(512),
   assets: z.strictObject({ ink: asset, far: asset, near: asset }).optional(),
@@ -102,7 +107,7 @@ export const GuideReleaseSchema = z
     review: positive.optional(), // 旧版清单记的审核 PR 号。现在由负责人按提交确认，不再写
     minCotutor: MemberVersion,
     delivery: z.literal('batch').optional(),
-    resources: z.array(GuideResourceSchema).min(1).max(5).optional(),
+    resources: z.array(GuideResourceSchema).min(1).max(38).optional(),
     programs: z.array(GuideProgramSchema).min(1).max(512).optional(),
     programSignature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/).optional(),
     audio: z.array(z.strictObject({
@@ -130,7 +135,7 @@ export const GuideReleaseSchema = z
     const audio = b.audio ?? [];
     if (!!(b.programs || b.resources) !== !!b.programSignature) return false;
     if (b.resources) {
-      if (!batch || !memberCompatible(b.minCotutor, RESOURCE_MIN_VERSION) ||
+      if (!batch || !memberCompatible(b.minCotutor, resourceMinimum(b.resources)) ||
           new Set(b.resources.map(x => x.kind)).size !== b.resources.length) return false;
       const ids = new Set(b.units.map(u => u.id));
       for (const r of b.resources) {

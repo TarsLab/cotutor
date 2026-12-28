@@ -10,6 +10,7 @@ import { offlineBook, guideSound } from './_book-guide-offline.mjs';
 import { probeDir } from './_guard.mjs';
 import { mixedApi, playPrograms } from './_mixed-book-probe.mjs';
 import { pageService } from './_page-service.mjs';
+import { memberCompatible } from '../src/schema/member.ts';
 import { PACKAGE_VERSION } from '../src/app/cli/skeleton.ts';
 import { programAction } from '../src/app/member/program.ts';
 import { loadWorkspace } from '../src/app/workspace.ts';
@@ -166,8 +167,8 @@ export async function check([pdf, base, script, line, trialPath, basic], keys) {
     const { first } = cloud;
     verifyGuidePrograms(first);
     assert.equal(first.source, source);
-    assert.equal(PACKAGE_VERSION, first.resources ? '0.6.10' : '0.6.9');
-    assert.equal(first.minCotutor, PACKAGE_VERSION);
+    assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
+    assert.equal(first.minCotutor, first.resources ? '0.6.10' : '0.6.9');
     assert.equal(first.units.length, 7);
     assert.equal(questions(first).length, 302);
     assert.deepEqual(first.programs.map(p => p.zone).sort(), ['61-1.3', '61-1.4', '78-2', '78-4.4', '79-3.1'].sort());

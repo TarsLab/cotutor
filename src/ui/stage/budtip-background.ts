@@ -64,7 +64,9 @@ export function createBudtipPainter(canvas:HTMLCanvasElement,ink:HTMLImageElemen
       p.drawImage(pad,-93,-37,151+67*seed(j),67-21*seed(j*2));p.restore();
     }
     const leafX=409-279*z,leafY=1032-97*z+4*sin(t);
-    stroke(p,'M'+(leafX+81)+' '+(leafY+5)+'q117 135 119 269','#568781',6);
+    // 与随书图层共用局部坐标，避免将动点写进路径字符串时丢失亚像素精度。
+    p.save();p.translate(leafX+81,leafY+5);
+    stroke(p,'M0 0q117 135 119 269','#568781',6);p.restore();
     p.drawImage(high,leafX-22,leafY-73,176,148);p.restore();
     const tx=717-202*z+7*sin(t),ty=1063-174*z-92*fold+3*sin(1.14*t);
     const k=.62+.84*z+.28*q.look;

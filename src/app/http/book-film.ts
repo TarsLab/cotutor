@@ -159,8 +159,9 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     key = bookLessonKey(lesson);
   }
   // 旧版影片可以与新版动景并存。只在已还原标题、所在页、印次与目录键一致时提供随书资源。
-  const resource = scene && entries && scene.entry === key && scene.page === part.line.n && entries[scene.design.renderer] === key
-    ? resources?.find(r => r.kind === scene.design.renderer && r.targets.some(t => t.entry === key &&
+  const matchedEntry = garden ? bookLessonKey(entry) : key;
+  const resource = scene && entries && scene.entry === matchedEntry && scene.page === part.line.n && entries[scene.design.renderer] === key
+    ? resources?.find(r => r.kind === scene.design.renderer && r.targets.some(t => t.entry === matchedEntry &&
         t.zone === scene.zone && t.page === scene.page && t.anchor === scene.anchor)) : undefined;
   const bundled = resource ? { resource, scene } : null;
   let dir = root;

@@ -18,7 +18,7 @@
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
-import { pageGroups, pageNumber, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { pageGroups, pageNumber } from '../../schema/book-squares.ts';
 import { enabledBookFiles } from '../textbook-shelf.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookFilm, readFilmCanvas, readLandscape } from './book-film.ts';
@@ -832,7 +832,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const teacher = ws.config.tutors[tutor];
       const invalid = { status: 400, json: { error: 'bad_request' } };
       const changed = { status: 409, json: { error: 'page_changed' } };
-      const zone = q.get('zone') ?? SQUARES_ZONE;
+      const zone = q.get('zone') ?? '';
       const all = q.has('all');
       if (all ? method !== 'GET' || q.get('all') !== '1' || q.getAll('all').length !== 1 || q.has('zone')
         : !zone || q.getAll('zone').length > 1) return invalid;
@@ -840,7 +840,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
       if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') || !page.notebook) return changed;
       const source = page.notebook.source;
-      if (!all && !q.has('zone') && source !== SQUARES_SOURCE) return invalid;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(q.has('generation') ? { generation: q.get('generation')! } : {}),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));

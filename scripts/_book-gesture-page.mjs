@@ -5,7 +5,8 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { PIANO_ZONE, pageGroups } from '../src/schema/book-squares.ts';
+import { pageGroups } from '../src/schema/book-squares.ts';
+import { PIANO_ZONE } from '../tests/_book-page76.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';

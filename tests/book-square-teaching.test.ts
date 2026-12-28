@@ -9,7 +9,8 @@ import { cardInk, cutInk, operationFor } from '../src/schema/book-operations.ts'
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
-import { pageParts, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
+import { SQUARES_CELLS, SQUARES_ZONE } from './_book-page76.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { check, done } from './_check.ts';

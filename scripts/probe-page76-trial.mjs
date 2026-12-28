@@ -23,7 +23,8 @@ import { guideTrack } from '../src/app/http/guide-track.ts';
 import { installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { bookIndex } from '../src/memory/textbook-pdf.ts';
 import { questionText } from '../src/memory/textbook-questions.ts';
-import { SQUARES_SOURCE as source, SQUARES_PAGE as page, SQUARES_ZONE as zone } from '../src/schema/book-squares.ts';
+import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
+import { SQUARES_PAGE as page, SQUARES_ZONE as zone } from '../tests/_book-page76.ts';
 import { guideMp3Frames } from '../src/shared/guide-mp3.ts';
 
 const digest = data => createHash('sha256').update(data).digest('hex');

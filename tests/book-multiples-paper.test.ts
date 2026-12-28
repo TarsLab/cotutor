@@ -147,7 +147,7 @@ try {
   assert.match(tail, /不计印刷示例行/);
   assert.match(tail, /下方算式区第8行口诀/);
   assert.match(tail, /共1行/);
-  assert.ok(answerSheet(large, sparse, { ...paper, fields: ends }), '兼容仅有本次答题行的旧卷面');
+  assert.equal(answerSheet(large, sparse, { ...paper, fields: ends }), undefined, '分批交卷也要给完整题面');
   assert.equal(answerSheet(large, sparse, { ...paper, fields: ends.slice(1) }), undefined);
   assert.equal(answerSheet(large, sparse, { ...paper, fields: fields.filter((_, i) => i !== 6) }), undefined, '整题图不得漏掉中间一格');
   const extra = fields.filter(f => groups[1].includes(f.cell) || ends.includes(f));

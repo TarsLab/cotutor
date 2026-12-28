@@ -107,7 +107,7 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
         const value = b.cells?.[key];
         // 依赖同一份笔迹的凭据一起撤回，独立的格子保留。
         if (stored.accepted && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
-          for (const id of receiptCells(n, key, stored.accepted)) {
+          for (const id of receiptCells(n, key)) {
             delete stored.accepted[id];
             delete stored.acceptedHelp?.[id];
             delete stored.openAnswers?.[id];

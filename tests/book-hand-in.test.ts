@@ -12,7 +12,8 @@ import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { correctRow, gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { pageNumber, PIANO_ZONE, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { PIANO_ZONE } from './_book-page76.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission } from '../src/schema/index.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 
@@ -97,7 +98,8 @@ try {
   });
   const joined = { image: paper.image, fields };
   const both = answerSheet(task, items, joined)!;
-  const single = answerSheet(task, items.slice(5), { ...joined, fields: fields.slice(5) })!;
+  assert.equal(answerSheet(task, items.slice(5), { ...joined, fields: fields.slice(5) }), undefined);
+  const single = answerSheet(task, items.slice(5), joined)!;
   assert.ok(both && single);
   for (const part of [items.slice(1), items.slice(0, 9), [items[2], items[8]]])
     assert.ok(answerSheet(task, part, joined));

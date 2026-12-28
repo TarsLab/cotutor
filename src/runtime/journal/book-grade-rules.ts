@@ -314,16 +314,12 @@ export function questionAt(n: number, cell: string) {
 }
 
 /** 修改附页算式、口述问题或行内任一空，撤回依赖它的全部凭据。演算草稿和圈画不参与。 */
-export function receiptCells(n: number, key: string, accepted?: Record<string, string>) {
+export function receiptCells(n: number, key: string) {
   const field = illustrationField(key);
   if (field && (field.role === 'keysWork' || field.role === 'question') && pageNumber(field.zone) === n)
     return gradingRows(field.zone)[0];
   const zone = questionAt(n, key);
   if (zone && dependsOnRow(zone)) return gradingRows(zone).find(g => g.includes(key))!;
-  if (zone && wholeGroup(zone) && accepted?.[key]) {
-    // 旧卷把同一行的凭据存在每个格上。改笔后一起撤回，防止把原笔写回来时复活旧凭据。
-    return gradingRows(zone).find(g => g.includes(key))!.filter(id => accepted[id] === accepted[key]);
-  }
   return [key];
 }
 
@@ -374,7 +370,7 @@ function multiplesAnswers(p: MultiplesPlan, zone: string, writes: { at: string; 
   return answers;
 }
 
-/** 新讲稿的逐问备课、作答映射和起点必须与舞台同版。旧包保留已开放的题。 */
+/** 逐问备课、作答映射和起点必须与舞台同版。 */
 function checkedExercise(sheet: ZonePage, zone: string) {
   if (sheet.page !== pageNumber(zone)) return;
   const matches: Zone[] = [];
@@ -520,7 +516,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   return rule(answers);
 }
 
-/** 整题图列全本题所有位置，原笔只交待批的格。旧版局部图只允许恰好包含所交的各组。 */
+/** 整题图列全本题所有位置，原笔只交待批的格。 */
 export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fields?: HandInPaper['fields']) {
   const cells = new Set(items.map(s => s.cell));
   if (!cells.size || cells.size !== items.length || items.some(s => !rule.answers.has(s.cell))) return;
@@ -540,14 +536,13 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;
   if (groups.some(g => hasQuestionPair(rule.zone, g[0]) && !g.every(id => cells.has(id)))) return;
   if ((fields || operation) && items.some((s, i) => s.cell !== selected[i])) return;
-  // 自拟问题要连同答数交，琴键题要看完整的算式和答句。旧版无图、局部图仍按原来的整组规则验收。
+  // 自拟问题要连同答数交，琴键题要看完整的算式和答句。
   if (wholeGroup(rule.zone) && selected.length !== all.length &&
       (!complete || illustrationTask(rule.zone) === 'keys')) return;
   // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
   if (linkPaper(rule.zone) && fields?.length) return;
   if (fields && !linkPaper(rule.zone)) {
-    const printed = complete ? full : all;
-    if (fields.length !== printed.length || fields.some((f, i) => f.cell !== printed[i]) ||
+    if (!complete || fields.some((f, i) => f.cell !== full[i]) ||
         new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
   }
   return groups;

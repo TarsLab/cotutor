@@ -16,7 +16,8 @@ import { gradeComment, squareRule } from '../src/runtime/journal/book-grade-rule
 import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { SQUARES_SOURCE, SQUARES_ZONE, pageZones, paperPrompt } from '../src/schema/book-squares.ts';
+import { SQUARES_SOURCE, pageZones, paperPrompt } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from './_book-page76.ts';
 import { TutorSchema, zonesReviewPage, type PackedZone, type Workspace, type Zone } from '../src/schema/index.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';

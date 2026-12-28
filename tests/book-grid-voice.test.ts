@@ -13,7 +13,7 @@ import { indexQuestions } from '../src/memory/textbook-questions.ts';
 import { cardVoice, TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
-import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from './_book-page76.ts';
 import { GridVoice } from '../src/ui/stage/book-grid-voice.ts';
 import { guides, PAGE_STARTS } from './_book-current.ts';
 import { mathIndexOf } from './_math-book.ts';

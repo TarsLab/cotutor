@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { gridVoice } from '../src/app/http/grid-voice.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
-import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from './_book-page76.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { pianoDemo as drawKeyboard } from '../src/ui/stage/piano-demo.ts';

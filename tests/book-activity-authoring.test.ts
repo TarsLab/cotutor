@@ -19,7 +19,8 @@ import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { readSheet, updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { pageParts, pageZones, SQUARES_SOURCE, SQUARES_ZONE, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
+import { pageParts, pageZones, SQUARES_SOURCE, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from './_book-page76.ts';
 import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { exerciseRegions } from '../src/schema/book-regions.ts';

@@ -65,11 +65,9 @@ function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
   if (!saved || !sheet.cells[cell]?.length) return false;
-  if ((dependsOnRow(rule.zone) || wholeGroup(rule.zone)) && (illustrationTask(rule.zone) !== 'keys' || sheet.cells[illustrationInk(rule.zone).work])) {
+  if (dependsOnRow(rule.zone)) {
     const group = gradingRows(rule.zone).find(g => g.includes(cell))!;
-    // 已经整行批过的旧卷仍可读取，能单独判断的新答案只认本格的原笔。
-    if (saved === paperProof(rule, group, sheet)) return true;
-    if (dependsOnRow(rule.zone)) return false;
+    return saved === paperProof(rule, group, sheet);
   }
   return saved === receipt(rule, cell, digest(sheet.cells[cell]));
 }
@@ -308,7 +306,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const source = page.notebook!.source, n = pageNumber(rule.zone);
   const items = !submission ? [] : Array.isArray(submission) ? submission : [submission];
   const groups = submittedGroups(rule, items, paper?.fields);
-  const joint = dependsOnRow(rule.zone) || (!paper && wholeGroup(rule.zone));
+  const joint = dependsOnRow(rule.zone);
   const submitted = new Set(items.map(s => s.cell));
   const requests = items.map(({ cell, strokes, help }) => {
     const ink = digest(strokes), proof = receipt(rule, cell, ink);

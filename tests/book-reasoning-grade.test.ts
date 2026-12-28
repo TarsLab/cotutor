@@ -229,7 +229,7 @@ try {
         items[3].strokes = [[[1, 2]]];
         await save();
         const only = items.slice(2);
-        assert.ok(answerSheet(rule, only, { image, fields: fields.slice(2) }), '仍支持只画第二组的旧卷');
+        assert.equal(answerSheet(rule, only, { image, fields: fields.slice(2) }), undefined, '只批第二组也要有整张卷面');
         const second = answerSheet(rule, only, paper)!;
         assert.ok(second);
         const mark = () => gradeSquares(root, page, '模拟', async request => {

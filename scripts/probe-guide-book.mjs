@@ -15,7 +15,8 @@ import { pageService } from './_page-service.mjs';
 import { PACKAGE_VERSION } from '../src/app/cli/skeleton.ts';
 import { installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
-import { SQUARES_SOURCE as source, SQUARES_ZONE as changed } from '../src/schema/book-squares.ts';
+import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE as changed } from '../tests/_book-page76.ts';
 import { memberCompatible } from '../src/schema/member.ts';
 
 const { positionals, values: { previous, damage } } = parseArgs({

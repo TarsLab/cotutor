@@ -1,7 +1,7 @@
 /** 第 76 页的原图手势和语音时钟。逐句手动放行，核对快划、续划和离开后不再往下念。 */
 import assert from 'node:assert/strict';
 import type { BookGridTool } from '../src/schema/index.ts';
-import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from './_book-page76.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { gridModes, gridWidth, readGridSeries, seriesTool } from '../src/schema/book-grid-series.ts';
 import { gridLines, pageCues } from '../src/schema/book-voice-cues.ts';

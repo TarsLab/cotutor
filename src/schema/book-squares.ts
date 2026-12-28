@@ -1,6 +1,6 @@
 /**
  * 人教数学原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
- * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
+ * 作答顺序可能按行，也可能按栏，以配置的格组为准。
  */
 import { workCells } from './book-explore-work.ts';
 import { illustrationNotes } from './book-illustration.ts';
@@ -12,17 +12,6 @@ export type MathSource = typeof SQUARES_SOURCE | typeof MATH_2B_SOURCE;
 export function mathSource(source?: string): source is MathSource {
   return source === SQUARES_SOURCE || source === MATH_2B_SOURCE;
 }
-export const SQUARES_PAGE = 81;
-export const SQUARES_ZONE = '76-1.3';
-export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];
-// 旧答卷另存的演算笔迹。仍能读取，不属于任何一空，也不参加批改。
-export const SQUARES_WORK = '81.76-方格演算';
-// 三图各有一层记号，提问时只取正在看的那一幅。
-export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.76-方格圈画' + i);
-// 琴键答卷另存两块手写区。只有答句的两个数落回原书空格，圈画不参加批改。
-export const PIANO_ZONE = '76-1.2';
-export const PIANO_WORK = '81.76-琴键算式';
-export const PIANO_MARKS = '81.76-琴键圈画';
 // 同组数字共用尺寸，整句口诀和整行算式另用长格。原书格框只用来定位。
 export type BlankSize = 'square' | 'wide' | 'long';
 // 演算纸以旧版 1000×360 的上沿中点为锚。宽屏两侧可扩展到负横坐标，竖屏向下扩展。

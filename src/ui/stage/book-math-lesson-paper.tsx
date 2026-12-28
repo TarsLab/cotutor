@@ -100,7 +100,7 @@ import { CashBookLab } from './book-math-cash-book.tsx';
 import { DecimalPuzzleLab } from './book-math-decimal-puzzle.tsx';
 import { PatternBenchLab } from './book-math-pattern-bench.tsx';
 import { HundredWindowLab } from './book-math-hundred-window.tsx';
-import { AreaRulerLab } from './book-math-area-ruler.tsx';
+import { AreaRulerLab, TrapPicker } from './book-math-area-ruler.tsx';
 import { LatticeAreaLab } from './book-math-lattice-area.tsx';
 import { AreaPaintLab } from './book-math-area-paint.tsx';
 import { TileStudioLab } from './book-math-tile-studio.tsx';
@@ -410,7 +410,13 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
         id={groups[group][0]} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'hundredWindow' && <HundredWindowLab id={groups[group][0]} tool={part.tool} disabled={disabled}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
-      {part.tool.kind === 'areaRuler' && <AreaRulerLab tool={part.tool} disabled={disabled} id={groups[group][0]}
+      {part.tool.kind === 'areaRuler' && part.tool.identify && part.blanks[0]?.kind==='choice' &&
+        <TrapPicker tool={part.tool} selected={mathSelections(at(groups[group][0]),part.blanks[0].choices,true)}
+          pick={disabled?undefined:i=>{
+            const b=part.blanks[0],cell=groups[group][0];
+            if(b.kind==='choice')change(cell,toggleChoice(b,at(cell),i));
+          }}/>}
+      {part.tool.kind === 'areaRuler' && !part.tool.identify && <AreaRulerLab tool={part.tool} disabled={disabled} id={groups[group][0]}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'latticeArea' && <LatticeAreaLab tool={part.tool} disabled={disabled} id={groups[group][0]}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}

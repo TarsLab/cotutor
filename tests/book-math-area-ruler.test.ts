@@ -27,3 +27,25 @@ for(const [tool,key] of figures){
   }
 }
 assert.ok(!areaRulerTool.safeParse({...figures[0][0],offset:2000}).success);
+
+const trapezoid={kind:'areaRuler',name:'梯形',top:22,bottom:42,rise:19,offset:13,identify:true} as const;
+const edges=['AB','BC','CD','DA'];
+const cells=[
+  {kind:'choice' as const,label:'平行边',choices:edges,many:true as const},
+  {kind:'choice' as const,label:'平行的一组',choices:['两底','两腰']},
+  {kind:'choice' as const,label:'另外两条',choices:['两底','两腰']},
+];
+const {demo,keys}=rulerAnswers(trapezoid);
+const marks=keys.map(k=>[k]);
+assert.ok(areaRulerTool.safeParse(trapezoid).success);
+for(const change of [{drawOnly:true},{vertical:true},{name:'三角形',top:undefined},{top:42}]){
+  assert.ok(!areaRulerTool.safeParse({...trapezoid,...change}).success);
+}
+assert.deepEqual(keys,['AB、CD','两底','两腰']);
+assert.equal(areaRulerProblem(trapezoid,cells,demo,marks),undefined);
+assert.ok(areaRulerProblem(trapezoid,cells,demo,[['BC、DA'],...marks.slice(1)]));
+assert.ok(areaRulerProblem(trapezoid,cells,demo,[marks[0],marks[2],marks[1]]));
+assert.ok(areaRulerProblem(trapezoid,cells,demo.slice(1),marks));
+for(const change of [{many:undefined},{choices:[...edges].reverse()}]){
+  assert.ok(areaRulerProblem(trapezoid,[{...cells[0],...change},...cells.slice(1)],demo,marks));
+}

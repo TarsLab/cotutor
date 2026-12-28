@@ -44,8 +44,41 @@ function Rule({length}:{length:number}){
     <text x="744" y="83" fontSize="36">厘米</text>
   </g>;
 }
+// 练习只给顶点字母，跟学才逐步标上名称。图上点边和下方多选按钮共用同一份选择。
+function TrapSides({tool,p=0,selected=[],pick}:{
+  tool:AreaRuler;p?:number;selected?:string[];pick?:(i:number)=>void;
+}){
+  const {shape:[d,c,b,a]}=rulerInfo(tool);
+  const points=[a,b,c,d];
+  return <g textAnchor="middle" fill={ink}>
+    <polygon points={points.join(' ')} fill="#eff8fc" stroke={ink} strokeWidth={5}/>
+    {points.map(([x,y],i)=>{
+      const [u,v]=points[(i+1)%4],path='M'+x+' '+y+'L'+u+' '+v;
+      const line=['AB','BC','CD','DA'][i],base=i%2===0;
+      const show=base?p>=2:p>=3;
+      const on=show||i===0&&p>=1||selected.includes(line);
+      return <g key={i}>
+        {on&&<path d={path} stroke={p&&base?gold:teal} strokeWidth={10} strokeLinecap="round"/>}
+        <text x={x+(i===0||i===3?-29:29)} y={y+(i<2?-4:36)} fontSize={p?37:43}>{'ABCD'[i]}</text>
+        {show&&<text x={(x+u)/2+(base?0:i===1?48:-48)} y={(y+v)/2+(base?i===0?-9:38:11)}
+          fontSize={29} fill={base?gold:teal}>{['上底','腰','下底','腰'][i]}</text>}
+        {pick&&<path d={path} stroke="transparent" strokeWidth={78} style={{pointerEvents:'stroke',cursor:'pointer'}}
+          onClick={()=>pick(i)}/>}
+      </g>;
+    })}
+  </g>;
+}
+export function TrapPicker({tool,selected,pick}:{tool:AreaRuler;selected:string[];pick?:(i:number)=>void}){
+  return <div data-paper-nav style={{width:'min(100%,610px)',margin:'auto'}}>
+    <svg role="img" aria-label={'梯形，从左上顶点开始顺时针为A、B、C、D。已选'+(selected.join('、')||'无')}
+      viewBox="0 0 800 340" style={{display:'block',width:'100%',maxHeight:'38dvh'}}>
+      <TrapSides tool={tool} selected={selected} pick={pick}/>
+    </svg>
+  </div>;
+}
 export function AreaRulerPicture({tool,step,fraction}:{tool:AreaRuler;step:number;fraction:number}){
   const {sample,b,h}=rulerInfo(tool),p=step+fraction;
+  if(tool.identify)return <TrapSides tool={tool} p={p}/>;
   return <>
     <g transform={tool.drawOnly?'':'translate(100 -10) scale(.75)'}>
       <Figure tool={tool} from={p>=1?sample:undefined} to={p>=1?sample:undefined} guide={p>1}

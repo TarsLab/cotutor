@@ -44,6 +44,7 @@ export function describeRuler(t:RulerSpec,ink:Point[][]){
 export function rulerAnswers(t:AreaRuler){
   const {a,b,h}=rulerInfo(t),trap=t.name==='梯形';
   const keys=['画出对应的高'];
+  if(t.identify)return {keys:['AB、CD','两底','两腰'],demo:['AB和CD平行，分别是上底和下底','BC和DA是两腰']};
   if(t.drawOnly)return {keys,demo:['从上底任一点向下底作垂线','两底间的垂直线段是梯形的高']};
   const area=(a+b)*h/200;
   const measures=trap?[a/10,b/10,h/10]:[b/10,h/10];
@@ -52,6 +53,13 @@ export function rulerAnswers(t:AreaRuler){
 }
 export function areaRulerDrawing(t:AreaRuler,plan:ReturnType<typeof layout>){
   const {at,h,b,sample}=rulerInfo(t);
+  if(t.identify){
+    const {shape:[d,c,b,a]}=rulerInfo(t);
+    plan.add('ready',swipe(a,b),undefined,'沿着上面这条边，找找哪条边和它的方向一样');
+    plan.add('group',swipe(d,c),undefined,'从左到右描出另一条平行边');
+    plan.add('result',swipe(b,c),undefined,'找出另外一组，给四条边取名');
+    return;
+  }
   plan.add('ready',tap(...at(b/2,0)),undefined,'认准指定的底，沿边放好图尺');
   plan.add('move',swipe(at(sample,h),at(sample,0)),undefined,'找到与底垂直的线段');
   plan.add('group',tap(...at(sample,h/2)),undefined,'从零刻度开始检查垂直距离');

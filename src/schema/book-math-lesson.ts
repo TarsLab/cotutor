@@ -153,6 +153,7 @@ import { decimalProductDrawing } from './book-math-decimal-product.ts';
 import { surveyProductDrawing } from './book-math-survey-product.ts';
 import { rateStripDrawing } from './book-math-rate-strip.ts';
 import { tierCostDrawing } from './book-math-tier-cost.ts';
+import { decimalDivideDrawing } from './book-math-decimal-divide.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -622,6 +623,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'tierCost':
       tierCostDrawing(tool, drawing);
+      break;
+    case 'decimalDivide':
+      decimalDivideDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -143,6 +143,7 @@ import { DecimalPuzzlePicture } from './book-math-decimal-puzzle.tsx';
 import { DecimalProductPicture } from './book-math-decimal-product.tsx';
 import { SurveyProductPicture } from './book-math-survey-product.tsx';
 import { RateStripPicture } from './book-math-rate-strip.tsx';
+import { TierCostPicture } from './book-math-tier-cost.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -269,6 +270,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'decimalProduct': return <DecimalProductPicture tool={tool} step={step} fraction={t}/>;
     case 'surveyProduct': return <SurveyProductPicture tool={tool} step={step} fraction={t}/>;
     case 'rateStrip': return <RateStripPicture tool={tool} step={step} fraction={t}/>;
+    case 'tierCost': return <TierCostPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

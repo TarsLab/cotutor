@@ -151,6 +151,7 @@ import { cashBookDrawing } from './book-math-cash-book.ts';
 import { decimalPuzzleDrawing } from './book-math-decimal-puzzle.ts';
 import { decimalProductDrawing } from './book-math-decimal-product.ts';
 import { surveyProductDrawing } from './book-math-survey-product.ts';
+import { rateStripDrawing } from './book-math-rate-strip.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -614,6 +615,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'surveyProduct':
       surveyProductDrawing(tool, drawing);
+      break;
+    case 'rateStrip':
+      rateStripDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

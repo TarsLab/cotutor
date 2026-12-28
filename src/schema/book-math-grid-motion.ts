@@ -25,28 +25,36 @@ function fragments(lines:Point[][]){
   return out;
 }
 export function gridWork(m:GridSpec){
-  const {axis,paths,moves=[]}=m;
+  const {axis,paths,turn,separate,moves=[]}=m;
   const scale=Math.min(634/m.width,248/m.height,48);
   const place=([x,y]:Point):Point=>[Math.round(400+(x-m.width/2)*scale),Math.round(170+(y-m.height/2)*scale)];
-  const mirror=([x,y]:Point):Point=>axis==='斜'?[y,x]:[2*Number(axis)-x,y];
-  const other=axis?paths.map(p=>p.map(mirror)):[];
+  const direction=turn?.way==='逆'?-1:1;
+  const rotate=([x,y]:Point,sign:number):Point=>{
+    const [u,v]=turn!.center;
+    return [u-sign*(y-v),v+sign*(x-u)];
+  };
+  const transform=([x,y]:Point):Point=>turn?rotate([x,y],direction):
+    axis==='斜'?[y,x]:axis==='反斜'?[m.width-y,m.height-x]:[2*Number(axis)-x,y];
+  const other=axis||turn?paths.map(p=>p.map(transform)):[];
+  const alternative=turn?.way==='任选'?gridEdges(paths.map(p=>p.map(pt=>rotate(pt,-1)))):[];
   const pairs:{from:Point;to:Point}[]=[];
-  if(axis)for(const from of paths.flat()){
-    const to=mirror(from);
+  if(axis||turn)for(const from of paths.flat()){
+    const to=transform(from);
     if(!same(from,to)&&!pairs.some(p=>same(p.from,from)))pairs.push({from,to});
   }
   const demo:string[]=[],lines=gridEdges(other);
-  if(axis)demo.push(axis==='斜'?'沿垂直斜轴的方向找等距点，再连线':'在同一行找等距点，按原样连线');
+  if(turn)demo.push('绕点'+turn.name+(direction>0?'顺':'逆')+'时针旋转90°','各点到旋转中心的距离不变');
+  if(axis)demo.push(typeof axis==='string'?'沿垂直斜轴的方向找等距点，再连线':'在同一行找等距点，按原样连线');
   let source=[...paths,...other];
-  const translations=moves.map(([dx,dy])=>{
-    const start=source;
-    const target=source.map(p=>p.map(([x,y]):Point=>[x+dx,y+dy]));
+  const translations=(separate??moves).map(([dx,dy],i)=>{
+    const start=separate?[paths[i]]:source;
+    const target=start.map(p=>p.map(([x,y]):Point=>[x+dx,y+dy]));
     const count=Math.abs(dx||dy),direction=dx>0?'右':dx<0?'左':dy>0?'下':'上';
     lines.push(...gridEdges(target));source=target;
     demo.push('向'+direction+'平移'+count+'格');
     return {start,target,from:start[0][0],to:target[0][0],direction,count,dx,dy};
   });
-  return {place,scale,pairs,other,translations,lines,demo};
+  return {place,scale,pairs,other,translations,lines,demo,direction,alternative};
 }
 export function readGridLines(m:GridSpec,ink:Point[][]){
   if(ink.length>256||ink.some(p=>p.length!==2||same(p[0],p[1])||!p.every(q=>insideGrid(m,q))))return;
@@ -54,7 +62,12 @@ export function readGridLines(m:GridSpec,ink:Point[][]){
 }
 export function latticeTraceMark({map}:Pick<Trace,'map'>,ink:Point[][]){
   if(!ink.length||!readGridLines(map,ink))return;
-  const need=fragments(gridWork(map).lines),given=fragments(gridEdges(map.paths)),drawn=fragments(ink);
+  const {lines,alternative}=gridWork(map),given=fragments(gridEdges(map.paths)),drawn=fragments(ink);
+  const mark=compareLines(fragments(lines),given,drawn);
+  if(mark!==gridAnswer&&alternative.length&&compareLines(fragments(alternative),given,drawn)===gridAnswer)return gridAnswer;
+  return mark;
+}
+function compareLines(need:Set<number>,given:Set<number>,drawn:Set<number>){
   for(const key of given){need.delete(key);drawn.delete(key);}
   const missed=[...need].some(v=>!drawn.has(v)),extra=[...drawn].some(v=>!need.has(v));
   return missed?extra?'部分线段位置不同':'还有线段未画':extra?'另有线段':gridAnswer;
@@ -66,6 +79,13 @@ export function describeGridLines(t:Trace,ink:Point[][]){
 }
 export function gridMotionDrawing(t:GridMotion,plan:ReturnType<typeof layout>){
   const {place,pairs,translations}=gridWork(t.map);
+  if(t.map.turn){
+    plan.add('ready',tap(...place(t.map.turn.center)),undefined,'先按住旋转中心，想清转动方向');
+    for(const {to} of pairs)plan.add('move',tap(...place(to)),undefined,'跟着这个点转过直角，到中心的距离保持不变');
+    plan.add('group',tap(...place(pairs[0].to)),undefined,'按对应关系把点连起来');
+    plan.add('result',tap(...place(t.map.turn.center)),undefined,'检查所有边都转过了同样的角度');
+    return;
+  }
   plan.add('ready',tap(...place(t.map.paths[0][0])),undefined,'盯住第一个顶点，再看别的拐角');
   for(const p of pairs)plan.add('move',tap(...place(p.to)),undefined,'沿着垂直于折线的方向找等距点');
   if(pairs.length)plan.add('group',tap(...place(pairs[0].to)),undefined,'按照原来的连接关系画出另一半');

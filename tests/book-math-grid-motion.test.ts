@@ -31,3 +31,31 @@ for(const map of [half,flag,house,blank]){
 assert.equal(latticeTraceMark({map:half},[[[8,4],[6,2]],[[8,4],[9,5]],[[9,9],[9,5]],[[1,1],[6,2]]]),gridAnswer);
 for(const map of [{...flag,moves:[[3,2],[0,-1]]},{...half,width:9},{...house,moves:[[13,0]]},{...flag,moves:undefined}])
   assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map}).success,false);
+
+// 同一个风筝允许向两边转，但轮廓和骨架必须按同一个方向转过去。
+const kite:GridSpec={width:16,height:8,paths:[[[8,5],[6,2],[8,1],[10,2],[8,5]],[[6,2],[10,2]],[[8,1],[8,5]]],
+  turn:{center:[8,5],name:'A',way:'任选'}};
+const {lines,alternative}=gridWork(kite);
+assert.deepEqual(lines[0],[[8,5],[11,3]]);
+assert.deepEqual(alternative[0],[[8,5],[5,7]]);
+assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map:kite}).success,true);
+for(const way of ['顺','逆','任选'] as const){
+  const map={...kite,turn:{...kite.turn!,way}};
+  for(const [i,d] of [lines,alternative].entries())
+    assert.equal(latticeTraceMark({map},d)===gridAnswer,way==='任选'||way===(i?'逆':'顺'));
+  assert.notEqual(latticeTraceMark({map},[...lines.slice(0,4),...alternative.slice(4)]),gridAnswer);
+  assert.notEqual(latticeTraceMark({map},[...lines,...alternative]),gridAnswer);
+}
+const slash:GridSpec={width:10,height:10,axis:'反斜',paths:[[[1,9],[1,5],[4,2],[9,1]]]};
+assert.deepEqual(gridWork(slash).other[0],[[1,9],[5,9],[8,6],[9,1]]);
+const three:GridSpec={width:19,height:11,separate:[[7,0],[-6,0],[0,-3]],
+  paths:[[[1,3],[5,3]],[[11,5],[8,7]],[[14,6],[16,5]]]};
+assert.deepEqual(gridWork(three).lines,[[[8,3],[12,3]],[[5,5],[2,7]],[[14,3],[16,2]]]);
+for(const map of [three,slash,kite]){
+  const tool=gridMotionTool.parse({kind:'gridMotion',map});
+  const {pairs,demo,translations}=gridWork(map);
+  assert.equal(mathDrawing({tool,lines:demo.length,prompt:'动一动',blanks:[]}).frames.length,pairs.length+Number(!!pairs.length)+translations.length+3);
+}
+for(const map of [{...kite,axis:2},{...kite,width:11},{...kite,turn:{...kite.turn,center:[20,1]}},{...kite,moves:[[1,0]]},
+  {...three,separate:[[2,0]]},{...three,axis:2},{...slash,width:9}])
+  assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map}).success,false);

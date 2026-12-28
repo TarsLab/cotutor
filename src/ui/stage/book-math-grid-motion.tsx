@@ -13,16 +13,21 @@ function Lines({paths,at,color,ghost=false}:{paths:Point[][];at:Plot['at'];color
   </g>;
 }
 function Sheet({m,at}:Plot){
-  const {width:w,height:h,axis}=m;
+  const {width:w,height:h,axis,turn}=m;
+  const top=typeof axis==='number'?axis:axis==='反斜'?w:0,base=typeof axis==='number'?axis:w-top;
   return <>
     <g stroke="#96c7db" strokeWidth="1.2">
       {Array.from({length:h+1},(_,i)=><path key={i} d={'M'+at([0,i])+'L'+at([w,i])}/>)}
       {Array.from({length:w+1},(_,i)=><path key={i} d={'M'+at([i,0])+'L'+at([i,h])}/>)}
     </g>
-    {axis&&<path d={'M'+at([axis==='斜'?0:axis,0])+'L'+at([axis==='斜'?w:axis,h])}
+    {axis&&<path d={'M'+at([top,0])+'L'+at([base,h])}
       stroke="#bb3242" strokeWidth="3" strokeDasharray="9 5"/>}
     {m.dotted&&<Lines paths={gridWork(m).translations[0].target} color="#677c8b" at={at} ghost/>}
     <Lines paths={m.paths} at={at} color={graphite}/>
+    {turn&&<g transform={'translate('+at(turn.center)+')'}>
+      <circle r="6" fill={rust}/><text x={turn.center[0]===w?-19:10} y={turn.center[1]===h?-8:21}
+        fontSize="21" fontWeight="bold" fill={rust} stroke="white" strokeWidth="3" paintOrder="stroke">{turn.name}</text>
+    </g>}
   </>;
 }
 function Mark({at:[x,y],color=rust}:{at:Point;color?:string}){
@@ -30,6 +35,29 @@ function Mark({at:[x,y],color=rust}:{at:Point;color?:string}){
 }
 export function GridMotionPicture({tool:{map:m},step,fraction}:{tool:GridMotion;step:number;fraction:number}){
   const {pairs,other,translations,place:at}=gridWork(m),p=step+fraction;
+  if(m.turn){
+    const c=at(m.turn.center),sign=m.turn.way==='逆'?-1:1;
+    return <>
+      <Sheet m={m} at={at}/>
+      {pairs.map(({from,to},i)=>{
+        if(p<=1+i)return null;
+        const f=Math.min(1,p-1-i),angle=f*sign*Math.PI/2;
+        const [x,y]=at(from),dx=x-c[0],dy=y-c[1];
+        const pos:Point=f===1?at(to):[c[0]+dx*Math.cos(angle)-dy*Math.sin(angle),c[1]+dx*Math.sin(angle)+dy*Math.cos(angle)];
+        const r=Math.hypot(dx,dy);
+        return <g key={i}>
+          {p<=i+2&&<g fill="none" stroke={rust} strokeWidth="3">
+            <path strokeDasharray="5 4" d={'M'+c+'L'+[x,y]+'A'+r+' '+r+' 0 0 '+(sign>0?1:0)+' '+pos}/>
+            <path d={'M'+c+'L'+pos}/>
+          </g>}
+          <Mark at={pos}/>
+        </g>;
+      })}
+      {p>pairs.length+1&&<g transform={'rotate('+(sign*90*Math.min(1,p-pairs.length-1))+' '+c.join(' ')+')'}>
+        <Lines paths={m.paths} at={at} color={green}/>
+      </g>}
+    </>;
+  }
   const shift=pairs.length?pairs.length+2:1;
   return <>
     <Sheet m={m} at={at}/>

@@ -166,6 +166,7 @@ import { BaseHeightsPicture } from './book-math-base-heights.tsx';
 import { MeasureTrapPicture } from './book-math-measure-trap.tsx';
 import { LatticeAreaPicture } from './book-math-lattice-area.tsx';
 import { AreaPartsPicture } from './book-math-area-parts.tsx';
+import { AreaPaintPicture } from './book-math-area-paint.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -315,6 +316,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'measureTrap': return <MeasureTrapPicture tool={tool} step={step} fraction={t}/>;
     case 'latticeArea': return <LatticeAreaPicture tool={tool} step={step} fraction={t}/>;
     case 'areaParts': return <AreaPartsPicture tool={tool} step={step} fraction={t}/>;
+    case 'areaPaint': return <AreaPaintPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

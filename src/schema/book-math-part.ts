@@ -1,9 +1,13 @@
 /** 数学小问的公开题面和格序。制包、安装与旧版编排共用，核对新画面无需推演旧动作。 */
 import type { z } from 'zod';
-import type { mathPart } from './book-math-lesson-source.ts';
+import type { instrumentPart } from './book-math-instrument-source.ts';
+import type { legacyPart } from './legacy-math/lesson-source.ts';
 import type { Links } from './book-math-network.ts';
 
-export type MathPart = z.infer<typeof mathPart>;
+export type InstrumentPart = z.infer<typeof instrumentPart>;
+type LegacyPart = z.infer<typeof legacyPart>;
+// 原有消费者要遍历混排的一组格，沿用统一的访问形状。源稿先按各自契约单独解析。
+export type MathPart = Omit<LegacyPart, 'tool'> & { tool: LegacyPart['tool'] | InstrumentPart['tool'] };
 export type MathTool = MathPart['tool'];
 export type MathBlank = MathPart['blanks'][number];
 export type MathPicture = { kind: 'mathLesson'; tool: MathTool; graph?: Links; piece?: Extract<MathBlank, { kind:'shade' }>['shape'];
@@ -16,6 +20,7 @@ export function mathMapping(parts: MathPart[], printed: string[]) {
 
 /** 听数题的公开答卷只有表宽。进入跟学后，才从这一问的首句还原示范。 */
 export function mathPicture({ tool, blanks, instrument }: MathPart, speech?: string): MathPicture {
+  if (tool.kind === 'instrument') return { kind: 'mathLesson', tool };
   const marks = blanks.find(b => b.kind === 'shade');
   const graph = tool.kind === 'network' && blanks[0]?.kind === 'links' ? blanks[0] : undefined;
   const shown = tool.kind === 'placeValue' && tool.listen && speech !== undefined

@@ -1,0 +1,32 @@
+/**
+ * 纯随书数学小问。制稿可单独校验这一段，脚本名称、图形和玩法只归资源包。
+ * 观察问只跟学，有答格时可试做。参考答案和示范由整题另行核对，不传给程序。
+ */
+import { z } from 'zod';
+import { TeachingToolRefSchema } from './book-teaching-tool.ts';
+
+export const mathLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
+const pos = z.number().min(0).max(1000);
+const crop = z.tuple([pos, pos, pos, pos]).refine(([l, t, r, b]) => l < r && t < b);
+export const mathField = { label: mathLine(40), suffix: mathLine(12).optional() };
+export const mathChoiceField = z.strictObject({
+  ...mathField, kind: z.literal('choice'), choices: z.array(mathLine(22)).min(2).max(12)
+    .refine(options => new Set(options).size === options.length),
+  many: z.literal(true).optional(), onPage: z.literal(true).optional(), unmarked: mathLine(22).optional(),
+});
+
+const allowed = '随书教具只用单选和手写数字，有答格时须同时支持跟学和答卷';
+const blank = z.discriminatedUnion('kind', [
+  z.strictObject({ ...mathField, kind: z.literal('digits') }),
+  mathChoiceField.refine(field => !field.many, allowed),
+], { error: allowed });
+
+export const instrumentPart = z.strictObject({
+  // 同一序号的解法成组核对。两格分别取自不同解法时不能判为完成。
+  coupled: z.literal(true).optional(), calculator: z.never().optional(),
+  prompt: mathLine(160), crop: crop.optional(), form: z.never().optional(),
+  tool: z.strictObject({ kind: z.literal('instrument'), ref: TeachingToolRefSchema }),
+  lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
+  // 混排题稿在内存中可保留空属性，写入任何值都属于重复绑定。
+  instrument: z.never({ error: '同一小问只能引用一份随书教具' }).optional(),
+}).refine(p => p.tool.ref.modes.length === (p.blanks.length ? 2 : 1), allowed);

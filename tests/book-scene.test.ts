@@ -493,6 +493,22 @@ try {
     width:336, height:691, sun:.077, front:.154, back:.332, follow:.429, left:.613, right:.775, walk:.878, rest:.962 } };
   const gooseline: LandscapeDesign = { ...controls, renderer:'gooseline', art:{
     width:747, height:842, chill:.095, yellow:.169, fall:.251, look:.363, sky:.446, south:.55, wedge:.647, row:.808, far:.949 } };
+  const moonboat: LandscapeDesign = { ...controls, renderer:'moonboat', art:{
+    width:746, height:2014, dusk:.101, arc:.259, tips:.461, aboard:.646, stars:.824, deep:.965 } };
+  const snowprints: LandscapeDesign = { ...controls, renderer:'snowprints', art:{
+    width:746, height:2120, flakes:.093, white:.169, arrive:.238, chick:.326, pup:.423, duck:.513, foal:.609, trail:.724, burrow:.848, sleep:.956 } };
+  const rainpair: LandscapeDesign = { ...controls, renderer:'rainpair', art:{
+    width:745, height:1059, cloud:.067, fall:.156, speak:.247, meadow:.382, dry:.53, land:.613, richer:.739, shoot:.827, bloom:.915, green:.976 } };
+  const seasonwheel: LandscapeDesign = { ...controls, renderer:'seasonwheel', sound:{ ...controls.sound, second:{ far:{...controls.sound.far,loop:[60,71]}, near:{...controls.sound.near,loop:[60,71]} } }, art:{
+    width:981, height:702, soil:.057, bud:.14, bird:.215, lily:.322, frog:.413, rice:.533, bow:.626, frost:.745, belly:.829, winter:.958 } };
+  const tails: LandscapeDesign = { ...controls, renderer:'tails', art:{
+    width:651, height:568, first:.055, ask:.221, long:.319, short:.411, umbrella:.508, next:.604, choice:.711, curve:.783, flat:.861, fan:.961 } };
+  const couplets: LandscapeDesign = { ...controls, renderer:'couplets', art:{
+    width:746, height:364, mist:.059, rain:.208, wind:.344, flower:.466, voice:.618, lake:.769, willow:.928 } };
+  const groves: LandscapeDesign = { ...controls, renderer:'groves', art:{
+    width:747, height:805, light:.083, field:.172, one:.281, two:.374, three:.462, pair:.552, grove:.642, alone:.778, together:.884, gold:.953 } };
+  const dayarc: LandscapeDesign = { ...controls, renderer:'dayarc', art:{
+    width:746, height:1060, sky:.091, count:.242, five:.373, earth:.558, sun:.707, moon:.932 } };
   const shelves = [[secondFolder,secondSha],[thirdFolder,thirdSha],[springFolder,springSha],
     [fourthFolder,fourthSha],[lowerFolder,lowerSha],[fifthFolder,fifthSha],
     [fifthSpringFolder,fifthSpringSha],
@@ -556,6 +572,14 @@ try {
     [67,'江南',lotusfish],
     [91,'影子',sunshadow],
     [65,'秋天',gooseline],
+    [89,'小小的船',moonboat],
+    [69,'雪地里的小画家',snowprints],
+    [104,'雨点儿',rainpair],
+    [71,'四季',seasonwheel],
+    [100,'比尾巴',tails],
+    [78,'对韵歌',couplets],
+    [79,'日月明',groves],
+    [14,'金木水火土',dayarc],
     [97,'山居秋暝',pinebrook], [101,'白鹭',egret], [7,'桂花雨',osmanthus], [10,'落花生',peanut],
     [19,'冀中的地道战',tunnel], [27,'什么比猎豹的速度更快',speed], [71,'太阳',solar], [81,'慈母情深',sewing],
   ] as const) {
@@ -579,7 +603,8 @@ try {
       'grassland','lakesquall','bamboodoll','draftmark'].includes(design.renderer);
     const sixthSpring = ['newyear','porridge','shipwreck','sunday','rockbamboo','homeward','fishers','apricot',
       'gander','dayflow','springnight','distantgrass'].includes(design.renderer);
-    const firstAutumn = ['pebbles','lotusfish','sunshadow','gooseline'].includes(design.renderer);
+    const firstAutumn = ['moonboat','snowprints','rainpair','seasonwheel','tails','couplets','groves','dayarc',
+      'pebbles','lotusfish','sunshadow','gooseline'].includes(design.renderer);
     const [shelf, edition] = shelves[firstAutumn ? 9 : sixthSpring ? 8 : sixthAutumn ? 7 : fifthSpring ? 6 : fifth ? 5 : lower ? 4 : fourth ? 3 : spring ? 2 : third ? 1 : 0];
     const canvas = join(shelf, filename);
     const offer = (scene?: BookScene, book: string = edition) => bookFilm(dir, { ...index, sha256:book, lessons:[lesson] },
@@ -720,6 +745,14 @@ try {
   rejectArt(lotusfish, { rest:.904 });
   rejectArt(sunshadow, { rest:.878 });
   rejectArt(gooseline, { far:.808 });
+  rejectArt(moonboat, { deep:.824 });
+  rejectArt(snowprints, { sleep:.848 });
+  rejectArt(rainpair, { green:.915 });
+  rejectArt(seasonwheel, { winter:.829 });
+  rejectArt(tails, { fan:.861 });
+  rejectArt(couplets, { willow:.769 });
+  rejectArt(groves, { gold:.884 });
+  rejectArt(dayarc, { moon:.707 });
   rejectArt(sewing, { palm:.634 });
   rejectArt(sewing, { sew:.834 });
   rejectArt(sanqu, { shade:.38 });

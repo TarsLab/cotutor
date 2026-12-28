@@ -167,6 +167,21 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   lotusfish:[{ anchor:718, below:[376,1360], fold:(_local,lower) => 1-ease(1095,1306,lower) }],
   sunshadow:[{ anchor:d => 83+558*ease(.429,.57,d), below:[687,1214], avoid:(x,local) => (x>473 && local>240 && local<615) || (x<473 && local>737 && local<1103) || local>1217 }],
   gooseline:[{ anchor:0, below:[412,1130], avoid:(x,local) => (local<270 && x>318 && x<671) || (local>1185 && x<684), fold:(local) => ease(41,220,local) }],
+  // 一上第二批
+  moonboat:[{ anchor:0, bottom:680, avoid:(x,local) => local<71 && x<335 || (local>126 && local<236 && x>229 && x<714) }],
+  snowprints:[{ anchor:d => 765*ease(.67,.9,d), below:[718,1338], avoid:(x,local) => (local<278 && x>226 && x<852) || (local>1214 && x<611), fold:(local) => ease(157,393,local) }],
+  rainpair:[{ anchor:d => 721*ease(.345,.584,d), below:[584,1342], avoid:(x,local) => local<249 && local>94 && x>301 && x<711 || local>1215 && x<505, fold:(local) => ease(70,623,local) }],
+  seasonwheel:[
+    { anchor:d => 638*ease(.205,.681,d), avoid:(x,local) => (local<196 && x>320 && x<716) || (local>521 && local<841 && x>549) || (local>870 && x<405) },
+    { anchor:0, bottom:529, avoid:(x,local) => x>429 || local>508 },
+  ],
+  tails:[
+    { anchor:d => 140+484*ease(.272,.616,d), avoid:(x,local) => (local<238 && x>301 && x<709) || (local<95 && x>715) || (local>1206 && x<454) },
+    { anchor:0, bottom:463, avoid:(x,local) => x<486 || local>455 },
+  ],
+  couplets:[{ anchor:0, bottom:632, avoid:(x,local) => local<78 && x>671 }],
+  groves:[{ anchor:d => 235+303*ease(.438,.862,d), below:[367,1192], avoid:(x,local) => local>1218 && x<508, fold:(local) => ease(103,327,local) }],
+  dayarc:[{ anchor:457, below:[414,1094], avoid:(x,local) => local>1000 && x>604 || (local>1215 && x<529), fold:(_local,lower) => 1-ease(647,1028,lower) }],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

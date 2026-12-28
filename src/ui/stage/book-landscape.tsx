@@ -150,6 +150,14 @@ import { createPebblesPainter } from './pebbles-background.ts';
 import { createLotusfishPainter } from './lotusfish-background.ts';
 import { createSunshadowPainter } from './sunshadow-background.ts';
 import { createGooselinePainter } from './gooseline-background.ts';
+import { createMoonboatPainter } from './moonboat-background.ts';
+import { createSnowprintsPainter } from './snowprints-background.ts';
+import { createRainpairPainter } from './rainpair-background.ts';
+import { createSeasonwheelPainter } from './seasonwheel-background.ts';
+import { createTailsPainter } from './tails-background.ts';
+import { createCoupletsPainter } from './couplets-background.ts';
+import { createGrovesPainter } from './groves-background.ts';
+import { createDayarcPainter } from './dayarc-background.ts';
 import { createSewingPainter } from './sewing-background.ts';
 import { createPorterPainter } from './porter-background.ts';
 import { createButterflyPainter } from './butterfly-background.ts';
@@ -188,6 +196,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   gander:6, dayflow:2, springnight:1, distantgrass:1,
   newyear:5, porridge:3, shipwreck:7, sunday:4, rockbamboo:1, homeward:1, fishers:1, apricot:1,
   pebbles:2, lotusfish:1, sunshadow:1, gooseline:1,
+  moonboat:1, snowprints:1, rainpair:1, seasonwheel:2, tails:2, couplets:1, groves:1, dayarc:1,
   pinebrook:1, egret:2, osmanthus:2, peanut:2, tunnel:3, speed:2, solar:2, sewing:4,
 };
 
@@ -419,6 +428,14 @@ function painter(canvas: HTMLCanvasElement, ink: HTMLImageElement, d: LandscapeD
     case 'lotusfish': return createLotusfishPainter(canvas, ink, d.art, offset);
     case 'sunshadow': return createSunshadowPainter(canvas, ink, d.art, offset);
     case 'gooseline': return createGooselinePainter(canvas, ink, d.art, offset);
+    case 'moonboat': return createMoonboatPainter(canvas, ink, d.art, offset);
+    case 'snowprints': return createSnowprintsPainter(canvas, ink, d.art, offset);
+    case 'rainpair': return createRainpairPainter(canvas, ink, d.art, offset);
+    case 'seasonwheel': return createSeasonwheelPainter(canvas, ink, d.art, offset);
+    case 'tails': return createTailsPainter(canvas, ink, d.art, offset);
+    case 'couplets': return createCoupletsPainter(canvas, ink, d.art, offset);
+    case 'groves': return createGrovesPainter(canvas, ink, d.art, offset);
+    case 'dayarc': return createDayarcPainter(canvas, ink, d.art, offset);
     case 'pinebrook': return createPinebrookPainter(canvas, ink, d.art);
     case 'egret': return createEgretPainter(canvas, ink, d.art, offset);
     case 'osmanthus': return createOsmanthusPainter(canvas, ink, d.art, offset);

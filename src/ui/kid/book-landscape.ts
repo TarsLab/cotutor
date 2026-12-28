@@ -342,6 +342,7 @@ export const LANDSCAPE_JS = String.raw`
       'gander', 'dayflow', 'springnight', 'distantgrass',
       'newyear', 'porridge', 'shipwreck', 'sunday', 'rockbamboo', 'homeward', 'fishers', 'apricot',
       'pebbles', 'lotusfish', 'sunshadow', 'gooseline',
+      'moonboat', 'snowprints', 'rainpair', 'seasonwheel', 'tails', 'couplets', 'groves', 'dayarc',
       'pinebrook', 'egret', 'osmanthus', 'peanut', 'tunnel', 'speed', 'solar', 'sewing'].includes(design.renderer));
     $('#landscape-left').textContent = slider.left;
     $('#landscape-middle').textContent = slider.middle ?? '';

@@ -1000,6 +1000,56 @@ const gooseline = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.chill,a.yellow,a.fall,a.look,a.sky,.5,a.south,a.wedge,a.row,a.far,1),
   '枝上黄叶先落，再抬头看同一群雁展开成人字和一字');
 
+// 一上第二批。原画尺寸与观察顺序逐篇校验。
+const moonboat = z.strictObject({
+  renderer:z.literal('moonboat'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(2014),
+    dusk:unit, arc:unit, tips:unit, aboard:unit, stars:unit, deep:unit }),
+}).refine(({art:a}) => inOrder(0,a.dusk,a.arc,a.tips,.5,a.aboard,a.stars,a.deep,1),
+  '两头尖先入画，靠近月牙后身边的星星移得更快');
+const snowprints = z.strictObject({
+  renderer:z.literal('snowprints'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(2120),
+    flakes:unit, white:unit, arrive:unit, chick:unit, pup:unit, duck:unit, foal:unit, trail:unit, burrow:unit, sleep:unit }),
+}).refine(({art:a}) => inOrder(0,a.flakes,a.white,a.arrive,a.chick,a.pup,.5,a.duck,a.foal,a.trail,a.burrow,a.sleep,1),
+  '每组足迹在脚掌落地后出现，先竹叶、梅花、枫叶、月牙，再到青蛙洞口');
+const rainpair = z.strictObject({
+  renderer:z.literal('rainpair'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(745), height:z.literal(1059),
+    cloud:unit, fall:unit, speak:unit, meadow:unit, dry:unit, land:unit, richer:unit, shoot:unit, bloom:unit, green:unit }),
+}).refine(({art:a}) => inOrder(0,a.cloud,a.fall,a.speak,a.meadow,.5,a.dry,a.land,a.richer,a.shoot,a.bloom,a.green,1),
+  '两颗雨点各有去处，原本有花的一边加深颜色，空地一边先长芽再开放');
+const seasonwheel = z.strictObject({
+  renderer:z.literal('seasonwheel'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(981), height:z.literal(702),
+    soil:unit, bud:unit, bird:unit, lily:unit, frog:unit, rice:unit, bow:unit, frost:unit, belly:unit, winter:unit }),
+}).refine(({art:a}) => inOrder(0,a.soil,a.bud,a.bird,a.lily,a.frog,.5,a.rice,a.bow,a.frost,a.belly,a.winter,1),
+  '草芽、荷叶、谷穗和雪人按四节诗出现，先鞠躬再挺起肚子');
+const tails = z.strictObject({
+  renderer:z.literal('tails'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(651), height:z.literal(568),
+    first:unit, ask:unit, long:unit, short:unit, umbrella:unit, next:unit, choice:unit, curve:unit, flat:unit, fan:unit }),
+}).refine(({art:a}) => inOrder(0,a.first,a.ask,a.long,a.short,.5,a.umbrella,a.next,a.choice,a.curve,a.flat,a.fan,1),
+  '每组三问先留在同一景别，答句才靠近对应的尾巴，最后孔雀开屏');
+const couplets = z.strictObject({
+  renderer:z.literal('couplets'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(364),
+    mist:unit, rain:unit, wind:unit, flower:unit, voice:unit, lake:unit, willow:unit }),
+}).refine(({art:a}) => inOrder(0,a.mist,a.rain,a.wind,a.flower,.5,a.voice,a.lake,a.willow,1),
+  '成对观察云雨、雪风、花树、鸟虫、山水和柳桃，近枝与远山的位移不同');
+const groves = z.strictObject({
+  renderer:z.literal('groves'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(747), height:z.literal(805),
+    light:unit, field:unit, one:unit, two:unit, three:unit, pair:unit, grove:unit, alone:unit, together:unit, gold:unit }),
+}).refine(({art:a}) => inOrder(0,a.light,a.field,a.one,a.two,a.three,.5,a.pair,a.grove,a.alone,a.together,a.gold,1),
+  '同一棵树从独木到林再到森，回到独木再让伙伴种出的树长高');
+const dayarc = z.strictObject({
+  renderer:z.literal('dayarc'), ...controls, sound:sound,
+  art:z.strictObject({ width:z.literal(746), height:z.literal(1060),
+    sky:unit, count:unit, five:unit, earth:unit, sun:unit, moon:unit }),
+}).refine(({art:a}) => inOrder(0,a.sky,a.count,a.five,.5,a.earth,a.sun,a.moon,1),
+  '五重山从远到近依次显露，山坡与行人不动，抬头看日月交替');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -1023,6 +1073,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   gander, dayflow, springnight, distantgrass,
   newyear, porridge, shipwreck, sunday, rockbamboo, homeward, fishers, apricot,
   pebbles, lotusfish, sunshadow, gooseline,
+  moonboat, snowprints, rainpair, seasonwheel, tails, couplets, groves, dayarc,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

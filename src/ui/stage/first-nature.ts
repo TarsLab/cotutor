@@ -13,6 +13,21 @@ export function bloom(p:Pen,x:number,y:number,rx:number,ry:number,tone:string,ti
   p.fillStyle=g;p.fillRect(-1,-1,2,2);p.restore();
 }
 
+/** 只晕开原插图的四边。画布建立时调用一次，保留画中白衣、雪地和眼白。 */
+export function softEdges(pic:HTMLCanvasElement,margin:number) {
+  const p=pic.getContext('2d')!;
+  p.save();p.globalCompositeOperation='destination-in';
+  for(const vertical of [false,true]){
+    const n=vertical?pic.height:pic.width;
+    const stop=Math.min(.5,margin/n);
+    const wash=p.createLinearGradient(0,0,vertical?0:n,vertical?n:0);
+    wash.addColorStop(0,'#0000');wash.addColorStop(stop,'#000');
+    wash.addColorStop(1-stop,'#000');wash.addColorStop(1,'#0000');
+    p.fillStyle=wash;p.fillRect(0,0,pic.width,pic.height);
+  }
+  p.restore();return pic;
+}
+
 export function carplet(p:Pen,t:number,red=true,side=false) {
   const swish=sin(6.2*t),sweep=sin(6.2*t-1.4);
   const dark=red?'#7b2533':'#143f4a',ember=red?'#d84d3a':'#395b63',tan=red?'#ed8554':'#80a59d';

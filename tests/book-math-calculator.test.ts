@@ -35,3 +35,33 @@ assert.ok(mathPart.safeParse(p).success);
 assert.ok(!mathPart.safeParse({...p,calculator:{result:123}}).success);
 assert.ok(!mathPart.safeParse({...p,blanks:[{...p.blanks[0],digits:'123'}]}).success);
 console.log('乘法计算器、十七位积和长数输入通过');
+
+import { pressDecimal } from '../src/schema/book-math-calculator.ts';
+import { divideDecimals } from '../src/schema/book-math-decimal-quotient.ts';
+const press=(s:string,op:'×'|'÷'='×')=>[...s].reduce((v,c)=>pressDecimal(v,c,op),'');
+assert.equal(press('.1×.2＝'),'0.1×0.2＝0.02');
+assert.equal(press('3.3333×6666.7＝'),'3.3333×6666.7＝22222.11111');
+assert.equal(press('3..3×6.7＝'),'3.3×6.7＝22.11');
+assert.equal(press('11×0＝.'),'0.');
+assert.equal(press('11×.'),'11×0.');
+assert.equal(pressDecimal('3.3×6.7＝22.11','退格','×'),'3.3×6.7');
+assert.equal(press('3÷0＝','÷'),'3÷0');
+assert.equal(press('3÷11＝','÷'),'3÷11＝0.2727272727272727…');
+assert.equal(press('3÷.75＝','÷'),'3÷0.75＝4');
+assert.equal(divideDecimals('1','7')?.cycle,'142857');
+assert.equal(divideDecimals('0.5','0.6')?.start,1);
+assert.equal(divideDecimals('134','99',1)?.cycle,'');
+assert.equal(divideDecimals('3','1.2')?.display,'2.5');
+assert.equal(divideDecimals('99','0.10')?.display,'990');
+assert.equal(divideDecimals('0','10')?.display,'0');
+assert.equal(divideDecimals('22','0'),undefined);
+for(let i=1;i<=99;i++)for(let j=1;j<=120;j++){
+  const v=divideDecimals(String(i),String(j))!;
+  const raw=BigInt(v.whole+v.decimals),scale=10n**BigInt(v.decimals.length);
+  assert.equal(raw,BigInt(i)*scale/BigInt(j));
+  if(v.start!==undefined){
+    const r0=i%j;
+    assert.equal(v.rows[v.start+v.cycle.length-1].remainder,v.start?v.rows[v.start-1].remainder:String(r0));
+  }
+}
+console.log('小数乘除按键、连续余数、循环节和截取位数通过');

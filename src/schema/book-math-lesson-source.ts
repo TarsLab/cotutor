@@ -250,7 +250,7 @@ const blank = z.discriminatedUnion('kind', [
 export const mathGroupLimit = 18;
 export const mathPart = z.strictObject({
   // 同一序号的写法必须成组使用，例如 1+3 和 2+2 都可以，不能任选一格拼成 1+2。
-  coupled: z.literal(true).optional(), calculator: z.enum(['计算', '验算']).optional(),
+  coupled: z.literal(true).optional(), calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
   prompt: text(160), crop: crop.optional(), form: z.array(text(35)).min(1).max(5).optional(), tool, lines: z.int().min(1).max(3), blanks: z.array(blank).max(mathGroupLimit),
 }).refine(p => p.blanks.length <= 9 || p.tool.kind === 'numberWorkshop' && p.tool.mode === '举数' || p.tool.kind === 'divisionPuzzle' || p.tool.kind === 'productPuzzle' || p.tool.kind === 'lattice' || p.tool.kind === 'longDivision' && p.tool.paper === 'digits' ||
   p.tool.kind === 'longProduct' && (p.tool.paper === 'align' || p.tool.paper === 'digits'),

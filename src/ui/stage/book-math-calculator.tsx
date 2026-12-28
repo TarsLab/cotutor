@@ -1,23 +1,25 @@
-/** 答卷上的乘法计算器和长数格。键盘与试算结果只留在手边，收卷保留手动填写的一行。 */
+/** 答卷上的试算器和长数格。键盘与试算结果只留在手边，收卷保留手动填写的一行。 */
 import { useState } from 'react';
-import { longDigits, pressProduct } from '../../schema/book-math-calculator.ts';
+import { longDigits, pressProduct, pressDecimal } from '../../schema/book-math-calculator.ts';
 import { serialInk } from '../../schema/book-math-code.ts';
 import type { BookInk } from '../../schema/index.ts';
 import './book-math-calculator.css';
 
-export function Calculator({ mode }: { mode: '计算' | '验算' }) {
+export function Calculator({ mode }: { mode: '计算' | '验算' | '小数乘法' | '小数除法' }) {
   const [current, write] = useState('');
   const [input, result] = current.split('＝');
-  return <details data-paper-nav className="bk-calc">
-    <summary>{mode === '计算' ? '打开乘法计算器' : '我算过了，用计算器验算'}</summary>
+  const decimal=mode==='小数乘法'||mode==='小数除法',op=mode==='小数除法'?'÷':'×';
+  const press=(s:string,key:string)=>decimal?pressDecimal(s,key,op):pressProduct(s,key);
+  return <details data-decimal={decimal||undefined} data-paper-nav className="bk-calc">
+    <summary>{decimal?'打开'+mode+'计算器':mode === '计算' ? '打开乘法计算器' : '我算过了，用计算器验算'}</summary>
     <output aria-live="polite">
-      <span>{input || '输入两个乘数'}</span>
+      <span>{input || (op==='÷'?'输入被除数和除数':'输入两个乘数')}</span>
       <strong>＝{result}</strong>
     </output>
     <div className="bk-math-options">
-      {['7','8','9','清空','4','5','6','退格','1','2','3','×','0','＝'].map(key => <button key={key} type="button"
-        disabled={pressProduct(current, key) === current}
-        onClick={() => write(s => pressProduct(s, key))}>{key}</button>)}
+      {['7','8','9','清空','4','5','6','退格','1','2','3',op,'0',...decimal?['.']:[],'＝'].map(key => <button key={key} type="button"
+        disabled={press(current, key) === current}
+        onClick={() => write(s => press(s, key))}>{key}</button>)}
     </div>
   </details>;
 }

@@ -9,6 +9,7 @@
 .bk-calc .bk-math-options button,.bk-long-digits .bk-math-options button { padding:0; min-height:42px; min-width:0; touch-action:manipulation; }
 .bk-calc button:nth-last-child(-n+2) { grid-column:span 2; }
 .bk-calc button:nth-child(4n) { font-size:16px; }
+.bk-calc[data-decimal] button:nth-last-child(2) { grid-column:span 1; }
 .bk-calc button:last-child { color:white; background:#137564; border-color:#137564; }
 .bk-math-field[data-blank=longDigits] { width:100%; flex-direction:column; }
 .bk-long-digits { margin-top:0; }

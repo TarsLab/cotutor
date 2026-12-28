@@ -155,6 +155,7 @@ import { rateStripDrawing } from './book-math-rate-strip.ts';
 import { tierCostDrawing } from './book-math-tier-cost.ts';
 import { decimalDivideDrawing } from './book-math-decimal-divide.ts';
 import { cycleStripDrawing } from './book-math-cycle-strip.ts';
+import { wholePortionsDrawing } from './book-math-whole-portions.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -630,6 +631,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'cycleStrip':
       cycleStripDrawing(tool, drawing);
+      break;
+    case 'wholePortions':
+      wholePortionsDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

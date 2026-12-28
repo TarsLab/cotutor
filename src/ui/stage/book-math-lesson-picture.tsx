@@ -156,6 +156,7 @@ import { TryValuesPicture } from './book-math-try-values.tsx';
 import { EqualPanPicture } from './book-math-equal-pan.tsx';
 import { AreaLettersPicture } from './book-math-area-letters.tsx';
 import { GrowthRowsPicture } from './book-math-growth-rows.tsx';
+import { PairGraphPicture } from './book-math-pair-graph.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -295,6 +296,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'equalPan': return <EqualPanPicture tool={tool} step={step} fraction={t}/>;
     case 'areaLetters': return <AreaLettersPicture tool={tool} step={step} fraction={t}/>;
     case 'growthRows': return <GrowthRowsPicture tool={tool} step={step} fraction={t}/>;
+    case 'pairGraph': return <PairGraphPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

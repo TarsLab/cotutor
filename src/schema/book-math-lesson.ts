@@ -166,6 +166,7 @@ import { tryValuesDrawing } from './book-math-try-values.ts';
 import { equalPanDrawing } from './book-math-equal-pan.ts';
 import { areaLettersDrawing } from './book-math-area-letters.ts';
 import { growthRowsDrawing } from './book-math-growth-rows.ts';
+import { pairGraphDrawing } from './book-math-pair-graph.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -671,6 +672,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'growthRows':
       growthRowsDrawing(tool, drawing);
+      break;
+    case 'pairGraph':
+      pairGraphDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

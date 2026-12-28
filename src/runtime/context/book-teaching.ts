@@ -93,7 +93,7 @@ import { readLinks } from '../../schema/book-math-network.ts';
 import { segmentEnds } from '../../schema/book-math-ruler.ts';
 import { faceMarks, faceNames } from '../../schema/book-math-fold.ts';
 import { serialDigits } from '../../schema/book-math-code.ts';
-import { mathMark } from '../../schema/book-math-lesson.ts';
+import { mathMark, mathPrintedText } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
@@ -635,6 +635,10 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       return position + '尺与图一起缩放，用图内刻度数小格。' + measured;
     }
     const chosen = mathMark(slot.blank, strokes);
+    if (chosen && slot.blank.kind === 'decimalKeys') {
+      const printed = mathPrintedText(slot.blank, chosen);
+      return position + '孩子填了「' + printed + '」。' + (printed !== chosen ? '省略号由题面提供。' : '');
+    }
     return position +
       (chosen && slot.blank.kind === 'shade' ? '孩子涂的数量是「' + chosen + '」' +
         (slot.blank.colors ? '，先红后蓝。' : '。') : chosen ? '孩子选的是「' + chosen + '」。' : '');

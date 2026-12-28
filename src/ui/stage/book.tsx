@@ -70,7 +70,7 @@ import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
 import { integerRows, readRing } from '../../schema/book-math-integer-rings.ts';
-import { mathMark } from '../../schema/book-math-lesson.ts';
+import { mathMark, mathPrintedText } from '../../schema/book-math-lesson.ts';
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
@@ -724,7 +724,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
     const oral = c.option ? mathMark(c.option, strokes) : c.response === 'question' && decodeOral(strokes);
     if (!oral || c.option?.kind === 'choice' && c.option.unmarked === oral) return;
-    const text = c.option ? oral : oral.replace(/[?？]$/, '') || oral;
+    const text = c.option ? mathPrintedText(c.option, oral) : oral.replace(/[?？]$/, '') || oral;
     const [l, t, r, b] = c.box;
     const x = (l + r) / 2, y = (t + b) / 2;
     // 数位表内的名称有时竖印在很窄的一列，孩子填的词和书上同向。

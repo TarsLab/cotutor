@@ -190,7 +190,7 @@ import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { independentSteps, mathText, reduceExpression } from './book-math-order.ts';
-import { mathMapping, type MathPart } from './book-math-lesson.ts';
+import { mathMapping, mathPrintedText, type MathPart } from './book-math-lesson.ts';
 
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
 const pos = z.number().min(0).max(1000);
@@ -425,10 +425,12 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       if (b.kind === 'digits' && values.some(v => !/^\d+$/.test(v))) return '数字格的依据不是整数';
       if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {
         if (writes.some(w=>w.at===id)) return '留空选项不用示范笔迹';
-      } else if (printed.includes(id) && !writes.some(w => w.at === id && w.text === values[0])) return '原格示范与核对依据不符';
+      } else if (printed.includes(id) && !writes.some(w => w.at === id && w.text === mathPrintedText(b, values[0]))) return '原格示范与核对依据不符';
     }
-    if (writes.some(w => !printed.includes(w.at) || !fields[i].includes(cells.indexOf(w.at)) ||
-        keys[cells.indexOf(w.at)]?.[0] !== w.text)) return '示范须对应本问原格';
+    if (writes.some(w => {
+      const j = fields[i].indexOf(cells.indexOf(w.at));
+      return !printed.includes(w.at) || j < 0 || mathPrintedText(part.blanks[j], expected[j]) !== w.text;
+    })) return '示范须对应本问原格';
     if (part.form && (part.tool.kind !== 'order' || part.blanks.some(b => b.kind === 'choice' || b.kind === 'faces' || b.suffix) ||
         part.form.some(row => !/^=[0-9+−×÷()（）\[\]□]*□[0-9+−×÷()（）\[\]□]*$/.test(row)) ||
         part.form.join('').split('□').length - 1 !== part.blanks.length))

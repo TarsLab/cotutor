@@ -817,6 +817,10 @@ export function toggleChoice(blank: Option, ink: [number, number][][], index: nu
 /** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
 export const localMathBlank = (blank: MathBlank) =>
   blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
+/** 循环小数展开时，孩子只填数字。省略号由答卷提供，回到原页、读给老师和示范时都要保留。 */
+export function mathPrintedText(blank: MathBlank, value: string) {
+  return blank.kind === 'decimalKeys' && blank.mode === '原样' && blank.suffix === '…' ? value + '…' : value;
+}
 export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'outline') return outlineMark(blank, strokes);
   if (blank.kind === 'mosaicTiles') return tileMark(blank, strokes);

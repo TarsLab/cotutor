@@ -28,11 +28,14 @@ export function checkLessonChunks(raw) {
     }
   }
   const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/book-math-lesson-picture', 'book-math-lesson-paper', 'book-math-scratch', 'book-lesson-picture'];
-  const entries = panels.map(name => {
+  function entryOf(name) {
     const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
     if (!entry) throw Error(name + ' 缺少按需入口');
     return entry;
-  });
+  }
+  const entries = panels.map(entryOf);
+  // 读题探究、猜算式和倍数总结没有随书脚本，仍应各自按需打开。
+  for (const name of ['book-explore-guide', 'book-study-guide', 'book-multiples-picture']) entryOf(name);
   const basic = js.find(file => raw[file].entryPoint?.endsWith('/stage/book-instrument-paper.tsx'));
   if (!basic) throw Error('book-instrument-paper 缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
@@ -40,6 +43,8 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
+        if (root === entries[0] && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
+          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         if (root !== entries[2] && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
             input.includes('/stage/legacy-math/') && !(root === entries[3] && input.endsWith('/legacy-math/paper-mode.ts'))))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);

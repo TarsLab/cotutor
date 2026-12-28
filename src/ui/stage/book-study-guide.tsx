@@ -2,10 +2,14 @@
  * 单元复习的跟学教具。活动图和已讲板书采用同一组行列和手指坐标。
  * 空格按讲解进度填入，独立书写的答案和孩子的涂画都不进入这里。
  */
+import { useState } from 'react';
+import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
 import { divisionCell, divisionPrinted, offset, overview, symbolValues, type Cell } from '../../schema/book-study.ts';
 import { bandX, bandY, triangleAt, tableAt, cardMove, divisionTarget, groupX, groupMove, type StudyPicture } from '../../schema/book-study-steps.ts';
 import { multiplicationFact, num, product, quotient } from '../../schema/book-lesson-story.ts';
+import { Demo } from './book-lesson-notes.tsx';
+import './book-study-guide.css';
 
 const ink = '#173e4b', teal = '#08776d', mint = '#ccefe6', amber = '#a74b14', yellow = '#ffe19b', blue = '#245fb2';
 const at = (x: number, y: number) => 'translate(' + x + ' ' + y + ')';
@@ -180,7 +184,7 @@ type Guess = {
   choose?(r: number, c: number): void;
 };
 
-export function StudyTable({ index, step, fraction, demo, material: m, game }: Props<'divisionTable' | 'hideCell'> & { game?: Guess }) {
+function StudyTable({ index, step, fraction, demo, material: m, game }: Props<'divisionTable' | 'hideCell'> & { game?: Guess }) {
   const hide = 'cell' in m, last = hide ? -1 : overview(m);
   const [start, end] = hide ? [0, 1] : m.scan;
   const [r, c] = game?.selected ?? (hide ? m.cell : divisionTarget(m, index) ??
@@ -250,4 +254,22 @@ export function StudyIllustration({ picture, ...progress }: Omit<Scene, 'index'>
     case 'divisionTable': return index === 0 ? <Cards {...props} division fact={material.fact}/> : <StudyTable {...props} material={material}/>;
     case 'hideCell': return <StudyTable {...props} material={material}/>;
   }
+}
+
+// 开场读题稿里的示范。孩子自行选格后再按所选格求商，回看时不改动前面的示范。
+export function GuessTable({ frame, paused, material }: { material: StudyMaterial['hideCell']; frame: LessonFrame; paused: boolean }) {
+  const [choice, setChoice] = useState<{ selected: [number, number]; covered: boolean }>();
+  const game = choice ?? { selected: material.cell, covered: false };
+  const [r, c] = game.selected;
+  const choose = (row: number, col: number) => setChoice({ selected: [row, col], covered: !game.covered || r !== row || c !== col });
+  return <div className="bk-page-art">
+    <span className="bk-lesson-title">{frame.title}</span>
+    <svg viewBox="0 0 800 340" textAnchor="middle" aria-label="猜算式">
+      <StudyTable material={material} index={1} step={frame.step} fraction={-1} demo game={{ ...game, choose: paused ? undefined : choose }}/>
+    </svg>
+    <span className="bk-lesson-caption">{game.covered ? '看行找商，看列找除数' : frame.caption}</span>
+    <span className="bk-lesson-answer" aria-label="老师示范">
+      {!game.covered && frame.demo && <Demo lines={choice ? [quotient(r * c, c)] : frame.demo}/>}
+    </span>
+  </div>;
 }

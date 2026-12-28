@@ -39,8 +39,9 @@ if (content.pages.length === 97) assert.equal(total, 872, '整册逐问覆盖');
 const jsx = `
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { LessonGuide } from './src/ui/stage/book-lesson-guide.tsx';
+import { LessonGuide, preloadExploreGuide } from './src/ui/stage/book-lesson-guide.tsx';
 import { ExploreStart } from './src/ui/stage/book-explore-start.tsx';
+import { useIllustration } from './src/ui/stage/book-math-modules.ts';
 import { bindBookActivities } from './src/schema/book-activity.ts';
 const root = createRoot(document.getElementById('root'));
 const noop = () => {};
@@ -51,6 +52,7 @@ crop.width = 1600;
 crop.height = Math.round(crop.width * Math.SQRT2);
 const records = { image: { crop, sy: Math.SQRT2 }, save: noop };
 window.mount = async items => {
+  await Promise.all([preloadExploreGuide(), useIllustration.preload()]);
   window.items = items;
   bindBookActivities(() => Object.fromEntries(items.map(x => [x.zone, x.plan])));
 };

@@ -2,26 +2,13 @@
  * 跟学与回看共用的跳格、连线图。手势和图共用落点，数弧时逐段着色。
  * 线从花瓣边缘接到荷叶边缘，不穿过相邻的莲花。反向查找时从花开始画。
  */
-import type { Action } from '../../schema/book-lesson-story.ts';
+import { trackRise } from './book-lesson-area.ts';
 import { flowerCenter, landing, leafCenter, trackColors, type TrackPicture } from '../../schema/book-track-steps.ts';
 
 type Scene<T extends TrackPicture = TrackPicture> = { picture: T; step: number; fraction: number };
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const ink = '#173f4b';
-export const trackRise = 34;
 const arcHeight = (t: number) => 4 * trackRise * t * (1 - t);
-
-// 横滑以两行基线的中点分界，包括动物名、数字和弧顶。上下对齐时只接管指引线附近。
-export function trackArea(action: Action) {
-  if (action.gesture === 'tap') return;
-  const [x, y] = action.from;
-  const half = (landing(1, 0, 1)[1] - landing(0, 0, 1)[1]) / 2;
-  if (action.gesture === 'drag') {
-    return { left: x - half, right: x + half, top: Math.min(y, action.to[1]) - half,
-      bottom: Math.min(340, Math.max(y, action.to[1]) + half) };
-  }
-  return { left: 0, top: Math.max(0, y - half), right: 800, bottom: Math.min(340, y + half) };
-}
 
 function Tracks({ picture, step, fraction }: Scene<Extract<TrackPicture, { kind: 'tracks' }>>) {
   const { first, row, end, jump } = picture;

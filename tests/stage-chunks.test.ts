@@ -21,6 +21,10 @@ const lessons = {
   'paper.js': entry('book-lesson-paper'),
   'picture.js': entry('legacy-math/book-math-lesson-picture', 'drawing.js'),
   'fields.js': entry('book-math-lesson-paper', 'drawing.js'),
+  'explore.js': entry('book-explore-guide'),
+  'study.js': entry('book-study-guide'),
+  'multiples.js': entry('book-multiples-picture'),
+  'track.js': entry('book-track-picture'),
   'drawing.js': entry('book-math-compass'),
   'basic.js': entry('book-instrument-paper'),
   'scratch.js': entry('book-math-scratch'),
@@ -29,6 +33,10 @@ const lessons = {
 checkLessonChunks(lessons);
 for (const [file, name, spec] of [
   ['shared.js', 'book', 'guide.js'],
+  ['guide.js', 'book-lesson-guide', 'explore.js'],
+  ['guide.js', 'book-lesson-guide', 'study.js'],
+  ['guide.js', 'book-lesson-guide', 'multiples.js'],
+  ['guide.js', 'book-lesson-guide', 'track.js'],
   ['guide.js', 'book-lesson-guide', 'scratch.js'],
   ['guide.js', 'book-lesson-guide', 'illustration.js'],
   ['illustration.js', 'book-lesson-picture', 'picture.js'],

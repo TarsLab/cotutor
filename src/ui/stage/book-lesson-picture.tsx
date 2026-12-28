@@ -6,7 +6,7 @@ import {
   berryX, columnX, columnY, lotusX, objectX, petalPoint, sourcePitch, sourceX, trayPitch, trayX, weekY,
 } from '../../schema/book-lesson-geometry.ts';
 import type { LessonFrame, LessonPicture } from '../../schema/book-lesson-steps.ts';
-import { useMathPicture } from './book-math-modules.ts';
+import { LegacyMathIllustration } from './book-legacy-illustration.tsx';
 import { ExploreIllustration } from './book-explore-picture.tsx';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
 import { TrackScene } from './book-track-picture.tsx';
@@ -222,8 +222,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   const { picture } = frame;
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
-  const math = useMathPicture(picture.kind === 'mathLesson' && !picture.instrument && picture.tool.kind !== 'instrument');
-  if (picture.kind === 'mathLesson') return math && <math.MathLessonPicture drawing={frame.drawing} tool={picture.tool} graph={picture.graph} piece={picture.piece} {...progress}/>;
+  if (picture.kind === 'mathLesson') return <LegacyMathIllustration frame={frame} finished={finished} preview={preview}/>;
   if (picture.kind === 'explore') return <ExploreIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'review') return <ReviewIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'distance') return <DistanceIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
@@ -238,10 +237,8 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   if (picture.kind === 'arithmetic') return <ArithmeticIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'tracks' || picture.kind === 'pond') return <TrackScene picture={picture} {...progress}/>;
   if (picture.kind === 'word') return <WordIllustration picture={picture} {...progress}/>;
-  if (picture.kind === 'multiples') return <MultiplesIllustration picture={picture} step={frame.step}
-    fraction={finished ? 1 : preview ?? -1}/>;
-  if (picture.kind === 'reasoning') return <ReasoningIllustration picture={picture} step={frame.step}
-    fraction={finished ? 1 : preview ?? -1}/>;
+  if (picture.kind === 'multiples') return <MultiplesIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'reasoning') return <ReasoningIllustration picture={picture} {...progress}/>;
   const step = frame.step + (finished ? 1 : 0), fraction = preview ?? 0;
   switch (picture.kind) {
     case 'share': return <Share {...picture} step={step} fraction={fraction}/>;

@@ -171,6 +171,7 @@ import { hundredWindowDrawing, windowNumbersMark } from './book-math-hundred-win
 import { areaTransformDrawing } from './book-math-area-transform.ts';
 import { areaRulerDrawing, rulerFootMark } from './book-math-area-ruler.ts';
 import { areaNumbersDrawing } from './book-math-area-numbers.ts';
+import { areaUnitsDrawing } from './book-math-area-units.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -691,6 +692,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'areaNumbers':
       areaNumbersDrawing(tool, drawing);
+      break;
+    case 'areaUnits':
+      areaUnitsDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

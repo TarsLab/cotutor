@@ -43,6 +43,7 @@ import { describeTrial } from '../../schema/book-math-sample-log.ts';
 import { describeScheme } from '../../schema/book-math-chance-paint.ts';
 import { describeRolls } from '../../schema/book-math-dice-trial.ts';
 import { treeSummary } from '../../schema/book-math-planting.ts';
+import { describeBlade } from '../../schema/book-math-blade-turn.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -451,6 +452,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='chanceFill') return position+describeScheme(graph,strokes);
     if (graph.kind==='rollPaper') return position+describeRolls(graph,strokes);
     if (graph.kind==='treeRow') return position+treeSummary(graph,strokes);
+    if (graph.kind==='bladeInk') return position+describeBlade(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

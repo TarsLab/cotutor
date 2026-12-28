@@ -173,6 +173,7 @@ import { areaRulerDrawing, rulerFootMark } from './book-math-area-ruler.ts';
 import { areaNumbersDrawing } from './book-math-area-numbers.ts';
 import { areaUnitsDrawing } from './book-math-area-units.ts';
 import { baseHeightsDrawing } from './book-math-base-heights.ts';
+import { measureTrapDrawing } from './book-math-measure-trap.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -699,6 +700,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'baseHeights':
       baseHeightsDrawing(tool, drawing);
+      break;
+    case 'measureTrap':
+      measureTrapDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

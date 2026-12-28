@@ -182,6 +182,21 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   couplets:[{ anchor:0, bottom:632, avoid:(x,local) => local<78 && x>671 }],
   groves:[{ anchor:d => 235+303*ease(.438,.862,d), below:[367,1192], avoid:(x,local) => local>1218 && x<508, fold:(local) => ease(103,327,local) }],
   dayarc:[{ anchor:457, below:[414,1094], avoid:(x,local) => local>1000 && x>604 || (local>1215 && x<529), fold:(_local,lower) => 1-ease(647,1028,lower) }],
+  // 一下第一批
+  lotusleaf:[
+    { anchor:184, avoid:(x,local) => (local<207 && x>259 && x<793) || (local>731 && local<904 && x>596) || local>1218, fold:(local) => ease(208,557,local) },
+    { anchor:618, below:[82,1197], avoid:(_x,local) => local<476, fold:(_local,lower) => 1-ease(640,1256,lower) },
+  ],
+  stormsigns:[
+    { anchor:202, avoid:(x,local) => local<214 && x>311 && x<774 || local>902, fold:(local) => ease(91,517,local) },
+    { anchor:61, avoid:(_x,local) => local>656, fold:(local) => ease(66,533,local) },
+    { anchor:710, below:[75,1326], avoid:(_x,local) => local<730 || local>1308, fold:(_local,lower) => 1-ease(642,1317,lower) },
+  ],
+  duckweed:[{ anchor:678, below:[478,1286], avoid:(x,local) => local<269 && x>211 && x<789 || local<88 && x>685, fold:(_local,lower) => 1-ease(919,1309,lower) }],
+  magpies:[
+    { anchor:569, below:[310,1196], avoid:(x,local) => local<202 && x>338 && x<737 || (local>664 && x<460) || local>1217, fold:(_local,lower) => 1-ease(957,1260,lower) },
+    { anchor:0, bottom:337, carry:757, avoid:(_x,local) => local<380 },
+  ],
 };
 
 export function upperReading(page: WindowOnPaper, start: number, end: number, height: number, full: number) {

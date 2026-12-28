@@ -1050,6 +1050,35 @@ const dayarc = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.sky,a.count,a.five,.5,a.earth,a.sun,a.moon,1),
   '五重山从远到近依次显露，山坡与行人不动，抬头看日月交替');
 
+// 一下第一批。原画尺寸与观察顺序逐篇校验。
+const lotusleaf = z.strictObject({
+  renderer:z.literal('lotusleaf'), ...controls, sound:springBirds,
+  art:z.strictObject({ width:z.literal(715), height:z.literal(1436),
+    pond:unit, green:unit, cradle:unit, pearl:unit, landing:unit, wings:unit, stage:unit, song:unit, umbrella:unit, dive:unit, splash:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.pond,a.green,a.cradle,a.pearl,a.landing,a.wings,.5,a.stage,a.song,a.umbrella,a.dive,a.splash,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '沿着同一片荷叶看水珠滚动、蜻蜓落脚、青蛙歌唱和水下的鱼');
+const stormsigns = z.strictObject({
+  renderer:z.literal('stormsigns'), ...controls, sound:springBirds,
+  art:z.strictObject({ width:z.literal(1364), height:z.literal(1486),
+    dark:unit, bend:unit, skim:unit, low:unit, wet:unit, catch:unit, pool:unit, surface:unit, air:unit, leave:unit, ant:unit, carry:unit, run:unit, thunder:unit, rain:unit, downpour:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.dark,a.bend,a.skim,a.low,a.wet,a.catch,a.pool,a.surface,.5,a.air,a.leave,a.ant,a.carry,a.run,a.thunder,a.rain,a.downpour,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '先低飞、浮水和搬运，读到雷声后才落雨');
+const duckweed = z.strictObject({
+  renderer:z.literal('duckweed'), ...controls, sound:oneAccent,
+  art:z.strictObject({ width:z.literal(726), height:z.literal(643),
+    bank:unit, pole:unit, white:unit, turn:unit, reveal:unit, parted:unit, wake:unit }),
+}).refine(({art:a,sound:s,clock}) => inOrder(0,a.bank,a.pole,a.white,.5,a.turn,a.reveal,a.parted,a.wake,1)
+  && accentsFit(s,clock.marks.at(-1)!),
+  '船头推开浮萍，船后保留一条水路，未经过的水面不提前分开');
+const magpies = z.strictObject({
+  renderer:z.literal('magpies'), ...controls, sound:fourTracks,
+  art:z.strictObject({ width:z.literal(609), height:z.literal(571),
+    tree:unit, nest:unit, solo:unit, lone:unit, grow:unit, branch:unit, answer:unit, day:unit, fly:unit, dusk:unit, home:unit, sleep:unit, happy:unit }),
+}).refine(({art:a}) => inOrder(0,a.tree,a.nest,a.solo,a.lone,a.grow,a.branch,.5,a.answer,a.day,a.fly,a.dusk,a.home,a.sleep,a.happy,1),
+  '第一棵树和窝始终可辨，新邻居来了一起飞出，天黑后各自回窝');
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -1074,6 +1103,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   newyear, porridge, shipwreck, sunday, rockbamboo, homeward, fishers, apricot,
   pebbles, lotusfish, sunshadow, gooseline,
   moonboat, snowprints, rainpair, seasonwheel, tails, couplets, groves, dayarc,
+  lotusleaf, stormsigns, duckweed, magpies,
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

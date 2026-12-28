@@ -98,6 +98,34 @@ export function ripple(p:Pen,x:number,y:number,rx:number,ry:number,progress:numb
   p.restore();
 }
 
+/** 侧看的蜻蜓，四片膜翅绕胸部转动，足尖以停在叶尖的地方为原点。 */
+export function dragonfly(p:Pen,t:number,open:number,flying:number,red=true){
+  const shell=red?'#c04032':'#247484',joint=red?'#ed7d55':'#71b3ae';
+  const beat=sin(t*31),spread=.11+.89*open;
+  p.save();p.translate(0,-16-6*flying);
+  const feather=(side:number,fore:boolean)=>{
+    const k=fore?1:.84;
+    p.save();p.translate(fore?-4:3,-4);p.scale(side*k,k);
+    p.rotate(-1.24+spread*(fore?.67:.93)+flying*(.46*beat-.23)+(side===-1?.13:-.11));
+    p.scale(.47+.53*spread,1);
+    shape(p,'M0 0C14 -9 61 -12 69 -3C71 8 19 8 0 0Z',
+      wash(p,-9,7,'#fffffff2','#bce3ec95','#cee8e5ac'),'#447883ad',.89);
+    stroke(p,'M4 -1Q45 -5 64 -3M12 -1L21 4M25 -3L34 4M40 -3L48 3M54 -3L60 1','#578fa791',.81);
+    dot(p,62,-5,4.2,.94,'#9c6349');p.restore();
+  };
+  feather(-1,true);feather(-1,false);
+  p.save();p.translate(6,0);p.rotate(-.129+.058*sin(t*2.2));
+  for(let j=0;j<8;j++)dot(p,4.5+j*6.2,-j*j*.11,4.9,3.5-.21*j,j%2?joint:shell,-.037*j);
+  p.restore();
+  for(let j=0;j<3;j++){
+    const x=6*j-7;
+    stroke(p,'M'+x+' 3l'+(j*4-7)+' 6l'+(2*j+1)+' '+(7-4*flying),'#4a4638',1.28);
+  }
+  dot(p,-2,-1,11,6.5,shell);feather(1,false);feather(1,true);
+  dot(p,-12,-1,8,7.9,joint);dot(p,-15,-3,5.2,5.5,'#542d25');dot(p,-16,-4.4,1.65,1.8,'#fff');
+  p.restore();
+}
+
 export function reeds(p:Pen,x:number,y:number,s:number,t:number){
   p.save();p.translate(x,y);p.scale(s,s);
   for(let j=0;j<11;j++)leaf(p,(j-5)*4,2,54+104*seed(j+34),7+9*seed(j+1),-2.75+j*.229+.065*sin(t+j*.38),j%2?'#799458':'#aabb63');

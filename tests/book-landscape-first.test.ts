@@ -16,6 +16,10 @@ import { answerTails } from '../src/ui/stage/tails-background.ts';
 import { coupleView } from '../src/ui/stage/couplets-background.ts';
 import { planting } from '../src/ui/stage/groves-background.ts';
 import { skySteps } from '../src/ui/stage/dayarc-background.ts';
+import { lotusView } from '../src/ui/stage/lotusleaf-background.ts';
+import { signsBeforeRain } from '../src/ui/stage/stormsigns-background.ts';
+import { boatPath, lilyGap } from '../src/ui/stage/duckweed-background.ts';
+import { neighbor } from '../src/ui/stage/magpies-background.ts';
 
 const jar = { width: 322 as const, height: 498 as const, find: .107, reach: .215, short: .345, think: .421, choose: .493, lift: .541,
   first: .626, second: .718, third: .81, high: .869, drink: .956 };
@@ -116,4 +120,49 @@ for(let i=0;i<=1000;i++){
   const {sun,moon,terrain}=skySteps(summit,i/1000);
   assert.ok(sun<.12||moon<.12);
   assert.ok(terrain.every((v,j)=>!j||v<=terrain[j-1]));
+}
+
+// 一下第一批。
+const pads = { width: 715, height: 1436,
+  pond: .047, green: .103, cradle: .194, pearl: .269, landing: .39, wings: .493,
+  stage: .626, song: .692, umbrella: .8, dive: .894, splash: .965 } as const;
+const storm = { width: 1364, height: 1486,
+  dark: .055, bend: .102, skim: .155, low: .207, wet: .281, catch: .346,
+  pool: .386, surface: .446, air: .538, leave: .6, ant: .655, carry: .748, run: .829, thunder: .884, rain: .949, downpour: .982 } as const;
+const path = { width: 726, height: 643,
+  bank: .089, pole: .25, white: .443, turn: .58, reveal: .729, parted: .911,
+  wake: .984 } as const;
+const birds = { width: 609, height: 571,
+  tree: .093, nest: .153, solo: .203, lone: .276, grow: .38, branch: .462,
+  answer: .536, day: .642, fly: .731, dusk: .788, home: .874, sleep: .934, happy: .975 } as const;
+assert.equal(lotusView(pads,pads.cradle).perched,0);
+assert.equal(lotusView(pads,pads.landing).perched,1);
+assert.equal(lotusView(pads,pads.wings).open,1);
+assert.equal(lotusView(pads,pads.wings).frog,0);
+assert.equal(lotusView(pads,pads.stage).frog,1);
+assert.ok(lotusView(pads,pads.song).song > .9);
+assert.ok(lotusView(pads,pads.song).face > 0 && lotusView(pads,pads.dive).under);
+assert.equal(signsBeforeRain(storm,storm.low).first,1);
+assert.equal(signsBeforeRain(storm,storm.low).second,0);
+assert.equal(signsBeforeRain(storm,storm.air).second,1);
+assert.equal(signsBeforeRain(storm,storm.air).third,0);
+assert.equal(signsBeforeRain(storm,storm.carry).third,1);
+assert.equal(signsBeforeRain(storm,storm.thunder).rain,0);
+assert.equal(signsBeforeRain(storm,storm.downpour).rain,1);
+assert.equal(boatPath(path,path.pole).pick,0);
+assert.equal(boatPath(path,path.white).pick,1);
+const groupAt = (d:number) => [0,1,2,3,4].map(j=>neighbor(birds,d,j));
+assert.deepEqual(groupAt(birds.lone).map(q=>q.tree),[1,0,0,0,0]);
+assert.deepEqual(groupAt(birds.lone).map(q=>q.nest),[1,0,0,0,0]);
+assert.deepEqual(groupAt(birds.lone).map(q=>q.bird),[1,0,0,0,0]);
+assert.ok(groupAt(birds.day).every(q=>q.nest===1&&q.bird===1&&q.air===0));
+assert.ok(groupAt(birds.fly+.025).every(q=>q.air===1));
+assert.ok(groupAt(birds.sleep).every(q=>q.home===1&&q.air===0&&q.eye===0));
+for(let i=0;i<=1000;i++) {
+  const d=i/1000, {push}=boatPath(path,d);
+  assert.ok(push >= boatPath(path,d-.001).push);
+  assert.equal(lilyGap(push+.2,push),0,'船头尚未到达');
+  if(push>.26)assert.ok(lilyGap(push-.25,push)>.8,'船后应留着水路');
+  if(d<=storm.thunder)assert.equal(signsBeforeRain(storm,d).rain,0);
+  assert.ok(groupAt(d).every(q=>q.tree>=q.nest&&q.nest>=q.bird&&q.out>=q.home));
 }

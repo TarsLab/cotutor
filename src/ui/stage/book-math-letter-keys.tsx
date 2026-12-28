@@ -39,8 +39,8 @@ export function LetterKeys({cell,id,ink,open,toggle,disabled,onChange}:{
         {shown&&<span className="bk-letter-caret" data-paper-nav/>}{value.slice(cursor)}</>}
     </button>
     {shown&&<div className="bk-letter-pad" data-paper-nav>
-      <div>{[...cell.letters].map(k=><button type="button" key={k} disabled={value.length>=letterLimit}
-        aria-label={'字母'+k} onClick={()=>press(k)}>{k}</button>)}</div>
+      {!!cell.letters&&<div>{[...cell.letters].map(k=><button type="button" key={k} disabled={value.length>=letterLimit}
+        aria-label={'字母'+k} onClick={()=>press(k)}>{k}</button>)}</div>}
       {[...'123+−456×÷789()0.²=','退格','←','→','收起'].map(k=>
         <button type="button" key={k} aria-label={k==='²'?'平方':k==='←'?'光标向左':k==='→'?'光标向右':k}
           disabled={k==='退格'||k==='←'?!cursor:k==='→'?cursor===value.length:k!=='收起'&&value.length>=letterLimit}

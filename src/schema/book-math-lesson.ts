@@ -175,6 +175,7 @@ import { areaUnitsDrawing } from './book-math-area-units.ts';
 import { baseHeightsDrawing } from './book-math-base-heights.ts';
 import { measureTrapDrawing } from './book-math-measure-trap.ts';
 import { latticeAreaDrawing, latticePathMark } from './book-math-lattice-area.ts';
+import { areaPartsDrawing } from './book-math-area-parts.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -707,6 +708,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'latticeArea':
       latticeAreaDrawing(tool, drawing);
+      break;
+    case 'areaParts':
+      areaPartsDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

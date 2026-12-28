@@ -171,6 +171,7 @@ import { areaUnitsTool, areaUnitsProblem } from './book-math-area-units-source.t
 import { baseHeightsTool, baseHeightsProblem } from './book-math-base-heights-source.ts';
 import { measureTrapTool, measureTrapProblem } from './book-math-measure-trap-source.ts';
 import { latticeAreaTool, latticeAreaProblem, latticePathShape } from './book-math-lattice-area-source.ts';
+import { areaPartsTool, areaPartsProblem } from './book-math-area-parts-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -193,7 +194,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, areaPartsTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -1073,6 +1074,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'latticeArea') {
       const issue = latticeAreaProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'areaParts') {
+      const issue = areaPartsProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

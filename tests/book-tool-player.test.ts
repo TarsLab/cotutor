@@ -7,7 +7,7 @@ import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teachi
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
-import { instrumentPaper } from '../src/ui/stage/legacy-math/paper-mode.ts';
+import { instrumentPaper, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
 
 const slider = { kind: 'slider', id: 'move', label: '滑动', min: -1, max: 1, step: .1, value: .2 };
@@ -109,11 +109,30 @@ const read = question('tiles', ['choice'], false);
 const mixed = [question('protractor', [], false), pure, draw, read, question('decimalShift', ['decimalKeys'], true)];
 assert.equal(paperMode(mixed), 'legacy');
 assert.ok(instrumentPaper(mixed));
-for (const difficult of [
-  question('stickTriangle', ['choice'], false), question('protractor', ['ray'], true),
-  question('barChart', ['barHeights'], false), question('longDivision', ['digits'], true),
-  question('fraction', ['digits','digits'], false), question('regroup', ['choice'], true),
-  question('decimalProduct', ['choice'], false), question('placeValue', ['digits'], true),
-  { ...read, instrument: undefined }, { ...draw, calculator: '计算' as const },
-]) assert.ok(!instrumentPaper([draw, difficult]));
+function withTool(kind: string, props: object, blanks: string[], paper = false): MathPart {
+  return { ...question(kind, blanks, paper), tool: { kind, ...props } } as MathPart;
+}
+
+// 一样的题面按本问实际出现的控件分流。只读数时能换随书量角器，画射线必须保留原笔。
+for (const [row, expected] of [
+  [question('stickTriangle', ['choice'], false), ['trials']],
+  [question('protractor', ['ray'], true), ['measure']],
+  [question('protractor', ['digits'], true), []],
+  [question('barChart', ['barHeights'], false), ['table']],
+  [withTool('longDivision', { paper: 'digits' }, ['digits']), ['columns']],
+  [withTool('fraction', { asks: ['top','bottom'] }, ['digits','digits']), ['pairs']],
+  [withTool('fraction', { asks: ['count'] }, ['digits']), []],
+  [question('regroup', ['choice'], true), ['mark']],
+  [withTool('decimalProduct', { mode: '点位' }, ['choice']), ['mark']],
+  [question('placeValue', ['digits'], true), ['place']],
+  [withTool('rectangle', { lab: false }, ['digits']), []],
+  [withTool('rectangle', { lab: true }, ['digits']), ['trials']],
+  [question('stickTriangle', ['links','links'], true), ['links']],
+  [question('barChart', [], false), []],
+  [{ ...draw, calculator: '计算' as const }, ['calculator']],
+] as const) {
+  assert.deepEqual(paperCapabilities(row), expected, row.tool.kind);
+  assert.equal(instrumentPaper([draw, row]), !expected.length, row.tool.kind);
+}
+assert.ok(!instrumentPaper([draw, { ...read, instrument: undefined }]));
 assert.equal(paperMode([{ ...pure, blanks: question('protractor', ['ray'], true).blanks }]), 'custom');

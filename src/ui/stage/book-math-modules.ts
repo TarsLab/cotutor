@@ -1,4 +1,5 @@
 /** 逐问数学按小问和用途选入口。随书画面无需加载旧画笔和程序，示范后的草稿也可独立打开。 */
+import { useEffect, useState } from 'react';
 import { bookPlan, type MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
@@ -23,13 +24,27 @@ export function usePaperModule(plan?: MathLessonPlan) {
   const generic = mode === 'basic' || !!(legacy && plan && legacy.instrumentPaper(plan.parts));
   const paper = useMathPaper(mode === 'custom' || !!legacy && !generic);
   const basic = useInstrumentPaper(generic);
-  if (legacy === null) return null;
+  const parts = plan?.parts;
+  const waiting = !!paper && !!parts && !paper.ready(parts);
+  const [result, setResult] = useState<{ parts: MathLessonPlan['parts']; failed: boolean }>();
+  useEffect(() => {
+    if (!waiting || !paper || !parts) return;
+    let active = true;
+    paper.preload(parts).then(() => {
+      if (active) setResult({ parts, failed: false });
+    }, () => {
+      if (active) setResult({ parts, failed: true });
+    });
+    return () => { active = false; };
+  }, [paper, parts, waiting]);
+  if (legacy === null || waiting && result?.failed && result.parts === parts) return null;
+  if (waiting) return;
   return generic ? basic : paper;
 }
 
 // 整册探针逐帧同步量取答卷，须在开始前备齐可能命中的入口。
 export function preloadMathPaper() {
-  return Promise.all([useLegacyMode.preload(), useMathPaper.preload(), useInstrumentPaper.preload()]);
+  return Promise.all([useLegacyMode.preload(), useMathPaper.preload().then(m => m.preload()), useInstrumentPaper.preload()]);
 }
 
 export function lessonEntry(zone: string, start: number, script?: BookFollow) {

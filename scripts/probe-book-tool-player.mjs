@@ -66,7 +66,7 @@ const trialSource = `({picture,part,event,state,params}) => {
 }`;
 const { outputFiles } = await build({
   plugins: [{name: 'load-check', setup(b) {
-    b.onLoad({ filter: /book-(?:math-lesson-(?:picture|paper)|lesson-picture)\.tsx$/ }, async ({path}) => ({
+    b.onLoad({ filter: /(?:book-(?:math-lesson-(?:picture|paper)|lesson-picture)|math-paper\/\w+)\.tsx$/ }, async ({path}) => ({
       loader: 'tsx', contents: await readFile(path, 'utf8') + '\n(globalThis.panels ??= []).push(' + JSON.stringify(path.split('/').at(-1)) + ')',
     }));
   }}],
@@ -126,6 +126,21 @@ const { outputFiles } = await build({
         at={id=>ink[id]??[]} change={(id,data)=>set({...ink,[id]:data})}/>;
     }
     window.mixed = () => root.render(<BookResources query="b=sample&generation=rev&page=9&id=mixed"><Mixed/></BookResources>);
+    // 模拟带普通选项的混排卷。在另一卷追加分数上下格时只需再取一件能力。
+    const calc = { tool:{kind:'tiles'}, prompt:'输入', blanks:[{kind:'longDigits',label:'长数'}] };
+    const ratio = { tool:{kind:'fraction',asks:['top','bottom']}, prompt:'分数',
+      blanks:['分子','分母'].map(label=>({kind:'digits',label})) };
+    const sheets = [[plan.parts[2],calc],[ratio,calc]].map(parts=>({layout:'mathLesson',parts,starts:[0,1]}));
+    function Sheet({index}) {
+      const plan = sheets[index], module = usePaperModule(plan);
+      const [ink,set] = useState({});
+      window.answers = ink;
+      if (!module) return null;
+      return <module.MathLessonPaper plan={plan} zone="sheet" groups={index ? [['a','b'],['c']] : [['a'],['c']]}
+        field={(g,i)=><span data-digit={i}/>} disabled={false} at={id=>ink[id]??[]}
+        change={(id,data)=>set({...ink,[id]:data})}/>;
+    }
+    window.sheet = index => root.render(<Sheet key={index} index={index}/>);
     window.events = [];
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (data) { events.push(data.input.event.type);
@@ -300,6 +315,16 @@ try {
   await row(3).getByRole('button', {name:'3',exact:true}).click();
   assert.ok(await page.evaluate(() => window.answers[4]?.length));
   assert.deepEqual(await page.evaluate(() => window.panels ?? []), []);
+  await page.evaluate(() => window.sheet(0));
+  await row(1).getByRole('button', {name:'7',exact:true}).click();
+  await row(0).getByRole('button', {name:'右'}).click();
+  assert.ok(await page.evaluate(() => window.answers.c?.length && window.answers.a?.length));
+  assert.deepEqual(await page.evaluate(() => window.panels), ['book-math-lesson-paper.tsx','calculator.tsx']);
+  await page.evaluate(() => window.sheet(1));
+  await row(0).locator('.bk-math-pair').waitFor();
+  assert.equal(await row(0).locator('[data-digit]').count(), 2);
+  assert.deepEqual(await page.evaluate(() => window.answers), {});
+  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-math-lesson-paper.tsx','calculator.tsx','pairs.tsx']);
   const oldCount = calls.length;
   await lesson('objects', true);
   await page.locator('.bk-roll-current .bk-page-action').waitFor();

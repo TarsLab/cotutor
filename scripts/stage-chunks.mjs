@@ -36,17 +36,21 @@ export function checkLessonChunks(raw) {
   const entries = panels.map(entryOf);
   // 读题探究、猜算式和倍数总结没有随书脚本，仍应各自按需打开。
   for (const name of ['book-explore-guide', 'book-study-guide', 'book-multiples-picture']) entryOf(name);
+  const capability = input => input?.includes('/stage/math-paper/') && input.endsWith('.tsx');
+  const extensions = js.filter(file => capability(raw[file].entryPoint));
   const basic = js.find(file => raw[file].entryPoint?.endsWith('/stage/book-instrument-paper.tsx'));
   if (!basic) throw Error('book-instrument-paper 缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
-  for (const root of [...roots, ...entries, basic]) {
+  for (const root of [...roots, ...entries, basic, ...extensions]) {
+    const extension = extensions.includes(root);
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
-        if (root === entries[0] && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
+        if (capability(input) && input !== raw[root].entryPoint ||
+            root === entries[0] && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         if (root !== entries[2] && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
-            input.includes('/stage/legacy-math/') && !(root === entries[3] && input.endsWith('/legacy-math/paper-mode.ts'))))
+            input.includes('/stage/legacy-math/') && !((root === entries[3] || extension) && input.endsWith('/legacy-math/paper-mode.ts'))))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
@@ -57,7 +61,7 @@ export function checkLessonChunks(raw) {
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         const math = /\/stage\/book-math-.*\.tsx$/.test(input);
-        if ((panel >= 0 && entries[panel] !== root) || (math && !entries.slice(2).includes(root)))
+        if ((panel >= 0 && entries[panel] !== root) || (math && panel < 0 && !extension && (root === entries[3] || !entries.slice(2).includes(root))))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
       }
     }

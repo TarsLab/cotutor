@@ -1,0 +1,129 @@
+/** 旧版独立试做。新稿已有 paper 绑定时不加载这个入口。 */
+import type { Row } from './types.ts';
+import { QuadChangeLab } from '../book-math-quad-change.tsx';
+import { PaperBandLab } from '../book-math-paper-band.tsx';
+import { QuadLab } from '../book-math-quad.tsx';
+import { DecimalShiftLab } from '../book-math-decimal-shift.tsx';
+import { StickTriangleLab } from '../book-math-stick-triangle.tsx';
+import { BraceFrameLab } from '../book-math-brace-frame.tsx';
+import { JoinCornersLab } from '../book-math-join-corners.tsx';
+import { CountTrianglesLab } from '../book-math-count-triangles.tsx';
+import { RateStripLab } from '../book-math-rate-strip.tsx';
+import { TierCostLab } from '../book-math-tier-cost.tsx';
+import { DecimalDivideLab } from '../book-math-decimal-divide.tsx';
+import { WholePortionsLab } from '../book-math-whole-portions.tsx';
+import { ComparePointsLab } from '../book-math-compare-points.tsx';
+import { CardMoverLab } from '../book-math-card-mover.tsx';
+import { EqualPanLab } from '../book-math-equal-pan.tsx';
+import { AreaLettersLab } from '../book-math-area-letters.tsx';
+import { GrowthRowsLab } from '../book-math-growth-rows.tsx';
+import { PairGraphLab } from '../book-math-pair-graph.tsx';
+import { AreaTransformLab } from '../book-math-area-transform.tsx';
+import { AreaNumbersLab } from '../book-math-area-numbers.tsx';
+import { AreaUnitsLab } from '../book-math-area-units.tsx';
+import { BaseHeightsLab } from '../book-math-base-heights.tsx';
+import { AreaPartsLab } from '../book-math-area-parts.tsx';
+import { StackRowsLab } from '../book-math-stack-rows.tsx';
+import { TileProbeLab } from '../book-math-tile-probe.tsx';
+import { ChanceDrawLab } from '../book-math-chance-draw.tsx';
+import { ProductLineLab } from '../book-math-product-line.tsx';
+import { LegSquaresLab } from '../book-math-leg-squares.tsx';
+import { FallIntervalsLab } from '../book-math-fall-intervals.tsx';
+import { AxisDistanceLab } from '../book-math-axis-distance.tsx';
+import { FoldStripLab } from '../book-math-fold-strip.tsx';
+import { MovePieceLab } from '../book-math-move-piece.tsx';
+import { StackedBarsLab } from '../book-math-stacked-bars.tsx';
+import { TriangleCasesLab } from '../book-math-triangle-cases.tsx';
+import { RectangleCountLab } from '../book-math-rectangle-count.tsx';
+import { CompassLab } from '../book-math-compass.tsx';
+import { VennLab } from '../book-math-venn.tsx';
+import { TangramLab } from '../book-math-tangram.tsx';
+import { ObserveLab } from '../book-math-observe.tsx';
+import { MirrorLab } from '../book-math-mirror.tsx';
+import { CutoutLab } from '../book-math-paper-cut.tsx';
+import { CraftLab } from '../book-math-paper-craft.tsx';
+import { RectangleLab } from '../book-math-rectangle.tsx';
+import { StepShapeLab } from '../book-math-step-shape.tsx';
+import { JoinShapesLab } from '../book-math-join.tsx';
+import { AreaGridLab } from '../book-math-area-grid.tsx';
+import { UnitGridLab } from '../book-math-unit-grid.tsx';
+import { TallyLab } from '../book-math-tally.tsx';
+import { StatTableLab } from '../book-math-stat-table.tsx';
+import { FrequencyLab } from '../book-math-frequency.tsx';
+import { DateSpanLab } from '../book-math-date-span.tsx';
+import { DayClockLab } from '../book-math-day-clock.tsx';
+import { SolarTermsLab } from '../book-math-solar-terms.tsx';
+import { DecimalUnitsLab } from '../book-math-decimal-units.tsx';
+import { IntegerLineLab } from '../book-math-integer-line.tsx';
+import { DecimalLineLab } from '../book-math-decimal-line.tsx';
+import { DecimalOrderLab } from '../book-math-decimal-order.tsx';
+import { OverlapLab } from '../book-math-overlap.tsx';
+import { DecimalCardsLab } from '../book-math-decimal-cards.tsx';
+import { GardenLab } from '../book-math-garden.tsx';
+import { AwardsLab } from '../book-math-awards.tsx';
+
+export function before({ part }: Row) {
+  return <>
+    {part.tool.kind === 'rateStrip' && <RateStripLab tool={part.tool}/>}
+    {part.tool.kind === 'tierCost' && <TierCostLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalDivide' && <DecimalDivideLab tool={part.tool}/>}
+    {part.tool.kind === 'wholePortions' && <WholePortionsLab tool={part.tool}/>}
+    {part.tool.kind === 'comparePoints' && <ComparePointsLab tool={part.tool}/>}
+    {part.tool.kind === 'cardMover' && <CardMoverLab tool={part.tool}/>}
+    {part.tool.kind === 'equalPan' && <EqualPanLab tool={part.tool}/>}
+    {part.tool.kind === 'areaLetters' && <AreaLettersLab tool={part.tool}/>}
+    {part.tool.kind === 'growthRows' && <GrowthRowsLab tool={part.tool}/>}
+    {part.tool.kind === 'pairGraph' && <PairGraphLab tool={part.tool}/>}
+    {part.tool.kind === 'areaTransform' && <AreaTransformLab tool={part.tool}/>}
+    {part.tool.kind === 'areaNumbers' && <AreaNumbersLab tool={part.tool}/>}
+    {part.tool.kind === 'areaUnits' && <AreaUnitsLab tool={part.tool}/>}
+    {part.tool.kind === 'baseHeights' && <BaseHeightsLab tool={part.tool}/>}
+    {part.tool.kind === 'areaParts' && <AreaPartsLab tool={part.tool}/>}
+    {part.tool.kind === 'stackRows' && <StackRowsLab tool={part.tool}/>}
+    {part.tool.kind === 'tileProbe' && <TileProbeLab tool={part.tool}/>}
+    {part.tool.kind === 'chanceDraw' && <ChanceDrawLab tool={part.tool}/>}
+    {part.tool.kind === 'productLine' && <ProductLineLab tool={part.tool}/>}
+    {part.tool.kind === 'legSquares' && <LegSquaresLab tool={part.tool}/>}
+    {part.tool.kind === 'quadChange' && <QuadChangeLab tool={part.tool}/>}
+    {part.tool.kind === 'paperBand' && <PaperBandLab tool={part.tool}/>}
+    {part.tool.kind === 'quad' && <QuadLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalShift' && <DecimalShiftLab tool={part.tool}/>}
+    {part.tool.kind === 'stickTriangle' && <StickTriangleLab tool={part.tool}/>}
+    {part.tool.kind === 'braceFrame' && <BraceFrameLab tool={part.tool}/>}
+    {part.tool.kind === 'joinCorners' && <JoinCornersLab tool={part.tool}/>}
+    {part.tool.kind === 'countTriangles' && <CountTrianglesLab tool={part.tool}/>}
+    {part.tool.kind === 'fallIntervals' && <FallIntervalsLab tool={part.tool}/>}
+    {part.tool.kind === 'axisDistance' && <AxisDistanceLab tool={part.tool}/>}
+    {part.tool.kind === 'foldStrip' && <FoldStripLab tool={part.tool}/>}
+    {part.tool.kind === 'movePiece' && <MovePieceLab tool={part.tool}/>}
+    {part.tool.kind === 'stackedBars' && <StackedBarsLab tool={part.tool}/>}
+    {part.tool.kind === 'triangleCases' && <TriangleCasesLab tool={part.tool}/>}
+    {part.tool.kind === 'rectangleCount' && <RectangleCountLab tool={part.tool}/>}
+    {part.tool.kind === 'mirror' && <MirrorLab tool={part.tool}/>}
+    {part.tool.kind === 'paperCut' && <CutoutLab tool={part.tool}/>}
+    {part.tool.kind === 'paperCraft' && <CraftLab tool={part.tool}/>}
+    {part.tool.kind === 'rectangle' && part.tool.lab && <RectangleLab tool={part.tool}/>}
+    {part.tool.kind === 'stepShape' && <StepShapeLab tool={part.tool}/>}
+    {part.tool.kind === 'joinShapes' && <JoinShapesLab tool={part.tool}/>}
+    {part.tool.kind === 'areaGrid' && <AreaGridLab tool={part.tool}/>}
+    {part.tool.kind === 'unitGrid' && <UnitGridLab tool={part.tool}/>}
+    {part.tool.kind === 'tally' && <TallyLab tool={part.tool}/>}
+    {part.tool.kind === 'statTable' && part.tool.from === undefined && <StatTableLab tool={part.tool}/>}
+    {part.tool.kind === 'frequency' && <FrequencyLab tool={part.tool}/>}
+    {part.tool.kind === 'dateSpan' && <DateSpanLab tool={part.tool}/>}
+    {part.tool.kind === 'dayClock' && <DayClockLab/>}
+    {part.tool.kind === 'solarTerms' && <SolarTermsLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalUnits' && <DecimalUnitsLab tool={part.tool}/>}
+    {part.tool.kind === 'integerLine' && <IntegerLineLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalLine' && <DecimalLineLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalOrder' && part.tool.mode!=='compare' && <DecimalOrderLab tool={part.tool}/>}
+    {part.tool.kind === 'overlap' && <OverlapLab tool={part.tool}/>}
+    {part.tool.kind === 'decimalCards' && <DecimalCardsLab tool={part.tool}/>}
+    {part.tool.kind === 'garden' && <GardenLab tool={part.tool}/>}
+    {part.tool.kind === 'venn' && part.tool.data.mode==='个数' && <VennLab tool={part.tool}/>}
+    {part.tool.kind === 'awards' && <AwardsLab tool={part.tool}/>}
+    {part.tool.kind === 'tangram' && <TangramLab tool={part.tool}/>}
+    {part.tool.kind === 'compass' && <CompassLab tool={part.tool}/>}
+    {part.tool.kind === 'observe' && <ObserveLab tool={part.tool}/>}
+  </>;
+}

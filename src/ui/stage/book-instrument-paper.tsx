@@ -2,7 +2,7 @@
  * 随书教具只配普通答格时走这个入口。混排时同样使用这里的行组件、键盘和选项控件。
  * 答卷只给程序公开参数。起点取完整小问表中的位置，不能按去掉观察问的答卷行号取。
  */
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { LetterKeys } from './book-letter-keys.tsx';
 import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
@@ -71,30 +71,55 @@ export function Keyboard({ input, id, blank, typing, setTyping }: Typing & {
   return blank.kind === 'letterKeys' ? <LetterKeys cell={blank} {...props}/> : <DecimalKeys cell={blank} {...props}/>;
 }
 
-export function InstrumentRow({ input, part, group, count, typing, setTyping }: Typing &
-  { input: Props; part: MathPart; group: number; count: number }) {
+// 混排卷只替换需要专用格的部位。undefined 交还普通格，null 表示已经在图上作答。
+export interface RowExtras {
+  crop?(image: ReactNode): ReactNode;
+  before?: ReactNode;
+  fields?: ReactNode;
+  cell?(index: number, blank: MathBlank): ReactNode;
+  control?(id: string, blank: MathBlank): ReactNode;
+  after?: ReactNode;
+}
+
+export function InstrumentRow({ input, part, group, count, typing, setTyping, extras }: Typing &
+  { input: Props; part: MathPart; group: number; count: number; extras?: RowExtras }) {
   const { plan, disabled, voice, groups, at, field, crop, sy } = input;
   const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
+  const image = part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>;
+  function control(id: string, index: number, blank: MathBlank) {
+    const custom = extras?.control?.(id, blank);
+    if (custom !== undefined) return custom;
+    if (blank.kind === 'choice')
+      return <Choice {...{ input, blank, id }} selected={mathSelections(at(id), blank.choices, blank.many)}/>;
+    if (blank.kind === 'decimalKeys' || blank.kind === 'letterKeys')
+      return <Keyboard {...{ input, id, blank, typing, setTyping }}/>;
+    return field(group, index);
+  }
+  function fields() {
+    if (extras?.fields !== undefined) return extras.fields;
+    if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
+    return <div className="bk-math-fields">{part.blanks.map((blank, index) => {
+      const id = groups[group][index];
+      const cell = extras?.cell?.(index, blank);
+      if (cell !== undefined) return <Fragment key={id}>{cell}</Fragment>;
+      return <div key={id} className="bk-math-field" data-blank={blank.kind}>
+        <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>
+        {control(id, index, blank)}
+        {'suffix' in blank && blank.suffix && <span>{blank.suffix}</span>}
+      </div>;
+    })}</div>;
+  }
   return <section data-group={group} className="bk-paper-row">
     <div className="bk-math-prompt">
       {count > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>
     </div>
-    {part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>}
+    {image && (extras?.crop ? extras.crop(image) : image)}
+    {extras?.before}
     {spec?.modes.some(m => m === 'paper') &&
       <InstrumentHost spec={spec} start={plan.starts[plan.parts.indexOf(part)]} mode="paper" {...{ part, disabled, voice }}/>}
-    {part.form ? <Working rows={part.form} field={i => field(group, i)}/> : <div className="bk-math-fields">{part.blanks.map((blank, index) => {
-      const id = groups[group][index];
-      return <div key={id} className="bk-math-field" data-blank={blank.kind}>
-        <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>
-        {blank.kind === 'choice'
-          ? <Choice {...{ input, blank, id }} selected={mathSelections(at(id), blank.choices, blank.many)}/>
-          : blank.kind === 'decimalKeys' || blank.kind === 'letterKeys'
-          ? <Keyboard {...{ input, id, blank, typing, setTyping }}/>
-          : field(group, index)}
-        {'suffix' in blank && blank.suffix && <span>{blank.suffix}</span>}
-      </div>;
-    })}</div>}
+    {fields()}
+    {extras?.after}
   </section>;
 }
 

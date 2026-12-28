@@ -1,0 +1,106 @@
+/**
+ * 数学迁移验收。node scripts/math-paper-inventory.mjs [--json] [制稿仓根目录]
+ * 按册清单重建逐问数学题，直接调用舞台的分流与能力判断，不读原件、原笔或家庭配置。
+ * 一张答卷可同时用多种能力。逐能力计数会重叠，按能力组合计数时每卷、每行各算一次。
+ */
+import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { buildGuideUnit } from '../src/memory/textbook-guide-pack.ts';
+import { mathRows } from '../src/schema/book-math-options.ts';
+import { GuideBookSchema } from '../src/schema/textbook-guides.ts';
+import { walkZones } from '../src/schema/zones.ts';
+import { ordinaryFields, paperMode } from '../src/ui/stage/book-paper-mode.ts';
+import { instrumentPaper, instrumentRow, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
+
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' } } });
+assert.ok(positionals.length <= 1, '用法 node scripts/math-paper-inventory.mjs [--json] [制稿仓根目录]');
+const root = resolve(positionals[0] ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url)));
+const books = join(root, 'books/小学/数学/人教版');
+const unique = items => [...new Set(items)].sort();
+
+function inspect(name, unit, { id, teacher }) {
+  const plan = teacher?.activity;
+  if (plan?.layout !== 'mathLesson' || !plan.groups.length) return;
+  const rows = mathRows(plan.parts).map(part => {
+    const ref = part.instrument ?? part.tool.ref;
+    const capabilities = paperCapabilities(part).sort();
+    assert.equal(instrumentRow(part), !capabilities.length, name + id + ' 小问能力与入口不符');
+    return {
+      part: plan.parts.indexOf(part) + 1, tool: part.tool.kind, fields: part.blanks.map(b => b.kind),
+      ordinary: ordinaryFields(part), capabilities,
+      ...(ref?.modes.includes('paper') && { trial: ref.id, api: ref.api }),
+    };
+  });
+  assert.equal(rows.length, plan.groups.length, name + id + ' 卷面行数与原格分组不符');
+  const mode = paperMode(plan.parts);
+  const generic = mode === 'basic' || mode === 'legacy' && instrumentPaper(plan.parts);
+  const capabilities = unique(rows.flatMap(r => r.capabilities));
+  assert.equal(generic, !capabilities.length, name + id + ' 整卷能力与入口不符');
+  return { book: name, unit, zone: id, mode, capabilities, rows };
+}
+
+const papers = [], volumes = [];
+for (const file of globSync('*/*/book.json', { cwd: books }).sort()) {
+  const dir = dirname(join(books, file));
+  const book = GuideBookSchema.parse(JSON.parse(readFileSync(join(books, file), 'utf8')));
+  const seen = new Set(), here = [];
+  for (const unit of book.units) {
+    const { content } = await buildGuideUnit(join(dir, 'units', unit.id));
+    assert.equal(content.source.sha256, book.source);
+    for (const page of content.pages) walkZones(page.zones, q => {
+      const paper = inspect(book.title, unit.id, q);
+      if (!paper) return;
+      assert.ok(!seen.has(q.id), book.title + ' 重复题号 ' + q.id);
+      seen.add(q.id);
+      here.push(paper);
+    });
+  }
+  papers.push(...here);
+  volumes.push({ book: book.title, revision: book.revision, ...summary(here) });
+}
+assert.ok(papers.length, '未找到数学逐问答卷，请核对制稿仓目录');
+
+function summary(items) {
+  const rows = items.flatMap(p => p.rows);
+  const special = items.filter(p => p.capabilities.length);
+  return {
+    papers: items.length, generic: items.length - special.length, special: special.length,
+    mixed: special.filter(p => p.rows.some(r => !r.capabilities.length)).length,
+    basic: items.filter(p => p.mode === 'basic').length,
+    legacy: items.filter(p => p.mode === 'legacy').length,
+    custom: items.filter(p => p.mode === 'custom').length,
+    rows: rows.length, genericRows: rows.filter(r => !r.capabilities.length).length,
+    specialFields: rows.filter(r => !r.ordinary).length,
+    trialRows: rows.filter(r => r.trial).length, trials: unique(rows.flatMap(r => r.trial ? [r.trial] : [])).length,
+  };
+}
+
+const rows = papers.flatMap(p => p.rows);
+function coverage(keys) {
+  const result = new Map();
+  for (const [column, items] of [['papers', papers], ['rows', rows]]) {
+    for (const item of items) for (const name of keys(item)) {
+      if (!result.has(name)) result.set(name, { name, papers: 0, rows: 0 });
+      result.get(name)[column]++;
+    }
+  }
+  return [...result.values()].sort((a, b) => b.papers - a.papers || b.rows - a.rows || a.name.localeCompare(b.name));
+}
+const total = summary(papers);
+const capabilities = coverage(item => item.capabilities);
+const combinations = coverage(item => [item.capabilities.join('+') || '通用']);
+assert.equal(combinations.reduce((sum, x) => sum + x.papers, 0), total.papers);
+assert.equal(combinations.reduce((sum, x) => sum + x.rows, 0), total.rows);
+
+if (values.json) console.log(JSON.stringify({ total, volumes, capabilities, combinations, papers }, null, 2));
+else {
+  console.log('逐问数学答卷。混排计入专用，旧题面经兼容判断后也可以走通用答卷。');
+  console.table([...volumes, { book: '合计', ...total }]);
+  console.log('逐能力覆盖，可重叠');
+  console.table(capabilities);
+  console.log('整卷和单行各自的完整能力组合');
+  console.table(combinations);
+}

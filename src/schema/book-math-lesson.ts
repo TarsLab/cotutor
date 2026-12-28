@@ -179,6 +179,7 @@ import { areaPartsDrawing } from './book-math-area-parts.ts';
 import { areaPaintDrawing, paintedAreaMark } from './book-math-area-paint.ts';
 import { stackRowsDrawing } from './book-math-stack-rows.ts';
 import { tileProbeDrawing } from './book-math-tile-probe.ts';
+import { tileStudioDrawing, tileDraftMark } from './book-math-tile-studio.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -724,6 +725,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'tileProbe':
       tileProbeDrawing(tool, drawing);
       break;
+    case 'tileStudio':
+      tileStudioDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -823,6 +827,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'rulerFoot') return rulerFootMark(blank,strokes);
   if (blank.kind === 'latticePath') return latticePathMark(blank,strokes);
   if (blank.kind === 'paintedArea') return paintedAreaMark(blank,strokes);
+  if (blank.kind === 'tileDraft') return tileDraftMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

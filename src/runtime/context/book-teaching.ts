@@ -38,6 +38,7 @@ import { describeWindow } from '../../schema/book-math-hundred-window.ts';
 import { describeRuler } from '../../schema/book-math-area-ruler.ts';
 import { describeLattice } from '../../schema/book-math-lattice-area.ts';
 import { describePaint } from '../../schema/book-math-area-paint.ts';
+import { describeDraft } from '../../schema/book-math-tile-studio.ts';
 import { readTerms } from '../../schema/book-math-quantity.ts';
 import { basketLine, readBaskets } from '../../schema/book-math-basket.ts';
 import { productLine, readPicks } from '../../schema/book-math-product-cards.ts';
@@ -441,6 +442,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='rulerFoot') return position+describeRuler(graph,strokes);
     if (graph.kind==='latticePath') return position+describeLattice(graph,strokes);
     if (graph.kind==='paintedArea') return position+describePaint(graph,strokes);
+    if (graph.kind==='tileDraft') return position+describeDraft(graph,strokes);
     if (graph.kind==='terms') {
       const parts=readTerms(graph.family,strokes);
       return position+(parts&&strokes.length?'孩子拼的是'+graph.label+'＝'+parts.map(v=>v||'□').join('')+'。':'');

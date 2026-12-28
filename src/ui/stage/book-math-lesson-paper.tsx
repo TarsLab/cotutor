@@ -98,6 +98,7 @@ import { HundredWindowLab } from './book-math-hundred-window.tsx';
 import { AreaRulerLab } from './book-math-area-ruler.tsx';
 import { LatticeAreaLab } from './book-math-lattice-area.tsx';
 import { AreaPaintLab } from './book-math-area-paint.tsx';
+import { TileStudioLab } from './book-math-tile-studio.tsx';
 import { QuantityLab } from './book-math-quantity.tsx';
 import { BasketLab } from './book-math-basket.tsx';
 import { ProductCardsLab } from './book-math-product-cards.tsx';
@@ -215,7 +216,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 const sideRoom = new Set<MathTool['kind']>([
   'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'comparePoints', 'spinDial', 'cardMover', 'tryValues', 'equalPan', 'areaLetters', 'growthRows', 'pairGraph', 'areaTransform', 'areaNumbers', 'areaUnits', 'baseHeights', 'measureTrap', 'areaParts', 'stackRows', 'tileProbe', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
-  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'patternBench', 'hundredWindow', 'areaRuler', 'latticeArea', 'areaPaint', 'quantity', 'basket',
+  'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'patternBench', 'hundredWindow', 'areaRuler', 'latticeArea', 'areaPaint', 'tileStudio', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
   'lattice', 'boundProduct', 'longProduct', 'integerRings', 'venn', 'awards', 'statTable', 'tally',
   'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'batchScale', 'integerLine',
@@ -229,7 +230,7 @@ function needsSideRoom({ tool, blanks, calculator }: MathPart) {
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 const writtenByTool = new Set<MathBlank['kind']>([
   'legPairs', 'paperArc', 'zooTrip', 'ownNumber', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints', 'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'latticeTrace', 'shiftPath', 'pourMoves', 'lunchCodes', 'patternTiles', 'windowNumbers', 'rulerFoot', 'latticePath', 'paintedArea', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
+  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints', 'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'latticeTrace', 'shiftPath', 'pourMoves', 'lunchCodes', 'patternTiles', 'windowNumbers', 'rulerFoot', 'latticePath', 'paintedArea', 'tileDraft', 'terms', 'baskets', 'cardMaximum', 'deal', 'commands',
   'barHeights', 'ray', 'segment', 'faces',
 ]);
 
@@ -396,6 +397,8 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'latticeArea' && <LatticeAreaLab tool={part.tool} disabled={disabled} id={groups[group][0]}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'areaPaint' && <AreaPaintLab tool={part.tool} disabled={disabled} id={groups[group][0]}
+        ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
+      {part.tool.kind === 'tileStudio' && <TileStudioLab tool={part.tool} disabled={disabled} id={groups[group][0]}
         ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}
       {part.tool.kind === 'quantity' && <QuantityLab tool={part.tool} id={groups[group][0]}
         disabled={disabled} ink={at(groups[group][0])} onChange={ink=>change(groups[group][0],ink)}/>}

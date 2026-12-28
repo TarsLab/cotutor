@@ -174,6 +174,7 @@ import { areaNumbersDrawing } from './book-math-area-numbers.ts';
 import { areaUnitsDrawing } from './book-math-area-units.ts';
 import { baseHeightsDrawing } from './book-math-base-heights.ts';
 import { measureTrapDrawing } from './book-math-measure-trap.ts';
+import { latticeAreaDrawing, latticePathMark } from './book-math-lattice-area.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -704,6 +705,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
     case 'measureTrap':
       measureTrapDrawing(tool, drawing);
       break;
+    case 'latticeArea':
+      latticeAreaDrawing(tool, drawing);
+      break;
     case 'product':
       productDrawing(tool, drawing);
       break;
@@ -801,6 +805,7 @@ export function mathMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'patternTiles') return patternTilesMark(blank,strokes);
   if (blank.kind === 'windowNumbers') return windowNumbersMark(blank,strokes);
   if (blank.kind === 'rulerFoot') return rulerFootMark(blank,strokes);
+  if (blank.kind === 'latticePath') return latticePathMark(blank,strokes);
   if (blank.kind === 'deal') return dealMark(strokes);
   if (blank.kind === 'commands') return commandMark(strokes);
   if (blank.kind === 'barHeights') return barMark(blank, strokes);

@@ -179,6 +179,7 @@ import { PlantingPicture } from './book-math-planting.tsx';
 import { BladeTurnPicture } from './book-math-blade-turn.tsx';
 import { PaperAreaPicture } from './book-math-paper-area.tsx';
 import { ProductLinePicture } from './book-math-product-line.tsx';
+import { LegSquaresPicture } from './book-math-leg-squares.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import { barY, calcPitch, calcX, calcY, tileX, type MathPicture } from '../../schema/book-math-lesson.ts';
 import { reduceExpression } from '../../schema/book-math-order.ts';
@@ -341,6 +342,7 @@ export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<M
     case 'bladeTurn': return <BladeTurnPicture tool={tool} step={step} fraction={t}/>;
     case 'paperArea': return <PaperAreaPicture tool={tool} step={step} fraction={t}/>;
     case 'productLine': return <ProductLinePicture tool={tool} step={step} fraction={t}/>;
+    case 'legSquares': return <LegSquaresPicture tool={tool} step={step} fraction={t}/>;
     case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
     case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
     case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;

@@ -189,6 +189,7 @@ import { plantingDrawing, treeRowMark } from './book-math-planting.ts';
 import { bladeTurnDrawing, bladeInkMark } from './book-math-blade-turn.ts';
 import { paperAreaDrawing } from './book-math-paper-area.ts';
 import { productLineDrawing } from './book-math-product-line.ts';
+import { legSquaresDrawing } from './book-math-leg-squares.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -763,6 +764,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'productLine':
       productLineDrawing(tool, drawing);
+      break;
+    case 'legSquares':
+      legSquaresDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

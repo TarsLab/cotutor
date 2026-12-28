@@ -1,5 +1,4 @@
 /** 摸取活动。抽签时背面相同的卡片按触摸次序翻开，两个盒子各自累计。答卷保留判断，试着摸不代替孩子选择。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {ballColors,leftInLot,pickFromLot,sortLot,wholeLot,type ChanceDraw,type Lot} from '../../schema/book-math-chance-draw.ts';
 
@@ -36,20 +35,7 @@ function Rack({lot,item,p=2,taken=[]}:{lot:Lot;item:ChanceDraw['item'];p?:number
     })}
   </svg>;
 }
-export function ChanceDrawPicture({ pen, tool: t, step, fraction }: MathPanel<ChanceDraw>) {
-  const p=step+fraction,rows=t.right?[t.lot,t.right]:[t.lot];
-  const question=t.ask==='抽签'?'抽走的卡不放回':t.ask==='同取'?'一起取3枚，只看颜色组合，不计顺序':
-    t.right?'哪一盒'+t.ask+'摸出'+t.target+t.item+'？':'每'+(t.item==='节目卡'?'张卡':'枚棋子')+'被抽中的机会相同';
-  return pen(0, {
-    ink, question,
-    content: rows.map((lot,i)=>pen(1, {
-        i, x: rows.length===1?220:i?417:23, content: <Rack lot={lot} p={p} item={t.item} taken={t.removed}/>,
-        x2: rows.length===1?400:i?597:203, content2: t.right?(i?'右盒':'左盒')+'  ':'',
-        content3: p>=2?t.ask==='抽签'?(t.removed?'已抽走'+t.removed.join('、'):'还没有抽走卡'):
-              lot.map(g=>g.name+g.count).join('  '):'',
-      })),
-  });
-}
+export const ChanceDrawPicture = { Rack };
 function Lottery({t}:{t:ChanceDraw}){
   const available=leftInLot(t.lot,t.removed??[])!;
   const [order,set]=useState<string[]>([]),[seen,flip]=useState<number[]>([]);

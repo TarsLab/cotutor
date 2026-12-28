@@ -1,8 +1,8 @@
 /** 跟学按本题题型选画面。画笔按同一题同一代取图，旧课的兼容模板从独立分片取得。 */
 import type { ComponentType } from 'react';
-import { mathDrawingSlots, type MathDrawing } from '../../schema/math-drawing.ts';
-import { useLegacyDrawings } from './book-math-modules.ts';
-import { mathPen, type MathPanel } from './book-math-pen.ts';
+import type { DrawingKind, MathDrawing } from '../../schema/math-drawing.ts';
+import { useLegacyDrawings, useLegacyPrograms } from './book-math-modules.ts';
+import { ProgramPicture, type DrawingInputs } from './book-math-program.ts';
 export { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
 import { NetworkPicture } from './book-math-network.tsx';
 import { CompassPicture } from './book-math-compass.tsx';
@@ -20,9 +20,6 @@ import { FoldPicture } from './book-math-fold.tsx';
 import { CodePicture } from './book-math-code.tsx';
 import { WeighPicture } from './book-math-weigh-picture.tsx';
 import { RulerPicture } from './book-math-ruler.tsx';
-import { FractionPicture } from './book-math-fraction-picture.tsx';
-import { BoundsPicture, SharesPicture } from './book-math-quotient.tsx';
-import { PuzzlePicture } from './book-math-division-puzzle.tsx';
 import { MirrorPicture } from './book-math-mirror.tsx';
 import { MotionPicture, OverlayPicture } from './book-math-motion.tsx';
 import { CutoutPicture } from './book-math-paper-cut.tsx';
@@ -44,7 +41,6 @@ import { DateSpanPicture } from './book-math-date-span.tsx';
 import { AlmanacPicture } from './book-math-almanac.tsx';
 import { DayClockPicture } from './book-math-day-clock.tsx';
 import { SolarTermsPicture } from './book-math-solar-terms.tsx';
-import { DecimalNamePicture } from './book-math-decimal-name.tsx';
 import { DecimalUnitsPicture } from './book-math-decimal-units.tsx';
 import { DecimalLinePicture } from './book-math-decimal-line.tsx';
 import { DecimalOrderPicture } from './book-math-decimal-order.tsx';
@@ -57,8 +53,6 @@ import { AwardsPicture } from './book-math-awards.tsx';
 import { VennPicture } from './book-math-venn.tsx';
 import { IntegerRingsPicture } from './book-math-integer-rings.tsx';
 import { PlaceSumPicture } from './book-math-place-sum.tsx';
-import { DivisionPicture } from './book-math-division-picture.tsx';
-import { LongProductPicture } from './book-math-long-product.tsx';
 import { ProtractorPicture } from './book-math-protractor.tsx';
 import { PlaceValuePicture } from './book-math-place-value.tsx';
 import { BarChartPicture } from './book-math-bar-chart.tsx';
@@ -68,7 +62,6 @@ import { IntegerLinePicture } from './book-math-integer-line.tsx';
 import { BatchScalePicture } from './book-math-batch-scale.tsx';
 import { ProductPuzzlePicture } from './book-math-product-puzzle.tsx';
 import { LatticePicture } from './book-math-lattice.tsx';
-import { ProductPatternPicture } from './book-math-product-pattern.tsx';
 import { ProductCardsPicture } from './book-math-product-cards.tsx';
 import { BoundProductPicture } from './book-math-bound-product.tsx';
 import { BasketPicture } from './book-math-basket.tsx';
@@ -100,32 +93,19 @@ import { MakeFormulaPicture } from './book-math-make-formula.tsx';
 import { CubeViewsPicture } from './book-math-cube-views.tsx';
 import { OperationLawPicture } from './book-math-operation-law.tsx';
 import { RegroupPicture } from './book-math-regroup.tsx';
-import { PairSeriesPicture } from './book-math-pair-series.tsx';
 import { SplitProductPicture } from './book-math-split-product.tsx';
-import { UnitPartsPicture } from './book-math-unit-parts.tsx';
-import { DecimalPlacePicture } from './book-math-decimal-place.tsx';
 import { DecimalTrackPicture } from './book-math-decimal-track.tsx';
 import { DecimalPaintPicture } from './book-math-decimal-paint.tsx';
-import { DecimalProofPicture } from './book-math-decimal-proof.tsx';
-import { DecimalRewritePicture } from './book-math-decimal-rewrite.tsx';
-import { DecimalComparePicture } from './book-math-decimal-compare.tsx';
 import { MetricRankPicture } from './book-math-metric-rank.tsx';
 import { DecimalShiftPicture } from './book-math-decimal-shift.tsx';
-import { MetricChangePicture } from './book-math-metric-change.tsx';
-import { BookPricePicture } from './book-math-book-price.tsx';
-import { DecimalApproxPicture } from './book-math-decimal-approx.tsx';
 import { TriangleHeightPicture } from './book-math-triangle-height.tsx';
 import { TriangleSortPicture } from './book-math-triangle-sort.tsx';
 import { StickTrianglePicture } from './book-math-stick-triangle.tsx';
 import { BraceFramePicture } from './book-math-brace-frame.tsx';
 import { PolygonFanPicture } from './book-math-polygon-fan.tsx';
 import { JoinCornersPicture } from './book-math-join-corners.tsx';
-import { TriangleAnglesPicture } from './book-math-triangle-angles.tsx';
 import { CountTrianglesPicture } from './book-math-count-triangles.tsx';
 import { DecimalColumnPicture } from './book-math-decimal-column.tsx';
-import { DecimalMixPicture } from './book-math-decimal-mix.tsx';
-import { RunningScoresPicture } from './book-math-running-scores.tsx';
-import { ShoppingSlipPicture } from './book-math-shopping-slip.tsx';
 import { RideRoutesPicture } from './book-math-ride-routes.tsx';
 import { FallIntervalsPicture } from './book-math-fall-intervals.tsx';
 import { SymmetryAxesPicture } from './book-math-symmetry-axes.tsx';
@@ -141,7 +121,6 @@ import { LunchTrayPicture } from './book-math-lunch-tray.tsx';
 import { LunchPollPicture } from './book-math-lunch-poll.tsx';
 import { TwoKindsPicture } from './book-math-two-kinds.tsx';
 import { TriangleCasesPicture } from './book-math-triangle-cases.tsx';
-import { DoubleCheckPicture } from './book-math-double-check.tsx';
 import { RectangleCountPicture } from './book-math-rectangle-count.tsx';
 import { CashBookPicture } from './book-math-cash-book.tsx';
 import { DecimalPuzzlePicture } from './book-math-decimal-puzzle.tsx';
@@ -150,7 +129,6 @@ import { SurveyProductPicture } from './book-math-survey-product.tsx';
 import { RateStripPicture } from './book-math-rate-strip.tsx';
 import { TierCostPicture } from './book-math-tier-cost.tsx';
 import { DecimalDividePicture } from './book-math-decimal-divide.tsx';
-import { CycleStripPicture } from './book-math-cycle-strip.tsx';
 import { WholePortionsPicture } from './book-math-whole-portions.tsx';
 import { ExchangeSheetPicture } from './book-math-exchange-sheet.tsx';
 import { ComparePointsPicture } from './book-math-compare-points.tsx';
@@ -185,84 +163,138 @@ import { BladeTurnPicture } from './book-math-blade-turn.tsx';
 import { PaperAreaPicture } from './book-math-paper-area.tsx';
 import { ProductLinePicture } from './book-math-product-line.tsx';
 import { LegSquaresPicture } from './book-math-leg-squares.tsx';
-import { ProductPicture } from './book-math-product-picture.tsx';
 import type { MathPicture } from '../../schema/book-math-lesson.ts';
-import { TilesPicture, BarsPicture, OrderPicture } from './book-math-basics.tsx';
+import { arrayMetrics, longProductWork, partialX, partialY } from '../../schema/book-math-long-product.ts';
+import { byPlace, places, trailing, chunkX, mentalParts, placeX, productActions, productColumns, productExpr } from '../../schema/book-math-product.ts';
+import { patternParts } from '../../schema/book-math-product-pattern.ts';
+import { seriesPoint, seriesWork } from '../../schema/book-math-pair-series.ts';
+import { partWork } from '../../schema/book-math-unit-parts.ts';
+import { columnInfo, decimalColumnX, decimalColumns } from '../../schema/book-math-decimal-place.ts';
+import { proofRows } from '../../schema/book-math-decimal-proof.ts';
+import { rewriteWork } from '../../schema/book-math-decimal-rewrite.ts';
+import { compareColumns } from '../../schema/book-math-decimal-compare.ts';
+import { changeWork } from '../../schema/book-math-metric-change.ts';
+import { bookCounts, examplePrices } from '../../schema/book-math-book-price.ts';
+import { approxWork } from '../../schema/book-math-decimal-approx.ts';
+import { angleWork } from '../../schema/book-math-triangle-angles.ts';
+import { mixWork, mixCoords } from '../../schema/book-math-decimal-mix.ts';
+import { scoreWork } from '../../schema/book-math-running-scores.ts';
+import { slipWork, moneyText } from '../../schema/book-math-shopping-slip.ts';
+import { checkWork } from '../../schema/book-math-double-check.ts';
+import { cycleWork } from '../../schema/book-math-cycle-strip.ts';
+import { cycleDigits } from '../../schema/book-math-cycle.ts';
+import { digitPlace } from '../../schema/book-math-decimal-divide.ts';
+import { fractionSign } from '../../schema/book-math-fraction.ts';
+import { Pieces, pieceSize, wholePath } from './book-math-pieces.tsx';
+import { estimateBounds, groupCenter, unitGroups } from '../../schema/book-math-quotient.ts';
+import { nameValue, nameColumns } from '../../schema/book-math-decimal-name.ts';
+import { divisionGrid, divisionWork } from '../../schema/book-math-division.ts';
+import { puzzleSlots, solveDivision } from '../../schema/book-math-division-puzzle.ts';
+import { barY, calcPitch, calcX, calcY, tileX } from '../../schema/book-math-geometry.ts';
+import { reduceExpression } from '../../schema/book-math-order.ts';
 
-type Tool = Exclude<MathPicture['tool'], { kind: 'network' }>;
-type Panel<T> = MathPanel<T> & { piece?: MathPicture['piece'] };
-// 新题型要同时登记对应的组件。连线题的图由答格决定，单独使用 graph。
-const pictures: { [K in Tool['kind']]: ComponentType<Panel<Extract<Tool, { kind: K }>>> } = {
-  longProduct: LongProductPicture, protractor: ProtractorPicture, placeValue: PlaceValuePicture,
-  barChart: BarChartPicture, courier: CourierPicture, digitGame: DigitGamePicture,
-  integerLine: IntegerLinePicture, batchScale: BatchScalePicture, productPuzzle: ProductPuzzlePicture,
-  lattice: LatticePicture, productPattern: ProductPatternPicture, productCards: ProductCardsPicture,
-  boundProduct: BoundProductPicture, basket: BasketPicture, quantity: QuantityPicture, pace: PacePicture,
-  linePair: LinePairPicture, setSquare: SetSquarePicture, edgeSort: EdgeSortPicture, crease: CreasePicture,
-  quad: QuadPicture, shapeHunt: ShapeHuntPicture, paperSlice: PaperSlicePicture, quadChange: QuadChangePicture,
-  tileAssembly: TileAssemblyPicture, paperBand: PaperBandPicture, headingDial: HeadingDialPicture,
-  campusMap: CampusMapPicture, treasurePlan: TreasurePlanPicture, topicTree: TopicTreePicture,
-  numberWorkshop: NumberWorkshopPicture, zooMap: ZooMapPicture, paperAngle: PaperAnglePicture,
-  tunnel: TunnelPicture, cage: CagePicture, cageTable: CageTablePicture, areaStrip: AreaStripPicture,
-  sumGrid: SumGridPicture, makeFormula: MakeFormulaPicture, cubeViews: CubeViewsPicture,
-  operationLaw: OperationLawPicture, regroup: RegroupPicture, pairSeries: PairSeriesPicture,
-  splitProduct: SplitProductPicture, unitParts: UnitPartsPicture, decimalPlace: DecimalPlacePicture,
-  decimalTrack: DecimalTrackPicture, decimalPaint: DecimalPaintPicture, decimalProof: DecimalProofPicture,
-  decimalRewrite: DecimalRewritePicture, decimalCompare: DecimalComparePicture, metricRank: MetricRankPicture,
-  decimalShift: DecimalShiftPicture, metricChange: MetricChangePicture, bookPrice: BookPricePicture,
-  decimalApprox: DecimalApproxPicture, triangleHeight: TriangleHeightPicture,
-  triangleSort: TriangleSortPicture, stickTriangle: StickTrianglePicture, braceFrame: BraceFramePicture,
-  polygonFan: PolygonFanPicture, joinCorners: JoinCornersPicture, triangleAngles: TriangleAnglesPicture,
-  countTriangles: CountTrianglesPicture, decimalColumn: DecimalColumnPicture, decimalMix: DecimalMixPicture,
-  runningScores: RunningScoresPicture, shoppingSlip: ShoppingSlipPicture, rideRoutes: RideRoutesPicture,
-  fallIntervals: FallIntervalsPicture, symmetryAxes: SymmetryAxesPicture, gridMotion: GridMotionPicture,
-  axisDistance: AxisDistancePicture, foldStrip: FoldStripPicture, shiftBoard: ShiftBoardPicture,
-  movePiece: MovePiecePicture, meanPile: MeanPilePicture, localWeek: LocalWeekPicture,
-  stackedBars: StackedBarsPicture, lunchTray: LunchTrayPicture, lunchPoll: LunchPollPicture,
-  twoKinds: TwoKindsPicture, triangleCases: TriangleCasesPicture, doubleCheck: DoubleCheckPicture,
-  rectangleCount: RectangleCountPicture, cashBook: CashBookPicture, decimalPuzzle: DecimalPuzzlePicture,
-  decimalProduct: DecimalProductPicture, surveyProduct: SurveyProductPicture, rateStrip: RateStripPicture,
-  tierCost: TierCostPicture, decimalDivide: DecimalDividePicture, cycleStrip: CycleStripPicture,
-  wholePortions: WholePortionsPicture, exchangeSheet: ExchangeSheetPicture,
-  comparePoints: ComparePointsPicture, spinDial: SpinDialPicture, cardMover: CardMoverPicture,
-  patternBench: PatternBenchPicture, tryValues: TryValuesPicture, equalPan: EqualPanPicture,
-  areaLetters: AreaLettersPicture, growthRows: GrowthRowsPicture, pairGraph: PairGraphPicture,
-  hundredWindow: HundredWindowPicture, areaTransform: AreaTransformPicture, areaRuler: AreaRulerPicture,
-  areaNumbers: AreaNumbersPicture, areaUnits: AreaUnitsPicture, baseHeights: BaseHeightsPicture,
+type Tool = MathPicture['tool'];
+type Panel<T> = { tool: T; step: number; fraction: number; piece?: MathPicture['piece'] };
+// 随书程序只接触这里按题型登记的公开计算、图形和共用数据。
+const inputs = {
+  longProduct: { x: partialX, arrayMetrics, trailing, longProductWork, byPlace, places, partialY },
+  productPattern: { patternParts },
+  pairSeries: { seriesWork, seriesPoint },
+  unitParts: { partWork },
+  decimalPlace: { columnInfo, decimalColumnX },
+  decimalProof: { proofRows },
+  decimalRewrite: { rewriteWork },
+  decimalCompare: { compareColumns, decimalColumns },
+  metricChange: { changeWork },
+  bookPrice: { examplePrices, bookCounts },
+  decimalApprox: { approxWork },
+  triangleAngles: { angleWork },
+  decimalMix: { mixWork, mixCoords },
+  runningScores: { scoreWork },
+  shoppingSlip: { slipWork, moneyText },
+  doubleCheck: { checkWork },
+  cycleStrip: { cycleWork, cycleDigits, digitPlace },
+  fraction: { fractionSign, Pieces, pieceSize, wholePath },
+  shareUnits: { unitGroups, groupCenter },
+  estimateDivision: { estimateBounds },
+  decimalName: { nameColumns, nameValue },
+  divisionPuzzle: { solveDivision, puzzleSlots, divisionGrid },
+  longDivision: { divisionWork, divisionGrid },
+  product: { places, trailing, productActions, productColumns, placeX, productExpr, byPlace, mentalParts, chunkX },
+  order: { reduceExpression, calcY, calcPitch, calcX },
+  tiles: { tileX },
+  bars: { barY },
+  protractor: ProtractorPicture, placeValue: PlaceValuePicture, barChart: BarChartPicture,
+  courier: CourierPicture, digitGame: DigitGamePicture, productPuzzle: ProductPuzzlePicture,
+  lattice: LatticePicture, productCards: ProductCardsPicture, boundProduct: BoundProductPicture,
+  basket: BasketPicture, quantity: QuantityPicture, tileAssembly: TileAssemblyPicture,
+  topicTree: TopicTreePicture, numberWorkshop: NumberWorkshopPicture, zooMap: ZooMapPicture,
+  cage: CagePicture, cageTable: CageTablePicture, sumGrid: SumGridPicture,
+  makeFormula: MakeFormulaPicture, cubeViews: CubeViewsPicture, operationLaw: OperationLawPicture,
+  regroup: RegroupPicture, splitProduct: SplitProductPicture, decimalTrack: DecimalTrackPicture,
+  decimalPaint: DecimalPaintPicture, metricRank: MetricRankPicture, decimalShift: DecimalShiftPicture,
+  triangleSort: TriangleSortPicture, polygonFan: PolygonFanPicture, decimalColumn: DecimalColumnPicture,
+  symmetryAxes: SymmetryAxesPicture, gridMotion: GridMotionPicture, axisDistance: AxisDistancePicture,
+  shiftBoard: ShiftBoardPicture, meanPile: MeanPilePicture, localWeek: LocalWeekPicture,
+  lunchTray: LunchTrayPicture, lunchPoll: LunchPollPicture, twoKinds: TwoKindsPicture,
+  triangleCases: TriangleCasesPicture, rectangleCount: RectangleCountPicture, cashBook: CashBookPicture,
+  decimalPuzzle: DecimalPuzzlePicture, decimalProduct: DecimalProductPicture,
+  surveyProduct: SurveyProductPicture, exchangeSheet: ExchangeSheetPicture,
+  patternBench: PatternBenchPicture, hundredWindow: HundredWindowPicture, areaRuler: AreaRulerPicture,
   measureTrap: MeasureTrapPicture, latticeArea: LatticeAreaPicture, areaParts: AreaPartsPicture,
   areaPaint: AreaPaintPicture, stackRows: StackRowsPicture, tileProbe: TileProbePicture,
   tileStudio: TileStudioPicture, chanceDraw: ChanceDrawPicture, sampleLog: SampleLogPicture,
   chancePaint: ChancePaintPicture, chanceTable: ChanceTablePicture, diceTrial: DiceTrialPicture,
   planting: PlantingPicture, bladeTurn: BladeTurnPicture, paperArea: PaperAreaPicture,
-  productLine: ProductLinePicture, legSquares: LegSquaresPicture, compass: CompassPicture,
-  transfer: TransferPicture, rental: RentalPicture, meeting: MeetingPicture, wall: WallPicture,
-  tangram: TangramPicture, snip: SnipPicture, corners: CornersPicture, angle: AnglePicture,
-  straight: StraightPicture, observe: ObservePicture, fold: FoldPicture, code: CodePicture, dial: WeighPicture, boat: WeighPicture,
-  ruler: RulerPicture, fraction: FractionPicture, shareUnits: SharesPicture, estimateDivision: BoundsPicture,
-  mirror: MirrorPicture, motion: MotionPicture, overlay: OverlayPicture, paperCut: CutoutPicture,
-  turnSeries: TurnPicture, polygon: PolygonPicture, mosaic: MosaicPicture, paperCraft: CraftPicture,
-  border: BorderPicture, perimeter: PerimeterPicture, rectangle: RectanglePicture, stepShape: StepShapePicture,
-  joinShapes: JoinShapesPicture, areaGrid: AreaGridPicture, unitGrid: UnitGridPicture, tally: TallyPicture,
-  statTable: StatTablePicture, frequency: FrequencyPicture, dateSpan: DateSpanPicture, almanac: AlmanacPicture,
-  dayClock: DayClockPicture, solarTerms: SolarTermsPicture, decimalName: DecimalNamePicture,
-  decimalUnits: DecimalUnitsPicture, decimalLine: DecimalLinePicture, decimalOrder: DecimalOrderPicture,
-  overlap: OverlapPicture, decimalCards: DecimalCardsPicture, studyMap: StudyMapPicture,
-  partition: PartitionPicture, garden: GardenPicture, awards: AwardsPicture, venn: VennPicture,
-  integerRings: IntegerRingsPicture, placeSum: PlaceSumPicture, divisionPuzzle: PuzzlePicture,
-  longDivision: DivisionPicture, product: ProductPicture, order: OrderPicture, tiles: TilesPicture,
-  bars: BarsPicture,
+  productLine: ProductLinePicture, legSquares: LegSquaresPicture, transfer: TransferPicture,
+  rental: RentalPicture, meeting: MeetingPicture, snip: SnipPicture, corners: CornersPicture,
+  angle: AnglePicture, observe: ObservePicture, fold: FoldPicture, code: CodePicture, ruler: RulerPicture,
+  mirror: MirrorPicture, motion: MotionPicture, turnSeries: TurnPicture, polygon: PolygonPicture,
+  mosaic: MosaicPicture, border: BorderPicture, frequency: FrequencyPicture, dateSpan: DateSpanPicture,
+  almanac: AlmanacPicture, dayClock: DayClockPicture, decimalUnits: DecimalUnitsPicture,
+  decimalOrder: DecimalOrderPicture, decimalCards: DecimalCardsPicture, studyMap: StudyMapPicture,
+  partition: PartitionPicture, awards: AwardsPicture, placeSum: PlaceSumPicture,
+} satisfies Record<DrawingKind, DrawingInputs>;
+type Native = Exclude<Tool, { kind: keyof typeof inputs | 'network' }>;
+const pictures: { [K in Native['kind']]: ComponentType<Panel<Extract<Native, { kind: K }>>> } = {
+  integerLine: IntegerLinePicture, batchScale: BatchScalePicture, pace: PacePicture,
+  linePair: LinePairPicture, setSquare: SetSquarePicture, edgeSort: EdgeSortPicture,
+  crease: CreasePicture, quad: QuadPicture, shapeHunt: ShapeHuntPicture, paperSlice: PaperSlicePicture,
+  quadChange: QuadChangePicture, paperBand: PaperBandPicture, headingDial: HeadingDialPicture,
+  campusMap: CampusMapPicture, treasurePlan: TreasurePlanPicture, paperAngle: PaperAnglePicture,
+  tunnel: TunnelPicture, areaStrip: AreaStripPicture, triangleHeight: TriangleHeightPicture,
+  stickTriangle: StickTrianglePicture, braceFrame: BraceFramePicture, joinCorners: JoinCornersPicture,
+  countTriangles: CountTrianglesPicture, rideRoutes: RideRoutesPicture,
+  fallIntervals: FallIntervalsPicture, foldStrip: FoldStripPicture, movePiece: MovePiecePicture,
+  stackedBars: StackedBarsPicture, rateStrip: RateStripPicture, tierCost: TierCostPicture,
+  decimalDivide: DecimalDividePicture, wholePortions: WholePortionsPicture,
+  comparePoints: ComparePointsPicture, spinDial: SpinDialPicture, cardMover: CardMoverPicture,
+  tryValues: TryValuesPicture, equalPan: EqualPanPicture, areaLetters: AreaLettersPicture,
+  growthRows: GrowthRowsPicture, pairGraph: PairGraphPicture, areaTransform: AreaTransformPicture,
+  areaNumbers: AreaNumbersPicture, areaUnits: AreaUnitsPicture, baseHeights: BaseHeightsPicture,
+  compass: CompassPicture, wall: WallPicture, tangram: TangramPicture, straight: StraightPicture,
+  dial: WeighPicture, boat: WeighPicture, overlay: OverlayPicture, paperCut: CutoutPicture,
+  paperCraft: CraftPicture, perimeter: PerimeterPicture, rectangle: RectanglePicture,
+  stepShape: StepShapePicture, joinShapes: JoinShapesPicture, areaGrid: AreaGridPicture,
+  unitGrid: UnitGridPicture, tally: TallyPicture, statTable: StatTablePicture,
+  solarTerms: SolarTermsPicture, decimalLine: DecimalLinePicture, overlap: OverlapPicture,
+  garden: GardenPicture, venn: VennPicture, integerRings: IntegerRingsPicture,
 };
 
-export const usesDrawing = (kind: string) => Object.hasOwn(mathDrawingSlots, kind);
+export const usesDrawing = (kind: string): kind is keyof typeof inputs => Object.hasOwn(inputs, kind);
 
 export function MathLessonPicture({ tool, graph, piece, step, fraction, drawing }:
   Omit<MathPicture, 'kind'> & { step: number; fraction: number; drawing?: MathDrawing }) {
-  const fallback = !drawing && usesDrawing(tool.kind);
-  const legacy = useLegacyDrawings(fallback);
-  if (fallback && !legacy) return null;
-  const t = Math.max(0, fraction), pen = mathPen(tool.kind, drawing ?? legacy?.[tool.kind], t);
-  if (tool.kind === 'network') return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
-  // 上表已逐项核对参数。索引和 tool 来自同一联合类型，取出组件后恢复这层对应关系。
-  const Picture = pictures[tool.kind] as ComponentType<Panel<typeof tool>>;
-  return <Picture tool={tool} pen={pen} step={step} fraction={t} piece={piece}/>;
+  const kind = tool.kind, scripted = usesDrawing(kind), t = Math.max(0, fraction);
+  const legacy = useLegacyDrawings(scripted && !drawing);
+  const frozen = useLegacyPrograms(scripted && drawing?.v !== 2);
+  if (scripted) {
+    const art = drawing ?? legacy?.[tool.kind];
+    const program = drawing?.v === 2 ? drawing.program : frozen?.[tool.kind];
+    return art && program ? <ProgramPicture key={tool.kind} inputs={inputs[kind]} drawing={art}
+      program={program} tool={tool} step={step} fraction={t} piece={piece}/> : null;
+  }
+  if (kind === 'network') return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
+  const Picture = pictures[kind] as ComponentType<Panel<typeof tool>>;
+  return <Picture tool={tool} step={step} fraction={t} piece={piece}/>;
 }

@@ -1,7 +1,6 @@
 /** 钟面与时间带相连。答卷空钟只标当前试拨的读数，作息草稿只留在当前讲解。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
-import { clockCenter,clockPeriod,clockProgress,clockText,dayX,dayY,handPoints,timeLength,type DayClock } from '../../schema/book-math-day-clock.ts';
+import { clockCenter, clockPeriod, clockProgress, clockText, dayX, dayY, handPoints, timeLength } from '../../schema/book-math-day-clock.ts';
 import { handEnd } from '../../schema/book-math-turn-series.ts';
 import './book-math-day-clock.css';
 const ink='#173e52',red='#bb4926',green='#086d63',blue='#266395';
@@ -41,24 +40,7 @@ function Band({minute,spans}:{minute:number;spans:{from:number;now:number}[]}){
   </g>;
 }
 
-export function DayClockPicture({ pen, tool: t, step, fraction }: MathPanel<DayClock>) {
-  const s=step+fraction,{tracks,position,minute}=clockProgress(t,s),v=t.view;
-  const read=v.mode==='read',done=s>=tracks.length+2;
-  const digital=clockText(minute),ordinary=clockPeriod(minute)+' '+clockText(minute,true);
-  const text=read&&v.to==='24时'?ordinary:digital;
-  const duration=tracks.reduce((sum,r)=>sum+r.now-r.from,0);
-  const result=read?v.to==='24时'?digital:ordinary:'经过 '+timeLength(duration);
-  return pen(0, {
-    content: <Face m={minute}/>, ink, text, green,
-    content2: done?result:read?v.to==='24时'?'24时计时法 ？':'普通计时法 ？':'经过多久 ？',
-    content3: read&&s>=2&&pen(1, {
-        blue,
-        content: minute===720?'正午':minute===1440?'次日 0 时':
-          minute>720?'正午以后':'正午以前',
-      }),
-    content4: <Band minute={position} spans={tracks}/>,
-  });
-}
+export const DayClockPicture = { clockProgress, clockText, clockPeriod, timeLength, Face, Band };
 
 // 刻度条每五分钟一步，细调按钮能停在每一分钟。00:00 与 24:00 保留为不同的停点。
 function SetTime({value,set,name}:{value:number;set(n:number):void;name:string}){

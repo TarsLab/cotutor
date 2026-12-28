@@ -1,10 +1,9 @@
 /** 方格内独立标整格、零头格或三种植物。连拖可涂长方形区域，记录只保存每格最后的颜色。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {DotBoard} from './book-math-points.tsx';
 import {paintWork,palmOutline,paintAreaInk,readPaintArea,type AreaPaint} from '../../schema/book-math-area-paint.ts';
-const ink='#173d5d',teal='#006e63';
+const ink='#173d5d';
 const colors=(garden:boolean)=>garden?['#fff','#e9657b','#ffce44','#66bd78']:['#fff','#56c7aa','#ea9d42'];
 const labels=(garden:boolean)=>garden?['擦掉','红花','黄花','绿草']:['擦掉','整格','零头格'];
 const at=([x,y]:Point)=>[18+x*54,18+y*54];
@@ -30,18 +29,7 @@ function Canvas({tool:t,values,light=false}:{tool:AreaPaint;values:number[];ligh
 function size(t:AreaPaint){
   return {w:36+54*t.width,h:36+54*t.height};
 }
-export function AreaPaintPicture({ pen, tool: t, step, fraction }: MathPanel<AreaPaint>) {
-  const {w,h}=size(t),a=paintWork(t)!,p=step+fraction,garden=t.mode==='种植';
-  const captions=labels(garden),palette=colors(garden);
-  const shown=a.cells.map((v,i)=>p>=3||p>=1&&(v===1?p-1:p-2)>i/a.cells.length?v:0);
-  return pen(0, {
-    ink, viewBox: '0 0 '+w+' '+h, content: <Canvas light tool={t} values={shown}/>,
-    content2: garden?'每格边长2米':'每格1'+t.unit,
-    content3: captions.slice(1).map((s,i)=>pen(1, { s, x: garden?406+112*i:445+139*i, fill: palette[i+1], x2: garden?472+112*i:526+139*i, s2: s })),
-    content4: p>=3&&pen(2, { content: a.demo[0] }),
-    content5: p>=4&&pen(3, { teal, content: a.demo.at(-1), content2: garden?'':'（'+t.unit+'）' }),
-  });
-}
+export const AreaPaintPicture = { size, paintWork, Canvas };
 export function AreaPaintLab({tool:t,id,ink:strokes,disabled,onChange}:{
   tool:AreaPaint;id:string;ink:Point[][];disabled:boolean;onChange:(ink:Point[][])=>void;
 }){

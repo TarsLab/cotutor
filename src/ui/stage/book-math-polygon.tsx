@@ -2,9 +2,8 @@
  * 点阵、数边、平移对边和标直角。跟学只显示走过的边，卷面保留孩子选的所有顶点，
  * 任何方向都能起笔。回到起点才闭合，误连时允许逐点退回。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { twoOutlines, boardCols, boardRows, closes, maxDots, polygonPlot, type Polygon, type Outline } from '../../schema/book-math-polygon.ts';
+import { twoOutlines, boardCols, boardRows, closes, maxDots, polygonPlot, type Outline } from '../../schema/book-math-polygon.ts';
 import { along, between } from '../../schema/book-math-straight.ts';
 import { DotBoard } from './book-math-points.tsx';
 
@@ -21,44 +20,8 @@ function Grid({at,lines}:{at(p:Point):Point;lines:boolean}){
     </g>;
   })}</>;
 }
-function Properties({ps,step,f}:{ps:Point[];step:number;f:number}){
-  return <>
-    <polygon points={ps.map(p=>p.join()).join(' ')} fill="#f1faf7" stroke={ink} strokeWidth="3"/>
-    {[0,1].map(i=>{
-      if(step<i)return null;
-      const c=i?teal:blue,v=step>i?1:f;
-      const a=ps[i],b=ps[i+1],d=ps[(i+3)%4],e=ps[i+2];
-      return <g key={i}>
-        <path d={path([a,b])} fill="none" stroke={c} strokeWidth="6"/>
-        <path d={path([d,e])} fill="none" stroke={c} strokeWidth="6"/>
-        {step===i && <path d={path([along(a,d,v),along(b,e,v)])} fill="none" stroke={fire} strokeWidth="7" strokeDasharray="12 6"/>}
-      </g>;
-    })}
-    {step>=2 && ps.map((a,i)=>{
-      const leg=(b:Point)=>along(a,b,Math.min(22/between(a,b),.24));
-      const p=leg(ps[(i+1)%4]),q=leg(ps[(i+3)%4]);
-      return <path key={i} d={path([p,[p[0]+q[0]-a[0],p[1]+q[1]-a[1]],q])} fill="none"
-        stroke={fire} strokeWidth="4" opacity={step===2?Math.min(1,Math.max(0,4*f-i)):1}/>;
-    })}
-  </>;
-}
-export function PolygonPicture({ pen, tool, step, fraction }: MathPanel<Polygon>) {
-  const {at,grid:show,points:ps}=polygonPlot(tool), n=ps.length;
-  if(tool.mode==='对边')return <Properties ps={ps} step={step} f={fraction}/>;
-  const f=Math.max(0,Math.min(n,step+fraction-1)),k=Math.floor(f);
-  const used=ps.slice(0,Math.min(n,k+1));
-  const tail=along(ps[k%n],ps[(k+1)%n],f-k);
-  return <>
-    {show?<Grid at={at} lines={tool.mode==='方格'}/>:pen(0, { points: ps.map(p=>p.join()).join(' ') })}
-    {tool.given&&pen(1, { d: path(ps.slice(0,tool.given)), ink })}
-    {step>0 && pen(2, { d: path([...used,tail]), blue, active: k===n })}
-    {used.map(([x,y],i)=>pen(3, { i, x, y, i2: i, fill: i?ink:teal }))}
-    {step>0&&pen(4, { cx: tail[0], cy: tail[1], fire })}
-    {pen(5, { teal, content: k===n?'一周':'起点' })}
-    {pen(6, { teal })}
-    {step>0&&pen(7, { blue, content: Math.ceil(f) })}
-  </>;
-}
+
+export const PolygonPicture = { along, between, polygonPlot, Grid };
 
 const project=([x,y]:Point):Point=>[35+70*x,35+70*y];
 export function OutlinePaper({blank,id,ink:strokes,disabled,onChange}:{blank:Outline;id:string;ink:Point[][];

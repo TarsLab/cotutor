@@ -1,5 +1,4 @@
 /** 运动跟学保留起点和两个标记。拖动试摆副本不翻面。旋转题可以自己转向，点选涂色另记一笔。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { moving, origin, partners, travel, trialTurn, turnStep, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
 import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
@@ -9,18 +8,7 @@ import './book-math-motion.css';
 
 const ink='#224e67', blue='#176e94', green='#087366', fire='#c5462f';
 const translate=([x,y]:Point)=>'translate('+x+' '+y+')';
-function Carriage({item}:{item:Motion['item']}) {
-  return <g transform={item==='slide'?'rotate(-25.75)':undefined} stroke={ink} strokeWidth="3">
-    <rect x="-63" y="-51" width="126" height="102" rx={item==='box'?3:11} fill="#cdeced"/>
-    {item==='lift'?<>
-      <path d="M0 -51V51" stroke={ink}/><path d="M-15 -9V9M15 -9V9" strokeLinecap="round" strokeWidth="5"/>
-      <rect x="-21" y="-71" width="42" height="20" rx="4" fill={blue}/>
-    </>:item==='box'?<path d="M-14 -50H14V-22L0 -30L-14 -22Z" fill="#eda946"/>:
-      <path d="M-42 18H38M-24 3L-40 18L-24 33" fill="none" stroke={green} strokeWidth="6"/>}
-    <circle cx="-53" cy="-41" r="9" fill="#ef9342"/>
-    <circle cx="53" cy="41" r="9" fill="#0c897c"/>
-  </g>;
-}
+
 export function SpinShape({item}:{item:Motion['item']}) {
   if (item==='clock') return <path d="M0 10V-94M-12 -85L0 -113L12 -85Z" fill={ink} stroke={ink} strokeWidth="9" strokeLinejoin="round"/>;
   if (item==='quarter') return <g>
@@ -42,35 +30,7 @@ export function SpinShape({item}:{item:Motion['item']}) {
   </>;
 }
 
-export function MotionPicture({ pen, tool, step, fraction }: MathPanel<Motion>) {
-  const [a,b,c]=travel(tool);
-  const t=step===0?0:step===1?fraction:1;
-  if (!c) {
-    const pos=moving(a,b,t), slope=tool.item==='slide';
-    const r=slope?65:53, s=slope?14:41;
-    return <>
-      {pen(0, { transform: translate(a), content: <Carriage item={tool.item}/> })}
-      {pen(1, { transform: translate(b), content: <Carriage item={tool.item}/> })}
-      {[-1,1].map(i=>pen(2, {
-        i, transform: translate([r*i,s*i]), d: 'M'+a.join(' ')+'L'+b.join(' '), d2: 'M'+a.join(' ')+'L'+pos.join(' '),
-        stroke: i<0?'#d58225':green, cx: a[0], cy: a[1], fill: i<0?'#d58225':green,
-      }))}
-      {pen(3, { transform: translate(pos), content: <Carriage item={tool.item}/> })}
-    </>;
-  }
-  const sign=tool.reverse?-1:1, theta=90*t*sign, clock=tool.item==='clock';
-  const end=[115*Math.sin(theta*Math.PI/180),-115*Math.cos(theta*Math.PI/180)];
-  return pen(4, {
-    transform: translate(a),
-    content: clock && <>
-        {pen(5, { blue })}
-        {Array.from({length:12},(_,i)=>pen(6, { i, x: 126*Math.sin(i*Math.PI/6), y: 8-126*Math.cos(i*Math.PI/6), ink, content: i||12 }))}
-      </>,
-    transform2: 'rotate('+theta+')', content2: <SpinShape item={tool.item}/>,
-    d: 'M0 -115A115 115 0 0 '+(sign>0?1:0)+' '+end.join(' '), fire, cx: end[0], cy: end[1], green, green2: green,
-    fire2: fire,
-  });
-}
+export const MotionPicture = { travel, moving, SpinShape };
 
 function Piece({item,pose,source=false,on=false,ghost=false}:{item:Overlay['item'];pose:Pose;source?:boolean;on?:boolean;ghost?:boolean}) {
   const {x,y,angle,flip}=pose;

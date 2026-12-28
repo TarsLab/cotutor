@@ -1,5 +1,4 @@
 /** 左上格确定田字，中心格确定十字。选过的四数放大，输入两组和可分开修改，重选位置时一起清空。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {windowInk,readWindow,windowCells,windowAnchor,type HundredWindow} from '../../schema/book-math-hundred-window.ts';
@@ -9,30 +8,8 @@ function tint(n:number,cells:number[],center?:number){
   const j=cells.indexOf(n);
   return n===center?'#ddf1d4':j<0?'white':j===0||j===3?'#ffe093':'#abe7e2';
 }
-function Large({tool:{task:t},n,late}:{tool:HundredWindow;n:number;late:boolean}){
-  const cross=t==='十字',cells=windowCells(n,cross),base=cross?n:t==='右下角'?cells[3]:n;
-  const lines=late&&t!=='圈田字';
-  const positions=cross?[[0,-1],[-1,0],[1,0],[0,1],[0,0]]:[[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]];
-  return <g transform="translate(545 158)" textAnchor="middle">
-    {positions.map(([x,y],i)=>{
-      const value=cells[i]??n,d=value-base,label=d===0?'a':lines?'a'+(d<0?'−':'+')+Math.abs(d):'?';
-      return <g key={i} transform={'translate('+[x*116,y*86]+')'}>
-        <rect x="-58" y="-43" width="116" height="86" fill={tint(value,cells,cross?n:undefined)} stroke={ink} strokeWidth="2"/>
-        <text y="11" fontSize="33" fill={ink}>{t==='圈田字'?value:label}</text>
-      </g>;
-    })}
-  </g>;
-}
-export function HundredWindowPicture({ pen, tool, step, fraction }: MathPanel<HundredWindow>) {
-  const p=step+fraction,cross=tool.task==='十字',n=cross?45:p>=1.5?25:1,cells=windowCells(n,cross);
-  return <>
-    {all.map(v=>pen(0, {
-      v, transform: 'translate('+[34+(v-1)%10*29,14+Math.floor((v-1)/10)*29]+')',
-      fill: tint(v,cells,cross?n:undefined), active: v===100, ink, v2: v,
-    }))}
-    <Large tool={tool} n={n} late={p>=3}/>
-  </>;
-}
+
+export const HundredWindowPicture = { windowCells, tint };
 export function HundredWindowLab({tool,ink:strokes,disabled,onChange,id}:{
   tool:HundredWindow;ink:Point[][];disabled:boolean;id:string;onChange(v:Point[][]):void;
 }){

@@ -4,7 +4,7 @@
  */
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { needsLegacyLesson, useLegacyDrawings, useLegacyLesson, useMathPaper, useMathPicture } from './book-math-modules.ts';
+import { needsLegacyLesson, useLegacyDrawings, useLegacyPrograms, useLegacyLesson, useMathPaper, useMathPicture } from './book-math-modules.ts';
 import { moduleLoader } from './book-module.ts';
 
 const useGuide = moduleLoader(() => import('./book-lesson-guide.tsx'));
@@ -25,9 +25,10 @@ export function LessonGuide(props: GuideProps) {
   const guide = useGuide(), picture = useMathPicture(math);
   const old = needsLegacyLesson(props), legacy = useLegacyLesson(old);
   const fallback = !!(plan && picture && !props.script?.drawings && plan.parts.some(p => picture.usesDrawing(p.tool.kind)));
-  const drawings = useLegacyDrawings(fallback);
-  if (!guide || math && !picture || old && !legacy || fallback && !drawings)
-    return <Waiting failed={guide === null || picture === null || legacy === null || drawings === null} onClose={props.onClose}/>;
+  const oldProgram = fallback || !!props.script?.drawings && Object.values(props.script.drawings).some(d => d.v === 1);
+  const drawings = useLegacyDrawings(fallback), programs = useLegacyPrograms(oldProgram);
+  if (!guide || math && !picture || old && !legacy || fallback && !drawings || oldProgram && !programs)
+    return <Waiting failed={guide === null || picture === null || legacy === null || drawings === null || programs === null} onClose={props.onClose}/>;
   return <guide.LessonGuide {...props}/>;
 }
 

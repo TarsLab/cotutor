@@ -1,7 +1,6 @@
 /** 跟学分步画，答卷只带空玻璃和刻度。点边缘或拖到对边都能落笔，窄屏可用按钮微调。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
-import { cutLines, readDividers, sheetPlot, partitionCuts, type Dividers, type Partition } from '../../schema/book-math-partition.ts';
+import { cutLines, readDividers, sheetPlot, partitionCuts, type Dividers } from '../../schema/book-math-partition.ts';
 import { along } from '../../schema/book-math-straight.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { DotBoard } from './book-math-points.tsx';
@@ -24,24 +23,7 @@ function Glass({w,h,at,scale,marks}:{w:number;h:number;at(p:Point):Point;scale:b
     <text x={r+15} y={(y+b)/2+8} textAnchor="start" fontSize="25" fill={ink}>{scale?h+'分米':h/10+'米'}</text>
   </>;
 }
-export function PartitionPicture({ pen, tool, step, fraction }: MathPanel<Partition>) {
-  const {width:w,height:h,length}=tool,{at,unit}=sheetPlot(tool);
-  const {lines,columns,short}=partitionCuts(tool);
-  const show=step>lines.length&&(step>lines.length+1||fraction>.4);
-  return <>
-    <Glass w={w} h={h} at={at} scale={step>0||fraction>.5} marks={false}/>
-    {lines.map(([p,q],i)=>step<=i?null:pen(0, { i, d: path(at(p),along(at(p),at(q),step===i+1?fraction:1)), stroke: step===i+1?warm:blue }))}
-    {step>0&&pen(1, { x: at([length/2,0])[0], y: at([0,0])[1]-14, ink, length })}
-    {show&&Array.from({length:tool.pieces},(_,i)=>{
-      const [x,y]=at([i%columns*length,Math.floor(i/columns)*short]);
-      return pen(2, {
-        i, content: i===0&&pen(3, { x, y, width: unit*length-6, height: unit*short-6 }), x: x+length*unit/2,
-        y: y+short*unit/2+8, fontSize: Math.min(24,unit*short*.8), ink, content2: i+1,
-      });
-    })}
-    {show&&pen(4, { x: at([0,0])[0]-12, y: at([0,short/2])[1]+9, warm, short })}
-  </>;
-}
+export const PartitionPicture = { sheetPlot, partitionCuts, Glass, along };
 
 export function DividersPaper({blank,id,ink:strokes,disabled,onChange}:{blank:Dividers;id:string;ink:Point[][];
   disabled:boolean;onChange(p:Point[][]):void}){

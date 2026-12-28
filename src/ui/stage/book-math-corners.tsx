@@ -2,7 +2,6 @@
  * 逐对突出组成角的边。标角答卷上不预画弧线，点在两条边之间才添标记。
  * 同一顶点的两侧可各自落笔。曲线连接处也能圈，不能靠按钮是否可点判断答案。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { kinds, polar } from '../../schema/book-math-angle.ts';
@@ -41,26 +40,7 @@ function Mark({t,w,color,letter,square}:{t:Corners;w:Wedge;color:string;letter?:
   </>;
 }
 
-export function CornersPicture({ pen, tool: t, step, fraction }: MathPanel<Corners>) {
-  const list=cornerList(t),order=cornerSteps(t);
-  const index=order[step], here=list[index], right=t.mode==='数直角'||t.mode==='标直角';
-  const done=order.slice(0,step+Number(fraction>=1));
-  const marked=done.filter(i=>list[i].type && (!right || list[i].type==='直角'));
-  return <>
-    <Diagram tool={t}/>
-    {here?.type && <>
-      {pen(0, { d: 'M'+t.points[here.a].join(' ')+'L'+t.points[here.v].join(' ')+'L'+t.points[here.b].join(' '), teal })}
-      {pen(1, { cx: t.points[here.v][0], cy: t.points[here.v][1], brown })}
-    </>}
-    {here && !here.type && pen(2, { cx: here.at[0], cy: here.at[1], brown })}
-    {marked.map((k,i)=>{
-      const w=list[k],type=t.mode==='分类'?w.type:undefined;
-      return <Mark key={k} t={t} w={w} color={type?palette[kinds.indexOf(type)+1]:palette[1+i%3]}
-        square={right||!!type} letter={type?.[0]}/>;
-    })}
-    {(t.mode==='数角'||t.mode==='数直角') && marked.length>0 && pen(3, { teal, content: right?'直角':'已找到', length: marked.length })}
-  </>;
-}
+export const CornersPicture = { cornerList, cornerSteps, Diagram, Mark, kinds };
 
 export function TagsPaper({tool:t,field,id,ink:strokes,disabled,onChange}:{
   tool:Corners;field:Tags;id:string;ink:Point[][];disabled:boolean;onChange(ink:Point[][]):void;

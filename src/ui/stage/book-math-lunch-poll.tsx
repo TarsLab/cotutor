@@ -1,24 +1,10 @@
 /** 同一张答卷依次记录个人投票、班级前六、按记录画的直条和比较。班级没有调查数据时所有记录都可以空着。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {menuSlot,menuGroups,pollChart,pollEntry,pollInk,readPoll,type LunchPoll} from '../../schema/book-math-lunch-poll.ts';
 import {BarChartLab} from './book-math-bar-chart.tsx';
 
-export function LunchPollPicture({ pen, step, fraction }: MathPanel<LunchPoll>) {
-  const n=step+fraction;
-  const xs=[115,268,422,550,680];
-  return pen(0, {
-    content: ['方案','配菜编号','喜欢人数','男生人数','女生人数'].map((txt,j)=>pen(1, {
-        txt, x: xs[j]-63, x2: xs[j], txt2: txt,
-        content: Array.from({length:6},(_,i)=>pen(2, {
-            i, x: xs[j]-63, y: 102+i*25, fill: n>=3&&j>=3?j===3?'#d5ecff':'#ffddd7':n>=2&&!i?'#ffe9a4':'#f0f6f7',
-            content: !j&&pen(3, { x: xs[j], y: 121+i*25, content: i+1 }),
-          })),
-      })),
-    content2: n>=4&&pen(4),
-  });
-}
+export const LunchPollPicture = {  };
 
 const sections=['我的六选','班级记录','动手画图','比一比'];
 const cols=['配菜编号','喜欢人数','男生人数','女生人数'];

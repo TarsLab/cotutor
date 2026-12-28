@@ -1,5 +1,4 @@
 /** 给平移中的物体保留原位置。学生逐格操作、可退回路线中任意一步，起点不计入路程。 */
-import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {along} from '../../schema/book-math-straight.ts';
 import {readShift,shiftWork,shiftInside,type ShiftBoard} from '../../schema/book-math-shift-board.ts';
@@ -47,22 +46,7 @@ function Surface({tool,position,trail,select}:{tool:ShiftBoard;position:Point;tr
     {!food&&<circle cx={anchor(position)[0]} cy={anchor(position)[1]} r=".15" fill={green} pointerEvents="none"/>}
   </>;
 }
-export function ShiftBoardPicture({ pen, tool, step, fraction }: MathPanel<ShiftBoard>) {
-  const {width,height,scale,steps,goal,start,demo,food}=shiftWork(tool);
-  const p=step+fraction;
-  const trail=steps.map(({a,b},i)=>along(a,b,Math.min(1,Math.max(0,p-1-i))));
-  const position=p<1?start:step>steps.length?goal:trail[Math.max(0,step-1)];
-  return <>
-    {pen(0, {
-      transform: 'translate(400 170) scale('+scale+') translate('+(-width/2)+' '+(-height/2)+')',
-      content: <Surface tool={tool} position={position} trail={trail.slice(0,step)}/>,
-    })}
-    {pen(1, {
-      ink, content: food&&pen(2, { item: tool.item, food }),
-      content2: demo.map((s,i)=>p>=i+2&&pen(3, { i, active: width===20, y: width===20?300:150+i*48, s })),
-    })}
-  </>;
-}
+export const ShiftBoardPicture = { shiftWork, along, Surface };
 const dirs:Point[]=[[-1,0],[0,-1],[0,1],[1,0]];
 export function ShiftBoardLab({tool,id,ink,disabled,onChange}:{
   tool:ShiftBoard;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void

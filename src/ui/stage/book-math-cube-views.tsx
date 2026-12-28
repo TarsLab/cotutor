@@ -1,5 +1,4 @@
 /** 同一组积木从斜视转到正视，跟学和试摆共用三维模型。正投影时重合的格只显示一次。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useRef,useState} from 'react';
 import {mathSelections,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -12,10 +11,7 @@ import {Solids} from './book-math-solids.tsx';
 import './book-math-cube-views.css';
 
 const initial={yaw:.46,elevation:.37};
-function faceCamera(side:CubeSide,t:number):View{
-  const dest=looking(side);
-  return {yaw:lerp(initial.yaw,dest.yaw,t),elevation:lerp(initial.elevation,dest.elevation,t)};
-}
+
 const inkColor='#214157',accent='#086b62';
 function Model({m,view,layer=0,beam=false}:{m:Matrix;view:View;layer?:number;beam?:boolean}){
   const objects=cubeObjects(m,beam,layer);
@@ -53,61 +49,7 @@ function ModelRow({tool,view}:{tool:CubeViews;view:View}){
     </g>;
   })}</g>;
 }
-export function CubeViewsPicture({ pen, tool, step, fraction }: MathPanel<CubeViews>) {
-  if(tool.mode==='转体')return <TurnPicture models={tool.models!} step={step} fraction={fraction}/>;
-  if(tool.mode==='出题'){
-    const view=tool.side!,look=tool.look!,m=cubeRows(cubePuzzles(tool.goal!.count,view,look).models[0]);
-    return pen(0, {
-      inkColor, view, content: <CubeFace s={look}/>, count: tool.goal!.count,
-      content2: step===0?pen(1):step>=3?
-          pen(2, { content: <CubeFace s={cubeCode(m)}/> }):
-          pen(3, { content: <Model m={m} view={step===2?faceCamera('上',fraction):initial}/> }),
-      content3: step>0&&pen(4, { accent, content: step===1?'摆法可以不同':'这次从上面看' }),
-    });
-  }
-  if(tool.mode==='试搭'){
-    const goal=tool.goal!;
-    const sample=trimCubes(cubeBuildExample(goal,cubeBuildBoard(goal))!), side=goal.front?'前':'上';
-    const finished=step>=3;
-    const angle=step===2?fraction:0;
-    const view=faceCamera(side,angle);
-    const layers=step===1&&fraction<.55?1:0;
-    return pen(5, {
-      inkColor, count: goal.count, content: goal.front?pen(6, { content: <CubeFace s={goal.front}/> }):pen(7),
-      content2: goal.top?'再对上面图':goal.front?'试着换一种摆法':'摆成一个整体',
-      content3: step===0&&goal.top?pen(8, { content: <CubeFace s={goal.top}/> }):
-          step===0?pen(9, { accent }):
-          pen(10, { content: <Model m={sample} view={view} layer={layers}/> }),
-      content4: step>0&&pen(11, { accent, content: finished?'这是一种摆法':step===1?'先摆底层，再往上叠':'从'+side+'面比一比' }),
-    });
-  }
-  if(tool.mode==='搭建'){
-    if(step<3)return <Trio tool={tool} lit={[1,0,2][step]}/>;
-    return <Model m={assembleFaces(tool.pictures!)!} view={initial}/>;
-  }
-  if(tool.mode==='分层'){
-    const m=cubeRows(tool.models![0]),counts=layerCount(m),n=Math.min(step+1,counts.length);
-    return pen(12, {
-      inkColor,
-      content: <Model m={m} layer={step>=counts.length?0:n} view={{yaw:.57,elevation:lerp(.43,1.08,step>=counts.length?0:fraction)}}/>,
-      content2: step>=counts.length?'合起来数':'从下数第 '+n+' 层',
-      content3: counts.slice(0,step+Number(fraction===1)).map((v,i)=>
-          pen(13, { i, y: 288-50*i, fill: i===step?accent:inkColor, content: i+1, v })),
-    });
-  }
-  const match=tool.mode==='连线';
-  if(match&&step>=3)return <Trio tool={tool}/>;
-  const side=match?cubeSides[step]:tool.side!,t=match?fraction:step===0?0:step===1?fraction:1;
-  const view=faceCamera(side,t);
-  if(match)return pen(14, {
-    inkColor, content: <Model m={cubeRows(tool.models![0])} view={view} beam={tool.beam}/>, side, cx: 533+188*t,
-    accent,
-  });
-  return <>
-    <ModelRow tool={tool} view={view}/>
-    {pen(15, { accent, content: step?'从'+side+'面看':'观察摆法' })}
-  </>;
-}
+export const CubeViewsPicture = { looking, lerp, TurnPicture, cubeRows, cubePuzzles, CubeFace, cubeCode, Model, trimCubes, cubeBuildExample, cubeBuildBoard, Trio, assembleFaces, layerCount, cubeSides, ModelRow };
 
 export function CubeViewsLab({tool,field,id,ink,onChange,disabled}:{
   tool:CubeViews;field:MathBlank;id:string;ink:Point[][];onChange(ink:Point[][]):void;disabled:boolean

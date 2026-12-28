@@ -1,5 +1,4 @@
 /** 跟学画一条路线，答卷只显示路、起终点与学生实际走过的线。辨向时每次都从狮虎山出发。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {NorthArrow} from './book-math-campus-map.tsx';
 import {mathChoice} from '../../schema/book-math-options.ts';
@@ -22,18 +21,7 @@ function Roads({path,ray,light=1}:{path:number[];ray?:boolean;light?:number}){
     })}
   </g>;
 }
-export function ZooMapPicture({ pen, tool, step, fraction }: MathPanel<ZooMap>) {
-  const ray=tool.mode==='辨向',route=ray?[4,...fromHill]:zooSample(tool.mode);
-  const path=route.slice(0,step);
-  const pct=step<=route.length?fraction:1;
-  return pen(0, {
-    content: <Roads path={path} ray={ray} light={pct}/>, content2: <NorthArrow/>,
-    content3: zoos.map((name,i)=>{
-        const [x,y]=zooPoint(i);
-        return pen(1, { name, x, y, active: path.at(-1)===i, active2: name.length===4, name2: name });
-      }),
-  });
-}
+export const ZooMapPicture = { fromHill, zooSample, Roads, NorthArrow, zoos, zooPoint };
 type Ink=BookInk['ink'];
 export function ZooMapLab({tool,ids,disabled,at,change}:{
   tool:ZooMap;ids:string[];disabled:boolean;at(id:string):Ink;change(id:string,ink:Ink):void;

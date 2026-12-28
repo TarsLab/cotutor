@@ -1,8 +1,7 @@
 /** 跟学时显示纸片的示范记录，独立作答的梯形按孩子自己的长度变化，面积一格只回显原笔。 */
-import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
-import {trapExample,trapDemo,type MeasureTrap} from '../../schema/book-math-measure-trap.ts';
+import { trapExample, trapDemo } from '../../schema/book-math-measure-trap.ts';
 function Sheet({values,part,lab=false}:{values:string[];part:number;lab?:boolean}){
   const [,a,b,h]=values;
   const sized=[a,b,h].every(s=>Number(s)>0);
@@ -25,13 +24,7 @@ function Sheet({values,part,lab=false}:{values:string[];part:number;lab?:boolean
     </>}
   </g>;
 }
-export function MeasureTrapPicture({ pen, step, fraction }: MathPanel<MeasureTrap>) {
-  const p=step+fraction;
-  return pen(0, {
-    content: <Sheet values={trapExample} part={p}/>,
-    content2: p>=4?trapDemo.slice(1).join(' = '):p>=3?trapDemo[1]:trapDemo[0],
-  });
-}
+export const MeasureTrapPicture = { Sheet, trapExample, trapDemo };
 export function MeasureTrapLab({input}:{input:Point[][][]}){
   const values=input.map(s=>decimalKeysMark('等值',s)??'□');
   return <div data-paper-nav style={{width:'100%',maxWidth:580,textAlign:'center',color:'#173f65'}}>

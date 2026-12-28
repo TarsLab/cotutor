@@ -1,5 +1,4 @@
 /** 孩子点三个点记录、重看或撤下一个图形。试点板只记自己的选择，最后仍由孩子判断类型并将个数填入原表。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {corners,figureAt,letters,rectWork,type RectFigure,type RectangleCount} from '../../schema/book-math-rectangle-count.ts';
 
@@ -21,15 +20,7 @@ function Drawing({figure,selected=[]}:{figure?:RectFigure;selected?:number[]}){
     </g>)}
   </g>;
 }
-export function RectangleCountPicture({ pen, tool, step, fraction }: MathPanel<RectangleCount>) {
-  const {angles,steps}=rectWork(tool),n=Math.min(steps.length,Math.max(0,Math.floor(step+fraction)-1));
-  const f=steps[step-1];
-  return pen(0, {
-    content: <Drawing figure={f}/>, content2: f?(f.triangle?'三角形 ':'角 ')+f.code:step===0?'先找'+tool.angle:'分开合计',
-    angle: tool.angle, content3: Math.min(angles.length,n), angle2: tool.angle,
-    content4: Math.max(0,n-angles.length), content5: !f?'两条对角线交于 O 点':f.triangle?'沿着三条边走一圈':'中间的字母表示顶点',
-  });
-}
+export const RectangleCountPicture = { rectWork, Drawing };
 export function RectangleCountLab({tool}:{tool:RectangleCount}){
   const [figures,change]=useState<RectFigure[]>([]),[selected,pick]=useState<number[]>([]);
   const [active,show]=useState<RectFigure>(),[triangle,switchTo]=useState(false);

@@ -1,34 +1,11 @@
 /** 竖式正文只画给出的数字和孩子写过的方框。跟学每次点一列，同时说明这一列用了右侧的进位还是退位。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {puzzleSlots} from '../../schema/book-math-division-puzzle.ts';
 import {decimalPuzzleWork,digitX,digitY,puzzlePlace,type DecimalPuzzle} from '../../schema/book-math-decimal-puzzle.ts';
 import {decimalInk,decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 
-export function DecimalPuzzlePicture({ pen, tool, step, fraction }: MathPanel<DecimalPuzzle>) {
-  const w=decimalPuzzleWork(tool);
-  if(!w)return null;
-  const current=w.steps[step],show=fraction>=1;
-  const carry=tool.sign==='＋'?'进':'退';
-  return pen(0, {
-    content: current&&pen(1, { x: digitX(current.col)-31 }),
-    content2: tool.rows.map((line,r)=>pen(2, {
-        r,
-        content: [...line].map((v,c)=>{
-            const x=digitX(c),y=digitY(r),hole=v==='□',seen=4-c<step+Number(show);
-            return pen(3, { c, content: hole&&pen(4, { x, y }), x, y, hole, content2: hole?seen?w.grid[r][c]:'':v==='·'?'':v });
-          }),
-        cy: digitY(r)+12,
-      })),
-    y: digitY(1)+14, sign: tool.sign, content3: current?puzzlePlace[current.col]:'核对竖式',
-    content4: current?.carry?'右边一列已'+carry+' 1':'看同一列的三个数',
-    content5: show&&current&&<>
-          {pen(5, { expression: current.expression })}
-          {pen(6, { content: current.next?'向左一列'+carry+' 1':'这一列不用'+carry+'位' })}
-        </>,
-  });
-}
+export const DecimalPuzzlePicture = { decimalPuzzleWork, digitX, digitY, puzzlePlace };
 
 export function DecimalPuzzleLab({tool,ids,at,change,disabled}:{
   tool:DecimalPuzzle;ids:string[];at(id:string):Point[][];change(id:string,ink:Point[][]):void;disabled:boolean;

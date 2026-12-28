@@ -42,7 +42,7 @@ for (const name of ['book-math-lesson', 'book-lesson-steps']) {
   assert.throws(() => checkLessonChunks({ ...lessons, 'drawing.js': legacy }), /提前加载了旧课推演规则/);
 }
 
-for (const input of ['assets/math-v1.json', 'src/schema/math-drawing-slots.json']) {
+for (const input of ['assets/math-v1.json', 'assets/math-program-v2.json', 'src/schema/math-drawing-slots.json', 'src/schema/math-drawing-bindings.json']) {
   const template = { ...entry('book'), inputs: { [input]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': template }), /提前加载了数学画法/);
   if (input.startsWith('assets/'))

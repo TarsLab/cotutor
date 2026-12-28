@@ -1,20 +1,10 @@
 /** 按孩子选择的顺序着色，保存前可反选，保存后可逐圈回看。相邻与否留给老师讨论。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {gridCenter,gridCode,gridSample,gridSum,gridText,groupInk,readGroups,type SumGrid} from '../../schema/book-math-sum-grid.ts';
 import './book-math-sum-grid.css';
 
-export function SumGridPicture({ pen, tool, step, fraction }: MathPanel<SumGrid>) {
-  const row=gridSample(tool)??[],part=row.slice(0,step+Number(fraction>=.5));
-  return pen(0, {
-    content: tool.numbers.map((n,i)=>{
-        const [x,y]=gridCenter(i);
-        return pen(1, { i, x, y, content: part.includes(i)&&pen(2, { x, y }), n });
-      }),
-    target: tool.target, length: part.length, content2: gridSum(tool,part),
-  });
-}
+export const SumGridPicture = { gridSample, gridCenter, gridSum };
 type Ink=BookInk['ink'];
 export function SumGridLab({tool,id,ink,disabled,onChange}:{tool:SumGrid;id:string;ink:Ink;disabled:boolean;onChange(ink:Ink):void}){
   const {done,draft}=readGroups(ink)??{done:[],draft:[]};

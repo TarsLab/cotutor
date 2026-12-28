@@ -1,5 +1,4 @@
 /** 独立尝试要先按下标点按钮，换数后重新预测。因数和积错行标注，相距很近时也能读清。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {atUnit,lineValues,type ProductLine} from '../../schema/book-math-product-line.ts';
 const blue='#205383',teal='#147465',orange='#b74a0c';
@@ -22,13 +21,7 @@ function Axis({a,b,example,progress,compact}:{a:number;b:number;example:boolean;
     </g>}
   </g>;
 }
-export function ProductLinePicture({ pen, tool, step, fraction }: MathPanel<ProductLine>) {
-  const p=step+fraction,{a,b}=tool,{x,y,z}=lineValues(a,b)!;
-  return pen(0, {
-    content: <Axis a={a} b={b} example={p>=1} progress={Math.max(0,Math.min(1,p-2))}/>, blue,
-    content2: p<1?'放大看 0 到 1':p<3?'举例试一试　'+x+' × '+y:p<4?x+' × '+y+' ＝ '+z:'y 小于 1，x 的 y 倍小于 x',
-  });
-}
+export const ProductLinePicture = { lineValues, Axis };
 export function ProductLineLab({tool}:{tool:ProductLine}){
   const [[a,b],set]=useState([tool.a,tool.b]),[show,mark]=useState(false);
   const {x,y,z}=lineValues(a,b)!;

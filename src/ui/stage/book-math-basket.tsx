@@ -1,26 +1,9 @@
 /** 选购时，清单的金额从孩子自己记录的份数计算。不显示还缺哪些方案，跟学的分组不带到答卷。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { basketCount,basketInk,basketLine,basketPrice,baskets,basketY,emptyBasket,readBaskets,type Basket } from '../../schema/book-math-basket.ts';
 import type {BookInk} from '../../schema/index.ts';
 import './book-math-basket.css';
 
-export function BasketPicture({ pen, tool, step, fraction }: MathPanel<Basket>) {
-  const {groups,limit}=baskets(tool),done=step+Number(fraction>=1),last=done>groups.length+1;
-  return pen(0, {
-    need: tool.need, unit: tool.unit, content: tool.limit?'带了 '+tool.limit+' 元':'怎样搭配更省钱',
-    content2: groups.map(([row],i)=>{
-        const seen=done>i+1, total=basketPrice(tool,row), y=basketY(i,groups.length);
-        const label=row.flatMap((n,j)=>n?[tool.distinct?''+tool.items[j].price:tool.items[j].price+'×'+n]:[]).join('＋');
-        const full=tool.limit?label:tool.items[0].name+'×'+row[0]+'　'+label;
-        return pen(1, {
-          i, y, fill: last&&total<=limit?'#c8ecdf':step===i+1?'#ffedd1':'#f1f6f7',
-          fontSize: Math.min(31,807/(full.length+5)), content: done>i?full+' ＝ '+(seen?total:'？'):'第 '+(i+1)+' 种',
-        });
-      }),
-    content3: last?tool.limit?'不超过 '+limit+' 元的有 '+groups.filter(([r])=>basketPrice(tool,r)<=limit).length+' 种':'最少花 '+limit+' 元':
-          tool.limit?'逐一和预算比较':'整箱数量相同，先选其中最省钱的',
-  });
-}
+export const BasketPicture = { baskets, basketPrice, basketY };
 
 type Ink=BookInk['ink'];
 export function BasketLab({tool,id,ink,disabled,onChange}:{tool:Basket;id:string;ink:Ink;disabled:boolean;onChange(ink:Ink):void}) {

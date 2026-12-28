@@ -1,5 +1,4 @@
 /** 图的朝向与题面一致，按条件推断时不画可能引入额外特征的样图。勾选直接在原图和类别之间连线。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {triangleTags,type TriangleSort} from '../../schema/book-math-triangle-sort.ts';
 import {along,between} from '../../schema/book-math-straight.ts';
 import {TagLines,type TagProps} from './book-math-tag-lines.tsx';
@@ -22,16 +21,7 @@ export function TriangleFigure({work,measure}:{work:Work;measure?:boolean}){
     })}
   </>;
 }
-export function TriangleSortPicture({ pen, tool, step, fraction }: MathPanel<TriangleSort>) {
-  const work=triangleTags(tool),{example,answers,choices,at}=work;
-  return pen(0, {
-    content: example?<TriangleFigure work={work} measure={step>0&&tool.mode!=='按角'}/>:pen(1, { content: String(tool.shape) }),
-    content2: choices.map((s,i)=>{
-        const y=at(i),n=answers.indexOf(s),f=n<0?0:Math.max(0,Math.min(step+fraction-n-1,1));
-        return pen(2, { s, content: f>0&&pen(3, { d: 'M420 170L'+along([420,170],[544,y],f) }), y, active: f===1, s2: s });
-      }),
-  });
-}
+export const TriangleSortPicture = { triangleTags, TriangleFigure, along };
 export function TriangleSortLab({tool,...props}:TagProps&{tool:TriangleSort}){
   const work=triangleTags(tool);
   return <TagLines {...props}>{work.example?

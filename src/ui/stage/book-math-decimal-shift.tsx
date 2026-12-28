@@ -1,5 +1,4 @@
 /** 跟学只移动小数点，灰色零为补位。独立试移由孩子选方向，原题每行有自己的起点，不把示范结果预写进答卷。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {dotLane,shiftedWork,type DecimalShift} from '../../schema/book-math-decimal-shift.ts';
 import {shiftDecimal} from '../../schema/book-math-metric.ts';
@@ -22,15 +21,7 @@ function Lane({before,move,progress}:{before:string;move:number;progress:number}
     <circle cx={pos} cy="178" r="10" fill={orange}/>
   </g>;
 }
-export function DecimalShiftPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalShift>) {
-  const {rows}=shiftedWork(t),i=Math.max(0,Math.min(rows.length-1,Math.floor((step-1)/2)));
-  const row=rows[i],p=step+fraction-2*i-1;
-  return pen(0, {
-    blue, before: row.before, content: p>0?'　向'+row.direction+'移 '+row.count+' 位':'',
-    content2: <Lane before={row.before} move={p<0?0:row.move} progress={Math.max(0,Math.min(1,p))}/>,
-    content3: p>=2&&pen(1, { fontSize: Math.min(38,610/row.line.length), green, line: row.line }),
-  });
-}
+export const DecimalShiftPicture = { shiftedWork, Lane };
 export function DecimalShiftLab({tool:t}:{tool:DecimalShift}){
   const [move,set]=useState(0),[open,toggle]=useState(false);
   const s=shiftDecimal(t.value,move);

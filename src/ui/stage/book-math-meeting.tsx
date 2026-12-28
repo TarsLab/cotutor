@@ -2,13 +2,12 @@
  * 把两人的位置标在同一条等分路线上，起点分别在两头。每一行只多走一个时段。
  * 答卷留着题图给的第一行，后面的行只画孩子亲手标的位置。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { atTime, travel, tripInk, tripTicks, roadX, roadY, type Meeting, type Trip } from '../../schema/book-math-meeting.ts';
 import { DotBoard } from './book-math-points.tsx';
 
 const ink='#193f50',blue='#1465b2',amber='#a45219';
-const clamp=(n:number)=>Math.min(1,Math.max(0,n));
+
 function Road({t,y,a,b,name,at}:{t:Meeting;y:number;a:number;b:number;name:string;at?:number}){
   const x=(n:number)=>roadX(t.parts,n);
   return <g textAnchor="middle">
@@ -29,25 +28,7 @@ function Road({t,y,a,b,name,at}:{t:Meeting;y:number;a:number;b:number;name:strin
     <text x="767" y={y+9} fill={amber} fontSize="25">李</text>
   </g>;
 }
-export function MeetingPicture({ pen, tool: t, step, fraction }: MathPanel<Meeting>) {
-  const progress=step+fraction;
-  if(t.mode==='已走') return <>
-    {pen(0, { ink, km: t.km })}
-    {pen(1, { ink })}
-    <Road t={t} y={178} a={t.left*clamp(progress-1)} b={t.parts-t.right*clamp(progress-2)} name={t.minutes+'分钟后'}/>
-    {pen(2, {
-      content: progress>=2 && pen(3, { blue, left: t.left }),
-      content2: progress>=3 && pen(4, { amber, right: t.right }),
-    })}
-  </>;
-  const {count}=travel(t);
-  return <>{Array.from({length:count},(_,i)=>{
-    if(i>0 && step<(i-1)*2) return null;
-    const p=atTime(t,i),f=progress-2*i+2;
-    return <Road key={i} t={t} y={roadY(i)} a={p[0]+t.left*clamp(f)} b={p[1]-t.right*clamp(f-1)}
-      name={i?'又过了'+t.minutes*i+'分钟':'题图中的位置'}/>;
-  })}</>;
-}
+export const MeetingPicture = { Road, travel, atTime, roadY };
 export function TripPaper({id,tool:t,field,ink:strokes,disabled,onChange}:{
   id:string;tool:Meeting;field:Trip;ink:Point[][];disabled:boolean;onChange(ink:Point[][]):void;
 }){

@@ -1,28 +1,9 @@
 /** 一张数字卡一个位置，猜拳上下两格成一列。只整理孩子已填的频数与组合，点哪一格就从那里继续。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {chanceExample,readTableCell,tableStroke,tableSymbols,moves,type ChanceTable} from '../../schema/book-math-chance-table.ts';
 const ink='#1c4059';
-export function ChanceTablePicture({ pen, tool: t, step, fraction }: MathPanel<ChanceTable>) {
-  const p=step+fraction,card=t.mode==='数字卡',a=chanceExample(t.mode),shown=Math.max(0,Math.min(3,p-1));
-  if(card)return pen(0, {
-    ink,
-    content: a.keys.map((digit,i)=>pen(1, {
-        i, transform: 'translate('+(91+68*i)+',138)', fill: p<1?'#edf6fb':digit==='1'||digit==='5'?'#ffe9bf':'#cdeedf',
-        content: p>=3||p>=2&&'37'.includes(digit)?digit:'',
-      })),
-    content2: p<1?'可以有重复的数字':p<2?'3和7的张数相同':p<3?'再想最多和最少各几张':'1有5张，5有1张，3和7各2张', content3: p>=4&&pen(2),
-  });
-  return pen(3, {
-    ink, content: [0,1].map(r=>pen(4, { r, y: 133+r*76, content: r?'女生':'男生' })),
-    content2: a.keys.map((s,i)=>pen(5, {
-        i, transform: 'translate('+(138+74*(i%9))+','+(122+76*Math.floor(i/9))+')',
-        fill: ['#cfecfc','#feebba','#cbece2'][Math.floor(i%9/3)], ink, content: i%9<Math.floor(shown*3+.01)?s:'',
-      })),
-    content3: p>=4?'3 × 3 ＝ 9（种）':'看同一列上、下两个人分别出什么',
-  });
-}
+export const ChanceTablePicture = { chanceExample };
 export function ChanceTableLab({tool:t,ids,disabled,at,change}:{
   tool:ChanceTable;ids:string[];disabled:boolean;at:(id:string)=>Point[][];change:(id:string,ink:Point[][])=>void;
 }){

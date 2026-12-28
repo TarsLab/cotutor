@@ -1,35 +1,11 @@
 /** 卡片各代表一件物品。交换只改变一格的单位量，顺序不影响结果。试做时显示摆出的数量，不替孩子填写答案。 */
-import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {exchangeCell,exchangeWork,exchangeInk,exchangeNow,readExchange,type TwoKinds} from '../../schema/book-math-two-kinds.ts';
 
 const tint=['#d5f4f2','#ffebc7'],dark=['#096060','#804418'];
 const amount=(x:number)=>x<0?'扣'+(-x):String(x);
 const unitText=(t:TwoKinds,id:number)=>t.names[id]+' '+amount(t.values[id])+t.unit;
-export function TwoKindsPicture({ pen, tool: t, step, fraction }: MathPanel<TwoKinds>) {
-  const {from,into,first,delta,amount:gap,times}=exchangeWork(t);
-  const p=step+fraction,changed=step<2?0:step===2?+(fraction>=.5):step===3?1:step>=5?times:Math.round(1+fraction*(times-1));
-  const {low,high,sum}=exchangeNow(t,from?t.count-changed:changed);
-  const rate=t.values[0]<0?t.values[1]+'＋'+(-t.values[0]):t.values[1]+'−'+t.values[0];
-  return pen(0, {
-    content: t.names.map((name,i)=>pen(1, {
-        i, x: 213+i*374, fill: dark[i], fontSize: Math.min(24,321/(name.length+t.unit.length+3)),
-        content: unitText(t,i),
-      })),
-    content2: Array.from({length:t.count},(_,i)=>{
-        const {x,y,w,h}=exchangeCell(t.count,i),id=i<changed?into:from;
-        return pen(2, {
-          i, x: x-w/2+2, y: y-h/2+2, width: w-4, height: h-4, fill: tint[id], stroke: dark[id], active: step===2&&!i,
-          x2: x, y2: y, fill2: dark[id], content: amount(t.values[id]),
-        });
-      }),
-    content3: p>=5?t.names[0]+low+t.piece+'，'+t.names[1]+high+t.piece+'，合计'+sum+t.unit:
-        p>=2?'先算 '+t.count+'×'+t.values[from]+'＝'+first+t.unit:'共有 '+t.count+t.piece+'　目标 '+t.total+t.unit,
-    content4: p>=3&&pen(3, {
-        content: p>=4?'相差 '+gap+t.unit+'　':'', piece: t.piece, content2: from?'少':'多', rate, delta, unit: t.unit,
-      }),
-  });
-}
+export const TwoKindsPicture = { exchangeWork, exchangeNow, exchangeCell };
 export function TwoKindsLab({tool:t,ink,disabled,onChange}:{
   tool:TwoKinds;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void
 }){

@@ -1,18 +1,10 @@
 /** 孩子试算后按原表逐格抄回。前一笔只显示孩子自己填过的数字，试算、撤回和合计不会改写别处的格子。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {cashPress,cashWork,money,columns,type CashBook} from '../../schema/book-math-cash-book.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalInk,decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 
-export function CashBookPicture({ pen, tool, step, fraction }: MathPanel<CashBook>) {
-  const w=cashWork(tool),p=step+fraction,visible=Math.floor(5*Math.max(0,p-2));
-  return pen(0, {
-    label: w.label, content: w.delta?(w.delta>0?'收入 ':'支出 ')+money(Math.abs(w.delta))+' 元':'按栏合计',
-    content2: p<1?'从哪一笔或哪一栏开始？':w.line+(p>=2?' ＝ '+money(w.amount):''),
-    content3: columns.map((s,i)=>pen(1, { s, x: 190+i*84, active: i<visible, x2: 232+i*84, s2: s, content: i<visible?w.digits[i]:'' })),
-  });
-}
+export const CashBookPicture = { cashWork, money, columns };
 function CashCalculator(){
   const [value,write]=useState('');
   const [line,result]=value.split('＝');

@@ -1,5 +1,4 @@
 /** 树图的两段距离分开显现。试做允许改选观察点，画横线帮助数格，保留学生自己填的数字。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {treeWork,treeSpot,treePair,twigs,halfTree,type AxisDistance} from '../../schema/book-math-axis-distance.ts';
 import {along} from '../../schema/book-math-straight.ts';
@@ -26,17 +25,7 @@ function Tree({tool,p}:{tool:AxisDistance;p:number}){
     </g>}
   </>;
 }
-export function AxisDistancePicture({ pen, tool, step, fraction }: MathPanel<AxisDistance>) {
-  const {distance}=treeWork(tool),p=step+fraction;
-  return <>
-    <Tree tool={tool} p={p}/>
-    {pen(0, {
-      blue, site: tool.site, content: distance>0&&p>=2&&pen(1, { gold, distance }),
-      content2: distance>0&&p>=3&&pen(2, { green, distance }),
-      content3: p>=(distance?4:2)&&pen(3, { distance, content: distance?'两点相距 '+distance*2+' 格':'到轴 0 格' }),
-    })}
-  </>;
-}
+export const AxisDistancePicture = { treeWork, Tree };
 export function AxisDistanceLab({tool}:{tool:AxisDistance}){
   const [site,choose]=useState(tool.site);
   const [line,show]=useState(false);

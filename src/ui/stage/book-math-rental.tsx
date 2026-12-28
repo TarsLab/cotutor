@@ -2,11 +2,10 @@
  * 每条船画出固定的座位，孩子可以增减船只，把想留下的组合逐行记到答卷。
  * 找全租法时交已记录的行，比租金时交当前选择并保留试过的方案。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { compareRows, transportName, cost, fleetInk, fleetName, readFleet, rentals, seats, trials, type Boats, type Fleet, type Rental } from '../../schema/book-math-rental.ts';
 
-const ink='#1b4154',blue='#1765a2',teal='#087665';
+const blue='#1765a2',teal='#087665';
 function Deck({t,boats}:{t:Rental;boats:Boats}){
   return <>{boats.map((count,i)=>{
     const n=i?t.small:t.big,color=i?teal:blue,h=18*Math.ceil(n/2)+22;
@@ -23,43 +22,7 @@ function Deck({t,boats}:{t:Rental;boats:Boats}){
     </g>;
   })}</>;
 }
-export function RentalPicture({ pen, tool: t, step, fraction }: MathPanel<Rental>) {
-  if(t.compare){
-    const list=compareRows(t),p=list[Math.min(step,list.length-1)],n=seats(t,p);
-    if(step>=list.length)return pen(0, {
-      content: list.map((row,i)=>{
-          const y=170+(i-(list.length-1)/2)*62;
-          return pen(1, {
-            i, ink, y, active: i%2, content: transportName(t,row), content2: seats(t,row), teal, content3: cost(t,row),
-          });
-        }),
-    });
-    return pen(2, {
-      ink, content: transportName(t,p), content2: p[0], big: t.big, content3: p[1], small: t.small, n,
-      content4: p[0], content5: t.fee![0], content6: p[1], content7: t.fee![1], content8: fraction>=1?cost(t,p):'？',
-      teal, people: t.people, content9: n-t.people,
-    });
-  }
-  const list=t.fee?rentals(t):trials(t), done=step>=list.length;
-  const p=list[Math.min(step,list.length-1)],sum=seats(t,p);
-  if(done) return pen(3, {
-    content: rentals(t).map((row,i,all)=>{
-        const pitch=Math.min(91,316/all.length),y=170+(i-(all.length-1)/2)*pitch;
-        return pen(4, {
-          i, y: y-pitch*.43, height: pitch*.86, active: i%2, y2: y, ink, content: fleetName(row), teal,
-          content2: t.fee?cost(t,row)+'元':seats(t,row)+'人',
-        });
-      }),
-  });
-  return <>
-    <Deck t={t} boats={p}/>
-    {pen(5, {
-      ink, content: p[0], content2: t.fee?.[0]??t.big, content3: p[1], content4: t.fee?.[1]??t.small,
-      content5: fraction>=1?(t.fee?cost(t,p):sum):'？', teal,
-      content6: t.fee?'大船和小船合起来要多少元':fraction<1?'算一算，一共有几个座位':sum===t.people?'正好坐满':'还剩'+(t.people-sum)+'人',
-    })}
-  </>;
-}
+export const RentalPicture = { compareRows, seats, transportName, cost, rentals, trials, fleetName, Deck };
 
 export function FleetPaper({id,tool:t,field,ink:strokes,disabled,onChange}:{
   id:string;tool:Rental;field:Fleet;ink:Point[][];disabled:boolean;onChange(ink:Point[][]):void;

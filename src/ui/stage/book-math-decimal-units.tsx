@@ -1,42 +1,9 @@
 /** 十格条或百格图里的格数、分数和小数用同一个量。试涂只回显着色格数，留给孩子自己换算。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { unitCenter,unitsNumber,smallUnit,type DecimalUnits } from '../../schema/book-math-decimal-units.ts';
 import './book-math-decimal-units.css';
 
-const ink='#163f58',green='#096758',amber='#995523';
-function Portion({tool:t,x,y,show}:{tool:DecimalUnits;x:number;y:number;show:boolean}){
-  return <g transform={'translate('+x+' '+y+')'} fontSize="38">
-    <text x="-123" y="-5" fill={ink}>{t.amount}</text>
-    <path d="M-162 2h78" stroke={ink} strokeWidth="3"/>
-    <text x="-123" y="39" fill={ink}>{t.parts}</text>
-    <text x="-47" y="15" fill={ink}>{t.unit}</text>
-    <text x="9" y="16" fill={ink}>＝</text>
-    <text x="122" y="16" fill={show?green:amber}>{show?unitsNumber(t,false)+t.unit:'？'}</text>
-  </g>;
-}
-export function DecimalUnitsPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalUnits>) {
-  const strip=t.parts===10,s=step+fraction,shown=s>=3;
-  const count=s<1?0:1+Math.round((t.amount-1)*Math.min(1,s-1));
-  const x=strip?400:563;
-  return pen(0, {
-    x, strip, ink, unit: t.unit, parts: t.parts,
-    content: Array.from({length:t.parts},(_,i)=>{
-        const [u,v]=unitCenter(t.parts,i),w=strip?65:27,h=strip?83:27;
-        return pen(1, {
-          i, x: u-w/2, y: v-h/2, w, h, strip, stroke: i<count?green:'#76a6b2',
-          fill: i<count?i===0?'#ffd785':'#94d9ca':'#f2f8fa',
-          content: i<count&&strip&&pen(2, { u, y: v+11, ink, content: i+1 }),
-        });
-      }),
-    content2: s>=1&&pen(3, { x, strip, green, count, content: smallUnit(t), count2: count }),
-    content3: s>=2&&<Portion tool={t} x={x} y={strip?246:197} show={shown}/>,
-    content4: shown&&!!t.whole&&pen(4, {
-        x, strip, amber, whole: t.whole, unit: t.unit, content: unitsNumber(t,false), unit2: t.unit,
-        content2: s>=4?unitsNumber(t)+t.unit:'？',
-      }),
-  });
-}
+export const DecimalUnitsPicture = { unitsNumber, unitCenter, smallUnit };
 
 export function DecimalUnitsLab({tool:t}:{tool:DecimalUnits}){
   const [n,set]=useState(0);

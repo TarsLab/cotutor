@@ -31,7 +31,8 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
-        if (input.endsWith('assets/math-v1.json') || roots.includes(root) && input.endsWith('/math-drawing-slots.json'))
+        if (/assets\/math-(?:v1|program-v2)\.json$/.test(input) ||
+          roots.includes(root) && /\/math-drawing-(?:bindings|slots)\.json$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))

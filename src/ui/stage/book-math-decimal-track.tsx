@@ -1,5 +1,4 @@
 /** 原尺看全局，放大尺只展开身边的一个大间隔。小屏上用步进键也能落到半格，重进时按题面数字恢复。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {onTrack,trackInk,trackLabel,trackPitch,trackPoints,trackResult,trackX,type DecimalTrack} from '../../schema/book-math-decimal-track.ts';
@@ -34,16 +33,7 @@ function Scale({t,points,active,zoom}:LineProps){
     })}
   </g>;
 }
-export function DecimalTrackPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalTrack>) {
-  const count=Math.max(0,step-1+Number(fraction>=.8));
-  const values=t.values.slice(0,count).map(onTrack);
-  return pen(0, {
-    content: <Scale t={t} points={values}/>,
-    content2: step===0&&pen(1, { d: 'M66 117H'+trackX(t,(t.end===500?100:10)*fraction) }),
-    content3: count>t.values.length?trackResult(t).demo:
-        t.end===500?'每小格 0.1　半格 0.05':'每大格 0.1　每小格 0.01',
-  });
-}
+export const DecimalTrackPicture = { onTrack, Scale, trackX, trackResult };
 type Ink=BookInk['ink'];
 export function DecimalTrackLab({tool:t,id,ink,onChange,disabled}:{tool:DecimalTrack;id:string;ink:Ink;disabled:boolean;onChange(ink:Ink):void}){
   const values=trackPoints(t,ink)??Array<number|undefined>(t.values.length).fill(undefined);

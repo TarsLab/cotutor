@@ -1,5 +1,4 @@
 /** 跟学先标对应点，最后连线或整体平移。独立作图保持书上的格数，小屏可用方向键微调落笔点。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {gridWork,readGridLines,type GridMotion} from '../../schema/book-math-grid-motion.ts';
@@ -37,55 +36,7 @@ function Sheet({m,at}:Plot){
 function Mark({at:[x,y],color=rust}:{at:Point;color?:string}){
   return <circle cx={x} cy={y} r="7" fill={color} stroke="white" strokeWidth="1.5"/>;
 }
-export function GridMotionPicture({ pen, tool: {map: m}, step, fraction }: MathPanel<GridMotion>) {
-  const {pairs,other,translations,place:at}=gridWork(m),p=step+fraction;
-  if(m.turn){
-    const c=at(m.turn.center),sign=m.turn.way==='逆'?-1:1;
-    return <>
-      <Sheet m={m} at={at}/>
-      {pairs.map(({from,to},i)=>{
-        if(p<=1+i)return null;
-        const f=Math.min(1,p-1-i),angle=f*sign*Math.PI/2;
-        const [x,y]=at(from),dx=x-c[0],dy=y-c[1];
-        const pos:Point=f===1?at(to):[c[0]+dx*Math.cos(angle)-dy*Math.sin(angle),c[1]+dx*Math.sin(angle)+dy*Math.cos(angle)];
-        const r=Math.hypot(dx,dy);
-        return pen(0, {
-          i,
-          content: p<=i+2&&pen(1, { rust, d: 'M'+c+'L'+[x,y]+'A'+r+' '+r+' 0 0 '+(sign>0?1:0)+' '+pos, d2: 'M'+c+'L'+pos }),
-          content2: <Mark at={pos}/>,
-        });
-      })}
-      {p>pairs.length+1&&pen(2, {
-        transform: 'rotate('+(sign*90*Math.min(1,p-pairs.length-1))+' '+c.join(' ')+')',
-        content: <Lines paths={m.paths} at={at} color={green}/>,
-      })}
-    </>;
-  }
-  const shift=pairs.length?pairs.length+2:1;
-  return <>
-    <Sheet m={m} at={at}/>
-    {p>0&&<Mark at={at(m.paths[0][0])}/>}
-    {pairs.map(({from,to},i)=>{
-      if(p<=1+i)return null;
-      const a=at(from),b=at(to),end=along(a,b,Math.min(1,p-1-i));
-      return pen(3, {
-        i, content: p<shift&&pen(4, { d: 'M'+a+'L'+end, rust }), content2: <Mark at={a} color={graphite}/>,
-        content3: <Mark at={end}/>,
-      });
-    })}
-    {p>pairs.length+1&&pen(5, { opacity: Math.min(1,p-pairs.length-1), content: <Lines paths={other} color={green} at={at}/> })}
-    {translations.map(({from,start,dx,dy},i)=>{
-      if(p<=shift+i)return null;
-      const f=Math.min(1,p-shift-i),pos=([x,y]:Point)=>at([x+dx*f,y+dy*f]);
-      return pen(6, {
-        i, d: 'M'+at(from)+'L'+pos(from), rust,
-        content: m.fish?pen(7, { transform: 'translate('+pos([7,4])+') scale('+(at([8,4])[0]-at([7,4])[0])+')', content: <Fish focus/> }):
-            <Lines paths={start} at={pos} color={f<1?rust:green}/>,
-        content2: <Mark at={pos(from)}/>,
-      });
-    })}
-  </>;
-}
+export const GridMotionPicture = { gridWork, Sheet, Mark, Lines, along, Fish };
 
 export function GridMotionLab({tool:{map:m},id,ink,disabled,onChange,free=false,background,label}:{
   free?:boolean;background?:Point[][];label?:string;

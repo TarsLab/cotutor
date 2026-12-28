@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.14",
+  "version": "0.6.15",
   "releaseNotes": [
-    "数学跟学的卡片、线段图和乘除竖式等画法可以随课本更新，旧课仍可回看"
+    "数学跟学的排列、标记和动画可以随课本更新，旧课仍可回看"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

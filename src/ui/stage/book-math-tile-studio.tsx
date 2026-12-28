@@ -1,6 +1,5 @@
 
 /** 剪下的纸片刚性平移或绕 A 旋转。创作格只拍下图案，剪口和配色控件不进入书写区。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {firstSketch,profiles,readDraft,repeatedTiles,sketchEdge,sketchParts,tileDraftInk,
@@ -30,15 +29,7 @@ function Piece({s,p,repeat=false,more=false}:{s:TileSketch;p:number;repeat?:bool
     </>}
   </svg>;
 }
-export function TileStudioPicture({ pen, tool, step, fraction }: MathPanel<TileStudio>) {
-  const p=step+fraction,s={...firstSketch(tool.mode),step:Math.floor(p)},turn=s.turn;
-  return pen(0, {
-    active: p>=3, content: <Piece s={s} p={Math.min(1,Math.max(0,p-2))}/>,
-    content2: p>=3?pen(1, { content: <Piece s={s} p={1} repeat more={p>=4}/> }):pen(2, {
-        ink, content: p<1?'先选剪口':p<2?'沿线剪下':turn?'绕 A 逆时针转':'平移到对边', content2: turn?p<2?'左上角不动':'转 90°':'方向不变',
-      }),
-  });
-}
+export const TileStudioPicture = { firstSketch, Piece };
 export function TileStudioLab({tool:t,id,ink:strokes,onChange,disabled}:{
   tool:TileStudio;id:string;ink:Point[][];onChange:(ink:Point[][])=>void;disabled:boolean;
 }){

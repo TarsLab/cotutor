@@ -1,5 +1,4 @@
 /** 原表按数级排三行。保留学生选的位置，另外提供可遮住原数的两人互读和准确改写。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {units,ranks} from '../../schema/book-math-place-value.ts';
@@ -7,21 +6,7 @@ import {digits,emptyEntry,entryInk,isNumeral,numberFromTable,numberUnits,readEnt
   type Entry,type NumberWorkshop} from '../../schema/book-math-number-workshop.ts';
 import './book-math-number-workshop.css';
 
-export function NumberWorkshopPicture({ pen, tool, step, fraction }: MathPanel<NumberWorkshop>) {
-  const u=step+fraction,peer=tool.mode==='互读',convert=tool.mode==='换单位';
-  const text=peer?'   620040030':tableSample, covered=peer&&u>=2.7&&u<4;
-  return pen(0, {
-    content: ranks.map((r,k)=>pen(1, { r, x: 622-k*220, r2: r })),
-    content2: Array.from(text,(digit,i)=>{
-        const x=400+(i-5.5)*55;
-        return pen(2, {
-          i, x, fill: i===3&&u>=2?'#ffdf91':i<4?'#e6efff':i<8?'#dcf7e6':'#fff2d6', content: units[11-i],
-          content2: covered&&digit.trim()?'·':digit,
-        });
-      }),
-    content3: u>=3&&pen(3, { content: convert?'30607万':peer?covered?'同伴按读法写数':'620040030':u>=4?'6个百万':'3个亿' }),
-  });
-}
+export const NumberWorkshopPicture = { tableSample, ranks, units };
 
 type Ink=BookInk['ink'];
 type Props={tool:NumberWorkshop;ids:string[];table?:string[];disabled:boolean;at(id:string):Ink;change(id:string,ink:Ink):void};

@@ -1,5 +1,4 @@
 /** 跟学沿折痕翻纸，自己做可以来回试折。按钮只改变纸片的位置，不替孩子勾选答案。 */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { foldPieces, spin, creaseName, type Mirror } from '../../schema/book-math-mirror.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -22,21 +21,7 @@ function Paper({tool,angle,t,line=1}:Props) {
   </g>;
 }
 
-export function MirrorPicture({ pen, tool, step, fraction }: MathPanel<Mirror>) {
-  const i=Math.min(Math.floor(step/2),tool.axes.length-1), angle=tool.axes[i];
-  const done=step>=tool.axes.length*2, crease=!done && step%2===0, t=done?1:crease?0:fraction;
-  const [x,y]=spin([72*Math.cos(Math.PI*t),0],angle);
-  return <>
-    {pen(0, {
-      content: <Paper tool={tool} angle={angle} line={crease?fraction:1} t={t}/>,
-      content2: !crease && !done && pen(1, { cx: -x, cy: -y }),
-    })}
-    {pen(2, {
-      content: crease?'找一条折痕':'沿折痕翻过去', content2: creaseName(angle), content3: crease?'猜一猜，对折后会怎样？':'看看有没有露出的部分',
-      d: 'M476 281h'+226*t, cx: 476+226*t,
-    })}
-  </>;
-}
+export const MirrorPicture = { spin, Paper, creaseName };
 
 export function MirrorLab({tool}:{tool:Mirror}) {
   const [show,open]=useState(false), [angle,set]=useState(tool.axes[0]), [t,fold]=useState(0);

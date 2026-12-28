@@ -1,20 +1,9 @@
 /** 气温小记保留孩子自己的输入。七天记齐、自己填完平均值后才可以展开计算作比较。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
-import {type LocalWeek,daysOfWeek,weekEntry,weekInk,readWeek,weekCalculation} from '../../schema/book-math-local-week.ts';
+import { daysOfWeek, weekEntry, weekInk, readWeek, weekCalculation } from '../../schema/book-math-local-week.ts';
 const labels=['最高','最低'];
-export function LocalWeekPicture({ pen, step, fraction }: MathPanel<LocalWeek>) {
-  const p=step+fraction;
-  return pen(0, {
-    content: daysOfWeek.map((day,i)=>pen(1, { day, x: 191+i*83, day2: day })),
-    content2: labels.map((s,i)=>pen(2, {
-        s, y: 145+i*65, s2: s,
-        content: daysOfWeek.map((d,j)=>pen(3, { d, x: 151+j*83, y: 109+i*65, fill: p>=i+1+(j+1)/7?i?'#c4e6fc':'#ffe2bb':'white' })),
-      })),
-    content3: p>=4&&pen(4),
-  });
-}
+export const LocalWeekPicture = { daysOfWeek };
 export function LocalWeekLab({ink,onChange,disabled}:{ink:Point[][];onChange(v:Point[][]):void;disabled:boolean}){
   const [index,choose]=useState<number>(),[show,compare]=useState(false);
   const row=readWeek(ink)??Array<string>(16).fill(''),enabled=index!==undefined&&!disabled;

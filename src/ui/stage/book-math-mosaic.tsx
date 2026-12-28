@@ -2,7 +2,6 @@
  * 拼板跟学从左边的板移到方格。独立作答从空格或书上原有的两块开始。
  * 先选板和朝向，再在方格定位，外框的定位点在预览里标出，重摆无需重新转写答案。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { mat,mosaicPlot,mosaicSteps,stampNames,tileContour,tileExtent,tileInk,tileRead,tileShape,
@@ -37,18 +36,7 @@ function Mat({kit,origin,pitch,tiles}:{kit:Kit;origin:Point;pitch:number;tiles:S
     {[...given,...tiles].map((s,i)=><Shape {...{kit,s,origin,pitch}} key={i} opacity={i<given.length?1:.83}/>)}
   </>;
 }
-export function MosaicPicture({ pen, tool: t, step, fraction }: MathPanel<Mosaic>) {
-  const {kit}=t, {pitch,origin,start,end}=mosaicPlot(kit), ss=mosaicSteps(t);
-  const active=ss[step], tiles=ss.slice(0,step), c=active?undefined:tileContour(kit,ss).corners;
-  const center=active&&along(start,end(active),fraction);
-  const [w,h]=active?tileExtent(kit,active):[0,0];
-  return <>
-    <Mat {...{kit,origin,pitch,tiles}}/>
-    {active&&<Shape s={[active[0],active[1],0,0]} kit={kit} pitch={pitch} origin={[center[0]-w*pitch/2,center[1]-h*pitch/2]}/>}
-    {pen(0, { line, content: active?'第 '+(step+1)+' 块':'沿边走一圈' })}
-    {c && pen(1, { points: c.map(p=>xy(origin,p,pitch).join()).join(' '), blue })}
-  </>;
-}
+export const MosaicPicture = { mosaicPlot, mosaicSteps, tileContour, along, tileExtent, Mat, Shape };
 
 function Sample({kit,part,turn=0,mark=false}:{kit:Kit;part:number;turn?:number;mark?:boolean}) {
   const tile:Stamp=[part,turn,0,0],[w,h]=tileExtent(kit,tile);

@@ -2,7 +2,6 @@
  * 展开图沿公共边转动，纸面标签始终正对读者。四个面相接时不撕开纸来冒充折叠。
  * 答卷把平面上的五个标注存下来，临时试折的角度和键盘不进入交卷图。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { corners, faceNames, faceMarks, foldStatus, foldView, putFace, sheets, type Fold } from '../../schema/book-math-fold.ts';
 import { dot, type Vec } from '../../schema/book-math-space.ts';
@@ -73,35 +72,7 @@ function Model({tool, close, turn, check, labels, opened=0, marking}:Motion & {m
   </g>;
 }
 
-function title(text:string) {
-  return <text x="400" y="36" fill={green} textAnchor="middle" fontSize="28">{text}</text>;
-}
-export function FoldPicture({ pen, tool, step, fraction }: MathPanel<Fold>) {
-  const status=foldStatus(tool);
-  if (status.issue==='corner') return <>
-    {title(step ? '有几片在一个点相遇' : '先固定一个面')}
-    <Model tool={tool} close={0} turn={0} check={step>0}/>
-    {pen(0, { orange, content: step>1 ? '盒子一个顶点只会有三个面' : '找一找公共顶点' })}
-  </>;
-  const first=step>1 ? 1 : step===1 ? fraction : 0;
-  const last=step>3 ? 1 : step===3 ? fraction : 0;
-  const open=tool.opened!==undefined;
-  const close=open ? 1-first+last : first-last;
-  const turn=step>2 ? 1 : step===2 ? fraction : 0;
-  const check=step>=2 || step===1 && status.issue==='overlap';
-  const labels=!status.issue && step>2 ? [...status.answer] : undefined;
-  const lead=open ? ['没有开口','一端已打开','两端已打开'][tool.opened!] : '先固定一个面';
-  const info=open ? ['沿剪口摊开','五条折痕把六个面连起来','再围回去看看','按原来的盒子数一数'] :
-    ['顺着折痕围拢',status.issue ? '看看橙色的两片' : '转到另一面看看','沿原路摊开',status.issue ? '两片到了同一面' : '相对的两个面同色'];
-  return <>
-    {title(!step ? lead : info[step-1])}
-    <Model {...{tool,close,check,labels,turn:open ? 0 : turn,opened:tool.opened}}/>
-    {pen(1)}
-    {pen(2, { d: 'M154 307H'+(154+492*close), green })}
-    {pen(3, { cx: 154+492*close })}
-    {pen(4, { ink })}{pen(5, { ink })}
-  </>;
-}
+export const FoldPicture = { foldStatus, Model };
 
 type Ink = BookInk['ink'];
 interface Paper {

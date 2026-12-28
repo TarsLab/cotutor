@@ -2,12 +2,11 @@
  * 沿一条直线截取等长线段。图尺题先让孩子量好自己的 AB，圆规照取这个开度。
  * 有样线时照样线量取。每次落点都可撤回或微调，左右都能作图，换屏后从原笔恢复。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { ruler } from '../../schema/book-distance-board.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { along, between } from '../../schema/book-math-straight.ts';
-import { readStrides, stepPoint, strideInk, swing, transferLimit, transferStart, type Span, type Transfer } from '../../schema/book-math-compass.ts';
+import { readStrides, stepPoint, strideInk, swing, transferLimit, transferStart, type Transfer } from '../../schema/book-math-compass.ts';
 import { Scale } from './book-distance-lesson.tsx';
 import { Legs, pathLine, TickArc } from './book-math-compass.tsx';
 
@@ -44,23 +43,7 @@ function Track({tool,points}:{tool:Transfer;points:Point[]}){
   </>;
 }
 
-export function TransferPicture({ pen, tool, step, fraction }: MathPanel<Transfer>) {
-  const {targets,given}=transferStart(tool);
-  const scale=tool.source==='图尺';
-  const initial=scale?1:0;
-  const k=step-2+initial;
-  const visible=step===0?!fraction?0:initial : step===1?initial:k+1;
-  const line=step===1?along(...given,fraction):undefined;
-  const source:Span=k===initial?given:[targets[k-1],targets[k]];
-  const legs=k>=initial && k<tool.count ? swing(source,[targets[k],targets[k+1]],fraction) : undefined;
-  return <>
-    <Track tool={tool} points={targets.slice(0,visible)}/>
-    {line && pen(0, { d: pathLine([given[0],line]), blue })}
-    {legs && <Legs pair={legs} full={between(...given)}/>}
-    {step===0 && pen(1, { cx: given[0][0], cy: given[0][1], blue })}
-    {step>1 && pen(2, { green, content: k>=tool.count?'数一数一共画了几段':'开度不变，接着上一段画' })}
-  </>;
-}
+export const TransferPicture = { transferStart, along, swing, Track, pathLine, Legs, between };
 
 export function StridePaper({tool,id,ink,disabled,onChange}:{
   tool:Transfer;id:string;ink:Point[][];disabled:boolean;onChange(ink:Point[][]):void;

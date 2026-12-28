@@ -1,6 +1,5 @@
 /** 折纸时只翻动折线一侧，花纹也一起翻。独立作答可连接圆周上的任意两点，不标出能重合的方向。 */
-import type { MathPanel } from './book-math-pen.ts';
-import {useId,useState} from 'react';
+import { useState } from 'react';
 import {axisWork,axesInk,type SymmetryAxes} from '../../schema/book-math-symmetry-axes.ts';
 import {readDiagonals} from '../../schema/book-math-polygon-fan.ts';
 import {along} from '../../schema/book-math-straight.ts';
@@ -31,38 +30,14 @@ function Paper({tool}:{tool:SymmetryAxes}){
     default:return <polygon points={edge} fill="#ddedf9" stroke={blue} strokeWidth="4" strokeLinejoin="round"/>;
   }
 }
-function Fold({tool,angle,t}:{tool:SymmetryAxes;angle:number;t:number}){
-  const id=useId();
-  return <g transform={'rotate('+angle+')'}>
-    {[-1,1].map(k=><g key={k} transform={k===1?'':'scale('+Math.cos(Math.PI*t)+' 1)'} opacity={k===1?1:.76}>
-      <clipPath id={id+k}><rect x={k===1?0:-145} y="-145" width="145" height="290"/></clipPath>
-      <g clipPath={'url(#'+id+k+')'}><g transform={'rotate('+(-angle)+')'}><Paper tool={tool}/></g></g>
-    </g>)}
-  </g>;
-}
+
 function Dots({ps,mark}:{ps:Point[];mark?:number}){
   return <>{ps.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={mark===i?13:7} stroke="white" strokeWidth="2" fill={mark===i?gold:blue}/>)}</>;
 }
 function trace(a:Point,b:Point,key:number,focus=false){
   return <path d={'M'+a+'L'+b} key={key} stroke={focus?gold:green} strokeWidth="4" strokeDasharray="9 5" fill="none"/>;
 }
-export function SymmetryAxesPicture({ pen, tool, step, fraction }: MathPanel<SymmetryAxes>) {
-  if(tool.target)return <FishPicture target={tool.target} step={step} fraction={fraction}/>;
-  const {lines,points,n}=axisWork(tool),i=Math.floor(step/2),p=lines[i],fold=step%2===1;
-  const done=step+fraction>=lines.length*2+1;
-  return <>
-    {pen(0, {
-      content: p&&fold?<Fold tool={tool} angle={180*p[0]/n} t={fraction}/>:<Paper tool={tool}/>,
-      content2: p&&trace(points[p[0]],along(points[p[0]],points[p[1]],fold?1:fraction),i,true),
-      content3: <Dots ps={points}/>,
-    })}
-    {pen(1, {
-      content: <Paper tool={tool}/>,
-      content2: lines.slice(0,Math.floor((step+fraction)/2)).map(([a,b],j)=>trace(points[a],points[b],j)),
-    })}
-    {pen(2, { blue, shape: tool.shape, content: done?'共 '+lines.length+' 条对称轴':'展开看折痕' })}
-  </>;
-}
+export const SymmetryAxesPicture = { Paper, FishPicture, axisWork, trace, along, Dots };
 export function SymmetryAxesLab({tool,id,ink,disabled,onChange}:{
   tool:SymmetryAxes;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void
 }){

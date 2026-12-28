@@ -1,5 +1,4 @@
 /** 边长按比例绘制，格线跟着正方形旋转。换拼只平移四片中的三片，空出的区域在摆稳后才着色。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {fourPieces,threeSquares,type LegSquares} from '../../schema/book-math-leg-squares.ts';
@@ -43,21 +42,7 @@ function Rearrange({t,progress}:{t:LegSquares;progress:number}){
     {triangles.map((ps,i)=><polygon key={i} points={ps.join(' ')} fill={i===2?'#f6ac77':paper}/>)}
   </g>;
 }
-export function LegSquaresPicture({ pen, tool: t, step, fraction }: MathPanel<LegSquares>) {
-  const p=step+fraction,{a,b,c,values}=threeSquares(t);
-  if(t.compare)return pen(0, {
-    content: <Shapes t={t}/>, content2: <Rearrange t={t} progress={Math.min(1,Math.max(0,(p-1)/2))}/>, ink,
-    content3: p<=1?'中间留出黄色正方形':p<=2?'先平移右下这一片':p<3?'沿外框移动另外两片':'外框和四片都没变',
-  });
-  return pen(1, {
-    content: <Shapes t={t} p={p}/>, ink,
-    content2: [a,b,c].map((n,i)=>pen(2, {
-          i, transform: 'translate(0 '+(82+i*64)+')', fill: p>=i+1?colors[i]:'#f2f5f8',
-          content: p>=i+1?n+' × '+n+' ＝ '+(p>=i+2?values[i]:'?'):'边长 '+n,
-        })),
-    content3: p>=5?values[0]+' ＋ '+values[1]+' ＝ '+values[2]:'找找三个面积的关系',
-  });
-}
+export const LegSquaresPicture = { threeSquares, Shapes, Rearrange };
 export function LegSquaresLab({tool:t}:{tool:LegSquares}){
   const [grid,setGrid]=useState(false),[move,setMove]=useState(0);
   return <div data-paper-nav style={{width:'min(100%,460px)',margin:'auto',textAlign:'center'}}>

@@ -2,35 +2,12 @@
  * 跟学演示两张卡的去向。独立作答由两人轮流摸牌、选择数位。
  * 摸牌后只允许改放的位置，选比较符号以后仍可回看整局，不自动亮出胜负。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { gameExample, players, posX, readDeal, signs, takeCard, playCard,
-  type DigitGame } from '../../schema/book-math-digit-game.ts';
+import { gameExample, players, posX, readDeal, signs, takeCard, playCard } from '../../schema/book-math-digit-game.ts';
 import { units } from '../../schema/book-math-place-value.ts';
 import './book-math-digit-game.css';
 
-export function DigitGamePicture({ pen, step, fraction }: MathPanel<DigitGame>) {
-  const shown=step+fraction,turn=step===1||step===2;
-  return pen(0, {
-    content: step<3?'摸到的数字，可以放在哪一位？':'从左向右看，先比哪一位？',
-    content2: gameExample.map((v,j)=>pen(1, {
-        j, y: 139+j*110, content: players[j],
-        content2: Array.from(v,(s,i)=>{
-            const x=posX(i), y=127+j*110;
-            const fixed=j===0?i===0:i===6;
-            const appear=fixed?0:j===0&&i===1?2:j===1&&i===0?3:3.1+.8*i/6;
-            return pen(2, {
-              i, x, y, fill: fixed?'#daede9':step>=4&&i===2?'#ffe3a5':'#fffefa', j,
-              content: shown>=appear-.05 && pen(3, { x, y, s }),
-            });
-          }),
-      })),
-    content3: turn && fraction<.95 && pen(4, {
-        transform: 'translate('+(123+(posX(2-step)-123)*fraction)+' '+(48+(79+(step-1)*110)*fraction)+')',
-        content: step===1?'8':'9',
-      }),
-  });
-}
+export const DigitGamePicture = { gameExample, players, posX };
 type Props={id:string;disabled:boolean;ink:Point[][];onChange(v:Point[][]):void};
 export function DigitGameLab({id,disabled,ink,onChange}:Props) {
   const d=readDeal(ink)??readDeal([])!;

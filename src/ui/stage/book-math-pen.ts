@@ -7,7 +7,6 @@ import { validateMathDrawing, type MathDrawing, type PaintNode, type PaintValue 
 
 type Inputs = Record<string, unknown>;
 export type MathPen = (part: number, inputs?: Inputs) => ReactElement;
-export type MathPanel<T> = { tool: T; step: number; fraction: number; pen: MathPen };
 type Read<T> = (inputs: Inputs, progress: number) => T;
 
 function value(spec: PaintValue): Read<unknown> {
@@ -27,6 +26,12 @@ function value(spec: PaintValue): Read<unknown> {
   }
 }
 
+// 第二版允许从随题表达式传色值。即使数据损坏也不能把颜色解释为外部画笔引用。
+export function checkPaint(name: string, color: unknown) {
+  if ((name === 'fill' || name === 'stroke' || name === 'color') && color != null &&
+      (typeof color !== 'string' || !/^(?:#[a-f0-9]{3,8}|[a-z]+)$/i.test(color))) throw Error('不支持的教具颜色');
+}
+
 function element([tag, attributes, ...items]: PaintNode): Read<ReactElement> {
   const attrs = Object.entries(attributes).map(([key, spec]) => [key, value(spec)] as const);
   const children: Read<ReactNode>[] = items.map(child => {
@@ -36,7 +41,10 @@ function element([tag, attributes, ...items]: PaintNode): Read<ReactElement> {
   });
   return (args, t) => {
     const props: Inputs = {};
-    for (const [key, get] of attrs) props[key] = get(args, t);
+    for (const [key, get] of attrs) {
+      props[key] = get(args, t);
+      checkPaint(key, props[key]);
+    }
     return createElement(tag, props, ...children.map(child => child(args, t)));
   };
 }

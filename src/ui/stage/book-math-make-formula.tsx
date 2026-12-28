@@ -1,22 +1,9 @@
 /** 逐张取牌，算式保持孩子输入的顺序。选过的牌收起，退格时放回，演示另外显示组合过程。 */
-import type { MathPanel } from './book-math-pen.ts';
 import type {BookInk} from '../../schema/index.ts';
 import {formulaInk,formulaKeysMark,formulaPalette,formulaSample,type MakeFormula} from '../../schema/book-math-make-formula.ts';
 import './book-math-make-formula.css';
 
-export function MakeFormulaPicture({ pen, tool, step, fraction }: MathPanel<MakeFormula>) {
-  const sample=formulaSample(tool)!,n=step+Number(fraction>=.5);
-  return pen(0, {
-    content: [sample.left,sample.right].map((s,i)=>{
-        const x=i?598:202;
-        return pen(1, {
-          i, x, i2: i, content: i<n?s:tool.ops?i?'●':'○':s[0]+'　'+s[2],
-          content2: n>=2&&pen(2, { d: 'M'+x+' 157L'+(i?508:292)+' 202' }),
-        });
-      }),
-    content2: n>=3?sample.line+'＝'+(tool.target??'◇'):tool.target?'凑成 '+tool.target:'○'+tool.ops![2]+'●＝◇',
-  });
-}
+export const MakeFormulaPicture = { formulaSample };
 type Ink=BookInk['ink'];
 export function MakeFormulaLab({tool,id,ink,onChange,disabled}:{tool:MakeFormula;id:string;ink:Ink;disabled:boolean;onChange(ink:Ink):void}){
   const text=formulaKeysMark(tool,ink)??'',palette=formulaPalette(tool);

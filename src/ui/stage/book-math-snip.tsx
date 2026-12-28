@@ -2,9 +2,8 @@
  * 把一张纸沿指定的两点剪开，点其中一块留下。没选之前两块都能点，
  * 作答时不替孩子数角。切口、保留的形状和手写的个数可以逐一回看。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { cutInk, dividePaper, readCut, rim, sampleCut, slidePiece, square, type Snip } from '../../schema/book-math-snip.ts';
+import { cutInk, dividePaper, readCut, rim, sampleCut, slidePiece, square } from '../../schema/book-math-snip.ts';
 import { DotBoard } from './book-math-points.tsx';
 
 const amber='#9f5322', teal='#077869', blue='#1164a3';
@@ -16,25 +15,7 @@ function Sheet({points,second=false}:{points:Point[];second?:boolean}){
 function Notch({point:[x,y],on}:{point:Point;on:boolean}){
   return <circle cx={x} cy={y} r={on?12:8} fill={on?blue:'#fff'} stroke={blue} strokeWidth="4"/>;
 }
-export function SnipPicture({ pen, tool, step, fraction }: MathPanel<Snip>) {
-  const {a,b,kept,parts,shift}=sampleCut(tool);
-  const [x,y]=rim[a],[u,v]=rim[b];
-  if(!step) return <>
-    <Sheet points={square}/>
-    {pen(0, { d: 'M'+x+' '+y+'L'+u+' '+v, amber })}
-    {pen(1, { d: 'M'+x+' '+y+'L'+(x+(u-x)*fraction)+' '+(y+(v-y)*fraction), blue })}
-    <Notch point={rim[a]} on={fraction>0}/><Notch point={rim[b]} on={fraction>=1}/>
-  </>;
-  if(step===1) return <>
-    {pen(2, { opacity: 1-fraction, content: <Sheet points={slidePiece(parts[0],shift[0])}/> })}
-    <Sheet points={slidePiece(kept,shift[1],1-fraction)} second/>
-  </>;
-  return <>
-    <Sheet points={kept} second/>
-    {kept.map(([x,y],i)=>i<(step>2?kept.length:Math.floor(fraction*kept.length)) &&
-      pen(3, { i, transform: 'translate('+x+','+y+')', teal, content: i+1 }))}
-  </>;
-}
+export const SnipPicture = { sampleCut, rim, Sheet, square, Notch, slidePiece };
 
 export function CutPaper({id,disabled,ink,onChange}:{id:string;disabled:boolean;ink:Point[][];onChange(ink:Point[][]):void}){
   const state=readCut(ink),a=state?.a,cut=state?.cut,side=state?.side;

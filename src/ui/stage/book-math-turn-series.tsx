@@ -2,7 +2,6 @@
  * 转动规律的演示和独立作答。答卷上的钟只印分针，拖出时针或按小时数均写同一个格。
  * 图形沿用跟学时的轮廓，圈画直接落在三幅候选图上。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { handEnd, turnAngle, turnFocus, type TurnSeries } from '../../schema/book-math-turn-series.ts';
 import { mathChoice, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -28,19 +27,7 @@ function Clock({angle,previous}:{angle?:number;previous?:number}){
     <circle r="8" fill={ink}/>
   </>;
 }
-export function TurnPicture({ pen, tool, step, fraction }: MathPanel<TurnSeries>) {
-  const angle=turnAngle(tool,step,fraction), before=turnAngle(tool,step,0);
-  const [x,y]=turnFocus(tool,angle,[0,0]);
-  return pen(0, {
-    content: tool.item==='clock'?<Clock angle={angle} previous={step>0?before:undefined}/>:<>
-        {pen(1, { transform: 'rotate('+before+')', content: <SpinShape item={tool.item}/> })}
-        {pen(2, { transform: 'rotate('+angle+')', content: <SpinShape item={tool.item}/> })}
-        {pen(3, { ink })}
-        {pen(4, { x, y, red })}
-      </>,
-    ink, content2: Math.min(4,step+1), content3: tool.item==='clock'?'看短针':tool.item==='quarter'?'看涂色处':'看直角',
-  });
-}
+export const TurnPicture = { turnAngle, turnFocus, Clock, SpinShape };
 export function TurnPaper({tool,blank,id,ink:strokes,disabled,onChange}:{tool:TurnSeries;blank:Extract<MathBlank,{kind:'choice'}>;
   id:string;ink:Point[][];disabled:boolean;onChange(p:Point[][]):void}) {
   const value=mathChoice(strokes,blank.choices), select=(i:number)=>onChange(toggleChoice(blank,strokes,i));

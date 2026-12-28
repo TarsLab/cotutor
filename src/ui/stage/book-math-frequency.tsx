@@ -2,64 +2,14 @@
  * 跟学按范围找原记录，比较时按同一栏从上向下读。自己做的分类草稿只记录孩子点过的编号，
  * 可以换组、撤回或清空，不判分、不自动填人数、不进入交卷图。
  */
-import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { binCounts,binIndex,binNames,binX,combinedCounts,groupX,limitsOf,
   type Frequency,type Sample } from '../../schema/book-math-frequency.ts';
 import './book-math-frequency.css';
-const ink='#184557',green='#09705f';
-const fills=['#fbe4b9','#cfecf8','#f2dcf7','#d4f3db'];
-function Summary({tool:t,s}:{tool:Frequency;s:number}){
-  const items=binNames(t),n=items.length,lookup=t.ask==='查等级',counts=combinedCounts(t);
-  const top=lookup?46:52;
-  return <g textAnchor="middle" fill={ink} fontSize="30">
-    {items.map((name,i)=><text x={groupX(i,n)} y={top+9} key={i}>{name}</text>)}
-    {t.groups.map((g,j)=>{
-      const y=lookup?126+j*116:122+j*75,values=lookup?limitsOf(g):binCounts(t,g);
-      return <g key={g.name}>
-        <text x="110" y={y+(lookup?-7:9)} fontSize={g.name.length>5?25:30}>{g.name}</text>
-        {lookup&&<text x="110" y={y+28} fill={green}>{g.data[0]}{t.unit}</text>}
-        {values.map((v,i)=>{
-          const x=groupX(i,n),focus=lookup?s>j&&i===binIndex(t,g,g.data[0]):s>=i&&s<i+1;
-          return <g key={i}>
-            <rect x={x-284/n} y={y-33} width={568/n} height="66" rx="8" fill={focus?fills[i]:'#eaf3f6'}/>
-            <text x={x} y={y+10} fontSize={lookup&&String(v).length>5?26:32}>{v}</text>
-          </g>;
-        })}
-      </g>;
-    })}
-    {!lookup&&t.ask!=='比较'&&<g fill={green}>
-      <text x="110" y="292">合计</text>
-      {counts.map((v,i)=><text key={i} x={groupX(i,n)} y="292">{s>=i+1?v:'＿'}</text>)}
-    </g>}
-  </g>;
-}
 
-export function FrequencyPicture({ pen, tool: t, step, fraction }: MathPanel<Frequency>) {
-  const s=step+fraction;
-  if(t.ask!=='分组')return <Summary tool={t} s={s}/>;
-  const g=t.groups[0],len=g.data.length,n=len>20?6:5,h=Math.min(72,222/Math.ceil(len/n)),w=740/n;
-  const items=binNames(t),ranges=t.names?limitsOf(g):[];
-  return pen(0, {
-    ink,
-    content: g.data.map((v,i)=>{
-        const group=binIndex(t,g,v),x=30+(i%n+.5)*w,y=10+(Math.floor(i/n)+.5)*h;
-        const on=group<s,active=on&&s<=group+1;
-        const long=String(v).length>=3&&typeof v==='string';
-        return pen(1, {
-          i, x: x-w/2+3, y: y-h/2+3, width: w-6, height: h-6, fill: on?fills[group]:'#edf3f5',
-          stroke: active?green:'none', x2: x-w/2+22, y2: y, content: g.ids?.[i]??i+1, x3: x, long, v,
-        });
-      }),
-    content2: items.map((v,i)=>{
-        const x=binX(i,items.length),width=724/items.length;
-        return pen(2, {
-          i, x: x-width/2, width, fill: i<s?fills[i]:'#f2f7f8', stroke: i===step?green:'#99b9c4', active: i===step,
-          x2: x, active2: ranges.length, v, content: ranges[i]&&pen(3, { x, content: ranges[i] }),
-        });
-      }),
-  });
-}
+const fills=['#fbe4b9','#cfecf8','#f2dcf7','#d4f3db'];
+
+export const FrequencyPicture = { binNames, combinedCounts, groupX, limitsOf, binCounts, binIndex, binX };
 function Scratch({tool:t,group:g}:{tool:Frequency;group:Sample}){
   const names=binNames(t),ranges=t.names?limitsOf(g):[];
   const [active,choose]=useState(0),[marked,mark]=useState<number[]>([]);

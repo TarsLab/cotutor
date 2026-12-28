@@ -1,26 +1,8 @@
 /** 点卡入列，也可以在已排好的部分重新调整顺序。操作直接记在答卷，换到另一种屏宽时不靠组件状态复原。 */
-import type { MathPanel } from './book-math-pen.ts';
 import {rankLabel,rankInk,rankOrder,rankWork,type MetricRank} from '../../schema/book-math-metric-rank.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import './book-math-metric-rank.css';
-export function MetricRankPicture({ pen, tool: t, step, fraction }: MathPanel<MetricRank>) {
-  const {mixed,y,values,rows}=rankWork(t),k=step-Number(mixed),old=rows(Math.max(0,k)),next=rows(k+1);
-  const moving=next[k],h=280/old.length-7;
-  return pen(0, {
-    content: t.ascending?'从小到大':'从大到小', content2: mixed?'　统一用'+t.to:'',
-    content3: [...old.filter(i=>i!==moving),...(moving===undefined?[]:[moving])].map(i=>{
-        const a=old.indexOf(i),b=next.indexOf(i);
-        const active=i===moving,done=b<k+fraction&&k>=0;
-        const dy=y(a+(b-a)*fraction),item=t.items[i],label=rankLabel(item);
-        return pen(1, {
-          i, transform: 'translate(0 '+dy+')', opacity: !active&&a!==b?1-.86*Math.sin(Math.PI*fraction):1, y: -h/2, h,
-          done, content: done&&pen(2, { content: b+1 }), name: item.name, mixed, fontSize: Math.min(34,192/label.length),
-          label,
-          content2: mixed&&step+fraction>=1&&pen(3, { fontSize: Math.min(30,202/(values[i].length+t.to.length)), content: values[i], to: t.to }),
-        });
-      }),
-  });
-}
+export const MetricRankPicture = { rankWork, rankLabel };
 export function MetricRankLab({tool:t,ink,id,disabled,onChange}:{
   tool:MetricRank;ink:Point[][];id:string;disabled:boolean;onChange(ink:Point[][]):void
 }){

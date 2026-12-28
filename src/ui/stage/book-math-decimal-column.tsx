@@ -1,4 +1,5 @@
 /** 在同一个列网格上排小数。独立作答只移原数，跟学再显示补零、进退位、得数与验算。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 import {mathChoice} from '../../schema/book-math-options.ts';
@@ -21,7 +22,7 @@ function Stack({tool:t,w,offsets,pad}:{tool:DecimalColumn;w:ReturnType<typeof co
     })}
   </g>;
 }
-export function DecimalColumnPicture({tool,step,fraction}:{tool:DecimalColumn;step:number;fraction:number}){
+export function DecimalColumnPicture({ pen, tool, step, fraction }: MathPanel<DecimalColumn>) {
   const w=columnWork(tool),{cols,x,n,padded,left,digits,sub,pitch}=w;
   const at=step+fraction,prep=1+Number(tool.values.some((v,i)=>v!==padded[i]));
   const k=Math.max(0,Math.floor(at-prep)),done=k>n,check=k>n+1&&tool.verify;
@@ -31,21 +32,19 @@ export function DecimalColumnPicture({tool,step,fraction}:{tool:DecimalColumn;st
     (last.carry?'+'+last.carry:'')+(last.next?'　进'+last.next:'')+'　写'+last.digit;
   const show=check?'验算　'+w.inverse:done?w.line:k===0?
     (at<1?'相同数位对齐':prep>1?'缺少的末位可以补零':'从最右边一列算起'):last.place+'　'+columnText;
-  return <g textAnchor="middle">
-    {ix!==undefined&&!done&&<rect x={x(ix)-pitch*.45} y="20" width={pitch*.9} height="226" rx="9" fill="#ffefc4"/>}
-    <path d={'M'+x(-2)+' 184H'+x(n-.4)} stroke={blue} strokeWidth="4"/>
-    {at>=1&&<path d={'M'+x(left-.5)+' 23V250'} stroke={gold} strokeDasharray="6 7" strokeWidth="2"/>}
-    <Stack tool={tool} w={w} offsets={[]} pad={at>=prep}/>
-    {ix!==undefined&&!done&&last.next!==0&&<text x={x(ix-1)} y={tool.values.length===3?23:50} fill={gold} fontSize="23">{(sub?'−':'+')+last.next}</text>}
-    {[...digits].map((d,j)=>{
-      if(j-base>n-1||j-base<n-k&&(j>=base||k<n))return null;
-      const leading=j<left+base-1&&Number(digits.slice(0,j+1))===0;
-      if(leading)return null;
-      return <text x={x(j-base)} y="235" fill={teal} fontSize="45" key={j}>{d}</text>;
-    })}
-    {done&&<circle cx={x(left-.5)} cy="231" fill={gold} r="5"/>}
-    <text x="400" y="307" fontSize={show.length>21?25:30} fill={blue}>{show}</text>
-  </g>;
+  return pen(0, {
+    content: ix!==undefined&&!done&&pen(1, { x: x(ix)-pitch*.45, width: pitch*.9 }), d: 'M'+x(-2)+' 184H'+x(n-.4),
+    blue, content2: at>=1&&pen(2, { d: 'M'+x(left-.5)+' 23V250', gold }),
+    content3: <Stack tool={tool} w={w} offsets={[]} pad={at>=prep}/>,
+    content4: ix!==undefined&&!done&&last.next!==0&&pen(3, { x: x(ix-1), active: tool.values.length===3, gold, content: (sub?'−':'+')+last.next }),
+    content5: [...digits].map((d,j)=>{
+        if(j-base>n-1||j-base<n-k&&(j>=base||k<n))return null;
+        const leading=j<left+base-1&&Number(digits.slice(0,j+1))===0;
+        if(leading)return null;
+        return pen(4, { x: x(j-base), teal, j, d });
+      }),
+    content6: done&&pen(5, { cx: x(left-.5), gold }), active: show.length>21, blue2: blue, show,
+  });
 }
 export function DecimalColumnLab({tool,id,ink,disabled,onChange}:{
   tool:DecimalColumn;id:string;ink:Point[][];disabled:boolean;onChange(ink:Point[][]):void;

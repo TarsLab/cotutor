@@ -1,4 +1,5 @@
 /** 变换前后同一个数用同色，换位后再显示运算符和括号。孩子举例时两边都留原格供填写。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type {ReactNode} from 'react';
 import {lawIndex,lawForms,type OperationLaw} from '../../schema/book-math-operation-law.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -6,16 +7,16 @@ import {decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 import {lawDisplay} from './book-math-law-motion.ts';
 import './book-math-operation-law.css';
 const colors=['#14629e','#995114','#00766a'];
-export function OperationLawPicture({tool,step,fraction}:{tool:OperationLaw;step:number;fraction:number}){
-  return <g textAnchor="middle">
-    {lawDisplay(tool,step,fraction).map(({index,value,x,y,width,scale,opacity},i)=>
-      <g key={i} opacity={opacity} transform={'translate('+x+' '+y+') scale('+scale+')'}>
-        {index>=0&&<rect x={4-width/2} y="-39" width={width-8} height="78" rx="14" fill={colors[index]} opacity=".12"/>}
-        <text y="16" fontSize="48" fontWeight={index>=0?600:400} fill={index>=0?colors[index]:'#293f4e'}>{value}</text>
-      </g>)}
-    {step>=2&&<text x="400" y="174" fontSize="40" fill="#276156">＝</text>}
-    {step>=3&&<text x="400" y="321" fontSize="30" fill="#24546a">{tool.law==='左分配'?'乘法分配律':tool.law}</text>}
-  </g>;
+export function OperationLawPicture({ pen, tool, step, fraction }: MathPanel<OperationLaw>) {
+  return pen(0, {
+    content: lawDisplay(tool,step,fraction).map(({index,value,x,y,width,scale,opacity},i)=>
+        pen(1, {
+          i, opacity, transform: 'translate('+x+' '+y+') scale('+scale+')',
+          content: index>=0&&pen(2, { x: 4-width/2, width: width-8, fill: colors[index] }), active: index>=0,
+          fill: index>=0?colors[index]:'#293f4e', value,
+        })),
+    content2: step>=2&&pen(3), content3: step>=3&&pen(4, { content: tool.law==='左分配'?'乘法分配律':tool.law }),
+  });
 }
 export function LawExamplePaper({tool,field}:{tool:OperationLaw;field(i:number):ReactNode}){
   let n=0;

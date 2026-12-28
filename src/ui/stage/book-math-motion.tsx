@@ -1,4 +1,5 @@
 /** 运动跟学保留起点和两个标记。拖动试摆副本不翻面。旋转题可以自己转向，点选涂色另记一笔。 */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { moving, origin, partners, travel, trialTurn, turnStep, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
 import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
@@ -41,41 +42,34 @@ export function SpinShape({item}:{item:Motion['item']}) {
   </>;
 }
 
-export function MotionPicture({tool,step,fraction}:{tool:Motion;step:number;fraction:number}) {
+export function MotionPicture({ pen, tool, step, fraction }: MathPanel<Motion>) {
   const [a,b,c]=travel(tool);
   const t=step===0?0:step===1?fraction:1;
   if (!c) {
     const pos=moving(a,b,t), slope=tool.item==='slide';
     const r=slope?65:53, s=slope?14:41;
     return <>
-      <g opacity=".18" transform={translate(a)}><Carriage item={tool.item}/></g>
-      <g opacity=".3" transform={translate(b)}><Carriage item={tool.item}/></g>
-      {[-1,1].map(i=><g key={i} transform={translate([r*i,s*i])}>
-        <path d={'M'+a.join(' ')+'L'+b.join(' ')} stroke="#889fa9" strokeDasharray="6 6" strokeWidth="3"/>
-        <path d={'M'+a.join(' ')+'L'+pos.join(' ')} stroke={i<0?'#d58225':green} strokeWidth="5"/>
-        <circle cx={a[0]} cy={a[1]} r="7" fill={i<0?'#d58225':green}/>
-      </g>)}
-      <g transform={translate(pos)}><Carriage item={tool.item}/></g>
+      {pen(0, { transform: translate(a), content: <Carriage item={tool.item}/> })}
+      {pen(1, { transform: translate(b), content: <Carriage item={tool.item}/> })}
+      {[-1,1].map(i=>pen(2, {
+        i, transform: translate([r*i,s*i]), d: 'M'+a.join(' ')+'L'+b.join(' '), d2: 'M'+a.join(' ')+'L'+pos.join(' '),
+        stroke: i<0?'#d58225':green, cx: a[0], cy: a[1], fill: i<0?'#d58225':green,
+      }))}
+      {pen(3, { transform: translate(pos), content: <Carriage item={tool.item}/> })}
     </>;
   }
   const sign=tool.reverse?-1:1, theta=90*t*sign, clock=tool.item==='clock';
   const end=[115*Math.sin(theta*Math.PI/180),-115*Math.cos(theta*Math.PI/180)];
-  return <g transform={translate(a)}>
-    {clock && <>
-      <circle r="147" stroke={blue} strokeWidth="4" fill="#fbfdfd"/>
-      {Array.from({length:12},(_,i)=><text key={i} x={126*Math.sin(i*Math.PI/6)} y={8-126*Math.cos(i*Math.PI/6)}
-        fontSize="23" fill={ink} textAnchor="middle">{i||12}</text>)}
-    </>}
-    <g transform={'rotate('+theta+')'}><SpinShape item={tool.item}/></g>
-    <path d={'M0 -115A115 115 0 0 '+(sign>0?1:0)+' '+end.join(' ')} fill="none" stroke={fire} strokeWidth="5"/>
-    <circle cx={end[0]} cy={end[1]} r="8" fill="#f08240" stroke={fire} strokeWidth="3"/>
-    <circle r="11" fill="#faf5c9" stroke={green} strokeWidth="5"/>
-    <text x="-275" y="-8" fill={green} fontSize="28" textAnchor="middle">中心</text>
-    <path d="M-311 7H-146" stroke={green} strokeWidth="3" strokeDasharray="6 6"/>
-    <circle cx="-275" cy="35" r="8" fill="#faf5c9" stroke={green} strokeWidth="4"/>
-    <text x="270" y="-8" fill={fire} fontSize="28" textAnchor="middle">看标记</text>
-    <circle cx="270" cy="25" r="8" fill="#f08240" stroke={fire} strokeWidth="3"/>
-  </g>;
+  return pen(4, {
+    transform: translate(a),
+    content: clock && <>
+        {pen(5, { blue })}
+        {Array.from({length:12},(_,i)=>pen(6, { i, x: 126*Math.sin(i*Math.PI/6), y: 8-126*Math.cos(i*Math.PI/6), ink, content: i||12 }))}
+      </>,
+    transform2: 'rotate('+theta+')', content2: <SpinShape item={tool.item}/>,
+    d: 'M0 -115A115 115 0 0 '+(sign>0?1:0)+' '+end.join(' '), fire, cx: end[0], cy: end[1], green, green2: green,
+    fire2: fire,
+  });
 }
 
 function Piece({item,pose,source=false,on=false,ghost=false}:{item:Overlay['item'];pose:Pose;source?:boolean;on?:boolean;ghost?:boolean}) {

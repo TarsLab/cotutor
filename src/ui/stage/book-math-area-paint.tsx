@@ -1,4 +1,5 @@
 /** 方格内独立标整格、零头格或三种植物。连拖可涂长方形区域，记录只保存每格最后的颜色。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {DotBoard} from './book-math-points.tsx';
@@ -29,22 +30,17 @@ function Canvas({tool:t,values,light=false}:{tool:AreaPaint;values:number[];ligh
 function size(t:AreaPaint){
   return {w:36+54*t.width,h:36+54*t.height};
 }
-export function AreaPaintPicture({tool:t,step,fraction}:{tool:AreaPaint;step:number;fraction:number}){
+export function AreaPaintPicture({ pen, tool: t, step, fraction }: MathPanel<AreaPaint>) {
   const {w,h}=size(t),a=paintWork(t)!,p=step+fraction,garden=t.mode==='种植';
   const captions=labels(garden),palette=colors(garden);
   const shown=a.cells.map((v,i)=>p>=3||p>=1&&(v===1?p-1:p-2)>i/a.cells.length?v:0);
-  return <g textAnchor="middle" fontSize="27" fill={ink}>
-    <svg x="18" y="8" width="352" height="297" viewBox={'0 0 '+w+' '+h}>
-      <Canvas light tool={t} values={shown}/>
-    </svg>
-    <text x="565" y="43">{garden?'每格边长2米':'每格1'+t.unit}</text>
-    {captions.slice(1).map((s,i)=><g key={s}>
-      <rect x={garden?406+112*i:445+139*i} y="76" width="24" height="24" rx="3" fill={palette[i+1]}/>
-      <text x={garden?472+112*i:526+139*i} y="99">{s}</text>
-    </g>)}
-    {p>=3&&<text x="566" y="169" fontSize="26">{a.demo[0]}</text>}
-    {p>=4&&<text x="566" y="236" fontSize="27" fill={teal}>{a.demo.at(-1)}{garden?'':'（'+t.unit+'）'}</text>}
-  </g>;
+  return pen(0, {
+    ink, viewBox: '0 0 '+w+' '+h, content: <Canvas light tool={t} values={shown}/>,
+    content2: garden?'每格边长2米':'每格1'+t.unit,
+    content3: captions.slice(1).map((s,i)=>pen(1, { s, x: garden?406+112*i:445+139*i, fill: palette[i+1], x2: garden?472+112*i:526+139*i, s2: s })),
+    content4: p>=3&&pen(2, { content: a.demo[0] }),
+    content5: p>=4&&pen(3, { teal, content: a.demo.at(-1), content2: garden?'':'（'+t.unit+'）' }),
+  });
 }
 export function AreaPaintLab({tool:t,id,ink:strokes,disabled,onChange}:{
   tool:AreaPaint;id:string;ink:Point[][];disabled:boolean;onChange:(ink:Point[][])=>void;

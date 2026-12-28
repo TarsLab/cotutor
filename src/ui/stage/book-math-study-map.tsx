@@ -1,4 +1,5 @@
 /** 复习先看一张分支图，再从空纸开始放词卡、连线和手写。不设固定布局，关掉弹层仍保留这一讲的草稿。 */
+import type { MathPanel } from './book-math-pen.ts';
 import { useRef,useState,type PointerEvent } from 'react';
 import { branchCenter,mapPoint,wordWidth,type StudyMap } from '../../schema/book-math-study-map.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -6,23 +7,19 @@ import { capturePencil } from './pencil.tsx';
 import './book-math-study-map.css';
 
 const ink='#153e55',green='#086957',paper='#d6f0e9';
-export function StudyMapPicture({tool:t,step,fraction}:{tool:StudyMap;step:number;fraction:number}){
-  return <g textAnchor="middle" fill={ink}>
-    {t.rows.map(({name,example},i)=>{
-      const y=branchCenter(i,t.rows.length),shown=step>i||step===i&&fraction>.7;
-      const span=step>i?1:step===i?fraction:0;
-      return <g key={name}>
-        <path d={'M179 170C221 170 187 '+y+' 230 '+y} stroke={shown?green:'#85a3b0'} strokeWidth="4" fill="none"/>
-        <rect x="226" y={y-28} width="207" height="56" rx="14" fill={shown?paper:'#e8f1f6'}/>
-        <text x="330" y={y+10} fontSize="31">{name}</text>
-        <path d={'M433 '+y+'h'+35*span} stroke={green} strokeWidth="4"/>
-        <rect x="468" y={y-28} width="322" height="56" rx="14" fill={shown?'#ffedc4':'#f5f7f8'}/>
-        <text x="629" y={y+10} fontSize="28">{shown?example:'？'}</text>
-      </g>;
-    })}
-    <rect x="10" y="123" width="171" height="94" rx="17" fill={green}/>
-    <text x="96" y="181" fontSize="31" fill="#fff">{t.topic}</text>
-  </g>;
+export function StudyMapPicture({ pen, tool: t, step, fraction }: MathPanel<StudyMap>) {
+  return pen(0, {
+    ink,
+    content: t.rows.map(({name,example},i)=>{
+        const y=branchCenter(i,t.rows.length),shown=step>i||step===i&&fraction>.7;
+        const span=step>i?1:step===i?fraction:0;
+        return pen(1, {
+          name, d: 'M179 170C221 170 187 '+y+' 230 '+y, stroke: shown?green:'#85a3b0', y, fill: shown?paper:'#e8f1f6',
+          name2: name, d2: 'M433 '+y+'h'+35*span, green, shown, content: shown?example:'？',
+        });
+      }),
+    green, topic: t.topic,
+  });
 }
 
 type Mark={points:Point[];word?:string};

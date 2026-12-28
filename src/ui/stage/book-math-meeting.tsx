@@ -2,6 +2,7 @@
  * 把两人的位置标在同一条等分路线上，起点分别在两头。每一行只多走一个时段。
  * 答卷留着题图给的第一行，后面的行只画孩子亲手标的位置。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { atTime, travel, tripInk, tripTicks, roadX, roadY, type Meeting, type Trip } from '../../schema/book-math-meeting.ts';
 import { DotBoard } from './book-math-points.tsx';
@@ -28,16 +29,16 @@ function Road({t,y,a,b,name,at}:{t:Meeting;y:number;a:number;b:number;name:strin
     <text x="767" y={y+9} fill={amber} fontSize="25">李</text>
   </g>;
 }
-export function MeetingPicture({tool:t,step,fraction}:{tool:Meeting;step:number;fraction:number}){
+export function MeetingPicture({ pen, tool: t, step, fraction }: MathPanel<Meeting>) {
   const progress=step+fraction;
   if(t.mode==='已走') return <>
-    <text x="400" y="56" textAnchor="middle" fontSize="30" fill={ink}>全程 {t.km} 千米</text>
-    <path d="M76 96V82H724V96" fill="none" stroke={ink} strokeWidth="3"/>
+    {pen(0, { ink, km: t.km })}
+    {pen(1, { ink })}
     <Road t={t} y={178} a={t.left*clamp(progress-1)} b={t.parts-t.right*clamp(progress-2)} name={t.minutes+'分钟后'}/>
-    <g fontSize="29" textAnchor="middle">
-      {progress>=2 && <text x="196" y="270" fill={blue}>从左走了 {t.left} 份</text>}
-      {progress>=3 && <text x="600" y="270" fill={amber}>从右走了 {t.right} 份</text>}
-    </g>
+    {pen(2, {
+      content: progress>=2 && pen(3, { blue, left: t.left }),
+      content2: progress>=3 && pen(4, { amber, right: t.right }),
+    })}
   </>;
   const {count}=travel(t);
   return <>{Array.from({length:count},(_,i)=>{

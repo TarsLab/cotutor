@@ -1,4 +1,5 @@
 /** 图的朝向与题面一致，按条件推断时不画可能引入额外特征的样图。勾选直接在原图和类别之间连线。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {triangleTags,type TriangleSort} from '../../schema/book-math-triangle-sort.ts';
 import {along,between} from '../../schema/book-math-straight.ts';
 import {TagLines,type TagProps} from './book-math-tag-lines.tsx';
@@ -21,19 +22,15 @@ export function TriangleFigure({work,measure}:{work:Work;measure?:boolean}){
     })}
   </>;
 }
-export function TriangleSortPicture({tool,step,fraction}:{tool:TriangleSort;step:number;fraction:number}){
+export function TriangleSortPicture({ pen, tool, step, fraction }: MathPanel<TriangleSort>) {
   const work=triangleTags(tool),{example,answers,choices,at}=work;
-  return <g fill="#244d68" textAnchor="middle">
-    {example?<TriangleFigure work={work} measure={step>0&&tool.mode!=='按角'}/>:<text x="232" y="180" fontSize="30">{String(tool.shape)}</text>}
-    {choices.map((s,i)=>{
-      const y=at(i),n=answers.indexOf(s),f=n<0?0:Math.max(0,Math.min(step+fraction-n-1,1));
-      return <g key={s}>
-        {f>0&&<path d={'M420 170L'+along([420,170],[544,y],f)} stroke="#057465" strokeWidth="5" fill="none"/>}
-        <rect x="544" y={y-25} width="211" height="50" rx="10" fill={f===1?'#cdeee7':'#e9f2fb'}/>
-        <text x="650" y={y+10} fontSize="30">{s}</text>
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    content: example?<TriangleFigure work={work} measure={step>0&&tool.mode!=='按角'}/>:pen(1, { content: String(tool.shape) }),
+    content2: choices.map((s,i)=>{
+        const y=at(i),n=answers.indexOf(s),f=n<0?0:Math.max(0,Math.min(step+fraction-n-1,1));
+        return pen(2, { s, content: f>0&&pen(3, { d: 'M420 170L'+along([420,170],[544,y],f) }), y, active: f===1, s2: s });
+      }),
+  });
 }
 export function TriangleSortLab({tool,...props}:TagProps&{tool:TriangleSort}){
   const work=triangleTags(tool);

@@ -1,4 +1,5 @@
 /** 凸多边形的分割。只在跟学时展示一种剖分和分块编号，独立作答可以从任意顶点连线。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {diagonalInk,readDiagonals,fanPoints,fanWork,type PolygonFan} from '../../schema/book-math-polygon-fan.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -18,27 +19,18 @@ function Boundary({ps,marked}:{ps:Point[];marked?:number}){
     })}
   </>;
 }
-export function PolygonFanPicture({tool,step,fraction}:{tool:PolygonFan;step:number;fraction:number}){
+export function PolygonFanPicture({ pen, tool, step, fraction }: MathPanel<PolygonFan>) {
   const ps=fanPoints(tool),{sample,count,total}=fanWork(tool);
   const n=step+fraction,split=n>=sample.length+2,done=n>=sample.length+3;
-  return <g textAnchor="middle">
-    {split&&ps.slice(1,-1).map((p,i)=>{
-      const tri=[ps[0],p,ps[i+2]],[x,y]=along(along(ps[0],p,.5),tri[2],1/3);
-      return <g key={i}>
-        <polygon points={tri.join(' ')} fill={i%2?'#ffebc9':'#c9ece6'}/>
-        <text x={x} y={y+9} fontSize="25" fill={blue}>{i+1}</text>
-      </g>;
-    })}
-    {sample.map(([a,b],i)=>n>i+1&&<path key={i} d={'M'+ps[a]+'L'+along(ps[a],ps[b],Math.min(1,n-i-1))}
-      fill="none" stroke={gold} strokeDasharray="9 7" strokeWidth="4"/>)}
-    <Boundary ps={ps} marked={step>0?0:undefined}/>
-    {done&&<g fill={green} fontSize="31">
-      <text x={tool.sides===4?83:149} y="159">{count} 个</text>
-      <text x={tool.sides===4?83:149} y="198">三角形</text>
-      <text x={tool.sides===4?725:669} y="159">共</text>
-      <text x={tool.sides===4?725:669} y="198">{total}°</text>
-    </g>}
-  </g>;
+  return pen(0, {
+    content: split&&ps.slice(1,-1).map((p,i)=>{
+        const tri=[ps[0],p,ps[i+2]],[x,y]=along(along(ps[0],p,.5),tri[2],1/3);
+        return pen(1, { i, points: tri.join(' '), active: i%2, x, y, blue, content: i+1 });
+      }),
+    content2: sample.map(([a,b],i)=>n>i+1&&pen(2, { i, d: 'M'+ps[a]+'L'+along(ps[a],ps[b],Math.min(1,n-i-1)), gold })),
+    content3: <Boundary ps={ps} marked={step>0?0:undefined}/>,
+    content4: done&&pen(3, { green, active: tool.sides===4, count, total }),
+  });
 }
 export function PolygonFanLab({tool,ink,id,disabled,onChange}:{
   tool:PolygonFan;ink:Point[][];id:string;disabled:boolean;onChange(x:Point[][]):void

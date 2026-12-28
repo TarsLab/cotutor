@@ -2,6 +2,7 @@
  * 每条船画出固定的座位，孩子可以增减船只，把想留下的组合逐行记到答卷。
  * 找全租法时交已记录的行，比租金时交当前选择并保留试过的方案。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { compareRows, transportName, cost, fleetInk, fleetName, readFleet, rentals, seats, trials, type Boats, type Fleet, type Rental } from '../../schema/book-math-rental.ts';
 
@@ -22,52 +23,41 @@ function Deck({t,boats}:{t:Rental;boats:Boats}){
     </g>;
   })}</>;
 }
-export function RentalPicture({tool:t,step,fraction}:{tool:Rental;step:number;fraction:number}){
+export function RentalPicture({ pen, tool: t, step, fraction }: MathPanel<Rental>) {
   if(t.compare){
     const list=compareRows(t),p=list[Math.min(step,list.length-1)],n=seats(t,p);
-    if(step>=list.length)return <g textAnchor="middle" fontSize="30">
-      {list.map((row,i)=>{
-        const y=170+(i-(list.length-1)/2)*62;
-        return <g key={i} fill={ink}>
-          <rect x="55" y={y-27} width="690" height="54" rx="12" fill={i%2?'#e3f4ef':'#e7f0ff'}/>
-          <text x="221" y={y+10}>{transportName(t,row)}</text>
-          <text x="458" y={y+10}>{seats(t,row)}座</text>
-          <text x="633" y={y+10} fill={teal}>{cost(t,row)}元</text>
-        </g>;
-      })}
-    </g>;
-    return <g textAnchor="middle" fontSize="35" fill={ink}>
-      <text x="400" y="62">{transportName(t,p)}</text>
-      <rect x="61" y="90" width="678" height="68" rx="12" fill="#e7f0ff"/>
-      <text x="400" y="135">{p[0]}×{t.big}＋{p[1]}×{t.small}＝{n}（座）</text>
-      <rect x="61" y="190" width="678" height="68" rx="12" fill="#e3f4ef"/>
-      <text x="400" y="236">{p[0]}×{t.fee![0]}＋{p[1]}×{t.fee![1]}＝{fraction>=1?cost(t,p):'？'}（元）</text>
-      <text x="400" y="310" fill={teal}>{t.people}人，空{n-t.people}座</text>
-    </g>;
+    if(step>=list.length)return pen(0, {
+      content: list.map((row,i)=>{
+          const y=170+(i-(list.length-1)/2)*62;
+          return pen(1, {
+            i, ink, y, active: i%2, content: transportName(t,row), content2: seats(t,row), teal, content3: cost(t,row),
+          });
+        }),
+    });
+    return pen(2, {
+      ink, content: transportName(t,p), content2: p[0], big: t.big, content3: p[1], small: t.small, n,
+      content4: p[0], content5: t.fee![0], content6: p[1], content7: t.fee![1], content8: fraction>=1?cost(t,p):'？',
+      teal, people: t.people, content9: n-t.people,
+    });
   }
   const list=t.fee?rentals(t):trials(t), done=step>=list.length;
   const p=list[Math.min(step,list.length-1)],sum=seats(t,p);
-  if(done) return <g textAnchor="middle">
-    {rentals(t).map((row,i,all)=>{
-      const pitch=Math.min(91,316/all.length),y=170+(i-(all.length-1)/2)*pitch;
-      return <g key={i}>
-        <rect x="62" y={y-pitch*.43} width="676" height={pitch*.86} rx="12" fill={i%2?'#e3f4ef':'#e7f0ff'}/>
-        <text x="286" y={y+10} fontSize="29" fill={ink}>{fleetName(row)}</text>
-        <text x="598" y={y+10} fontSize="30" fill={teal}>{t.fee?cost(t,row)+'元':seats(t,row)+'人'}</text>
-      </g>;
-    })}
-  </g>;
+  if(done) return pen(3, {
+    content: rentals(t).map((row,i,all)=>{
+        const pitch=Math.min(91,316/all.length),y=170+(i-(all.length-1)/2)*pitch;
+        return pen(4, {
+          i, y: y-pitch*.43, height: pitch*.86, active: i%2, y2: y, ink, content: fleetName(row), teal,
+          content2: t.fee?cost(t,row)+'元':seats(t,row)+'人',
+        });
+      }),
+  });
   return <>
     <Deck t={t} boats={p}/>
-    <g textAnchor="middle">
-      <rect x="88" y="204" width="624" height="65" rx="14" fill="#e1f2ed"/>
-      <text fill={ink} x="400" y="247" fontSize="32">
-        {p[0]} × {t.fee?.[0]??t.big} ＋ {p[1]} × {t.fee?.[1]??t.small} ＝ {fraction>=1?(t.fee?cost(t,p):sum):'？'}
-      </text>
-      <text fill={teal} x="400" y="311" fontSize="27">
-        {t.fee?'大船和小船合起来要多少元':fraction<1?'算一算，一共有几个座位':sum===t.people?'正好坐满':'还剩'+(t.people-sum)+'人'}
-      </text>
-    </g>
+    {pen(5, {
+      ink, content: p[0], content2: t.fee?.[0]??t.big, content3: p[1], content4: t.fee?.[1]??t.small,
+      content5: fraction>=1?(t.fee?cost(t,p):sum):'？', teal,
+      content6: t.fee?'大船和小船合起来要多少元':fraction<1?'算一算，一共有几个座位':sum===t.people?'正好坐满':'还剩'+(t.people-sum)+'人',
+    })}
   </>;
 }
 

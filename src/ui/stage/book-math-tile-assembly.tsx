@@ -1,4 +1,5 @@
 /** 小板按格吸附。触屏可直接拖，也可用方向键微调。试拼和跟学共用板的形状，答卷上不预摆示范。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useRef,useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {assemblyInk,boardSpot,fieldH,fieldW,pieceNames,piecePoints,placePiece,readAssembly,samplePieces,
@@ -17,22 +18,23 @@ function Grid({at}:{at:(p:Point)=>Point}){
     {Array.from({length:fieldH+1},(_,y)=><path key={'y'+y} d={'M'+at([0,y])+'L'+at([fieldW,y])}/>)}
   </g>;
 }
-export function TileAssemblyPicture({tool,step,fraction}:{tool:TileAssembly;step:number;fraction:number}) {
+export function TileAssemblyPicture({ pen, tool, step, fraction }: MathPanel<TileAssembly>) {
   const ps=samplePieces[tool.count],done=ps.slice(0,step),moving=ps[step];
-  return <g>
-    <Grid at={boardSpot}/>
-    {pieceNames.map((_,i)=>{
-      const [a,b]=traySpot(i),[x,y]=tileCenter(tile(i));
-      return <g key={i} opacity={done.some(p=>p[0]===i)||moving?.[0]===i&&fraction>0?.22:1}>
-        <Face p={tile(i)} at={([u,v])=>[a+(u-x)*12,b+(v-y)*12]}/>
-      </g>;
-    })}
-    {done.map(p=><Face key={p[0]} p={p} at={boardSpot} hide={step===ps.length&&fraction>=1}/>)}
-    {moving&&fraction>0&&<Face p={moving} at={p=>{
-      const [a,b]=traySpot(moving[0]),[x,y]=tileCenter(moving),[u,v]=boardSpot(p);
-      return [(a+(p[0]-x)*12)*(1-fraction)+u*fraction,(b+(p[1]-y)*12)*(1-fraction)+v*fraction];
-    }}/>}
-  </g>;
+  return pen(0, {
+    content: <Grid at={boardSpot}/>,
+    content2: pieceNames.map((_,i)=>{
+        const [a,b]=traySpot(i),[x,y]=tileCenter(tile(i));
+        return pen(1, {
+          i, active: done.some(p=>p[0]===i)||moving?.[0]===i&&fraction>0,
+          content: <Face p={tile(i)} at={([u,v])=>[a+(u-x)*12,b+(v-y)*12]}/>,
+        });
+      }),
+    content3: done.map(p=><Face key={p[0]} p={p} at={boardSpot} hide={step===ps.length&&fraction>=1}/>),
+    content4: moving&&fraction>0&&<Face p={moving} at={p=>{
+        const [a,b]=traySpot(moving[0]),[x,y]=tileCenter(moving),[u,v]=boardSpot(p);
+        return [(a+(p[0]-x)*12)*(1-fraction)+u*fraction,(b+(p[1]-y)*12)*(1-fraction)+v*fraction];
+      }}/>,
+  });
 }
 const at=([x,y]:Point):Point=>[15+x*50,15+y*50];
 type Ink=BookInk['ink'];

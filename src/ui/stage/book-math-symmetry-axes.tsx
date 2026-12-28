@@ -1,4 +1,5 @@
 /** 折纸时只翻动折线一侧，花纹也一起翻。独立作答可连接圆周上的任意两点，不标出能重合的方向。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useId,useState} from 'react';
 import {axisWork,axesInk,type SymmetryAxes} from '../../schema/book-math-symmetry-axes.ts';
 import {readDiagonals} from '../../schema/book-math-polygon-fan.ts';
@@ -45,24 +46,21 @@ function Dots({ps,mark}:{ps:Point[];mark?:number}){
 function trace(a:Point,b:Point,key:number,focus=false){
   return <path d={'M'+a+'L'+b} key={key} stroke={focus?gold:green} strokeWidth="4" strokeDasharray="9 5" fill="none"/>;
 }
-export function SymmetryAxesPicture({tool,step,fraction}:{tool:SymmetryAxes;step:number;fraction:number}){
+export function SymmetryAxesPicture({ pen, tool, step, fraction }: MathPanel<SymmetryAxes>) {
   if(tool.target)return <FishPicture target={tool.target} step={step} fraction={fraction}/>;
   const {lines,points,n}=axisWork(tool),i=Math.floor(step/2),p=lines[i],fold=step%2===1;
   const done=step+fraction>=lines.length*2+1;
   return <>
-    <g transform="translate(233 170)">
-      {p&&fold?<Fold tool={tool} angle={180*p[0]/n} t={fraction}/>:<Paper tool={tool}/>}
-      {p&&trace(points[p[0]],along(points[p[0]],points[p[1]],fold?1:fraction),i,true)}
-      <Dots ps={points}/>
-    </g>
-    <g transform="translate(585 170) scale(.8)">
-      <Paper tool={tool}/>
-      {lines.slice(0,Math.floor((step+fraction)/2)).map(([a,b],j)=>trace(points[a],points[b],j))}
-    </g>
-    <g fill={blue} fontSize="26" textAnchor="middle">
-      <text x="585" y="39">{tool.shape}</text>
-      <text x="585" y="320">{done?'共 '+lines.length+' 条对称轴':'展开看折痕'}</text>
-    </g>
+    {pen(0, {
+      content: p&&fold?<Fold tool={tool} angle={180*p[0]/n} t={fraction}/>:<Paper tool={tool}/>,
+      content2: p&&trace(points[p[0]],along(points[p[0]],points[p[1]],fold?1:fraction),i,true),
+      content3: <Dots ps={points}/>,
+    })}
+    {pen(1, {
+      content: <Paper tool={tool}/>,
+      content2: lines.slice(0,Math.floor((step+fraction)/2)).map(([a,b],j)=>trace(points[a],points[b],j)),
+    })}
+    {pen(2, { blue, shape: tool.shape, content: done?'共 '+lines.length+' 条对称轴':'展开看折痕' })}
   </>;
 }
 export function SymmetryAxesLab({tool,id,ink,disabled,onChange}:{

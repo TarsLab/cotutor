@@ -151,7 +151,7 @@ function Guided({ zone, start, voice, script, records, legacy, onProgress, onClo
   Props & { legacy?: typeof import('./book-lesson-legacy.ts'); from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const read = useMemo(() => (at: number) => {
     const entry = lessonEntry(zone, at, script);
-    return entry?.stage ? stageFrames(entry) : legacy?.followFrames(zone, at, script) ?? [];
+    return entry?.stage ? stageFrames(entry, script?.drawings) : legacy?.followFrames(zone, at, script) ?? [];
   }, [zone, script, legacy]);
   const frames = useMemo(() => read(start), [read, start]);
   const stage = lessonEntry(zone, start, script)?.stage;

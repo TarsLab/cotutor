@@ -1,4 +1,5 @@
 /** 分界按真实比例画，小段的标注移到下方。自己做时数值可用按钮微调，移动分界不会替孩子算出积。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {splitWork,factorInk,factorCutMark,type SplitProduct} from '../../schema/book-math-split-product.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 
@@ -9,21 +10,16 @@ function Strip({ratio}:{ratio:number}){
     <path d={'M'+(90+620*ratio)+' 55v76'} stroke="#174159" strokeWidth="4"/>
   </g>;
 }
-export function SplitProductPicture({tool,step,fraction}:{tool:SplitProduct;step:number;fraction:number}){
+export function SplitProductPicture({ pen, tool, step, fraction }: MathPanel<SplitProduct>) {
   const n=step+fraction,{factor,cut,rest,first,second}=splitWork(tool);
-  return <g textAnchor="middle" fill="#203b54" fontSize="34">
-    <text x="400" y="45">{factor(n<1.5?tool.whole:'('+cut+'+'+rest+')')}</text>
-    {n<1.5?<rect x="90" y="66" width="620" height="55" rx="8" fill="#c2e1eb"/>:<Strip ratio={cut/tool.whole}/>}
-    {n>=1.5&&[cut,rest].map((value,i)=>{
-      const x=214+372*i,origin=90+620*(i?(cut+tool.whole)/2:cut/2)/tool.whole;
-      return <g key={i} fill={i?'#894506':'#03625a'}>
-        <path d={'M'+origin+' 122L'+x+' 169'} fill="none" stroke="currentColor" color={i?'#ab6111':'#087567'} strokeWidth="3"/>
-        <text x={x} y="210">{n<2.5+i?value:factor(value)}</text>
-      </g>;
-    })}
-    {n>=3.5&&<text x="400" y="208">＋</text>}
-    {n>=4&&<text x="400" y="296">{first} ＋ {second}</text>}
-  </g>;
+  return pen(0, {
+    content: factor(n<1.5?tool.whole:'('+cut+'+'+rest+')'), content2: n<1.5?pen(1):<Strip ratio={cut/tool.whole}/>,
+    content3: n>=1.5&&[cut,rest].map((value,i)=>{
+        const x=214+372*i,origin=90+620*(i?(cut+tool.whole)/2:cut/2)/tool.whole;
+        return pen(2, { i, i2: i, d: 'M'+origin+' 122L'+x+' 169', x, content: n<2.5+i?value:factor(value) });
+      }),
+    content4: n>=3.5&&pen(3), content5: n>=4&&pen(4, { first, second }),
+  });
 }
 export function SplitProductLab({tool,ink,id,onChange,disabled}:{
   tool:SplitProduct;ink:Point[][];id:string;onChange(ink:Point[][]):void;disabled:boolean

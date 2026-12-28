@@ -2,6 +2,7 @@
  * 沿一条直线截取等长线段。图尺题先让孩子量好自己的 AB，圆规照取这个开度。
  * 有样线时照样线量取。每次落点都可撤回或微调，左右都能作图，换屏后从原笔恢复。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { ruler } from '../../schema/book-distance-board.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -43,7 +44,7 @@ function Track({tool,points}:{tool:Transfer;points:Point[]}){
   </>;
 }
 
-export function TransferPicture({tool,step,fraction}:{tool:Transfer;step:number;fraction:number}){
+export function TransferPicture({ pen, tool, step, fraction }: MathPanel<Transfer>) {
   const {targets,given}=transferStart(tool);
   const scale=tool.source==='图尺';
   const initial=scale?1:0;
@@ -54,11 +55,10 @@ export function TransferPicture({tool,step,fraction}:{tool:Transfer;step:number;
   const legs=k>=initial && k<tool.count ? swing(source,[targets[k],targets[k+1]],fraction) : undefined;
   return <>
     <Track tool={tool} points={targets.slice(0,visible)}/>
-    {line && <path d={pathLine([given[0],line])} stroke={blue} strokeWidth="7"/>}
+    {line && pen(0, { d: pathLine([given[0],line]), blue })}
     {legs && <Legs pair={legs} full={between(...given)}/>}
-    {step===0 && <circle cx={given[0][0]} cy={given[0][1]} r="16" stroke={blue} strokeWidth="4" fill="none"/>}
-    {step>1 && <text x="533" y="46" fontSize="26" fill={green} textAnchor="middle">
-      {k>=tool.count?'数一数一共画了几段':'开度不变，接着上一段画'}</text>}
+    {step===0 && pen(1, { cx: given[0][0], cy: given[0][1], blue })}
+    {step>1 && pen(2, { green, content: k>=tool.count?'数一数一共画了几段':'开度不变，接着上一段画' })}
   </>;
 }
 

@@ -2,6 +2,7 @@
  * 展开图沿公共边转动，纸面标签始终正对读者。四个面相接时不撕开纸来冒充折叠。
  * 答卷把平面上的五个标注存下来，临时试折的角度和键盘不进入交卷图。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { corners, faceNames, faceMarks, foldStatus, foldView, putFace, sheets, type Fold } from '../../schema/book-math-fold.ts';
 import { dot, type Vec } from '../../schema/book-math-space.ts';
@@ -75,12 +76,12 @@ function Model({tool, close, turn, check, labels, opened=0, marking}:Motion & {m
 function title(text:string) {
   return <text x="400" y="36" fill={green} textAnchor="middle" fontSize="28">{text}</text>;
 }
-export function FoldPicture({tool,step,fraction}:{tool:Fold; step:number; fraction:number}) {
+export function FoldPicture({ pen, tool, step, fraction }: MathPanel<Fold>) {
   const status=foldStatus(tool);
   if (status.issue==='corner') return <>
     {title(step ? '有几片在一个点相遇' : '先固定一个面')}
     <Model tool={tool} close={0} turn={0} check={step>0}/>
-    <text x="400" y="318" fill={orange} fontSize="27">{step>1 ? '盒子一个顶点只会有三个面' : '找一找公共顶点'}</text>
+    {pen(0, { orange, content: step>1 ? '盒子一个顶点只会有三个面' : '找一找公共顶点' })}
   </>;
   const first=step>1 ? 1 : step===1 ? fraction : 0;
   const last=step>3 ? 1 : step===3 ? fraction : 0;
@@ -95,10 +96,10 @@ export function FoldPicture({tool,step,fraction}:{tool:Fold; step:number; fracti
   return <>
     {title(!step ? lead : info[step-1])}
     <Model {...{tool,close,check,labels,turn:open ? 0 : turn,opened:tool.opened}}/>
-    <path d="M154 307H646" stroke="#bbd8d1" strokeLinecap="round" strokeWidth="10"/>
-    <path d={'M154 307H'+(154+492*close)} stroke={green} strokeWidth="10" strokeLinecap="round"/>
-    <circle cx={154+492*close} cy="307" r="15" fill="#f6b34f" stroke="#875024" strokeWidth="2"/>
-    <text x="86" y="316" fill={ink} fontSize="25">摊平</text><text x="711" y="316" fill={ink} fontSize="25">围起</text>
+    {pen(1)}
+    {pen(2, { d: 'M154 307H'+(154+492*close), green })}
+    {pen(3, { cx: 154+492*close })}
+    {pen(4, { ink })}{pen(5, { ink })}
   </>;
 }
 

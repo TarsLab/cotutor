@@ -1,22 +1,17 @@
 /** 孩子试算后按原表逐格抄回。前一笔只显示孩子自己填过的数字，试算、撤回和合计不会改写别处的格子。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {cashPress,cashWork,money,columns,type CashBook} from '../../schema/book-math-cash-book.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalInk,decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 
-export function CashBookPicture({tool,step,fraction}:{tool:CashBook;step:number;fraction:number}){
+export function CashBookPicture({ pen, tool, step, fraction }: MathPanel<CashBook>) {
   const w=cashWork(tool),p=step+fraction,visible=Math.floor(5*Math.max(0,p-2));
-  return <g textAnchor="middle" fill="#214767" fontSize="27">
-    <text x="400" y="60">{w.label}　{w.delta?(w.delta>0?'收入 ':'支出 ')+money(Math.abs(w.delta))+' 元':'按栏合计'}</text>
-    <rect x="80" width="640" height="65" y="91" rx="13" fill="#edf6fa"/>
-    <text x="400" y="134" fontSize="28">{p<1?'从哪一笔或哪一栏开始？':w.line+(p>=2?' ＝ '+money(w.amount):'')}</text>
-    {columns.map((s,i)=><g key={s}>
-      <rect x={190+i*84} y="182" width="84" height="115" fill={i<visible?'#ebf8f0':'#fff8ea'} stroke="#a77544" strokeWidth="2"/>
-      <text x={232+i*84} y="217" fontSize="23">{s}</text>
-      <text x={232+i*84} y="277" fontSize="39" fill="#10715f">{i<visible?w.digits[i]:''}</text>
-    </g>)}
-    <path d="M190 232H610 M442 182V297" stroke="#a77544" strokeWidth="3"/>
-  </g>;
+  return pen(0, {
+    label: w.label, content: w.delta?(w.delta>0?'收入 ':'支出 ')+money(Math.abs(w.delta))+' 元':'按栏合计',
+    content2: p<1?'从哪一笔或哪一栏开始？':w.line+(p>=2?' ＝ '+money(w.amount):''),
+    content3: columns.map((s,i)=>pen(1, { s, x: 190+i*84, active: i<visible, x2: 232+i*84, s2: s, content: i<visible?w.digits[i]:'' })),
+  });
 }
 function CashCalculator(){
   const [value,write]=useState('');

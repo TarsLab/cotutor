@@ -1,28 +1,24 @@
 /** 书上的菜按编号原序呈现。同一组数据可以读表或做搭配，独立操作只显示数量，让孩子自己与题设比较。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {type LunchTray,mealAmounts,mealCode,readTray,trayInk} from '../../schema/book-math-lunch-tray.ts';
 
 const inkBlue='#174a70',green='#096654';
-export function LunchTrayPicture({tool,step,fraction}:{tool:LunchTray;step:number;fraction:number}){
+export function LunchTrayPicture({ pen, tool, step, fraction }: MathPanel<LunchTray>) {
   const p=step+fraction,free=tool.mode==='选菜',sum=mealAmounts(tool,'123');
   const xs=[75,220,409,552,683];
-  return <g textAnchor="middle" fontSize="24" fill={inkBlue}>
-    <rect x="39" y="21" width="719" height="48" rx="10" fill="#dcf2f5"/>
-    {['编号','菜名','热量/千焦','脂肪/克','蛋白质/克'].map((s,i)=><text key={s} x={xs[i]} y="53">{s}</text>)}
-    {tool.dishes.slice(0,3).map((row,i)=><g key={i} opacity={free&&i!==1&&p>=1?.38:1}>
-      <rect x="39" y={73+i*54} width="719" height="50" rx="6" fill={free&&i===1&&p>=1?'#fff2cb':'#f4f8fa'}/>
-      {[i+1,...row].map((v,j)=><text key={j} x={xs[j]} y={106+i*54}
-        fill={free&&i===1&&j===4&&p>=3?green:inkBlue}>{v}</text>)}
-    </g>)}
-    {free?<text x="400" y="291" fill={green}>{p>=3?'2号菜有 '+tool.dishes[1][3]+' 克蛋白质':'沿着一行读数，留意单位'}</text>:<>
-      <text x="215" y="265">合计</text>
-      {[sum.heat,sum.fat,sum.protein].map((v,i)=>p>=i+3&&<g key={i}>
-        <rect x={xs[i+2]-60} y="74" width="120" height="204" rx="9" fill="none" stroke={green} strokeWidth="3"/>
-        <text x={xs[i+2]} y="265" fill={green}>{v}</text>
-      </g>)}
-      <text x="400" y="315" fontSize="23">题中要求　热量不低于{tool.minHeat}千焦　脂肪不超过{tool.maxFat}克</text>
-    </>}
-  </g>;
+  return pen(0, {
+    inkBlue, content: ['编号','菜名','热量/千焦','脂肪/克','蛋白质/克'].map((s,i)=>pen(1, { s, x: xs[i], s2: s })),
+    content2: tool.dishes.slice(0,3).map((row,i)=>pen(2, {
+        i, active: free&&i!==1&&p>=1, y: 73+i*54, active2: free&&i===1&&p>=1,
+        content: [i+1,...row].map((v,j)=>pen(3, { j, x: xs[j], y: 106+i*54, fill: free&&i===1&&j===4&&p>=3?green:inkBlue, v })),
+      })),
+    content3: free?pen(4, { green, content: p>=3?'2号菜有 '+tool.dishes[1][3]+' 克蛋白质':'沿着一行读数，留意单位' }):<>
+        {pen(5)}
+        {[sum.heat,sum.fat,sum.protein].map((v,i)=>p>=i+3&&pen(6, { i, x: xs[i+2]-60, green, x2: xs[i+2], green2: green, v }))}
+        {pen(7, { minHeat: tool.minHeat, maxFat: tool.maxFat })}
+      </>,
+  });
 }
 export function LunchTrayLab({tool,ink,id,onChange,disabled}:{
   tool:LunchTray;ink:Point[][];id?:string;onChange(v:Point[][]):void;disabled:boolean

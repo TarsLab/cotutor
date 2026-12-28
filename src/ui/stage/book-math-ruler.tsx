@@ -2,6 +2,7 @@
  * 读数和作图共用厘米尺。投影和原笔以毫米为单位。拖动时只更新预览，松手后才交出一整段线，
  * 小屏上可点两侧按钮逐格调整，换方向后按同一对刻度恢复。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useRef, useState, type PointerEvent } from 'react';
 import { capturePencil } from './pencil.tsx';
 import { piece, ruler } from '../../schema/book-distance-board.ts';
@@ -37,26 +38,21 @@ function End({ x, color }: { x: number; color: string }) {
   </g>;
 }
 
-export function RulerPicture({ tool, step, fraction }: { tool: RulerTool; step: number; fraction: number }) {
+export function RulerPicture({ pen, tool, step, fraction }: MathPanel<RulerTool>) {
   const { limit, start, size } = tool, draw = typeof size === 'string';
   const x = rulerPoint(limit,start), end = rulerPoint(limit,start+rulerMM(size));
   const t = step > 1 ? 1 : step === 1 ? fraction : 0;
   const y = draw || step ? 174 : 253 - fraction * 79;
   const q = Math.round(rulerMM(size) * t), tail = rulerPoint(limit,start+q);
-  return <g fill={ink}>
-    {step > 0 && <text x="400" y="44" fontSize="31">
-      {step > 2 ? '相隔 ' + rulerMM(size) + ' 个小格' : start ? '想想两端相差几个小格' : '每个小格长 1 毫米'}
-    </text>}
-    {!draw && <ObjectLine tool={tool}/>}
-    <Strip limit={limit} y={y}/>
-    {step > 0 && <End x={x} color={teal}/>}
-    {step > 0 && <path d={'M'+x+' 135H'+tail} stroke={teal} strokeWidth="5"/>}
-    {step > 0 && <path d={'M'+x+' 174H'+tail} stroke={orange} strokeWidth="5"/>}
-    {step > 1 && <End x={end} color={orange}/>}
-    {step > 2 && <text x="400" y="309" fill={teal} fontSize="31">
-      {start ? (start+rulerMM(size)) + ' − ' + start + ' ＝ ' : ''}{rulerMM(size)} 毫米
-    </text>}
-  </g>;
+  return pen(0, {
+    ink,
+    content: step > 0 && pen(1, { content: step > 2 ? '相隔 ' + rulerMM(size) + ' 个小格' : start ? '想想两端相差几个小格' : '每个小格长 1 毫米' }),
+    content2: !draw && <ObjectLine tool={tool}/>, content3: <Strip limit={limit} y={y}/>,
+    content4: step > 0 && <End x={x} color={teal}/>, content5: step > 0 && pen(2, { d: 'M'+x+' 135H'+tail, teal }),
+    content6: step > 0 && pen(3, { d: 'M'+x+' 174H'+tail, orange }),
+    content7: step > 1 && <End x={end} color={orange}/>,
+    content8: step > 2 && pen(4, { teal, content: start ? (start+rulerMM(size)) + ' − ' + start + ' ＝ ' : '', content2: rulerMM(size) }),
+  });
 }
 
 type Ink = BookInk['ink'];

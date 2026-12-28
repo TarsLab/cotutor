@@ -1,4 +1,5 @@
 /** 试验按次保留颜色和先后。计数格、正字格与实物记录互相独立，可回看和修改。硬币另设一组不写入班级数据的试抛。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {type Point} from '../../schema/book-lesson-story.ts';
 import {drawInk,exampleSequence,readTally,readTrials,sampleInfo,samplePool,tallyInk,tallyWord,type SampleLog} from '../../schema/book-math-sample-log.ts';
@@ -16,30 +17,27 @@ function Tally({n}:{n:number}){
     {!n&&<text x="22" y="41" fontSize="30" fill={ink}>0</text>}
   </svg>;
 }
-export function SampleLogPicture({tool:t,step,fraction}:{tool:SampleLog;step:number;fraction:number}){
+export function SampleLogPicture({ pen, tool: t, step, fraction }: MathPanel<SampleLog>) {
   const p=step+fraction,{names,example,limit,unit}=sampleInfo(t.mode),coin=!limit;
   let sequence=exampleSequence(t.mode);
   if(coin)sequence=Array.from({length:example[0]+example[1]},(_,i)=>i<example[1]*2?i%2:0);
   const num=Math.min(sequence.length,Math.floor(Math.max(0,p-1)*1.5)+Math.floor(Math.max(0,Math.min(1,p-2))*(sequence.length-3)));
   const n=p>=3?sequence.length:num;
   const current=sequence[Math.max(0,n-1)];
-  return <g fill={ink} textAnchor="middle">
-    <text x="400" y="37" fontSize="27">{coin?'试抛举例，每人1次':'试摸举例，每次放回摇匀'}</text>
-    <rect x="65" y="64" width="669" height="198" rx="12" stroke="#6197ae" strokeWidth="2" fill="#f3fafc"/>
-    <path d="M65 121H734 M65 191H734 M228 64V262 M588 64V262" stroke="#89afc0" strokeWidth="2"/>
-    {['看到的', '正字记录',coin?'人数':'次数'].map((s,i)=><text key={s} x={[145,406,659][i]} y="103" fontSize="25">{s}</text>)}
-    {names.map((name,i)=>{
-      const m=sequence.slice(0,n).filter(v=>v===i).length;
-      return <g key={name} transform={`translate(0 ${i*70})`}>
-        {!coin&&<g transform="translate(108 156)"><Counter item={t.mode==='摸棋子'?'棋子':'球'} name={name}/></g>}
-        <text x={coin?145:167} y="166" fontSize="26">{name}</text>
-        {m>0&&<svg x="261" y="123" width="284" height="65"><Tally n={m}/></svg>}
-        {p>=3&&<text x="659" y="166" fontSize="31" fill="#006f67">{m}</text>}
-      </g>;
-    })}
-    <text x="400" y="308" fontSize="26">{p>=4?example.join(' ＋ ')+' ＝ '+sequence.length+unit:
-      p>=3?'把两个数加起来，与总数比一比':p>=1?'看到'+names[current]+'，添到对应的一行':coin?'先约定怎样记两个面':'只记摸出来的那一个'}</text>
-  </g>;
+  return pen(0, {
+    ink, content: coin?'试抛举例，每人1次':'试摸举例，每次放回摇匀',
+    content2: ['看到的', '正字记录',coin?'人数':'次数'].map((s,i)=>pen(1, { s, x: [145,406,659][i], s2: s })),
+    content3: names.map((name,i)=>{
+        const m=sequence.slice(0,n).filter(v=>v===i).length;
+        return pen(2, {
+          name, transform: `translate(0 ${i*70})`,
+          content: !coin&&pen(3, { content: <Counter item={t.mode==='摸棋子'?'棋子':'球'} name={name}/> }), coin, name2: name,
+          content2: m>0&&pen(4, { content: <Tally n={m}/> }), content3: p>=3&&pen(5, { m }),
+        });
+      }),
+    content4: p>=4?example.join(' ＋ ')+' ＝ '+sequence.length+unit:
+        p>=3?'把两个数加起来，与总数比一比':p>=1?'看到'+names[current]+'，添到对应的一行':coin?'先约定怎样记两个面':'只记摸出来的那一个',
+  });
 }
 type LogInk={tool:SampleLog;ids:string[];at:(id:string)=>Point[][];change:(id:string,v:Point[][])=>void;disabled:boolean};
 function TallyField({name,id,at,change,disabled}:{name:string;id:string}&Pick<LogInk,'at'|'change'|'disabled'>){

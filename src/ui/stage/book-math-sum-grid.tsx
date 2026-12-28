@@ -1,24 +1,19 @@
 /** 按孩子选择的顺序着色，保存前可反选，保存后可逐圈回看。相邻与否留给老师讨论。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {gridCenter,gridCode,gridSample,gridSum,gridText,groupInk,readGroups,type SumGrid} from '../../schema/book-math-sum-grid.ts';
 import './book-math-sum-grid.css';
 
-export function SumGridPicture({tool,step,fraction}:{tool:SumGrid;step:number;fraction:number}){
+export function SumGridPicture({ pen, tool, step, fraction }: MathPanel<SumGrid>) {
   const row=gridSample(tool)??[],part=row.slice(0,step+Number(fraction>=.5));
-  return <g textAnchor="middle" fontSize="38" fill="#22384b">
-    {tool.numbers.map((n,i)=>{
-      const [x,y]=gridCenter(i);
-      return <g key={i}>
-        <rect x={x-55} y={y-40} width="110" height="80" fill="#fffcf5" stroke="#c4aa8b" strokeWidth="2"/>
-        {part.includes(i)&&<ellipse cx={x} cy={y} rx="48" ry="33" fill="#d7f1e5" stroke="#00776a" strokeWidth="5"/>}
-        <text x={x} y={y+13}>{n}</text>
-      </g>;
-    })}
-    <text x="640" y="112">和是 {tool.target}</text>
-    <text x="640" y="188" fill="#00776a">已圈 {part.length} 个</text>
-    <text x="640" y="248" fill="#00776a">合计 {gridSum(tool,part)}</text>
-  </g>;
+  return pen(0, {
+    content: tool.numbers.map((n,i)=>{
+        const [x,y]=gridCenter(i);
+        return pen(1, { i, x, y, content: part.includes(i)&&pen(2, { x, y }), n });
+      }),
+    target: tool.target, length: part.length, content2: gridSum(tool,part),
+  });
 }
 type Ink=BookInk['ink'];
 export function SumGridLab({tool,id,ink,disabled,onChange}:{tool:SumGrid;id:string;ink:Ink;disabled:boolean;onChange(ink:Ink):void}){

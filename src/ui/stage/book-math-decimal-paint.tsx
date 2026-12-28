@@ -1,4 +1,5 @@
 /** 先看整块，再逐份涂。每组沿用同一大小，窄屏把两块上下排，整行工具只改变选择粒度。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {paintScale,paintDemo,filled,fillInk,type DecimalPaint} from '../../schema/book-math-decimal-paint.ts';
 import type {BookInk} from '../../schema/index.ts';
@@ -28,18 +29,18 @@ function Sheet({tool:t,second,has,toggle}:Board){
       fill={fill} toggle={toggle?i=>toggle(i+base):undefined} pressed={i=>has(i+base)}/>
   </svg>;
 }
-export function DecimalPaintPicture({tool:t,step,fraction}:{tool:DecimalPaint;step:number;fraction:number}){
+export function DecimalPaintPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalPaint>) {
   const {double,square,cm}=paintScale(t.view),two=double||square;
   const {total,line}=paintDemo(t),p=step+fraction;
   const base=two?(square?1:10):0,rest=total-(square?100:base);
   const count=Math.round(base*Math.max(0,Math.min(1,p-1)))+
     Math.round(rest*Math.max(0,Math.min(1,p-1-Number(two))));
   const has=(i:number)=>i<count;
-  return <g textAnchor="middle" fill="#126357">
-    <svg x={two?90:cm?80:282} y={cm?19:14} width={cm?640:234} height={cm?246:234}><Sheet tool={t} has={has}/></svg>
-    {two&&<svg x="442" y="14" width="234" height="234"><Sheet tool={t} has={has} second/></svg>}
-    <text x="400" y="308" fontSize="34">{p>=3+Number(two)?line:t.value+(cm?' 米':'')}</text>
-  </g>;
+  return pen(0, {
+    x: two?90:cm?80:282, cm, content: <Sheet tool={t} has={has}/>,
+    content2: two&&pen(1, { content: <Sheet tool={t} has={has} second/> }),
+    content3: p>=3+Number(two)?line:t.value+(cm?' 米':''),
+  });
 }
 
 type Ink=BookInk['ink'];

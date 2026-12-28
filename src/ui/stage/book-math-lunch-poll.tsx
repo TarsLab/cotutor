@@ -1,24 +1,23 @@
 /** 同一张答卷依次记录个人投票、班级前六、按记录画的直条和比较。班级没有调查数据时所有记录都可以空着。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {menuSlot,menuGroups,pollChart,pollEntry,pollInk,readPoll,type LunchPoll} from '../../schema/book-math-lunch-poll.ts';
 import {BarChartLab} from './book-math-bar-chart.tsx';
 
-export function LunchPollPicture({step,fraction}:{tool:LunchPoll;step:number;fraction:number}){
+export function LunchPollPicture({ pen, step, fraction }: MathPanel<LunchPoll>) {
   const n=step+fraction;
   const xs=[115,268,422,550,680];
-  return <g textAnchor="middle" fontSize="23" fill="#184667">
-    <text x="400" y="43">每人选 6 种喜欢的搭配，把全班选出的前 6 种记入表格</text>
-    {['方案','配菜编号','喜欢人数','男生人数','女生人数'].map((txt,j)=><g key={txt}>
-      <rect x={xs[j]-63} y="61" width="124" height="38" fill="#d7f3f7"/>
-      <text x={xs[j]} y="87">{txt}</text>
-      {Array.from({length:6},(_,i)=><g key={i}>
-        <rect x={xs[j]-63} y={102+i*25} width="124" height="24" fill={n>=3&&j>=3?j===3?'#d5ecff':'#ffddd7':n>=2&&!i?'#ffe9a4':'#f0f6f7'}/>
-        {!j&&<text x={xs[j]} y={121+i*25} fontSize="20">{i+1}</text>}
-      </g>)}
-    </g>)}
-    {n>=4&&<text x="400" y="298">按调查结果画　每种方案一对直条　共用一把刻度尺</text>}
-  </g>;
+  return pen(0, {
+    content: ['方案','配菜编号','喜欢人数','男生人数','女生人数'].map((txt,j)=>pen(1, {
+        txt, x: xs[j]-63, x2: xs[j], txt2: txt,
+        content: Array.from({length:6},(_,i)=>pen(2, {
+            i, x: xs[j]-63, y: 102+i*25, fill: n>=3&&j>=3?j===3?'#d5ecff':'#ffddd7':n>=2&&!i?'#ffe9a4':'#f0f6f7',
+            content: !j&&pen(3, { x: xs[j], y: 121+i*25, content: i+1 }),
+          })),
+      })),
+    content2: n>=4&&pen(4),
+  });
 }
 
 const sections=['我的六选','班级记录','动手画图','比一比'];

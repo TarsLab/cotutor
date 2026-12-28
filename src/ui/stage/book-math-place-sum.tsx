@@ -1,10 +1,11 @@
 /** 跟学图显示每一次进退位。独立答卷的竖式只露题目，不印进位、退位或运算结果。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type { ReactNode } from 'react';
 import { sumParts, sumWork, sumX, type PlaceSum } from '../../schema/book-math-place-sum.ts';
 import './book-math-place-sum.css';
 
 const teal = '#087363', blue = '#12698c', clay = '#a44918', ink = '#193f50';
-export function PlaceSumPicture({ tool,step,fraction }:{ tool:PlaceSum; step:number; fraction:number }) {
+export function PlaceSumPicture({ pen, tool, step, fraction }: MathPanel<PlaceSum>) {
   const { turns,place,scale,width,left,right,result,total } = sumWork(tool);
   const turn = turns[step], col = turn?.col ?? 0, active = sumX(col);
   const end = !turn || fraction >= 1;
@@ -20,7 +21,7 @@ export function PlaceSumPicture({ tool,step,fraction }:{ tool:PlaceSum; step:num
       extras.set(t.col-1,t.receive+10);
     }
   }
-  const digits = (s:string,y:number) => [...s].reverse().map((v,i) => <text key={i} x={sumX(i)} y={y}>{v}</text>);
+  const digits = (s:string,y:number) => [...s].reverse().map((v,i) => pen(0, { i, x: sumX(i), y, v }));
   const line = sumX(scale) + (scale ? 26 : 0);
   const align = turn?.kind === 'align', borrow = turn?.kind === 'borrow';
   const head = align ? scale ? '小数点对齐' : '个位对齐' :
@@ -32,29 +33,21 @@ export function PlaceSumPicture({ tool,step,fraction }:{ tool:PlaceSum; step:num
   const detail = !turn ? '检查每个数位' : align ? '相同数位排在一列' : turn.kind === 'borrow' ?
     place(col-1) + '多了十个单位' : end ? turn.amount >= 10 ? '写 ' + turn.digit + '，向前进 1' :
     col >= result.length ? '开头的零不写' : '写下 ' + turn.digit : turn.carry ? '别漏掉进来的 1' : '这一位怎么写？';
-  return <g fontFamily="ui-rounded,system-ui,sans-serif" textAnchor="middle" fill={ink} fontSize="39">
-    {Array.from({length:Math.max(width,result.length)},(_,i)=>
-      <path key={i} d={'M'+(sumX(i)-26)+' 24V302'} stroke="#d8e4e1" strokeDasharray="5 6" strokeWidth="2"/>)}
-    {turn && !align && <rect x={active-23} y="64" width={borrow?99:46} height={borrow?72:225} rx="12"
-      fill={borrow?'#ffebcd':'#def4eb'}/>}
-    {align && <path d={'M'+line+' 73V'+(95+185*fraction)} stroke={blue} strokeDasharray="5 5" strokeWidth="3"/>}
-    {digits(left,117)}{digits(right,193)}
-    {scale > 0 && [109,185,...(seen.length ? [270] : [])].map(y=><circle key={y} cx={line} cy={y} r="5" fill={teal}/>)}
-    <text x={sumX(width)} y="193" fill={blue}>{tool.op}</text>
-    <path d={'M'+(sumX(width)-16)+' 214H400'} stroke={ink} strokeWidth="3"/>
-    {[...extras].map(([i,n])=><g key={i} fill={clay}>
-      {tool.op==='−' && <path d={'M'+(sumX(i)-16)+' 118l32 -36'} stroke={clay} strokeWidth="3"/>}
-      <text x={sumX(i)} fontSize="31" y="54">{n}</text>
-    </g>)}
-    {borrow && !end && <circle cx={active+53*fraction} cy="69" r="6" fill={clay}/>}
-    {turn?.kind==='solve' && !end && <rect x={active-22} y="232" width="44" height="53" rx="9"
-      fill="none" stroke={teal} strokeWidth="2.5" strokeDasharray="5 3"/>}
-    {result.map((v,i)=>solved.has(i) && <text key={i} x={sumX(i)} y="275" fill={teal}>{v}</text>)}
-    <rect x="431" y="43" width="350" height="250" rx="22" fill="#eff7f5"/>
-    <text x="606" y="105" fontSize="31" fill={teal}>{head}</text>
-    <text x="606" y="184" fontSize={formula.length>11?33:39}>{formula}</text>
-    <text x="606" y="244" fontSize="27" fill={blue}>{detail}</text>
-  </g>;
+  return pen(1, {
+    ink,
+    content: Array.from({length:Math.max(width,result.length)},(_,i)=>
+        pen(2, { i, d: 'M'+(sumX(i)-26)+' 24V302' })),
+    content2: turn && !align && pen(3, { x: active-23, borrow }),
+    content3: align && pen(4, { d: 'M'+line+' 73V'+(95+185*fraction), blue }), content4: digits(left,117),
+    content5: digits(right,193),
+    content6: scale > 0 && [109,185,...(seen.length ? [270] : [])].map(y=>pen(5, { y, line, y2: y, teal })),
+    x: sumX(width), blue, op: tool.op, d: 'M'+(sumX(width)-16)+' 214H400', ink2: ink,
+    content7: [...extras].map(([i,n])=>pen(6, { i, clay, content: tool.op==='−' && pen(7, { d: 'M'+(sumX(i)-16)+' 118l32 -36', clay }), x: sumX(i), n })),
+    content8: borrow && !end && pen(8, { cx: active+53*fraction, clay }),
+    content9: turn?.kind==='solve' && !end && pen(9, { x: active-22, teal }),
+    content10: result.map((v,i)=>solved.has(i) && pen(10, { i, x: sumX(i), teal, v })), teal, head,
+    active: formula.length>11, formula, detail,
+  });
 }
 
 export function PlaceSumPaper({ tool,count,field }:{ tool:PlaceSum; count:number; field(i:number):ReactNode }) {

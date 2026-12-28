@@ -1,4 +1,5 @@
 /** 拼图和创作台共用可撤回的格点板。选择同一块即可重新定位，在花边中允许重复取图和翻折。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {patternBoard,patternRead,patternWork,piecePath,tileInk,type PatternBench,type Stamp} from '../../schema/book-math-pattern-bench.ts';
@@ -20,16 +21,17 @@ function Board({kit,at,placed}:Plot&{placed:Stamp[]}){
     {placed.map((stamp,i)=><Shape key={i} {...{kit,at,stamp}}/>)}
   </>;
 }
-export function PatternBenchPicture({tool,step,fraction}:{tool:PatternBench;step:number;fraction:number}){
+export function PatternBenchPicture({ pen, tool, step, fraction }: MathPanel<PatternBench>) {
   const {kit}=tool,{stamps,at}=patternWork(tool),s=stamps[step],{names}=patternBoard(kit);
   const ps=s?piecePath(kit,s):[];
   const [x,y]=ps.reduce(([x,y],p):Point=>[x+at(p)[0]/ps.length,y+at(p)[1]/ps.length],[0,0]);
   return <>
     <Board kit={kit} at={at} placed={stamps.slice(0,step)}/>
-    {s&&<g transform={'translate('+[(114-x)*(1-fraction),(170-y)*(1-fraction)]+')'}>
-      <Shape kit={kit} at={at} stamp={s}/>
-    </g>}
-    <text x="115" y="296" fill={blue} fontSize="25" textAnchor="middle">{s?names[s[0]]:'看一看接缝'}</text>
+    {s&&pen(0, {
+      transform: 'translate('+[(114-x)*(1-fraction),(170-y)*(1-fraction)]+')',
+      content: <Shape kit={kit} at={at} stamp={s}/>,
+    })}
+    {pen(1, { blue, content: s?names[s[0]]:'看一看接缝' })}
   </>;
 }
 function Small({kit,part,r=0,mark=false}:{kit:Kit;part:number;r?:number;mark?:boolean}){

@@ -1,4 +1,5 @@
 /** 骰子与两枚硬币。按颜色列出有序搭配，另存真实投掷和自订规则。试验图可以拷贝同页前一轮，再继续积累。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {bookPlan} from '../../schema/book-activity.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -47,41 +48,36 @@ function CoinPairs({n=4,last}:{n?:number;last?:number}){
     </g>)}
   </g>;
 }
-export function DiceTrialPicture({tool:t,step,fraction}:{tool:DiceTrial;step:number;fraction:number}){
+export function DiceTrialPicture({ pen, tool: t, step, fraction }: MathPanel<DiceTrial>) {
   const p=step+fraction,coin=t.mode==='双币',solo=t.mode==='一枚',game=t.mode==='游戏',chart=t.mode==='画图',create=t.mode==='自订';
   const n=p>=3?shownRolls.length:p>=1?Math.floor(1+(p-1)*11):0;
   const {counts,first,second}=scoreFor(shownRolls.slice(0,n));
   const rule=t.mode==='比机会',target=create?sums.filter(s=>s%2):rule?teacherSums:[];
   const [a,b]=shownRolls[Math.max(0,n-1)];
-  if(game||chart)return <g fill={ink} textAnchor="middle">
-    <Die n={a} x={74} y={55} color={green}/><Die n={b} x={181} y={55} color={gold}/>
-    <text x="128" y="64" fontSize="29">＋</text>
-    <text x="263" y="65" fontSize="31">{n?'＝'+(a+b):'？'}</text>
-    <text x="521" y="47" fontSize="26">举例　已记{n}次</text>
-    <text x="521" y="87" fontSize="24">{game?'老师'+first+'次，同学'+second+'次':'横轴是和，纵轴是次数'}</text>
-    <path d="M54 115V276H750" stroke={ink} fill="none" strokeWidth="2"/>
-    {counts.map((v,i)=><g key={i} transform={`translate(${91+i*62} 276)`}>
-      <rect x="-21" width="42" y={-v*25} height={v*25} fill={game&&teacherSums.includes(i+2)?'#ef9163':'#62a9d8'}/>
-      <text y={-v*25-8} fontSize="22">{v}</text>
-      <text y="33" fontSize="24">{i+2}</text>
-    </g>)}
-  </g>;
+  if(game||chart)return pen(0, {
+    ink, content: <Die n={a} x={74} y={55} color={green}/>, content2: <Die n={b} x={181} y={55} color={gold}/>,
+    content3: n?'＝'+(a+b):'？', n, content4: game?'老师'+first+'次，同学'+second+'次':'横轴是和，纵轴是次数', ink2: ink,
+    content5: counts.map((v,i)=>pen(1, {
+        i, transform: `translate(${91+i*62} 276)`, y: -v*25, height: v*25, active: game&&teacherSums.includes(i+2),
+        y2: -v*25-8, v, content: i+2,
+      })),
+  });
   const statements=solo?['六个面','按单双分组','每面机会相同','数一数各几面','各3面，机会相同']:
     coin?['按两枚的顺序看','第一枚正面','第一枚反面','同面与异面各几种','各2种，机会相同']:
     rule?['老师选和5到9','先看第一行','沿列找其余搭配','橙色是老师选的','24种和12种']:
     create?['可以自己分配','例如按和的单双','按和标上颜色','橙色是单数和','双方各18种']:
     t.mode==='看组成'?['看每种和的搭配','同一个和还在哪儿','比较不同的斜排','浅黄标出和为7','和7有6种搭配']:['绿色点数看行','黄色点数看列','最小和与最大和','逐行看点数和','从2到12共11种'];
-  return <g textAnchor="middle" fill={ink}>
-    {coin?<CoinPairs n={p>=3?4:Math.floor(p*1.45)}/>:solo?<g>
-      {Array.from({length:6},(_,i)=><Die key={i} x={98+i%3*112} y={86+Math.floor(i/3)*142}
-        n={p>=1?i%3*2+1+Math.floor(i/3):i+1} color={p<1?light:i<3?gold:green}/>)}
-      {p>=2&&cards.map((c,i)=><text key={c} x="210" y={153+i*142} fontSize="24">{c}</text>)}
-    </g>:<Pairs rows={p>=3?6:p<1?0:Math.floor(1+(p-1)*2.5)} targets={p>=3?target:[]}
-      focus={t.mode==='看组成'&&p>=3?7:undefined}/>}
-    <text x="592" y="113" fontSize="27">{statements[Math.min(4,Math.floor(p))]}</text>
-    {!solo&&!coin&&p>=2&&<text x="592" y="183" fontSize="26">6 × 6 ＝ 36</text>}
-    {p>=3&&<text x="592" y="257" fontSize="24">{create||rule?'看搭配数，别只数和':coin?'正反和反正分开记':solo?'每个面都有机会':'沿斜排数一数'}</text>}
-  </g>;
+  return pen(2, {
+    ink,
+    content: coin?<CoinPairs n={p>=3?4:Math.floor(p*1.45)}/>:solo?pen(3, {
+        content: Array.from({length:6},(_,i)=><Die key={i} x={98+i%3*112} y={86+Math.floor(i/3)*142}
+            n={p>=1?i%3*2+1+Math.floor(i/3):i+1} color={p<1?light:i<3?gold:green}/>),
+        content2: p>=2&&cards.map((c,i)=>pen(4, { c, y: 153+i*142, c2: c })),
+      }):<Pairs rows={p>=3?6:p<1?0:Math.floor(1+(p-1)*2.5)} targets={p>=3?target:[]}
+        focus={t.mode==='看组成'&&p>=3?7:undefined}/>,
+    content2: statements[Math.min(4,Math.floor(p))], content3: !solo&&!coin&&p>=2&&pen(5),
+    content4: p>=3&&pen(6, { content: create||rule?'看搭配数，别只数和':coin?'正反和反正分开记':solo?'每个面都有机会':'沿斜排数一数' }),
+  });
 }
 type Props={tool:DiceTrial;ids:string[];at:(id:string)=>Point[][];change:(id:string,v:Point[][])=>void;disabled:boolean};
 function DiceFace({last,single=false}:{last?:Point;single?:boolean}){

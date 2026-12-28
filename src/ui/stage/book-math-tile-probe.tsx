@@ -1,4 +1,5 @@
 /** 先围一个顶点，再在同一个无限铺面的局部查看接缝。编号指原图中哪个角转到中心，同一角始终同号。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useMemo,useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {tileAnswers,testTiles,type TileProbe,type TilePiece} from '../../schema/book-math-tile-probe.ts';
@@ -37,22 +38,17 @@ function Tiles({tool:t,all=false,n,skew=0,arcs=false}:{tool:TileProbe;all?:boole
     {arcs&&!circle&&<circle cx="0" cy="0" r="5" fill="#b73719" stroke="white" strokeWidth="2"/>}
   </svg>;
 }
-export function TileProbePicture({tool:t,step,fraction}:{tool:TileProbe;step:number;fraction:number}){
+export function TileProbePicture({ pen, tool: t, step, fraction }: MathPanel<TileProbe>) {
   const p=step+fraction,a=tileAnswers(t),pent=t.name==='正五边形',circle=t.name==='圆';
   const goal=circle?4:pent?3:Number(a.keys[0]);
   const n=p<1?1:p<2?Math.min(goal,2+Math.floor((goal-2)*(p-1))):pent&&p>=3?4:goal;
   const title=p>=4?a.demo.at(-1):p<1?'先放一块':p<2?'沿着边接起来':p<3?circle?'看圆和圆之间':'看一个顶点周围':pent?'再添一块':'再铺开看看';
-  return <g>
-    <svg x="28" y="4" width="420" height="313" viewBox="0 0 464 340">
-      <Tiles tool={t} all={p>=3} n={n} arcs={p>=2&&p<3.5} skew={circle&&p>=3?1:0}/>
-    </svg>
-    <g textAnchor="middle" fill={ink}>
-      <text x="617" y="83" fontSize="31">{t.name}</text>
-      <text x="617" y="159" fontSize={Math.min(25,294/title!.length)} fill={teal}>{title}</text>
-      {p>=4&&<text x="617" y="234" fontSize={Math.min(25,328/a.demo[0].length)}>{a.demo[0]}</text>}
-      {pent&&p>=1&&p<4&&<text x="617" y="234" fontSize="25">每个角108°</text>}
-    </g>
-  </g>;
+  return pen(0, {
+    content: <Tiles tool={t} all={p>=3} n={n} arcs={p>=2&&p<3.5} skew={circle&&p>=3?1:0}/>, ink, name: t.name,
+    fontSize: Math.min(25,294/title!.length), teal, title,
+    content2: p>=4&&pen(1, { fontSize: Math.min(25,328/a.demo[0].length), content: a.demo[0] }),
+    content3: pent&&p>=1&&p<4&&pen(2),
+  });
 }
 export function TileProbeLab({tool:t}:{tool:TileProbe}){
   const [n,more]=useState(1),[spread,view]=useState(false),[skew,bend]=useState(0),[arcs,mark]=useState(true);

@@ -1,4 +1,5 @@
 /** 水瓶逐个转移，数表按原顺序显示。只在跟学最后一步画平均线，学生可以用不同路线移平。 */
+import type { MathPanel } from './book-math-pen.ts';
 import './book-math-mean-pile.css';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -18,7 +19,7 @@ function Bottles({x,count,bold}:{x:number;count:number;bold?:boolean}){
     <text x="0" y="95" fontSize="30" textAnchor="middle" fill={bold?gold:blue}>{count}</text>
   </g>;
 }
-export function MeanPilePicture({tool,step,fraction}:{tool:MeanPile;step:number;fraction:number}){
+export function MeanPilePicture({ pen, tool, step, fraction }: MathPanel<MeanPile>) {
   const {values,names,unit,mode}=tool;
   const {moves,mean,omit,total,count}=meanWork(tool),n=values.length,x=(i:number)=>pileX(n,i);
   const p=step+fraction,split=mode==='分一分',off=1+omit.length;
@@ -27,23 +28,24 @@ export function MeanPilePicture({tool,step,fraction}:{tool:MeanPile;step:number;
   const current=moves[step-1],moving=current&&fraction>0&&fraction<1,held=before.slice();
   if(current&&fraction>0){held[current[0]]--;if(!moving)held[current[1]]++;}
   const y=(v:number)=>212-v*136/max;
-  return <g textAnchor="middle" fontSize="25" fill={blue}>
-    {names.map((name,i)=>{
-      const removed=omit.slice(0,Math.max(0,Math.floor(p)-1)).includes(i);
-      return <g key={name} opacity={removed?.47:1}>
-        <text x={x(i)} y="268">{name}</text>
-        {split?<Bottles x={x(i)} count={held[i]} bold={!!moving&&current.includes(i)}/>:<>
-          <rect x={x(i)-28} y={y(values[i])} width="56" height={212-y(values[i])} fill="#9aceeb"/>
-          <text x={x(i)} y={y(values[i])-11}>{values[i]}</text>
-          {removed&&<path d={'M'+(x(i)-34)+' 113h68'} stroke={gold} strokeWidth="5"/>}
-        </>}
-      </g>;
-    })}
-    {moving&&<Bottle x={x(current[0])+(x(current[1])-x(current[0]))*fraction} y={132-85*Math.sin(fraction*Math.PI)} r={1.2} active/>}
-    {!split&&done&&<path d={'M45 '+y(mean)+'H755'} stroke={green} strokeWidth="3.5" strokeDasharray="9 5"/>}
-    {done?<text x="400" y="314" fill={green}>{split?'每份 '+mean+' '+unit:total+' ÷ '+count+' ＝ '+mean+'（'+unit+'）'}</text>:
-      !split&&<g fill={gold}>{p>=off+1&&<text x="277" y="314">总数 {total}</text>}{p>=off+2&&<text x="523" y="314">份数 {count}</text>}</g>}
-  </g>;
+  return pen(0, {
+    blue,
+    content: names.map((name,i)=>{
+        const removed=omit.slice(0,Math.max(0,Math.floor(p)-1)).includes(i);
+        return pen(1, {
+          name, removed, x: x(i), name2: name,
+          content: split?<Bottles x={x(i)} count={held[i]} bold={!!moving&&current.includes(i)}/>:<>
+              {pen(2, { x: x(i)-28, y: y(values[i]), height: 212-y(values[i]) })}
+              {pen(3, { x: x(i), y: y(values[i])-11, content: values[i] })}
+              {removed&&pen(4, { d: 'M'+(x(i)-34)+' 113h68', gold })}
+            </>,
+        });
+      }),
+    content2: moving&&<Bottle x={x(current[0])+(x(current[1])-x(current[0]))*fraction} y={132-85*Math.sin(fraction*Math.PI)} r={1.2} active/>,
+    content3: !split&&done&&pen(5, { d: 'M45 '+y(mean)+'H755', green }),
+    content4: done?pen(6, { green, content: split?'每份 '+mean+' '+unit:total+' ÷ '+count+' ＝ '+mean+'（'+unit+'）' }):
+        !split&&pen(7, { gold, content: p>=off+1&&pen(8, { total }), content2: p>=off+2&&pen(9, { count }) }),
+  });
 }
 export function MeanPileLab({tool,id,ink,disabled,onChange}:{
   tool:MeanPile;id:string;ink:Point[][];disabled:boolean;onChange(v:Point[][]):void

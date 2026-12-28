@@ -2,6 +2,7 @@
  * 量角器的两圈刻度、零线和射线共用纸面坐标。跟学逐步摆尺，独立答卷让孩子挪尺找刻度。
  * 局部放大条只跟随手选的刻度，不吸附到待量的边。画角时定点、连边分开保存。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { memo, useRef, useState, type PointerEvent } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { polar } from '../../schema/book-math-angle.ts';
@@ -66,20 +67,23 @@ function Arms({tool:t,c,r,opening,length=1,extension=0,point,spin=false}:{
   </g>;
 }
 
-export function ProtractorPicture({tool:t,step,fraction}:{tool:Protractor;step:number;fraction:number}) {
+export function ProtractorPicture({ pen, tool: t, step, fraction }: MathPanel<Protractor>) {
   const {c,from,radius:r,base,skew}=meterLayout(t);
   const time=step+fraction, set=along(from,c,clamp(time)), draw=t.mode==='画角';
   if(t.mode==='转角') return <Arms c={c} r={r} tool={t} spin length={.96} opening={t.opening*clamp(time-1)}/>;
   const at=time>=2.15?t.clockwise?'外圈':'内圈':undefined;
   return <>
-    <g opacity={draw?1-clamp(time-4)*.93:1}>
-      <Scale x={set[0]} y={set[1]} r={r} base={base+skew*(1-clamp(time-1))}/>
-    </g>
+    {pen(0, {
+      opacity: draw?1-clamp(time-4)*.93:1,
+      content: <Scale x={set[0]} y={set[1]} r={r} base={base+skew*(1-clamp(time-1))}/>,
+    })}
     <Arms c={c} r={r} tool={t} opening={t.opening} extension={clamp(time-3)}
       length={draw?1.08*clamp(time-4):t.arm?t.arm/100:1.06} point={time>3.85?toward(t):undefined}/>
     {(!draw || time<5) && <Numbers x={set[0]} y={set[1]} r={r} base={base+skew*(1-clamp(time-1))} ring={at}/>}
-    {at && time<4.1 && <circle cx={polar(c,r*(t.clockwise ? .816 : .672),t.start)[0]}
-      cy={polar(c,r*(t.clockwise ? .816 : .672),t.start)[1]} r="14" fill="none" stroke={green} strokeWidth="3"/>}
+    {at && time<4.1 && pen(1, {
+      cx: polar(c,r*(t.clockwise ? .816 : .672),t.start)[0], cy: polar(c,r*(t.clockwise ? .816 : .672),t.start)[1],
+      green,
+    })}
   </>;
 }
 

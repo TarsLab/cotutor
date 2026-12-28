@@ -2,6 +2,7 @@
  * 左边保留原式，右边算整数积。跟学时沿着列数小数位，独立作答只显示题中原有的数
  * 和孩子自己的输入。点位题每个按钮只管相邻两个数字之间的空隙。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { decimalKeysMark } from '../../schema/book-math-decimal-keys.ts';
 import { decimalWork, type DecimalProduct } from '../../schema/book-math-decimal-product.ts';
@@ -25,7 +26,7 @@ function Problem({ a, b, right, pitch }: { a: string; b: string; right: number; 
   </>;
 }
 
-export function DecimalProductPicture({ tool: t, step, fraction }: { tool: DecimalProduct; step: number; fraction: number }) {
+export function DecimalProductPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalProduct>) {
   const w = decimalWork(t);
   const partials = t.mode !== '点位' && w.partials.length > 1 ? w.partials : [];
   const at = step + fraction, after = 2 + partials.length + Number(t.mode !== '点位');
@@ -38,40 +39,35 @@ export function DecimalProductPicture({ tool: t, step, fraction }: { tool: Decim
     at >= after ? w.places ? '从右边数，位数不够先补零' : '整数的积' :
     at < 1 ? '看看两个乘数' : at < 2 ? '先按整数算' :
     at < 2 + partials.length ? w.x.n + ' × ' + partials[Math.floor(at) - 2].digit : '算出整数积';
-  return <g textAnchor="middle">
-    <Problem a={t.a} b={t.b} pitch={pitch} right={x}/>
-    {check ? <>
-      <Problem a={t.b} b={t.a} pitch={pitch} right={right}/>
-      <Digits x={right} y={244} pitch={pitch} s={w.result} color={teal}/>
-    </> : <>
-      {moves > 0 && <g opacity={moves}>
-        <Problem a={String(w.x.n)} b={String(w.y.n)} right={right} pitch={pitch}/>
-        {w.factors.slice(0, 2).map((v, i) => v !== '1' &&
-          <g key={i} transform={'translate(404 ' + (27 + i * 55) + ')'} fill={rust}>
-            <text fontSize={v.length > 3 ? 21 : 25} y={0}>×{v}</text>
-            <path d="M-48 14h96l-13 -7m13 7l-13 7" stroke={rust} strokeWidth={3} fill="none"/>
-          </g>)}
-      </g>}
-      {partials.map((p, i) => at >= 3 + i &&
-        <Digits key={i} x={right - p.shift * pitch} y={161 + i * 126 / partials.length}
-          pitch={pitch} s={p.value.slice(0, p.value.length - p.shift)} size={Math.min(36, 118 / partials.length)}
-          color={i + 3 === Math.floor(at) ? rust : navy}/>)}
-      {at >= after && <>
-        {!!partials.length && <path d="M467 267h309" stroke={navy} strokeWidth="3"/>}
-        <Digits x={right} y={partials.length ? 304 : 230} pitch={pitch} s={w.integer} color={teal}/>
-      </>}
-      {slide > 0 && w.places > 0 && <g transform="translate(405 216)" fill={rust}>
-        <text fontSize={Math.min(26, 123 / w.factors[2].length)}>÷{w.factors[2]}</text>
-        <path d="M48 15h-96l13 -7m-13 7l13 7" stroke={rust} strokeWidth={3} fill="none"/>
-      </g>}
-    </>}
-    {at >= after && <g opacity={Math.min(1, slide * 4)}>
-      {count > 0 && <rect x={x - pitch * (count - .45)} y="176" width={pitch * count} height="69" rx="8" fill="#ffedbb"/>}
-      <Digits x={x} y={226} pitch={pitch} s={slide === 1 ? w.fixed : w.fixed.replace('.', '')} color={teal}/>
-      {slide < 1 && <path d={'M' + (x + pitch * (.5 - w.places * slide)) + ' 186v55'} stroke={rust} strokeWidth={4}/>}
-    </g>}
-    <text x="190" y="301" fontSize={Math.min(31, 344 / message.length)} fill={navy}>{message}</text>
-  </g>;
+  return pen(0, {
+    content: <Problem a={t.a} b={t.b} pitch={pitch} right={x}/>,
+    content2: check ? <>
+        <Problem a={t.b} b={t.a} pitch={pitch} right={right}/>
+        <Digits x={right} y={244} pitch={pitch} s={w.result} color={teal}/>
+      </> : <>
+        {moves > 0 && pen(1, {
+          moves, content: <Problem a={String(w.x.n)} b={String(w.y.n)} right={right} pitch={pitch}/>,
+          content2: w.factors.slice(0, 2).map((v, i) => v !== '1' &&
+              pen(2, { i, transform: 'translate(404 ' + (27 + i * 55) + ')', rust, active: v.length > 3, v, rust2: rust })),
+        })}
+        {partials.map((p, i) => at >= 3 + i &&
+          <Digits key={i} x={right - p.shift * pitch} y={161 + i * 126 / partials.length}
+            pitch={pitch} s={p.value.slice(0, p.value.length - p.shift)} size={Math.min(36, 118 / partials.length)}
+            color={i + 3 === Math.floor(at) ? rust : navy}/>)}
+        {at >= after && <>
+          {!!partials.length && pen(3, { navy })}
+          <Digits x={right} y={partials.length ? 304 : 230} pitch={pitch} s={w.integer} color={teal}/>
+        </>}
+        {slide > 0 && w.places > 0 && pen(4, { rust, fontSize: Math.min(26, 123 / w.factors[2].length), content: w.factors[2], rust2: rust })}
+      </>,
+    content3: at >= after && pen(5, {
+        opacity: Math.min(1, slide * 4),
+        content: count > 0 && pen(6, { x: x - pitch * (count - .45), width: pitch * count }),
+        content2: <Digits x={x} y={226} pitch={pitch} s={slide === 1 ? w.fixed : w.fixed.replace('.', '')} color={teal}/>,
+        content3: slide < 1 && pen(7, { d: 'M' + (x + pitch * (.5 - w.places * slide)) + ' 186v55', rust }),
+      }),
+    fontSize: Math.min(31, 344 / message.length), navy, message,
+  });
 }
 
 export function DotPaper({ choices, selected, id, disabled, choose }: {

@@ -1,24 +1,22 @@
 /** 先点两张带符号的数卡。独立作答显示已选的运算，不提前算出小计，选择另一对可直接改。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {groupWork,termX,type Regroup} from '../../schema/book-math-regroup.ts';
 import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 
-export function RegroupPicture({tool,step,fraction}:{tool:Regroup;step:number;fraction:number}){
+export function RegroupPicture({ pen, tool, step, fraction }: MathPanel<Regroup>) {
   const {terms,best}=groupWork(tool.expression)!,w=706/terms.length;
   const n=step+Number(fraction>=.55);
   const pair=best.line+'＝'+(n>=3?best.value:'？');
-  return <g textAnchor="middle" fill="#1d4154">
-    {terms.map((s,i)=>{
-      const lit=i===best.a&&n>=1||i===best.b&&n>=2,x=termX(i,terms.length);
-      return <g key={i}>
-        <rect x={x-w/2+5} y="32" width={w-10} height="82" rx="16" fill={lit?'#d4f1e6':'#ecf3f7'} stroke={lit?'#087667':'#bbced6'} strokeWidth="3"/>
-        <text fontSize={Math.min(44,(w-22)/(.66*s.length))} x={x} y="87">{s}</text>
-      </g>;
-    })}
-    {n>=2&&<text x="400" y="184" fontSize={Math.min(44,940/pair.length)} fill="#0b7466">{pair}</text>}
-    {n>=4&&<text x="400" y="284" fontSize={Math.min(43,896/best.rest.length)}>{best.rest}</text>}
-  </g>;
+  return pen(0, {
+    content: terms.map((s,i)=>{
+        const lit=i===best.a&&n>=1||i===best.b&&n>=2,x=termX(i,terms.length);
+        return pen(1, { i, x: x-w/2+5, width: w-10, lit, fontSize: Math.min(44,(w-22)/(.66*s.length)), x2: x, s });
+      }),
+    content2: n>=2&&pen(2, { fontSize: Math.min(44,940/pair.length), pair }),
+    content3: n>=4&&pen(3, { fontSize: Math.min(43,896/best.rest.length), rest: best.rest }),
+  });
 }
 export function PairCards({tool,field,ink,onChange,disabled,id}:{
   tool:Regroup;field:Extract<MathBlank,{kind:'choice'}>;ink:Point[][];onChange(ink:Point[][]):void;disabled:boolean;id:string

@@ -2,6 +2,8 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { DRAWING_MIN_VERSION } from '../../schema/math-drawing.ts';
+import { drawingKinds } from '../../memory/textbook-stage.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
 import { legacyRelation } from '../../schema/book-relation-source.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
@@ -49,7 +51,18 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const missing = (q: PackedZone): boolean => !!(q.teacher?.activity &&
     !q.explanation?.follow?.entries.every(e => e.stage) || q.children?.some(missing));
   if (staged && math && content.pages.some(p => p.zones.some(missing))) throw Error('数学讲稿缺少部分教具编排');
-  const minimum = staged ? STAGE_MIN_VERSION
+  let hasDrawings = false, missingDrawing = false;
+  function scanDrawings(q: PackedZone) {
+    if (q.explanation?.follow?.drawings && (!math || q.teacher?.activity?.layout !== 'mathLesson'))
+      throw Error(q.id + ' 教具画法缺少逐问题面');
+    const f = q.explanation?.follow;
+    if (f?.drawings) hasDrawings = true;
+    else if (f && drawingKinds(f).size) missingDrawing = true;
+    q.children?.forEach(scanDrawings);
+  }
+  for (const page of content.pages) page.zones.forEach(scanDrawings);
+  if (hasDrawings && missingDrawing) throw Error('数学讲稿缺少部分教具画法');
+  const minimum = hasDrawings ? DRAWING_MIN_VERSION : staged ? STAGE_MIN_VERSION
     : content.pages.some(p => p.zones.some(needsProjectOrPair)) ? '0.6.9'
     : content.pages.some(p => p.zones.some(hasProgram)) ? '0.6.8'
     : audio.size || content.source.sha256 === MATH_2B_SOURCE ||

@@ -1,4 +1,8 @@
-/** 每一行的指尖和算式共用位置。手指离开才揭下一行，没参与计算的部分保持原样。 */
+/** 跟学按本题题型选画面。画笔按同一题同一代取图，旧课的兼容模板从独立分片取得。 */
+import type { ComponentType } from 'react';
+import { mathDrawingSlots, type MathDrawing } from '../../schema/math-drawing.ts';
+import { useLegacyDrawings } from './book-math-modules.ts';
+import { mathPen, type MathPanel } from './book-math-pen.ts';
 export { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
 import { NetworkPicture } from './book-math-network.tsx';
 import { CompassPicture } from './book-math-compass.tsx';
@@ -183,262 +187,82 @@ import { ProductLinePicture } from './book-math-product-line.tsx';
 import { LegSquaresPicture } from './book-math-leg-squares.tsx';
 import { ProductPicture } from './book-math-product-picture.tsx';
 import type { MathPicture } from '../../schema/book-math-lesson.ts';
-import { barY, calcPitch, calcX, calcY, tileX } from '../../schema/book-math-geometry.ts';
-import { reduceExpression } from '../../schema/book-math-order.ts';
+import { TilesPicture, BarsPicture, OrderPicture } from './book-math-basics.tsx';
 
-const ink = '#193f50', blue = '#116e95', green = '#09796b', amber = '#af5725';
-const colors = [green, blue, amber];
-const paper = ['#dcf4eb', '#deeff7', '#fff0db'];
+type Tool = Exclude<MathPicture['tool'], { kind: 'network' }>;
+type Panel<T> = MathPanel<T> & { piece?: MathPicture['piece'] };
+// 新题型要同时登记对应的组件。连线题的图由答格决定，单独使用 graph。
+const pictures: { [K in Tool['kind']]: ComponentType<Panel<Extract<Tool, { kind: K }>>> } = {
+  longProduct: LongProductPicture, protractor: ProtractorPicture, placeValue: PlaceValuePicture,
+  barChart: BarChartPicture, courier: CourierPicture, digitGame: DigitGamePicture,
+  integerLine: IntegerLinePicture, batchScale: BatchScalePicture, productPuzzle: ProductPuzzlePicture,
+  lattice: LatticePicture, productPattern: ProductPatternPicture, productCards: ProductCardsPicture,
+  boundProduct: BoundProductPicture, basket: BasketPicture, quantity: QuantityPicture, pace: PacePicture,
+  linePair: LinePairPicture, setSquare: SetSquarePicture, edgeSort: EdgeSortPicture, crease: CreasePicture,
+  quad: QuadPicture, shapeHunt: ShapeHuntPicture, paperSlice: PaperSlicePicture, quadChange: QuadChangePicture,
+  tileAssembly: TileAssemblyPicture, paperBand: PaperBandPicture, headingDial: HeadingDialPicture,
+  campusMap: CampusMapPicture, treasurePlan: TreasurePlanPicture, topicTree: TopicTreePicture,
+  numberWorkshop: NumberWorkshopPicture, zooMap: ZooMapPicture, paperAngle: PaperAnglePicture,
+  tunnel: TunnelPicture, cage: CagePicture, cageTable: CageTablePicture, areaStrip: AreaStripPicture,
+  sumGrid: SumGridPicture, makeFormula: MakeFormulaPicture, cubeViews: CubeViewsPicture,
+  operationLaw: OperationLawPicture, regroup: RegroupPicture, pairSeries: PairSeriesPicture,
+  splitProduct: SplitProductPicture, unitParts: UnitPartsPicture, decimalPlace: DecimalPlacePicture,
+  decimalTrack: DecimalTrackPicture, decimalPaint: DecimalPaintPicture, decimalProof: DecimalProofPicture,
+  decimalRewrite: DecimalRewritePicture, decimalCompare: DecimalComparePicture, metricRank: MetricRankPicture,
+  decimalShift: DecimalShiftPicture, metricChange: MetricChangePicture, bookPrice: BookPricePicture,
+  decimalApprox: DecimalApproxPicture, triangleHeight: TriangleHeightPicture,
+  triangleSort: TriangleSortPicture, stickTriangle: StickTrianglePicture, braceFrame: BraceFramePicture,
+  polygonFan: PolygonFanPicture, joinCorners: JoinCornersPicture, triangleAngles: TriangleAnglesPicture,
+  countTriangles: CountTrianglesPicture, decimalColumn: DecimalColumnPicture, decimalMix: DecimalMixPicture,
+  runningScores: RunningScoresPicture, shoppingSlip: ShoppingSlipPicture, rideRoutes: RideRoutesPicture,
+  fallIntervals: FallIntervalsPicture, symmetryAxes: SymmetryAxesPicture, gridMotion: GridMotionPicture,
+  axisDistance: AxisDistancePicture, foldStrip: FoldStripPicture, shiftBoard: ShiftBoardPicture,
+  movePiece: MovePiecePicture, meanPile: MeanPilePicture, localWeek: LocalWeekPicture,
+  stackedBars: StackedBarsPicture, lunchTray: LunchTrayPicture, lunchPoll: LunchPollPicture,
+  twoKinds: TwoKindsPicture, triangleCases: TriangleCasesPicture, doubleCheck: DoubleCheckPicture,
+  rectangleCount: RectangleCountPicture, cashBook: CashBookPicture, decimalPuzzle: DecimalPuzzlePicture,
+  decimalProduct: DecimalProductPicture, surveyProduct: SurveyProductPicture, rateStrip: RateStripPicture,
+  tierCost: TierCostPicture, decimalDivide: DecimalDividePicture, cycleStrip: CycleStripPicture,
+  wholePortions: WholePortionsPicture, exchangeSheet: ExchangeSheetPicture,
+  comparePoints: ComparePointsPicture, spinDial: SpinDialPicture, cardMover: CardMoverPicture,
+  patternBench: PatternBenchPicture, tryValues: TryValuesPicture, equalPan: EqualPanPicture,
+  areaLetters: AreaLettersPicture, growthRows: GrowthRowsPicture, pairGraph: PairGraphPicture,
+  hundredWindow: HundredWindowPicture, areaTransform: AreaTransformPicture, areaRuler: AreaRulerPicture,
+  areaNumbers: AreaNumbersPicture, areaUnits: AreaUnitsPicture, baseHeights: BaseHeightsPicture,
+  measureTrap: MeasureTrapPicture, latticeArea: LatticeAreaPicture, areaParts: AreaPartsPicture,
+  areaPaint: AreaPaintPicture, stackRows: StackRowsPicture, tileProbe: TileProbePicture,
+  tileStudio: TileStudioPicture, chanceDraw: ChanceDrawPicture, sampleLog: SampleLogPicture,
+  chancePaint: ChancePaintPicture, chanceTable: ChanceTablePicture, diceTrial: DiceTrialPicture,
+  planting: PlantingPicture, bladeTurn: BladeTurnPicture, paperArea: PaperAreaPicture,
+  productLine: ProductLinePicture, legSquares: LegSquaresPicture, compass: CompassPicture,
+  transfer: TransferPicture, rental: RentalPicture, meeting: MeetingPicture, wall: WallPicture,
+  tangram: TangramPicture, snip: SnipPicture, corners: CornersPicture, angle: AnglePicture,
+  straight: StraightPicture, observe: ObservePicture, fold: FoldPicture, code: CodePicture, dial: WeighPicture, boat: WeighPicture,
+  ruler: RulerPicture, fraction: FractionPicture, shareUnits: SharesPicture, estimateDivision: BoundsPicture,
+  mirror: MirrorPicture, motion: MotionPicture, overlay: OverlayPicture, paperCut: CutoutPicture,
+  turnSeries: TurnPicture, polygon: PolygonPicture, mosaic: MosaicPicture, paperCraft: CraftPicture,
+  border: BorderPicture, perimeter: PerimeterPicture, rectangle: RectanglePicture, stepShape: StepShapePicture,
+  joinShapes: JoinShapesPicture, areaGrid: AreaGridPicture, unitGrid: UnitGridPicture, tally: TallyPicture,
+  statTable: StatTablePicture, frequency: FrequencyPicture, dateSpan: DateSpanPicture, almanac: AlmanacPicture,
+  dayClock: DayClockPicture, solarTerms: SolarTermsPicture, decimalName: DecimalNamePicture,
+  decimalUnits: DecimalUnitsPicture, decimalLine: DecimalLinePicture, decimalOrder: DecimalOrderPicture,
+  overlap: OverlapPicture, decimalCards: DecimalCardsPicture, studyMap: StudyMapPicture,
+  partition: PartitionPicture, garden: GardenPicture, awards: AwardsPicture, venn: VennPicture,
+  integerRings: IntegerRingsPicture, placeSum: PlaceSumPicture, divisionPuzzle: PuzzlePicture,
+  longDivision: DivisionPicture, product: ProductPicture, order: OrderPicture, tiles: TilesPicture,
+  bars: BarsPicture,
+};
 
-function Calculation({ expression, step }: { expression: string; step: number }) {
-  const { rows, result } = reduceExpression(expression)!;
-  const n = rows.length;
-  return <g fontFamily="ui-rounded, system-ui, sans-serif">
-    {[...rows.map(r => r.line), String(result)].map((line, i) => {
-      const row = rows[i];
-      if (i > step) return null;
-      const y = calcY(i, n), pitch = calcPitch(line.length), last = !row;
-      const first = calcX(0, line.length), size = Math.min(53, pitch * 1.13, 244 / n);
-      const left = row && calcX(row.left, line.length) - pitch * .5;
-      const width = row && (row.right - row.left) * pitch;
-      return <g key={i} fontSize={size} fill={last ? blue : ink}>
-        {row && <rect x={left} y={y - size * .68} width={width} height={size * 1.36}
-          rx="14" fill={i < step ? '#e9f4ee' : '#fff0d5'}/>}
-        {i > 0 && <text x={first - pitch} y={y + size * .35} fill="#568088">=</text>}
-        {[...line].map((symbol, j) =>
-          <text key={j} x={calcX(j, line.length)} y={y + size * .34}
-            fill={j === row?.op ? i === step ? amber : green : undefined}>{symbol}</text>)}
-        {row && <path d={`M${left + 9} ${y + size * .68} h${width - 18}`}
-          stroke={i === step ? amber : green} strokeWidth="4" strokeLinecap="round"/>}
-      </g>;
-    })}
-  </g>;
-}
+export const usesDrawing = (kind: string) => Object.hasOwn(mathDrawingSlots, kind);
 
-export function MathLessonPicture({ tool, graph, piece, step, fraction }: Omit<MathPicture,'kind'> & { step: number; fraction: number }) {
-  const t = Math.max(0, fraction);
-  switch (tool.kind) {
-    case 'longProduct': return <LongProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'protractor': return <ProtractorPicture tool={tool} step={step} fraction={t}/>;
-    case 'placeValue': return <PlaceValuePicture tool={tool} step={step} fraction={t}/>;
-    case 'barChart': return <BarChartPicture tool={tool} step={step} fraction={t}/>;
-    case 'courier': return <CourierPicture tool={tool} step={step} fraction={t}/>;
-    case 'digitGame': return <DigitGamePicture tool={tool} step={step} fraction={t}/>;
-    case 'integerLine': return <IntegerLinePicture tool={tool} step={step} fraction={t}/>;
-    case 'batchScale': return <BatchScalePicture tool={tool} step={step} fraction={t}/>;
-    case 'productPuzzle': return <ProductPuzzlePicture tool={tool} step={step} fraction={t}/>;
-    case 'lattice': return <LatticePicture tool={tool} step={step} fraction={t}/>;
-    case 'productPattern': return <ProductPatternPicture tool={tool} step={step} fraction={t}/>;
-    case 'productCards': return <ProductCardsPicture tool={tool} step={step} fraction={t}/>;
-    case 'boundProduct': return <BoundProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'basket': return <BasketPicture tool={tool} step={step} fraction={t}/>;
-    case 'quantity': return <QuantityPicture tool={tool} step={step} fraction={t}/>;
-    case 'pace': return <PacePicture tool={tool} step={step} fraction={t}/>;
-    case 'linePair': return <LinePairPicture tool={tool} step={step} fraction={t}/>;
-    case 'setSquare': return <SetSquarePicture tool={tool} step={step} fraction={t}/>;
-    case 'edgeSort': return <EdgeSortPicture tool={tool} step={step} fraction={t}/>;
-    case 'crease': return <CreasePicture tool={tool} step={step} fraction={t}/>;
-    case 'quad': return <QuadPicture tool={tool} step={step} fraction={t}/>;
-    case 'shapeHunt': return <ShapeHuntPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperSlice': return <PaperSlicePicture tool={tool} step={step} fraction={t}/>;
-    case 'quadChange': return <QuadChangePicture tool={tool} step={step} fraction={t}/>;
-    case 'tileAssembly': return <TileAssemblyPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperBand': return <PaperBandPicture tool={tool} step={step} fraction={t}/>;
-    case 'headingDial': return <HeadingDialPicture tool={tool} step={step} fraction={t}/>;
-    case 'campusMap': return <CampusMapPicture tool={tool} step={step} fraction={t}/>;
-    case 'treasurePlan': return <TreasurePlanPicture tool={tool} step={step} fraction={t}/>;
-    case 'topicTree': return <TopicTreePicture tool={tool} step={step} fraction={t}/>;
-    case 'numberWorkshop': return <NumberWorkshopPicture tool={tool} step={step} fraction={t}/>;
-    case 'zooMap': return <ZooMapPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperAngle': return <PaperAnglePicture tool={tool} step={step} fraction={t}/>;
-    case 'tunnel': return <TunnelPicture tool={tool} step={step} fraction={t}/>;
-    case 'cage': return <CagePicture tool={tool} step={step} fraction={t}/>;
-    case 'cageTable': return <CageTablePicture tool={tool} step={step} fraction={t}/>;
-    case 'areaStrip': return <AreaStripPicture tool={tool} step={step} fraction={t}/>;
-    case 'sumGrid': return <SumGridPicture tool={tool} step={step} fraction={t}/>;
-    case 'makeFormula': return <MakeFormulaPicture tool={tool} step={step} fraction={t}/>;
-    case 'cubeViews': return <CubeViewsPicture tool={tool} step={step} fraction={t}/>;
-    case 'operationLaw': return <OperationLawPicture tool={tool} step={step} fraction={t}/>;
-    case 'regroup': return <RegroupPicture tool={tool} step={step} fraction={t}/>;
-    case 'pairSeries': return <PairSeriesPicture tool={tool} step={step} fraction={t}/>;
-    case 'splitProduct': return <SplitProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'unitParts': return <UnitPartsPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalPlace': return <DecimalPlacePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalTrack': return <DecimalTrackPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalPaint': return <DecimalPaintPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalProof': return <DecimalProofPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalRewrite': return <DecimalRewritePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalCompare': return <DecimalComparePicture tool={tool} step={step} fraction={t}/>;
-    case 'metricRank': return <MetricRankPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalShift': return <DecimalShiftPicture tool={tool} step={step} fraction={t}/>;
-    case 'metricChange': return <MetricChangePicture tool={tool} step={step} fraction={t}/>;
-    case 'bookPrice': return <BookPricePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalApprox': return <DecimalApproxPicture tool={tool} step={step} fraction={t}/>;
-    case 'triangleHeight': return <TriangleHeightPicture tool={tool} step={step} fraction={t}/>;
-    case 'triangleSort': return <TriangleSortPicture tool={tool} step={step} fraction={t}/>;
-    case 'stickTriangle': return <StickTrianglePicture tool={tool} step={step} fraction={t}/>;
-    case 'braceFrame': return <BraceFramePicture tool={tool} step={step} fraction={t}/>;
-    case 'polygonFan': return <PolygonFanPicture tool={tool} step={step} fraction={t}/>;
-    case 'joinCorners': return <JoinCornersPicture tool={tool} step={step} fraction={t}/>;
-    case 'triangleAngles': return <TriangleAnglesPicture tool={tool} step={step} fraction={t}/>;
-    case 'countTriangles': return <CountTrianglesPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalColumn': return <DecimalColumnPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalMix': return <DecimalMixPicture tool={tool} step={step} fraction={t}/>;
-    case 'runningScores': return <RunningScoresPicture tool={tool} step={step} fraction={t}/>;
-    case 'shoppingSlip': return <ShoppingSlipPicture tool={tool} step={step} fraction={t}/>;
-    case 'rideRoutes': return <RideRoutesPicture tool={tool} step={step} fraction={t}/>;
-    case 'fallIntervals': return <FallIntervalsPicture tool={tool} step={step} fraction={t}/>;
-    case 'symmetryAxes': return <SymmetryAxesPicture tool={tool} step={step} fraction={t}/>;
-    case 'gridMotion': return <GridMotionPicture tool={tool} step={step} fraction={t}/>;
-    case 'axisDistance': return <AxisDistancePicture tool={tool} step={step} fraction={t}/>;
-    case 'foldStrip': return <FoldStripPicture tool={tool} step={step} fraction={t}/>;
-    case 'shiftBoard': return <ShiftBoardPicture tool={tool} step={step} fraction={t}/>;
-    case 'movePiece': return <MovePiecePicture tool={tool} step={step} fraction={t}/>;
-    case 'meanPile': return <MeanPilePicture tool={tool} step={step} fraction={t}/>;
-    case 'localWeek': return <LocalWeekPicture tool={tool} step={step} fraction={t}/>;
-    case 'stackedBars': return <StackedBarsPicture tool={tool} step={step} fraction={t}/>;
-    case 'lunchTray': return <LunchTrayPicture tool={tool} step={step} fraction={t}/>;
-    case 'lunchPoll': return <LunchPollPicture tool={tool} step={step} fraction={t}/>;
-    case 'twoKinds': return <TwoKindsPicture tool={tool} step={step} fraction={t}/>;
-    case 'triangleCases': return <TriangleCasesPicture tool={tool} step={step} fraction={t}/>;
-    case 'doubleCheck': return <DoubleCheckPicture tool={tool} step={step} fraction={t}/>;
-    case 'rectangleCount': return <RectangleCountPicture tool={tool} step={step} fraction={t}/>;
-    case 'cashBook': return <CashBookPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalPuzzle': return <DecimalPuzzlePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalProduct': return <DecimalProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'surveyProduct': return <SurveyProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'rateStrip': return <RateStripPicture tool={tool} step={step} fraction={t}/>;
-    case 'tierCost': return <TierCostPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalDivide': return <DecimalDividePicture tool={tool} step={step} fraction={t}/>;
-    case 'cycleStrip': return <CycleStripPicture tool={tool} step={step} fraction={t}/>;
-    case 'wholePortions': return <WholePortionsPicture tool={tool} step={step} fraction={t}/>;
-    case 'exchangeSheet': return <ExchangeSheetPicture tool={tool} step={step} fraction={t}/>;
-    case 'comparePoints': return <ComparePointsPicture tool={tool} step={step} fraction={t}/>;
-    case 'spinDial': return <SpinDialPicture tool={tool} step={step} fraction={t}/>;
-    case 'cardMover': return <CardMoverPicture tool={tool} step={step} fraction={t}/>;
-    case 'patternBench': return <PatternBenchPicture tool={tool} step={step} fraction={t}/>;
-    case 'tryValues': return <TryValuesPicture tool={tool} step={step} fraction={t}/>;
-    case 'equalPan': return <EqualPanPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaLetters': return <AreaLettersPicture tool={tool} step={step} fraction={t}/>;
-    case 'growthRows': return <GrowthRowsPicture tool={tool} step={step} fraction={t}/>;
-    case 'pairGraph': return <PairGraphPicture tool={tool} step={step} fraction={t}/>;
-    case 'hundredWindow': return <HundredWindowPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaTransform': return <AreaTransformPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaRuler': return <AreaRulerPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaNumbers': return <AreaNumbersPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaUnits': return <AreaUnitsPicture tool={tool} step={step} fraction={t}/>;
-    case 'baseHeights': return <BaseHeightsPicture tool={tool} step={step} fraction={t}/>;
-    case 'measureTrap': return <MeasureTrapPicture tool={tool} step={step} fraction={t}/>;
-    case 'latticeArea': return <LatticeAreaPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaParts': return <AreaPartsPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaPaint': return <AreaPaintPicture tool={tool} step={step} fraction={t}/>;
-    case 'stackRows': return <StackRowsPicture tool={tool} step={step} fraction={t}/>;
-    case 'tileProbe': return <TileProbePicture tool={tool} step={step} fraction={t}/>;
-    case 'tileStudio': return <TileStudioPicture tool={tool} step={step} fraction={t}/>;
-    case 'chanceDraw': return <ChanceDrawPicture tool={tool} step={step} fraction={t}/>;
-    case 'sampleLog': return <SampleLogPicture tool={tool} step={step} fraction={t}/>;
-    case 'chancePaint': return <ChancePaintPicture tool={tool} step={step} fraction={t}/>;
-    case 'chanceTable': return <ChanceTablePicture tool={tool} step={step} fraction={t}/>;
-    case 'diceTrial': return <DiceTrialPicture tool={tool} step={step} fraction={t}/>;
-    case 'planting': return <PlantingPicture tool={tool} step={step} fraction={t}/>;
-    case 'bladeTurn': return <BladeTurnPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperArea': return <PaperAreaPicture tool={tool} step={step} fraction={t}/>;
-    case 'productLine': return <ProductLinePicture tool={tool} step={step} fraction={t}/>;
-    case 'legSquares': return <LegSquaresPicture tool={tool} step={step} fraction={t}/>;
-    case 'network': return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
-    case 'compass': return <CompassPicture tool={tool} step={step} fraction={t}/>;
-    case 'transfer': return <TransferPicture tool={tool} step={step} fraction={t}/>;
-    case 'rental': return <RentalPicture tool={tool} step={step} fraction={t}/>;
-    case 'meeting': return <MeetingPicture tool={tool} step={step} fraction={t}/>;
-    case 'wall': return <WallPicture tool={tool} step={step} fraction={t}/>;
-    case 'tangram': return <TangramPicture tool={tool} step={step} fraction={t}/>;
-    case 'snip': return <SnipPicture tool={tool} step={step} fraction={t}/>;
-    case 'corners': return <CornersPicture tool={tool} step={step} fraction={t}/>;
-    case 'angle': return <AnglePicture tool={tool} step={step} fraction={t}/>;
-    case 'straight': return <StraightPicture tool={tool} step={step} fraction={t}/>;
-    case 'observe': return <ObservePicture tool={tool} step={step} fraction={t}/>;
-    case 'fold': return <FoldPicture tool={tool} step={step} fraction={t}/>;
-    case 'code': return <CodePicture tool={tool} step={step} fraction={t}/>;
-    case 'dial': case 'boat': return <WeighPicture tool={tool} step={step} fraction={t}/>;
-    case 'ruler': return <RulerPicture tool={tool} step={step} fraction={t}/>;
-    case 'fraction': return <FractionPicture tool={tool} piece={piece} step={step} fraction={t}/>;
-    case 'shareUnits': return <SharesPicture tool={tool} step={step} fraction={t}/>;
-    case 'estimateDivision': return <BoundsPicture tool={tool} step={step} fraction={t}/>;
-    case 'mirror': return <MirrorPicture tool={tool} step={step} fraction={t}/>;
-    case 'motion': return <MotionPicture tool={tool} step={step} fraction={t}/>;
-    case 'overlay': return <OverlayPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperCut': return <CutoutPicture tool={tool} step={step} fraction={t}/>;
-    case 'turnSeries': return <TurnPicture tool={tool} step={step} fraction={t}/>;
-    case 'polygon': return <PolygonPicture tool={tool} step={step} fraction={t}/>;
-    case 'mosaic': return <MosaicPicture tool={tool} step={step} fraction={t}/>;
-    case 'paperCraft': return <CraftPicture tool={tool} step={step} fraction={t}/>;
-    case 'border': return <BorderPicture tool={tool} step={step} fraction={t}/>;
-    case 'perimeter': return <PerimeterPicture tool={tool} step={step} fraction={t}/>;
-    case 'rectangle': return <RectanglePicture tool={tool} step={step} fraction={t}/>;
-    case 'stepShape': return <StepShapePicture tool={tool} step={step} fraction={t}/>;
-    case 'joinShapes': return <JoinShapesPicture tool={tool} step={step} fraction={t}/>;
-    case 'areaGrid': return <AreaGridPicture tool={tool} step={step} fraction={t}/>;
-    case 'unitGrid': return <UnitGridPicture tool={tool} step={step} fraction={t}/>;
-    case 'tally': return <TallyPicture tool={tool} step={step} fraction={t}/>;
-    case 'statTable': return <StatTablePicture tool={tool} step={step} fraction={t}/>;
-    case 'frequency': return <FrequencyPicture tool={tool} step={step} fraction={t}/>;
-    case 'dateSpan': return <DateSpanPicture tool={tool} step={step} fraction={t}/>;
-    case 'almanac': return <AlmanacPicture tool={tool} step={step} fraction={t}/>;
-    case 'dayClock': return <DayClockPicture tool={tool} step={step} fraction={t}/>;
-    case 'solarTerms': return <SolarTermsPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalName': return <DecimalNamePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalUnits': return <DecimalUnitsPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalLine': return <DecimalLinePicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalOrder': return <DecimalOrderPicture tool={tool} step={step} fraction={t}/>;
-    case 'overlap': return <OverlapPicture tool={tool} step={step} fraction={t}/>;
-    case 'decimalCards': return <DecimalCardsPicture tool={tool} step={step} fraction={t}/>;
-    case 'studyMap': return <StudyMapPicture tool={tool} step={step} fraction={t}/>;
-    case 'partition': return <PartitionPicture tool={tool} step={step} fraction={t}/>;
-    case 'garden': return <GardenPicture tool={tool} step={step} fraction={t}/>;
-    case 'awards': return <AwardsPicture tool={tool} step={step} fraction={t}/>;
-    case 'venn': return <VennPicture tool={tool} step={step} fraction={t}/>;
-    case 'integerRings': return <IntegerRingsPicture tool={tool} step={step} fraction={t}/>;
-    case 'placeSum': return <PlaceSumPicture tool={tool} step={step} fraction={t}/>;
-    case 'divisionPuzzle': return <PuzzlePicture tool={tool} step={step} fraction={t}/>;
-    case 'longDivision': return <DivisionPicture tool={tool} step={step} fraction={t}/>;
-    case 'product': return <ProductPicture tool={tool} step={step} fraction={t}/>;
-    case 'order': return <Calculation expression={tool.expression} step={step}/>;
-    case 'tiles': {
-      const n = tool.items.length, w = 740 / n - 22;
-      return <g>{tool.items.map((label, i) => {
-        const x = tileX(i, n), c = i % colors.length;
-        const done = i < step || i === step && t >= 1, active = i === step;
-        const perLine = Math.ceil(label.length / (label.length <= (n > 2 ? 5 : 8) ? 1 : 2));
-        const lines = [label.slice(0, perLine), label.slice(perLine)].filter(Boolean);
-        return <g key={i} transform={`translate(${x},${167 - (active ? 8 * t : 0)})`}>
-          <rect x={-w / 2} y="-72" width={w} height="144" rx="20" fill={done ? paper[c] : '#f5f6f3'}
-            stroke={active || done ? colors[c] : '#cedddc'} strokeWidth={active ? 4 : 2}/>
-          <circle cx="0" cy="-73" r="20" fill={active || done ? colors[c] : '#68818a'}/>
-          <text y="-65" fontSize="23" fill="white">{i + 1}</text>
-          {lines.map((line, j) => <text key={j} y={14 + (j - (lines.length - 1) / 2) * 40}
-            fontSize={Math.min(38, (w - 14) / perLine)} fill={done ? colors[c] : ink}>{line}</text>)}
-        </g>;
-      })}</g>;
-    }
-    case 'bars': return <g>{tool.rows.map(({ name, blocks }, i) => {
-      let start = 160;
-      const y = barY(i, tool.rows.length);
-      return <g key={i}>
-        <text x="132" textAnchor="end" y={y + 10} fill={ink} fontSize={Math.min(29, 126 / name.length)}>{name}</text>
-        {blocks.map(({ label, width, dashed }, j) => {
-          const x = start, w = width * .6;
-          start += w;
-          const f = i < step ? 1 : i === step ? Math.min(1, Math.max(0, ((start - w - 160) * -1 +
-            blocks.reduce((sum, b) => sum + b.width, 0) * .6 * t) / w)) : 0;
-          return <g key={j}>
-            <rect x={x} y={y - 29} width={w} height="58" fill={dashed ? '#fff8ec' : '#f4f8fa'}/>
-            <rect x={x} y={y - 29} width={w * f} height="58" fill={paper[j % 3]}/>
-            <rect x={x} y={y - 29} width={w} height="58" fill="none" stroke={dashed ? amber : colors[j % 3]}
-              strokeWidth="3" strokeDasharray={dashed ? '8 5' : undefined}/>
-            <text x={x + w / 2} y={y + 10} fill={ink} fontSize={Math.min(32, (w - 7) / label.length)}>{label}</text>
-          </g>;
-        })}
-      </g>;
-    })}</g>;
-  }
+export function MathLessonPicture({ tool, graph, piece, step, fraction, drawing }:
+  Omit<MathPicture, 'kind'> & { step: number; fraction: number; drawing?: MathDrawing }) {
+  const fallback = !drawing && usesDrawing(tool.kind);
+  const legacy = useLegacyDrawings(fallback);
+  if (fallback && !legacy) return null;
+  const t = Math.max(0, fraction), pen = mathPen(tool.kind, drawing ?? legacy?.[tool.kind], t);
+  if (tool.kind === 'network') return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
+  // 上表已逐项核对参数。索引和 tool 来自同一联合类型，取出组件后恢复这层对应关系。
+  const Picture = pictures[tool.kind] as ComponentType<Panel<typeof tool>>;
+  return <Picture tool={tool} pen={pen} step={step} fraction={t} piece={piece}/>;
 }

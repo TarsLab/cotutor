@@ -1,4 +1,5 @@
 /** 同一张卡的长度、姓名、人民币数随卡移动。独立作答可交换任意两张，不替孩子选名次或符号。 */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { amountPlaces,firstDifference,hundredths,orderAfter,orderRow,orderSign,positionX,type DecimalOrder } from '../../schema/book-math-decimal-order.ts';
 import './book-math-paper-cut.css';
@@ -47,29 +48,27 @@ function Columns({t,s}:{t:DecimalOrder;s:number}){
   </g>;
 }
 
-export function DecimalOrderPicture({tool:t,step,fraction}:{tool:DecimalOrder;step:number;fraction:number}){
+export function DecimalOrderPicture({ pen, tool: t, step, fraction }: MathPanel<DecimalOrder>) {
   const s=step+fraction;
   if(t.mode==='compare')return t.strips?<Strips t={t} s={s}/>:<Columns t={t} s={s}/>;
   const n=t.items.length,old=orderAfter(t,step),next=orderAfter(t,step+1),height=288/n-8;
   const moving=next[step],changed=moving!==old[step];
-  return <g textAnchor="middle">
-    <text x="400" y="28" fontSize="26" fill={ink}>{t.mode==='ascending'?'从小到大':'从大到小'}</text>
-    {[...old.filter(i=>i!==moving),...(moving===undefined?[]:[moving])].map(i=>{
-      const row=next.indexOf(i),first=old.indexOf(i),moved=row<s;
-      const x=changed&&i===moving?Math.sin(fraction*Math.PI)*45:0;
-      const y=orderRow(first+(row-first)*fraction,n);
-      const a=t.items[i],cm=a.unit==='米',color=moved?green:ink;
-      const crossing=changed&&i!==moving&&row!==first;
-      return <g key={i} transform={'translate('+x+' '+y+')'} fontSize="38" fill={color}
-        opacity={crossing?1-.85*Math.sin(fraction*Math.PI):1}>
-        <rect x="93" y={-height/2} width="647" height={height} rx="11" fill={moved?'#c7ede3':'#e6f0f6'} stroke={moved?green:'#7ba7bb'} strokeWidth="2"/>
-        {moved&&<text x="51" y="13">{row+1}</text>}
-        {a.name&&<text x="193" y="13">{a.name}</text>}
-        <text x="416" y="14" fontSize="44">{a.value}{a.unit}</text>
-        {cm&&<text x="627" y="12" fontSize="33">{hundredths(a)}厘米</text>}
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    ink, content: t.mode==='ascending'?'从小到大':'从大到小',
+    content2: [...old.filter(i=>i!==moving),...(moving===undefined?[]:[moving])].map(i=>{
+        const row=next.indexOf(i),first=old.indexOf(i),moved=row<s;
+        const x=changed&&i===moving?Math.sin(fraction*Math.PI)*45:0;
+        const y=orderRow(first+(row-first)*fraction,n);
+        const a=t.items[i],cm=a.unit==='米',color=moved?green:ink;
+        const crossing=changed&&i!==moving&&row!==first;
+        return pen(1, {
+          i, transform: 'translate('+x+' '+y+')', color, opacity: crossing?1-.85*Math.sin(fraction*Math.PI):1,
+          y: -height/2, height, moved, stroke: moved?green:'#7ba7bb', content: moved&&pen(2, { content: row+1 }),
+          content2: a.name&&pen(3, { name: a.name }), value: a.value, unit: a.unit,
+          content3: cm&&pen(4, { content: hundredths(a) }),
+        });
+      }),
+  });
 }
 
 export function DecimalOrderLab({tool:t}:{tool:DecimalOrder}){

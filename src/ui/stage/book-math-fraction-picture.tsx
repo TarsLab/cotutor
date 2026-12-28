@@ -1,11 +1,12 @@
 /** 同一个整体先等分再显色，分母记录份数。比较统一左右端点，加减保留分界，成组物品显示既定的每份数。 */
+import type { MathPanel } from './book-math-pen.ts';
 import { fractionSign, type FractionTool, type Shade } from '../../schema/book-math-fraction.ts';
 import { useId } from 'react';
 import { Pieces, pieceSize, wholePath } from './book-math-pieces.tsx';
 
 const ink = '#213f54', main = '#087468', fill = '#86d5c2', orange = '#ffc782', white = '#fffef8';
 const range = (n: number) => Array.from({ length:n }, (_, i) => i);
-type Props = { tool: FractionTool; step: number; fraction: number; piece?: Shade['shape'] };
+type Props = MathPanel<FractionTool> & { piece?: Shade['shape'] };
 
 function Written({ x, y, top, bottom }: { x: number; y: number; top?: number; bottom?: number }) {
   return <g transform={'translate(' + [x,y] + ')'} fontSize="37" fill={ink}>
@@ -15,7 +16,7 @@ function Written({ x, y, top, bottom }: { x: number; y: number; top?: number; bo
   </g>;
 }
 
-function Compare({ tool, step, fraction }: Props) {
+function Compare({ tool, step, fraction }: Omit<Props, 'pen'>) {
   const { top, bottom, divisor, other } = tool;
   const sign = fractionSign(top * divisor! - other! * bottom);
   return <g>
@@ -36,7 +37,7 @@ function Compare({ tool, step, fraction }: Props) {
 }
 
 /** 小集合按每份真实个数排点，大数用等宽的分组框。框的边数和每份数两个量分开计。 */
-function Sets({ tool, step, fraction, piece }: Props) {
+function Sets({ tool, step, fraction, piece }: Omit<Props, 'pen'>) {
   const shape = piece === 'triangles' || piece === 'sticks' || piece === 'apples' || piece === 'smiles' ? piece : 'dots';
   const two = tool.asks?.includes('pair');
   const { total, bottom, top, unit = '' } = tool;
@@ -71,7 +72,7 @@ function Sets({ tool, step, fraction, piece }: Props) {
   </g>;
 }
 
-export function FractionPicture({ tool, step, fraction, piece }: Props) {
+export function FractionPicture({ pen, tool, step, fraction, piece }: Props) {
   const clip = useId();
   if (tool.mode === 'compare') return <Compare {...{tool,step,fraction}}/>;
   if (tool.mode === 'of') return <Sets {...{tool,step,fraction,piece}}/>;
@@ -82,21 +83,20 @@ export function FractionPicture({ tool, step, fraction, piece }: Props) {
   const gave = mode === 'subtract', last = mode === 'read' ? step > 1 : step > 2;
   const lit = gave ? pref - delta : pref + delta;
   const text = mode === 'add' ? '合起来' : gave ? '还剩下' : '取出';
-  return <g fill={ink}>
-    <g transform={'translate(' + [269-w*k/2,153-h*k/2] + ') scale(' + k + ')'}>
-      <path d={wholePath(view,bottom,rows ?? 1)} fill={white} stroke="#27627b" strokeWidth={2/k}/>
-      {step === 0 && <clipPath id={clip}><rect x="-2" y="-2" width={(w+4)*fraction} height={h+4}/></clipPath>}
-      <g clipPath={step === 0 ? 'url(#' + clip + ')' : undefined}>
-        <Pieces shape={view} count={bottom} rows={rows} fill={i => {
-          if (tool.positions) return tool.positions.slice(0,lit).includes(i) ? fill : white;
-          return i < offset || i >= offset + lit ? white : i < offset + top ? fill : orange;
-        }}/>
-      </g>
-    </g>
-    <text x="269" y="318" fontSize="28" fill={main}>{step ? '平均分成 ' + bottom + ' 份' : '一个整体'}</text>
-    <Written x={638} y={151} top={last ? lit : undefined} bottom={step ? bottom : undefined}/>
-    <text x={638} y="56" fontSize="27">{step < 2 ? '数一数' : text + '几份'}</text>
-    {step > 1 && mode !== 'read' && <text x={638} y="286" fontSize="29" fill={main}>{top} {gave ? '−' : '+'} {other} = {last ? lit : '？'}</text>}
-    {view === 'clock' && step > 1 && <text x="638" y="273" fontSize="29">{top} 个 5 分钟</text>}
-  </g>;
+  return pen(0, {
+    ink, transform: 'translate(' + [269-w*k/2,153-h*k/2] + ') scale(' + k + ')',
+    d: wholePath(view,bottom,rows ?? 1), white, strokeWidth: 2/k,
+    content: step === 0 && <clipPath id={clip}>{pen(1, { width: (w+4)*fraction, height: h+4 })}</clipPath>,
+    content2: <g clipPath={step === 0 ? 'url(#' + clip + ')' : undefined}>
+          <Pieces shape={view} count={bottom} rows={rows} fill={i => {
+            if (tool.positions) return tool.positions.slice(0,lit).includes(i) ? fill : white;
+            return i < offset || i >= offset + lit ? white : i < offset + top ? fill : orange;
+          }}/>
+        </g>,
+    main, content3: step ? '平均分成 ' + bottom + ' 份' : '一个整体',
+    content4: <Written x={638} y={151} top={last ? lit : undefined} bottom={step ? bottom : undefined}/>,
+    content5: step < 2 ? '数一数' : text + '几份',
+    content6: step > 1 && mode !== 'read' && pen(2, { main, top, content: gave ? '−' : '+', other, content2: last ? lit : '？' }),
+    content7: view === 'clock' && step > 1 && pen(3, { top }),
+  });
 }

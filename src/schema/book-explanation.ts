@@ -1,5 +1,6 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
+import type { MathDrawings } from './math-drawing.ts';
 import { GridStageSchema, LessonStageSchema, PageStageSchema } from './book-stage.ts';
 import { PRACTICE_PHASES, SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';
@@ -57,8 +58,10 @@ const followFrame = z.strictObject({
   demo: z.array(spoken).min(1).max(12).optional(),
   ms: z.int().min(0).max(15000),
 });
+// 同 picture 只读容器，具体画法和插槽由 checkStage、播放器逐题校验，避免首页加载题型表。
+const drawings = z.custom<MathDrawings>(v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0);
 export const BookFollowSchema = z.strictObject({
-  v: z.literal(1),
+  v: z.literal(1), drawings: drawings.optional(),
   entries: z.array(z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('lesson'), hit: name, stage: LessonStageSchema.optional(), title: spoken, frames: z.array(followFrame).min(1).max(64) }),
     z.strictObject({ kind: z.literal('page'), hit: name, stage: PageStageSchema.optional(), frames: z.array(followFrame).min(1).max(64) }),

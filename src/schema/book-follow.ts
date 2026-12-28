@@ -72,7 +72,7 @@ export function followFrames(zone: string, start: number, follow?: BookFollow) {
   if (!plan) return [];
   const entry = follow.entries[plan.starts.indexOf(start)];
   if (entry?.kind !== 'lesson') return [];
-  if (entry.stage) return stageFrames(entry);
+  if (entry.stage) return stageFrames(entry, follow.drawings);
   const drawing = lessonDrawing(zone, start, plan);
   return drawing ? renderLayout(drawing, entry) : [];
 }

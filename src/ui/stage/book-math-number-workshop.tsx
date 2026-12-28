@@ -1,4 +1,5 @@
 /** 原表按数级排三行。保留学生选的位置，另外提供可遮住原数的两人互读和准确改写。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {BookInk} from '../../schema/index.ts';
 import {units,ranks} from '../../schema/book-math-place-value.ts';
@@ -6,24 +7,20 @@ import {digits,emptyEntry,entryInk,isNumeral,numberFromTable,numberUnits,readEnt
   type Entry,type NumberWorkshop} from '../../schema/book-math-number-workshop.ts';
 import './book-math-number-workshop.css';
 
-export function NumberWorkshopPicture({tool,step,fraction}:{tool:NumberWorkshop;step:number;fraction:number}){
+export function NumberWorkshopPicture({ pen, tool, step, fraction }: MathPanel<NumberWorkshop>) {
   const u=step+fraction,peer=tool.mode==='互读',convert=tool.mode==='换单位';
   const text=peer?'   620040030':tableSample, covered=peer&&u>=2.7&&u<4;
-  return <g textAnchor="middle" fill="#174652" fontWeight="600">
-    {ranks.map((r,k)=><text key={r} x={622-k*220} y="57" fontSize="30">{r}</text>)}
-    {Array.from(text,(digit,i)=>{
-      const x=400+(i-5.5)*55;
-      return <g key={i}>
-        <rect x={x-26} y="79" width="52" height="98" rx="6" fill={i===3&&u>=2?'#ffdf91':i<4?'#e6efff':i<8?'#dcf7e6':'#fff2d6'}
-          stroke="#6b9b99" strokeWidth="2"/>
-        <text x={x} y="110" fontSize="21">{units[11-i]}</text>
-        <text x={x} y="159" fontSize="41">{covered&&digit.trim()?'·':digit}</text>
-      </g>;
-    })}
-    {u>=3&&<text x="400" y="254" fontSize="36">
-      {convert?'30607万':peer?covered?'同伴按读法写数':'620040030':u>=4?'6个百万':'3个亿'}
-    </text>}
-  </g>;
+  return pen(0, {
+    content: ranks.map((r,k)=>pen(1, { r, x: 622-k*220, r2: r })),
+    content2: Array.from(text,(digit,i)=>{
+        const x=400+(i-5.5)*55;
+        return pen(2, {
+          i, x, fill: i===3&&u>=2?'#ffdf91':i<4?'#e6efff':i<8?'#dcf7e6':'#fff2d6', content: units[11-i],
+          content2: covered&&digit.trim()?'·':digit,
+        });
+      }),
+    content3: u>=3&&pen(3, { content: convert?'30607万':peer?covered?'同伴按读法写数':'620040030':u>=4?'6个百万':'3个亿' }),
+  });
 }
 
 type Ink=BookInk['ink'];

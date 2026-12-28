@@ -2,6 +2,7 @@
  * 跟学按位展开每段的作用。自己编学号时保留前导零，也能点中间的一位重写，
  * 交卷只拍编号栏，不把键盘或讲解中的补零过程印在答卷上。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { codeBands, serialDigits, serialInk, type CodeTool } from '../../schema/book-math-code.ts';
 import type { MathBlank } from '../../schema/book-math-lesson.ts';
@@ -9,37 +10,37 @@ import type { BookInk } from '../../schema/index.ts';
 
 const colors = ['#0a7363','#1b6297','#975110','#6e4c9b','#8e414b'];
 const ink = '#1c455a';
-export function CodePicture({tool,step,fraction}:{tool:CodeTool; step:number; fraction:number}) {
+export function CodePicture({ pen, tool, step, fraction }: MathPanel<CodeTool>) {
   const bands = codeBands(tool), count = bands.length;
   const current = bands[step];
-  return <g fill={ink} textAnchor="middle">
-    <text x="400" y="47" fontSize="32">
-      {current ? (current.places === 1 ? '第'+current.end+'位' : '第'+(current.start+1)+'位到第'+current.end+'位') :
-        '共'+bands.at(-1)!.end+'位，分成'+count+'段'}
-    </text>
-    {bands.map((b,i)=>{
-      const color = colors[i], done = i<step, now = i===step;
-      const width = b.pitch-6, labelX = 400+(i-(count-1)/2)*740/count;
-      const mid = b.x((b.places-1)/2);
-      return <g key={i}>
-        {b.cells.map((idx,j)=>{
-          const x = b.x(j), lit = done || (now && fraction>0 && j<=fraction*(b.places-1));
-          return <g key={idx}>
-            <text x={x} y="91" fontSize="21" fill={lit || now ? color : '#536974'}>{idx+1}</text>
-            <rect x={x-width/2} y="108" width={width} height="82" rx="8"
-              stroke={lit || now ? color : '#aac5c8'} strokeWidth={now ? 3.5 : 2} fill={lit ? color : '#f7fbfa'}/>
-            <text x={x} y="163" fontSize="39" fill={lit ? 'white' : ink}>{b.text ? b.text[j] : '·'}</text>
-          </g>;
-        })}
-        {done && <>
-          <path d={'M'+(b.x(0)-width/2)+' 200v9h'+(width+(b.places-1)*b.pitch)+'v-9M'+mid+' 209L'+labelX+' 250'}
-            fill="none" stroke={color} strokeWidth="3"/>
-          <text x={labelX} y="282" fontSize={Math.min(30,689/count/b.name.length)} fill={color}>{b.name}</text>
-          <text x={labelX} y="321" fontSize="27" fill={color}>{b.places} 位</text>
-        </>}
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    ink,
+    content: current ? (current.places === 1 ? '第'+current.end+'位' : '第'+(current.start+1)+'位到第'+current.end+'位') :
+          '共'+bands.at(-1)!.end+'位，分成'+count+'段',
+    content2: bands.map((b,i)=>{
+        const color = colors[i], done = i<step, now = i===step;
+        const width = b.pitch-6, labelX = 400+(i-(count-1)/2)*740/count;
+        const mid = b.x((b.places-1)/2);
+        return pen(1, {
+          i,
+          content: b.cells.map((idx,j)=>{
+              const x = b.x(j), lit = done || (now && fraction>0 && j<=fraction*(b.places-1));
+              return pen(2, {
+                idx, x, fill: lit || now ? color : '#536974', content: idx+1, x2: x-width/2, width,
+                stroke: lit || now ? color : '#aac5c8', now, fill2: lit ? color : '#f7fbfa', fill3: lit ? 'white' : ink,
+                content2: b.text ? b.text[j] : '·',
+              });
+            }),
+          content2: done && <>
+              {pen(3, {
+                d: 'M'+(b.x(0)-width/2)+' 200v9h'+(width+(b.places-1)*b.pitch)+'v-9M'+mid+' 209L'+labelX+' 250', color,
+              })}
+              {pen(4, { labelX, fontSize: Math.min(30,689/count/b.name.length), color, name: b.name })}
+              {pen(5, { labelX, color, places: b.places })}
+            </>,
+        });
+      }),
+  });
 }
 
 type Ink = BookInk['ink'];

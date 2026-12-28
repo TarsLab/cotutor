@@ -2,6 +2,7 @@
  * 先标一处，再走一周，最后才区分线长和面的大小。
  * 答卷上的描线沿原图吸附，可滑过多段，也可点按单段，填色限于轮廓内。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useRef,type PointerEvent } from 'react';
 import { around,edgeParts,edgeInk,readPaint,nearestEdge,thread,type Border,type Paint } from '../../schema/book-math-border.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -21,25 +22,23 @@ function ShapeHint({shape}:{shape:Border['shape']}){
   return null;
 }
 const clamp=(n:number)=>Math.min(1,Math.max(0,n));
-export function BorderPicture({tool:t,step,fraction}:{tool:Border;step:number;fraction:number}){
+export function BorderPicture({ pen, tool: t, step, fraction }: MathPanel<Border>) {
   const stage=step+fraction,curve=t.mode==='绕线',cover=t.mode==='涂面',last=clamp(stage-3);
   const base=curve?thread(t.shape,0):around(t.shape);
   const v=curve?thread(t.shape,last):[...base,base[0]];
   const n=v.length-1, mid=Math.ceil(n/2);
   const r=clamp(stage-1)*mid+clamp(stage-2)*(n-mid);
   const end=r>=n?v[n]:along(v[Math.floor(r)],v[Math.floor(r)+1],r%1);
-  return <g transform="translate(400 170)">
-    {(!curve||last===0)&&<>
-      <path d={path(base)+'Z'} fill={t.shape==='叶片'?'#e0f2db':'#ecf3f5'} stroke={ink} strokeWidth="3"/>
-      {!curve&&<ShapeHint shape={t.shape}/>}
-      {cover&&<path d={path(base)+'Z'} fill={green} opacity={last}/>}
-    </>}
-    {last===1&&curve&&<path d="M-255 26H255M-255 13V39M255 13V39" fill="none" stroke={ink} strokeWidth="3"/>}
-    {r>0&&<path d={path([...v.slice(0,Math.floor(r)+1),end])} stroke={cover?fire:blue} strokeWidth="8"
-      fill="none" strokeLinejoin="round" strokeLinecap="round"/>}
-    <circle cx={v[0][0]} cy={v[0][1]} r="10" fill="#fff" stroke={ink} strokeWidth="5"/>
-    <circle cx={end[0]} cy={end[1]} r="7" fill={fire}/>
-  </g>;
+  return pen(0, {
+    content: (!curve||last===0)&&<>
+        {pen(1, { d: path(base)+'Z', active: t.shape==='叶片', ink })}
+        {!curve&&<ShapeHint shape={t.shape}/>}
+        {cover&&pen(2, { d: path(base)+'Z', green, last })}
+      </>,
+    content2: last===1&&curve&&pen(3, { ink }),
+    content3: r>0&&pen(4, { d: path([...v.slice(0,Math.floor(r)+1),end]), stroke: cover?fire:blue }), cx: v[0][0],
+    cy: v[0][1], ink, cx2: end[0], cy2: end[1], fire,
+  });
 }
 
 type Touch=PointerEvent<SVGSVGElement>;

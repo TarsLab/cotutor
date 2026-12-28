@@ -1,4 +1,5 @@
 /** 原图等份逐格着色。演示与独立设计分开，试转指针指向实际抽到的等份；每次改色清掉旧方案的试验次数。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {byColor,colorSummary,paintChoices,pointAngle,readScheme,schemeExample,schemeInk,startSize,
@@ -50,25 +51,23 @@ function Shape({t,s,angle,aim,write,spin}:{t:ChancePaint;s:string;angle?:number;
     {disc&&angle===undefined&&<circle cx="160" cy="160" r="6" fill={ink}/>}
   </svg>;
 }
-export function ChancePaintPicture({tool:t,step,fraction}:{tool:ChancePaint;step:number;fraction:number}){
+export function ChancePaintPicture({ pen, tool: t, step, fraction }: MathPanel<ChancePaint>) {
   const p=step+fraction,read=t.mode==='读盘',s=t.mode==='读盘'?t.sectors!:schemeExample(t.mode);
   const filled=read?s.length:Math.round(s.length*Math.min(1,Math.max(0,p-1)));
   const shown=s.slice(0,filled).padEnd(s.length,'空');
   const labels=byColor(s);
-  return <g textAnchor="middle" fill={ink}>
-    <svg x="39" y={disk(t)?10:t.mode==='方体面'?39:61} width="310" height="316">
-      <Shape t={t} s={shown} angle={disk(t)&&(read||p>=2)?(read?p:Math.max(0,p-2))*360+pointAngle(0,s.length):undefined}/>
-    </svg>
-    <text x="565" y="53" fontSize="29">{read?'等分的转盘':t.mode==='方体面'?'正方体的6个面':disk(t)?'一种分法':'同一个盒子'}</text>
-    {p<2?<text x="565" y="164" fontSize="26">{read?'每一份一样大':'先按条件分配颜色'}</text>:
-      labels.map(({c,count},i)=><g key={c} transform={`translate(420 ${96+i*38})`}>
-        <text x="-8" y="8" fontSize="23" textAnchor="end">{colorName(c)}</text>
-        {Array.from({length:count},(_,j)=><rect key={j} x={j*27} y="-12" width="25" height="24"
-          rx="3" stroke={ink} fill={paints[c]}/>)}
-        {p>=3&&<text x={18+count*27} y="8" fontSize="24">{count}</text>}
-      </g>)}
-    {p>=3&&<text x="559" y="302" fontSize="25">{t.mode==='公平盘'?'重转时谁也不计分':'比较各色所占的份数'}</text>}
-  </g>;
+  return pen(0, {
+    ink, y: disk(t)?10:t.mode==='方体面'?39:61,
+    content: <Shape t={t} s={shown} angle={disk(t)&&(read||p>=2)?(read?p:Math.max(0,p-2))*360+pointAngle(0,s.length):undefined}/>,
+    content2: read?'等分的转盘':t.mode==='方体面'?'正方体的6个面':disk(t)?'一种分法':'同一个盒子',
+    content3: p<2?pen(1, { content: read?'每一份一样大':'先按条件分配颜色' }):
+        labels.map(({c,count},i)=>pen(2, {
+          c, transform: `translate(420 ${96+i*38})`, content: colorName(c),
+          content2: Array.from({length:count},(_,j)=>pen(3, { j, x: j*27, ink, fill: paints[c] })),
+          content3: p>=3&&pen(4, { x: 18+count*27, count }),
+        })),
+    content4: p>=3&&pen(5, { content: t.mode==='公平盘'?'重转时谁也不计分':'比较各色所占的份数' }),
+  });
 }
 export function ChancePaintLab({tool:t,id,ink:strokes,disabled,onChange}:{
   tool:ChancePaint;id:string;ink:Point[][];disabled:boolean;onChange:(ink:Point[][])=>void;

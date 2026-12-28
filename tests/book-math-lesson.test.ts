@@ -16,7 +16,8 @@ import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
-import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import frozen from '../assets/math-v1.json' with { type: 'json' };
+import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, independentSteps, reduceExpression } from '../src/schema/book-math-order.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
@@ -198,6 +199,32 @@ const kid = zonesKidPage(pages[0]);
 const summary = practiceSummary(pages, sha256);
 assert.doesNotMatch(JSON.stringify([kid, summary]), /"keys"|先乘除|保留减号|两项都算出来/);
 assert.doesNotMatch(JSON.stringify(summary), /24−3|相差二十一/);
+// 同题两问分别带自己的画法。切到旧播放器时不能让新画法冒充只有编排的旧版。
+const entries = withBookActivities(summary.activities, () => pageParts(id).map((part, i) => {
+  const drawing = lessonDrawing(id, part.start)!;
+  const follow = pack.content.pages[0].zones[0].explanation!.follow!;
+  const frames = followFrames(id, part.start, follow);
+  return { kind: 'lesson', hit: follow.entries[i].hit, picture: frames[0].picture,
+    beats: frames.map(({ step, action }) => ({
+      step, action, note: drawing.frames[step].note, revealed: revealedAnswers(part, step),
+    })) };
+}), sha256);
+const staged = (drawings?: unknown) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(src) }], [],
+  JSON.stringify({ v: 1, source: sha256, drawings, questions: [{ zone: id, anchor: src.anchor, entries }] }));
+assert.equal(checkGuideRelease(staged()), '0.6.13');
+const illustrated = staged({ tiles: frozen.tiles, order: frozen.order });
+assert.equal(checkGuideRelease(illustrated), '0.6.14');
+assert.throws(() => checkGuideRelease(illustrated, '0.6.13'), /低估/);
+assert.throws(() => staged({ tiles: frozen.tiles }), /缺少教具画法/);
+const illustratedFollow = illustrated.content.pages[0].zones[0].explanation!.follow!;
+withBookActivities(summary.activities, () => {
+  const [first, second] = pageParts(id);
+  assert.deepEqual(followFrames(id, first.start, illustratedFollow)[0].drawing, frozen.tiles);
+  assert.deepEqual(followFrames(id, second.start, illustratedFollow)[0].drawing, frozen.order);
+}, sha256);
+delete illustratedFollow.drawings!.tiles;
+assert.throws(() => checkGuideRelease(illustrated), /画法与本题不符/);
+
 const areas = bookGuideAreas(kid);
 assert.equal(guideHit(areas, 320, 320)?.start, 2);
 // 分母已印在书上，两空中的分子和必须为四。单格各自合法也不能把不同方案拼在一起。

@@ -1,4 +1,5 @@
 /** 同一堆的端面只出现一次。用另一种颜色放入倒序副本，每行高亮可单独选择。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {stackDots,stackCounts,type StackRows} from '../../schema/book-math-stack-rows.ts';
 const ink='#633619',teal='#006d62';
@@ -18,13 +19,14 @@ function Logs({t,stage,selected=-1}:{t:StackRows;stage:number;selected?:number})
     </g>)}
   </g>;
 }
-export function StackRowsPicture({tool:t,step,fraction}:{tool:StackRows;step:number;fraction:number}){
+export function StackRowsPicture({ pen, tool: t, step, fraction }: MathPanel<StackRows>) {
   const p=step+fraction,a=stackCounts(t);
-  return <g>
-    <Logs t={t} stage={Math.min(2,Math.max(0,p-1))} selected={p>=3&&p<4?Math.min(t.layers-1,Math.floor((p-3)*t.layers)):-1}/>
-    <text x="400" y="308" textAnchor="middle" fill={teal} fontSize="29">{p>=4?a.demo[1]:p>=3?a.demo[0]:
-      p>=2?'把对应的层靠在一起':p>=1?'再取同样多的一堆，倒着放':'每下一层多一根'}</text>
-  </g>;
+  return pen(0, {
+    content: <Logs t={t} stage={Math.min(2,Math.max(0,p-1))} selected={p>=3&&p<4?Math.min(t.layers-1,Math.floor((p-3)*t.layers)):-1}/>,
+    teal,
+    content2: p>=4?a.demo[1]:p>=3?a.demo[0]:
+        p>=2?'把对应的层靠在一起':p>=1?'再取同样多的一堆，倒着放':'每下一层多一根',
+  });
 }
 export function StackRowsLab({tool:t}:{tool:StackRows}){
   const [stage,set]=useState(0),[selected,select]=useState(-1);

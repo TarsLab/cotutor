@@ -1,4 +1,5 @@
 /** 三次作图随堂保留前几问的线段，最后只在原笔上涂格。转动预览不改动笔迹和提交坐标。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useRef,useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {readGridLines} from '../../schema/book-math-grid-motion.ts';
@@ -28,29 +29,20 @@ function Fan({segments,paint=[]}:{segments:Point[][];paint?:Point[]}){
     </g>
   </>;
 }
-export function BladeTurnPicture({tool,step,fraction}:{tool:BladeTurn;step:number;fraction:number}){
+export function BladeTurnPicture({ pen, tool, step, fraction }: MathPanel<BladeTurn>) {
   const stage=tool.stage,index=bladeStages.indexOf(stage),paint=index===3;
   const p=step+fraction,arc=Math.min(1,Math.max(0,p-2)),i=index===2?1:0,sign=index===1?1:-1;
   const cells=paint?bladeCells.slice(0,p>=3?4:p>=2?1+Math.floor(3*arc):p>=1?1:0).flat():[];
-  return <g textAnchor="middle" fill={line}>
-    <g transform="translate(400 170) scale(22) translate(-6 -6)">
-      <Grid/>
-      <g transform={'rotate('+(paint?Math.max(0,p-3)*90:0)+' 6 6)'}>
-        <Fan segments={blades.slice(1,index+1).flat()} paint={cells}/>
-        {!paint&&p>=1&&<g transform={'rotate('+90*sign*arc+' 6 6)'}>
-          <polyline points={blades[i][0].join(' ')} stroke={active} strokeWidth=".14" strokeLinejoin="round" fill="none"/>
-          {p>=2&&blades[i][0].slice(1,3).map(([x,y],j)=><circle key={j} cx={x} cy={y} r=".16" fill={active}/>)}
-        </g>}
-      </g>
-      <Center/>
-    </g>
-    <g fontSize="29">
-      <text x="136" y="112">{paint?'给四幅图涂红':'从图'+(i?'②':'①')+'出发'}</text>
-      <text x="136" y="181">{paint?'每片3格':'绕点O旋转'}</text>
-      <text x="665" y="112">{paint?'转一转':(sign>0?'顺':'逆')+'时针90°'}</text>
-      <text x="665" y="181" fill={active}>{paint?'像什么？':'得到图'+stage}</text>
-    </g>
-  </g>;
+  return pen(0, {
+    line, content: <Grid/>, transform: 'rotate('+(paint?Math.max(0,p-3)*90:0)+' 6 6)',
+    content2: <Fan segments={blades.slice(1,index+1).flat()} paint={cells}/>,
+    content3: !paint&&p>=1&&pen(1, {
+            transform: 'rotate('+90*sign*arc+' 6 6)', points: blades[i][0].join(' '), active,
+            content: p>=2&&blades[i][0].slice(1,3).map(([x,y],j)=>pen(2, { j, x, y, active })),
+          }),
+    content4: <Center/>, content5: paint?'给四幅图涂红':'从图'+(i?'②':'①')+'出发', content6: paint?'每片3格':'绕点O旋转',
+    content7: paint?'转一转':(sign>0?'顺':'逆')+'时针90°', active, content8: paint?'像什么？':'得到图'+stage,
+  });
 }
 type Props={
   tool:BladeTurn;group:number;groups:string[][];disabled:boolean;

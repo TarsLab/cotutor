@@ -1,4 +1,5 @@
 /** 同一比例显示主图和各片。可以单独查看一块，也可把缺口补回去，原来的虚线分界随图保留。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {piecesWork,type AreaParts} from '../../schema/book-math-area-parts.ts';
@@ -32,15 +33,15 @@ function Pieces({tool:t,focus=-1,whole=false,lines=false,lab=false}:{tool:AreaPa
     </g>}
   </g>;
 }
-export function AreaPartsPicture({tool:t,step,fraction}:{tool:AreaParts;step:number;fraction:number}){
+export function AreaPartsPicture({ pen, tool: t, step, fraction }: MathPanel<AreaParts>) {
   const p=step+fraction,n=t.pieces.length;
   const focus=p<1||p>=3?-1:p<2?0:1+Math.min(n-2,Math.floor((p-2)*(n-1)));
   const s=p>=4?piecesWork(t)!.demo:undefined;
   const line=s&&s.length===1?s[0]:s&&t.method==='涂色'?s.join('，'):undefined;
-  return <g>
-    <Pieces tool={t} focus={focus} whole={p<1} lines={p>=1}/>
-    {line&&<text x="400" y="311" fontSize={Math.min(28,900/line.length)} textAnchor="middle" fill={teal}>{line}</text>}
-  </g>;
+  return pen(0, {
+    content: <Pieces tool={t} focus={focus} whole={p<1} lines={p>=1}/>,
+    content2: line&&pen(1, { fontSize: Math.min(28,900/line.length), teal, line }),
+  });
 }
 export function AreaPartsLab({tool:t}:{tool:AreaParts}){
   const [focus,choose]=useState(-1),[lines,guide]=useState(false);

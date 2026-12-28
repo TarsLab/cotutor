@@ -2,6 +2,7 @@
  * 以四位为一组排数。跟学和答卷共用同一套表头，手机上把低一级另起一行。
  * 拨珠只在孩子选择的位加减，读数键盘给出完整字盘，写数逐键回填，不暗示有几个零。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { pageMark, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
@@ -14,7 +15,7 @@ const tones=['#176b89','#0e7663','#99451e'],fills=['#e0f2f8','#dbf3e9','#fce6ce'
 const shown=(n:number,p:number)=>String(n).at(-1-p)??'';
 const stack=(label:string,x:number,y:number,size:number,fill:string)=>
   Array.from(label,(ch,i)=><text key={i} x={x} y={y+(i-(label.length-1)/2)*size} fill={fill} fontSize={size}>{ch}</text>);
-export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:number;fraction:number}) {
+export function PlaceValuePicture({ pen, tool: t, step, fraction }: MathPanel<PlaceValue>) {
   if(t.beads) return <AbacusPicture tool={t} step={step} fraction={fraction}/>;
   const {n,x,groups,places,pitch}=placeLayout(t),p=t.place??0, time=step+fraction;
   const placing=t.mode==='拨数', rods=placing?loadedRods(n):[];
@@ -30,44 +31,43 @@ export function PlaceValuePicture({tool:t,step,fraction}:{tool:PlaceValue;step:n
   const at=rounding?t.round!:p;
   const trimStep=rounding?step-groups.length:step;
   const change=count?leadingDifference(before,after):-1;
-  return <g textAnchor="middle" fill={ink} fontWeight="550">
-    {groups.map(g=><g key={g}>
-      <rect x={x(4*g+3)-pitch*.49} width={pitch*3.98} y="19" height="302" rx="12" stroke={tones[g]} fill={fills[g]}/>
-      <text x={x(4*g+1.5)} y="58" fontSize="26" fill={tones[g]}>{ranks[g]}</text>
-    </g>)}
-    {places.map(i=>{
-      const g=Math.floor(i/4),u=x(i),v=shown(current,i),other=compare?shown(t.other!,i):'';
-      const inGroup=i>=p && i<p+t.count!;
-      const bright=head?inGroup && i-p+1===Math.max(step,1):compare?step>0 && i===diff:
-        count?i===rod || !placing && change>p && i<=change && i>p:trim?i===at || trimStep>=2 && i===at-1:
-        t.mode==='位值'?i===p:step>0 && groups[step-1]===g;
-      const label=units[i]+(count || t.mode==='单位'?'':'位');
-      const textPosition=compare?195:234;
-      const writing=t.mode==='写数'||t.mode==='自选';
-      const upper=count ? 251:73;
-      return <g key={i}>
-        <rect x={u-pitch*.45} width={pitch*.9} y="74" height="236" rx="6" fill={bright?'#ffefb6':'white'}
-          stroke={bright?'#b56519':'none'} strokeWidth="2"/>
-        {!head && stack(label,u,upper+(count?36:48),count?17:20,tones[g])}
-        {head? <>
-          <text x={u} y="110" fontSize="19" fill={tones[g]}>第{i+1}</text>
-          {inGroup && k<i-p+2?<text x={u} y="215" fontSize="32" fill="#708797">□</text>:stack(label,u,208,24,ink)}
-        </>:count?<>
-          <path d={'M'+u+' 87V235'} stroke={tones[g]} strokeWidth="4"/>
-          {Array.from({length:digitAt(current,i)},(_,j)=><rect key={j} x={u-16} y={216-14*j} width="32" height="12" rx="6" fill={tones[g]}/>)}
-          {step>0 && fraction<=.64 && i===rod && before!==after &&
-            <rect x={u-16} y={81+(t.down?1-fraction/.64:fraction/.64)*(135-14*digitAt(t.down?after:before,i))} width="32" height="12" rx="6" fill="#c3611d"/>}
-          <text x={u} y="248" fontSize="22">{v}</text>
-        </>:<>
-          {(!writing || k>groups.indexOf(g)+1) && <text x={u} y={textPosition}
-            fill={trim && i<at && trimStep>0?i===at-1 && trimStep>1?'#a94718':'#7b969c':ink} fontSize="36">{v}</text>}
-          {compare && <text x={u} y="262" fontSize="36">{other}</text>}
-          {trim && i===at && trimStep>0 && <path d={'M'+(u+pitch/2)+' 166v113'} stroke="#c15d15" strokeWidth="3" strokeDasharray="7 5"/>}
-          {bright && <path d={'M'+(u-14)+' 283h28'} stroke={tones[g]} strokeWidth="5" strokeLinecap="round"/>}
-        </>}
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    ink,
+    content: groups.map(g=>pen(1, {
+        g, x: x(4*g+3)-pitch*.49, width: pitch*3.98, stroke: tones[g], fill: fills[g], x2: x(4*g+1.5), fill2: tones[g],
+        content: ranks[g],
+      })),
+    content2: places.map(i=>{
+        const g=Math.floor(i/4),u=x(i),v=shown(current,i),other=compare?shown(t.other!,i):'';
+        const inGroup=i>=p && i<p+t.count!;
+        const bright=head?inGroup && i-p+1===Math.max(step,1):compare?step>0 && i===diff:
+          count?i===rod || !placing && change>p && i<=change && i>p:trim?i===at || trimStep>=2 && i===at-1:
+          t.mode==='位值'?i===p:step>0 && groups[step-1]===g;
+        const label=units[i]+(count || t.mode==='单位'?'':'位');
+        const textPosition=compare?195:234;
+        const writing=t.mode==='写数'||t.mode==='自选';
+        const upper=count ? 251:73;
+        return pen(2, {
+          i, x: u-pitch*.45, width: pitch*.9, bright,
+          content: !head && stack(label,u,upper+(count?36:48),count?17:20,tones[g]),
+          content2: head? <>
+              {pen(3, { u, fill: tones[g], content: i+1 })}
+              {inGroup && k<i-p+2?pen(4, { u }):stack(label,u,208,24,ink)}
+            </>:count?<>
+              {pen(5, { d: 'M'+u+' 87V235', stroke: tones[g] })}
+              {Array.from({length:digitAt(current,i)},(_,j)=>pen(6, { j, x: u-16, y: 216-14*j, fill: tones[g] }))}
+              {step>0 && fraction<=.64 && i===rod && before!==after &&
+                pen(7, { x: u-16, y: 81+(t.down?1-fraction/.64:fraction/.64)*(135-14*digitAt(t.down?after:before,i)) })}
+              {pen(8, { u, v })}
+            </>:<>
+              {(!writing || k>groups.indexOf(g)+1) && pen(9, { u, textPosition, fill: trim && i<at && trimStep>0?i===at-1 && trimStep>1?'#a94718':'#7b969c':ink, v })}
+              {compare && pen(10, { u, other })}
+              {trim && i===at && trimStep>0 && pen(11, { d: 'M'+(u+pitch/2)+' 166v113' })}
+              {bright && pen(12, { d: 'M'+(u-14)+' 283h28', stroke: tones[g] })}
+            </>,
+        });
+      }),
+  });
 }
 
 type Props={tool:PlaceValue;blanks:MathBlank[];ids:string[];disabled:boolean;

@@ -2,6 +2,7 @@
  * 点阵、数边、平移对边和标直角。跟学只显示走过的边，卷面保留孩子选的所有顶点，
  * 任何方向都能起笔。回到起点才闭合，误连时允许逐点退回。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { twoOutlines, boardCols, boardRows, closes, maxDots, polygonPlot, type Polygon, type Outline } from '../../schema/book-math-polygon.ts';
 import { along, between } from '../../schema/book-math-straight.ts';
@@ -41,22 +42,21 @@ function Properties({ps,step,f}:{ps:Point[];step:number;f:number}){
     })}
   </>;
 }
-export function PolygonPicture({tool,step,fraction}:{tool:Polygon;step:number;fraction:number}){
+export function PolygonPicture({ pen, tool, step, fraction }: MathPanel<Polygon>) {
   const {at,grid:show,points:ps}=polygonPlot(tool), n=ps.length;
   if(tool.mode==='对边')return <Properties ps={ps} step={step} f={fraction}/>;
   const f=Math.max(0,Math.min(n,step+fraction-1)),k=Math.floor(f);
   const used=ps.slice(0,Math.min(n,k+1));
   const tail=along(ps[k%n],ps[(k+1)%n],f-k);
   return <>
-    {show?<Grid at={at} lines={tool.mode==='方格'}/>:<polygon points={ps.map(p=>p.join()).join(' ')} fill="#eef9f8" stroke="#86abb7" strokeWidth="3"/>}
-    {tool.given&&<path d={path(ps.slice(0,tool.given))} stroke={ink} strokeWidth="6" strokeLinejoin="round" fill="none"/>}
-    {step>0 && <path d={path([...used,tail])} stroke={blue} strokeLinejoin="round" strokeLinecap="round"
-      strokeWidth="6" fill={k===n?'#afe2d9':'none'}/>}
-    {used.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={i?6:9} fill={i?ink:teal}/>)}
-    {step>0&&<circle cx={tail[0]} cy={tail[1]} r="7" fill={fire}/>}
-    <text x="87" y="163" fill={teal} textAnchor="middle" fontSize="26">{k===n?'一周':'起点'}</text>
-    <circle cx="87" cy="198" r="9" fill={teal}/>
-    {step>0&&<text x="716" y="179" fill={blue} textAnchor="middle" fontSize="28">{Math.ceil(f)} 条边</text>}
+    {show?<Grid at={at} lines={tool.mode==='方格'}/>:pen(0, { points: ps.map(p=>p.join()).join(' ') })}
+    {tool.given&&pen(1, { d: path(ps.slice(0,tool.given)), ink })}
+    {step>0 && pen(2, { d: path([...used,tail]), blue, active: k===n })}
+    {used.map(([x,y],i)=>pen(3, { i, x, y, i2: i, fill: i?ink:teal }))}
+    {step>0&&pen(4, { cx: tail[0], cy: tail[1], fire })}
+    {pen(5, { teal, content: k===n?'一周':'起点' })}
+    {pen(6, { teal })}
+    {step>0&&pen(7, { blue, content: Math.ceil(f) })}
   </>;
 }
 

@@ -2,6 +2,7 @@
  * 把一张纸沿指定的两点剪开，点其中一块留下。没选之前两块都能点，
  * 作答时不替孩子数角。切口、保留的形状和手写的个数可以逐一回看。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { cutInk, dividePaper, readCut, rim, sampleCut, slidePiece, square, type Snip } from '../../schema/book-math-snip.ts';
 import { DotBoard } from './book-math-points.tsx';
@@ -15,25 +16,23 @@ function Sheet({points,second=false}:{points:Point[];second?:boolean}){
 function Notch({point:[x,y],on}:{point:Point;on:boolean}){
   return <circle cx={x} cy={y} r={on?12:8} fill={on?blue:'#fff'} stroke={blue} strokeWidth="4"/>;
 }
-export function SnipPicture({tool,step,fraction}:{tool:Snip;step:number;fraction:number}){
+export function SnipPicture({ pen, tool, step, fraction }: MathPanel<Snip>) {
   const {a,b,kept,parts,shift}=sampleCut(tool);
   const [x,y]=rim[a],[u,v]=rim[b];
   if(!step) return <>
     <Sheet points={square}/>
-    <path d={'M'+x+' '+y+'L'+u+' '+v} stroke={amber} strokeWidth="3" strokeDasharray="8 7" fill="none"/>
-    <path d={'M'+x+' '+y+'L'+(x+(u-x)*fraction)+' '+(y+(v-y)*fraction)} stroke={blue} strokeWidth="6" fill="none"/>
+    {pen(0, { d: 'M'+x+' '+y+'L'+u+' '+v, amber })}
+    {pen(1, { d: 'M'+x+' '+y+'L'+(x+(u-x)*fraction)+' '+(y+(v-y)*fraction), blue })}
     <Notch point={rim[a]} on={fraction>0}/><Notch point={rim[b]} on={fraction>=1}/>
   </>;
   if(step===1) return <>
-    <g opacity={1-fraction}><Sheet points={slidePiece(parts[0],shift[0])}/></g>
+    {pen(2, { opacity: 1-fraction, content: <Sheet points={slidePiece(parts[0],shift[0])}/> })}
     <Sheet points={slidePiece(kept,shift[1],1-fraction)} second/>
   </>;
   return <>
     <Sheet points={kept} second/>
     {kept.map(([x,y],i)=>i<(step>2?kept.length:Math.floor(fraction*kept.length)) &&
-      <g key={i} transform={'translate('+x+','+y+')'}>
-        <circle r="19" fill={teal}/><text y="9" fontSize="26" fill="#fff" textAnchor="middle">{i+1}</text>
-      </g>)}
+      pen(3, { i, transform: 'translate('+x+','+y+')', teal, content: i+1 }))}
   </>;
 }
 

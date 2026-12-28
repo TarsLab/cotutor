@@ -1,4 +1,5 @@
 /** 跟学时显示纸片的示范记录，独立作答的梯形按孩子自己的长度变化，面积一格只回显原笔。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {decimalKeysMark} from '../../schema/book-math-decimal-keys.ts';
 import {trapExample,trapDemo,type MeasureTrap} from '../../schema/book-math-measure-trap.ts';
@@ -24,12 +25,12 @@ function Sheet({values,part,lab=false}:{values:string[];part:number;lab?:boolean
     </>}
   </g>;
 }
-export function MeasureTrapPicture({step,fraction}:{tool:MeasureTrap;step:number;fraction:number}){
+export function MeasureTrapPicture({ pen, step, fraction }: MathPanel<MeasureTrap>) {
   const p=step+fraction;
-  return <g>
-    <Sheet values={trapExample} part={p}/>
-    <text x="400" y="311" fontSize="29" fill="#183f69" textAnchor="middle">{p>=4?trapDemo.slice(1).join(' = '):p>=3?trapDemo[1]:trapDemo[0]}</text>
-  </g>;
+  return pen(0, {
+    content: <Sheet values={trapExample} part={p}/>,
+    content2: p>=4?trapDemo.slice(1).join(' = '):p>=3?trapDemo[1]:trapDemo[0],
+  });
 }
 export function MeasureTrapLab({input}:{input:Point[][][]}){
   const values=input.map(s=>decimalKeysMark('等值',s)??'□');

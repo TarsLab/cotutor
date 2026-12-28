@@ -1,4 +1,5 @@
 /** 图尺把所选线段平放在毫米刻度上。孩子画出的斜线也按实长量，直角尺显示底边的垂线方向供比较。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {rulerInfo,rulerInk,readRuler,type AreaRuler} from '../../schema/book-math-area-ruler.ts';
@@ -76,15 +77,16 @@ export function TrapPicker({tool,selected,pick}:{tool:AreaRuler;selected:string[
     </svg>
   </div>;
 }
-export function AreaRulerPicture({tool,step,fraction}:{tool:AreaRuler;step:number;fraction:number}){
+export function AreaRulerPicture({ pen, tool, step, fraction }: MathPanel<AreaRuler>) {
   const {sample,b,h}=rulerInfo(tool),p=step+fraction;
   if(tool.identify)return <TrapSides tool={tool} p={p}/>;
   return <>
-    <g transform={tool.drawOnly?'':'translate(100 -10) scale(.75)'}>
-      <Figure tool={tool} from={p>=1?sample:undefined} to={p>=1?sample:undefined} guide={p>1}
-        mode={p>=2?2:0} fraction={Math.min(1,Math.max(0,p-1))}/>
-    </g>
-    {!tool.drawOnly&&<g transform="translate(80 240) scale(.8)"><Rule length={p>=2?h:b}/></g>}
+    {pen(0, {
+      active: tool.drawOnly,
+      content: <Figure tool={tool} from={p>=1?sample:undefined} to={p>=1?sample:undefined} guide={p>1}
+          mode={p>=2?2:0} fraction={Math.min(1,Math.max(0,p-1))}/>,
+    })}
+    {!tool.drawOnly&&pen(1, { content: <Rule length={p>=2?h:b}/> })}
   </>;
 }
 export function AreaRulerLab({tool,id,ink:written,disabled,onChange}:{

@@ -1,26 +1,25 @@
 /** 数量关系的三个位置由孩子逐一填写。答卷不示范运算符，跟学先看问题再点两个已知量。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {quantityNames,quantityWork,quantityX,readTerms,termChoices,termInk,type Quantity} from '../../schema/book-math-quantity.ts';
 import type {BookInk} from '../../schema/index.ts';
 import './book-math-quantity.css';
 
-export function QuantityPicture({tool,step,fraction}:{tool:Quantity;step:number;fraction:number}) {
+export function QuantityPicture({ pen, tool, step, fraction }: MathPanel<Quantity>) {
   const {source,target,names,op,lines,result}=quantityWork(tool);
   const order=[target,...source],done=step+Number(fraction>=1);
-  return <g textAnchor="middle" fill="#214055">
-    {names.map((name,i)=>{
-      const x=quantityX(i), lit=order[step]===i, label=String(tool.known[i]??'？')+tool.units[i];
-      return <g key={i}>
-        <rect x={x-110} y="16" width="220" height="130" rx="17" strokeWidth="3" stroke={lit?'#a35216':'#a8c1c5'}
-          fill={lit?'#ffecd1':target===i?'#fffdf8':'#e9f5f4'}/>
-        <text x={x} y="66" fontSize="33">{name}</text>
-        <text x={x} y="119" fontSize={Math.min(36,196/label.length)} fill="#08675e">{label}</text>
-      </g>;
-    })}
-    <text x="400" y="216" fontSize="38">{names[target]} ＝ {done>=2?names[source[0]]:'□'} {done>=3?op:'○'} {done>=3?names[source[1]]:'□'}</text>
-    <path d="M159 250H641" stroke="#63979a" strokeWidth="3" strokeDasharray="8 6"/>
-    {done>=4&&<text x="400" y="308" fontSize="37" fill="#056758">{lines[0]} ＝ {result}{tool.units[target]&&'（'+tool.units[target]+'）'}</text>}
-  </g>;
+  return pen(0, {
+    content: names.map((name,i)=>{
+        const x=quantityX(i), lit=order[step]===i, label=String(tool.known[i]??'？')+tool.units[i];
+        return pen(1, {
+          i, x, lit, fill: lit?'#ffecd1':target===i?'#fffdf8':'#e9f5f4', name, fontSize: Math.min(36,196/label.length),
+          label,
+        });
+      }),
+    content2: names[target], content3: done>=2?names[source[0]]:'□', content4: done>=3?op:'○',
+    content5: done>=3?names[source[1]]:'□',
+    content6: done>=4&&pen(2, { content: lines[0], result, content2: tool.units[target]&&'（'+tool.units[target]+'）' }),
+  });
 }
 type Ink=BookInk['ink'];
 export function QuantityLab({tool,id,disabled,ink,onChange}:{tool:Quantity;id:string;disabled:boolean;ink:Ink;onChange(ink:Ink):void}) {

@@ -2,6 +2,7 @@
  * 跟学只露出走过的路线。孩子可改任一条指令、循环整段、走一步或从头运行。
  * 播放进度留在页面上，写回答卷的是孩子编排的指令，重开可以重新运行。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useEffect, useState } from 'react';
 import { commandName, commandsInk, courierPoint, courierTrack, exampleProgram, faces, limitCodes,
   readCommands, reportStop, tables, type Courier, type Program, type Stop } from '../../schema/book-math-courier.ts';
@@ -35,15 +36,13 @@ function Board({route,p,k,fraction=1}:{route:Stop[];p:Program;k:number;fraction?
   </g>;
 }
 
-export function CourierPicture({tool,step,fraction}:{tool:Courier;step:number;fraction:number}){
+export function CourierPicture({ pen, tool, step, fraction }: MathPanel<Courier>) {
   const p=exampleProgram(tool),route=courierTrack(p),k=Math.min(step,route.length-1);
-  return <g textAnchor="middle" fill={ink} fontWeight="600" fontSize="24">
-    <Board route={route} p={p} k={k} fraction={step>k?1:fraction}/>
-    <rect x="556" y="58" width="220" height="199" rx="21" fill="#e5f5ef"/>
-    <text x="666" y="108">{k?'第 '+Math.ceil(k/p.codes.length)+' 轮':'取餐口出发'}</text>
-    <text x="666" y="171" fontSize="30" fill={green}>{k?commandName(p.codes[(k-1)%p.codes.length]):'朝右'}</text>
-    <text x="666" y="224">{k?'第 '+k+' 步':'看箭头'}</text>
-  </g>;
+  return pen(0, {
+    ink, content: <Board route={route} p={p} k={k} fraction={step>k?1:fraction}/>,
+    content2: k?'第 '+Math.ceil(k/p.codes.length)+' 轮':'取餐口出发', green,
+    content3: k?commandName(p.codes[(k-1)%p.codes.length]):'朝右', content4: k?'第 '+k+' 步':'看箭头',
+  });
 }
 
 type Props={tool:Courier;id:string;disabled:boolean;ink:Point[][];onChange(strokes:Point[][]):void};

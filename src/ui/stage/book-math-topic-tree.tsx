@@ -1,4 +1,5 @@
 /** 讲解沿每支走到一个例子。答卷把已选的卡片挂在分支旁，用文字按钮让窄屏和键盘也能重排。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {mathChoice,toggleChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import {branchY,type TopicTree} from '../../schema/book-math-topic-tree.ts';
@@ -13,20 +14,18 @@ function node(s:string,x:number,y:number,w:number,on=false){
     <text x={x} y={y+size*.34} textAnchor="middle" fontSize={size} fill="#174c48" fontWeight="600">{s}</text>
   </g>;
 }
-export function TopicTreePicture({tool,step,fraction}:{tool:TopicTree;step:number;fraction:number}){
+export function TopicTreePicture({ pen, tool, step, fraction }: MathPanel<TopicTree>) {
   const n=tool.branches.length;
-  return <g>
-    {node(tool.root,139,170,170,step===0)}
-    {tool.branches.map(({name,example},i)=>{
-      const y=branchY(n,i),on=step===i+1,show=step>i+1||on&&fraction>=.75;
-      return <g key={name}>
-        <path d={'M224 170H243V'+y+'H265'} stroke="#338278" strokeWidth="3" fill="none"/>
-        {node(name,370,y,210,on)}
-        {step>i&&<path d={'M475 '+y+'h'+(on?34*fraction:34)} stroke="#338278" strokeWidth="3"/>}
-        {show&&node(example,632,y,246,on)}
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    content: node(tool.root,139,170,170,step===0),
+    content2: tool.branches.map(({name,example},i)=>{
+        const y=branchY(n,i),on=step===i+1,show=step>i+1||on&&fraction>=.75;
+        return pen(1, {
+          name, d: 'M224 170H243V'+y+'H265', content: node(name,370,y,210,on),
+          content2: step>i&&pen(2, { d: 'M475 '+y+'h'+(on?34*fraction:34) }), content3: show&&node(example,632,y,246,on),
+        });
+      }),
+  });
 }
 
 type Ink=BookInk['ink'];

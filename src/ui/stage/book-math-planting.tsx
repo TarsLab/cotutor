@@ -1,4 +1,5 @@
 /** 路边、木板和池塘用同一组点段关系演示。纸面点一处栽一棵，再点可收回。空心圈表示还没种的位置。 */
+import type { MathPanel } from './book-math-pen.ts';
 import type {MathBlank} from '../../schema/book-math-lesson.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -16,64 +17,55 @@ function Tree({x,y,s=1,lamp}:{x:number;y:number;s?:number;lamp?:boolean}){
   </g>;
 }
 const pondPoint=(i:number):Point=>[185+124*Math.sin(Math.PI*i/6),184-124*Math.cos(Math.PI*i/6)];
-export function PlantingPicture({tool:t,step,fraction}:{tool:Planting;step:number;fraction:number}){
+export function PlantingPicture({ pen, tool: t, step, fraction }: MathPanel<Planting>) {
   const p=step+fraction,final=p>=4;
   if(t.task==='池塘'){
     const arc=Math.min(1,Math.max(0,(p-1)/2));
-    return <g textAnchor="middle" fill={ink}>
-      <circle cx="185" cy="184" r="124" fill="#dcf3f9" stroke={sea} strokeWidth="5"/>
-      <circle cx="185" cy="184" r="124" fill="none" stroke={ground} strokeWidth="8"
-        transform="rotate(-90 185 184)" strokeDasharray={[arc*2*Math.PI*124,800].join(' ')}/>
-      {seq(12).map(i=>{
-        const [x,y]=pondPoint(i);
-        return <g key={i}>{(i===0?p>=1:i<=12*arc)&&<Tree x={x} y={y} s={.61}/>}
-          {p>=1&&i<=12*arc&&<circle cx={x} cy={y} r={i?6:9} stroke={i?'none':'white'} strokeWidth="3" fill={i?ink:'#cb611f'}/>}</g>;
-      })}
-      <text x="185" y="193" fontSize="25">周长120米</text>
-      <text x="552" y="88" fontSize="30">每10米种一棵</text>
-      {p>=1&&<text x="552" y="148" fontSize="27">从橙色的点出发</text>}
-      {p>=2&&<text x="552" y="205" fontSize="27">{p>=3?'终点和起点重合':'沿着池塘走一周'}</text>}
-      {final&&<text x="552" y="273" fill={leaf} fontSize="30">12段，对应12棵</text>}
-    </g>;
+    return pen(0, {
+      ink, sea, ground, strokeDasharray: [arc*2*Math.PI*124,800].join(' '),
+      content: seq(12).map(i=>{
+          const [x,y]=pondPoint(i);
+          return pen(1, {
+            i, content: (i===0?p>=1:i<=12*arc)&&<Tree x={x} y={y} s={.61}/>,
+            content2: p>=1&&i<=12*arc&&pen(2, { x, y, i, fill: i?ink:'#cb611f' }),
+          });
+        }),
+      content2: p>=1&&pen(3), content3: p>=2&&pen(4, { content: p>=3?'终点和起点重合':'沿着池塘走一周' }),
+      content4: final&&pen(5, { leaf }),
+    });
   }
   if(t.task==='锯木'){
     const cuts=Math.min(3,Math.floor(p)),space=11*Math.max(0,p-3);
-    return <g textAnchor="middle" fontSize="30" fill={ink}>
-      <text x="400" y="64">沿不同的位置，逐次锯开</text>
-      {seq(4).map(i=><g key={i} transform={'translate('+(100+150*i+(i-1.5)*space)+' 120)'}>
-        <rect width="150" height="75" fill="#f3c37d"/>
-        <path d="M0 18q75 -16 150 0M0 51q75 18 150 0" fill="none" stroke="#d4995a" strokeWidth="3"/>
-        {i>0&&i<=cuts&&<path d="M0 -12V84" fill="none" stroke={ink} strokeWidth="4" strokeDasharray="8 5"/>}
-      </g>)}
-      <text x="400" y="274">锯{cuts}次{final?'，分成4段':''}</text>
-    </g>;
+    return pen(6, {
+      ink,
+      content: seq(4).map(i=>pen(7, { i, transform: 'translate('+(100+150*i+(i-1.5)*space)+' 120)', content: i>0&&i<=cuts&&pen(8, { ink }) })),
+      cuts, content2: final?'，分成4段':'',
+    });
   }
   const row=t.task==='补表',lamp=t.task==='路灯',test=t.task==='检验';
   const count=t.gaps??(lamp?35:test?20:4),x=(i:number)=>84+i*632/count;
-  const line=(y:number,marks:string,show:number,scale:number)=><g>
-    <path d={'M84 '+y+'H716'} fill="none" stroke={sea} strokeWidth="5"/>
-    {seq(count).map(i=><path key={i} d={'M'+(x(i)+4)+' '+(y+13)+'H'+(x(i+1)-4)} strokeWidth="6"
-      stroke={i%2?ground:'#efbf78'} opacity={p>=2||row?1:0}/>)}
-    {seq(count+1).map(i=><g key={i}>
-      {marks[i]==='●'&&i<=show*count&&<Tree x={x(i)} y={y} s={scale} lamp={lamp}/>}
-      <circle cx={x(i)} cy={y} r={lamp?3:5} fill={i===0||i===count?ground:ink}/>
-    </g>)}
-  </g>;
-  if(row)return <g textAnchor="middle" fill={ink} fontSize="26">
-    {line(99,plantPattern(4,'只种一端'),p-1,.72)}
-    {line(217,plantPattern(4,'两端不种'),p-2,.72)}
-    <text x="400" y="37">同一段路，间隔没有变</text>
-    <text x="400" y="154">只种一端{final?'，棵数和段数相同':''}</text>
-    <text x="400" y="277">两端不种{final?'，棵数比段数少一':''}</text>
-  </g>;
+  const line=(y:number,marks:string,show:number,scale:number)=>pen(9, {
+    d: 'M84 '+y+'H716', sea,
+    content: seq(count).map(i=>pen(10, { i, d: 'M'+(x(i)+4)+' '+(y+13)+'H'+(x(i+1)-4), stroke: i%2?ground:'#efbf78', active: p>=2||row })),
+    content2: seq(count+1).map(i=>pen(11, {
+        i, content: marks[i]==='●'&&i<=show*count&&<Tree x={x(i)} y={y} s={scale} lamp={lamp}/>, cx: x(i), y, lamp,
+        fill: i===0||i===count?ground:ink,
+      })),
+  });
+  if(row)return pen(12, {
+    ink, content: line(99,plantPattern(4,'只种一端'),p-1,.72), content2: line(217,plantPattern(4,'两端不种'),p-2,.72),
+    content3: final?'，棵数和段数相同':'', content4: final?'，棵数比段数少一':'',
+  });
   const label=lamp?'两端都装灯，每隔20米一盏':t.gaps?t.gaps*5+'米，'+t.ends:'100米，每隔5米一棵';
-  return <g textAnchor="middle" fill={ink} fontSize="29">
-    <text x="400" y="54">{label}</text>
-    {line(165,test?'':plantPattern(count,t.ends??'两端都种'),p-1,lamp ? .48 : 1)}
-    {p>=1&&<text x="400" y="235">{test?'从0米到100米':lamp?'一共36盏灯':t.gaps?'每小段长5米':'先看4段，两端都种'}</text>}
-    {p>=3&&<text x="400" y="299" fill={leaf}>{test?'100÷5数的是哪一部分？':lamp?'从第一盏走到最后一盏':
-      final&&t.task==='首行'?'换成20段，需要21棵树':'逐段和相邻的点配一配'}</text>}
-  </g>;
+  return pen(13, {
+    ink, label, content: line(165,test?'':plantPattern(count,t.ends??'两端都种'),p-1,lamp ? .48 : 1),
+    content2: p>=1&&pen(14, { content: test?'从0米到100米':lamp?'一共36盏灯':t.gaps?'每小段长5米':'先看4段，两端都种' }),
+    content3: p>=3&&pen(15, {
+        leaf,
+        content: test?'100÷5数的是哪一部分？':lamp?'从第一盏走到最后一盏':
+          final&&t.task==='首行'?'换成20段，需要21棵树':'逐段和相邻的点配一配',
+      }),
+  });
 }
 
 type Props={

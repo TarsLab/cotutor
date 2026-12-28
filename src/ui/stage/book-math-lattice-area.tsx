@@ -1,4 +1,5 @@
 /** 画板和回放都从同一组整格坐标绘制。数点可分层查看，自己画的各幅图分别保留，不把跟学图预填到账上。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import {DotBoard} from './book-math-points.tsx';
 import type {Point} from '../../schema/book-lesson-story.ts';
@@ -71,7 +72,7 @@ function Grid({tool:t,ps,layer=0,step=4}:{tool:LatticeArea;ps:Point[];layer?:num
     {step<4&&showing&&dot(i[Math.min(5,Math.floor(step*2))],orange,10)}
   </g>;
 }
-export function LatticeAreaPicture({tool:t,step,fraction}:{tool:LatticeArea;step:number;fraction:number}){
+export function LatticeAreaPicture({ pen, tool: t, step, fraction }: MathPanel<LatticeArea>) {
   const {w,h}=latticeBoard(t),u=step+fraction,showing=!latticeTasks.some(k=>k===t.task);
   const model=latticeSample(t),size=238/((h+1.6)*60);
   const n=t.task==='验证'||showing?model.length:u<1?0:u<2?1:u<3?Math.ceil(model.length*.6):model.length;
@@ -79,12 +80,10 @@ export function LatticeAreaPicture({tool:t,step,fraction}:{tool:LatticeArea;step
   const result=latticeWork(t).demo;
   const line=u>=4?result.at(-1):u>=3?result[0]:t.task==='验证'||t.task==='数点'?
     ['看看格点','绿色标出内部','橙色标出边界'][layer]:undefined;
-  return <g>
-    <g transform={'translate('+(400-(w+1.6)*30*size)+' 10) scale('+size+')'}>
-      <Grid tool={t} ps={model.slice(0,n)} layer={layer} step={u}/>
-    </g>
-    <text x="400" y="297" fontSize="30" textAnchor="middle" fill={teal}>{line}</text>
-  </g>;
+  return pen(0, {
+    transform: 'translate('+(400-(w+1.6)*30*size)+' 10) scale('+size+')',
+    content: <Grid tool={t} ps={model.slice(0,n)} layer={layer} step={u}/>, teal, line,
+  });
 }
 export function LatticeAreaLab({tool:t,id,ink:strokes,disabled,onChange}:{
   tool:LatticeArea;id:string;ink:Point[][];disabled:boolean;onChange:(ink:Point[][])=>void;

@@ -2,6 +2,7 @@
  * 跟学按范围找原记录，比较时按同一栏从上向下读。自己做的分类草稿只记录孩子点过的编号，
  * 可以换组、撤回或清空，不判分、不自动填人数、不进入交卷图。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { binCounts,binIndex,binNames,binX,combinedCounts,groupX,limitsOf,
   type Frequency,type Sample } from '../../schema/book-math-frequency.ts';
@@ -34,33 +35,30 @@ function Summary({tool:t,s}:{tool:Frequency;s:number}){
   </g>;
 }
 
-export function FrequencyPicture({tool:t,step,fraction}:{tool:Frequency;step:number;fraction:number}){
+export function FrequencyPicture({ pen, tool: t, step, fraction }: MathPanel<Frequency>) {
   const s=step+fraction;
   if(t.ask!=='分组')return <Summary tool={t} s={s}/>;
   const g=t.groups[0],len=g.data.length,n=len>20?6:5,h=Math.min(72,222/Math.ceil(len/n)),w=740/n;
   const items=binNames(t),ranges=t.names?limitsOf(g):[];
-  return <g fill={ink} textAnchor="middle">
-    {g.data.map((v,i)=>{
-      const group=binIndex(t,g,v),x=30+(i%n+.5)*w,y=10+(Math.floor(i/n)+.5)*h;
-      const on=group<s,active=on&&s<=group+1;
-      const long=String(v).length>=3&&typeof v==='string';
-      return <g key={i}>
-        <rect x={x-w/2+3} y={y-h/2+3} width={w-6} height={h-6} rx="8"
-          fill={on?fills[group]:'#edf3f5'} stroke={active?green:'none'} strokeWidth="3"/>
-        <text x={x-w/2+22} y={y+7} fill="#48677a" fontSize="21">{g.ids?.[i]??i+1}</text>
-        <text x={x+17} y={y+10} fontSize={long?24:30}>{v}</text>
-      </g>;
-    })}
-    {items.map((v,i)=>{
-      const x=binX(i,items.length),width=724/items.length;
-      return <g key={i}>
-        <rect x={x-width/2} y="243" width={width} height="84" rx="12"
-          fill={i<s?fills[i]:'#f2f7f8'} stroke={i===step?green:'#99b9c4'} strokeWidth={i===step?4:2}/>
-        <text x={x} y={ranges.length?277:295} fontSize="31">{v}</text>
-        {ranges[i]&&<text x={x} y="311" fontSize="26">{ranges[i]}</text>}
-      </g>;
-    })}
-  </g>;
+  return pen(0, {
+    ink,
+    content: g.data.map((v,i)=>{
+        const group=binIndex(t,g,v),x=30+(i%n+.5)*w,y=10+(Math.floor(i/n)+.5)*h;
+        const on=group<s,active=on&&s<=group+1;
+        const long=String(v).length>=3&&typeof v==='string';
+        return pen(1, {
+          i, x: x-w/2+3, y: y-h/2+3, width: w-6, height: h-6, fill: on?fills[group]:'#edf3f5',
+          stroke: active?green:'none', x2: x-w/2+22, y2: y, content: g.ids?.[i]??i+1, x3: x, long, v,
+        });
+      }),
+    content2: items.map((v,i)=>{
+        const x=binX(i,items.length),width=724/items.length;
+        return pen(2, {
+          i, x: x-width/2, width, fill: i<s?fills[i]:'#f2f7f8', stroke: i===step?green:'#99b9c4', active: i===step,
+          x2: x, active2: ranges.length, v, content: ranges[i]&&pen(3, { x, content: ranges[i] }),
+        });
+      }),
+  });
 }
 function Scratch({tool:t,group:g}:{tool:Frequency;group:Sample}){
   const names=binNames(t),ranges=t.names?limitsOf(g):[];

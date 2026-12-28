@@ -1,4 +1,5 @@
 /** 钟面与时间带相连。答卷空钟只标当前试拨的读数，作息草稿只留在当前讲解。 */
+import type { MathPanel } from './book-math-pen.ts';
 import { useState } from 'react';
 import { clockCenter,clockPeriod,clockProgress,clockText,dayX,dayY,handPoints,timeLength,type DayClock } from '../../schema/book-math-day-clock.ts';
 import { handEnd } from '../../schema/book-math-turn-series.ts';
@@ -40,22 +41,23 @@ function Band({minute,spans}:{minute:number;spans:{from:number;now:number}[]}){
   </g>;
 }
 
-export function DayClockPicture({tool:t,step,fraction}:{tool:DayClock;step:number;fraction:number}){
+export function DayClockPicture({ pen, tool: t, step, fraction }: MathPanel<DayClock>) {
   const s=step+fraction,{tracks,position,minute}=clockProgress(t,s),v=t.view;
   const read=v.mode==='read',done=s>=tracks.length+2;
   const digital=clockText(minute),ordinary=clockPeriod(minute)+' '+clockText(minute,true);
   const text=read&&v.to==='24时'?ordinary:digital;
   const duration=tracks.reduce((sum,r)=>sum+r.now-r.from,0);
   const result=read?v.to==='24时'?digital:ordinary:'经过 '+timeLength(duration);
-  return <g textAnchor="middle">
-    <Face m={minute}/>
-    <text x="533" y="75" fontSize="49" fill={ink}>{text}</text>
-    <rect x="331" y="101" width="404" height="79" rx="17" fill="#eaf4f1"/>
-    <text x="533" y="154" fontSize="39" fill={green}>{done?result:read?v.to==='24时'?'24时计时法 ？':'普通计时法 ？':'经过多久 ？'}</text>
-    {read&&s>=2&&<text x="533" y="218" fontSize="27" fill={blue}>{minute===720?'正午':minute===1440?'次日 0 时':
-      minute>720?'正午以后':'正午以前'}</text>}
-    <Band minute={position} spans={tracks}/>
-  </g>;
+  return pen(0, {
+    content: <Face m={minute}/>, ink, text, green,
+    content2: done?result:read?v.to==='24时'?'24时计时法 ？':'普通计时法 ？':'经过多久 ？',
+    content3: read&&s>=2&&pen(1, {
+        blue,
+        content: minute===720?'正午':minute===1440?'次日 0 时':
+          minute>720?'正午以后':'正午以前',
+      }),
+    content4: <Band minute={position} spans={tracks}/>,
+  });
 }
 
 // 刻度条每五分钟一步，细调按钮能停在每一分钟。00:00 与 24:00 保留为不同的停点。

@@ -2,6 +2,7 @@
  * 从同一顶点展开两条边。比角时移动整把三角尺，让直角的一条边和图中射线重合。
  * 图中的角只标弧或直角记号，大小由张口判断，三上还不需要读度数。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { angleDiagram, polar, type Angle } from '../../schema/book-math-angle.ts';
 import { along } from '../../schema/book-math-straight.ts';
@@ -69,7 +70,7 @@ function FoldRight({progress}:{progress:number}) {
   </g>;
 }
 
-export function AnglePicture({tool,step,fraction}:{tool:Angle;step:number;fraction:number}){
+export function AnglePicture({ pen, tool, step, fraction }: MathPanel<Angle>) {
   const {first,last,center:c,start,sense,radius,at,fan,square}=angleDiagram(tool);
   const compare=tool.mode==='比角',compose=tool.mode==='拼角';
   const progress=step+fraction, f=(n:number)=>Math.max(0,Math.min(1,progress-n));
@@ -81,26 +82,25 @@ export function AnglePicture({tool,step,fraction}:{tool:Angle;step:number;fracti
   const spot=at(tool.opening/2,.37);
   const box=polar(at(0,.115),radius*.115,start+sense*90);
   const placed=progress>=reveal;
-  return <g fill={ink} textAnchor="middle">
-    {square && (compare || !placed) && <TriSquare c={along([658,177],c,moved)}
-      size={109+(.83*radius-109)*moved} start={start} sign={sense}/>}
-    {compose && <>
-      {f(1)>0 && <Wedge c={c} start={start} turn={sense*tool.split!} r={radius*f(1)} shade="#ffe1ac"/>}
-      {second>0 && <Wedge c={c} start={start+sense*tool.split!} turn={sense*(tool.opening-tool.split!)}
-        r={radius*second} shade="#aae4d7"/>}
-    </>}
-    {(compare || f(1)>0) && <path d={line(c,along(c,first,compare?1:f(1)))} fill="none" stroke={compare && progress<2?ink:teal}
-      strokeWidth="6" strokeLinecap="round"/>}
-    {second>0 && <path d={line(c,along(c,last,second))} fill="none" stroke={compare?ochre:teal} strokeWidth="6" strokeLinecap="round"/>}
-    {placed && <path d={right && square ? line(at(0,.115),box,at(90,.115)):arc(c,radius*.23,start,sense*tool.opening)}
-      stroke={ochre} strokeWidth="4.5" fill="none"/>}
-    {placed && tool.numbered && <text x={spot[0]} y={spot[1]+9} fill={ochre} fontSize="26">1</text>}
-    {square && moved===1 && <g fontSize="26" fill={ink}>
-      <text x="636" y="124" fill={teal}>顶点重合</text>
-      {progress>=2 && <text x="636" y="176">一条边重合</text>}
-      {placed && <text x="636" y="228" fill={ochre}>{compare?'再看另一条边':'标上直角记号'}</text>}
-    </g>}
-    <circle cx={c[0]} cy={c[1]} r="8" fill={ochre}/>
-    {tool.vertex && <text x={c[0]} y={c[1]+42} fontSize="30" fontStyle="italic">{tool.vertex}</text>}
-  </g>;
+  return pen(0, {
+    ink,
+    content: square && (compare || !placed) && <TriSquare c={along([658,177],c,moved)}
+        size={109+(.83*radius-109)*moved} start={start} sign={sense}/>,
+    content2: compose && <>
+        {f(1)>0 && <Wedge c={c} start={start} turn={sense*tool.split!} r={radius*f(1)} shade="#ffe1ac"/>}
+        {second>0 && <Wedge c={c} start={start+sense*tool.split!} turn={sense*(tool.opening-tool.split!)}
+          r={radius*second} shade="#aae4d7"/>}
+      </>,
+    content3: (compare || f(1)>0) && pen(1, { d: line(c,along(c,first,compare?1:f(1))), stroke: compare && progress<2?ink:teal }),
+    content4: second>0 && pen(2, { d: line(c,along(c,last,second)), stroke: compare?ochre:teal }),
+    content5: placed && pen(3, {
+        d: right && square ? line(at(0,.115),box,at(90,.115)):arc(c,radius*.23,start,sense*tool.opening), ochre,
+      }),
+    content6: placed && tool.numbered && pen(4, { x: spot[0], y: spot[1]+9, ochre }),
+    content7: square && moved===1 && pen(5, {
+        ink, teal, content: progress>=2 && pen(6),
+        content2: placed && pen(7, { ochre, content: compare?'再看另一条边':'标上直角记号' }),
+      }),
+    cx: c[0], cy: c[1], ochre, content8: tool.vertex && pen(8, { x: c[0], y: c[1]+42, vertex: tool.vertex }),
+  });
 }

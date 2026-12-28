@@ -83,6 +83,7 @@ export type LessonPicture =
   | ({ kind: 'objects'; item: 'cake'; material: CakeMaterial } & CakeDiagram);
 
 export interface LessonFrame {
+  drawing?: import('./math-drawing.ts').MathDrawing;
   step: number;
   phase: SquarePhase;
   speech: string;

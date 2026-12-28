@@ -1,4 +1,5 @@
 /** 纸背用白色，展开时保留折痕。开口处和盖住的一片不能混淆，方格分割只示范其中一种。 */
+import type { MathPanel } from './book-math-pen.ts';
 import {useState} from 'react';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {corner,cutOutline,flapAt,oldFlap,partsOfSix,sixCorners,sixGrid,type PaperArea} from '../../schema/book-math-paper-area.ts';
@@ -43,16 +44,16 @@ function Dissect({p}:{p:number}){
     </g>
   </g>;
 }
-export function PaperAreaPicture({tool:t,step,fraction}:{tool:PaperArea;step:number;fraction:number}){
+export function PaperAreaPicture({ pen, tool: t, step, fraction }: MathPanel<PaperArea>) {
   const p=step+fraction,grid=t.task==='格点六边形',cut=t.task==='剪去一角';
   const lift=Math.max(0,Math.min(1,p-2));
   const note=grid?['一小格1平方厘米','同一行的顶点','中间分出正方形','三块三角形','逐块相加']:
     cut?['一张正方形纸','找到两个中点','沿线剪开','只减去一块','整张减去一角']:
       ['原来的长方形','底边相差多少','沿折痕翻过来','还盖住了一块','一共少了两块'];
-  return <g>
-    {grid?<Dissect p={p}/>:<Paper cut={cut} opened={cut?lift:1-lift} measure={p>=1}/>}
-    <text x="644" y="164" fill={blue} fontSize="27" textAnchor="middle">{note[Math.min(4,Math.floor(p))]}</text>
-  </g>;
+  return pen(0, {
+    content: grid?<Dissect p={p}/>:<Paper cut={cut} opened={cut?lift:1-lift} measure={p>=1}/>, blue,
+    content2: note[Math.min(4,Math.floor(p))],
+  });
 }
 export function PaperAreaLab({tool:t,ink,onChange,id,disabled}:{
   tool:PaperArea;ink:Point[][];id:string;disabled:boolean;onChange(v:Point[][]):void

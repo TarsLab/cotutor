@@ -2,6 +2,7 @@
  * 单式、复式和横向条形图共用零线。拖条用图内坐标反推读数，小屏也可逐格或逐个微调。
  * 课堂调查没有标准数据，图记在孩子的摆放稿里。给定数据的图按图例顺序交卷，预印直条不会被改动。
  */
+import type { MathPanel } from './book-math-pen.ts';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { barInk, barValues, chartFocus, chartGeometry, chartSlots, adjustBar, topOfChart, type BarChart } from '../../schema/book-math-bar-chart.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
@@ -70,23 +71,21 @@ function Graph({tool:t,values,lab,focus,active,progress=1,mask}:GraphProps){
   </g>;
 }
 
-export function BarChartPicture({tool:t,step,fraction}:{tool:BarChart;step:number;fraction:number}){
+export function BarChartPicture({ pen, tool: t, step, fraction }: MathPanel<BarChart>) {
   if(t.ask==='查表'&&t.catalog){
     const focus=t.series[Math.floor((step-1)/2)];
-    return <g textAnchor="middle" fill={ink} fontSize={26}>
-      <text x="400" y="40" fontSize="31">主名录 · 按批次查项目数</text>
-      {t.catalog.map((f,i)=><g key={i} transform={'translate('+(243+314*i)+' 0)'}>
-        <text y="78">{f.batch}（{f.year} 年）</text>
-        {f.rows.map(([name,n],j)=>{
-          const active=step>0&&(step-1)%2===i&&name===focus?.name;
-          return <g key={name} transform={'translate(0 '+(106+j*46)+')'}>
-            <rect x="-143" y="-20" width="286" height="42" rx="5" fill={active?'#ffe39a':'#e4f0f3'}/>
-            <text x="-128" y="10" textAnchor="start" fontSize={Math.min(26,162/name.length)}>{name}</text>
-            <text x="124" y="10" textAnchor="end">{n} 项</text>
-          </g>;
-        })}
-      </g>)}
-    </g>;
+    return pen(0, {
+      ink,
+      content: t.catalog.map((f,i)=>pen(1, {
+          i, transform: 'translate('+(243+314*i)+' 0)', batch: f.batch, year: f.year,
+          content: f.rows.map(([name,n],j)=>{
+              const active=step>0&&(step-1)%2===i&&name===focus?.name;
+              return pen(2, {
+                name, transform: 'translate(0 '+(106+j*46)+')', active, fontSize: Math.min(26,162/name.length), name2: name, n,
+              });
+            }),
+        })),
+    });
   }
   const order=chartFocus(t), i=step-(t.series.length>1?3:2), focus=order[i], build=t.ask==='作图';
   const values=chartSlots(t).map(s=>!build||s.given||order.indexOf(s.col)<=i?s.value:undefined);

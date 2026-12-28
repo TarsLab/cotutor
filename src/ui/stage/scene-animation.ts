@@ -4,7 +4,7 @@
  */
 import { linkScore, type Animation, type PaintHost } from '../../schema/animation-score.ts';
 import type { LandscapeDesign } from '../../schema/book-scene.ts';
-import { pixelLoop } from './scene-pixels.ts';
+import { beginPixelFrame, pixelLoop, pixelStorage } from './scene-pixels.ts';
 import * as ink from './garden-art.ts';
 import * as paint from './scene-watercolor.ts';
 import * as nature from './first-nature.ts';
@@ -24,7 +24,8 @@ function plain(v:V):V{
   return dict(Object.fromEntries(Object.entries(v).map(([k,x])=>[k,plain(x)])));
 }
 
-function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement){
+function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement,data:Animation){
+  const storage=pixelStorage(data.score);
   let pixels=0,objects=0,strokes=0,cells=0;
   function area(w:number,h:number) {
     if(!Number.isFinite(w)||!Number.isFinite(h)||w<0||h<0||w>4096||h>4096||
@@ -72,7 +73,10 @@ function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement){
     create(name,args){
       if(name==='Map')return new Map();
       if(name==='WeakMap')return new WeakMap();
-      if(name==='Float32Array')return new Float32Array(allocate(args[0]));
+      if(name==='Float32Array'){
+        const n=allocate(args[0]);
+        return storage(api,n,true)??new Float32Array(n);
+      }
       if(name==='Path2D' && (!args.length||typeof args[0]==='string'||args[0] instanceof Path2D)){
         const size=args[0] instanceof Path2D?pathSizes.get(args[0])??1:(args[0]?.length??0)+1;
         allocate(size);
@@ -106,6 +110,14 @@ function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement){
         if(++strokes>150_000)fail(k);
         if(k==='getImageData')area(a[2],a[3]);
         if(k==='createImageData')area(a[0],a[1]);
+        if((k==='createImageData'&&a.length===2)||(k==='getImageData'&&a.length===4)){
+          const [w,h]=a.slice(-2);
+          const view=Number.isInteger(w)&&Number.isInteger(h)&&storage(api,w*h);
+          if(view instanceof Uint8ClampedArray){
+            if(k==='getImageData')view.set(o.getImageData(a[0],a[1],w,h).data);
+            return new ImageData(view,w,h);
+          }
+        }
         return (o as V)[k](...a);
       }
       if(o instanceof HTMLCanvasElement&&k==='getContext'&&a[0]==='2d')return o.getContext('2d',a[1]);
@@ -150,6 +162,7 @@ function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement){
     },
   };
   const reset=()=>{
+    beginPixelFrame(api);
     pixels=objects=strokes=cells=0;
     viewport.innerWidth=window.innerWidth;
     viewport.innerHeight=window.innerHeight;
@@ -160,7 +173,7 @@ function adapter(canvas:HTMLCanvasElement,image:HTMLImageElement){
 
 export function createAnimation(canvas:HTMLCanvasElement,image:HTMLImageElement,design:LandscapeDesign,
     offset:number,height:number,data:Animation){
-  const {api,reset}=adapter(canvas,image);
+  const {api,reset}=adapter(canvas,image,data);
   const draw=linkScore(data,design.renderer)(api,canvas,image,plain(design.art),offset,height);
   return (time:number,elapsed:number,...args:(number|boolean|undefined)[])=>{
     reset();

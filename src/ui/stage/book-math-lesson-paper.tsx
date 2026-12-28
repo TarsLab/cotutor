@@ -64,6 +64,7 @@ import { EqualPanLab } from './book-math-equal-pan.tsx';
 import { AreaLettersLab } from './book-math-area-letters.tsx';
 import { GrowthRowsLab } from './book-math-growth-rows.tsx';
 import { PairGraphLab } from './book-math-pair-graph.tsx';
+import { AreaTransformLab } from './book-math-area-transform.tsx';
 import { SurveyProductLab } from './book-math-survey-product.tsx';
 import { DecimalProductLab, DotPaper } from './book-math-decimal-product.tsx';
 import { DecimalColumnLab, DecimalVerify } from './book-math-decimal-column.tsx';
@@ -202,7 +203,7 @@ function Listen({zone,start,voice,disabled}:{zone:string;start:number;voice?:Gri
 
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const sideRoom = new Set<MathTool['kind']>([
-  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'comparePoints', 'spinDial', 'cardMover', 'tryValues', 'equalPan', 'areaLetters', 'growthRows', 'pairGraph', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
+  'rateStrip', 'tierCost', 'decimalDivide', 'wholePortions', 'exchangeSheet', 'comparePoints', 'spinDial', 'cardMover', 'tryValues', 'equalPan', 'areaLetters', 'growthRows', 'pairGraph', 'areaTransform', 'decimalProduct', 'pace', 'areaStrip', 'linePair', 'setSquare', 'edgeSort', 'quadChange', 'paperBand', 'headingDial', 'campusMap',
   'topicTree', 'quad', 'crease', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan',
   'numberWorkshop', 'zooMap', 'paperAngle', 'tunnel', 'cage', 'cageTable', 'sumGrid', 'makeFormula', 'cubeViews', 'operationLaw', 'regroup', 'pairSeries', 'splitProduct', 'decimalTrack', 'decimalPaint', 'metricRank', 'runningScores', 'decimalShift', 'triangleHeight', 'triangleSort', 'stickTriangle', 'braceFrame', 'polygonFan', 'joinCorners', 'countTriangles', 'decimalColumn', 'rideRoutes', 'fallIntervals', 'symmetryAxes', 'gridMotion', 'axisDistance', 'foldStrip', 'shiftBoard', 'movePiece', 'meanPile', 'localWeek', 'stackedBars', 'lunchTray', 'lunchPoll', 'twoKinds', 'triangleCases', 'rectangleCount', 'cashBook', 'decimalPuzzle', 'patternBench', 'hundredWindow', 'quantity', 'basket',
   'productCards', 'digitGame', 'courier', 'barChart', 'placeValue', 'protractor', 'productPuzzle',
@@ -251,6 +252,7 @@ export function MathLessonPaper({ zone, plan, groups, field, draft, disabled, at
       {part.tool.kind === 'areaLetters' && <AreaLettersLab tool={part.tool}/>}
       {part.tool.kind === 'growthRows' && <GrowthRowsLab tool={part.tool}/>}
       {part.tool.kind === 'pairGraph' && <PairGraphLab tool={part.tool}/>}
+      {part.tool.kind === 'areaTransform' && <AreaTransformLab tool={part.tool}/>}
       {part.tool.kind === 'surveyProduct' && <SurveyProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}
       {part.tool.kind === 'decimalProduct' && (part.tool.work || part.tool.mode === '变倍' || part.tool.mode === '验算') &&
         <DecimalProductLab tool={part.tool} input={groups[group].map(id=>at(id))}/>}

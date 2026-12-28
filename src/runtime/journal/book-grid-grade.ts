@@ -27,7 +27,7 @@ import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
 import { dependsOnRow } from '../../schema/book-row-check.ts';
-import { decodeOral, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { decodeOral, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import { activitySource } from '../../memory/textbook-activities.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -47,8 +47,6 @@ export type { SquareSubmission, SquareRule };
 export { sameSquareGroup, squareInputs, squareRule };
 type Verdict = PaperVerdict | 'pending';
 type Result = { passed: string[]; medal: boolean; verdict?: Verdict; corrections?: string[]; openAnswers?: OpenAnswers; reason?: string };
-// 旧版三图凭据只有笔迹摘要。只在原格对应的标准值未变时承认。
-const original: SquareRule = { zone: SQUARES_ZONE, answers: new Map(SQUARES_CELLS.map((cell, i) => [SQUARES_PAGE + '.' + cell, ['32', '32', '25'][i]])) };
 
 const hash = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const digest = (ink?: Strokes) => ink?.length ? hash(ink) : '';
@@ -73,10 +71,7 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
     if (saved === paperProof(rule, group, sheet)) return true;
     if (dependsOnRow(rule.zone)) return false;
   }
-  // 已按原书两空完成的旧版保留原凭据，动笔改卷后重新整卷核对。
-  const ink = digest(sheet.cells[cell]);
-  return saved === receipt(rule, cell, ink) || (!rule.edition && saved === ink && rule.zone === original.zone &&
-    rule.answers.has(cell) && rule.answers.get(cell) === original.answers.get(cell));
+  return saved === receipt(rule, cell, digest(sheet.cells[cell]));
 }
 
 /** 在整题图上按格抄写。跳过误触的小点，回填时保留它的位置，避免和下一格错位。 */
@@ -106,7 +101,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
         result[i] = String(n);
       return [];
     }
-    const { l, r, t, b } = inkBounds(strokes);
+    const { t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
     const symbol = blank?.kind === 'text' || comparison || (relation?.model.kind === 'split' || !!sharing || !!times || !!explore) && kind === 'character';
     const horizontal = (symbol || kind === 'fact' || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
@@ -116,57 +111,26 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const singleLine = (blank?.kind === 'text' || sharing?.task === 'operators' || explore && symbol || times && (symbol || kind === 'fact')) && horizontal && strokes.length === 1;
     const normal = singleLine ? 0 : kind === 'equation' ? 12 : symbol ? 25 : 40;
     const floor = Math.min(normal, rule.inkFloors?.get(cells[i]) ?? normal);
-    return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
+    return b - t < floor || !(horizontal || vertical) ? [] : [i];
   });
   if (!visible.length) return result;
-  const one = visible.length === 1;
-  const legacyInput = async () => {
-    // 兼容尚未刷新、只交了原笔的旧页面。新版交卷图缺损时不能退回无上下文的认图方式。
-    const { createCanvas } = await import('@napi-rs/canvas');
-    const w = style === 'digits' ? one ? 576 : 432 : 800, h = one ? 384 : 256;
-    const canvas = createCanvas(w, h * visible.length), ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    visible.forEach(({ strokes, l, r, t, b }, i) => {
-      const k = Math.min(w * .875 / (r - l + 25), h * .82 / (b - t + 25));
-      ctx.save();
-      ctx.translate(w / 2, h * (i + .5));
-      ctx.scale(k, k);
-      ctx.translate(-(l + r) / 2, -(t + b) / 2);
-      ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.lineWidth = style === 'digits' ? 22 : Math.min(19, 10 / k);
-      for (const stroke of strokes) {
-        ctx.beginPath();
-        ctx.moveTo(...stroke[0]);
-        for (const pt of stroke) ctx.lineTo(...pt);
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-    return { image: { data: canvas.toBuffer('image/png'), mime: 'image/png' }, prompt: style === 'reasoning'
-      ? '从上到下原样抄录每一行的汉字、数字、运算符、等号、括号和单位，不计算、不纠错、不补字。看不清只写 ? 占一行。'
-      : style !== 'digits'
-      ? '白底图从上到下有' + visible.length + '行手写' + (style === 'mixed' ? '中文口诀、数字或乘除算式。保留原字、数字、乘号×、除号÷、等号=。'
-        : style === 'fact' ? '中文口诀、单个汉字或阿拉伯数字。汉字照写，数字照写。' : '乘法或除法算式。保留数字、乘号×、除号÷、等号=。') +
-        '每行原样抄写一行。不推算，不纠错，不补字，不编号。无法辨认或有涂改的行只写 ?，不要漏行。'
-      : one
-      ? '请逐字抄录白底图片上手写的一串阿拉伯数字。只输出原样数字 0 到 9，不要计算、解释或补字。有涂改、非数字、分行、空白或辨认不清时只输出 ?。'
-      : '图片从上到下有' + visible.length + '行手写阿拉伯数字。按顺序逐行原样抄录，每行只输出这一行的数字。遇到涂改、非数字、空白或辨认不清的行只写 ? 占一行。不要计算、解释、编号、补字或跳行。' };
-  };
+  // 只认孩子本次交来的题面。缺图时仍保留本机已读出的选择、手势和连线。
+  if (!paper) {
+    for (const i of visible) result[i] = null;
+    return result;
+  }
   const transcript = async () => {
-    if (paper && largePaper(paper)) return readLargePaper(paper, visible.map(({ i }) => cells[i]), model, look);
-    const input = paper
-      ? { image: paper.image, prompt: transcriptPrompt(zone, paper.fields, visible.map(({ i }) => cells[i])) }
-      : await legacyInput();
+    const ids = visible.map(i => cells[i]);
+    if (largePaper(paper)) return readLargePaper(paper, ids, model, look);
     const reply = await look({
       model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
-      ...input,
+      image: paper.image, prompt: transcriptPrompt(zone, paper.fields, ids),
     });
     if (!reply.ok) throw new Error('读图不可用');
     return reply.text.trim().split(/\r?\n/).map(line => line.trim());
   };
   const lines = await transcript();
-  if (lines.length === visible.length) visible.forEach(({ i }, j) => {
+  if (lines.length === visible.length) visible.forEach((i, j) => {
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
@@ -265,7 +229,7 @@ function rememberHelp(sheet: StoredBookInk, cell: string, help?: SquareHelp) {
 }
 
 /** 看讲解不交卷。退出讲解、换设备后再填同一空也保留看过的范围。 */
-export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule = original) {
+export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule) {
   const ids = Array.isArray(cell) ? cell : [cell];
   return updateSheet(root, activitySource(), pageNumber(rule.zone), sheet => {
     let changed = false;
@@ -275,11 +239,11 @@ export function rememberSquareHelp(root: string, cell: string | string[], help: 
 }
 
 /** 仅供老师。看过讲解不等于理解，识别通过也只证明得数。 */
-export async function squareHistory(root: string, cell: string, pages?: readonly ZonePage[]) {
+export async function squareHistory(root: string, cell: string, pages: readonly ZonePage[]) {
   const history: { help?: SquareHelp; accepted?: 'direct' | SquareHelp | 'unknown' } = {};
   const n = Number(cell.split('.')[0]), zone = questionAt(n, cell);
-  const sheet = pages?.find(p => p.page === n);
-  const rule = !pages ? original : sheet && zone && squareRule(sheet, zone);
+  const sheet = pages.find(p => p.page === n);
+  const rule = sheet && zone && squareRule(sheet, zone);
   if (!rule || !rule.answers.has(cell)) return history;
   await updateSheet(root, activitySource(), n, stored => {
     history.help = stored.squareHelp?.[cell];
@@ -340,7 +304,7 @@ export async function lessonGrades(root: string, sheets: readonly ZonePage[]) {
 }
 
 export async function gradeSquares(root: string, page: Paper, model: string, look: Look,
-  submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original, work?: Strokes, oral?: string, paper?: AnswerSheet): Promise<Result> {
+  submission: SquareSubmission | SquareSubmission[] | undefined, rule: SquareRule, work?: Strokes, oral?: string, paper?: AnswerSheet): Promise<Result> {
   const source = page.notebook!.source, n = pageNumber(rule.zone);
   const items = !submission ? [] : Array.isArray(submission) ? submission : [submission];
   const groups = submittedGroups(rule, items, paper?.fields);

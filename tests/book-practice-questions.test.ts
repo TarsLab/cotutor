@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bookGuideAreas } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { activities } from '../src/schema/book-activity-data.ts';
+import { activities } from './_book-current.ts';
 import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
-import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { pageParts, PAGE_STARTS } from '../src/schema/book-squares.ts';
+import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
+import { PageStageSchema } from '../src/schema/book-stage.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
 import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, pianoCells, practicePage } from '../src/ui/stage/book-practice-questions.ts';
@@ -35,7 +36,6 @@ function copy(from: string, id: string) {
     plan.starts = plan.starts.map(n => n ? n + 1 : 0);
   }
   activities[id] = plan;
-  PAGE_STARTS[id] = plan.starts;
   guides.push(area);
   return area;
 }
@@ -89,6 +89,10 @@ assert.deepEqual(pageQuestionBox(jump, parts[5]), [20, 200, 390, 260]);
 const single = illustrationPlan(fact.id)!;
 assert.ok(single.task === 'fact');
 single.facts[0] = [6, 1];
+const [entry] = fact.script.follow!.entries;
+assert.ok(entry.kind === 'page');
+const { frames, ...picture } = pageLayout(fact.id, 0)!;
+entry.stage = PageStageSchema.parse({ picture, beats: frames });
 const lesson = pageGuide(fact.id, 0, fact.script.follow)!;
 const motion = pageGesture(lesson, lesson.frames[0])!.action;
 assert.ok(motion.to[0] > motion.from[0]);

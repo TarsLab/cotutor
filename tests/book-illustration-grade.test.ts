@@ -1,11 +1,11 @@
 /**
  * 在测试进程的公开索引里另放一页，换掉题号、格名和数值。家用服务应能按新题面
- * 批改、撤回和提问。取旧讲稿作测试夹具时，错误示范不能单独充当正确答案。
+ * 批改、撤回和提问。改用正式讲稿的题面后，错误示范不能单独充当正确答案。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { changeDiagram } from './_book-illustration-diagrams.ts';
-import { activities } from '../src/schema/book-activity-data.ts';
+import { activities } from './_book-current.ts';
 import type { BookInk, BookPracticePosition, Zone, ZonePage } from '../src/schema/index.ts';
 
 const page = 145;
@@ -73,11 +73,14 @@ const { lessonDrawing } = await import('../src/schema/book-lesson-steps.ts');
 const { openFormat, readOpenPaper } = await import('../src/runtime/journal/book-open-grade.ts');
 const { transcriptPrompt } = await import('../src/runtime/journal/book-hand-in.ts');
 const { GuideActivitySchema } = await import('../src/schema/book-activity-source.ts');
-const { drawingFollow } = await import('./_book-layout.ts');
+const { addStage, drawingFollow } = await import('./_book-layout.ts');
 const { mathLesson } = await import('./_book-math-paper.ts');
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(readFileSync(file, 'utf8'));
 const source = pack.content.pages.flatMap(p => p.zones.flatMap(z => z.children ?? [z]));
+const attach = (q: Zone) => addStage({ ...pack.content, pages: [{
+  page, printed: 117, name: '117', kind: '正文', base: 'a'.repeat(64), zones: [q],
+}] });
 const sheet: ZonePage = { page, zones: [] };
 for (const [old, zone, , answers] of cases) {
   const { kind, box, teacher, regions, explanation } = structuredClone(source.find(z => z.id === old)!);
@@ -100,14 +103,6 @@ for (const [old, zone, , answers] of cases) {
   if (activity.task === 'keys') {
     const paper = ['白键　6 × 4 = 24（个）', '黑键　3 × 4 = 12（个）'];
     for (const step of explanation.methods[0].steps) if (step.paper) step.paper = paper.shift();
-    const guide = pageGuide(zone, 0, drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit)));
-    assert.ok(guide?.kind === 'keys' && guide.octaves === 4);
-    assert.deepEqual(guide.keyboard, { white: 6, black: [1, 3, 4] });
-    const black = pageGesture(guide, guide.frames[2])!;
-    assert.equal(black.action.to[0], black.area.right * 4 / 6);
-    const swipe = pageGesture(guide, guide.frames[4])!;
-    assert.equal(swipe.action.from[0], swipe.area.right / 8);
-    assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
   }
   if (activity.task === 'cake') {
     assert.deepEqual(lessonDrawing(zone, 0)?.picture, { kind: 'objects', item: 'cake', groups: 5, berries: 2, slices: 8, material: activity.material });
@@ -134,6 +129,19 @@ for (const [old, zone, , answers] of cases) {
   }
   const q: Zone = { id: zone, label: method, kind, box, teacher, regions, explanation };
   explanation.follow = drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit), demos[zone]);
+  if (activity.task === 'keys')
+    assert.equal(pageGuide(zone, 0, explanation.follow), undefined, '没有编排时不能只凭题号回放');
+  if (activity.task !== 'grid') attach(q);
+  if (activity.task === 'keys') {
+    const guide = pageGuide(zone, 0, explanation.follow);
+    assert.ok(guide?.kind === 'keys' && guide.octaves === 4);
+    assert.deepEqual(guide.keyboard, { white: 6, black: [1, 3, 4] });
+    const black = pageGesture(guide, guide.frames[2])!;
+    assert.equal(black.action.to[0], black.area.right * 4 / 6);
+    const swipe = pageGesture(guide, guide.frames[4])!;
+    assert.equal(swipe.action.from[0], swipe.area.right / 8);
+    assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
+  }
   assert.deepEqual(compileActivity(page, q, 117), activities[zone], zone);
   sheet.zones.push(q);
   const rule = squareRule(sheet, zone);
@@ -201,6 +209,7 @@ for (const [, zone, , answers] of quantities) {
   const [q] = mathLesson(zone, plan, lines).zones;
   q.teacher!.activity = GuideActivitySchema.parse(q.teacher!.activity);
   q.explanation!.follow = drawingFollow(zone, q.teacher!.teaching!.parts.map(p => p.hit), demos[zone]);
+  attach(q);
   assert.deepEqual(compileActivity(page, q, 117), plan);
   const start = q.explanation!.follow.entries[0];
   assert.ok(start.kind === 'lesson');

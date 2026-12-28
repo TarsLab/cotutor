@@ -4,7 +4,7 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
- * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。旧包另给本课 legacyFollow。
+ * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,landscapeOnly?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取原页插图、远近水声和可选的动景设计。
  * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。

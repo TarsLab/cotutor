@@ -5,16 +5,15 @@
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkSharing, checkSharingChoice, sharingAnswers } from '../src/runtime/journal/book-sharing-grade.ts';
-import { bookActivities, sharingLessonPlan, type SharingLessonPlan } from '../src/schema/book-activity.ts';
+import { sharingLessonPlan, type SharingLessonPlan } from '../src/schema/book-activity.ts';
 import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { sharingLessonLayoutSteps } from '../src/schema/book-sharing-lesson.ts';
 import { publicSharing, type SharingMaterial } from '../src/schema/book-sharing-source.ts';
 import { checkInk, sharingTasks, type SharingTask } from '../src/schema/book-sharing-tasks.ts';
 import { mathLesson } from './_book-math-paper.ts';
+import { activities } from './_book-current.ts';
 
 const changed: { [K in SharingTask]: [Partial<SharingMaterial[K]>, string] } = {
   outing: [{ biscuits: [2, 5], oranges: [16, 4], candy: [3, 6] }, ''],
@@ -59,7 +58,7 @@ const changed: { [K in SharingTask]: [Partial<SharingMaterial[K]>, string] } = {
 };
 
 const plans: Record<string, SharingLessonPlan> = {};
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'sharingLesson') continue;
   const p = structuredClone(original), id = '新题-' + p.task;
   p.page = 108;
@@ -71,22 +70,21 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.ok(GuideActivitySchema.safeParse(source).success, id);
   assert.deepEqual(publicSharing(source, {}), source);
   assert.equal(publicSharing({ ...source, material: { ...source.material, answers: [] } }, {}), undefined);
-  const missing = normalizedActivity(id, { ...source, material: undefined });
-  assert.ok(missing.layout === 'sharingLesson' && !publicSharing(missing, {}));
+  assert.equal(publicSharing({ ...source, material: undefined }, {}), undefined, id);
   for (const [k, v] of Object.entries(p.material)) {
     if (Array.isArray(v)) assert.equal(publicSharing({ ...source, material: { ...p.material, [k]: [] } }, {}), undefined, id + k);
   }
   const script = mathLesson(zone, original, []).zones[0].explanation!;
-  const follow = initialFollow(zone, script);
+  const follow = script.follow!;
   if (original.task === 'carrots') {
     const step = script.methods[0].steps[0];
     step.paper = '5 × 6 ＝ 30　30 ÷ 6 ＝ 5';
-    assert.ok(publicSharing(original, { ...script, follow }));
+    assert.ok(publicSharing(original, script));
     step.paper = '5 × 6 ＝ 30　30 ÷ 5 ＝ 5';
-    assert.equal(publicSharing(original, { ...script, follow }), undefined, '第二道主讲算式与图不符');
+    assert.equal(publicSharing(original, script), undefined, '第二道主讲算式与图不符');
     delete step.paper;
     step.tool = { kind: 'share', each: 4 };
-    assert.equal(publicSharing(original, { ...script, follow }), undefined, '主讲分物与题图不符');
+    assert.equal(publicSharing(original, script), undefined, '主讲分物与题图不符');
   }
   assert.ok(publicSharing(original, { follow }), zone);
   assert.equal(publicSharing(source, { follow }), undefined, id + ' 沿用了旧示范');

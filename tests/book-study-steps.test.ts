@@ -2,10 +2,10 @@
  * 复习课逐问走一遍。检查配音、手势和揭晓时机，尤其是整表展示、单格求助、
  * 留给孩子口头交流的活动不能互相串用帮助记录。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { studyPlan } from '../src/schema/book-activity.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { divisionPositions } from '../src/schema/book-study.ts';
 import { tableAt, triangleAt } from '../src/schema/book-study-steps.ts';

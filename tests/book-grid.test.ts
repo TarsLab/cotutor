@@ -1,9 +1,8 @@
-/** 随书讲稿只声明入口，教具跟随同一问的原图和示范。制作样例与旧包都走装包时的校验。 */
+/** 随书讲稿只声明入口，教具跟随同一问的原图和示范。未声明的工具不按图猜测。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stepChange, stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import {
   BookExplanationSchema, BookGridToolSchema, explanationProblems, practiceGrid, type BookExplanation,
 } from '../src/schema/index.ts';
@@ -96,23 +95,9 @@ const q = content.pages.find(p => p.printed === 76)!.zones[0].children![2];
 const real = q.explanation!;
 assert.deepEqual(real.methods[0].steps.flatMap(s => s.grid?.tool ?? []), ['rows', 'slide', 'cut']);
 assert.deepEqual(explanationProblems(real, q.regions ?? []), []);
-const old = structuredClone(real);
-for (const s of old.methods[0].steps) if (s.grid) delete s.grid.tool;
-assert.deepEqual(modes(old), ['rows', undefined, 'slide', undefined, undefined, 'stair', undefined, undefined, undefined]);
-for (const start of [0, 2, 5]) {
-  const tool = practiceGrid(real, start)!;
-  assert.deepEqual(tool, legacyGrid(tool.mode));
-  assert.deepEqual(practiceGrid(old, start), tool);
-}
+assert.deepEqual([0, 2, 5].map(start => practiceGrid(real, start)?.mode), ['rows', 'slide', 'stair']);
 const missing = structuredClone(real);
-delete missing.methods[0].steps[0].grid!.tool;
-assert.equal(practiceGrid(missing, 0), undefined);
-const shortened = structuredClone(old);
-shortened.methods[0].steps[0].partSteps = 1;
-assert.equal(practiceGrid(shortened, 0), undefined);
-old.methods[0].steps[1].grid!.lit!.pop();
-old.methods[0].steps[3].grid!.moves!.pop();
-old.grids!.右图.cut!.to[0]++;
-assert.ok(modes(old).every(m => !m));
-check('人教二上第 76 页新旧讲稿开出相同三幅原图。新稿没声明的小问不借用旧规则', true);
+for (const s of missing.methods[0].steps) if (s.grid) delete s.grid.tool;
+assert.ok(modes(missing).every(m => !m));
+check('方格三图只按稿中声明的工具开出', true);
 done();

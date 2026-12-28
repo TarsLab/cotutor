@@ -2,10 +2,10 @@
  * 单元练习从题号串讲到示范，原书小问也能单独定位。核对配音、跟做落点、
  * 教学中的中间值，以及孩子看过的示范究竟属于哪几格。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { reviewPlan } from '../src/schema/book-review.ts';
 const cardX = (i: number) => 64 + 112 * i;

@@ -1,17 +1,17 @@
 /** 第 84、89、97 页的三张口算表用相同流程。核对版面次序、讲稿、示范和交卷的位置。 */
+import { PAGE_STARTS, guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { shortenExercises } from './_book-short-exercises.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { compileActivity } from '../src/memory/textbook-activity-index.ts';
-import { followFrames, initialFollow } from '../src/schema/book-follow.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { parseArithmetic } from '../src/schema/book-arithmetic.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { multiplicationFact, num } from '../src/schema/book-lesson-story.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { PAGE_STARTS, pageParts } from '../src/schema/book-squares.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
 import type { Zone } from '../src/schema/zones.ts';
 
 assert.equal(multiplicationFact(2, 5), '二五一十');
@@ -67,7 +67,7 @@ function verify(id: string, expected: number[]) {
   if (id === other) for (const rows of [[1], [1, 1, 1], [1, 3, 2], [9, 3], [10, 2]]) {
     const copy = structuredClone(q), script = copy.explanation!;
     copy.id = '口算加练';
-    script.follow = initialFollow(id, script);
+    script.follow = structuredClone(guides[id]);
     shortenExercises(copy, rows);
     if (rows[0] === 10) {
       assert.throws(() => compileActivity(page, copy), /作答格过多/);

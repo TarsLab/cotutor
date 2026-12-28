@@ -1,17 +1,16 @@
 /**
  * probe-book-gestures 的浏览器入口。实际挂载孩子端的连续跟学和每次保留的板书。
- * 按教具布局准备临时分句，省去配音与等候时间。暂停和恢复仍由真实纸面的滚动控制。
+ * 使用本地测试题随附的编排，省去配音与等候时间。暂停和恢复仍由真实纸面的滚动控制。
  */
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { PAGE_STARTS, PIANO_ZONE, pageGroups } from '../src/schema/book-squares.ts';
+import { PIANO_ZONE, pageGroups } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
-import { drawingFollow } from '../tests/_book-layout.ts';
+import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
-import { useLegacyLesson } from '../src/ui/stage/book-math-modules.ts';
 import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
 import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
 
@@ -33,17 +32,18 @@ const voice = {
 
 // 第 76 页的专用画面由原书探针另验。从单空进入的支线没有前页。
 const lessons = [];
-const probeScript = zone => drawingFollow(zone, PAGE_STARTS[zone].map(start => '入口' + start));
+const { activities, guides } = __BOOK_TEST_DATA__;
+bindBookActivities(() => activities);
+const PAGE_STARTS = Object.fromEntries(Object.entries(activities).map(([zone, q]) => [zone, q.starts]));
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   if (pageTool(zone) === 'grid' || pageLayout(zone, 0)) continue;
-  const script = probeScript(zone);
+  const script = guides[zone];
   const order = [];
   for (let i = 0; i !== undefined; i = nextGuideStart(zone, i)) order.push(i);
   for (const start of starts) lessons.push({ zone, start, script, past: order.slice(0, Math.max(0, order.indexOf(start))) });
 }
 
 async function render(lesson, visit) {
-  await useLegacyLesson.preload();
   const { zone, start, script } = lesson;
   const { picture, frames } = lessonDrawing(zone, start);
   const expected = script.entries[PAGE_STARTS[zone].indexOf(start)].frames.at(-1).demo;
@@ -120,7 +120,7 @@ window.probe = {
   },
   piano() {
     flushSync(() => root.render(createElement(PageGuide, {
-      zone: PIANO_ZONE, start: 0, script: probeScript(PIANO_ZONE), voice, onReview: noop, onProgress: noop, onClose: noop,
+      zone: PIANO_ZONE, start: 0, script: guides[PIANO_ZONE], voice, onReview: noop, onProgress: noop, onClose: noop,
     })));
     return pageLayout(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
   },

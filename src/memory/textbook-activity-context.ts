@@ -5,7 +5,7 @@ import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 
 export const local = new AsyncLocalStorage<{ plans: BookActivities; source: string }>();
 bindBookActivities(() => local.getStore()?.plans);
-// 旧三图接口没有册参数。按课调用时，笔迹、讲稿和旧版兼容判断共用一次绑定。
+// 按课作用域隔离笔迹与题面，同号题不能跨册读取。
 export const activitySource = () => local.getStore()?.source ?? SQUARES_SOURCE;
 
 export function withBookActivities<T>(plans: BookActivities, run: () => T, source = SQUARES_SOURCE): T {

@@ -3,6 +3,7 @@
  * 批改用临时原页与模拟转录，整册内容另由 scripts/book-activities.ts --check 检查。
  */
 import assert from 'node:assert/strict';
+import { testSheet } from './_book-answer-sheet.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ import { blankSizes, gradingRows } from '../src/runtime/journal/book-grade-rules
 import { activityPlan } from '../src/schema/book-activity.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { guides, lessonFrames, sources } from './_book-current.ts';
 import { pageParts, lessonExtras, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type Zone, type ZonePage } from '../src/schema/index.ts';
 
@@ -46,19 +47,20 @@ for (const zone of zones) assert.ok(activityPlan(zone), zone);
 assert.equal(zones.flatMap(pageParts).length, 20);
 assert.equal(Object.values(answers).flat().length, 25);
 function make(zone: string): ZonePage {
-  const { page, kind, method, starts, ...a } = structuredClone(activityPlan(zone)!);
+  const { page, kind, method, starts } = activityPlan(zone)!;
+  const a = GuideActivitySchema.parse(sources[zone]), follow = structuredClone(guides[zone]);
   const ids = a.groups.flat();
-  const parts = starts.map(i => ({
-    hit: '入口' + i, focus: '分清第' + i + '个目标', facts: ['核对数量'], needs: '数数', difficulty: '找一组',
+  const parts = starts.map((i, index) => ({
+    hit: follow.entries[index].hit, focus: '分清第' + i + '个目标', facts: ['核对数量'], needs: '数数', difficulty: '找一组',
     misconception: '把总数当作一组', evidence: '能解释分法',
     approaches: [{ name: '看图', when: '有疑问', check: '指一组', hint: '先看这里', stop: '等孩子说' }],
   }));
   const q: Zone = {
     id: zone, label: zone, kind, box: [100, 100, 900, 600],
-    teacher: { prep: [{ method, goal: '旧稿提示', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
-      activity: GuideActivitySchema.parse(a), teaching: { intent: '能说明理由', parts } },
+    teacher: { prep: [{ method, goal: '整题提示', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
+      activity: a, teaching: { intent: '能说明理由', parts } },
     regions: ids.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'blank' })),
-    explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
+    explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const j = starts.indexOf(i);
       if (j < 0) return { say: '说一说' };
       const write = a.fields[j].filter(n => !a.fields.slice(j + 1).some(row => row.includes(n)))
@@ -86,16 +88,17 @@ for (const zone of zones) {
       assert.doesNotMatch(current.where, /从左到右各有/);
       assert.deepEqual(current.teacher.filter(x => x.includes('个目标')).length, 1);
       assert.ok(current.teacher.join('').includes('分清第' + part.start + '个目标'));
-      assert.doesNotMatch(current.teacher.join(''), /旧稿提示/);
+      assert.doesNotMatch(current.teacher.join(''), /整题提示/);
     }
     const text = at('write').where;
     if (zone === '34-3' && part.start === 6) assert.match(text, /各有0、0、0、0、2、0根，未分22根/);
     if (zone === '42-3' && part.start === 4) assert.match(text, /除法算式/);
   }
-  q.teacher!.teaching!.parts.pop();
+  const removed = q.teacher!.teaching!.parts.pop()!;
   assert.equal(squareRule(sheet, zone), undefined);
+  q.teacher!.teaching!.parts.push(removed);
   delete q.teacher!.activity;
-  assert.equal(squareRule(sheet, zone), undefined, '旧稿不接到新交互');
+  assert.equal(squareRule(sheet, zone), undefined, '缺少题面不能批改');
 }
 
 // 附卷没有原书区域来约束格名，编译时也要拒绝写字接口无法接收的键。
@@ -135,7 +138,7 @@ try {
     const submit = (text: string) => gradeSquares(root, page, '模拟', async o => {
       assert.doesNotMatch(o.prompt, /四六二十四|24÷|4×6|五六三十/);
       return { ok: true, text, ms: 1 };
-    }, items, rule);
+    }, items, rule, undefined, undefined, testSheet(rule, items));
     assert.equal((await submit(answers[zone].join('\n'))).verdict, 'pending', '没落笔不能给勋章');
     await updateSheet(root, SQUARES_SOURCE, sheet.page, s => {
       for (const r of items) s.cells[r.cell] = r.strokes;

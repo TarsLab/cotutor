@@ -5,16 +5,15 @@
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkTimes, checkTimesMove, timesAnswers, timesProblem } from '../src/runtime/journal/book-times-grade.ts';
-import { bookActivities, timesLessonPlan, type TimesLessonPlan } from '../src/schema/book-activity.ts';
+import { timesLessonPlan, type TimesLessonPlan } from '../src/schema/book-activity.ts';
 import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { timesLessonLayoutSteps } from '../src/schema/book-times-lesson.ts';
 import { publicTimes, type TimesMaterial } from '../src/schema/book-times-source.ts';
 import { timesTasks, type TimesTask } from '../src/schema/book-times-tasks.ts';
 import { mathLesson } from './_book-math-paper.ts';
+import { activities } from './_book-current.ts';
 
 const changed: { [K in TimesTask]: [Partial<TimesMaterial[K]>, string, string[]?] } = {
   park: [{ rows: [[2, 4], [3, 3], [4, 4], [5, 3]] }, ''],
@@ -70,13 +69,26 @@ const changed: { [K in TimesTask]: [Partial<TimesMaterial[K]>, string, string[]?
   frogs: [{ counts: [3, 4], end: 5, parts: [['只眼睛', 2], ['张嘴', 1], ['条腿', 4]] }, '6 3 12 8 4 16'],
   desks: [{ pair: [4, 3] }, ''],
   pouch: [{ buy: [2, 4] }, ''],
-  stationery: [{ items: [['直尺', 2, '把'], ['书包', 9, '个'], ['彩笔', 3, '支'], ['练习本', 4, '本']], buy: [1, 2], example: [0, 5] }, '自拟问题 相应答数'],
-  paint: [{ buy: [2, 5] }, '6×5=30 30 自拟问题 相应答数'],
+  stationery: [{ items: [
+    { name: '直尺', price: 2, units: ['把'] }, { name: '书包', price: 9, units: ['个'] },
+    { name: '彩笔', price: 3, units: ['支'] }, { name: '练习本', price: 4, units: ['本'] },
+  ], questions: [{ kind: 'pose', prompt: '再提一个用乘法解决的问题并解答。', operation: 'multiply',
+    example: { item: 0, count: 5 }, exclude: [{ item: 1, count: 2 }], separate: true }] }, '自拟问题 相应答数'],
+  paint: [{ questions: [
+    { kind: 'cost', item: 2, count: 5, buyer: '小丽', observe: true, form: 'equation' },
+    { kind: 'pose', prompt: '再提一个用乘法解决的问题并解答。', operation: 'multiply', example: { item: 0, count: 3 } },
+  ] }, '6×5=30 30 自拟问题 相应答数'],
   tiles: [{ pair: [4, 5] }, '4×5=20 20'],
   forest: [{ strokes: 3, base: '口', words: [['品', [[160, 80], [80, 240], [220, 240]]], ['吕', [[510, 80], [510, 240]]]] }, '3×3=9 9 3×5=15 15'],
   bouquets: [{ each: 4, flowers: [['红花', 4], ['黄花', 5]] }, '4+5=9 9 4×5=20 20'],
-  food: [{ items: [['烤红薯', 6, '个'], ['牛奶', 3, '盒'], ['小馒头', 2, '只']], aliases: [['红薯'], [], ['馒头']],
-    buy: [1, 4], mix: [0, 1] }, '6+3=9 9 3×4=12 12 自拟问题 相应答数'],
+  food: [{ items: [
+    { name: '烤红薯', price: 6, units: ['个'], aliases: ['红薯'] }, { name: '牛奶', price: 3, units: ['盒'] },
+    { name: '小馒头', price: 2, units: ['只'], aliases: ['馒头'] },
+  ], questions: [
+    { kind: 'mix', items: [0, 1], form: 'equation' },
+    { kind: 'cost', item: 1, count: 4, family: '小明', form: 'equation' },
+    { kind: 'pose', prompt: '再提一个数学问题并解答。', operation: 'any', example: { item: 2, count: 2 } },
+  ] }, '6+3=9 9 3×4=12 12 自拟问题 相应答数'],
   sticks: [{ first: 5, last: 7 }, '5×3=15 15 7×3=21 21'],
   review: [{ pair: [4, 3], example: [5, 3] }, ''],
   rhymes: [{ example: 2, masks: [['_'], ['_', '二二_'], ['一三_', '二三_', '三三_'], ['一四_', '二四_', '三四_', '_四_'],
@@ -90,7 +102,7 @@ const changed: { [K in TimesTask]: [Partial<TimesMaterial[K]>, string, string[]?
 };
 
 const plans: Record<string, TimesLessonPlan> = {};
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'timesLesson') continue;
   const p = structuredClone(original), id = '变题-' + p.task;
   p.page = 108;
@@ -108,8 +120,7 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.deepEqual(result, a, id);
   assert.ok(result && !('answerUnits' in result));
   assert.equal(publicTimes({ ...source, material: { ...source.material, answers: [] } }, {}), undefined);
-  const missing = normalizedActivity(id, { ...a, material: undefined });
-  assert.ok(missing.layout === 'timesLesson' && !publicTimes(missing, {}));
+  assert.equal(publicTimes({ ...source, material: undefined }, {}), undefined, id);
   if (answerUnits) assert.ok(!publicTimes(a, {}));
   const expected = text ? text.split(' ') : [];
   const writes = printedCells(p).map((at, i) => ({ at, text: expected[i] }));
@@ -119,7 +130,7 @@ for (const [zone, original] of Object.entries(bookActivities())) {
     assert.equal(timesAnswers(p, writes, answerUnits), undefined);
   }
   const script = mathLesson(zone, original, []).zones[0].explanation!;
-  const follow = initialFollow(zone, script);
+  const follow = script.follow!;
   if (original.task === 'triples') {
     const step = script.methods[0].steps[0];
     const layout = { kind: 'dots' as const, h: 6, w: 16 };
@@ -131,9 +142,9 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   if (original.task === 'cars') {
     script.methods[0].steps[0].paper = '5×5=25（元）';
     script.methods[0].steps[1].paper = '25+25=50（元）';
-    assert.ok(publicTimes(original, { ...script, follow }));
+    assert.ok(publicTimes(original, script));
     script.methods[0].steps[1].paper = '20+20=40（元）';
-    assert.equal(publicTimes(original, { ...script, follow }), undefined);
+    assert.equal(publicTimes(original, script), undefined);
   }
   if (original.task === 'cherries') {
     const first = follow.entries[0];

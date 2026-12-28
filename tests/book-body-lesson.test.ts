@@ -2,14 +2,14 @@
  * 身体尺的 52 个跟学入口和 7 个回顾入口。端点、接续和计数依原图核对，
  * 观察题的示例不进入答格，头长图不以孩子自己的身材作判断。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
 import { ancientX, endpoints, headBottom, headGap, headX, headY, loopFar, loopStart,
   roadStops, spanX, unitNames } from '../src/schema/book-body-points.ts';
 import { swipe, tap } from '../src/schema/book-distance-board.ts';
 import { bodyLayouts } from '../src/schema/book-distance-tasks.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const zones = [73, 74, 75, 76, 77].flatMap(pageZones);

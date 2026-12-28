@@ -1,6 +1,6 @@
 /**
  * 画面只决定动作、计数位置和示范行数。制包和播放共用同一份布局，
- * 防止换稿后跳过一步或把下一问的讲词配到当前动作。旧包只在没有跟学稿时取兼容文字。
+ * 防止换稿后跳过一步或把下一问的讲词配到当前动作。
  */
 import type { BookFollow } from './book-explanation.ts';
 import type { LessonFrame, LessonPicture } from './book-lesson-steps.ts';
@@ -23,11 +23,6 @@ export type LessonLayout = {
   /** 部分图的标签或提示取自该步字幕、讲词。两版稿共用同一张图时，各自生成文字。 */
   pictureFor?(lines: { caption?: string; speech: string; demo?: string[] }[]): LessonPicture;
 };
-export type LegacyWords = {
-  title: string;
-  frames: { speech: string; caption: string; demo?: string[]; counts?: string[]; ms?: number }[];
-};
-
 export function layout(picture: LessonPicture) {
   const frames: LayoutFrame[] = [];
   function add(phase: LayoutFrame['phase'], action?: Action, counts?: number, note?: string) {
@@ -49,7 +44,9 @@ export function layoutProblem(plan: LessonLayout, entry: LessonEntry) {
   }
 }
 
-function framesWithWords(plan: LessonLayout, { title, frames: lines }: LegacyWords | LessonEntry): LessonFrame[] {
+export function renderLayout(plan: LessonLayout, entry: LessonEntry): LessonFrame[] {
+  if (layoutProblem(plan, entry)) return [];
+  const { title, frames: lines } = entry;
   const { frames } = plan;
   if (frames.length !== lines.length) return [];
   const picture = plan.pictureFor?.(lines) ?? plan.picture;
@@ -60,12 +57,4 @@ function framesWithWords(plan: LessonLayout, { title, frames: lines }: LegacyWor
     return { step, phase, title, picture, caption, speech: line.speech, summary, action, demo,
       ms: line.ms ?? (action ? 0 : demo ? 1500 : 950), ...(line.counts && { counts: line.counts.slice() }) };
   });
-}
-
-export function renderLayout(plan: LessonLayout, entry: LessonEntry) {
-  return layoutProblem(plan, entry) ? [] : framesWithWords(plan, entry);
-}
-
-export function legacyFrames(plan: LessonLayout, words: LegacyWords) {
-  return framesWithWords(plan, words);
 }

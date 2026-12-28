@@ -55,13 +55,15 @@ function Figure({ tool, live, children }: {
 }
 
 export function SquareLesson({ zone, start, tool: initial, voice, script, index, tools, onNext, onReview, onProgress, onClose }: Props) {
-  const read = (item: BookGridTool) => gridStage(item, script)?.tool ?? item;
-  const tool = read(initial);
+  const tool = gridStage(initial, script)?.tool ?? initial;
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
-  const past = tools.slice(first, index).map(read).map((item, i) => ({
-    start: first + i, content: <Figure tool={item}><Formula frame={gridReview(item, script).at(-1)!}/></Figure>,
-  }));
+  const past = tools.slice(first, index).flatMap((item, i) => {
+    const stage = gridStage(item, script), frame = stage?.review.at(-1);
+    return stage && frame ? [{
+      start: first + i, content: <Figure tool={stage.tool}><Formula frame={frame}/></Figure>,
+    }] : [];
+  });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const steps = useMemo(() => gridReview(tool, script), [tool, script]);
   // -1 指拼好后等待点括号。翻到下一幅时只换教具，保留滚动位置和本次跟学的起点。

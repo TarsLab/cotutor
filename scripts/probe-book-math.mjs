@@ -18,7 +18,7 @@ import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/b
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { gradeMathBlank, gradeMathRow } from '../src/runtime/journal/book-math-lesson-grade.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { walkZones, zoneRegions } from '../src/schema/zones.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';

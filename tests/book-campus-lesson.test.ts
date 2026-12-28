@@ -2,14 +2,14 @@
  * 小导游的逐问跟学。按书上校园图核对转身、转牌、两条路线和读图手势。
  * 除了首次写出的字，也要记下复习图中重新展示的答格。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { campusPlan } from '../src/schema/book-activity.ts';
 import { floorLayout } from '../src/schema/book-campus-enquiry.ts';
 import { directionAt } from '../src/schema/book-campus-material.ts';
 import { campusAt, cardAt, crossAt } from '../src/schema/book-campus-points.ts';
 import { campusTasks } from '../src/schema/book-campus-tasks.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { drag, swipe, tap } from '../src/schema/book-lesson-story.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 

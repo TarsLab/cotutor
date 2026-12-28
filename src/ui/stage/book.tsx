@@ -55,7 +55,7 @@ import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { guidePeek, type BookFollow } from '../../schema/book-explanation.ts';
+import { guidePeek } from '../../schema/book-explanation.ts';
 import { pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
@@ -295,7 +295,7 @@ interface Geo {
   revision?: string;
   generation?: string;
   followZones?: string[];
-  legacyFollow?: Record<string, BookFollow>;
+
   activities?: BookActivities;
   practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
   guides?: ReturnType<typeof pageGuides>;
@@ -1351,7 +1351,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
       const bookLines = bookQuery ? fetchLines()
         .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
-        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; legacyFollow?: Record<string, BookFollow>; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
+        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1412,7 +1412,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (Array.isArray(j?.zones)) g.zones = j.zones;
         // 整式的原笔存于首格。首次回显前就要合并印刷格，后续加载讲解不会触发笔迹重绘。
         g.activities = j?.activities;
-        g.legacyFollow = j?.legacyFollow;
         g.practiceZones = j?.practiceZones;
         g.blankSizes = j?.blankSizes;
         paintCells();
@@ -1644,7 +1643,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
     const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined,
-      geo.current?.legacyFollow, voicePath);
+      voicePath);
     setVoice(player);
     return () => player.dispose();
   }, [squareTutor, voicePath, geoKey, generation]);
@@ -1700,7 +1699,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const lessonGuide = selected && !pageTool(selected.zone);
   const area = (follow || squarePad) && squares ? squares.area : selected?.area;
-  const script = area && (area.script.follow ?? geo.current?.legacyFollow?.[area.id]);
+  const script = area?.script.follow;
   const pendingFollow = !pad && area && !script && geo.current?.followZones?.includes(area.id) ? area : undefined;
   // 在同一题里写到一半可以回来看自己的摆法。收起整题或换课后释放教具，不混入原笔和批改凭据。
   const attempts = useMemo(() => new Map<number, TryDraft>(), [area, geoKey, page?.id]);

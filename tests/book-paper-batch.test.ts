@@ -2,6 +2,7 @@
  * 二上整题交卷。原位漏空与待批格分别计算，能单独核对的算式不必等旁边一格写完。
  * 订正、换问法和重写一格后只复核有依赖的旧笔。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { afterHandIn, collectAnswers } from '../src/ui/stage/book-paper-batch.ts';
 import { pageGroups, pageZones } from '../src/schema/book-squares.ts';

@@ -13,7 +13,7 @@ import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { followFrames, followPage } from '../src/schema/book-follow.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
 import { pageParts } from '../src/schema/book-squares.ts';

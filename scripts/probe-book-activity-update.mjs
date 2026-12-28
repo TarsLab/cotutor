@@ -3,8 +3,8 @@
  * 在一个临时家庭合并并安装三代会员讲稿。只模拟清单、识图和配音，不访问会员服务。
  * 核对纯参数更新、同页另加题、跨代读写和新题交卷。退出时删除临时原件和作答。
  */
-import { activities as legacyActivities } from '../src/schema/book-activity-data.ts';
-import { isShopTask, timesShop, relationShop } from '../src/schema/book-shop.ts';
+import { addStage } from '../tests/_book-layout.ts';
+import { STAGE_MIN_VERSION } from '../src/schema/book-stage.ts';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,10 +17,8 @@ import { installZonePack } from '../src/memory/textbook-install.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { cardInk, cutInk } from '../src/schema/book-operations.ts';
 import { encodeSpan } from '../src/schema/book-distance-material.ts';
-import { animalQuestions, comparisons, sachetQuestions } from '../src/schema/book-practice-combinations.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
@@ -133,145 +131,28 @@ try {
   const grade = (revision, question = { zone }, body) => route(body ? 'POST' : 'GET',
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
-  // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
-  if (content.revision >= 57) {
-    // 把价签暂时换回原书旧契约。旧版可读，但新版不能再根据版式猜小问。
-    const zones = content.pages.flatMap(p => p.zones).flatMap(q => [q, ...q.children ?? []]);
-    for (const id of ['26-2', '45-4']) {
-      const a = zones.find(q => q.id === id).teacher.activity;
-      const key = a.layout === 'timesLesson' ? 'material' : 'model';
-      const saved = a[key];
-      a[key] = legacyActivities[id][key];
-      assert.throws(() => checkGuideRelease({ content }), /第 57 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 56 } }), '0.6.4');
-      a[key] = saved;
-    }
+  // 当前册缺失原题条件或编排时，上架校验必须定位到该题。
+  const zones = content.pages.flatMap(p => p.zones).flatMap(q => [q, ...q.children ?? []]);
+  for (const id of ['26-2', '45-4']) {
+    const a = zones.find(q => q.id === id).teacher.activity;
+    const data = a.material ?? a.model, { questions } = data;
+    delete data.questions;
+    assert.throws(() => checkGuideRelease({ content }), /价签、小问和作答方式/);
+    data.questions = questions;
   }
-  if (content.revision >= 56) {
-    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
-    for (const task of ['sachets', 'compareLengths', 'poultry']) {
-      const a = activities.find(a => a?.layout === 'practice' && a.task === task);
-      const saved = a.material, { questions, ...legacy } = saved;
-      if (task === 'sachets') Object.assign(legacy, {
-        strings: questions.find(q => q.kind === 'each').parts, perString: questions.find(q => q.kind === 'parts').each,
-      });
-      a.material = legacy;
-      assert.throws(() => checkGuideRelease({ content }), /第 56 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 55 } }), '0.6.4');
-      a.material = saved;
-    }
+  for (const task of ['sachets', 'compareLengths', 'poultry']) {
+    const { material } = zones.find(q => q.teacher?.activity?.layout === 'practice' && q.teacher.activity.task === task).teacher.activity;
+    const { questions } = material;
+    delete material.questions;
+    assert.throws(() => checkGuideRelease({ content }), /小问和作答方式/);
+    material.questions = questions;
   }
-  if (content.revision >= 55) {
-    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
-    for (const [task, key] of [['matchFacts', 'columns'], ['symbols', 'options'], ['measure', 'guides']]) {
-      const { material } = activities.find(a => a?.layout === 'practice' && a.task === task);
-      const source = task === 'matchFacts' ? material.links : material;
-      const previous = source[key];
-      delete source[key];
-      assert.throws(() => checkGuideRelease({ content }), /第 55 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 54 } }), '0.6.4');
-      source[key] = previous;
-    }
-  }
-  if (content.revision >= 54) {
-    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
-    for (const task of ['classify', 'cars', 'homes']) {
-      const { material } = activities.find(a => a?.layout === 'practice' && a.task === task);
-      const { words } = material;
-      delete material.words;
-      assert.throws(() => checkGuideRelease({ content }), /第 54 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 53 } }), '0.6.4');
-      material.words = words;
-    }
-  }
-  if (content.revision >= 53) {
-    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity);
-    for (const task of ['discs', 'books', 'frame', 'cube', 'balls', 'reflection']) {
-      const { material } = activities.find(a => a?.layout === 'review' && a.task === task);
-      const { words } = material;
-      delete material.words;
-      assert.throws(() => checkGuideRelease({ content }), /第 53 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 52 } }), '0.6.4');
-      material.words = words;
-    }
-  }
-  if (content.revision >= 52) {
-    const all = content.pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
-    for (const task of ['pose', 'poultry']) {
-      const a = all.find(q => q.teacher?.activity?.task === task).teacher.activity;
-      const m = a.poster ?? a.material, { words } = m;
-      delete m.words;
-      assert.throws(() => checkGuideRelease({ content }), /第 52 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 51 } }), '0.6.4');
-      m.words = words;
-    }
-  }
-  if (content.revision >= 51) {
-    const table = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.motif === 'tangram');
-    for (const q of [keys, table]) {
-      const a = q.teacher.activity, { material } = a;
-      delete a.material;
-      assert.throws(() => checkGuideRelease({ content }), /第 51 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 50 } }), '0.6.4');
-      a.material = material;
-    }
-  }
-  if (content.revision >= 50) {
-    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity).filter(Boolean);
-    const ask = activities.find(a => a.model?.kind === 'ask');
-    const { buyer, unit, ...previous } = ask.model;
-    for (const [a, key, old] of [[ask, 'model', previous], [activities.find(a => a.layout === 'word'), 'material'],
-      [activities.find(a => a.task === 'partition').operation, 'boxes'], [activities.find(a => a.task === 'order').operation, 'direction']]) {
-      const latest = a[key];
-      if (old) a[key] = old;
-      else delete a[key];
-      assert.throws(() => checkGuideRelease({ content }), /第 50 版起须在题稿中给齐/);
-      a[key] = latest;
-    }
-  }
-  if (content.revision >= 49) {
-    for (const layout of ['study', 'connections']) {
-      const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === layout);
-      const a = original.teacher.activity, { material } = a;
-      delete a.material;
-      assert.throws(() => checkGuideRelease({ content }), /第 49 版起须在题稿中给齐/);
-      assert.equal(checkGuideRelease({ content: { ...content, revision: 48 } }), '0.6.4');
-      a.material = material;
-    }
-  }
-  if (content.revision >= 48) {
-    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'golomb');
-    const a = original.teacher.activity, { material } = a;
-    delete a.material;
-    assert.throws(() => checkGuideRelease({ content }), /第 48 版起须在题稿中给齐/);
-    assert.equal(checkGuideRelease({ content: { ...content, revision: 47 } }), '0.6.4');
-    a.material = material;
-  }
-  if (content.revision >= 47) {
-    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'facing');
-    const a = original.teacher.activity, { material } = a;
-    delete a.material;
-    assert.throws(() => checkGuideRelease({ content }), /第 47 版起须在题稿中给齐/);
-    assert.equal(checkGuideRelease({ content: { ...content, revision: 46 } }), '0.6.4');
-    a.material = material;
-  }
-  if (content.revision >= 46) {
-    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sorting');
-    const a = original.teacher.activity, { material } = a;
-    delete a.material;
-    assert.throws(() => checkGuideRelease({ content }), /第 46 版起须在题稿中给齐/);
-    assert.equal(checkGuideRelease({ content: { ...content, revision: 45 } }), '0.6.4');
-    a.material = material;
-  }
-  if (content.revision >= 45) {
-    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sharingLesson');
-    const a = original.teacher.activity, { material } = a;
-    delete a.material;
-    assert.throws(() => checkGuideRelease({ content }), /第 45 版起须在题稿中给齐/);
-    assert.equal(checkGuideRelease({ content: { ...content, revision: 44 } }), '0.6.4');
-    a.material = material;
-  }
-  const old = await install(checkGuideRelease({ content }));
+  const entries = keys.explanation.follow.entries;
+  const stages = entries.map(e => e.stage);
+  entries.forEach(e => { delete e.stage; });
+  assert.throws(() => checkGuideRelease({ content }), /数学讲稿缺少部分教具编排/);
+  entries.forEach((e, i) => { e.stage = stages[i]; });
+  const old = await install(STAGE_MIN_VERSION);
   const lesson = await update({ t: 'act', act: { k: '翻', page: {
     kind: 'book', id: base, src: b, title: '临时课', layout: 'math', pages: [page],
     cut: 0, pick: false, notebook: { source, tops: [0] },
@@ -279,31 +160,11 @@ try {
   assert.equal(lessonPage(lesson)?.id, base);
   assert.equal((await grade(old.revision, { zone: keys.id })).status, 200);
 
-  // 兼容从旧包开始演练。跨到新版本时，逐题补齐旧书原有的条件。
-  function upgrade(q) {
-    if (q.teacher?.activity) q.teacher.activity = normalizedActivity(q.id, q.teacher.activity);
-    const a = q.teacher?.activity;
-    if (a?.layout === 'practice' && !a.material.questions) {
-      const m = a.material;
-      if (a.task === 'sachets') {
-        const { strings, perString, ...common } = m;
-        a.material = { ...common, questions: sachetQuestions(m) };
-      }
-      if (a.task === 'compareLengths') m.questions = comparisons(m);
-      if (a.task === 'poultry') m.questions = animalQuestions(m);
-    }
-    if (a?.layout === 'timesLesson' && isShopTask(a.task) && !a.material.questions)
-      a.material = { ...timesShop(a.material), pictures: a.material.pictures };
-    if (a?.layout === 'relations' && a.model.kind === 'shop' && !a.model.questions)
-      a.model = { kind: 'shop', ...relationShop(a.model) };
-    q.children?.forEach(upgrade);
-  }
-  content.pages.forEach(page => page.zones.forEach(upgrade));
   content.revision++;
   keys.teacher.activity.heading = '分别数一数白键和黑键。';
-  await assert.rejects(install('0.6.3'), /低估了所需的播放器版本/);
+  await assert.rejects(install('0.6.12'), /低估了所需的播放器版本/);
   assert.equal((await lines()).generation, old.generation);
-  const edited = await install('0.6.4');
+  const edited = await install(STAGE_MIN_VERSION);
   assert.deepEqual(edited.zones, old.zones);
   assert.notEqual(edited.revision, old.revision);
   assert.equal(edited.activities[keys.id].heading, keys.teacher.activity.heading);
@@ -329,13 +190,25 @@ try {
   content.revision++;
   const added = addExercises(content);
   group.children.push(copy);
+  // 副本改了题面、格名或小问顺序，要按新条件重做节拍。方格图沿用随书原图，原题保持原样。
+  const changed = [copy, ...added.map(item => item.copy)];
+  function stageEdited() {
+    for (const q of changed) {
+      for (const entry of q.explanation.follow.entries) if (entry.kind !== 'grid') delete entry.stage;
+    }
+    addStage(content);
+  }
+  function checkEdited() {
+    stageEdited();
+    checkGuideRelease({ content });
+  }
   const partition = added.find(({ copy }) => copy.teacher.activity.task === 'partition');
   if (partition) {
     const { teacher, explanation } = partition.copy;
     const { steps } = explanation.methods[0];
     const entries = explanation.follow.entries;
     teacher.activity.operation.parts[2] = 4;
-    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    assert.throws(checkEdited, /题面|示范/);
     const [from, hint, end] = steps.slice(-3);
     from.tool.board.map.parts = 4;
     from.say = '右图也试试分成四个。';
@@ -354,7 +227,7 @@ try {
     const { teacher, explanation } = order.copy;
     const { steps } = explanation.methods[0];
     teacher.activity.operation.cards[0] = '45÷9';
-    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    assert.throws(checkEdited, /题面|示范/);
     steps[0].tool.board.layout.cards[0] = '45÷9';
     steps[1].workMoves = [[1, 0, 5]];
     steps[15].write[0].text = '45÷9';
@@ -373,14 +246,14 @@ try {
   if (symbols) {
     const { teacher, explanation } = symbols.copy;
     teacher.activity.material.sums[1] = 29;
-    assert.throws(() => checkGuideRelease({ content }), /复习题面/);
+    assert.throws(checkEdited, /复习题面/);
     const { frames } = explanation.follow.entries.at(-1);
     frames[0].speech = '把九放到三角形里，从二十九里去掉九。';
     frames[0].caption = '从 29 里去掉 9';
     frames[1].demo = ['9 + 20 = 29'];
     frames[1].speech = '二十九减九得二十，方框里填二十。';
     frames[1].caption = '方框里填 20';
-    assert.throws(() => checkGuideRelease({ content }), /交题规则/);
+    assert.throws(checkEdited, /交题规则/);
     const { steps } = explanation.methods[0];
     steps.at(-2).say = '三角加方框得二十九，怎样算出方框里的数？';
     steps.at(-1).say = frames[1].speech;
@@ -391,7 +264,7 @@ try {
   if (products) {
     const { teacher, explanation } = products.copy;
     teacher.activity.material.divisions[1] = [3, 3];
-    assert.throws(() => checkGuideRelease({ content }), /复习题面/);
+    assert.throws(checkEdited, /复习题面/);
     const { frames } = explanation.follow.entries.at(-1);
     frames[1].speech = '三乘三得九。九除以三得三，只写一道除法。';
     frames[1].caption = '3 和 3 相同';
@@ -406,7 +279,7 @@ try {
     // 换成五格长的样线，反向从非零刻度画。原题的六格在新尺上也能画出来，但长度不合题意。
     const { teacher, explanation } = segment.copy;
     teacher.activity.material = { length: 5, end: 9 };
-    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    assert.throws(checkEdited, /题面/);
     for (const { frames } of explanation.follow.entries) {
       const last = frames.at(-1);
       last.demo = ['两条都长 5 大格。'];
@@ -423,12 +296,12 @@ try {
     const { teacher: { activity: a }, explanation } = fit.copy;
     const { distanceKey } = a;
     delete a.distanceKey;
-    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    assert.throws(checkEdited, /题面/);
     a.distanceKey = distanceKey;
     a.material.targets.reverse();
     const { steps } = explanation.methods[0];
     steps[0].tool.board.layout.right.reverse();
-    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    assert.throws(checkEdited, /题面/);
     steps[1].workMoves[0][2] = 0;
   }
   const clues = added.find(({ copy }) => copy.teacher.activity.layout === 'campus' && copy.teacher.activity.task === 'clues');
@@ -436,7 +309,7 @@ try {
     // 选项换序时，教师稿仍按文字判。副本缺少判断依据要在安装前拦下。
     const a = clues.copy.teacher.activity, { clueAnswers } = a;
     delete a.clueAnswers;
-    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    assert.throws(checkEdited, /题面/);
     a.clueAnswers = clueAnswers;
     for (const item of a.material.items) item.options.reverse();
   }
@@ -473,12 +346,12 @@ try {
     const { segments } = teacher.activity.material;
     const n = segments[1] === 6 ? 7 : 6;
     segments[1] = n;
-    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    assert.throws(checkEdited, /题面/);
     const frames = explanation.follow.entries[1].frames;
     frames[2].counts = Array.from('一二三四五六七八九').slice(0, n);
     frames[3].demo = ['下面的线段长 ' + n + ' 厘米。'];
     frames[3].speech = frames[3].demo[0];
-    assert.throws(() => checkGuideRelease({ content }), /交题规则/);
+    assert.throws(checkEdited, /交题规则/);
     const last = explanation.methods[0].steps.at(-1);
     last.write[0].text = String(n);
     last.say = frames[3].speech;
@@ -502,7 +375,7 @@ try {
     if (task === 'poultry') {
       const original = copy.teacher.activity.material.words;
       copy.teacher.activity.material.words = a.material.words;
-      assert.throws(() => checkGuideRelease({ content }), /题面.*示范/, '动物已换，跟学答句也要一起换');
+      assert.throws(checkEdited, /题面.*示范/, '动物已换，跟学答句也要一起换');
       copy.teacher.activity.material.words = original;
     }
     Object.assign(copy, changed);
@@ -519,15 +392,15 @@ try {
   replaceWords('compareLengths', [['小刀', '蓝纸条'], ['铅笔', '红纸条']], { icon: 'bars' });
   replaceWords('lengthUnits', [['亮亮', '星星'], ['他', '她']], {});
   replaceWords('poultry', [['鸡', '金鱼'], ['鸭', '鲤鱼']], { icon: 'labels' });
-  if (content.revision >= 52) {
+  {
     assert.equal(renamed.size, 11);
     const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'sachets');
     const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
     step.groups.to++;
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '分物题主讲组数也要与原题一致');
+    assert.throws(checkEdited, /主讲教具/, '分物题主讲组数也要与原题一致');
     step.groups.to--;
   }
-  if (content.revision >= 53) {
+  {
     replaceWords('discs', [['圆片', '纽扣'], ['个', '颗']], { units: ['颗', '枚'] });
     replaceWords('books', [['本', '支'], ['书', '铅笔'], ['组', '队']], { icon: 'dots' });
     replaceWords('frame', [['框架', '模型'], ['连接头', '接头'], ['小棒', '木条']], {});
@@ -538,10 +411,10 @@ try {
     const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'cube');
     const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
     step.groups.to--;
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '展开图的面数要与题稿一致');
+    assert.throws(checkEdited, /主讲教具/, '展开图的面数要与题稿一致');
     step.groups.to++;
   }
-  if (content.revision >= 54) {
+  {
     replaceWords('classify', [['卡片', '图卡'], ['张数', '枚数'], ['张', '枚']], {});
     replaceWords('homes', [['小鸡', '小鹿'], ['小动物', '小伙伴']], {});
     replaceWords('cars', [['车型', '车种'], ['牌', '旗']], {});
@@ -551,12 +424,12 @@ try {
     const { material } = cards.teacher.activity;
     // 不连续的印刷号随卡片走。保留教具旧编号或错放手势都应拦下。
     material.cards[12].number = 37;
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具/);
+    assert.throws(checkEdited, /主讲教具/);
     for (const method of cards.explanation.methods)
       for (const step of method.steps) if (step.tool?.board) step.tool.board.tokens[12].name = '37';
     const move = cards.explanation.methods[0].steps[1].workMoves[1];
     move[2] = 1;
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '同一编号不能拖到别的类别');
+    assert.throws(checkEdited, /主讲教具/, '同一编号不能拖到别的类别');
     move[2] = 0;
     // 只保留三间房。主讲方位顺序和题稿写格顺序不同。
     const { teacher, explanation } = rooms, a = teacher.activity;
@@ -586,7 +459,7 @@ try {
       for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
     }
   }
-  if (content.revision >= 55) {
+  {
     const practice = task => added.find(({ copy: q }) =>
       q.teacher.activity.layout === 'practice' && q.teacher.activity.task === task).copy;
     const match = practice('matchFacts'), { material } = match.teacher.activity;
@@ -595,12 +468,12 @@ try {
     material.links.columns = [[620, 666, 714, 763, 810, 860], [637, 703, 775, 860]];
     const { steps } = match.explanation.methods[0];
     for (const step of steps) if (step.tool) step.tool.board.layout.right = [...material.rhymes];
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '多了一句口诀，旧的连线不能接着用');
+    assert.throws(checkEdited, /主讲教具/, '多了一句口诀，旧的连线不能接着用');
     for (const step of steps) for (const move of step.workMoves ?? []) if (move[0] === 0) move[2]++;
     const life = practice('factsLife'), story = practice('lengthUnits');
     shortenExercises(life, [4, 3]);
     const models = life.teacher.activity.material.models = ['countRows', 'rows', 'rows', 'rows', 'each', 'each', 'each'];
-    assert.throws(() => checkGuideRelease({ content }), /主讲教具|示范|跟学/, '第一道除法按份数分，不能改成按每份个数分');
+    assert.throws(checkEdited, /主讲教具|示范|跟学/, '第一道除法按份数分，不能改成按每份个数分');
     models[4] = 'parts';
     shortenExercises(story, [2, 1]);
     const circles = practice('symbols');
@@ -614,7 +487,7 @@ try {
     const lengths = practice('measure'), guide = lengths.teacher.activity.material.guides[1];
     const { label } = guide;
     guide.label = '乙';
-    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    assert.throws(checkEdited, /题面|示范/);
     guide.label = label;
     for (const q of [match, circles, sums, lengths, life, story]) {
       const { groups, fields } = q.teacher.activity;
@@ -625,7 +498,7 @@ try {
       for (const row of fields) row.forEach((v, i) => { row[i] = after.indexOf(before[v]); });
     }
   }
-  if (content.revision >= 56) {
+  {
     // 整问取舍，入口连同主讲、跟学、备课一起搬。故意打乱物理格序，保留末问配对。
     function select(task, items, entries) {
       const q = [...renamed].find(q => q.teacher.activity.task === task) ??
@@ -652,20 +525,21 @@ try {
     select('sachets', [2, 0], [2, 0]);
     const [comparison] = select('compareLengths', [1], [1]);
     comparison.kind = 'shorter';
-    assert.throws(() => checkGuideRelease({ content }), /题面|示范/, '差相同也要核对长短方向');
+    assert.throws(checkEdited, /题面|示范/, '差相同也要核对长短方向');
     comparison.kind = 'longer';
     select('poultry', [1, 2], [2, 3, 4]);
-    if (content.revision >= 57) {
+    {
       select('27-1.1', [0], [0, 1]);
       select('27-1.5', [1, 0, 2], [2, 1, 3]);
       select('45-4', [1, 2], [1, 2]);
       const [cost] = select('99-3', [1, 2, 3], [3, 4, 5, 6, 7, 8]);
       cost.count--;
-      assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+      assert.throws(checkEdited, /题面|示范/);
       cost.count++;
     }
   }
-  const fresh = await install('0.6.4');
+  stageEdited();
+  const fresh = await install(STAGE_MIN_VERSION);
   const pages = new Map();
   let resized = 0;
   for (const { page, copy, original, lengths } of added) {

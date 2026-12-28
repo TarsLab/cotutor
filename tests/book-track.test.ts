@@ -2,16 +2,15 @@
  * 斜看数轴容易把落点当次数，倒查莲花容易按花的左右次序错连。
  * 逐个入口核对动作落点、跟读、示范和保留给孩子独立完成的空，不发起语音或识图请求。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import type { BookExplanation } from '../src/schema/book-explanation.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { flowerCenter, landing, leafCenter, pondEntries, pondLine, trackLayoutSteps } from '../src/schema/book-track-steps.ts';
-import { legacyVariant } from './_book-layout.ts';
 
 function inspect(zone: string, length: number) {
   const parts = pageParts(zone);
@@ -128,6 +127,4 @@ assert.deepEqual(fromFlower.slice(1, 3).map(f => f.action), [6, 7].map(i =>
   ({ gesture: 'drag', from: flowerCenter(1), to: leafCenter(i) })));
 assert.equal(fromFlower.at(-1)!.summary, '找商是 9 的荷叶，两片都在下面，下排 2 片');
 assert.deepEqual(renderLayout(trackLayoutSteps(plan, 12), entry), []);
-assert.deepEqual(legacyVariant(next, 1).at(-1)!.demo, ['24 ÷ 3 = 8', '8 × 3 = 24']);
-assert.deepEqual(legacyVariant(next, 12).at(-1)!.demo, ['0 + 2 = 2（片）']);
 console.log('三行跳格与双排荷叶的 33 个入口已核对，反查与示范不占用其他格。');

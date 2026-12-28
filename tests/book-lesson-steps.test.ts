@@ -2,11 +2,11 @@
  * 数学新页每个原书触点都能走完跟学。按纸书小问核对动作、台词、示范答卷和图上的落点，
  * 不依赖家庭课本缓存、配音服务或真实孩子的答卷。
  */
+import { PAGE_STARTS, lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { lessonDrawing, lessonFrames, lotusX, petalPoint, weekY } from '../src/schema/book-lesson-steps.ts';
-import { PAGE_STARTS, pageParts, pageZones } from '../src/schema/book-squares.ts';
+import { lessonDrawing, lotusX, petalPoint, weekY } from '../src/schema/book-lesson-steps.ts';
+import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
 const pages = [44, 79, 84, 86, 87];

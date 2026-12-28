@@ -28,27 +28,19 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review' | 'notebook'>();
   private readonly listeners = new Set<() => void>();
 
-  private readonly legacy?: Record<string, BookFollow>;
-
-  constructor(tutor: string, source?: { b: string; generation: string }, legacy?: Record<string, BookFollow>,
-    path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
-    this.legacy = legacy;
+  constructor(tutor: string, source?: { b: string; generation: string }, path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
     this.tutor = tutor;
     this.source = source;
     this.path = path;
   }
 
-  /**
-   * 随书稿的句子要带来源和安装代次去取，缺了就不取，只留画面节拍。
-   * 家庭服务补出的旧词仍走旧配音入口，不带版本。
-   */
+  /** 句子按同一原件和安装代次取音。缺音时只留画面节拍。 */
   prepare(zone: string, start: number, firstCue = 0, script?: BookFollow) {
-    const fromBook = script && script !== this.legacy?.[zone];
     const plan = explorePlan(zone);
     const bundle = plan?.parts[plan.starts.indexOf(start)]?.work?.program?.bundle;
     const clips = pageCues(zone, start, script).map((text, cue): VoiceClip => bundle
       ? { text, mp3: bundle.clips.find(c => c.text === text)?.mp3 } : ({ text,
-      ...(fromBook && !this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...(fromBook && this.source) } }) }));
+      ...(!this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...this.source } }) }));
     this.open(zone + '/' + start, clips, firstCue, script);
   }
 

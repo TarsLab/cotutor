@@ -1,5 +1,5 @@
 /**
- * GET /api/kid/textbook/grid-voice?tutor&zone&start&cue[&b&generation] 取当前小问的第 cue 句配音，从零编号。
+ * GET /api/kid/textbook/grid-voice?tutor&zone&start&cue&b&generation 取当前小问的第 cue 句配音，从零编号。
  * GET /api/kid/textbook/grid-voice?tutor&zone&start&peek=1&b&generation 只读本问观察句的随包录音。
  * GET /api/kid/textbook/grid-voice?tutor&feedback 取刚刚交卷时老师选中的一句，不能按题号遍历讲评。
  * 有逐句录音的题只读本机，旧题与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
@@ -14,7 +14,7 @@ import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { questionPage, questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
 import { guidePeek, type BookExplanation } from '../../schema/book-explanation.ts';
-import { followCues, pageCues } from '../../schema/book-grid-voice.ts';
+import { followCues } from '../../schema/book-voice-cues.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
@@ -42,7 +42,6 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   if (!/^\d+$/.test(start)) return;
   if (peek ? q.get('peek') !== '1' || q.has('cue') || !q.has('b') : !/^\d+$/.test(cue)) return;
   const zone = q.get('zone') ?? '';
-  if (!q.has('b') && !q.has('generation')) return pageCues(zone, Number(start))[Number(cue)];
   // 与 /guide 绑定同一代。取不到时保留画面节拍，不能在换版后念到另一份讲词。
   const b = q.get('b'), generation = q.get('generation');
   if (!b || !generation || !zone || !ws.sandbox && !(await enabledBookFiles(ws)).has(b)) return;

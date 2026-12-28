@@ -1,22 +1,23 @@
-/** 随题教具画法的槽位、切代与插值。使用冻结旧图和合成题，避免依赖本机的制稿仓。 */
+/** 随题教具画法的槽位、切代与插值。使用随书图和合成题，避免依赖本机的制稿仓。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
-import frozen from '../assets/math-v1.json' with { type: 'json' };
+import samples from './fixtures/math-drawings.json' with { type: 'json' };
 import { unitStage } from '../src/memory/textbook-stage.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { stageFrames } from '../src/schema/book-stage-play.ts';
 import { mathDrawingSlots, validateMathDrawing, type MathDrawings } from '../src/schema/math-drawing.ts';
 import { mathPen } from '../src/ui/stage/book-math-pen.ts';
 
-const legacy = frozen as unknown as MathDrawings;
-assert.deepEqual(Object.keys(legacy).sort(), Object.keys(mathDrawingSlots).sort());
-for (const [kind, data] of Object.entries(legacy)) validateMathDrawing(kind, data);
+const drawings = samples as unknown as MathDrawings;
+assert.equal(Object.keys(mathDrawingSlots).length, 120);
+for (const [kind, data] of Object.entries(drawings)) validateMathDrawing(kind, data);
+assert.throws(() => validateMathDrawing('tiles', { v: 1, parts: drawings.tiles.parts }), /画法/);
 const bad = (part: unknown) => {
-  const data = { v: 1, parts: [legacy.protractor.parts[0], part] };
+  const data = { ...drawings.protractor, parts: [drawings.protractor.parts[0], part] };
   assert.throws(() => validateMathDrawing('protractor', data), /画法/);
 };
-const props = legacy.protractor.parts[1][1];
+const props = drawings.protractor.parts[1][1];
 for (const tag of ['image', 'script', 'foreignObject', 'use', 'animate', 'a']) bad([tag, props]);
 for (const change of [
   { href: 'https://invalid' }, { stroke: 'url(#bad)' }, { style: {} }, { onClick: 'call()' },
@@ -25,9 +26,9 @@ for (const change of [
 ]) bad(['circle', { ...props, ...change }]);
 bad(['circle', props, ['$', 'green']]);
 bad(['circle', props, 'x'.repeat(257)]);
-assert.throws(() => validateMathDrawing('constructor', legacy.tiles));
-assert.throws(() => validateMathDrawing('tiles', legacy.bars));
-assert.throws(() => validateMathDrawing('tiles', { ...legacy.tiles, extra: 1 }));
+assert.throws(() => validateMathDrawing('constructor', drawings.tiles));
+assert.throws(() => validateMathDrawing('tiles', drawings.bars));
+assert.throws(() => validateMathDrawing('tiles', { ...drawings.tiles, extra: 1 }));
 const source = 'test', anchor = 'a';
 const row = (kind: string) => ({ zone: kind, anchor, entries: [
   { kind: 'lesson', hit: 'one', picture: { kind: 'mathLesson', tool: { kind } }, beats: [{ step: 0 }] },
@@ -37,7 +38,7 @@ const follow: BookFollow = { v: 1, entries: [{ kind: 'lesson', hit: 'one', title
 const unit = (drawings?: MathDrawings) => unitStage(source, JSON.stringify({
   v: 1, source, drawings, questions: [row('tiles'), row('bars')],
 }));
-const { tiles, bars } = legacy;
+const { tiles, bars } = drawings;
 const next = unit({ tiles, bars });
 const script = next.bind('tiles', anchor, follow);
 assert.deepEqual(script.drawings, { tiles });
@@ -46,10 +47,10 @@ next.finish();
 const entry = script.entries[0];
 assert.ok(entry.kind === 'lesson');
 assert.equal(stageFrames(entry, script.drawings)[0].drawing, script.drawings?.tiles);
-assert.equal(unit().bind('tiles', anchor, follow).drawings, undefined);
+assert.throws(() => unit().bind('tiles', anchor, follow), /缺少教具画法/);
 assert.throws(() => unit({ bars }).bind('tiles', anchor, follow), /缺少教具画法/);
 assert.throws(() => unit({ tiles: bars }), /画法/);
-const extra = unit({ tiles, bars, protractor: legacy.protractor });
+const extra = unit({ tiles, bars, protractor: drawings.protractor });
 extra.bind('tiles', anchor, follow);
 extra.bind('bars', anchor, follow);
 assert.throws(() => extra.finish(), /未使用/);

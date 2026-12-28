@@ -2,6 +2,7 @@
  * 从原书格和附卷原笔走完整的交题路径。每种尺子都试一次反向或非零起点，
  * 避免把终点数字误当成长度。实测表格只确认笔迹位置，不给一把虚构的标准尺。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

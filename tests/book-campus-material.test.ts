@@ -9,17 +9,16 @@ import { join } from 'node:path';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { campusAnswers } from '../src/runtime/journal/book-campus-grade.ts';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { bookActivities, type CampusPlan } from '../src/schema/book-activity.ts';
+import type { CampusPlan } from '../src/schema/book-activity.ts';
 import { GuideActivitySchema, lessonLayout } from '../src/schema/book-activity-source.ts';
 import { campusBoards } from '../src/schema/book-campus-demos.ts';
 import { publicCampus } from '../src/schema/book-campus-source.ts';
 import { campusLayoutSteps, campusReveal } from '../src/schema/book-campus-steps.ts';
 import { campusTasks, type CampusTask } from '../src/schema/book-campus-tasks.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { drag, swipe, tap } from '../src/schema/book-lesson-story.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
+import { activities, guides, sources } from './_book-current.ts';
 
 const oldClues = ['北', '还得核对', '还要看别的时候', '再用指南针核对'];
 const answers: Record<CampusTask, [string, number[]]> = {
@@ -71,7 +70,7 @@ function change({ task, material: m }: CampusPlan) {
 }
 
 const plans: Record<string, CampusPlan> = {};
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'campus') continue;
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
@@ -87,12 +86,10 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.deepEqual(publicCampus(activity, {}), source, id);
   assert.deepEqual(lessonLayout(activity)?.fields, p.fields);
   assert.equal(publicCampus({ ...activity, material: { ...p.material, answers: values } }, {}), undefined);
-  const missing = { ...source, material: undefined }, foreign = normalizedActivity(id, missing);
-  assert.ok(foreign.layout === 'campus' && !publicCampus(foreign, {}));
-  const fallback = p.task === 'clues' ? { clueAnswers: oldClues } : {};
-  assert.deepEqual(normalizedActivity(zone, missing), { ...source, material: original.material, ...fallback });
-  const follow = initialFollow(zone, mathLesson(zone, original, []).zones[0].explanation!);
-  assert.ok(publicCampus({ ...original, ...fallback }, { follow }), zone);
+  assert.equal(publicCampus({ ...activity, material: undefined }, {}), undefined, id);
+  const follow = structuredClone(guides[zone]);
+  const sample = sources[zone];
+  assert.ok(sample.layout === 'campus' && publicCampus(sample, { follow }), zone);
   if (p.task !== 'research') assert.equal(publicCampus(activity, { follow }), undefined, id + ' 沿用了旧示范');
   if (p.task === 'clues') {
     assert.equal(publicCampus(source, {}), undefined);

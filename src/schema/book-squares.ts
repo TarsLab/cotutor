@@ -2,7 +2,6 @@
  * 人教数学原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
-import { activities as exercises } from './book-activity-data.ts';
 import { workCells } from './book-explore-work.ts';
 import { illustrationNotes } from './book-illustration.ts';
 import { bookActivities, bookPlan as question, logicalCells, type CompiledActivity } from './book-activity.ts';
@@ -54,8 +53,6 @@ export const paperPrompt = {
   partial: '接着做下一组吧。', complete: '这道题完成了。',
 };
 export { paperNote } from './paper-note.ts';
-// 仅用于旧版讲稿回归，课页的起点由 bookPlan 取得。
-export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(bookActivities()).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;

@@ -5,8 +5,6 @@
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
-import { initialFollow } from '../../schema/book-follow.ts';
-import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
@@ -27,9 +25,8 @@ import { distanceMove, operationPaper, isSortingMark } from '../../schema/book-o
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { originalActivity } from '../../memory/textbook-activity-index.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
-import { activitySource, lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
+import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
 import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type CompiledActivity, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { studyAnswers, studyLocation } from './book-study-grade.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
@@ -41,7 +38,6 @@ import { divisionPlan, isDivision } from '../../schema/book-division.ts';
 import { multipleRows } from '../../schema/book-multiples-check.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { publicActivity } from '../../schema/book-illustration-source.ts';
-import { hasLegacyIllustration, normalizedActivity } from '../../schema/book-illustration-legacy.ts';
 import { illustrationField } from '../illustration-ink.ts';
 import { illustrationAnswers, illustrationRow } from './book-illustration-grade.ts';
 import { CELL_UNIT, teachingProblems, walkZones, zoneRegions, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
@@ -309,13 +305,7 @@ export function practiceSummary(pages: readonly ZonePage[], source = SQUARES_SOU
     })));
     const practiceZones = Object.keys(blanks);
     const activities = Object.fromEntries(practiceZones.map(id => [id, plans[id]]));
-    // 新稿的跟学词仍从 /guide 按题取。只有通过核对、确实没有随书稿的旧题才补词。
-    const legacyFollow: Record<string, BookFollow> = Object.create(null);
-    for (const page of pages) walkZones(page.zones, q => {
-      if (q.explanation && !q.explanation.follow && Object.hasOwn(activities, q.id))
-        legacyFollow[q.id] = initialFollow(q.id, q.explanation);
-    });
-    return { practiceZones, blankSizes: blanks, activities, ...(Object.keys(legacyFollow).length && { legacyFollow }) };
+    return { practiceZones, blankSizes: blanks, activities };
   }, source);
 }
 
@@ -397,15 +387,11 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
-  const normalized = q.teacher?.activity && activitySource() === SQUARES_SOURCE
-    ? normalizedActivity(zone, q.teacher.activity) : q.teacher?.activity;
-  if (normalized) {
-    if (!q.explanation || !q.teacher?.teaching || teachingProblems(q.teacher.teaching, q.explanation).length) return;
-    if (activityProblems({ ...q, teacher: { ...q.teacher, activity: normalized } }).length) return;
-    const source = publicActivity(normalized, q.explanation);
-    if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
-  } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' ||
-      (config.layout === 'illustration' && !hasLegacyIllustration(zone)) || q.teacher?.feedback) return;
+  const normalized = q.teacher?.activity;
+  if (!normalized || !q.explanation || !q.teacher?.teaching || teachingProblems(q.teacher.teaching, q.explanation).length) return;
+  if (activityProblems(q).length) return;
+  const source = publicActivity(normalized, q.explanation);
+  if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
   if (isDivision(config)) {
@@ -470,10 +456,10 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     return { zone, answers: new Map(ids.map((id, i) => [id, expected[i]])), alternatives,
       ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
   }
-  const edition = activitySource() === SQUARES_SOURCE && originalActivity(zone, config) ? undefined : jsonDigest(config);
+  const edition = jsonDigest(config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
-    zone, answers, ...(edition && { edition }), ...(feedback && { feedback }),
+    zone, answers, edition, ...(feedback && { feedback }),
     ...(inkFloors && inkFloors.size && { inkFloors }),
   });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));

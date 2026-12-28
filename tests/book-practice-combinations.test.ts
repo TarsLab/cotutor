@@ -21,7 +21,7 @@ import { practiceLayoutSteps, sachetLayout } from '../src/schema/book-practice-s
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
 import { encodeOral, pageParts } from '../src/schema/book-squares.ts';
-import { drawingFollow } from './_book-layout.ts';
+import { drawingFollow, stageTestFollow } from './_book-layout.ts';
 import { mathLesson, mathPaper } from './_book-math-paper.ts';
 import { closed, gifts, open, pond, strips } from './_book-practice-combinations.ts';
 
@@ -34,7 +34,7 @@ function prepare(zone: keyof typeof plans, expected: string[], demos: string[][]
   const lesson = mathLesson(zone, p, printedCells(p).map(at => ({ at, text: expected[ids.indexOf(at)] })));
   const q = lesson.zones[0], a = q.teacher!.activity!, e = q.explanation!;
   assert.ok(a.layout === 'practice');
-  e.follow = drawingFollow(zone, e.methods[0].steps.map(s => s.hit!), demos);
+  e.follow = stageTestFollow(zone, drawingFollow(zone, e.methods[0].steps.map(s => s.hit!), demos));
   assert.deepEqual(followProblems(zone, e), []);
   assert.deepEqual(GuideActivitySchema.parse(a), a);
   assert.deepEqual(activityProblems(q), []);

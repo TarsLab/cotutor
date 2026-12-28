@@ -2,7 +2,9 @@
  * 数学交卷的讲评只在本次批改后可见。仓内样稿重编一次，再用合成笔迹检查改稿不影响勋章。
  * 取音只走临时家庭与假百炼，不能让孩子按题号猜到讲评或拿自己的文字去配音。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
+import { testSheet } from './_book-answer-sheet.ts';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gridFeedback, gridVoice } from '../src/app/http/grid-voice.ts';
@@ -89,9 +91,9 @@ try {
     for (const item of items) s.cells[item.cell] = item.strokes;
     return true;
   });
-  const part = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32', ms: 1 }), items[0], old);
+  const part = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32', ms: 1 }), items[0], old, undefined, undefined, testSheet(old, [items[0]]));
   assert.equal(gradeComment(rule, part, items.slice(0, 1)), '还差两处。');
-  const full = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32\n25', ms: 1 }), items.slice(1), rule);
+  const full = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32\n25', ms: 1 }), items.slice(1), rule, undefined, undefined, testSheet(rule, items.slice(1)));
   assert.equal(gradeComment(rule, full), feedback.complete, '之前通过的答案继续计入整题');
   const restored = await gradeSquares(home, page, '', async () => { throw Error('不应认图'); }, undefined, rule);
   assert.equal(restored.medal, true);

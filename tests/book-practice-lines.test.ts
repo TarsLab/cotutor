@@ -19,7 +19,7 @@ import { matchRoute, mixedAt, practiceLayoutSteps, symbolAt } from '../src/schem
 import { decodeMatch, encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
-import { drawingFollow } from './_book-layout.ts';
+import { drawingFollow, stageTestFollow } from './_book-layout.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
 import { circles, lengths, links, sums } from './_book-practice-lines.ts';
 
@@ -90,7 +90,7 @@ async function exercise(p: Extract<PracticePlan, { task: keyof typeof examples }
     const ids = p.groups.flat(), writes = printedCells(p).map(at => ({ at, text: expected[ids.indexOf(at)] }));
     const lesson = mathLesson(id, p, writes), q = lesson.zones[0], a = q.teacher!.activity!;
     const script = q.explanation!, demos = examples[p.task];
-    script.follow = drawingFollow(id, script.methods[0].steps.map(step => step.hit!), demos.map(s => [s]));
+    script.follow = stageTestFollow(id, drawingFollow(id, script.methods[0].steps.map(step => step.hit!), demos.map(s => [s])));
     assert.deepEqual(followProblems(id, script), []);
     assert.deepEqual(GuideActivitySchema.parse(a), a);
     assert.deepEqual(activityProblems(q), []);

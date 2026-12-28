@@ -2,6 +2,7 @@
  * 用一张模拟合卷核对开放题。模型负责解释孩子实际在问什么，服务端还要防止错位、
  * 自作主张改掉孩子的答案或把同一个积当成同一道题。只使用合成数据和本机认图替身。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { illustrationPlan } from '../src/schema/book-illustration.ts';

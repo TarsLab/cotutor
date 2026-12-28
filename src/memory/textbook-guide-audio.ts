@@ -7,7 +7,7 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import type { BookExplanation, GuideClip, GuideRelease, PackedZone, ZonePack } from '../schema/index.ts';
 import { GUIDE_FILE_BATCH } from '../schema/textbook-guides.ts';
-import { guideAudioTexts } from '../schema/book-grid-voice.ts';
+import { guideAudioTexts } from '../schema/book-voice-cues.ts';
 import { checkGuideMp3 } from '../shared/guide-mp3.ts';
 import { guideObjectsDir } from './textbook-disk.ts';
 

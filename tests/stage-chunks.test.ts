@@ -37,17 +37,15 @@ for (const name of ['stage.js', 'cover.js', 'guide-review.js']) {
   checkLessonChunks({ ...lessons, 'drawing.js': rule });
 }
 for (const name of ['book-math-lesson', 'book-lesson-steps']) {
-  const legacy = { ...entry('book'), inputs: { ['src/schema/' + name + '.ts']: { bytesInOutput: 1 } } };
-  checkLessonChunks({ ...lessons, 'legacy.js': legacy });
-  assert.throws(() => checkLessonChunks({ ...lessons, 'drawing.js': legacy }), /提前加载了旧课推演规则/);
+  const rule = { ...entry('book'), inputs: { ['src/schema/' + name + '.ts']: { bytesInOutput: 1 } } };
+  for (const file of ['extra.js', 'drawing.js'])
+    assert.throws(() => checkLessonChunks({ ...lessons, [file]: rule }), /包含教具推演规则/);
 }
 
-for (const input of ['assets/math-v1.json', 'assets/math-program-v2.json', 'src/schema/math-drawing-slots.json', 'src/schema/math-drawing-bindings.json']) {
+for (const input of ['src/schema/math-drawing-slots.json', 'src/schema/math-drawing-bindings.json']) {
   const template = { ...entry('book'), inputs: { [input]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': template }), /提前加载了数学画法/);
-  if (input.startsWith('assets/'))
-    assert.throws(() => checkLessonChunks({ ...lessons, 'drawing.js': template }), /提前加载了数学画法/);
-  else checkLessonChunks({ ...lessons, 'drawing.js': template });
+  checkLessonChunks({ ...lessons, 'drawing.js': template });
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-stage-chunks-'));

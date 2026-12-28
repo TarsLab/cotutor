@@ -4,18 +4,22 @@
  */
 import assert from 'node:assert/strict';
 import { gridVoice } from '../src/app/http/grid-voice.ts';
-import { GRID_CUES, pageCues } from '../src/schema/book-grid-voice.ts';
+import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { pianoDemo as drawKeyboard } from '../src/ui/stage/piano-demo.ts';
+import { guides, PAGE_STARTS } from './_book-current.ts';
 
 // 新增同页题号不能误进方格、琴键或数列。专用教具只服务原来五道题。
 assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => pageTool('76-1.' + n)), ['fact', 'keys', 'grid', 'group', 'jump', undefined]);
-assert.equal(pageGuide(SQUARES_ZONE, 0), undefined);
-assert.equal(pageCues(SQUARES_ZONE), GRID_CUES);
-assert.equal(pageGuide('76-1.5', 1), undefined);
+assert.equal(pageGuide(SQUARES_ZONE, 0, guides[SQUARES_ZONE]), undefined);
+assert.deepEqual(pageCues(SQUARES_ZONE), []);
+assert.equal(pageGuide('76-1.5', 0), undefined);
+const squares = guides[SQUARES_ZONE];
+assert.deepEqual(pageCues(SQUARES_ZONE, undefined, squares), [...new Set(squares.entries.flatMap(e => e.kind === 'grid' ? e.cues : []))]);
+assert.equal(pageGuide('76-1.5', 1, guides['76-1.5']), undefined);
 const tutors: Workspace['config']['tutors'] = { math: TutorSchema.parse({ display: '老师', subject: '数学' }) };
 for (const zone of ['另一本书', 'constructor', '76-1.9']) {
   assert.equal(pageGuide(zone, 0), undefined);
@@ -28,10 +32,10 @@ let parts = 0;
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   const tool = pageTool(zone);
   if (!tool || tool === 'grid') continue;
-  const cues = pageCues(zone);
+  const cues = pageCues(zone, undefined, guides[zone]);
   const distinct = new Set<string>();
   for (const [index, start] of starts.entries()) {
-    const plan = pageGuide(zone, start);
+    const plan = pageGuide(zone, start, guides[zone]);
     assert.ok(plan);
     assert.equal(plan.kind, tool);
     parts++;
@@ -48,7 +52,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
         distinct.add(frame.speech);
       }
     }
-    assert.deepEqual(pageCues(zone, start), [...new Set(speech)]);
+    assert.deepEqual(pageCues(zone, start, guides[zone]), [...new Set(speech)]);
     assert.equal(plan.frames.at(-1)?.phase, 'fill');
     const lesson = plan.frames.filter(frame => !('demo' in frame));
     assert.equal(lesson.at(-2)?.phase, 'result');

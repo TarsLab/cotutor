@@ -13,7 +13,6 @@ import { timesLayouts } from './book-times-tasks.ts';
 import { sharingKind, sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { printedProductCount } from './book-connections.ts';
-import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
@@ -22,13 +21,13 @@ export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & 
 export type BookActivities = Readonly<Record<string, CompiledActivity>>;
 
 // 家庭服务按异步请求取本代题面，舞台每个窗口只有一份正在看的课。题库只能整份切换，
-// 指定了本课就不从旧包补题。旧课收起时，不能清掉后来打开的一课。
+// 收起时只清除自己绑定的题面，不能清掉后来打开的一课。
 let source: (() => BookActivities | undefined) | undefined;
 export function bindBookActivities(read: () => BookActivities | undefined) {
   source = read;
   return () => { if (source === read) source = undefined; };
 }
-export const bookActivities = (): BookActivities => source?.() ?? activities;
+export const bookActivities = (): BookActivities => source?.() ?? {};
 export function bookPlan(zone: string) {
   const plans = bookActivities();
   return Object.hasOwn(plans, zone) ? plans[zone] : undefined;

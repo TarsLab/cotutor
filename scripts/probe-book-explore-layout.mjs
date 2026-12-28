@@ -40,7 +40,6 @@ const jsx = `
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { LessonGuide } from './src/ui/stage/book-lesson-guide.tsx';
-import { useLegacyLesson } from './src/ui/stage/book-math-modules.ts';
 import { ExploreStart } from './src/ui/stage/book-explore-start.tsx';
 import { bindBookActivities } from './src/schema/book-activity.ts';
 const root = createRoot(document.getElementById('root'));
@@ -52,7 +51,6 @@ crop.width = 1600;
 crop.height = Math.round(crop.width * Math.SQRT2);
 const records = { image: { crop, sy: Math.SQRT2 }, save: noop };
 window.mount = async items => {
-  await useLegacyLesson.preload();
   window.items = items;
   bindBookActivities(() => Object.fromEntries(items.map(x => [x.zone, x.plan])));
 };

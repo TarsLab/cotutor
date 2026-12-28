@@ -1,14 +1,22 @@
 /** 第 76 页的原图手势和语音时钟。逐句手动放行，核对快划、续划和离开后不再往下念。 */
 import assert from 'node:assert/strict';
 import type { BookGridTool } from '../src/schema/index.ts';
-import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
+import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { gridModes, gridWidth, readGridSeries, seriesTool } from '../src/schema/book-grid-series.ts';
-import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
-import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
+import { gridLines, pageCues } from '../src/schema/book-voice-cues.ts';
+import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridReview, gridSteps } from '../src/ui/stage/book-grid-steps.ts';
+import { guides } from './_book-current.ts';
 import { check, done } from './_check.ts';
 
-function guide(mode: BookGridTool['mode'], cell = 60, script?: BookFollow, tool = legacyGrid(mode)) {
+const squares = guides[SQUARES_ZONE];
+function squareTool(mode: BookGridTool['mode'], script: BookFollow) {
+  const entry = script.entries[gridModes.indexOf(mode)];
+  assert.ok(entry.kind === 'grid' && entry.stage);
+  return entry.stage.tool;
+}
+
+function guide(mode: BookGridTool['mode'], cell = 60, script = squares, tool = squareTool(mode, script)) {
   const said: string[] = [], queue: (() => void)[] = [];
   let frame = firstGridFrame(mode), ready = 0;
   const run = gridSteps({ tool,
@@ -66,7 +74,9 @@ for (let lit = 0; lit < 8; lit++) {
   const row = guide('rows');
   for (let i = 0; i < lit; i++) row.drag(i + .5, .5, i + .88);
   assert.equal(row.frame().lit, lit);
-  const [x, end] = rowSwipe(lit, 8);
+  const action = gridGesture(row.tool, row.frame(), squares);
+  assert.ok(action?.gesture === 'swipe');
+  const x = action.from[0] / 100, end = action.to[0] / 100;
   assert.ok(x > 0 && x < end && end === 7.5);
   row.drag(x, .5, end - .08);
   await row.play();
@@ -123,7 +133,7 @@ for (const pitch of [32, 60]) {
   assert.equal(rows.down(.5, .5), false);
   rows.follow(6, 2.6, false);
   rows.follow(7.5, 1.1, true);
-  assert.deepEqual(gridAreas(rows.tool, rows.frame()), []);
+  assert.deepEqual(gridAreas(rows.tool, rows.frame(), squares), []);
   await rows.play();
   assert.deepEqual(rows.said, [...'一二三四五六七八']);
   assert.equal(rows.down(3.5, .7), false);
@@ -158,9 +168,9 @@ for (const pitch of [32, 60]) {
   stair.drag(6.3, 1.75, 7.6, 1.5);
   assert.deepEqual([stair.frame().dx, stair.frame().dy], [5, -1]);
   for (const item of [slide, stair]) {
-    assert.deepEqual(gridAreas(item.tool, item.frame()), []);
+    assert.deepEqual(gridAreas(item.tool, item.frame(), squares), []);
     await item.play();
-    assert.deepEqual(gridAreas(item.tool, item.frame()), []);
+    assert.deepEqual(gridAreas(item.tool, item.frame(), squares), []);
   }
 }
 check('只在当前排、橙块和箭头带起手，跨排不换动作，从中段跟进也能走完，结束后整张图都可翻页', true);
@@ -168,7 +178,7 @@ check('只在当前排、橙块和箭头带起手，跨排不换动作，从中�
 for (const [mode, guide, dx, dy] of [
   ['rows', left, 0, 0], ['slide', middle, 1, 0], ['stair', right, 5, -1],
 ] as const) {
-  const final = finalGridFrame(legacyGrid(mode));
+  const final = finalGridFrame(squareTool(mode, squares));
   assert.deepEqual(guide.frame(), final);
   assert.deepEqual([final.step, final.dx, final.dy], ['ready', dx, dy]);
 }
@@ -186,7 +196,7 @@ assert.equal(turn.ready(), 0);
 assert.equal(count.down(.5, .5), false);
 check('键盘可以依次推进，收起后不续念也不再指向括号', true);
 
-const rows = gridReview(legacyGrid('rows'));
+const rows = gridReview(left.tool, squares);
 assert.deepEqual(rows.slice(0, 4).map(s => s.progress), [1, 2, 3, 4].map(row => ({ phase: 'count', row })));
 assert.deepEqual(rows.slice(0, 4).map(s => s.speech), ['八', '十六', '二十四', '三十二']);
 assert.deepEqual(rows.slice(0, 4).map(s => s.expression), ['8', '8 + 8', '8 + 8 + 8', '8 + 8 + 8 + 8']);
@@ -198,8 +208,8 @@ for (const [mode, formula, fact, total] of [
   ['slide', '4 个 8　8 × 4 =', '四八三十二。', 32],
   ['stair', '5 个 5　5 × 5 =', '五五二十五。', 25],
 ] as const) {
-  const review = gridReview(legacyGrid(mode));
-  assert.ok(review.every(s => s.ms > 0 && GRID_CUES.includes(s.speech)));
+  const review = gridReview(squareTool(mode, squares), squares);
+  assert.ok(review.every(s => s.ms > 0 && pageCues(SQUARES_ZONE, undefined, squares).includes(s.speech)));
   const end = mode === 'rows' ? review.slice(4) : review;
   assert.deepEqual(end.map(s => s.progress), [{ phase: 'multiply' }, { phase: 'result' }, { phase: 'fill' }]);
   assert.ok(end.every(s => s.expression === formula));
@@ -211,17 +221,39 @@ for (const [mode, formula, fact, total] of [
 check('三图按各自重点讲到乘法，口诀响起才补上得数，演示填入时说出小正方形总数', true);
 const cues = Array.from({ length: 17 }, (_, i) => '新版第' + (i + 1) + '句');
 cues[1] = cues[0];
-const script: BookFollow = { v: 1, entries: [{ kind: 'grid', hit: '新稿', cues }] };
+const script = structuredClone(squares), entry = script.entries[0];
+assert.ok(entry.kind === 'grid' && entry.stage);
+entry.cues = cues;
+const reviewCues = [cues[7], ...cues.slice(11)];
+entry.stage.review.forEach((frame, i) => frame.speech = reviewCues[i]);
 const changed = guide('rows', 60, script);
 changed.advance();
 await changed.play();
 for (let i = 0; i < 3; i++) changed.advance();
 await changed.play();
 assert.deepEqual(changed.said, cues.slice(0, 11));
-assert.deepEqual(gridReview(legacyGrid('rows'), script).map(f => f.speech), [cues[7], ...cues.slice(11)]);
-assert.equal(gridReview(legacyGrid('rows'))[0].speech, '八');
+assert.deepEqual(gridReview(changed.tool, script).map(f => f.speech), reviewCues);
+assert.equal(gridReview(left.tool, squares)[0].speech, '八');
 check('相同的计数词仍各念一次，第一排数完和第一次累计共用题稿里的第八句', true);
-// 逐个沿教具给出的路线实际落指，覆盖奇偶边长、单排和多排平移、最短和最长数排。
+// 舞台沿本书给出的路线实际落指。只有教具而没有随书编排时，不拦截翻页也不猜回看内容。
+for (const [i, mode] of gridModes.entries()) {
+  const run = guide(mode, 40), tool = run.tool;
+  assert.equal(gridGesture(tool, run.frame()), undefined);
+  assert.deepEqual(gridAreas(tool, run.frame()), []);
+  assert.deepEqual(gridReview(tool), []);
+  for (let k = 0; k < [tool.rows.length, 1, 2][i]; k++) {
+    const action = gridGesture(tool, run.frame(), squares)!;
+    const [x, y] = action.from, [u, v] = action.gesture === 'tap' ? action.from : action.to;
+    assert.ok(x < gridWidth(tool) * 100 && y < tool.rows.length * 100);
+    run.drag(x / 100, y / 100, u / 100, v / 100);
+    await run.play();
+  }
+  assert.equal(run.ready(), 1);
+  assert.deepEqual(run.frame(), finalGridFrame(tool));
+}
+check('随书路线能走到三图终点，缺稿时没有手势和回看', true);
+
+// 独立验证不同尺寸的计数、平移和旋转。按键推进不依赖具体教材的坐标。
 for (const rows of [3, 4, 5]) for (const cols of [3, 6, 9]) for (const side of [3, 4, 5]) {
   const shape = { rows, cols, side }, tools = gridModes.map(mode => seriesTool(mode, shape));
   assert.deepEqual(readGridSeries(tools), shape);
@@ -230,19 +262,15 @@ for (const rows of [3, 4, 5]) for (const cols of [3, 6, 9]) for (const side of [
   for (const [i, tool] of tools.entries()) {
     const run = guide(tool.mode, 40, script, tool);
     for (let k = 0; k < [rows, 1, 2][i]; k++) {
-      const action = gridGesture(tool, run.frame())!;
-      const [x, y] = action.from, [u, v] = action.gesture === 'tap' ? action.from : action.to;
-      assert.ok(x < gridWidth(tool) * 100 && y < tool.rows.length * 100);
-      run.drag(x / 100, y / 100, u / 100, v / 100);
+      run.advance();
       await run.play();
     }
     assert.equal(run.ready(), 1);
     assert.deepEqual(run.frame(), finalGridFrame(tool));
-    const review = gridReview(tool, script);
-    assert.equal(review.at(-1)?.result, i === 2 ? side * side : rows * cols);
+    const { totals, equation, fact, ending } = gridLines(tool, script);
     assert.deepEqual(run.said, cues[i].slice(0, i ? i : cols + rows - 1));
-    assert.deepEqual(review.map(s => s.speech), i ? cues[i].slice(i) : [cues[0][cols - 1], ...cues[0].slice(cols + rows - 1)]);
+    assert.deepEqual([...(i ? [] : totals), equation, fact, ending], i ? cues[i].slice(i) : [cues[0][cols - 1], ...cues[0].slice(cols + rows - 1)]);
   }
 }
-check('不同尺寸的三图，手势能走到终点且朗读、回看与格数相符', true);
+check('不同尺寸的三图，按键能走到终点且朗读、累计与格数相符', true);
 done();

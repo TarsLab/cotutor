@@ -11,7 +11,7 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { guideTrack } from '../src/app/http/guide-track.ts';
 import { bookIndex } from '../src/memory/textbook-pdf.ts';
 import { questionText } from '../src/memory/textbook-questions.ts';
-import { followCues } from '../src/schema/book-grid-voice.ts';
+import { followCues } from '../src/schema/book-voice-cues.ts';
 import { guideMp3Frames } from '../src/shared/guide-mp3.ts';
 
 const hash = data => createHash('sha256').update(data).digest('hex');

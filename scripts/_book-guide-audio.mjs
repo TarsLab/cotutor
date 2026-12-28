@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { followCues } from '../src/schema/book-grid-voice.ts';
+import { followCues } from '../src/schema/book-voice-cues.ts';
 import { guideMp3Frames } from '../src/shared/guide-mp3.ts';
 
 const digest = data => createHash('sha256').update(data).digest('hex');

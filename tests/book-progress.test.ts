@@ -1,4 +1,5 @@
 /** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { gridDiagram } from '../src/schema/book-illustration.ts';

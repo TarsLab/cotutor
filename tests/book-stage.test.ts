@@ -1,4 +1,4 @@
-/** 用出厂二上旧稿与同题编排并排回放。独立改动作、延时不能改变讲词，错误触点与跨题数据须在安装前拒绝。 */
+/** 拆开出厂二上的讲词与编排后重新绑定回放。独立改动作、延时不能改变讲词，错误触点与跨题数据须在安装前拒绝。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -9,8 +9,6 @@ import { unitStage } from '../src/memory/textbook-stage.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { BookFollowSchema } from '../src/schema/book-explanation.ts';
-import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { pageParts } from '../src/schema/book-squares.ts';
 import type { PackedZone } from '../src/schema/zone-pack.ts';
 
 const url = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
@@ -29,32 +27,31 @@ const { page, q } = questions[0], zone = q.id, follow = q.explanation!.follow!;
 const plan = compileActivity(page, q);
 const run = <T>(f: () => T) => withBookActivities({ [zone]: plan }, f, source);
 const original = run(() => plan.starts.map(start => followFrames(zone, start, follow)));
-const entries = run(() => original.map((frames, i) => {
-  const part = pageParts(zone)[i], drawing = lessonDrawing(zone, part.start)!;
-  return { kind: 'lesson', hit: follow.entries[i].hit, picture: frames[0].picture, beats: frames.map(({ action, step }) =>
-    ({ step, action, note: drawing.frames[step].note, revealed: revealedAnswers(part, step) })) };
-}));
+const entries = follow.entries.map(({ kind, hit, stage }) => ({ kind, hit, ...stage }));
+const lines = structuredClone(follow);
+for (const entry of lines.entries) delete entry.stage;
 const text = JSON.stringify({ v: 1, source, questions: [{ zone, anchor: 'here', entries }] });
 const unit = unitStage(source, text);
 assert.throws(() => unitStage('other', text), /课本原件/);
 assert.throws(() => unit.bind(zone, 'elsewhere', follow), /原题/);
 assert.throws(() => unit.finish(), /未匹配/);
-const staged = unit.bind(zone, 'here', follow);
+assert.throws(() => unitStage(source, text).bind(zone, 'here', follow), /重复/);
+const staged = unit.bind(zone, 'here', lines);
+assert.deepEqual(staged, follow);
 unit.finish();
 assert.throws(() => unit.bind(zone, 'here', follow), /缺少/);
 q.explanation!.follow = staged;
 compileActivity(page, q);
-// 局部样包不可冒充整册。即便给它挂上早期修订号，也必须按编排内容提高版本门槛。
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
-const early = { ...pack, content: { ...pack.content, revision: 35 } };
-assert.equal(checkGuideRelease(early), '0.6.13');
-assert.throws(() => checkGuideRelease(early, '0.6.12'), /低估/);
 const play = () => run(() => plan.starts.map(start => followFrames(zone, start, staged)));
-const json = (v: unknown) => JSON.parse(JSON.stringify(v));
-assert.deepEqual(json(play()), json(original));
+assert.deepEqual(play(), original);
 
 const entry = staged.entries[0];
 assert.ok(entry.kind === 'lesson' && entry.stage);
+const savedStage = entry.stage;
+delete entry.stage;
+assert.throws(() => compileActivity(page, q), /教具编排/);
+entry.stage = savedStage;
 const index = entry.stage.beats.findIndex(b => b.action);
 assert.ok(index >= 0);
 const beat = entry.stage.beats[index], old = original[0][index];

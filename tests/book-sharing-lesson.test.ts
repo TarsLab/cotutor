@@ -2,11 +2,11 @@
  * 沿表内除法的书页入口逐问核对手势、读数与帮助记录。单独点后几轮也要从正确的盘子开始，
  * 反向连线和开放题的示范不能多揭开一格答案。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { sharingLessonPlan } from '../src/schema/book-activity.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { operatorCard } from '../src/schema/book-sharing-cards.ts';
 import { setCenter, sugarAt } from '../src/schema/book-sharing-lesson.ts';
 import { dealLayout } from '../src/schema/book-sharing-steps.ts';

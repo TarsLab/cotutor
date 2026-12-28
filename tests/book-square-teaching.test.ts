@@ -1,4 +1,5 @@
 /** 用已编译的整页在开口瞬间核对操作证据和教师备课。只读教材，不能把演示当作一次交题。 */
+import { guides, PAGE_STARTS, sources } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -8,10 +9,9 @@ import { cardInk, cutInk, operationFor } from '../src/schema/book-operations.ts'
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
-import { pageParts, PAGE_STARTS, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageParts, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
-import { drawingFollow } from './_book-layout.ts';
 import { check, done } from './_check.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
@@ -77,7 +77,8 @@ assert.equal(squareContext(position(2, { phase: 'move', reviewStart: 5 }), pages
 check('回看前一幅方格图时用该图的备课和批改记录，同时保留当前切拼进度', true);
 
 function guideSheet(id: string, withFollow = true): ZonePage {
-  const { page, kind, method, starts, ...activity } = bookPlan(id)!;
+  const { page, kind, method, starts } = bookPlan(id)!;
+  const activity = sources[id];
   const { groups } = activity;
   const q = source.find(p => p.page === page)?.zones.flatMap(z => [z, ...z.children ?? []]).find(z => z.id === id);
   if (q?.explanation) {
@@ -86,8 +87,8 @@ function guideSheet(id: string, withFollow = true): ZonePage {
   }
   // 样包外的页用索引中的起点与格名。包内漏题时不能偷偷退回合成备课。
   assert.ok(!source.some(p => p.page === page && p.zones.some(z => z.explanation || z.children?.some(c => c.explanation))), id);
-  const parts = starts.map(i => ({
-    hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
+  const parts = guides[id].entries.map(({ hit }, i) => ({
+    hit, focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
   }));
   return { page, zones: [{
@@ -97,7 +98,7 @@ function guideSheet(id: string, withFollow = true): ZonePage {
     explanation: {
       methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
         (_, i) => ({ say: '看图', hit: parts[starts.indexOf(i)]?.hit })) }],
-      follow: withFollow ? drawingFollow(id, parts.map(p => p.hit)) : undefined,
+      follow: withFollow ? guides[id] : undefined,
     },
   }] };
 }
@@ -135,9 +136,10 @@ for (const { zones: [q] } of lessons) {
   }
 }
 check('逐问核对 ' + lessons.length + ' 个条目的 ' + pairs + ' 对可回看入口及其备课', pairs > 0);
-// 只用这些确实发行过的入口检查无跟学稿的旧包仍能回看原示范。
-const oldSheets = ['97-3', '42-2', '39-1'].map(id => guideSheet(id, false));
-assert.match(review('97-3', 5, 8, oldSheets)!.where, /从42减30到12，再减2到10，再减2到8/);
+// 真实题稿按原入口回看。缺稿时不能只靠题号补出演示。
+const missing = ['97-3', '42-2', '39-1'].map(id => guideSheet(id, false));
+assert.equal(review('97-3', 5, 8, missing), undefined);
+assert.match(review('97-3', 5, 8)!.where, /从42减30到12，再减2到10，再减2到8/);
 const order = operationFor('89-5');
 assert.ok(order?.kind === 'order');
 const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
@@ -155,9 +157,9 @@ assert.doesNotMatch(writing(partition), /63÷9/);
 assert.match(writing(rank[0]), /63÷9、空、36÷4、空、空、空、空/);
 check('老师读到孩子实际画的横线和卡片空位，其他题的操作不混入', true);
 assert.equal(review('42-2', 2, 0), undefined);
-assert.match(review('42-2', 2, 2, oldSheets)!.where, /24 ÷ 4 = 6（屉）/);
+assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
 assert.equal(review('39-1', 1, 0), undefined);
-assert.match(review('39-1', 2, 0, oldSheets)!.where, /每只分 3 个苹果/);
+assert.match(review('39-1', 2, 0)!.where, /每只分 3 个苹果/);
 check('同题只回看能接讲到当前画面的入口，总讲与重复专讲不串页', true);
 const chess = review('80-1.5', 4, 4)!;
 assert.equal(chess.cell, '85.80-棋乘3');
@@ -209,7 +211,7 @@ assert.equal(parts.length, 27);
 assert.equal(parts.flatMap(p => p.cells).length, 30);
 for (const p of parts) {
   const hit = sheet.zones[0].children!.find(q => q.id === p.zone)!.explanation!.methods[0].steps[p.start].hit!;
-  for (const { phase, step } of pageGuide(p.zone, p.start)!.frames) {
+  for (const { phase, step } of pageGuide(p.zone, p.start, guides[p.zone])!.frames) {
     const frame = current(p, { phase, step })!;
     assert.ok(frame.teacher.some(t => t.includes('本问「' + hit + '」')));
     assert.match(frame.where, /跟做演示/);

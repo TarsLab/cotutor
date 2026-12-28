@@ -17,7 +17,7 @@ import '../src/ui/stage/book-paper.css';
 import { HandInPaperSchema } from '../src/schema/lesson.ts';
 import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
-import { useLegacyDrawings, useLegacyPrograms, useLegacyLesson, useMathPaper, useMathPicture } from '../src/ui/stage/book-math-modules.ts';
+import { useMathPaper, useMathPicture } from '../src/ui/stage/book-math-modules.ts';
 
 const mount = document.getElementById('book'), root = createRoot(mount);
 const render = node => flushSync(() => root.render(node));
@@ -27,14 +27,7 @@ crop.width = 1000; crop.height = Math.round(crop.width*sy);
 let lessons, grades;
 async function install(data) {
   // 下方逐帧同步测量，先取齐实际画法，不能让空的 SVG 或答卷通过检查。
-  const [picture] = await Promise.all([useMathPicture.preload(), useMathPaper.preload()]);
-  const questions = data.lessons.flatMap(page => page.questions);
-  if (questions.some(({ follow }) => !follow?.entries.every(entry => entry.stage))) await useLegacyLesson.preload();
-  const noDrawing = questions.some(({ id, follow }) => data.activities[id].layout === 'mathLesson' && !follow?.drawings &&
-    data.activities[id].parts.some(part => picture.usesDrawing(part.tool.kind)));
-  if (noDrawing) await useLegacyDrawings.preload();
-  if (noDrawing || questions.some(({ follow }) => Object.values(follow?.drawings ?? {}).some(d => d.v === 1)))
-    await useLegacyPrograms.preload();
+  await Promise.all([useMathPicture.preload(), useMathPaper.preload()]);
   lessons = data.lessons;
   bindBookActivities(()=>data.activities);
   grades = pageGrades('', Object.keys(data.activities).map(zone=>({zone})), ()=>{}).snapshot();

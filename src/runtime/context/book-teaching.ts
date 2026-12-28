@@ -88,7 +88,7 @@ import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQue
 import { factStart } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
-import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
+import { gridLines, gridCueCounts } from '../../schema/book-voice-cues.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { mathSlot } from '../journal/book-math-lesson-grade.ts';
 import { readLinks } from '../../schema/book-math-network.ts';
@@ -99,8 +99,7 @@ import { mathMark, mathPrintedText } from '../../schema/book-math-lesson.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
-import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
-import { gridDiagram, illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
+import { gridDiagram, illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
 import { decodeOral, lessonExtras, pageGroups, pageNumber, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
@@ -133,13 +132,13 @@ function historyCell(zone: string, start: number, cell: string) {
   return cell;
 }
 
-// 新题须从本题跟学稿取对应分句，只有早期无稿的旧题可以读旧词。
+// 使用本题跟学稿中与教具、触点相符的分句。
 function gridScript(q: Zone, i: number, hit: string) {
   const mode = gridModes[i], script = q.explanation?.follow;
   const entry = script?.entries[i];
   const size = gridDiagram(q.id);
-  if (!size || !mode || (script ? entry?.kind !== 'grid' || entry.hit !== hit ||
-      entry.cues.length !== gridCueCounts(size)[i] : !hasLegacyIllustration(q.id))) return;
+  if (!size || !mode || entry?.kind !== 'grid' || entry.hit !== hit ||
+      entry.cues.length !== gridCueCounts(size)[i]) return;
   return { ...gridLines(seriesTool(mode, size), script), size };
 }
 
@@ -253,12 +252,14 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
   if (!tool) {
     if (!method || !stepAt || (part.start && !hit)) return;
-    const prep = q.teacher?.prep?.find(p => p.method === method.id);
-    const frames = followFrames(q.id, part.start, q.explanation?.follow), last = frames.at(-1);
-    if (!prep || !last) return;
+    const notes = teachingNotes(q, hit);
+    if (!notes) return;
+    const frames = followFrames(q.id, part.start, q.explanation?.follow);
+    if (!frames.length) return;
     const writing = s.phase === 'write' || s.phase === 'submitted';
     const frame = frames.find(f => f.step === s.step && f.phase === s.phase);
     if (writing ? s.step !== undefined : !frame) return;
+    if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, '第' + (frame!.step + 1) + '步。');
     const progress = writing
       ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
       : '跟着学，画面是「' + frame!.summary + '」。' + lineNote(q.explanation?.follow && frame!.speech)
@@ -273,13 +274,7 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
     const heading = card && plan?.layout === 'game' ? undefined : spec && 'sequence' in spec ? spec.heading
       : plan?.heading ?? illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
     const where = location(q.id) + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
-    const notes = teachingNotes(q, hit);
-    if (q.teacher?.teaching && !notes) return;
-    if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, '第' + (frame!.step + 1) + '步。');
-    const check = illustration ? illustrationChecks[illustration.task] : undefined;
-    const teacher = notes ? ['教学重点（当前小问）', ...notes] : ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
-      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(check ? [check] : []),
-      '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
+    const teacher = ['教学重点（当前小问）', ...notes];
     if (card) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
     if (writing && reasoning?.task === 'relay') {
       const { factor, rows, targets } = reasoning.relay;
@@ -331,20 +326,6 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   return { cell: s.cell, where: where + progress() + lineNote(line) + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }
 
-// 兼容没有逐问备课的旧包。新版只取讲稿当前小问的内容。
-const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
-  apples: '第一问的除数是熊的只数，商是每只分到的个数。第二问的除数是每袋的个数，商是袋数。',
-  circles: '第一问每4颗一圈，求圈数。第二问3个框是已知份数，求每份几个。请孩子指出每个数各表示什么。',
-  brushes: '允许自己定每盒支数或盒数。牙刷全部分完且每盒支数相同就可以，核对条件、答数和除法是否在说同一件事。',
-  products: '同列上下两个乘数调换，积相同。能用同一句口诀解释比再报一次得数更有用。',
-  calendar: '一个整星期有七天。关注整排与星期数的对应，调换因数也成立。',
-  links: '连线看两端，交叉不要紧。请孩子从自己选的一片荷叶沿线找到那朵花，再说口诀。',
-  cards: '翻卡后按孩子抽到的两张卡片核对口诀。',
-  petals: '花心的数固定，沿同一瓣从里到外找另一个乘数和积。',
-  objects: '每条小鱼七块。积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
-  cake: '先听孩子要问什么。区分每盘的草莓数、切成的小块数和其中没有草莓的块数。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
-  missing: '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
-};
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);

@@ -6,15 +6,14 @@
 import { validateDrawingProgram, type DrawingProgram } from './math-drawing-program.ts';
 import slots from './math-drawing-slots.json' with { type: 'json' };
 
-export const DRAWING_PROGRAM_MIN_VERSION = '0.6.15';
-export const DRAWING_MIN_VERSION = '0.6.14';
+export const DRAWING_MIN_VERSION = '0.6.15';
 export type DrawingKind = keyof typeof slots;
 export const mathDrawingSlots: Readonly<Record<string, readonly string[]>> = slots;
 type Slot = ['$', string];
 export type PaintValue = string | number | Slot | ['offset', string, number] | ['mix', number, number]
   | ['if', string, PaintValue, PaintValue] | ['translate', PaintValue, PaintValue];
 export type PaintNode = [string, Record<string, PaintValue>, ...(PaintNode | Slot | string | number)[]];
-export type MathDrawing = { parts: PaintNode[] } & ({ v: 1 } | { v: 2; program: DrawingProgram });
+export type MathDrawing = { v: 2; parts: PaintNode[]; program: DrawingProgram };
 export type MathDrawings = Record<string, MathDrawing>;
 
 const tags = new Set('svg g path rect circle ellipse polygon polyline text tspan'.split(' '));
@@ -38,10 +37,9 @@ export function validateMathDrawing(kind: string, data: unknown): asserts data i
   function check(ok: unknown): asserts ok {
     if (!ok) throw Error('数学教具画法或插槽不符 ' + kind);
   }
-  check(Object.hasOwn(mathDrawingSlots, kind) && record(data) &&
-    (data.v === 1 && Object.keys(data).length === 2 || data.v === 2 && Object.keys(data).length === 3));
+  check(Object.hasOwn(mathDrawingSlots, kind) && record(data) && data.v === 2 && Object.keys(data).length === 3);
   const contract = mathDrawingSlots[kind];
-  if (data.v === 2) validateDrawingProgram(kind, data.program, contract);
+  validateDrawingProgram(kind, data.program, contract);
   check(Array.isArray(data.parts) && data.parts.length === contract.length);
   let budget = 1024;
   data.parts.forEach((root, index) => {

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guideAudioSample } from './_guide-audio.ts';
-import { guideAudioTexts } from '../src/schema/book-grid-voice.ts';
+import { guideAudioTexts } from '../src/schema/book-voice-cues.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { guideObjectsDir } from '../src/memory/textbook-disk.ts';

@@ -8,8 +8,8 @@ import { combineGuideUnits } from '../src/memory/textbook-guide-pack.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/lib/textbook.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import type { PackedZone } from '../src/schema/index.ts';
+import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
+import type { PackedZone, Zone } from '../src/schema/index.ts';
 
 const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(sample, 'utf8'));
@@ -41,7 +41,13 @@ function visit(q: PackedZone) {
 for (const page of c.pages) page.zones.forEach(visit);
 const local = () => checkedActivityIndex(c, false);
 assert.equal(local().rows.size, 34);
-assert.equal(local().dynamic, false);
+// 孩子课页先拿公开题面，逐问的跟学稿和教师备课不夹带在摘要里。
+const unpack = ({ label, say, children, ...z }: PackedZone): Zone =>
+  ({ ...z, label: z.id, children: children?.map(unpack) });
+const summary = practiceSummary(c.pages.filter(p => !p.fallback).map(p => ({ page: p.page, zones: p.zones.map(unpack) })));
+assert.deepEqual(summary.practiceZones.sort(), questions.map(q => q.id).sort());
+assert.equal(Object.values(summary.activities).reduce((n, p) => n + p.starts.length, 0), 168);
+assert.doesNotMatch(JSON.stringify(summary), /"teacher"|"teaching"|"answers"|"feedback"|"prep"|"speech"|"follow"/);
 const illustrations = questions.filter(q => q.teacher?.activity?.layout === 'illustration');
 assert.equal(illustrations.length, 13);
 const firstPicture = illustrations[0].teacher!.activity!;
@@ -61,86 +67,39 @@ assert.throws(local, /同一个附卷格/);
 neighbor.id = neighborId;
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 
-// 同一题号在前一版只给数量，回看仍可编译。新版不能借原题填补用词。
-let descriptions = 0;
-for (const q of questions) {
-  const a = q.teacher!.activity!;
-  if (a.layout !== 'reasoning') continue;
-  const material = a.poster ?? a.material;
-  if (material && 'words' in material) {
-    delete material.words;
-    descriptions++;
-  }
+// 同一题号也只能使用本次随书交付的原图、用词和教学条件。每次只删一项，确保逐题报错。
+for (const [id, field, message] of [
+  ['73-4', 'picture', /题面参数/],
+  ['73-4', 'material', /图示口诀/],
+  ['76-1.2', 'material', /原图教具/],
+  ['79-1.3', 'slices', /原图教具/],
+  ['78-1.1', 'relay', /题面参数/],
+  ['78-1.2', 'material', /题面参数/],
+  ['78-2', 'fingers', /题面参数/],
+  ['80-1.2', 'poster', /题面参数/],
+  ['81-3.1', 'cols', /题面缺参数/],
+  ['81-3.3', 'equations', /题面缺参数/],
+  ['82-2.2', 'machines', /题面缺参数/],
+  ['82-3', 'examples', /题面缺参数/],
+] as const) {
+  const teacher = questions.find(q => q.id === id)!.teacher!;
+  const saved = teacher.activity!;
+  teacher.activity = structuredClone(saved);
+  assert.ok(Reflect.deleteProperty(teacher.activity, field));
+  assert.throws(local, message, id + ' 缺 ' + field);
+  teacher.activity = saved;
 }
-assert.equal(descriptions, 6);
-assert.throws(local, /第 52 版起须在题稿中给齐/);
-c.revision = 51;
-assert.equal(local().dynamic, false);
-
-// 第 51 版开始，原图和口诀不再接受缺省。原有题号的第 50 版仍按当时的原图回看。
-for (const q of questions) {
-  const a = q.teacher!.activity!;
-  if ((a.layout === 'illustration' || a.layout === 'multiples') && 'material' in a) delete a.material;
-  if (a.layout === 'illustration' && a.task === 'cake') delete a.slices;
-}
-assert.throws(local, /第 51 版起须在题稿中给齐/);
-c.revision = 50;
-assert.equal(local().dynamic, false);
-
-// 不依赖整册校验也要从子题识别版本。再把题稿还原为只有格序的旧版。
-c.revision = 35;
-assert.equal(checkGuideRelease(pack), '0.6.4');
-assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
-for (const q of questions) {
-  const a = q.teacher!.activity!;
-  if (a.layout === 'reasoning') delete a.material;
-}
-c.revision = 41;
-assert.throws(local, /第 41 版起须在题稿中给齐/);
-c.revision = 40;
-assert.equal(local().dynamic, false);
-for (const question of questions) {
-  const a = question.teacher!.activity!;
-  if (a.layout === 'reasoning') { delete a.relay; delete a.fingers; delete a.poster; }
-}
-c.revision = 40;
-assert.throws(local, /第 40 版起须在题稿中给齐/);
-c.revision = 39;
-assert.equal(local().dynamic, false);
-for (const question of questions) {
-  const a = question.teacher!.activity!;
-  if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') delete a.picture;
-  if (a.layout === 'meaning') { delete a.rows; delete a.cols; }
-  if (a.layout === 'missing') delete a.equations;
-  if (a.layout === 'machine') delete a.machines;
-  if (a.layout === 'game') delete a.examples;
-}
-c.revision = 39;
-assert.throws(local, /第 39 版起须在题稿中给齐/);
-c.revision = 38;
-assert.equal(local().dynamic, false);
-c.revision = 35;
-assert.equal(checkGuideRelease(pack), '0.6.3');
-assert.throws(() => checkGuideRelease(pack, '0.6.2'), /播放器版本/);
-for (const q of illustrations) {
-  const { groups, fields, anchor, whole, extra, pencil } = q.teacher!.activity!;
-  q.teacher!.activity = JSON.parse(JSON.stringify({ layout: 'custom', groups, fields, anchor, whole, extra, pencil }));
-}
-c.revision = 38;
-assert.throws(local, /第 38 版起须指定原图教具/);
-c.revision = 37;
-assert.equal(local().rows.size, 34);
-c.revision = 36;
-for (const q of questions) delete q.explanation!.follow;
-assert.equal(local().rows.size, 34);
-assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
-const legacy = structuredClone(pack);
-legacy.content.revision = 35;
-assert.equal(checkGuideRelease(legacy, '0.6.1'), '0.6.1');
-const old = legacy.content.pages[0].zones.find(q => q.id === '73-4')!;
-old.explanation!.follow = initialFollow(old.id, old.explanation!);
-assert.equal(checkGuideRelease(legacy), '0.6.2');
-assert.throws(() => checkGuideRelease(legacy, '0.6.1'), /播放器版本/);
+const poster = questions.find(q => q.id === '80-1.2')!.teacher!.activity!;
+assert.ok(poster.layout === 'reasoning' && poster.poster);
+const words = poster.poster.words;
+delete poster.poster.words;
+assert.throws(local, /80-1.2.*用词/);
+poster.poster.words = words;
+const original = keys.teacher!.activity!;
+const { groups, fields, anchor, whole, extra, pencil } = original;
+keys.teacher!.activity = { layout: 'custom', groups, fields, anchor, whole, extra, pencil };
+assert.throws(local, /须指定原图教具/);
+keys.teacher!.activity = original;
 
 const q = questions.find(q => q.id === '73-4')!;
 const activity = q.teacher!.activity!;
@@ -149,13 +108,19 @@ assert.throws(local, /73-4.*缺少互动配置/);
 q.teacher!.activity = activity;
 const page = c.pages.find(p => p.printed === 75)!;
 const saved = page.zones;
-page.zones = saved.filter(q => q.id !== '75-2');
-assert.throws(local, /75-2.*缺少互动题/);
+page.zones = [];
+assert.throws(local, /75 页缺少互动题/);
 page.zones = saved;
 
-c.revision = 37;
+const follow = q.explanation!.follow!;
+delete q.explanation!.follow;
 assert.throws(local, /73-4.*缺少跟学脚本/);
-for (const q of questions) q.explanation!.follow = initialFollow(q.id, q.explanation!);
+q.explanation!.follow = follow;
+const withoutStage = structuredClone(follow);
+for (const entry of withoutStage.entries) delete entry.stage;
+q.explanation!.follow = withoutStage;
+assert.throws(local, /73-4.*缺少部分教具编排/);
+q.explanation!.follow = follow;
 const first = q.explanation!.follow!.entries[0];
 const hit = first.hit;
 first.hit = '另一问';
@@ -165,14 +130,9 @@ assert.equal(local().rows.size, 34);
 
 assert.ok('heading' in activity);
 activity.heading = '换一种说法。';
-assert.equal(local().dynamic, true);
 const modified = local().rows.get(q.id);
 assert.ok(modified && 'heading' in modified);
 assert.equal(modified.heading, activity.heading);
-c.revision = 36;
-assert.throws(local, /旧版讲词不能用于新题面/);
-c.revision = 37;
-delete q.explanation!.follow;
 const home = await mkdtemp(join(tmpdir(), 'cotutor-guide-check-'));
 try {
   process.env.HOME = home;
@@ -183,8 +143,12 @@ try {
   await mkdir(dir, { recursive: true });
   const pointer = join(dir, '.current');
   await writeFile(pointer, 'previous');
-  const bytes = JSON.stringify({ ...pack, sha256: jsonDigest(c) });
-  await assert.rejects(installZonePack(loadWorkspace(root), bytes), /73-4.*缺少跟学脚本/);
+  const install = () => installZonePack(loadWorkspace(root), JSON.stringify({ ...pack, sha256: jsonDigest(c) }));
+  q.explanation!.follow = withoutStage;
+  await assert.rejects(install(), /73-4.*缺少部分教具编排/);
+  assert.equal(await readFile(pointer, 'utf8'), 'previous');
+  delete q.explanation!.follow;
+  await assert.rejects(install(), /73-4.*缺少跟学脚本/);
   assert.equal(await readFile(pointer, 'utf8'), 'previous');
 } finally {
   await rm(home, { recursive: true, force: true });

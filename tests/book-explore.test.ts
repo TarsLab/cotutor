@@ -2,6 +2,7 @@
  * 换数、换格和换装法的合成探究题。走真实的分块编译、孩子入口、提问、重交和凭据恢复，
  * 识图只回传本轮指定的手写内容。原书和家庭记录不参与测试。
  */
+import { addStage } from './_book-layout.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ProgramFrameSchema } from '../src/schema/book-program.ts';
@@ -77,7 +78,7 @@ function question(tool: ExploreTool) {
   };
 }
 function compile(q: ReturnType<typeof question>) {
-  return compileGuideUnit(base, [{ name: id, text: JSON.stringify(q) }]).content.pages as ZonePage[];
+  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify(q) }]).content).pages as ZonePage[];
 }
 const changed = question({ ...column, total: 37 });
 assert.throws(() => compile(changed), /试商/);

@@ -7,7 +7,7 @@ import { explorePlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
-import { lessonEntry, needsLegacyLesson, useLegacyLesson, useMathPicture } from './book-math-modules.ts';
+import { lessonEntry, useMathPicture } from './book-math-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { stageFrames } from '../../schema/book-stage-play.ts';
@@ -135,24 +135,22 @@ export function LessonGuide(props: Props) {
     props.attempts?.set(props.start, next);
     setDraft(next);
   };
-  const old = needsLegacyLesson(props), legacy = useLegacyLesson(old);
-  if (old && !legacy) return null;
   const plan = props.attempts && explorePlan(props.zone);
   if (plan && from === undefined) return <ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
   // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
   function bookmark(resume: number) {
     if ((draft.resume ?? 0) !== resume) change({ ...draft, resume });
   }
-  return <Guided {...props} legacy={legacy ?? undefined} from={from ?? 0} bookmark={plan ? bookmark : undefined}
+  return <Guided {...props} from={from ?? 0} bookmark={plan ? bookmark : undefined}
     onPrompt={plan ? () => begin(undefined) : undefined}/>;
 }
 
-function Guided({ zone, start, voice, script, records, legacy, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
-  Props & { legacy?: typeof import('./book-lesson-legacy.ts'); from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
+function Guided({ zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
+  Props & { from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const read = useMemo(() => (at: number) => {
     const entry = lessonEntry(zone, at, script);
-    return entry?.stage ? stageFrames(entry, script?.drawings) : legacy?.followFrames(zone, at, script) ?? [];
-  }, [zone, script, legacy]);
+    return entry ? stageFrames(entry, script?.drawings) : [];
+  }, [zone, script]);
   const frames = useMemo(() => read(start), [read, start]);
   const stage = lessonEntry(zone, start, script)?.stage;
   const boards = useMemo(() => (past ?? []).flatMap(at => {
@@ -186,10 +184,10 @@ function Guided({ zone, start, voice, script, records, legacy, onProgress, onClo
     else {
       callbacks.current.bookmark?.(frame.action ? index : 0);
       // 进度按讲稿顺序记。两个节拍可以停在同一幅图上，揭晓位置和帮助记录各取当拍。
-      const reveal = stage ? () => stage.beats[index].revealed : legacy?.revealedAnswers;
+      const reveal = () => stage?.beats[index].revealed;
       callbacks.current.onProgress({ phase: frame.phase, step: index }, reveal);
     }
-  }, [frame, index, stage, legacy]);
+  }, [frame, index, stage]);
   useEffect(() => {
     if (!frame) return;
     let stopped = false, cancel: () => void;

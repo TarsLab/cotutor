@@ -21,7 +21,7 @@ import { printedCells } from '../src/schema/book-reasoning.ts';
 import { shopModel } from '../src/schema/book-shop-source.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
 import { encodeOral, pageParts } from '../src/schema/book-squares.ts';
-import { drawingFollow } from './_book-layout.ts';
+import { drawingFollow, stageTestFollow } from './_book-layout.ts';
 import { mathLesson, mathPaper } from './_book-math-paper.ts';
 import { alone, cards, exchange, prices, store } from './_book-shop.ts';
 
@@ -35,7 +35,7 @@ function prepare(zone: keyof typeof plans, expected: string[], demos: string[][]
   const p = plans[zone];
   const lesson = mathLesson(zone, p, printedCells(p).map(at => ({ at, text: expected[p.groups.flat().indexOf(at)] + '元' })));
   const q = lesson.zones[0], a = q.teacher!.activity!, e = q.explanation!;
-  e.follow = drawingFollow(zone, e.methods[0].steps.map(s => s.hit!), demos);
+  e.follow = stageTestFollow(zone, drawingFollow(zone, e.methods[0].steps.map(s => s.hit!), demos));
   for (const [i, entry] of e.follow.entries.entries()) {
     const layout = lessonDrawing(zone, i)!;
     const pic = layout.picture;

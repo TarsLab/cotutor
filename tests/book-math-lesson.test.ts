@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
+import { compileActivity } from '../src/memory/textbook-activity-index.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -15,9 +16,11 @@ import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/b
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
+import { renderLayout } from '../src/schema/book-lesson-layout.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
-import programs from '../assets/math-program-v2.json' with { type: 'json' };
-import frozen from '../assets/math-v1.json' with { type: 'json' };
+import { addStage } from './_book-layout.ts';
+import { drawingKinds } from '../src/memory/textbook-stage.ts';
+import samples from './fixtures/math-drawings.json' with { type: 'json' };
 import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { mathChoice, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
 import { firstProducts, independentSteps, reduceExpression } from '../src/schema/book-math-order.ts';
@@ -102,6 +105,14 @@ const src = {
   },
 };
 const compile = (source: unknown) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(source) }]);
+// 含随书画法的测试题按实际选择的题型编排，避免直接用半成品模拟已安装的课。
+function sheets(unit: ReturnType<typeof compile>) {
+  const { pages } = addStage(unit.content);
+  const follow = pages[0].zones[0].explanation!.follow!;
+  const kinds = drawingKinds(follow);
+  follow.drawings = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(samples).filter(([k]) => kinds.has(k)))));
+  return pages as ZonePage[];
+}
 function reject(change: (item: typeof src) => void, reason: RegExp) {
   const item = structuredClone(src);
   change(item);
@@ -122,8 +133,8 @@ for (const kind of ['note', 'table', 'bubble'] as const) {
     assert.equal(practicePage(bookGuideAreas(zonesKidPage(explainer.pages[0] as ZonePage))).length,0);
   },sha256);
   const illustrated = { ...src, anchor:guideAnchor(explainer.pages[0],explainer.pages[0].zones[0]) };
-  const asReading = compileGuideUnit(JSON.stringify({v:4,content:explainer,sha256:jsonDigest(explainer)}),
-    [{ name:id+'.json',text:JSON.stringify(illustrated) }]).content.pages as ZonePage[];
+  const asReading = sheets(compileGuideUnit(JSON.stringify({v:4,content:explainer,sha256:jsonDigest(explainer)}),
+    [{ name:id+'.json',text:JSON.stringify(illustrated) }]));
   withBookActivities(practiceSummary(asReading,sha256).activities,()=>{
     assert.equal(mathLessonPlan(id)?.kind,kind);
     assert.equal(practicePage(bookGuideAreas(zonesKidPage(asReading[0]))).length,1);
@@ -137,8 +148,8 @@ notesBase.pages[0].zones[0].children![0].regions!.push({ id:noteId, kind:'write'
   box:[620,315,720,410], cell:'table' });
 Object.assign(notes.activity, { notes:[noteId] });
 notes.anchor = guideAnchor(notesBase.pages[0],notesBase.pages[0].zones[0]);
-const notePages = () => compileGuideUnit(JSON.stringify({v:4,content:notesBase,sha256:jsonDigest(notesBase)}),
-  [{ name:id+'.json',text:JSON.stringify(notes) }]).content.pages as ZonePage[];
+const notePages = () => sheets(compileGuideUnit(JSON.stringify({v:4,content:notesBase,sha256:jsonDigest(notesBase)}),
+  [{ name:id+'.json',text:JSON.stringify(notes) }]));
 const observed = practiceSummary(notePages(),sha256).activities;
 withBookActivities(observed,()=>{
   assert.deepEqual(mathLessonPlan(id)!.notes,[noteId]);
@@ -164,7 +175,7 @@ stem.explanation.methods[0].steps[3].write![0].text = '5';
 stem.explanation.follow.entries[1].frames = [tap('先乘'), tap('再减'), show('还剩五。', '2×4−3=5')];
 const form = ['=□□□', '=□'];
 Object.assign(stem.activity.parts[1], { form });
-const splitPages = compile(stem).content.pages as ZonePage[];
+const splitPages = sheets(compile(stem));
 withBookActivities(practiceSummary(splitPages, sha256).activities, () => {
   const part = pageParts(id)[1];
   assert.deepEqual(revealedAnswers(part, 0), []);
@@ -176,8 +187,30 @@ assert.throws(() => compile(stem), /预印部分/);
 form[0] = '=□□□';
 stem.activity.keys[1] = ['+'];
 assert.throws(() => compile(stem), /补齐的脱式/);
-const pack = compile(src);
-assert.equal(checkGuideRelease(pack), '0.6.7');
+const draft = compile(src);
+assert.throws(() => checkGuideRelease(draft), /缺少部分教具编排/);
+const { tiles, order } = samples;
+const plan = compileActivity(draft.content.pages[0].page, draft.content.pages[0].zones[0], undefined, sha256);
+const entries = withBookActivities({[id]:plan}, () => pageParts(id).map((part, i) => {
+  const drawing = lessonDrawing(id, part.start)!;
+  const follow = draft.content.pages[0].zones[0].explanation!.follow!;
+  assert.deepEqual(followFrames(id, part.start, follow), []);
+  const entry = follow.entries[i];
+  assert.ok(entry.kind === 'lesson');
+  const frames = renderLayout(drawing, entry);
+  return { kind: 'lesson', hit: follow.entries[i].hit, picture: frames[0].picture,
+    beats: frames.map(({ step, action }) => ({
+      step, action, note: drawing.frames[step].note, revealed: revealedAnswers(part, step),
+    })) };
+}), sha256);
+const staged = (drawings?: unknown) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(src) }], [],
+  JSON.stringify({ v: 1, source: sha256, drawings, questions: [{ zone: id, anchor: src.anchor, entries }] }));
+assert.throws(() => staged(), /缺少教具画法/);
+assert.throws(() => staged({ tiles }), /缺少教具画法/);
+assert.throws(() => staged({ tiles, order: { v: 1, parts: order.parts } }), /画法/);
+const pack = staged({ tiles, order });
+assert.equal(checkGuideRelease(pack), '0.6.15');
+assert.throws(() => checkGuideRelease(pack, '0.6.14'), /低估/);
 assert.throws(() => checkBookActivities(pack.content, () => new Set()), /孩子端缺少/);
 const { papers, positions } = checkBookActivities(pack.content,
   page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
@@ -200,34 +233,13 @@ const kid = zonesKidPage(pages[0]);
 const summary = practiceSummary(pages, sha256);
 assert.doesNotMatch(JSON.stringify([kid, summary]), /"keys"|先乘除|保留减号|两项都算出来/);
 assert.doesNotMatch(JSON.stringify(summary), /24−3|相差二十一/);
-// 同题两问分别带自己的画法。切到旧播放器时不能让新画法冒充只有编排的旧版。
-const entries = withBookActivities(summary.activities, () => pageParts(id).map((part, i) => {
-  const drawing = lessonDrawing(id, part.start)!;
-  const follow = pack.content.pages[0].zones[0].explanation!.follow!;
-  const frames = followFrames(id, part.start, follow);
-  return { kind: 'lesson', hit: follow.entries[i].hit, picture: frames[0].picture,
-    beats: frames.map(({ step, action }) => ({
-      step, action, note: drawing.frames[step].note, revealed: revealedAnswers(part, step),
-    })) };
-}), sha256);
-const staged = (drawings?: unknown) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(src) }], [],
-  JSON.stringify({ v: 1, source: sha256, drawings, questions: [{ zone: id, anchor: src.anchor, entries }] }));
-assert.equal(checkGuideRelease(staged()), '0.6.13');
-const illustrated = staged({ tiles: frozen.tiles, order: frozen.order });
-assert.equal(checkGuideRelease(illustrated), '0.6.14');
-assert.throws(() => checkGuideRelease(illustrated, '0.6.13'), /低估/);
-assert.throws(() => staged({ tiles: frozen.tiles }), /缺少教具画法/);
-const movingTiles = { ...frozen.tiles, v: 2, program: programs.tiles };
-const movingOrder = { ...frozen.order, v: 2, program: programs.order };
-const animated = staged({ tiles: movingTiles, order: movingOrder });
-assert.equal(checkGuideRelease(animated), '0.6.15');
-assert.throws(() => checkGuideRelease(animated, '0.6.14'), /低估/);
-assert.throws(() => checkGuideRelease(staged({ tiles: movingTiles, order: frozen.order })), /混用了两版/);
+// 同题两问分别带自己的画法，少发任一份都不能交付。
+const illustrated = structuredClone(pack);
 const illustratedFollow = illustrated.content.pages[0].zones[0].explanation!.follow!;
 withBookActivities(summary.activities, () => {
   const [first, second] = pageParts(id);
-  assert.deepEqual(followFrames(id, first.start, illustratedFollow)[0].drawing, frozen.tiles);
-  assert.deepEqual(followFrames(id, second.start, illustratedFollow)[0].drawing, frozen.order);
+  assert.deepEqual(followFrames(id, first.start, illustratedFollow)[0].drawing, tiles);
+  assert.deepEqual(followFrames(id, second.start, illustratedFollow)[0].drawing, order);
 }, sha256);
 delete illustratedFollow.drawings!.tiles;
 assert.throws(() => checkGuideRelease(illustrated), /画法与本题不符/);
@@ -246,7 +258,7 @@ pairs.activity.fields[1] = [0,1];
 pairs.activity.keys = [['1','2','3'],['3','2','1']];
 pairs.explanation.methods[0].steps[3].write![0].text = '3';
 pairs.explanation.follow.entries[1].frames = [tap('先想第一份'),tap('再想第二份'),show('还可以换。','1+3=4')];
-const pairPages = compile(pairs).content.pages as ZonePage[];
+const pairPages = sheets(compile(pairs));
 // 多选可以与另一格配套。只有题稿明确标为原格时，才在原书填入文字。
 const written = structuredClone(pairs);
 const options = { ...select, onPage:true, choices:['1','2','3'] };

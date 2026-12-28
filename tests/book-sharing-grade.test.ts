@@ -2,6 +2,7 @@
  * 用原题格名和模拟笔迹验平均分、连线、手写符号与自选算式。
  * 尤其核对「未作答」与「留白」的区别，以及订正同一幅图时凭据的失效范围。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

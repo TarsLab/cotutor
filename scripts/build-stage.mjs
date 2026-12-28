@@ -50,14 +50,6 @@ const r = await bundleStage({
   metafile: true,
 });
 checkLessonChunks(r.raw);
-// 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
-for (const output of Object.values(r.raw)) {
-  for (const [file, info] of Object.entries(output.inputs)) {
-    if (!info.bytesInOutput) continue;
-    if (file.endsWith('book-illustration-legacy.ts')) throw new Error('舞台包含旧包判题依据 ' + file);
-    if (/book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
-  }
-}
 for (const file of r.files) await writeFile(file.path, file.contents);
 await writeFile(
   join(out, 'index.html'),

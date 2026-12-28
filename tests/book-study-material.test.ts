@@ -7,12 +7,10 @@ import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { correctRow, guideOnly, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { checkProducts, productLocation } from '../src/runtime/journal/book-product-grade.ts';
 import { studyLocation } from '../src/runtime/journal/book-study-grade.ts';
-import { bookActivities, type StudyPlan } from '../src/schema/book-activity.ts';
+import type { StudyPlan } from '../src/schema/book-activity.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { connectionTasks, type ConnectionPlan } from '../src/schema/book-connections.ts';
 import { column, connectionLayoutSteps, connectionReveal, places, tick } from '../src/schema/book-connections-steps.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { publicActivity } from '../src/schema/book-illustration-source.ts';
 import { swipe, tap } from '../src/schema/book-lesson-story.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
@@ -20,6 +18,7 @@ import { productExample } from '../src/schema/book-study-check.ts';
 import { studyTasks } from '../src/schema/book-study.ts';
 import { studyLayoutSteps, tableAt } from '../src/schema/book-study-steps.ts';
 import { mathLesson } from './_book-math-paper.ts';
+import { activities, guides } from './_book-current.ts';
 
 type Plan = StudyPlan | ConnectionPlan;
 function change(p: Plan): string[] {
@@ -82,7 +81,7 @@ function change(p: Plan): string[] {
 
 const plans: Record<string, Plan> = {};
 let entries = 0, fields = 0;
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'study' && original.layout !== 'connections') continue;
   const p = structuredClone(original), id = '换题-' + p.task, values = change(p);
   p.groups = p.groups.map((row, i) => row.map((_, j) => id + i + '-' + j));
@@ -106,9 +105,8 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.deepEqual(GuideActivitySchema.parse(a), a);
   assert.equal(GuideActivitySchema.safeParse({ ...a, material: { ...p.material, answer: 3 } }).success, false);
   const missing = { ...a, material: undefined };
-  assert.equal(publicActivity(normalizedActivity(id, missing), q.explanation!), undefined);
-  assert.deepEqual(normalizedActivity(zone, missing), { ...a, material: original.material });
-  const follow = initialFollow(zone, mathLesson(zone, original, []).zones[0].explanation!);
+  assert.equal(publicActivity(missing, q.explanation!), undefined);
+  const follow = structuredClone(guides[zone]);
   assert.equal(publicActivity(a, { ...q.explanation!, follow }), undefined, id + ' 沿用旧稿');
   withBookActivities({ [id]: p }, () => {
     assert.deepEqual(activityProblems(q), [], id);

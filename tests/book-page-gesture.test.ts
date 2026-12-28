@@ -2,15 +2,15 @@
  * 第 76 页的点阵、琴键和双向数轴按原图比例验起手范围。
  * 孩子从指引中途跟上也应能完成，停在原处、反向滑动和老师示范时都不推进。
  */
+import { PAGE_STARTS, guides } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS } from '../src/schema/book-squares.ts';
 import { guideMotion } from '../src/ui/stage/book-guide-gesture.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
 
 for (const zone of ['76-1.1', '76-1.2', '76-1.4', '76-1.5']) {
   for (const start of PAGE_STARTS[zone]) {
-    const plan = pageGuide(zone, start)!;
+    const plan = pageGuide(zone, start, guides[zone])!;
     for (const frame of plan.frames) {
       const target = pageGesture(plan, frame);
       if (!('direction' in frame)) {

@@ -49,7 +49,7 @@ const step = z.strictObject({
   }).optional(),
 });
 // 同题的普通讲解和互动跟学各自分句。沿用主讲法的 hit 绑定，夹在两帧间的
-// 数词由手势触发。编排与题稿一起按题取得，旧版未带编排时才由播放器推算。
+// 数词由手势触发。源稿和编排分开制作，发行和安装时必须逐问绑定。
 const spoken = z.string().trim().min(1).max(180);
 const followFrame = z.strictObject({
   phase: z.enum(SQUARE_PHASES), speech: spoken, caption: spoken.optional(),

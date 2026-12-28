@@ -40,7 +40,7 @@ export function drawingKinds(follow: BookFollow) {
   return kinds;
 }
 
-/** 文件一旦存在，单元内每道题、每个跟学入口都须一一匹配。旧单元无此文件。 */
+/** 编排与单元内每道题、每个跟学入口一一匹配，画法只交给实际引用它的题。 */
 export function unitStage(source: string, text: string) {
   const file = Unit.parse(JSON.parse(text));
   if (file.source !== source) throw Error('教具编排与课本原件不符');
@@ -63,15 +63,13 @@ export function unitStage(source: string, text: string) {
         return { ...entry, stage };
       });
       const result = BookFollowSchema.parse({ v: 1, entries });
-      if (file.drawings) {
-        const drawings: MathDrawings = {};
-        for (const kind of drawingKinds(result)) {
-          if (!file.drawings[kind]) throw Error(zone + ' 缺少教具画法 ' + kind);
-          drawings[kind] = file.drawings[kind];
-          unused.delete(kind);
-        }
-        if (Object.keys(drawings).length) result.drawings = drawings;
+      const drawings: MathDrawings = {};
+      for (const kind of drawingKinds(result)) {
+        if (!file.drawings?.[kind]) throw Error(zone + ' 缺少教具画法 ' + kind);
+        drawings[kind] = file.drawings[kind];
+        unused.delete(kind);
       }
+      if (Object.keys(drawings).length) result.drawings = drawings;
       return result;
     },
     finish() {
@@ -87,13 +85,12 @@ function same(value: unknown, expected: unknown) {
 }
 
 export function checkStage(zone: string, plan: CompiledActivity, follow: BookFollow, source: string) {
-  if (follow.drawings) {
-    MathDrawingsSchema.parse(follow.drawings);
-    const kinds = drawingKinds(follow);
-    if (!kinds.size || kinds.size !== Object.keys(follow.drawings).length ||
-      [...kinds].some(kind => !Object.hasOwn(follow.drawings!, kind))) throw Error(zone + ' 教具画法与本题不符');
-  }
-  if (!follow.entries.some(e => e.stage)) return;
+  // 原始制稿可先核对题面再绑定编排。只要附上编排，就不能缺画法或夹带其他题的图。
+  if (!follow.entries.some(e => e.stage) && !follow.drawings) return;
+  if (follow.drawings) MathDrawingsSchema.parse(follow.drawings);
+  const kinds = drawingKinds(follow);
+  if (kinds.size !== Object.keys(follow.drawings ?? {}).length ||
+      [...kinds].some(kind => !Object.hasOwn(follow.drawings ?? {}, kind))) throw Error(zone + ' 教具画法与本题不符');
   const fail = () => { throw Error(zone + ' 教具编排与题面、动作或示范不符'); };
   withBookActivities({ [zone]: plan }, () => {
     const parts = pageParts(zone);

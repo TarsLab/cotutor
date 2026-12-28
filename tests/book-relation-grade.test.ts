@@ -2,6 +2,7 @@
  * 用题目索引、合成讲稿和临时书页交卷。固定格只抄笔迹，提问另用识图替身。
  * 从保存、漏交、改问和重批一路验到凭据，尤其防止印刷答案或模型误算替孩子作答。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

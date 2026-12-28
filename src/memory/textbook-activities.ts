@@ -5,12 +5,11 @@
 import { local, withBookActivities } from './textbook-activity-context.ts';
 export { activitySource, withBookActivities } from './textbook-activity-context.ts';
 import type { BookActivities, CompiledActivity } from '../schema/book-activity.ts';
-import { activities as legacy } from '../schema/book-activity-data.ts';
 import { walkZones, type ZonePage } from '../schema/index.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { installedZonesDir } from './textbook-disk.ts';
 import { installedZonePage } from './textbook-zones.ts';
-import { compileActivity, originalActivity } from './textbook-activity-index.ts';
+import { compileActivity } from './textbook-activity-index.ts';
 
 /** 安装时已对照底页检查过印刷页号。家庭手校可能导致单题失效，不能据此替换成另一版同号题。 */
 export function lessonActivities(pages: readonly ZonePage[], source = SQUARES_SOURCE): BookActivities {
@@ -23,22 +22,18 @@ export function lessonActivities(pages: readonly ZonePage[], source = SQUARES_SO
       return;
     }
     seen.add(q.id);
-    if (q.teacher?.activity) {
-      try {
-        const plan = compileActivity(page, q, undefined, source);
-        if (q.explanation.follow || source === SQUARES_SOURCE && originalActivity(q.id, plan)) plans[q.id] = plan;
-      } catch { /* 手校稿未通过互动校验，本题仍可看原书。 */ }
-    } else if (source === SQUARES_SOURCE && !q.explanation.follow && Object.hasOwn(legacy, q.id) && legacy[q.id].page === page) {
-      plans[q.id] = legacy[q.id];
+    if (q.teacher?.activity && q.explanation.follow?.entries.every(e => e.stage)) {
+      try { plans[q.id] = compileActivity(page, q, undefined, source); }
+      catch { /* 手校稿未通过互动校验，本题仍可看原书。 */ }
     }
   });
   return plans;
 }
 
-/** 笔迹按原书页共享，收笔和撤回凭据用当前安装的题面。未安装过讲稿的旧练习仍可读写。 */
+/** 笔迹按原书页共享，收笔和撤回凭据用当前安装的题面。缺少题面时不借用其他课的作答格。 */
 export async function withWritingActivities<T>(root: string, source: string, page: number, run: () => T): Promise<T> {
   if (local.getStore()?.source === source) return run();
   const sheet = await installedZonePage(installedZonesDir(root, source), page);
-  const plans = sheet ? lessonActivities([sheet], source) : source === SQUARES_SOURCE ? legacy : {};
+  const plans = sheet ? lessonActivities([sheet], source) : {};
   return withBookActivities(plans, run, source);
 }

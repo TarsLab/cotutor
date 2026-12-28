@@ -2,15 +2,15 @@
  * 从书页入口走到示范。检查各组实物与手势、数数同步，容易混用的数量和单位分别核对。
  * 示例问法和仿写不代填答卷，自评每一行单独播放，不设进度或得分。
  */
+import { guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { relationPlan, type RelationPlan } from '../src/schema/book-activity.ts';
-import { followFrames, initialFollow } from '../src/schema/book-follow.ts';
+import { followFrames } from '../src/schema/book-follow.ts';
 import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { groupCenter, relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
-import { legacyVariant } from './_book-layout.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
@@ -19,13 +19,12 @@ const shown = (zone: string, i: number) => revealedAnswers(pageParts(zone)[i], f
 for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5))) {
   const plan = relationPlan(zone);
   if (!plan) continue;
-  const script = Array.from({ length: plan.starts.at(-1)! + 1 }, (_, i) => ({ say: '看一看。', hit: '入口' + i }));
-  const { entries } = initialFollow(zone, { methods: [{ id: '分组', name: '分组', steps: script }] });
+  const { entries } = guides[zone];
   for (const [i, part] of pageParts(zone).entries()) {
     const steps = lessonFrames(zone, part.start);
     const entry = entries[i];
     assert.ok(entry.kind === 'lesson');
-    assert.deepEqual(renderLayout(relationLayoutSteps(plan, i), entry), steps, part.key);
+    assert.deepEqual(JSON.parse(JSON.stringify(renderLayout(relationLayoutSteps(plan, i), entry))), JSON.parse(JSON.stringify(steps)), part.key);
     assert.ok(steps.length >= 2 && steps.at(-1)?.demo?.length, part.key);
     for (const [step, frame] of steps.entries()) {
       assert.equal(frame.step, step);
@@ -113,9 +112,6 @@ assert.deepEqual(prices.picture.bands[1].groups.map(g => g.size), [4, 4, 4], '�
 assert.deepEqual(prices.counts, ['二十元', '十二元', '十六元']);
 assert.deepEqual(shown('99-1', 0), []);
 assert.equal(shown('99-1', 3)?.length, 4);
-const variant = legacyVariant({ ...relationPlan('99-1')!, model: { kind: 'compare', item: '袜子', units: ['双'], packs: [[2, 4], [1, 3]], buy: 6 } }, 2);
-assert.deepEqual(variant[1].counts, ['十二元', '十八元']);
-assert.equal(variant.at(-1)?.demo?.at(-1), '2 双装最便宜。');
 assert.deepEqual(pageParts('99-2').map((_, i) => shown('99-2', i)?.length), [0, 0, 0, 1, 0, 1]);
 assert.match(demo('99-2', 3)[0], /一个小蛋糕多少钱/);
 assert.match(demo('99-2', 5)[0], /9 个这样的小蛋糕/);
@@ -166,12 +162,11 @@ for (const zone of ['54-2', '72-2', '100-1']) {
   assert.deepEqual(relationLayout(model), { rows: [], fields, printed: [] });
   assert.equal(entries.length + 1, starts.length);
   assert.ok(entries.every(({ y }, i) => y > (entries[i - 1]?.y ?? 0) && y < 1000));
-  for (const i of starts.keys()) assert.deepEqual(legacyVariant(moved, i), frames(zone, i));
+  for (const i of starts.keys()) assert.deepEqual(relationLayoutSteps(moved, i).picture, frames(zone, i)[0].picture);
 }
 
 // 学期末的自由书写没有涂花行。换稿时只替换所选入口的标题和讲词，保留其他行。
-const steps = reflection.flatMap(part => [{ say: '想一想。', hit: part.key }, { say: '写下来。' }]);
-const follow = initialFollow('100-1', { methods: [{ id: '回顾', name: '回顾', steps }] });
+const follow = structuredClone(guides['100-1']);
 const last = follow.entries.at(-1)!;
 assert.ok(last.kind === 'lesson');
 last.title = '下次还想试什么';

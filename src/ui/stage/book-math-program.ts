@@ -5,19 +5,18 @@
  */
 import { createElement, Fragment, useId, type ComponentType, type ReactNode } from 'react';
 import type { MathPicture } from '../../schema/book-math-lesson.ts';
-import { mathDrawingSlots, type MathDrawing } from '../../schema/math-drawing.ts';
-import { paintKey, validateDrawingProgram, type DrawingProgram } from '../../schema/math-drawing-program.ts';
+import type { MathDrawing } from '../../schema/math-drawing.ts';
+import { paintKey } from '../../schema/math-drawing-program.ts';
 import { mathPen, checkPaint } from './book-math-pen.ts';
 
 export type DrawingInputs = Readonly<Record<string, unknown>>;
 type Frame = Pick<MathPicture, 'tool' | 'piece'> & {
-  inputs: DrawingInputs; drawing: MathDrawing; program: DrawingProgram; step: number; fraction: number;
+  inputs: DrawingInputs; drawing: MathDrawing; step: number; fraction: number;
 };
 // 表达式可返回公开题面、数字、字串、点列及 React 子图。动态值只在这个受限解释器内流转。
 type Value = any;
 type Scope = Record<string, Value>;
 const returned = Symbol('返回图形');
-const checked = new WeakMap<DrawingProgram, string>();
 const memoized = new WeakMap<object, WeakMap<object, unknown>>();
 const MAX_ITEMS = 2048;
 
@@ -60,13 +59,9 @@ export function ProgramPicture(frame: Frame) {
     ? createElement(Clipped, frame) : paintFrame(frame);
 }
 
-export function paintFrame({ inputs, drawing, program, tool, step, fraction, piece }: Frame, id = ''): ReactNode {
+export function paintFrame({ inputs, drawing, tool, step, fraction, piece }: Frame, id = ''): ReactNode {
   const kind = tool.kind;
   const pen = mathPen(kind, drawing, fraction);
-  if (checked.get(program) !== kind) {
-    if (drawing.v !== 2 || drawing.program !== program) validateDrawingProgram(kind, program, mathDrawingSlots[kind]);
-    checked.set(program, kind);
-  }
   const input = { tool, step, fraction, piece };
   const locals = new WeakSet<Function>(), copies = new WeakSet<object>();
   let fuel = 150000, depth = 0, nodes = 4096;
@@ -262,5 +257,5 @@ export function paintFrame({ inputs, drawing, program, tool, step, fraction, pie
       default: throw Error('未知画法 ' + op);
     }
   }
-  return run(program, Object.assign(Object.create(null), { Boolean })).result;
+  return run(drawing.program, Object.assign(Object.create(null), { Boolean })).result;
 }

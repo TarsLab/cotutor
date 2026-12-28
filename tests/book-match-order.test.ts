@@ -2,16 +2,23 @@
  * 把同一道连线题的备选项换序，跟学的正反向手势、示范和交卷必须仍指向同一内容。
  * 讲稿按题意组织每个入口，孩子的笔迹按当前版面保存端点序号。
  */
+import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { guides } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { distanceAnswers, distanceMark } from '../src/runtime/journal/book-distance-grade.ts';
 import { sharingAnswers, checkSharingChoice } from '../src/runtime/journal/book-sharing-grade.ts';
 import { lengthLessonPlan, sharingLessonPlan } from '../src/schema/book-activity.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { encodeMatch, matchBoard } from '../src/schema/book-practice.ts';
 import { sharingBoard } from '../src/schema/book-sharing-material.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
-const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
+// 重排选项后用制稿布局重新排出该小问的动作，原稿保留自己的位置。
+const frames = (zone: string, i: number) => {
+  const entry = guides[zone].entries[i];
+  assert.ok(entry.kind === 'lesson');
+  return renderLayout(lessonDrawing(zone, pageParts(zone)[i].start)!, entry);
+};
 const measures: [string, string][] = [['铅笔长', '厘米'], ['黑板宽', '米'], ['操场长', '米']];
 const board = matchBoard(measures, [1, '千米', 0]);
 assert.deepEqual(board.targets, ['米', '千米', '厘米']);

@@ -15,6 +15,7 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { fingerTip, posterLayout } from '../src/schema/book-reasoning-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import type { Zone } from '../src/schema/index.ts';
+import { addStage } from './_book-layout.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(readFileSync(file, 'utf8'));
@@ -50,8 +51,11 @@ for (const source of ['78-1.1', '78-2', '80-1.2']) {
     change(0, board[0].paper, '一共24盆。');
     change(1, board[1].paper, '平均每排摆6盆。');
   }
-  const { activities, legacyFollow } = practiceSummary([sheet]);
-  assert.equal(legacyFollow, undefined);
+  // 换过数量后必须同时换编排，不能用原图的动作为新题示范。
+  assert.deepEqual(practiceSummary([sheet]).practiceZones, []);
+  for (const entry of script.follow!.entries) delete entry.stage;
+  addStage({ ...pack.content, pages: [{ ...pack.content.pages[0], ...sheet }] });
+  const { activities } = practiceSummary([sheet]);
   const p = activities[id];
   assert.ok(p?.layout === 'reasoning');
   await withBookActivities(activities, async () => {

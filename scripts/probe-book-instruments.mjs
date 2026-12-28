@@ -1,7 +1,7 @@
 /**
  * PLAYWRIGHT_CORE=… node scripts/probe-book-instruments.mjs [--before 5d2f97dd] [--browser webkit]
  * 只构建两种教具，以二下实际小问在浏览器里测按需请求、换代、试做和拨动。
- * 可选 --before 同时打包指定本地提交的旧画法，对照每问的静止、途中与终点像素。
+ * 可选 --before 同时打包指定本地提交的绘制组件，以同一套教具资源对照每问的静止、途中与终点像素。
  * 拦截家庭取件，只回传经过契约检查的画面，不用实际孩子记录，不写 dist。
  */
 import assert from 'node:assert/strict';
@@ -58,8 +58,9 @@ const result = await build({
       const Play = tool.kind === 'clock' ? view.ClockPlay : view.AbacusPlay;
       const trial = {draft: {}, paused:false, change: draft => window.draft = draft};
       const props = mode === 'trial' ? {trial,blank:true} : {title:'',demo:['示范']};
-      flushSync(() => root.render(<BookResources query={source === 'old' ? undefined : 'revision=' + source}>
-        {mode === 'lesson' ? <svg width="800" height="350" textAnchor="middle"><Draw tool={tool} step={step} fraction={fraction}/></svg>
+      const reference = window.old ? { art: window.referenceArt[tool.kind] } : {};
+      flushSync(() => root.render(<BookResources query={source ? 'revision=' + source : undefined}>
+        {mode === 'lesson' ? <svg width="800" height="350" textAnchor="middle"><Draw tool={tool} step={step} fraction={fraction} {...reference}/></svg>
           : mode === 'dial' ? <svg><view.Dial seconds={1200}/></svg> : <Play key={mode} tool={tool} paused={false} {...props}/>}
       </BookResources>));
     };
@@ -141,16 +142,20 @@ try {
   assert.equal(await halfway('new'), 99.5);
   assert.equal(await halfway('updated'), 88.75);
   const count = requests.length;
-  await play('old');
-  assert.equal(requests.length,count);
+  for (const tool of [clock, abacus]) {
+    await draw(tool, null);
+    assert.equal(await page.locator('[data-clock],[data-abacus]').count(), 0, '无来源时不显示上一代的教具');
+  }
+  assert.equal(requests.length, count);
+  assert.ok(!chunks.some(f => /legacy/.test(f)));
   console.log(browser, '钟面', clocks.length, '算盘', abaci.length, '含计数借用', abaci.filter(p => p.tool.kind === 'place').length,
-    '旧新拨动、拖拽、还原、独立草稿、换代、按需加载通过');
+    '拨动、拖拽、还原、独立草稿、换代、按需加载通过');
   if (before) {
     const cases = tools.flatMap(tool => {
       const n = tool.kind === 'clock' ? 3 : abacusFacts(tool).moves.length + 1;
       return Array.from({ length: n }, (_,step) => [0,.5,1].map(fraction => ({tool,step,fraction}))).flat();
     });
-    const diffs = await page.evaluate(async cases => {
+    const diffs = await page.evaluate(async ({ cases, art }) => {
       const canvas = document.createElement('canvas');
       canvas.width = 800; canvas.height = 350;
       const ctx = canvas.getContext('2d', {willReadFrequently:true});
@@ -168,6 +173,7 @@ try {
         ctx.drawImage(img,0,0);
         return new Uint32Array(ctx.getImageData(0,0,800,350).data.buffer);
       }
+      window.referenceArt = art;
       await window.reference();
       const reference = window.old;
       const failures = [];
@@ -179,7 +185,7 @@ try {
         if (prev.some((p,i) => p !== next[i])) failures.push(data);
       }
       return failures;
-    }, cases);
+    }, { cases, art });
     assert.deepEqual(diffs.slice(0,3), []);
     console.log(browser, before, '与随书画面逐像素相同', cases.length, '帧');
   }

@@ -2,9 +2,9 @@
  * 按人教二上第 34、42 页核对从题号和各个空进入的跟学。第 34 页只分实物，
  * 第 42 页点阵、口诀的缺口和最后写的商必须对得上。只用随库索引和模拟动作。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { arraySlot, lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { arraySlot, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { basketSlot, dealLayout, stickPlace } from '../src/schema/book-sharing-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 

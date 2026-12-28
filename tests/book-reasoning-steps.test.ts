@@ -2,12 +2,12 @@
  * 逐问走九的口诀、棋图和两步题。核对配音次序、指尖落点、完整答卷以及老师能看见的
  * 帮助进度，尤其不能把例题的示范记成孩子已经看过的变式答案。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { reasoningPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { chess, extraTreesX, fingerTip, reasoningLayoutSteps, reasoningReveal, treeX } from '../src/schema/book-reasoning-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';

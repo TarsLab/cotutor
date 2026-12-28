@@ -1,19 +1,19 @@
 /**
  * 给综合练习换题号、条件和原图位置。独立核对本题示范、手势、识图和批改，
- * 防止旧题的数值、车序或人物从兼容快照进入新题。识图只用本机替身。
+ * 核对每个数值、车序和人物都来自当前题面。识图只用本机替身。
  */
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
 import { checkHomes, checkQuestionGroup, practiceAnswers, readCars, readClassification } from '../src/runtime/journal/book-practice-grade.ts';
-import { bookActivities, practicePlan, type PracticePlan } from '../src/schema/book-activity.ts';
+import { practicePlan, type PracticePlan } from '../src/schema/book-activity.ts';
 import { words } from '../src/schema/book-exercise-words.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { publicPractice } from '../src/schema/book-practice-source.ts';
 import { matchRoute, practiceLayoutSteps, sachetLayout } from '../src/schema/book-practice-steps.ts';
 import { comparisonLabel, demoUnits, practiceTasks, type PracticeTask } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { carPositions } from '../src/schema/book-situation-steps.ts';
+import { activities } from './_book-current.ts';
 
 // 题稿不能同时把同一字当成物品单位和行数，也不能让其中一个动物名吞掉另一个。
 assert.equal(words.pose.safeParse({ item: '照片', action: '贴', mark: '照', units: ['张'], rows: ['张'] }).success, false);
@@ -23,7 +23,7 @@ assert.equal(words.poultry.safeParse({ ...flock, animals: ['金鱼', '鲤鱼'], 
 assert.equal(words.patterns.safeParse({ units: ['颗|个'], icon: 'chess' }).success, false);
 const plans: Record<string, PracticePlan> = {};
 const units: ('厘米' | '米')[] = ['米', '厘米', '厘米', '厘米', '厘米'];
-for (const original of Object.values(bookActivities())) {
+for (const original of Object.values(activities)) {
   if (original.layout !== 'practice') continue;
   const p = structuredClone(original);
   const id = '另编-' + p.task;
@@ -44,10 +44,15 @@ for (const original of Object.values(bookActivities())) {
       expected = ['类别', '一位数', '两位数', '张数', '9', '5'];
       break;
     case 'sachets':
-      Object.assign(p.material, { rows: 4, cols: 9, strings: 6, perString: 9 });
+      p.material = { ...p.material, rows: 4, cols: 9, questions: [
+        { kind: 'total', form: 'split' }, { kind: 'each', parts: 6, form: 'split' },
+        { kind: 'parts', each: 9, form: 'split' },
+      ] };
       p.material.words = { item: '糖果', unit: '颗', group: '袋', action: '装', icon: 'dots' };
       assert.equal(sachetLayout(p.material, 2).cols, 4);
-      assert.equal(publicPractice({ ...p, material: { ...p.material, strings: 5 } }, {}), undefined);
+      const questions = p.material.questions.slice();
+      questions[1] = { kind: 'each', parts: 5, form: 'split' };
+      assert.equal(publicPractice({ ...p, material: { ...p.material, questions } }, {}), undefined);
       expected = ['36', '9', '×', '4', '36', '6', '36', '÷', '6', '6', '4', '36', '÷', '9', '4'];
       break;
     case 'matchFacts':
@@ -137,9 +142,7 @@ for (const original of Object.values(bookActivities())) {
     writes[0].text = '旧题示范';
     assert.equal(practiceAnswers(p, writes, units), undefined);
   }
-  const missing = normalizedActivity(id, { ...p, material: undefined });
-  assert.ok(missing.layout === 'practice');
-  assert.equal(publicPractice(missing, {}), undefined);
+  assert.equal(publicPractice({ ...source, material: undefined }, {}), undefined, id);
   for (const i of p.starts.keys()) {
     const { picture, frames } = practiceLayoutSteps(p, i);
     assert.ok(picture.kind === 'practice');

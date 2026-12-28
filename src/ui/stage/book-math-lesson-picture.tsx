@@ -1,7 +1,6 @@
-/** 跟学按本题题型选画面。画笔按同一题同一代取图，旧课的兼容模板从独立分片取得。 */
+/** 跟学按本题题型选画面。画笔只读取同一题同一代的图元和绘制程序。 */
 import type { ComponentType } from 'react';
 import type { DrawingKind, MathDrawing } from '../../schema/math-drawing.ts';
-import { useLegacyDrawings, useLegacyPrograms } from './book-math-modules.ts';
 import { ProgramPicture, type DrawingInputs } from './book-math-program.ts';
 export { scratchTask, ScratchDemo } from './book-math-scratch.tsx';
 import { NetworkPicture } from './book-math-network.tsx';
@@ -281,19 +280,13 @@ const pictures: { [K in Native['kind']]: ComponentType<Panel<Extract<Native, { k
   garden: GardenPicture, venn: VennPicture, integerRings: IntegerRingsPicture,
 };
 
-export const usesDrawing = (kind: string): kind is keyof typeof inputs => Object.hasOwn(inputs, kind);
+const usesDrawing = (kind: string): kind is keyof typeof inputs => Object.hasOwn(inputs, kind);
 
 export function MathLessonPicture({ tool, graph, piece, step, fraction, drawing }:
   Omit<MathPicture, 'kind'> & { step: number; fraction: number; drawing?: MathDrawing }) {
   const kind = tool.kind, scripted = usesDrawing(kind), t = Math.max(0, fraction);
-  const legacy = useLegacyDrawings(scripted && !drawing);
-  const frozen = useLegacyPrograms(scripted && drawing?.v !== 2);
-  if (scripted) {
-    const art = drawing ?? legacy?.[tool.kind];
-    const program = drawing?.v === 2 ? drawing.program : frozen?.[tool.kind];
-    return art && program ? <ProgramPicture key={tool.kind} inputs={inputs[kind]} drawing={art}
-      program={program} tool={tool} step={step} fraction={t} piece={piece}/> : null;
-  }
+  if (scripted) return drawing ? <ProgramPicture key={tool.kind} inputs={inputs[kind]} drawing={drawing}
+    tool={tool} step={step} fraction={t} piece={piece}/> : null;
   if (kind === 'network') return graph && <NetworkPicture graph={graph} step={step} fraction={t}/>;
   const Picture = pictures[kind] as ComponentType<Panel<typeof tool>>;
   return <Picture tool={tool} step={step} fraction={t} piece={piece}/>;

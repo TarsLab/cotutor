@@ -2,6 +2,7 @@
  * 单元练习的操作和多解题。把全部边线组合、不同手写转录和改笔后的交卷凭据逐一核对。
  * 全部使用临时书页和模拟答卷，操作题一旦请求识图就失败。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

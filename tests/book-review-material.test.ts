@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkReview, reviewAnswers } from '../src/runtime/journal/book-review-grade.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
-import { bookActivities } from '../src/schema/book-activity.ts';
 import { publicReview } from '../src/schema/book-review-source.ts';
 import { reviewLayoutSteps } from '../src/schema/book-review-steps.ts';
 import { reviewPaper, type ReviewQuestion } from '../src/schema/book-review.ts';
+import { activities } from './_book-current.ts';
 
 const variants = {
   facts: { rows: 5, cols: 7 }, discs: { sets: 6, extra: 2 },
@@ -15,7 +15,7 @@ const variants = {
   balls: { footballs: 6, football: 4, basket: 3 }, reflection: { footballs: 4, football: 3, basket: 2 },
 };
 const made = new Map<string, ReviewQuestion>();
-for (const plan of Object.values(bookActivities())) {
+for (const plan of Object.values(activities)) {
   if (plan.layout !== 'review' || plan.task === 'order' || plan.task === 'partition') continue;
   const a = structuredClone(plan);
   assert.ok(a.material);

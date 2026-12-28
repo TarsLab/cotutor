@@ -2,6 +2,7 @@
  * 分类表和点选答卷从原笔到家庭服务。开放表换标准、换列或只改一处，都不能借旧凭据凑齐。
  * 按原图独立给出示范与孩子的分法，检查整卷顺序、局部订正和混合题的识图范围。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

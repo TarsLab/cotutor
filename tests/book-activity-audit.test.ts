@@ -1,4 +1,4 @@
-/** 整册排查须按实际题稿统计嵌套小问，不能把本地兼容补齐的字段误报为已随书交付。 */
+/** 整册排查须按实际题稿统计嵌套小问，缺稿时单列受影响的跟学入口。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { activityAudit } from '../scripts/_book-activity-audit.ts';
@@ -9,7 +9,7 @@ const { content } = parseZonePack(readFileSync(sample, 'utf8'));
 const report = activityAudit(content);
 assert.equal(report.total.questions, 34);
 assert.equal(report.total.entries, 168);
-assert.equal(report.follow.legacy, 0);
+assert.equal(report.follow.missing, 0);
 assert.equal(report.follow.grid, 3);
 assert.equal(report.questions.length, 34);
 assert.equal(report.layouts.reasoning.commonOnly, 0);
@@ -23,9 +23,10 @@ const a = q.teacher!.activity!;
 assert.ok(a.layout === 'machine');
 delete a.machines;
 delete q.explanation!.follow;
-const old = activityAudit(content);
-assert.equal(old.total.commonOnly, report.total.commonOnly + 1);
-assert.equal(old.total.commonEntries, report.total.commonEntries + 8);
-assert.equal(old.follow.legacy, 8);
-assert.equal(old.layouts.machine.commonPapers, 1);
-assert.doesNotMatch(JSON.stringify(old), /"answers"|"speech"|"feedback"|"teaching"/);
+const incomplete = activityAudit(content);
+assert.equal(incomplete.total.commonOnly, report.total.commonOnly + 1);
+assert.equal(incomplete.total.commonEntries, report.total.commonEntries + 8);
+assert.equal(incomplete.follow.missing, 8);
+assert.equal(incomplete.questions.find(q => q.id === nested.id)!.source, 'missing');
+assert.equal(incomplete.layouts.machine.commonPapers, 1);
+assert.doesNotMatch(JSON.stringify(incomplete), /"answers"|"speech"|"feedback"|"teaching"/);

@@ -1,12 +1,14 @@
 /** 用同一份程序加载两版新题，核对家庭批改、旧页回看和并发提问各自使用打开时的题稿。 */
 import assert from 'node:assert/strict';
+import { testSheet } from './_book-answer-sheet.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonActivities, withBookActivities, withWritingActivities } from '../src/memory/textbook-activities.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { pageCues } from '../src/schema/book-voice-cues.ts';
+import { addStage } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareRule, gradeSquares, lessonGrades, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
@@ -29,7 +31,7 @@ const sheet: PackedPage = {
   zones: [{ id, kind: 'problem', label: '算一算', box: [100, 200, 600, 400],
     regions: [{ id: cell, kind: 'write', label: '得数', box: [450, 260, 550, 340], cell: 'blank' }] }],
 };
-const content = { source: { sha256: SQUARES_SOURCE, bytes: 100, pages: 107 }, extractor: 1, revision: 37,
+const content = { source: { sha256: SQUARES_SOURCE, bytes: 100, pages: 107 }, extractor: 1, revision: 61,
   layout: 'math', toc: [], lessons: [], pages: [sheet] };
 const base = JSON.stringify({ v: 4, content, sha256: jsonDigest(content) });
 const source = {
@@ -51,7 +53,7 @@ const source = {
     ] }] },
   },
 };
-const compile = (q: typeof source) => compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(q) }]).content;
+const compile = (q: typeof source) => addStage(compileGuideUnit(base, [{ name: id + '.json', text: JSON.stringify(q) }]).content);
 const bad = structuredClone(source);
 bad.explanation.follow.entries[0].frames[1].gesture = 'tap';
 assert.throws(() => compile(bad), /76-1.6.*第 2 帧/);
@@ -91,10 +93,10 @@ assert.equal(revision(zones), revision(edit));
 assert.deepEqual(lessonActivities(edit)[id], first.activities[id]);
 const missing = structuredClone(zones);
 delete missing[0].zones[0].explanation!.follow;
-assert.deepEqual(practiceSummary(missing).practiceZones, [], '不把旧版讲词套到没有跟学稿的新题');
+assert.deepEqual(practiceSummary(missing).practiceZones, [], '无跟学稿的题不能交卷');
 assert.deepEqual(practiceSummary([...zones, ...newer]).practiceZones, [], '遇到重号，不能任选一题给孩子');
 
-// 二下修订从本册算。同一题号不能借用二上兼容讲词，局部包也不能冒充整册。
+// 两册的修订号独立。缺题或缺跟学稿要拒绝，局部包也不能冒充整册。
 const lower = structuredClone(built);
 lower.source.sha256 = MATH_2B_SOURCE;
 lower.source.pages = 106;
@@ -110,11 +112,12 @@ assert.throws(() => checkedActivityIndex(lower, false), /缺少跟学脚本/);
 delete lowerQ.teacher;
 delete lowerQ.explanation;
 assert.throws(() => checkedActivityIndex(lower, false), /缺少互动题/);
-const oldId = structuredClone(missing);
-oldId[0].zones[0].id = '76-1.2';
-delete oldId[0].zones[0].teacher;
-assert.ok(lessonActivities(oldId)['76-1.2']);
-assert.deepEqual(Object.keys(lessonActivities(oldId, MATH_2B_SOURCE)), []);
+const noStage = structuredClone(zones);
+delete noStage[0].zones[0].explanation!.follow!.entries[0].stage;
+for (const book of [SQUARES_SOURCE, MATH_2B_SOURCE]) {
+  assert.deepEqual(Object.keys(lessonActivities(noStage, book)), []);
+  assert.deepEqual(practiceSummary(noStage, book).practiceZones, []);
+}
 
 // 图中小表保留原格与点读层级。位置变了要重审，旁边的整题不能借格。
 const nestedPage = structuredClone(sheet);
@@ -129,7 +132,7 @@ const nestedCompile = (q: typeof source) => {
   return compileGuideUnit(JSON.stringify({ v: 4, content: n, sha256: jsonDigest(n) }), [{ name: id, text: JSON.stringify(q) }]).content;
 };
 assert.throws(() => nestedCompile({ ...source, anchor: guideAnchor(nestedPage, question) }), /找不到示范格/);
-const packed = nestedCompile(fromTable);
+const packed = addStage(nestedCompile(fromTable));
 const nestedZones = packed.pages as ZonePage[];
 const kid = zonesKidPage(nestedZones[0]);
 assert.deepEqual(zonePageProblems(nestedZones[0]), []);
@@ -178,15 +181,17 @@ try {
     content.pages[0].zones[0].id = SQUARES_ZONE;
     const pack = { v: 4 as const, content, sha256: jsonDigest(content) };
     assert.equal(interactiveMath(content), true);
-    assert.equal(checkGuideRelease(pack), '0.6.7');
-    assert.throws(() => checkGuideRelease(pack, '0.6.6'), /低估/);
+    assert.equal(checkGuideRelease(pack), '0.6.13');
+    assert.throws(() => checkGuideRelease(pack, '0.6.12'), /低估/);
     const incomplete = structuredClone(content);
     const q = incomplete.pages[0].zones[0];
+    delete q.explanation!.follow!.entries[0].stage;
+    assert.throws(() => checkGuideRelease({ ...pack, content: incomplete }), /缺少部分教具编排/);
     delete q.explanation!.follow;
     assert.throws(() => activityIndex(incomplete), /缺少跟学脚本/);
     assert.deepEqual(Object.keys(lessonActivities(incomplete.pages as ZonePage[], content.source.sha256)), []);
     delete q.teacher;
-    assert.deepEqual(Object.keys(lessonActivities(incomplete.pages as ZonePage[], content.source.sha256)), [], '不能回退到二上三图');
+    assert.deepEqual(Object.keys(lessonActivities(incomplete.pages as ZonePage[], content.source.sha256)), [], '不能借用二上同号题的题面');
     delete q.explanation;
     assert.equal(interactiveMath(incomplete), false, '纯分块不触发整册讲稿校验');
     assert.throws(() => activityIndex(incomplete), /整题缺少/);
@@ -212,7 +217,7 @@ try {
       const item = { cell: key, strokes: [[[10, 10], [50, 80]]] as [number, number][][] };
       await updateSheet(root, sha256, 81, s => { s.cells[key] = item.strokes; return true; });
       await rememberSquareHelp(root, key, i ? 'shown' : 'guided', rule);
-      const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: i ? '44' : '45', ms: 1 }), item, rule);
+      const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: i ? '44' : '45', ms: 1 }), item, rule, undefined, undefined, testSheet(rule, [item]));
       assert.equal(result.medal, !i);
       assert.equal((await lessonGrades(root, sheets))[SQUARES_ZONE].medal, !i);
       const history = await squareHistory(root, key, sheets);
@@ -250,7 +255,7 @@ try {
     assert.ok(page?.kind === 'book');
     const item = { cell: key, strokes: [[[10, 10], [50, 80]]] as [number, number][][] };
     await updateSheet(root, SQUARES_SOURCE, 81, s => { s.cells[key] = item.strokes; return true; });
-    const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule);
+    const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule, undefined, undefined, testSheet(rule, [item]));
     assert.equal(result.medal, true);
     assert.equal((await lessonGrades(root, zones))[id].medal, true);
     const lowerPage = { ...page, notebook: { source: MATH_2B_SOURCE, tops: [0] } };
@@ -261,7 +266,7 @@ try {
       await updateSheet(root, MATH_2B_SOURCE, 81, s => { s.cells[key] = item.strokes; return true; });
       await rememberSquareHelp(root, key, 'guided', rule);
       assert.deepEqual(await squareHistory(root, key, zones), { help: 'guided' });
-      const graded = await gradeSquares(root, lowerPage, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule);
+      const graded = await gradeSquares(root, lowerPage, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule, undefined, undefined, testSheet(rule, [item]));
       assert.equal(graded.medal, true);
       assert.deepEqual(await squareHistory(root, key, zones), { help: 'guided', accepted: 'guided' });
       await updateSheet(root, MATH_2B_SOURCE, 81, s => { delete s.cells[key]; return true; });

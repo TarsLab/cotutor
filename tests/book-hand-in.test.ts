@@ -2,6 +2,7 @@
  * 交整题图时模拟视觉转录，防止题面或其他格替孩子作答。用 42 页同一列上下两个“二”
  * 检查定位顺序和改一空的边界，不需要教科书 PDF、家庭笔迹或模型密钥。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';

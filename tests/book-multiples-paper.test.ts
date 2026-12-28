@@ -2,7 +2,9 @@
  * 用真实讲稿核对印刷格、整式和批改凭据。模拟识图照抄孩子的错误，不能从数轴或另一式替他改正。
  * 测试的笔迹只存临时目录。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
+import { testSheet } from './_book-answer-sheet.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,7 +100,7 @@ try {
     for (const r of items) s.cells[r.cell] = r.strokes;
     return true;
   });
-  const submit = (text: string) => gradeSquares(root, page, '模拟', async () => ({ ok: true, text, ms: 1 }), items, rule);
+  const submit = (text: string) => gradeSquares(root, page, '模拟', async () => ({ ok: true, text, ms: 1 }), items, rule, undefined, undefined, testSheet(rule, items));
   const first = await submit('24\n8×3=25\n3×8=24\n三八二十四');
   assert.deepEqual(first.passed, [ids[0], ids[2], ids[3]]);
   assert.equal(first.verdict, 'retry');
@@ -119,7 +121,7 @@ try {
   });
   const filled = await gradeSquares(root, page, '模拟', async () => ({
     ok: true, text: '40\n16\n64\n三\n六\n七', ms: 1,
-  }), blanks, recall);
+  }), blanks, recall, undefined, undefined, testSheet(recall, blanks));
   assert.equal(filled.medal, true);
 
   // 最长的八组梅花共用一条数轴。保留表格中的顺序，漏一行转写不能让后续答案串格。

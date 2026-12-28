@@ -464,7 +464,7 @@ export class Runner {
   }
 
   /** 课本交整张答卷和待批原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes'], oral?: string, paper?: AnswerSheet) {
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission: SquareSubmission | SquareSubmission[] | undefined, rule: SquareRule, work?: SquareSubmission['strokes'], oral?: string, paper?: AnswerSheet) {
     const ws = this.getWs();
     return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral, paper);
   }

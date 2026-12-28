@@ -10,10 +10,8 @@ import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { sortingAnswers } from '../src/runtime/journal/book-sorting-grade.ts';
 import { matchesCount } from '../src/runtime/journal/book-sorting-table.ts';
-import { bookActivities, sortingPlan, type SortingPlan } from '../src/schema/book-activity.ts';
+import { sortingPlan, type SortingPlan } from '../src/schema/book-activity.ts';
 import { GuideActivitySchema, lessonLayout } from '../src/schema/book-activity-source.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { checkInk } from '../src/schema/book-sharing-tasks.ts';
@@ -22,6 +20,7 @@ import { publicSorting, type SortingMaterial } from '../src/schema/book-sorting-
 import { sortingLayoutSteps, sortingReveal } from '../src/schema/book-sorting-steps.ts';
 import { sortingTasks, type SortingTask } from '../src/schema/book-sorting-tasks.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
+import { activities, guides } from './_book-current.ts';
 
 const changed: { [K in SortingTask]: [Partial<SortingMaterial[K]>, string] } = {
   balloons: [{ colors: ['蓝', '红', '黄'] }, '3 4 5'],
@@ -65,7 +64,7 @@ function writes(p: SortingPlan) {
   if (p.task === 'signs') result.push(...result.slice(0, 3));
   return result;
 }
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'sorting') continue;
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
@@ -78,14 +77,12 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.ok(GuideActivitySchema.safeParse(source).success, id);
   assert.deepEqual(publicSorting(source, {}), source);
   assert.equal(publicSorting({ ...source, material: { ...p.material, answers: [] } }, {}), undefined);
-  const missing = normalizedActivity(id, { ...source, material: undefined });
-  assert.ok(missing.layout === 'sorting' && !publicSorting(missing, {}));
-  assert.deepEqual(normalizedActivity(zone, { ...source, material: undefined }), { ...source, material: original.material });
+  assert.equal(publicSorting({ ...source, material: undefined }, {}), undefined, id);
   for (const [k, v] of Object.entries(p.material)) {
     if (Array.isArray(v) && k !== 'extraUnits')
       assert.equal(publicSorting({ ...source, material: { ...p.material, [k]: [] } }, {}), undefined, id + k);
   }
-  const follow = initialFollow(zone, mathLesson(zone, original, []).zones[0].explanation!);
+  const follow = structuredClone(guides[zone]);
   assert.ok(publicSorting(original, { follow }), zone);
   assert.deepEqual(lessonLayout(source)?.fields, p.fields);
   if (original.task === 'people') {

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { distanceAnswers, distanceMark } from '../src/runtime/journal/book-distance-grade.ts';
 import { guideOnly, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { bookActivities, type LengthLessonPlan } from '../src/schema/book-activity.ts';
+import type { LengthLessonPlan } from '../src/schema/book-activity.ts';
 import { GuideActivitySchema, lessonLayout } from '../src/schema/book-activity-source.ts';
 import { crossingMap, rectangle, tap } from '../src/schema/book-distance-board.ts';
 import { distanceBoards } from '../src/schema/book-distance-demos.ts';
@@ -17,14 +17,13 @@ import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { publicDistance } from '../src/schema/book-distance-source.ts';
 import { distanceLayoutSteps, distanceReveal } from '../src/schema/book-distance-steps.ts';
 import { distanceOperation, distanceTasks, type DistanceTask } from '../src/schema/book-distance-tasks.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { renderLayout } from '../src/schema/book-lesson-layout.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { checkInk } from '../src/schema/book-sharing-tasks.ts';
 import { distanceKeys } from './_book-distance.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
+import { activities, guides, sources } from './_book-current.ts';
 
 function change({ task, material: m }: LengthLessonPlan): string {
   if ('questions' in m) for (const q of m.questions) q.options.reverse();
@@ -92,7 +91,7 @@ function change({ task, material: m }: LengthLessonPlan): string {
 
 const plans: Record<string, LengthLessonPlan> = {};
 const expected = new Map<DistanceTask, string[]>();
-for (const [zone, original] of Object.entries(bookActivities())) {
+for (const [zone, original] of Object.entries(activities)) {
   if (original.layout !== 'lengthLesson') continue;
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
@@ -106,16 +105,14 @@ for (const [zone, original] of Object.entries(bookActivities())) {
   assert.deepEqual(publicDistance(activity, {}), source, id);
   assert.deepEqual(lessonLayout(activity)?.fields, p.fields);
   assert.equal(publicDistance({ ...activity, material: { ...p.material, answers: values } }, {}), undefined);
-  const missing = { ...source, material: undefined }, foreign = normalizedActivity(id, missing);
-  assert.ok(foreign.layout === 'lengthLesson' && !publicDistance(foreign, {}));
-  const fallback = old ? { distanceKey: old } : {};
-  assert.deepEqual(normalizedActivity(zone, missing), { ...source, material: original.material, ...fallback });
+  assert.equal(publicDistance({ ...activity, material: undefined }, {}), undefined, id);
   if (old) {
     assert.equal(publicDistance(source, {}), undefined);
     assert.equal(publicDistance({ ...source, distanceKey: ['无此选项'] }, {}), undefined);
   }
-  const follow = initialFollow(zone, mathLesson(zone, original, []).zones[0].explanation!)!;
-  assert.ok(publicDistance({ ...original, ...fallback }, { follow }), zone);
+  const follow = structuredClone(guides[zone]);
+  const sample = sources[zone];
+  assert.ok(sample.layout === 'lengthLesson' && publicDistance(sample, { follow }), zone);
   if (['centimeter', 'pencil', 'align', 'meter', 'bench', 'cut', 'readings', 'straight', 'tools', 'units',
     'draw', 'sides', 'copy', 'flag', 'crossing', 'rope', 'half', 'golomb', 'clip', 'rectangle', 'heads'].includes(p.task))
     assert.equal(publicDistance(activity, { follow }), undefined, id + ' 沿用了旧示范');

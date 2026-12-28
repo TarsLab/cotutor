@@ -1,36 +1,14 @@
 /**
  * 把题稿的跟学文字配到教具上。制作、审稿和安装都要先核对触点和手势，
- * 避免某一问加减一步后，下一问念出错位的词。家庭服务在旧包缺稿时按课补齐。
+ * 避免某一问加减一步后，下一问念出错位的词。
  */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
 import { stageFrames } from './book-stage-play.ts';
 import { bookPlan } from './book-activity.ts';
-import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
-import { gridCues, gridCueCounts } from './book-grid-voice.ts';
-import { lessonDrawing, lessonFrames } from './book-lesson-steps.ts';
-import { pageGuide, pageLayout, pageProblem, pageTool } from './book-page-steps.ts';
-import { SQUARES_ZONE } from './book-squares.ts';
-
-type Entry = BookFollow['entries'][number];
-
-// 旧包开课和导出兼容稿共用同一个转换。新题的讲词始终以题稿为准。
-export function initialFollow(zone: string, script: BookExplanation): BookFollow {
-  const entries = bookPlan(zone)!.starts.map((start, i): Entry => {
-    const hit = script.methods[0].steps[start].hit!;
-    if (zone === SQUARES_ZONE && pageTool(zone) === 'grid') return { kind: 'grid', hit, cues: [...gridCues[i]] };
-    const page = pageGuide(zone, start);
-    if (page) return { kind: 'page', hit, frames: page.frames.flatMap(f =>
-      'speech' in f ? [{ phase: f.phase, speech: f.speech, ms: f.ms }] : []) };
-    const frames = lessonFrames(zone, start);
-    if (!frames.length) throw new Error(zone + ' 没有旧版讲词，请直接编写跟学稿');
-    return { kind: 'lesson', hit, title: frames[0].title,
-      frames: frames.map(({ phase, action, caption, speech, counts, demo, ms }) => ({
-        phase, ...(action && { gesture: action.gesture }), caption, speech,
-        ...(counts && { counts }), ...(demo && { demo }), ms,
-      })) };
-  });
-  return { v: 1, entries };
-}
+import { layoutProblem } from './book-lesson-layout.ts';
+import { gridCueCounts } from './book-voice-cues.ts';
+import { lessonDrawing } from './book-lesson-steps.ts';
+import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
 
 export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone)): string[] {
   const follow = script.follow;
@@ -67,14 +45,11 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
 
 /** 有稿只按这一代的文字和停留时间播放。缺步、错位时不能退回其他版本的讲词。 */
 export function followFrames(zone: string, start: number, follow?: BookFollow) {
-  if (!follow) return lessonFrames(zone, start);
+  if (!follow) return [];
   const plan = bookPlan(zone);
   if (!plan) return [];
   const entry = follow.entries[plan.starts.indexOf(start)];
-  if (entry?.kind !== 'lesson') return [];
-  if (entry.stage) return stageFrames(entry, follow.drawings);
-  const drawing = lessonDrawing(zone, start, plan);
-  return drawing ? renderLayout(drawing, entry) : [];
+  return entry?.kind === 'lesson' && entry.stage ? stageFrames(entry, follow.drawings) : [];
 }
 
 export { pageGuide as followPage };

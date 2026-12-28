@@ -1,5 +1,5 @@
 /**
- * 数学课本跟学画面与揭晓位置。当前题稿和旧版回放共用同一套教具坐标与动作。
+ * 数学课本跟学画面与揭晓位置。制稿和安装时用题面核对教具坐标与动作。
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
@@ -22,8 +22,7 @@ import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
 import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import { legacyBook } from './book-legacy.ts';
+import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import type { CakeMaterial } from './book-figure-material.ts';
 import { missingFactor, type CakeDiagram, type IllustrationPlan } from './book-illustration.ts';
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
@@ -415,15 +414,6 @@ function formulaCard(a: number, b: number) {
   plan.add('group', drag(top, left));
   plan.show(equations.length);
   return plan;
-}
-
-// 仅旧包没有逐题跟学稿。未收录旧词的入口保持空白，不能用其他题的示范填补。
-export function lessonFrames(zone: string, start: number, plan = bookPlan(zone)): LessonFrame[] {
-  if (!plan) return [];
-  const drawing = lessonDrawing(zone, start, plan);
-  if (!drawing) return [];
-  const words = legacyBook?.lesson(zone, plan, plan.starts.indexOf(start), drawing);
-  return words ? legacyFrames(drawing, words) : [];
 }
 
 // 编稿时使用候选题面，播放时用经安装校验的公开索引。教具不读讲词，也不查询其他题的起点。

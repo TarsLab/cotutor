@@ -1,5 +1,5 @@
 /**
- * 这两种教具共用跟学、试做和示范后的入口。代码与本代画面并行取，旧稿才读兼容参数。
+ * 这两种教具共用跟学、试做和示范后的入口。代码与本代随书画面并行取。
  * 钟面按钮样式也用于数轴、竖式和数卡，须随公共入口生效。
  */
 import { moduleLoader } from './book-module.ts';
@@ -8,18 +8,15 @@ import { useBookResource } from './book-resources.tsx';
 import './book-explore-clock.css';
 
 type Art<K> = Extract<BookInstrument, { kind: K }>;
-function instrument<M extends object, K extends BookInstrument['kind']>(kind: K, draw: () => Promise<M>, legacy: () => Promise<{ default: Art<K> }>) {
-  const useRenderer = moduleLoader(draw), useFallback = moduleLoader(legacy);
+function instrument<M extends object, K extends BookInstrument['kind']>(kind: K, draw: () => Promise<M>) {
+  const useRenderer = moduleLoader(draw);
   return function useInstrument() {
-    const module = useRenderer(), current = useBookResource<Art<K>>(kind);
-    const previous = useFallback(current === null);
-    const art = current === null ? previous?.default : current;
-    return { module, art };
+    return { module: useRenderer(), art: useBookResource<Art<K>>(kind) };
   };
 }
 
-const useClock = instrument('clock', () => import('./book-explore-clock.tsx'), () => import('./book-explore-clock-legacy.ts'));
-const useAbacus = instrument('abacus', () => import('./book-explore-abacus.tsx'), () => import('./book-explore-abacus-legacy.ts'));
+const useClock = instrument('clock', () => import('./book-explore-clock.tsx'));
+const useAbacus = instrument('abacus', () => import('./book-explore-abacus.tsx'));
 
 // 各分支分别去掉 art，保留试做和示范属性互斥的约束。
 type WithoutArt<Props> = Props extends object ? Omit<Props, 'art'> : never;

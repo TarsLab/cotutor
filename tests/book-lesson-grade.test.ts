@@ -2,18 +2,19 @@
  * 数学课本按页验收填空、整行、连线和口述答卷。临时原页写合成笔迹，认字、读问题都由替身响应。
  * 74、79、81、82 页读取仓内样包。39 页构造三组原书格、触点与示范，不依赖家庭教材。
  */
+import { activities, guides, lessonFrames, sources } from './_book-current.ts';
 import assert from 'node:assert/strict';
-import { createCanvas } from '@napi-rs/canvas';
+import { testSheet } from './_book-answer-sheet.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
 import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareInputs, squareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import { blankSizes, cardAnswer } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { lessonExtras, pageParts, CAKE_QUESTION, decodeOral, encodeOral, pageGroups, pageNumber, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { BookPracticePositionSchema, SquareGradeSchema, type PackedZone, type Zone, type ZonePage } from '../src/schema/index.ts';
 import type { Look } from '../src/scenes/look.ts';
@@ -24,16 +25,26 @@ const pack = parseZonePack(await readFile(file, 'utf8'));
 const unpack = ({ label: _label, say: _say, children, ...z }: PackedZone): Zone =>
   ({ ...z, label: z.id, children: children?.map(unpack) });
 function divide(id: string, digits: number[]): Zone {
+  const { method, starts, fields } = activities[id], follow = guides[id];
+  const parts = follow.entries.map(({ hit }) => ({
+    hit, focus: '平均分', facts: ['分组'], needs: '数数', difficulty: '数清', misconception: '重数', evidence: '说出理由',
+    approaches: [{ name: '圈一圈', when: '装盒', check: '数一数', hint: '看一组', stop: '平均分完' }],
+  }));
   const cells = pageGroups(id).flat();
   const write = cells.map((at, i) => ({ at, text: String(digits[i]) }));
   return {
     id, kind: 'problem', label: id, box: [0, 0, 800, 200],
     regions: cells.map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
-    teacher: { prep: [{ method: id, goal: '除法', when: '装盒', needs: '分组', hint: '圈一圈', stop: '平均分完' }] },
-    explanation: { methods: [{ id, name: id, steps: [
-      { say: '平均分', hit: '看图', write }, { say: '想一想' }, { say: '分一分', hit: '第2处' },
-      ...id === '39-2' ? [] : [{ say: '想一想' }, { say: '装一装', hit: '第3处' }],
-    ] }] },
+    teacher: { activity: sources[id], teaching: { intent: '平均分', parts },
+      prep: [{ method, goal: '除法', when: '装盒', needs: '分组', hint: '圈一圈', stop: '平均分完' }] },
+    explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
+      (_, i) => {
+        const part = starts.indexOf(i);
+        if (part < 0) return { say: '想一想' };
+        const row = fields[part];
+        const first = fields.findIndex(group => group[0] === row[0]) === part;
+        return { say: '平均分', hit: parts[part].hit, write: first ? row.map(index => write[index]) : undefined };
+      }) }] },
   };
 }
 const sheets: ZonePage[] = [
@@ -113,10 +124,6 @@ function question(zone: string) {
   const page = lessonPage(lesson);
   assert.ok(page?.kind === 'book');
   const rows = pageGroups(zone).map(g => g.map(id => ({ cell: n + '.' + id, strokes: pen })));
-  const paper = zone === '79-1.3' ? {
-    image: { mime: 'image/jpeg' as const, data: createCanvas(800, 600).toBuffer('image/jpeg') },
-    fields: [{ cell: rows[0][0].cell, box: [40, 350, 960, 900] as [number, number, number, number] }],
-  } : undefined;
   return {
     rule, rows,
     save: async (...items: SquareSubmission[]) => {
@@ -124,12 +131,12 @@ function question(zone: string) {
         lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: cell, strokes }));
       }
     },
-    grade: (items?: SquareSubmission[], oral?: string) => gradeSquares(root, page, 'simulated', look, items, rule, undefined, oral, paper),
+    grade: (items?: SquareSubmission[], oral?: string) => gradeSquares(root, page, 'simulated', look, items, rule, undefined, oral, items && testSheet(rule, items)),
     ink: () => readBookInk(root, page),
   };
 }
 
-try {
+async function run() {
   for (const zone of ['81-2', '82-1']) {
     const q = question(zone), [group] = q.rows;
     await q.save(...group);
@@ -191,6 +198,7 @@ try {
 
   for (const zone of ['39-1', '39-2', '74-1.2', '79-1.2']) {
     const q = question(zone);
+    const independent = zone.startsWith('39');
     assert.equal(sameSquareGroup(q.rule, q.rows[0].slice(1)), false);
     assert.equal(sameSquareGroup(q.rule, [q.rows[1][0], ...q.rows[0].slice(1)]), false);
     assert.equal(squareInputs(q.rule, undefined, '28'), false);
@@ -204,17 +212,20 @@ try {
       if (wrong.join() === expected.join()) wrong[0] = '4';
       answer(wrong.join('\n'));
       assert.equal((await q.grade(row)).verdict, 'retry');
-      assert.deepEqual((await q.grade()).passed, q.rows.slice(0, i).flat().map(r => r.cell));
-      if (!zone.startsWith('39')) [expected[0], expected[1]] = [expected[1], expected[0]];
-      answer(expected.join('\n'));
-      assert.equal((await q.grade(row.slice().reverse())).medal, i === 1);
+      const kept = independent ? row.filter((_, j) => expected[j] === wrong[j]) : [];
+      assert.deepEqual((await q.grade()).passed, [...q.rows.slice(0, i).flat(), ...kept].map(r => r.cell));
+      if (!independent) [expected[0], expected[1]] = [expected[1], expected[0]];
+      answer(expected.filter((_, j) => !kept.includes(row[j])).join('\n'));
+      assert.equal((await q.grade(row.slice().reverse())).verdict, 'pending', '答卷位置与原笔顺序须一致');
+      assert.equal((await q.grade(row)).medal, i === 1);
     }
     assert.equal(calls.length, before + 4);
     await q.save({ ...q.rows[0][1], strokes: other });
     await q.save(q.rows[0][1]);
-    assert.deepEqual(await q.grade(), { passed: q.rows[1].map(r => r.cell), medal: false });
+    const kept = independent ? q.rows.flat().filter(item => item !== q.rows[0][1]) : q.rows[1];
+    assert.deepEqual(await q.grade(), { passed: kept.map(r => r.cell), medal: false });
   }
-  check('同一算式与括号整行核对，允许乘数互换，除法须符合题意，任意改笔整行撤回', true);
+  check('平均分按空订正。可交换乘数的算式与括号整行核对，任意改笔整行撤回', true);
 
   const boxes = question('39-3');
   const [top, bottom] = boxes.rows;
@@ -318,6 +329,9 @@ try {
   await cake.save({ ...sheet[0], strokes: [] });
   assert.equal((await cake.grade()).medal, false);
   check('蛋糕要有自己的问题和手写乘法。接受数草莓、数小块，问题或原笔一改就撤回，认图中改口不误发', true);
+}
+try {
+  await withBookActivities(activities, run);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

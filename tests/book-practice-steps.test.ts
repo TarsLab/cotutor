@@ -2,11 +2,11 @@
  * 复习练习的逐问跟学。核对孩子按原题格子求助时能看到对应演示，
  * 一张卡、一串香包和一条口诀连线的示范都能回看到原来的位置。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { practicePlan } from '../src/schema/book-activity.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { cardAt, factAt, matchRoute, mixedAt, sachetLayout, symbolAt } from '../src/schema/book-practice-steps.ts';
 import { cmX, rulerHome, rulerLine } from '../src/schema/book-length-steps.ts';
 import { animalCard, carPositions, chickHome, residents } from '../src/schema/book-situation-steps.ts';

@@ -2,12 +2,12 @@
  * 厘米和米的逐问跟学。按原图核对尺子、物体、动作和配音的端点，
  * 实物观察不预设读数，复习和分步示范只登记已经给出的帮助。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
 import { crossingMap, range, rectangle, swipe, tick, type Point } from '../src/schema/book-distance-board.ts';
 import { bodyLayouts, distanceLayouts, distanceTasks } from '../src/schema/book-distance-tasks.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const zones = range(13).flatMap(i => pageZones(i + 60));

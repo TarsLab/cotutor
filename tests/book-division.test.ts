@@ -2,6 +2,7 @@
  * 从正式样包抽取用口诀求商的六种任务，改题号和已知数。开课、跟学和批改
  * 必须跟着这份新稿走，旧示范写的是另一个合法数字时同样要拦截。
  */
+import { addStage } from './_book-layout.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -15,11 +16,13 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { type PackedZone, type Zone } from '../src/schema/index.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
-const { pages } = parseZonePack(readFileSync(file, 'utf8')).content;
+const pack = parseZonePack(readFileSync(file, 'utf8'));
+const { pages } = pack.content;
 const originals = pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
 const page = 145;
 function clone(id: string) {
   const q = structuredClone(originals.find(q => q.id === id)!);
+  for (const entry of q.explanation!.follow!.entries) delete entry.stage;
   const a = q.teacher!.activity!;
   const names = new Map(a.groups.flat().map((key, i) => [key, '作答' + i]));
   q.id = '补充题.' + a.layout;
@@ -32,6 +35,7 @@ function demo(q: PackedZone, i: number, ...values: string[]) {
 }
 const writes = (q: PackedZone) => q.explanation!.methods[0].steps.flatMap(s => s.write ?? []);
 function verify(q: PackedZone, answers: string[]) {
+  addStage({ ...pack.content, pages: [{ ...pages[0], page, zones: [q] }] });
   const { children, label, say, ...props } = q;
   const zone: Zone = { ...props, label: q.id };
   const sheet = { page, zones: [zone] };

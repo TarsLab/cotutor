@@ -7,8 +7,9 @@ import { checkReasoning, reasoningAnswers } from '../src/runtime/journal/book-re
 import { checkTrackDemos, trackMaterial } from '../src/schema/book-exercise-material.ts';
 import { reasoningWork } from '../src/schema/book-reasoning.ts';
 import { reasoningLayoutSteps } from '../src/schema/book-reasoning-steps.ts';
-import { bookPlan } from '../src/schema/book-activity.ts';
 import { trackLayoutSteps, trackValues } from '../src/schema/book-track-steps.ts';
+import { activities } from './_book-current.ts';
+import { addStage } from './_book-layout.ts';
 
 const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(sample, 'utf8'));
@@ -84,6 +85,10 @@ for (const q of items) {
       step.share.piles = step.share.piles.map(n => Math.min(4, n));
     }
   }
+  // 换题面和页码后，原图和揭晓的格号都不能沿用。
+  assert.throws(() => compileActivity(105, q), /教具编排/);
+  for (const entry of q.explanation!.follow!.entries) delete entry.stage;
+  addStage({ ...content, pages: [{ page: 105, printed: 100, name: '100', kind: '正文', base: 'a'.repeat(64), zones: [q] }] });
   const p = compileActivity(105, q);
   assert.ok(p.layout === 'reasoning');
   const pic = reasoningLayoutSteps(p, 0).picture;
@@ -125,7 +130,7 @@ for (const q of items) {
   assert.throws(() => compileActivity(105, q), /示范/);
 }
 
-const p = bookPlan('84-3');
+const p = activities['84-3'];
 assert.ok(p?.layout === 'tracks');
 const track = structuredClone(p.material);
 track.finish = track.scale = 12;

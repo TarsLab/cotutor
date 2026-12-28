@@ -3,14 +3,20 @@
  * 断网和收起途中迟到的声音，不访问真实配音、系统音色或家庭缓存。
  */
 import assert from 'node:assert/strict';
-import { readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gridVoice } from '../src/app/http/grid-voice.ts';
+import { installedZonesDir } from '../src/memory/textbook-disk.ts';
+import { pdfIdentity } from '../src/memory/textbook-pdf.ts';
+import { indexQuestions } from '../src/memory/textbook-questions.ts';
 import { cardVoice, TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
-import { GRID_CUES, pageCues } from '../src/schema/book-grid-voice.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageCues } from '../src/schema/book-voice-cues.ts';
+import { SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { GridVoice } from '../src/ui/stage/book-grid-voice.ts';
+import { guides, PAGE_STARTS } from './_book-current.ts';
+import { mathIndexOf } from './_math-book.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';
 
@@ -24,22 +30,37 @@ const tutors: Workspace['config']['tutors'] = {
   'math-tutor': TutorSchema.parse({ display: '数学', subject: '数学' }),
   other: TutorSchema.parse({ display: '另一位数学老师', subject: '数学', enabled: false, voice: 'off' }),
 };
-const ws = { config: { tutors }, dirs: { tts: join(home, '声音') } } as Workspace;
+const src = { b: '数学.pdf', generation: randomUUID() };
+const ws = {
+  root: home, sandbox: { from: home, vault: home, forkedAt: new Date().toISOString() },
+  paths: { textbooks: home }, config: { tutors }, dirs: { tts: join(home, '声音') },
+} as Workspace;
 const load = (change: Record<string, string> = {}) => gridVoice(ws, new URLSearchParams({
-  tutor: 'math', zone: SQUARES_ZONE, start: '0', cue: '0', ...change,
+  ...src, tutor: 'math', zone: SQUARES_ZONE, start: '0', cue: '0', ...change,
 }));
 try {
+  // 原件只提供书名和指纹。使用正式题稿按安装代次落盘，配音须从这份索引取原句。
+  const file = join(home, src.b);
+  await writeFile(file, '配音测试用书');
+  const { sha256 } = await pdfIdentity(file);
+  const dir = join(installedZonesDir(home, sha256), '.packages', src.generation);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, '.index.json'), JSON.stringify({ sha256, index: mathIndexOf() }));
+  const pack = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+  await indexQuestions(home, sha256, dir, JSON.parse(await readFile(pack, 'utf8')).content.pages);
   const invalid: Record<string, string>[] = [
     { peek: '1' }, { peek: '1', cue: '', b: '数学.pdf', generation: '试读' }, { peek: '0' },
-    { b: '数学.pdf' }, { generation: '仅指定一代' },
+    { b: '' }, { generation: '' }, { b: '另一本书.pdf' }, { generation: randomUUID() },
     { tutor: 'english' }, { tutor: 'missing' }, { tutor: 'other' }, { start: '1' }, { zone: 'constructor' },
     { zone: '76-1.9' }, { cue: '' }, { cue: '-1' }, { cue: '500' }, { cue: 'abc' }, { cue: '4', start: '2' },
   ];
+  const noSource = new URLSearchParams({ tutor: 'math', zone: SQUARES_ZONE, start: '0', cue: '0' });
+  assert.equal((await gridVoice(ws, noSource)).status, 404);
   for (const change of invalid) assert.equal((await load(change)).status, 404);
   assert.equal(tts.requests.length, 0);
   for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-    assert.deepEqual([...new Set(starts.flatMap(start => pageCues(zone, start)))], pageCues(zone));
-    assert.deepEqual(pageCues(zone, -1), []);
+    assert.deepEqual([...new Set(starts.flatMap(start => pageCues(zone, start, guides[zone])))], pageCues(zone, undefined, guides[zone]));
+    assert.deepEqual(pageCues(zone, -1, guides[zone]), []);
   }
   const [first, parallel] = await Promise.all([load(), load({ text: '不能任意配音', voice: '换一个' })]);
   assert.equal(first.status, 200);
@@ -59,7 +80,7 @@ try {
   assert.equal(tts.requests.length, 2);
   for (const zone of ['81-2', '82-1']) {
     const start = PAGE_STARTS[zone].at(-1)!;
-    const clips = pageCues(zone, start);
+    const clips = pageCues(zone, start, guides[zone]);
     const result = await load({ zone, start: String(start), cue: String(clips.length - 1) });
     assert.equal(result.status, 200);
     assert.equal(await readFile(result.file!, 'utf8'), 'fake-mp3:' + tutors.math.voice + ':' + clips.at(-1));
@@ -111,15 +132,16 @@ Object.assign(globalThis, {
     return { status: 200, arrayBuffer: async () => Uint8Array.of(Number(q.get('cue'))).buffer };
   },
 });
-const voice = new GridVoice('math');
+const squares = guides[SQUARES_ZONE];
+const voice = new GridVoice('math', src);
 voice.unlock();
 assert.equal(resumes, 1);
 assert.equal(fetched.length, 0, '开书不会合成');
-voice.prepare(SQUARES_ZONE, 0);
-voice.prepare(SQUARES_ZONE, 0);
+voice.prepare(SQUARES_ZONE, 0, 0, squares);
+voice.prepare(SQUARES_ZONE, 0, 0, squares);
 assert.deepEqual(fetched.map(q => q.get('cue')), ['0', '1', '2']);
 assert.ok(fetched.every(q => q.get('zone') === SQUARES_ZONE && q.get('start') === '0'));
-const first = Promise.all(GRID_CUES.slice(0, 11).map(text => voice.speak(text)));
+const first = Promise.all(pageCues(SQUARES_ZONE, 0, squares).slice(0, 11).map(text => voice.speak(text)));
 for (let i = 0; i < 11; i++) {
   await tick();
   assert.equal(played.length, i + 1);
@@ -129,7 +151,7 @@ for (let i = 0; i < 11; i++) {
 await first;
 assert.equal(timers.size, 0);
 
-voice.prepare(SQUARES_ZONE, 5);
+voice.prepare(SQUARES_ZONE, 5, 0, squares);
 const cancelled = Promise.all([voice.speak('转了四分之一圈。'), voice.speak('拼成了正方形，五个五。')]);
 await tick();
 const oldEnd = played.at(-1)!.onended!;
@@ -137,7 +159,7 @@ voice.stop();
 await cancelled;
 assert.equal(played.length, 12);
 assert.ok(played.at(-1)!.stopped);
-voice.prepare(SQUARES_ZONE, 0);
+voice.prepare(SQUARES_ZONE, 0, 0, squares);
 const next = voice.speak('一');
 oldEnd();
 await tick();
@@ -153,8 +175,8 @@ assert.equal(closed, 1);
 assert.equal(played.length, 13);
 
 // 提问挂起当下这段音频。提问前排队的和提问时入队的都不能抢答，晚到的 ended 也不能提前换格。
-const guided = new GridVoice('math');
-guided.prepare(SQUARES_ZONE, 0);
+const guided = new GridVoice('math', src);
+guided.prepare(SQUARES_ZONE, 0, 0, squares);
 const phrase = guided.speak('一');
 await tick();
 const early = [...timers.keys()][0];
@@ -217,7 +239,7 @@ assert.equal(filled, 1);
 // 等配音期间插话，收起或超时后迟到的不能再播。挂起期间收到的那句留到恢复。
 for (const action of ['leave', 'timeout', 'pause']) {
   wait = new Promise<void>(resolve => { release = resolve; });
-  guided.prepare(SQUARES_ZONE, 5);
+  guided.prepare(SQUARES_ZONE, 5, 0, squares);
   const spoken = guided.speak('转了四分之一圈。');
   assert.deepEqual([...timers.values()], [8500], '首句允许家庭服务用完按需合成的等待时间');
   if (action === 'leave') guided.stop();
@@ -239,7 +261,7 @@ for (const action of ['leave', 'timeout', 'pause']) {
 guided.dispose();
 
 // 交卷时只取老师本次选定的一句。换格、收卷或切去跟学，即使声音稍后到达也不能接着读。
-const paper = new GridVoice('math');
+const paper = new GridVoice('math', src);
 paper.unlock();
 const requests = fetched.length, clips = played.length;
 paper.feedback({ text: '没有配置声音。' });
@@ -260,13 +282,13 @@ paper.pause(false);
 expireTimers();
 await tick();
 assert.equal(played.length, clips + 1);
-paper.prepare(SQUARES_ZONE, 0);
+paper.prepare(SQUARES_ZONE, 0, 0, squares);
 assert.ok(played.at(-1)!.stopped);
 paper.dispose();
 assert.equal(timers.size, 0);
 
 // 没走跟学，从空格进来，第一次交卷时实时问答还没结束。先取讲评，恢复后才出声、翻组。
-const direct = new GridVoice('math');
+const direct = new GridVoice('math', src);
 const before = played.length;
 direct.pause(true);
 direct.unlock();
@@ -286,11 +308,11 @@ direct.dispose();
 assert.equal(timers.size, 0);
 
 // 连着数到第七个空，只预取最后一跳和结论。这一句也要给足开场的合成时间。
-const sequence = new GridVoice('math');
+const sequence = new GridVoice('math', src);
 const at = fetched.length;
-sequence.prepare('76-1.5', 22, 6);
+sequence.prepare('76-1.5', 22, 6, guides['76-1.5']);
 assert.deepEqual(fetched.slice(at).map(q => q.get('cue')), ['6', '7']);
-const jump = sequence.speak(pageCues('76-1.5', 22)[6]);
+const jump = sequence.speak(pageCues('76-1.5', 22, guides['76-1.5'])[6]);
 assert.deepEqual([...timers.values()], [8500]);
 await tick();
 assert.equal(played.at(-1)?.buffer?.n, 6);
@@ -299,9 +321,13 @@ await jump;
 sequence.dispose();
 
 // 升级后仍按已打开的那一代取词。换句要重新预取，同题同句不重发，也不能把原文放进地址。
-const src = { b: '数学.pdf', generation: '已打开的版本' };
 const edition = new GridVoice('math', src);
-const script = (first: string) => ({ v: 1 as const, entries: [{ kind: 'grid' as const, hit: '左图', cues: [first, '二', '三'] }] });
+function script(first: string) {
+  const follow = structuredClone(squares), entry = follow.entries[0];
+  assert.ok(entry.kind === 'grid');
+  entry.cues[0] = first;
+  return follow;
+}
 const firstEdition = script('原稿第一句');
 const begin = fetched.length;
 edition.prepare(SQUARES_ZONE, 0, 0, firstEdition);
@@ -315,16 +341,14 @@ for (const q of fetched.slice(begin)) {
 }
 edition.dispose();
 
-// 同一课可以有旧稿和随书稿。补出的稿只能使用旧入口，不能因此放宽新稿的代次检查。
-const legacy = script('旧稿第一句');
-const mixed = new GridVoice('math', src, { [SQUARES_ZONE]: legacy });
-const oldStart = fetched.length;
-mixed.prepare(SQUARES_ZONE, 0, 0, legacy);
-assert.equal(fetched.length, oldStart + 3);
-assert.ok(fetched.slice(oldStart).every(q => !q.has('generation') && !q.has('b')));
-mixed.prepare(SQUARES_ZONE, 0, 0, firstEdition);
-assert.equal(fetched.at(-1)!.get('generation'), src.generation);
-mixed.dispose();
+// 缺少本题的编排或没打开课本时，不能只凭题号跨代取音。
+const withoutScript = new GridVoice('math', src), withoutSource = new GridVoice('math');
+const prior = fetched.length;
+withoutScript.prepare(SQUARES_ZONE, 0);
+withoutSource.prepare(SQUARES_ZONE, 0, 0, squares);
+assert.equal(fetched.length, prior);
+withoutScript.dispose();
+withoutSource.dispose();
 
 // 听数只取这一问的首句。切另一问或退出答卷时，尚在播放的一句不能留下来。
 const listen = new GridVoice('math', src);
@@ -346,8 +370,8 @@ assert.ok(played.at(-1)!.stopped);
 listen.dispose();
 
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
-const silent = new GridVoice('math');
-silent.prepare(SQUARES_ZONE, 0);
+const silent = new GridVoice('math', src);
+silent.prepare(SQUARES_ZONE, 0, 0, squares);
 const beat = silent.speak('三');
 await tick();
 assert.deepEqual([...timers.values()], [320]);

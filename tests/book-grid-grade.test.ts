@@ -2,12 +2,15 @@
  * 人教二上第 76 页只给已经保存且经认图的那一版手写记分。用课页事件写临时原页，
  * 认图用替身逐次放行，复现重复交题和认图期间改笔，整个测试不连真实老师。
  */
+import { activities } from './_book-current.ts';
 import assert from 'node:assert/strict';
+import { testSheet } from './_book-answer-sheet.ts';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { pageGroups, pageParts, PIANO_WORK, PIANO_MARKS, SQUARES_SOURCE, SQUARES_MARKS, SQUARES_WORK } from '../src/schema/book-squares.ts';
@@ -42,6 +45,22 @@ function waitForLook(text: string) {
   return { started, release };
 }
 
+const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const pack = parseZonePack(await readFile(file, 'utf8'));
+assert.equal(pack.content.source.sha256, SQUARES_SOURCE);
+const questions = pack.content.pages.find(p => p.page === 81)!.zones[0].children!;
+const sheet: ZonePage = { page: 81, zones: questions.map(({ id, kind, box, explanation, regions, teacher }) =>
+  ({ id, kind, label: id, box, explanation, regions, teacher })) };
+const rules = [1, 2, 3, 4, 5].map(i => {
+  const rule = squareRule(sheet, '76-1.' + i);
+  assert.ok(rule, '第' + i + '题必须有完整的批改规则');
+  return rule;
+});
+assert.deepEqual(rules.map(r => [...r.answers.values()].join(' ')), [
+  '14 35 42 40 28 49 24 64 21 42 40 32', '49 35', '32 32 25', '3 6 5 6 7', '28 35 42 49 56 48 40 32 24 16 8',
+]);
+const [facts, keys, grids, groups, jumps] = rules;
+
 function open(source = 'a', pages = [81]) {
   let lesson = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
     kind: 'book', id: '数学.pdf#' + pages[0], src: '数学.pdf', title: '第76页', layout: 'math', pages, cut: 0, pick: false,
@@ -55,13 +74,16 @@ function open(source = 'a', pages = [81]) {
       lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: typeof i === 'number' ? cells[i] : i, strokes }));
     },
     ink: () => readBookInk(root, page),
-    status: () => gradeSquares(root, page, 'test-vision', look),
-    grade: (rule: SquareRule, items?: SquareSubmission[], work?: Pen) => gradeSquares(root, page, 'test-vision', look, items, rule, work),
-    submit: (i: number, strokes: Pen) => gradeSquares(root, page, 'test-vision', look, { cell: cells[i], strokes }),
+    status: () => gradeSquares(root, page, 'test-vision', look, undefined, grids),
+    grade: (rule: SquareRule, items?: SquareSubmission[], work?: Pen) => gradeSquares(root, page, 'test-vision', look, items, rule, work, undefined, items && testSheet(rule, items)),
+    submit(i: number, strokes: Pen, capture = true) {
+      const item = { cell: cells[i], strokes };
+      return gradeSquares(root, page, 'test-vision', look, item, grids, undefined, undefined, capture ? testSheet(grids, [item]) : undefined);
+    },
   };
 }
 
-try {
+async function run() {
   const book = open();
   const empty = { passed: [], medal: false };
   assert.deepEqual(await book.status(), empty);
@@ -70,6 +92,8 @@ try {
   await book.write(0, dot);
   assert.equal((await book.submit(0, dot)).verdict, 'unclear');
   await book.write(0, pen);
+  assert.equal((await book.submit(0, pen, false)).verdict, 'unavailable', '缺少交卷图不靠原笔拼出图片');
+  assert.equal(calls.length, 0);
   assert.equal((await book.submit(0, [])).verdict, 'pending');
   assert.equal((await book.submit(0, changed)).verdict, 'pending');
   assert.deepEqual(await book.status(), empty);
@@ -86,7 +110,7 @@ try {
   assert.equal((await book.submit(0, pen)).verdict, 'correct');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].model, 'test-vision');
-  assert.match(calls[0].image.mime, /^image\/(png|jpeg)$/);
+  assert.equal(calls[0].image.mime, 'image/jpeg');
   assert.ok(calls[0].image.data.length > 100);
   assert.doesNotMatch(calls[0].prompt, /32|25|格0|数学\.pdf/);
   check('同格同笔迹同时或再次交题只读一张图，认图提示不带题号、文件名和标准答案', true);
@@ -141,40 +165,26 @@ try {
   answer('32');
   await pilot.write(0, pen);
   await pilot.submit(0, pen);
-  await rememberSquareHelp(root, [cells[0], cells[2]], 'shown');
-  assert.equal((await squareHistory(root, cells[2])).help, 'shown', '整表示范一次记录每个揭晓的空');
-  assert.deepEqual(await squareHistory(root, cells[0]), { accepted: 'direct', help: 'shown' });
-  await rememberSquareHelp(root, cells[1], 'guided');
+  await rememberSquareHelp(root, [cells[0], cells[2]], 'shown', grids);
+  assert.equal((await squareHistory(root, cells[2], [sheet])).help, 'shown', '整表示范一次记录每个揭晓的空');
+  assert.deepEqual(await squareHistory(root, cells[0], [sheet]), { accepted: 'direct', help: 'shown' });
+  assert.deepEqual(await squareHistory(root, cells[0], []), {}, '没有这道题的页面，不能按格名取历史');
+  await rememberSquareHelp(root, cells[1], 'guided', grids);
   await pilot.write(1, pen);
   await pilot.submit(1, pen);
-  assert.deepEqual(await squareHistory(root, cells[1]), { accepted: 'guided', help: 'guided' });
-  await rememberSquareHelp(root, cells[2], 'shown');
-  await rememberSquareHelp(root, cells[2], 'guided');
+  assert.deepEqual(await squareHistory(root, cells[1], [sheet]), { accepted: 'guided', help: 'guided' });
+  await rememberSquareHelp(root, cells[2], 'shown', grids);
+  await rememberSquareHelp(root, cells[2], 'guided', grids);
   assert.deepEqual(await pilot.status(), partial);
   await pilot.write(2, last);
   answer('25');
   assert.equal((await pilot.submit(2, last)).medal, true);
-  assert.deepEqual(await squareHistory(root, cells[2]), { accepted: 'shown', help: 'shown' });
+  assert.deepEqual(await squareHistory(root, cells[2], [sheet]), { accepted: 'shown', help: 'shown' });
   assert.deepEqual(Object.keys(await pilot.ink()).sort(), ['cells', 'ink']);
   await pilot.write(2, []);
-  assert.deepEqual(await squareHistory(root, cells[2]), { help: 'shown' });
+  assert.deepEqual(await squareHistory(root, cells[2], [sheet]), { help: 'shown' });
   check('三种帮助程度同一枚勋章，重听不改已有记录，擦改只撤回对应凭据', true);
 
-  const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
-  const pack = parseZonePack(await readFile(file, 'utf8'));
-  assert.equal(pack.content.source.sha256, SQUARES_SOURCE);
-  const questions = pack.content.pages.find(p => p.page === 81)!.zones[0].children!;
-  const sheet: ZonePage = { page: 81, zones: questions.map(({ id, kind, box, explanation, regions, teacher }) =>
-    ({ id, kind, label: id, box, explanation, regions, teacher })) };
-  const rules = [1, 2, 3, 4, 5].map(i => {
-    const rule = squareRule(sheet, '76-1.' + i);
-    assert.ok(rule, '第' + i + '题必须有完整的批改规则');
-    return rule;
-  });
-  assert.deepEqual(rules.map(r => [...r.answers.values()].join(' ')), [
-    '14 35 42 40 28 49 24 64 21 42 40 32', '49 35', '32 32 25', '3 6 5 6 7', '28 35 42 49 56 48 40 32 24 16 8',
-  ]);
-  const [facts, keys, grids, groups, jumps] = rules;
   const firstQuestion = sheet.zones[0];
   for (const bad of [{ ...sheet, page: 76 }, { ...sheet, zones: [firstQuestion, firstQuestion] },
     { ...sheet, zones: [{ ...firstQuestion, teacher: undefined }] },
@@ -220,22 +230,23 @@ try {
   assert.deepEqual(await pilot.grade(facts, [one, two, { ...three, help: 'shown' }, four]),
     { passed: ids([one, two]), medal: false, verdict: 'unclear' });
   assert.equal(calls.length, start + 2);
-  assert.doesNotMatch(calls.at(-1)!.prompt, /14|35|42|40|76|格9/);
+  assert.doesNotMatch(calls.at(-1)!.prompt, /\b(?:14|35|42|40|76)\b|格9/);
   assert.deepEqual(await squareHistory(root, two.cell, [sheet]), { help: 'guided', accepted: 'guided' });
   assert.deepEqual(await squareHistory(root, three.cell, [sheet]), { help: 'shown' });
-  answer('40\n41');
-  assert.deepEqual(await pilot.grade(facts, [four, three, two, one]), { passed: ids([one, two, four]), medal: false, verdict: 'retry' });
+  assert.equal((await pilot.grade(facts, [four, three, two, one])).verdict, 'pending');
+  answer('41\n40');
+  assert.deepEqual(await pilot.grade(facts, top), { passed: ids([one, two, four]), medal: false, verdict: 'retry' });
   answer('42');
   assert.deepEqual(await pilot.grade(facts, top), { passed: ids(top), medal: false, verdict: 'correct' });
   assert.deepEqual(await squareHistory(root, three.cell, [sheet]), { help: 'shown', accepted: 'shown' });
   assert.equal(calls.length, start + 4);
-  check('一排一图，识别缺行不猜。只重批未通过的原笔，乱序交题仍逐格记完成和帮助程度', true);
+  check('一排一图，识别缺行不猜。只重批未通过的原笔，拒绝乱序交题，逐格记完成和帮助程度', true);
 
   await save([...middle, ...bottom]);
   const held = waitForLook('28\n49\n24\n64');
   const pending = pilot.grade(facts, middle);
   await held.started;
-  const overlap = pilot.grade(facts, [middle[2], middle[0]]);
+  const overlap = pilot.grade(facts, [middle[0], middle[2]]);
   answer('21\n42\n40\n32');
   assert.equal((await pilot.grade(facts, bottom)).verdict, 'correct');
   await pilot.write(middle[1].cell, changed);
@@ -251,15 +262,20 @@ try {
   assert.deepEqual(await pilot.grade(keys), empty);
   check('同题不同排可并行，交叠重试合用认图。中途改笔只拦下改动的格，一题通过不替另一题发奖', true);
 
+  assert.deepEqual(await pilot.grade(grids), partial);
   await updateSheet(root, SQUARES_SOURCE, 81, stored => {
     stored.accepted![cells[0]] = createHash('sha256').update(JSON.stringify(pen)).digest('hex');
     return true;
   });
+  assert.deepEqual(await pilot.grade(grids), { passed: [cells[1]], medal: false }, '没有题面版本的旧凭据不能给新版发奖');
+  assert.deepEqual(await pilot.grade({ ...grids, edition: undefined }), empty, '即使规则未标版本，笔迹摘要也不是批改凭据');
+  answer('32');
+  assert.equal((await pilot.submit(0, pen)).verdict, 'correct');
   assert.deepEqual(await pilot.grade(grids), partial);
   const restored = await lessonGrades(root, [sheet]);
   assert.deepEqual(Object.keys(restored).sort(), rules.map(r => r.zone).sort());
   for (const rule of rules) assert.deepEqual(restored[rule.zone], await pilot.grade(rule));
-  check('整课恢复和单题回读一致，正确、未答和三图的旧凭据各自保留', true);
+  check('整课恢复和单题回读一致，正确、未答和三图重交的凭据各自保留', true);
   await pilot.write(2, last);
   answer('25');
   assert.equal((await pilot.grade(grids, [{ cell: cells[2], strokes: last }])).medal, true);
@@ -269,7 +285,7 @@ try {
   const revised = { ...facts, answers: new Map(facts.answers).set(one.cell, '15') };
   assert.deepEqual(await pilot.grade(revised), { passed: all.slice(1), medal: false });
   assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
-  check('旧三图凭据仍有效，示范数值与题面不符时整题停用，答案修订后只撤回变动格的旧凭据', true);
+  check('示范数值与题面不符时整题停用，答案修订后只撤回变动格的旧凭据', true);
 
   const gridPaper = open('d');
   const batch = row(grids, 0);
@@ -326,7 +342,8 @@ try {
   assert.deepEqual(await firstPaper, { ...empty, verdict: 'pending' });
   await rememberSquareHelp(root, piano[0].cell, 'shown', keys);
   const success = { passed: ids(piano), verdict: 'correct', medal: true };
-  for (const result of await Promise.all([pilot.grade(keys, piano, extra), pilot.grade(keys, [...piano].reverse(), extra)])) {
+  assert.equal((await pilot.grade(keys, [...piano].reverse(), extra)).verdict, 'pending');
+  for (const result of await Promise.all([pilot.grade(keys, piano, extra), pilot.grade(keys, piano, extra)])) {
     assert.deepEqual(result, success);
   }
   await pilot.write(PIANO_MARKS, work);
@@ -362,6 +379,9 @@ try {
   for (const rule of rules) assert.equal((await pilot.grade(rule)).medal, rule !== jumps);
   assert.equal(Object.keys((await pilot.ink()).cells).length, 34);
   check('琴键分白黑、算式按栏、数列按行，整页五枚勋章独立，擦掉一格只撤回所在题的勋章', true);
+}
+try {
+  await withBookActivities(activities, run);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

@@ -1,12 +1,12 @@
-/** 教具画面须同时能回放旧稿和接受单独换色、改提示、改关键帧。任何一项越界都拒绝整份资源。 */
+/** 教具画面取自当前随书资源，允许单独换色、改提示、改关键帧。任何一项越界都拒绝整份资源。 */
 import { usesAbacus } from '../src/schema/book-explore-abacus.ts';
 import { AbacusSchema, BookInstrumentSchema, ClockSchema } from '../src/schema/book-instrument.ts';
-import clock from '../src/ui/stage/book-explore-clock-legacy.ts';
-import abacus from '../src/ui/stage/book-explore-abacus-legacy.ts';
+import instruments from './fixtures/math-instruments.json' with { type: 'json' };
 import { check, done } from './_check.ts';
 
+const { clock, abacus } = instruments;
 const valid = (value: unknown) => BookInstrumentSchema.safeParse(value).success;
-check('旧稿可用同一绘制器', valid(clock) && valid(abacus));
+check('钟面和算盘的随书参数有效', valid(clock) && valid(abacus));
 check('教具类型不能互换', !ClockSchema.safeParse(abacus).success && !AbacusSchema.safeParse(clock).success);
 check('画面没有脚本入口', !valid({ ...clock, js: 'unavailable' }) && !valid({ ...clock, v: 2 }));
 check('显示可换色', valid({ ...clock, dial: { ...clock.dial, ink: '#ffcc11' } }));

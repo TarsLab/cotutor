@@ -20,6 +20,13 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
 // 跟学、答卷和两种逐问画法必须各有按需入口。只检查静态链，允许共用图元和舞台题面数据。
 export function checkLessonChunks(raw) {
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
+  // 逐问布局推算只用于制稿、装包和家庭服务核对，按需分片也只读取绑定好的教具编排。
+  for (const file of js) {
+    for (const [input, info] of Object.entries(raw[file].inputs)) {
+      if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|math-lesson)\.ts$/.test(input))
+        throw Error(file + ' 包含教具推演规则 ' + input);
+    }
+  }
   const panels = ['book-lesson-guide', 'book-lesson-paper', 'book-math-lesson-picture', 'book-math-lesson-paper'];
   const entries = panels.map(name => {
     const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
@@ -31,15 +38,11 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
-        if (/assets\/math-(?:v1|program-v2)\.json$/.test(input) ||
-          roots.includes(root) && /\/math-drawing-(?:bindings|slots)\.json$/.test(input))
+        if (roots.includes(root) && /\/math-drawing-(?:bindings|slots)\.json$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
-        // 随书画面只用绘制和答卷工具。缺编排的旧稿另有动态入口推演每一步。
-        if (/\/schema\/book-(?:lesson-steps|math-lesson)\.ts$/.test(input))
-          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了旧课推演规则 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         const math = /\/stage\/book-math-.*\.tsx$/.test(input);
         if ((panel >= 0 && entries[panel] !== root) || (math && !entries.slice(2).includes(root)))

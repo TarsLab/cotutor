@@ -2,6 +2,7 @@
  * 复习课的示范、原书与交卷须落在同一格。用舞台索引、合成讲稿与本机合成图检查整题分区、漏格、
  * 乱序、断网、补写和检查中的改笔。识图只用替身，不读取家庭资料。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

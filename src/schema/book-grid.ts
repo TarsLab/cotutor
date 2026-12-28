@@ -4,10 +4,9 @@
  */
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
-import { legacyGrid } from './book-grid-legacy.ts';
 
 type Grid = NonNullable<BookExplanation['grids']>[string];
-type Cue = NonNullable<BookExplanation['methods'][number]['steps'][number]['grid']>;
+
 type Point = [number, number];
 const index = z.int().min(0).max(31);
 const rows = z.array(z.tuple([index, z.int().min(1).max(32)])).min(1).max(32).refine(r => r.every(([x, n]) => x + n <= 32));
@@ -90,30 +89,6 @@ function sameIds(a: number[] | undefined, b: number[]) {
   return a?.length === b.length && ids.size === b.length && b.every(i => ids.has(i));
 }
 
-/** 旧包没有声明。只对照当时的原图和示范，其他未声明的讲稿照常播放。 */
-function original(e: BookExplanation, start: number, g: Grid, cue: Cue): Cue['tool'] {
-  const steps = e.methods[0].steps, hits = steps.filter(s => s.hit);
-  if (steps.some(s => s.grid?.tool) || hits.length !== 3) return;
-  const modes = ['rows', 'slide', 'stair'] as const;
-  const match = modes.every((mode, i) => {
-    const id = hits[i].grid?.id, actual = id && e.grids?.[id]?.rows, old = legacyGrid(mode).rows;
-    return actual && actual.length === old.length && old.every(([x, n], j) => actual[j][0] === x && actual[j][1] === n);
-  });
-  if (!match) return;
-  const mode = modes[hits.indexOf(steps[start])];
-  if (mode === 'stair') {
-    const old = legacyGrid(mode);
-    if (old.mode === 'stair' && g.cut && sameIds(g.cut.cells, old.cells)
-      && g.cut.quarters === -1 && g.cut.to[0] - g.cut.pivot[1] === 4 && g.cut.to[1] + g.cut.pivot[0] === 4) return 'cut';
-    return;
-  }
-  const next = steps[start + 1]?.grid;
-  if (steps[start].partSteps === 1 || steps[start + 1]?.hit || next?.id !== cue.id || next.cut) return;
-  const ids = (first: number, n: number) => Array.from({ length: n }, (_, i) => first + i);
-  if (mode === 'rows' && sameIds(cue.lit, ids(0, 8)) && sameIds(next.lit, ids(0, 32))) return 'rows';
-  if (mode === 'slide' && sameIds(cue.lit, ids(8, 16)) && sameIds(next.moves?.map(m => m[0]), ids(8, 16))) return 'slide';
-}
-
 function compileGrid(e: BookExplanation, start: number): BookGridTool | string | undefined {
   const steps = e.methods[0].steps, step = steps[start], cue = step?.grid;
   if (!cue) return;
@@ -125,7 +100,7 @@ function compileGrid(e: BookExplanation, start: number): BookGridTool | string |
   const end = start + (step.partSteps ?? (steps.length - start));
   if (end > steps.length || (next >= 0 && next < end)) return '教具的示范不能跨到另一问，请核对 partSteps';
   const part = steps.slice(start, end).flatMap(s => s.grid?.id === cue.id ? [s.grid] : []);
-  const kind = cue.tool ?? original(e, start, g, cue);
+  const kind = cue.tool;
   if (!kind) return;
   if (g.rows.some(([x, n]) => x + n > 32)) return '方格教具的宽度不能超过32格';
   if (cue.moves?.length) return '方格教具须从原位开始';

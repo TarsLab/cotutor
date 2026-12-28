@@ -2,6 +2,7 @@
  * 用临时课本保存、交卷、再打开。模拟识图只需提供转写结果，操作题不传图片。
  * 同一道题的重试共享原笔和凭据，连同实际存储路径一起验证。
  */
+import { activities, guides } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
@@ -25,9 +26,10 @@ export const noLook: Look = async () => { throw Error('不应请求识图'); };
 /** 从公开格序合成讲稿，核对整页规则和孩子提问时老师读到的内容。 */
 export function mathLesson(zone: string, plan: PracticePlan | ReviewQuestion | WordPlan | StudyPlan | ConnectionPlan | LengthLessonPlan | CampusPlan | SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan | IllustrationPlan | MultiplesPlan, writes: { at: string; text: string }[]) {
   const { page, kind, method, starts, ...activity } = structuredClone(plan);
+  const guide = plan === activities[zone] ? structuredClone(guides[zone]) : undefined;
   const ids = activity.groups.flat(), original = pageCellNames(activity);
   const parts = starts.map(start => ({
-    hit: '入口' + start, focus: '分清总数', facts: ['数量'], needs: '认识单位', difficulty: '列式',
+    hit: guide?.entries[starts.indexOf(start)].hit ?? '入口' + start, focus: '分清总数', facts: ['数量'], needs: '认识单位', difficulty: '列式',
     misconception: '单位混用', evidence: '说清含义',
     approaches: [{ name: '看图', when: '有疑问', check: '指一组', hint: '看单位', stop: '等孩子说' }],
   }));
@@ -37,7 +39,7 @@ export function mathLesson(zone: string, plan: PracticePlan | ReviewQuestion | W
       teaching: { intent: '分清数量', parts },
       ...(ids.length && { feedback: { complete: '这道题完成了。', retry: '再看题里的条件。' } }) },
     regions: original.map(id => ({ id, kind: 'write', cell: 'blank', label: id, box: [100, 100, 200, 200] })),
-    explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
+    explanation: { follow: guide, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const j = starts.indexOf(i);
       if (j < 0) return { say: '看一看' };
       const write = activity.layout === 'study' ? writes.filter(w => activity.fields[j].includes(ids.indexOf(w.at)))

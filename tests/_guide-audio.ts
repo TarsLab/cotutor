@@ -1,7 +1,7 @@
 /** 第 76 页出厂讲稿配合成的 MPEG 帧。每句用独立标记，测试可辨认错句，不使用真实配音和家庭文件。 */
 import { readFileSync } from 'node:fs';
 import type { BookExplanation, PackedZone, ZonePack } from '../src/schema/index.ts';
-import { guideAudioTexts } from '../src/schema/book-grid-voice.ts';
+import { guideAudioTexts } from '../src/schema/book-voice-cues.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { hash } from '../src/memory/textbook-update.ts';
 

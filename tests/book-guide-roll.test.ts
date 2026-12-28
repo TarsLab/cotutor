@@ -2,12 +2,13 @@
  * 从原书题号走完整题。检查跳过的专讲确有整段示范替代，不能因为共用答格
  * 就漏掉课本例子、不同的解法或最后的规律观察。
  */
+import { PAGE_STARTS } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, pageParts } from '../src/schema/book-squares.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
 
 function route(zone: string, start = 0) {
   const order: number[] = [];

@@ -11,9 +11,9 @@ function counts() {
 
 export function activityAudit(content: ZonePack['content']) {
   const total = counts(), layouts = new Map<string, ReturnType<typeof counts>>();
-  const follow = { lesson: 0, grid: 0, page: 0, legacy: 0 };
+  const follow = { lesson: 0, grid: 0, page: 0, missing: 0 };
   const questions: { id: string; printed: number | null; layout: string; task?: string; parameters: string[];
-    paper: boolean; entries: number; source: 'guide' | 'legacy' }[] = [];
+    paper: boolean; entries: number; source: 'guide' | 'missing' }[] = [];
   function visit(q: PackedZone, printed: number | null) {
     q.children?.forEach(child => visit(child, printed));
     const a = q.teacher?.activity;
@@ -24,8 +24,8 @@ export function activityAudit(content: ZonePack['content']) {
     const entries = a.fields.length, paper = !!a.groups.length;
     const script = q.explanation?.follow;
     if (script) for (const entry of script.entries) follow[entry.kind]++;
-    else follow.legacy += entries;
-    questions.push({ id: q.id, printed, layout: a.layout, task, parameters, paper, entries, source: script ? 'guide' : 'legacy' });
+    else follow.missing += entries;
+    questions.push({ id: q.id, printed, layout: a.layout, task, parameters, paper, entries, source: script ? 'guide' : 'missing' });
     const summary = layouts.get(a.layout) ?? counts();
     layouts.set(a.layout, summary);
     for (const s of [total, summary]) {

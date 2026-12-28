@@ -7,7 +7,7 @@ import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { gridModes } from '../../schema/book-grid-series.ts';
 import { gridLines } from '../../schema/book-voice-cues.ts';
-import { drag, swipe, tap, type Action } from '../../schema/book-lesson-story.ts';
+import type { Action } from '../../schema/book-lesson-story.ts';
 import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
 
 export type GridGuideProps = {
@@ -38,14 +38,6 @@ export function finalGridFrame({ mode, rows }: BookGridTool): GridFrame {
   };
 }
 
-/** 尚未亮起的第一格到末格的中心。只剩一格时，退一点给手指留出距离。 */
-export function rowSwipe(lit: number, cols: number): [number, number] {
-  return [Math.min(lit + .5, cols - 1.3), cols - .5];
-}
-
-// 转动前后都选橙块内的一格。偶数边长时取偏左的格心，避免手指落在切线上。
-const middle = (side: number) => Math.floor((side - 1) / 2) + .5;
-
 export function gridStage(tool: BookGridTool, script?: BookFollow) {
   const entry = script?.entries[gridModes.indexOf(tool.mode)];
   if (entry?.kind === 'grid') return entry.stage;
@@ -53,38 +45,12 @@ export function gridStage(tool: BookGridTool, script?: BookFollow) {
 
 /** 图标和手指进度共用 SVG 路线，每格 100 个单位。 */
 export function gridGesture(tool: BookGridTool, { step, row, lit }: GridFrame, script?: BookFollow): Action | undefined {
-  const stage = gridStage(tool, script);
-  if (stage) return stage.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.action ?? undefined;
-  const cols = tool.rows[0][1], side = tool.rows.length;
-  if (step === 'swipe' && lit < cols) {
-    const [start, end] = rowSwipe(lit, cols), y = row * 100 - 50;
-    return swipe([start * 100, y], [end * 100, y]);
-  }
-  if (step === 'slide') return drag([cols * 100 - 50, 150], [cols * 100 + 50, 150]);
-  const center = middle(side) * 100;
-  if (step === 'turn') return tap(center, center + 100);
-  if (step === 'move') return drag([center, center], [center + side * 100, center - 100]);
+  return gridStage(tool, script)?.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.action ?? undefined;
 }
 
 /** 以格为单位。只接管正在数的排、橙块和到缺口的短通道，阶梯旁的留白仍可回翻。 */
 export function gridAreas(tool: BookGridTool, { step, row, lit }: GridFrame, script?: BookFollow): GuideArea[] {
-  const stage = gridStage(tool, script);
-  if (stage) return stage.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.areas ?? [];
-  const cols = tool.rows[0][1], side = tool.rows.length;
-  if (step === 'swipe' && lit < cols) return [{ left: 0, top: row - 1, right: cols, bottom: row }];
-  if (step === 'slide') return [{ left: 0, top: 1, right: cols + 1, bottom: side - 1 }];
-  if (step !== 'turn' && step !== 'move') return [];
-  const areas = Array.from({ length: side - 1 }, (_, i) => ({
-    left: step === 'turn' ? side - 2 - i : i, top: 1 + i, right: side - 1, bottom: 2 + i,
-  }));
-  if (step === 'move') {
-    const center = middle(side);
-    for (let x = side - 1; x < center + side; x++) {
-      const y = center - (x + .5 - center) / side;
-      areas.push({ left: x, top: Math.max(0, y - .65), right: x + 1, bottom: y + .65 });
-    }
-  }
-  return areas;
+  return gridStage(tool, script)?.motions.find(m => m.step === step && m.row === row && m.lit === lit)?.areas ?? [];
 }
 
 type GridReviewStep = {
@@ -95,31 +61,9 @@ type GridReviewStep = {
   result?: number;
 };
 
-/** 括号只点一次。演示值从刚拼过的格子数出，和批改、书写无关。即使设备无声，画面也至少停留一拍。 */
+/** 回看和演示使用同一份随书节奏。 */
 export function gridReview(tool: BookGridTool, script?: BookFollow): GridReviewStep[] {
-  const stage = gridStage(tool, script);
-  if (stage) return stage.review;
-  const { mode, rows } = tool, lines = gridLines(tool, script);
-  const addends = rows.map(([, width]) => width);
-  const total = addends.reduce((sum, width) => sum + width, 0);
-  const perRow = total / rows.length;
-  const steps: GridReviewStep[] = [];
-  if (mode === 'rows') {
-    for (let i = 0; i < rows.length; i++) {
-      steps.push({
-        progress: { phase: 'count', row: i + 1 }, speech: lines.totals[i], ms: 850,
-        expression: addends.slice(0, i + 1).join(' + '),
-      });
-    }
-  }
-  const groups = mode === 'rows' ? addends.join(' + ') + ' = ' : rows.length + ' 个 ' + perRow + '　';
-  const expression = groups + perRow + ' × ' + rows.length + ' =';
-  return [
-    ...steps,
-    { progress: { phase: 'multiply' }, speech: lines.equation, ms: 2400, expression },
-    { progress: { phase: 'result' }, speech: lines.fact, ms: 1450, expression, result: total },
-    { progress: { phase: 'fill' }, speech: lines.ending, ms: 1750, expression, result: total },
-  ];
+  return gridStage(tool, script)?.review ?? [];
 }
 
 /** 起手区、临时位移和收尾使用同一件教具。 */

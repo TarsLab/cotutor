@@ -2,10 +2,10 @@
  * 乘法单元逐问检查跟学动作、配音和答格。原图换方向时不能移动物品，
  * 已知格不能当新题，任选加数和自己编购物问题的示范也不能代填孩子的答卷。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { timesLessonPlan } from '../src/schema/book-activity.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { renderLayout } from '../src/schema/book-lesson-layout.ts';
 import { multiplicationFact, product } from '../src/schema/book-lesson-story.ts';
 import { printedProduct } from '../src/schema/book-times-material.ts';

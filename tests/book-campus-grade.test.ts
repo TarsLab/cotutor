@@ -2,6 +2,7 @@
  * 校园方向、路线和记录单通过存笔、交卷与重开来验。图上的位置取自课本，
  * 不从批改答案生成测试数据。孩子自己的观察和回顾不能进入批改。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,6 @@ import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema } from '../src/schema/lesson.ts';
-import { legacyVariant } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { guideOnly, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
 import { campusAnswers, checkCampusRecord } from '../src/runtime/journal/book-campus-grade.ts';
@@ -127,7 +127,6 @@ try {
     const entries = plan.model.rows;
     assert.equal(entries.length, 6);
     assert.equal(pageParts(zone).length, entries.length + 1);
-    entries.forEach(({ label }, i) => assert.equal(legacyVariant(plan, i + 1)[0].title, label));
   }
 } finally {
   await rm(root, { recursive: true, force: true });

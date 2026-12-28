@@ -2,10 +2,10 @@
  * 分类课按入口核对原图数量、手势坐标、计数配音与帮助记录。
  * 二次分类不能混入上一层的另一组，观察与自选标准不应替孩子填表。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { sortingPlan } from '../src/schema/book-activity.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { num } from '../src/schema/book-lesson-story.ts';
 import { binSpot, dotAt, itemSpot, pairAt, range, shirtAt } from '../src/schema/book-sorting-scenes.ts';
 import { sortingTasks } from '../src/schema/book-sorting-tasks.ts';

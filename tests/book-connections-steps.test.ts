@@ -2,13 +2,13 @@
  * 整理复习按原书停靠点逐问跟学。核对可触动作、配音、连续回看和乘法表揭晓顺序，
  * 特别防止两组除法示例把孩子尚未独立写的整张附页标作看过答案。
  */
+import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { connectionPlan } from '../src/schema/book-activity.ts';
 import { connectionTasks } from '../src/schema/book-connections.ts';
 import { column, places, tick, rowEnds } from '../src/schema/book-connections-steps.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { num, swipe } from '../src/schema/book-lesson-story.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 

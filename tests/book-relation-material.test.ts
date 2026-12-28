@@ -11,10 +11,8 @@ import { compileActivity } from '../src/memory/textbook-activity-index.ts';
 import { checkRelation } from '../src/runtime/journal/book-relation-grade.ts';
 import { checkWord } from '../src/runtime/journal/book-word-grade.ts';
 import { guideOnly, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { bookActivities, type RelationPlan, type WordPlan } from '../src/schema/book-activity.ts';
+import type { RelationPlan, WordPlan } from '../src/schema/book-activity.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
-import { initialFollow } from '../src/schema/book-follow.ts';
-import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { publicActivity } from '../src/schema/book-illustration-source.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import type { RelationModel } from '../src/schema/book-relations.ts';
@@ -22,6 +20,7 @@ import { relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
 import { wordLayoutSteps, wordWork } from '../src/schema/book-word-steps.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { mathLesson, mathPaper } from './_book-math-paper.ts';
+import { activities, guides } from './_book-current.ts';
 
 type Plan = RelationPlan | WordPlan;
 const question = (index: number, question: string, expression: string, written = '', unit = '元') =>
@@ -130,7 +129,7 @@ const look = ({ fixed, open }: Reply): Look => async ({ prompt }) => ({
 const root = await mkdtemp(join(tmpdir(), 'book-replace-'));
 let total = 0, papers = 0, fields = 0, entries = 0;
 try {
-  for (const [zone, original] of Object.entries(bookActivities())) {
+  for (const [zone, original] of Object.entries(activities)) {
     if (original.layout !== 'word' && original.layout !== 'relations') continue;
     const p = structuredClone(original), id = '另编' + (++total);
     const { printed = [], before, after } = replace(zone, p);
@@ -143,7 +142,6 @@ try {
     assert.deepEqual(GuideActivitySchema.parse(a), a);
     assert.deepEqual(activityProblems(q), [], zone);
     assert.deepEqual(publicActivity(a, script), a);
-    assert.equal(normalizedActivity(id, a), a);
     assert.equal(GuideActivitySchema.safeParse({ ...a, answer: 3 }).success, false);
     const pictures = p.starts.map((_, i) => board(p, i));
     entries += pictures.length;
@@ -152,7 +150,7 @@ try {
     if (p.layout === 'relations' && p.model.kind === 'reflection') {
       // 有的册把涂花自评单独编成题组，仍按每行一个入口播放，不给个人感受配答案。
       const group = mathLesson(zone, original, []).zones[0];
-      group.explanation!.follow = initialFollow(zone, group.explanation!);
+      assert.ok(group.explanation!.follow?.entries.every(e => e.stage));
       const compiled = compileActivity(original.page, { ...group, kind:'group' }, null, 'a'.repeat(64));
       assert.deepEqual(compiled.starts, original.starts);
       assert.deepEqual(compiled.groups, []);
@@ -160,15 +158,14 @@ try {
       const first = pictures[1];
       assert.ok(first.kind === 'relations' && first.display === 'memory' && first.thought === '我数了……');
     } else {
-      const follow = initialFollow(zone, mathLesson(zone, original, []).zones[0].explanation!);
+      const follow = structuredClone(guides[zone]);
       assert.equal(publicActivity(a, { ...script, follow }), undefined, zone + ' 旧示范不能沿用');
     }
     // 只换量词，数字保持正确。示范、卷面和批改必须同时跟着新单位走。
     if (zone === '44-2' || zone === '99-2') {
       const old = mathLesson(zone, original, []).zones[0], activity = old.teacher!.activity!;
       assert.ok(activity.layout === 'relations');
-      const follow = initialFollow(zone, old.explanation!);
-      const script = { ...old.explanation!, follow };
+      const script = old.explanation!;
       assert.ok(publicActivity(activity, script));
       const m = activity.model;
       if (m.kind === 'ask') m.unit = '支';
@@ -188,7 +185,7 @@ try {
       assert.deepEqual(wordWork(p).map(r => r.label), p.material.labels);
       assert.ok(a.layout === 'word');
       const missing = { ...a, material: undefined };
-      assert.equal(publicActivity(normalizedActivity(id, missing), script), undefined);
+      assert.equal(publicActivity(missing, script), undefined);
       assert.equal(GuideActivitySchema.safeParse({ ...a, material: { ...p.material, units: ['支|本'] } }).success, false);
     }
     await withBookActivities({ [id]: p }, async () => {

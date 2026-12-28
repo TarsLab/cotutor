@@ -2,6 +2,7 @@
  * 二上第 78、80、83 页的手势、问题、整行算式与答数。使用正式讲稿的题意和模拟认字回包，
  * 检查正确解法不会受书上示范限制，换组、漏写、计算错或偷偷改了单位也不能得到勋章。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

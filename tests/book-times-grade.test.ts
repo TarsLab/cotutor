@@ -2,6 +2,7 @@
  * 用真实格序验乘法单元的原笔与交卷。换乘数、换圈法和自拟问题要按整行判断，
  * 不能用上一种写法的凭据补齐另一种，附卷和测量出的横线也要能给老师看。
  */
+import './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

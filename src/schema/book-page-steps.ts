@@ -6,7 +6,6 @@ import type { BookFollow } from './book-explanation.ts';
 import { multiplicationFact } from './book-lesson-story.ts';
 import { bookPlan } from './book-activity.ts';
 import type { SquarePhase } from './book-squares.ts';
-import { legacyBook } from './book-legacy.ts';
 
 export type PianoLine = 'white' | 'black' | 'answer';
 type Beat = { phase: SquarePhase; step: number };
@@ -88,13 +87,10 @@ export function pageProblem(plan: PageLayout, entry: PageEntry) {
 export function pageGuide(zone: string, start: number, follow?: BookFollow) {
   const index = bookPlan(zone)?.starts.indexOf(start) ?? -1;
   const entry = follow?.entries[index];
-  const stage = entry?.kind === 'page' && entry.stage;
-  const plan = stage ? { ...stage.picture, frames: stage.beats } as PageLayout : pageLayout(zone, index);
-  if (!plan) return;
-  if (follow && (entry?.kind !== 'page' || pageProblem(plan, entry))) return;
-  const old: Record<string, Words[][]> = legacyBook?.pages ?? {};
-  const lines = entry?.kind === 'page' ? entry.frames : old[zone]?.[index];
-  if (!lines || lines.length !== plan.frames.filter(f => !('direction' in f)).length) return;
+  if (entry?.kind !== 'page' || !entry.stage) return;
+  const plan = { ...entry.stage.picture, frames: entry.stage.beats } as PageLayout;
+  if (pageProblem(plan, entry)) return;
+  const lines = entry.frames;
   let i = 0;
   const frames: PageFrame[] = plan.frames.map(f => {
     if ('direction' in f) return f;

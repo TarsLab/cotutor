@@ -10,12 +10,14 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
+import { activities, guides } from '../tests/_book-current.ts';
 
 const { values: { browser: engine } } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' } } });
 if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw Error('需要 PLAYWRIGHT_CORE，浏览器可选 chromium 或 webkit');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('./_book-gesture-page.mjs', import.meta.url))],
+  define: { __BOOK_TEST_DATA__: JSON.stringify({ activities, guides }) },
   bundle: true, jsx: 'automatic', minify: true, write: false, outdir: 'probe',
 });
 const source = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;

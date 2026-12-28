@@ -165,6 +165,7 @@ import { patternBenchDrawing, patternTilesMark } from './book-math-pattern-bench
 import { tryValuesDrawing } from './book-math-try-values.ts';
 import { equalPanDrawing } from './book-math-equal-pan.ts';
 import { areaLettersDrawing } from './book-math-area-letters.ts';
+import { growthRowsDrawing } from './book-math-growth-rows.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -667,6 +668,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'areaLetters':
       areaLettersDrawing(tool, drawing);
+      break;
+    case 'growthRows':
+      growthRowsDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

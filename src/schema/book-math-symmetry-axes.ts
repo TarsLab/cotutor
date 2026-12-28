@@ -11,6 +11,8 @@ export function axisOutline(shape:SymmetryAxes['shape']):Point[]{
   switch(shape){
     case '长方形':return [[-91,-56],[91,-56],[91,56],[-91,56]];
     case '正方形':return [[-77,-77],[77,-77],[77,77],[-77,77]];
+    case '等腰三角形':return [[0,-92],[92,92],[-92,92]];
+    case '格上六边形':return [[-49,-98],[49,-98],[98,0],[49,98],[-49,98],[-98,0]];
     case '正六边形':return Array.from({length:6},(_,i)=>spin([109,0],60*i));
     case '等边三角形':return Array.from({length:3},(_,i)=>spin([0,-114],120*i));
     case '风筝形':return [[0,-102],[68,34],[0,102],[-68,34]];

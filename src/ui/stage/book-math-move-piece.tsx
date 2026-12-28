@@ -34,8 +34,8 @@ function Ruler({tool}:{tool:MovePiece}){
 interface State {tool:MovePiece;a:number;b:number;measure:boolean;cut:boolean}
 function Diagram({tool,a,b,measure,cut}:State){
   const {unit,x,y,w,h,parts}=movePieceWork(tool),fish=tool.shape==='小鱼';
-  const cells=tool.shape==='月牙'||tool.shape==='阶梯'||fish;
-  const left=x-(tool.shape==='月牙'?2*unit:unit);
+  const cells=tool.shape==='月牙'||tool.shape==='阶梯'||tool.shape==='方格火箭'||fish;
+  const left=x-(tool.shape==='月牙'?2*unit:tool.shape==='方格火箭'?0:unit);
   const shift=(n:number)=>{
     const {by:[dx,dy]}=movePieceWork(tool).moves[n],p=n?b:a;
     return 'translate('+dx*p+' '+dy*p+')';
@@ -54,6 +54,10 @@ function Diagram({tool,a,b,measure,cut}:State){
       {tool.shape==='火箭'&&<>
         <path d="M0 0H9V3H0L2.55 1.45Z" fill={cyan}/>
         <path d="M9 0L11.55 1.45L9 3Z" transform={shift(0)} fill="#69b9dc"/>
+      </>}
+      {tool.shape==='方格火箭'&&<>
+        <path d="M0 0H11V4H0L2 2Z" fill={cyan} fillOpacity=".64"/>
+        <path d="M11 0L13 2L11 4Z" transform={shift(0)} fill="#77bfdc" fillOpacity=".8"/>
       </>}
       {tool.shape==='半圆'&&<>
         <path d="M0 0H3V2H0Z M1 0V2M2 0V2" fill="none"/>
@@ -80,14 +84,14 @@ function Diagram({tool,a,b,measure,cut}:State){
         </g>
       </>}
       {cut&&!parts&&tool.shape!=='阶梯'&&<path stroke={gold} strokeWidth={4/unit} strokeDasharray={9/unit+' '+6/unit}
-        d={fish?'M2 0H3V2':tool.shape==='火箭'?'M9 0V3':'M0 0V4'} fill="none"/>}
+        d={fish?'M2 0H3V2':tool.shape==='方格火箭'?'M11 0V4':tool.shape==='火箭'?'M9 0V3':'M0 0V4'} fill="none"/>}
       {tool.shape==='阶梯'&&<Steps a={a} b={b}/>}
       {parts&&measure&&Array.from({length:parts-1},(_,i)=><path key={i} d={'M'+(i+1)+' 0V'+h}
         strokeDasharray={8/unit+' '+5/unit} strokeWidth={4/unit} stroke={green}/>)}
     </g>
     {cells&&<g fontSize="22" fill={blue} textAnchor="middle">
       <path d={'M'+(left-17)+' '+y+'h-10v'+unit+'h10'} fill="none" stroke={blue} strokeWidth="2"/>
-      <text x={left-(fish?68:77)} y={y+unit/2+7}>1 厘米</text>
+      <text x={tool.shape==='方格火箭'?54:left-(fish?68:77)} y={y+unit/2+7}>1 厘米</text>
     </g>}
     {measure&&tool.shape==='火箭'&&<Ruler tool={tool}/>}
     {cells&&measure&&<g fontSize="23" fill={green} textAnchor="middle">

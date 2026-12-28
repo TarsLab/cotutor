@@ -4,7 +4,7 @@ import type {MathBlank} from './book-math-lesson.ts';
 import {axisWork,type SymmetryAxes} from './book-math-symmetry-axes.ts';
 export const axisMarksShape={kind:z.literal('axisMarks'),directions:z.literal([4,6])};
 export const symmetryAxesTool=z.strictObject({kind:z.literal('symmetryAxes'),
-  shape:z.enum(['长方形','正方形','正六边形','等边三角形','风筝形','四角星','直行标志','警告标志','双喜剪纸','对开门']),
+  shape:z.enum(['长方形','正方形','正六边形','格上六边形','等腰三角形','等边三角形','风筝形','四角星','直行标志','警告标志','双喜剪纸','对开门']),
   count:z.literal(true).optional()});
 export function symmetryAxesProblem(t:SymmetryAxes,blanks:MathBlank[],demo:string[],keys:string[][]){
   const w=axisWork(t);

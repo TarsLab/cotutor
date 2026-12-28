@@ -2,13 +2,14 @@
 import type {MathTool} from './book-math-lesson.ts';
 import {tap,drag,type Point} from './book-lesson-story.ts';
 import type {layout} from './book-lesson-layout.ts';
-export const slideShapes=['月牙','火箭','半圆','弯带','斜边','阶梯','小鱼'] as const;
+export const slideShapes=['月牙','火箭','半圆','弯带','斜边','阶梯','小鱼','方格火箭'] as const;
 export type MovePiece=Extract<MathTool,{kind:'movePiece'}>;
 type Move={label:string;from:Point;by:Point};
 type Story={w:number;h:number;unit:number;x:number;y:number;moves:Move[];parts?:number;edge?:true};
 const stories:Record<typeof slideShapes[number],Story>={
   月牙:{w:6,h:4,unit:51,x:280,y:65,moves:[{label:'凸出的半圆',from:[-1,2],by:[6,0]}]},
   火箭:{w:9,h:3,unit:48,x:126,y:88,moves:[{label:'三角形尖头',from:[9.9,1.5],by:[-9,0]}]},
+  方格火箭:{w:11,h:4,unit:44,x:119,y:74,moves:[{label:'三角形尖头',from:[11.8,2],by:[-11,0]}]},
   半圆:{w:3,h:2,unit:103,x:244,y:63,parts:3,moves:[{label:'右边的半圆',from:[2.5,1],by:[-2,0]}]},
   弯带:{w:2,h:1,unit:184,x:216,y:70,parts:2,moves:[{label:'右上方弯角',from:[1.22,.22],by:[-1,0]}]},
   斜边:{w:3,h:1,unit:123,x:154,y:101,parts:3,moves:[{label:'右侧三角形',from:[3.3,.3],by:[-3,0]}]},

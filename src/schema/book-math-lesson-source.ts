@@ -183,6 +183,7 @@ import { chanceTableTool, chanceTableProblem } from './book-math-chance-table-so
 import { diceTrialTool, diceTrialProblem, rollPaperShape } from './book-math-dice-trial-source.ts';
 import { plantingTool, plantingProblem, treeRowShape } from './book-math-planting-source.ts';
 import { bladeTurnTool, bladeTurnProblem, bladeInkShape } from './book-math-blade-turn-source.ts';
+import { paperAreaTool, paperAreaProblem } from './book-math-paper-area-source.ts';
 import { productProblem, productTool } from './book-math-product-source.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -205,7 +206,7 @@ const tool = z.discriminatedUnion('kind', [
   quantityTool, paceTool, linePairTool, setSquareTool, edgeSortTool, creaseTool, quadTool, shapeHuntTool,
   paperSliceTool, quadChangeTool, tileAssemblyTool, paperBandTool, headingDialTool, campusMapTool,
   treasurePlanTool, topicTreeTool, numberWorkshopTool, zooMapTool, paperAngleTool, tunnelTool, cageTool,
-  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, areaPartsTool, areaPaintTool, stackRowsTool, tileProbeTool, tileStudioTool, chanceDrawTool, sampleLogTool, chancePaintTool, chanceTableTool, diceTrialTool, plantingTool, bladeTurnTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
+  cageTableTool, areaStripTool, sumGridTool, makeFormulaTool, cubeViewsTool, operationLawTool, regroupTool, pairSeriesTool, splitProductTool, unitPartsTool, decimalPlaceTool, decimalTrackTool, decimalPaintTool, decimalProofTool, decimalRewriteTool, decimalCompareTool, metricRankTool, decimalShiftTool, metricChangeTool, bookPriceTool, decimalApproxTool, triangleHeightTool, triangleSortTool, stickTriangleTool, braceFrameTool, polygonFanTool, joinCornersTool, triangleAnglesTool, countTrianglesTool, decimalColumnTool, decimalMixTool, runningScoresTool, shoppingSlipTool, rideRoutesTool, fallIntervalsTool, symmetryAxesTool, gridMotionTool, axisDistanceTool, foldStripTool, shiftBoardTool, movePieceTool, meanPileTool, localWeekTool, stackedBarsTool, lunchTrayTool, lunchPollTool, twoKindsTool, triangleCasesTool, doubleCheckTool, rectangleCountTool, cashBookTool, decimalPuzzleTool, decimalProductTool, surveyProductTool, rateStripTool, tierCostTool, decimalDivideTool, cycleStripTool, wholePortionsTool, exchangeSheetTool, comparePointsTool, spinDialTool, cardMoverTool, patternBenchTool, tryValuesTool, equalPanTool, areaLettersTool, growthRowsTool, pairGraphTool, hundredWindowTool, areaTransformTool, areaRulerTool, areaNumbersTool, areaUnitsTool, baseHeightsTool, measureTrapTool, latticeAreaTool, areaPartsTool, areaPaintTool, stackRowsTool, tileProbeTool, tileStudioTool, chanceDrawTool, sampleLogTool, chancePaintTool, chanceTableTool, diceTrialTool, plantingTool, bladeTurnTool, paperAreaTool, productTool, fractionTool, rulerTool, boatTool, dialTool, codeTool, foldTool,
   observeTool, straightTool, compassTool, transferTool, angleTool, cornersTool, snipTool, tangramTool,
   wallTool, meetingTool, rentalTool,
   z.strictObject({ kind:z.literal('network') }),
@@ -1147,6 +1148,10 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
     }
     if (part.tool.kind === 'bladeTurn') {
       const issue = bladeTurnProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]), a.parts, i);
+      if (issue) return issue;
+    }
+    if (part.tool.kind === 'paperArea') {
+      const issue = paperAreaProblem(part.tool, part.blanks, demo, fields[i].map(index => keys[index]));
       if (issue) return issue;
     }
     if (part.tool.kind === 'product') {

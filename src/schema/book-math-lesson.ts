@@ -187,6 +187,7 @@ import { chanceTableDrawing } from './book-math-chance-table.ts';
 import { diceTrialDrawing, rollPaperMark } from './book-math-dice-trial.ts';
 import { plantingDrawing, treeRowMark } from './book-math-planting.ts';
 import { bladeTurnDrawing, bladeInkMark } from './book-math-blade-turn.ts';
+import { paperAreaDrawing } from './book-math-paper-area.ts';
 import { productDrawing } from './book-math-product.ts';
 import { reduceExpression } from './book-math-order.ts';
 
@@ -755,6 +756,9 @@ export function mathDrawing({ tool, lines, blanks }: MathPart): LessonLayout {
       break;
     case 'bladeTurn':
       bladeTurnDrawing(tool, drawing);
+      break;
+    case 'paperArea':
+      paperAreaDrawing(tool, drawing);
       break;
     case 'product':
       productDrawing(tool, drawing);

@@ -26,6 +26,7 @@ import { altitudeDescription } from '../../schema/book-math-triangle-height.ts';
 import { describeDiagonals } from '../../schema/book-math-polygon-fan.ts';
 import { seatDescription } from '../../schema/book-math-decimal-column.ts';
 import { describeAxes } from '../../schema/book-math-symmetry-axes.ts';
+import { areaNotes } from '../../schema/book-math-paper-area.ts';
 import { describeGridLines } from '../../schema/book-math-grid-motion.ts';
 import { describeShift } from '../../schema/book-math-shift-board.ts';
 import { describePour } from '../../schema/book-math-mean-pile.ts';
@@ -341,6 +342,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (graph.kind==='placeKeys' && graph.entry==='自选') {
       const digits=placeEntry(graph,strokes);
       return position+(digits?'孩子自己举的数是'+digits+'，只按位数和首位核对。':'');
+    }
+    if (slot.part.tool.kind==='paperArea'&&slot.part.tool.task==='格点六边形') {
+      const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));
+      const answer=mathMark(graph,strokes);
+      return position+(answer?'孩子填了'+answer+'平方厘米。':'')+areaNotes(cells?.[lessonExtras(zone,group,spec.page)[2]]??[]);
     }
     if (slot.part.tool.kind==='placeValue' && slot.part.tool.wheel) {
       const group=spec.groups.findIndex(g=>g.some(id=>spec.page+'.'+id===cell));

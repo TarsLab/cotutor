@@ -70,7 +70,7 @@ try {
   await bubble.waitFor({ state: 'hidden' });
   await teacher.tap();
   await offer.waitFor();
-  assert.deepEqual(await bubble.locator('button:visible').allTextContents(), ['直接给答案', '看例题', '拍照']);
+  assert.deepEqual(await bubble.locator('button:visible').allTextContents(), ['直接给答案', '看例题']);
   await teacher.tap();
   await bubble.waitFor({ state: 'hidden' });
   await teacher.tap();

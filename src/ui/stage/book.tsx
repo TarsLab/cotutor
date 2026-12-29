@@ -2285,6 +2285,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     return false;
   };
+  /** 切换检查方式后，可以直接点作业页上的拍照和相册。点纸面仍只收气泡，不跳读。 */
+  const dismissTap = (e: React.PointerEvent): void => {
+    if (e.type === 'pointerup' && !focusArea && !tocNow.current.on && page?.kind === 'photo' && page.directAnswers)
+      blankHit(e.clientX, e.clientY);
+  };
   /** 点中了一课最后那一行「下一课」:告诉页面翻过去(手指按着时舞台捕获了指针,行上的点按照位置认) */
   const nextHit = (x: number, y: number): boolean => {
     const r = nextNow.current ? nextEl.current?.getBoundingClientRect() : null;
@@ -2619,9 +2624,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const distance = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
       const tiny = exercise ? distance < INK_STEP_PX && p.pts.length === 1 : distance < TAP_PX && p.pts.length < 6;
       if (tiny || !p.ok) {
-        if (tiny && e.type === 'pointerup' && !p.dismiss) {
-          tap(exercise ? p.x0 : e.clientX, exercise ? p.y0 : e.clientY, e.pointerType === 'pen');
-        }
+        if (tiny && p.dismiss) dismissTap(e);
+        else if (tiny && e.type === 'pointerup') tap(exercise ? p.x0 : e.clientX, exercise ? p.y0 : e.clientY, e.pointerType === 'pen');
         settled(); return;
       }
       if (exercise && p.pts.length === 1 && e.type === 'pointerup') p.pts.push(toScene(e.clientX, e.clientY));
@@ -2662,7 +2666,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const long = longFired.current;
     longFired.current = false;
     if (long) { /* 长按了一个字 */ }
-    else if (g?.kind === 'tap' && g.dismiss) { /* 只收起气泡，不跳读 */ }
+    else if (g?.kind === 'tap' && g.dismiss) dismissTap(e);
     else if (g?.kind === 'tap' && e.type === 'pointerup' && nextHit(e.clientX, e.clientY)) { /* 翻到下一课 */ }
     // 目录不等双击:点一下就是点一项;别的等一下看是不是双击
     else if (g?.kind === 'tap' && e.type === 'pointerup') { if (tocNow.current.on) tocTap(e.clientX, e.clientY); else fingerTap(e.clientX, e.clientY); }

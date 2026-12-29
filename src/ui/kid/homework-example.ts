@@ -1,5 +1,5 @@
 /**
- * 内联进孩子页。作业本的老师签共用一个选择气泡，老师讲完只邀孩子看例题。孩子点老师还可拍照、切换检查方式。
+ * 内联进孩子页。作业本的老师签共用一个选择气泡，老师讲完只邀孩子看例题。孩子点老师可以切换检查方式，拍照和选图留在作业页。
  * 孩子点开例题时优先用随题录音，旧题用点读的声音。
  * 单独的舞台只画一道题。作业本留在原来的 iframe，笔迹、缩放和给老师看的窗图都不动。
  */
@@ -7,6 +7,7 @@ import { EXAMPLE_OFFER } from './bubble-actions.ts';
 
 export const EXAMPLE_CSS = String.raw`
   #stage:has(#hw-offer:not([hidden])) #st-pick { visibility:hidden; }
+  #stage #hw-offer:has(.bubble-row[hidden]) { width:258px; }
   #hw-answers { display:flex; justify-content:space-between; align-items:center; min-height:46px; padding:0 6px; gap:10px; font-size:var(--action-font); background:none; }
   #hw-answers::after { content:""; width:52px; height:30px; border-radius:15px; flex:none;
     background:radial-gradient(circle at 15px 50%,white 11px,transparent 12px) #b6b3ab; }
@@ -55,7 +56,6 @@ export const EXAMPLE_HTML = `
     <button id="hw-answers" type="button" role="switch" aria-checked="true" hidden>直接给答案</button>
     <div class="bubble-row">
       <button class="bubble-action primary" id="hw-watch" type="button"></button>
-      <button class="bubble-action" id="hw-camera" type="button" hidden></button>
       <button class="bubble-action" id="hw-read" type="button" hidden></button>
     </div>
   </div>
@@ -84,21 +84,18 @@ export const EXAMPLE_JS = String.raw`
       if (!demo && !answers) return;
       // 家长自编的照片册可以同时开朗读和直接给答案。
       const read = tapped && readerTapOk();
-      const count = [demo, answers, read].filter(Boolean).length;
       const row = offer.querySelector('.bubble-row');
-      row.classList.toggle('pair', count === 2);
-      row.classList.toggle('column', count === 3);
+      row.hidden = !demo && !read;
+      row.classList.toggle('pair', demo && read);
       offer.querySelector('.bubble-say').hidden = !demo;
       $('#hw-watch').hidden = !demo;
       $('#hw-read').hidden = !read;
       $('#hw-answers').hidden = !answers;
       $('#hw-answers').setAttribute('aria-checked', String(kidPrefs.get('directAnswers')));
-      $('#hw-camera').hidden = !answers;
-      $('#hw-camera').classList.toggle('primary', !demo);
       clearVoiceHint();
     }
     offer.hidden = !show;
-    // 舞台在落指时记下气泡是否展开，轻点只收气泡，写画仍交给纸面。
+    // 舞台在落指时记下气泡是否展开。点纸面只收气泡，拍照和选图仍能直接点。
     lsShow();
   };
   const exampleBox = $('#hw-example'), exampleButton = $('#hw-play');
@@ -252,10 +249,6 @@ export const EXAMPLE_JS = String.raw`
     kidPrefs.set('directAnswers', on);
     e.currentTarget.setAttribute('aria-checked', String(on));
     readerSign();
-  };
-  bubbleButton($('#hw-camera'), '拍照');
-  $('#hw-camera').onclick = () => {
-    if (homeworkSign() && canAnswerPhotos()) bpPick(true);
   };
   bubbleButton($('#hw-read'), '朗读');
   $('#hw-read').onclick = () => { homeworkBubble(false); readerOpen(); };

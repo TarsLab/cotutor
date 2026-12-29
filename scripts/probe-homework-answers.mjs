@@ -88,8 +88,9 @@ try {
   });
   const stage = page.frameLocator('#st-frame'), sign = page.locator('#cv-hold');
   const idle = page.locator('#cv-hold[data-reader="答案"]');
-  const normal = page.locator('#cv-hold[data-reader="作业"]'), camera = page.locator('#hw-camera');
+  const normal = page.locator('#cv-hold[data-reader="作业"]');
   const answers = page.locator('#hw-answers'), check = page.locator('#ps-direct'), go = page.locator('#ps-go');
+  const camera = stage.locator('.bk-blank [data-go="camera"]');
   const album = stage.locator('.bk-blank [data-go="album"]');
   const overlay = stage.locator('text.bk-photo-answer'), labels = stage.locator('.bk-strip-text');
   // 逐张比对屏幕坐标，连同照片和文字各自的缩放、平移一起验。画布按本册从上往下排。
@@ -126,6 +127,7 @@ try {
     assert.equal(await picker.element().getAttribute('capture'), button === camera ? 'environment' : null);
     await picker.setFiles(files);
     await go.waitFor();
+    assert.ok(!await answers.isVisible(), '从作业页拍照或选图同时收起头像气泡');
     assert.equal(await check.isChecked(), direct);
   };
   const sent = async (subject, n, action, count = 1) => {
@@ -145,15 +147,23 @@ try {
   await enter('math');
   await idle.tap();
   await answers.waitFor();
-  assert.equal(await answers.textContent(), '直接给答案');
+  assert.deepEqual(await page.locator('#hw-offer button:visible').allTextContents(), ['直接给答案']);
+  assert.ok(!await page.locator('#hw-offer .bubble-row').isVisible(), '只有开关时不留空行');
   assert.equal(await answers.getAttribute('aria-checked'), 'true', '第一次检查默认直接给答案');
   await shot('作业选项');
+  for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
+    await page.setViewportSize(size);
+    const r = await answers.boundingBox();
+    assert.ok(r.x >= 0 && r.x + r.width <= size.width && r.y + r.height <= size.height);
+    assert.ok(await answers.isVisible() && await answers.getAttribute('aria-checked') === 'true');
+  }
   await sign.tap();
   await answers.waitFor({ state: 'hidden' });
   await idle.tap();
   await stage.locator('.bk-view').tap({ position: { x: 860, y: 150 } });
   await answers.waitFor({ state: 'hidden' });
   await idle.tap();
+  await answers.waitFor();
   await choose(camera, photo, true);
   await shot('发照片');
   for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
@@ -163,6 +173,8 @@ try {
     assert.ok(await check.isChecked());
   }
   await page.locator('#ps-cancel').tap();
+  await idle.tap();
+  await answers.waitFor();
   await choose(album, [photo, photo], true);
   await check.tap();
   assert.ok(!await check.isChecked());

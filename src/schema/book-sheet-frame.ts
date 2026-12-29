@@ -15,7 +15,7 @@ export type SheetEvent = {
   rect?: number[]; matrix?: number[]; refs?: Record<string, number[]>;
 };
 export type SheetInput = {
-  api: 3; v: 1; params: Record<string, unknown>; prompt: string; blanks: MathPart['blanks'];
+  api: 3; v: 1; year?: number; params: Record<string, unknown>; prompt: string; blanks: MathPart['blanks'];
   references?: { row: number; zone?: string; params: Record<string, unknown>; ink: (Ink | null)[] }[];
   group: number; count: number; ink: Ink[]; note?: Ink; crop: boolean; trial: boolean; draft: boolean; listen: boolean;
   disabled: boolean; review: boolean; state: unknown; event?: SheetEvent; seed: number;
@@ -31,7 +31,7 @@ export type SheetFrame = {
   edit?: number; tick?: number; scroll?: string;
 };
 
-const tags = new Set(('div p button input output label details summary span small b strong i em br wbr sub sup ' +
+const tags = new Set(('div p button input select option output label details summary span small b strong i em br wbr sub sup ' +
   'table tbody thead tr th td svg g defs clipPath radialGradient linearGradient stop path rect circle ellipse line polygon polyline ' +
   'text tspan title animateTransform fragment field trial crop draft listen').split(' '));
 const attributes = new Set(('role title tabIndex disabled type value min max step scope colSpan rowSpan open ' +

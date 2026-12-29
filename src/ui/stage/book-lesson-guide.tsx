@@ -3,7 +3,8 @@
  * 等老师说完再出现下一次指引。按住头像提问时沿用课本配音的暂停时钟。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { explorePlan } from '../../schema/book-activity.ts';
+import { ScratchContent, ScratchDemo } from './book-lesson-scratch.tsx';
+import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
@@ -53,16 +54,20 @@ interface Props {
   onClose(): void;
 }
 
-function Picture({ frame, paused, finished, count, complete, art, move, panel, study }: {
-  panel?: ExplorePanel; study?: StudyPanel;
+function Picture({ frame, zone, start, paused, finished, count, complete, art, move, panel, study }: {
+  zone: string; start: number; panel?: ExplorePanel; study?: StudyPanel;
   art?: ToolFrame; move(fraction: number, finished: boolean): void;
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const action = !paused && !finished ? frame.action : undefined;
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
-  const scratch = useScratch(frame);
-  const trial = scratch?.scratchTask(frame);
+  const plan = mathLessonPlan(zone);
+  const part = plan?.parts[plan.starts.indexOf(start)];
+  const scratch = useScratch(frame, !!part?.sheet);
+  const trial = frame.demo && part?.sheet?.scratch
+    ? { label: part.sheet.scratch.label, content: <ScratchContent part={part} start={start}/> }
+    : scratch?.scratchTask(frame);
   const done = finished || !!trial;
   useLayoutEffect(() => { move(done ? 1 : preview ?? -1, done); }, [done, move, preview]);
   const demo = panel?.exploreDemo(frame, paused);
@@ -72,7 +77,7 @@ function Picture({ frame, paused, finished, count, complete, art, move, panel, s
   }
   const layer = art ? <InstrumentArt frame={art} fraction={done ? 1 : preview ?? 0}/>
     : <LegacyIllustration frame={frame} finished={done} preview={preview}/>;
-  if (scratch && trial) return <scratch.ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
+  if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
     disabled={!action} aria-label={frame.speech}
@@ -241,7 +246,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
         </svg>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
-        <Picture panel={panel} study={study ?? undefined} key={index} frame={frame} art={art ?? undefined} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
+        <Picture zone={zone} start={start} panel={panel} study={study ?? undefined} key={index} frame={frame} art={art ?? undefined} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
     {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>

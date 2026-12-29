@@ -16,7 +16,15 @@ import { sheetSession } from './book-sheet-runtime.ts';
 import { watchGesture } from './book-guide-gesture.ts';
 import type { Props } from './book-instrument-paper.tsx';
 
-function snapshot(input: Props, part: MathPart, group: number): SheetInput {
+function snapshot(input: Props | undefined, part: MathPart, group: number): SheetInput {
+  if (!input) {
+    if (!part.sheet?.scratch || part.blanks.length) throw Error('缺少独立草稿入口');
+    return {
+      api: 3, v: 1, params: part.sheet.params, prompt: part.prompt, year: new Date().getFullYear(),
+      blanks: [], group: 0, count: 1, ink: [], crop: false, trial: false, draft: false, listen: false,
+      disabled: false, review: false, state: {}, seed: 0,
+    };
+  }
   const { sheet, tool, prompt, blanks } = part;
   if (!sheet?.id || tool.kind !== 'instrument') throw Error('缺少作答入口');
   // 同一本书里按题稿双向声明借用已写记录。没有声明共享的格、手写格、草稿和批改结果均不传。
@@ -39,23 +47,25 @@ function snapshot(input: Props, part: MathPart, group: number): SheetInput {
 const version = (s: SheetInput) => JSON.stringify([s.ink, s.note, s.disabled, s.review, s.references]);
 type Controller = { refresh(): void; send(event: SheetEvent): void };
 
-export function SheetRow({ input, part, group }: { input: Props; part: MathPart; group: number }) {
+// 仅正式答卷持有写笔回调。独立草稿与它共用解释器和帧检查，只有本次打开期间的局面。
+function useSurface(part: MathPart, start: number, group: number, input?: Props) {
   const scope = useToolScope(), prefix = 's-' + useId().replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   const refs = useRef(new Map<string, Element>()).current;
   const current = useRef(input), controller = useRef<Controller>();
-  const start = input.plan.starts[input.plan.parts.indexOf(part)];
-  const key = useMemo(() => ({ scope, part, start, group, zone: input.zone }), [scope, part, start, group, input.zone]);
+  const slot = input ? 'answer' : 'scratch';
+  const zone = input?.zone;
+  const key = useMemo(() => ({ scope, part, start, group, zone, slot }), [scope, part, start, group, zone, slot]);
   const [out, set] = useState<{ key: typeof key; frame?: SheetFrame }>();
   const frame = out?.key === key ? out.frame : undefined;
   useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
   useLayoutEffect(() => {
-    const { id } = part.sheet!;
+    const id = slot === 'answer' ? part.sheet?.id : part.sheet?.scratch?.id;
     if (!scope || !id) return;
     const abort = new AbortController(), { signal } = abort;
     const queue: SheetEvent[] = [];
     let latest = '', busy = false, timer: number | undefined, epoch = 0, state: unknown = {};
     const fail = () => { if (!signal.aborted) { set({ key }); abort.abort(); } };
-    void loadTool(scope, { mode: 'answer', slot: 'answer', id, start }, signal).then(file => {
+    void loadTool(scope, { mode: 'answer', slot, id, start }, signal).then(file => {
       if (signal.aborted) return;
       const run = sheetSession(file.source, signal);
       const next = () => {
@@ -81,11 +91,13 @@ export function SheetRow({ input, part, group }: { input: Props; part: MathPart;
             next();
             return;
           }
-          const ids = live.groups[group];
-          if (frame.edit !== undefined) live.editAnswer?.(ids[frame.edit]);
-          for (const { cell, ink } of frame.edits ?? []) {
-            if (cell === 'note') { input.note = ink; live.note(lessonExtras(live.zone, group)[2], ink); }
-            else { input.ink[cell] = ink; live.change(ids[cell], ink); }
+          if (live) {
+            const ids = live.groups[group];
+            if (frame.edit !== undefined) live.editAnswer?.(ids[frame.edit]);
+            for (const { cell, ink } of frame.edits ?? []) {
+              if (cell === 'note') { input.note = ink; live.note(lessonExtras(live.zone, group)[2], ink); }
+              else { input.ink[cell] = ink; live.change(ids[cell], ink); }
+            }
           }
           latest = version(input);
           state = frame.state;
@@ -124,14 +136,30 @@ export function SheetRow({ input, part, group }: { input: Props; part: MathPart;
     if (frame?.scroll) refs.get(frame.scroll)?.scrollIntoView({ block: 'nearest' });
   }, [frame, refs]);
 
+  const styles = useMemo(() => sheetCSS(frame?.styles, prefix), [frame, prefix]);
+  return { frame, styles, prefix, refs, emit: (e: SheetEvent) => controller.current?.send(e) };
+}
+
+export function SheetScratch({ part, start }: { part: MathPart; start: number }) {
+  const { frame, styles, prefix, refs, emit } = useSurface(part, start, 0);
+  return <div data-sheet-root={prefix} data-scratch-ready={!!frame || undefined}
+    style={{ isolation: 'isolate', contain: 'paint', containerType: 'inline-size' }}>
+    {styles && <style>{styles}</style>}
+    {frame && sheetView(frame.tree, { prefix, refs, emit, ids: [], scratch: '', disabled: false, field: () => null,
+      draft: () => null, listen: null, trial: null, crop: null })}
+  </div>;
+}
+
+export function SheetRow({ input, part, group }: { input: Props; part: MathPart; group: number }) {
+  const start = input.plan.starts[input.plan.parts.indexOf(part)];
+  const { frame, styles, prefix, refs, emit } = useSurface(part, start, group, input);
   const { disabled, voice, zone } = input;
   const spec = part.tool.kind === 'instrument' && part.tool.ref;
-  const styles = useMemo(() => sheetCSS(frame?.styles, prefix), [frame, prefix]);
   return <section className="bk-paper-row" data-group={group} data-sheet-root={prefix}
     data-sheet-ready={!!frame || undefined} style={{ isolation: 'isolate', contain: 'paint' }}>
     {styles && <style>{styles}</style>}
     {!frame ? <div className="bk-math-prompt">{part.prompt}</div> : sheetView(frame.tree, {
-      prefix, refs, ids: input.groups[group], scratch: lessonExtras(zone, group)[2], disabled, emit: e => controller.current?.send(e),
+      prefix, refs, ids: input.groups[group], scratch: lessonExtras(zone, group)[2], disabled, emit,
       field: i => input.field(group, i), draft: () => input.draft(group),
       listen: <SheetListen {...{ zone, start, voice, disabled }}/>,
       crop: part.crop && <PaperCrop crop={input.crop} sy={input.sy} box={part.crop} label={part.prompt}/>,

@@ -8,9 +8,9 @@ import { moduleLoader } from './book-module.ts';
 export const useMathPicture = moduleLoader(() => import('./legacy-math/book-math-lesson-picture.tsx'));
 export const useIllustration = moduleLoader(() => import('./book-lesson-picture.tsx'));
 const useDraft = moduleLoader(() => import('./book-math-scratch.tsx'));
-export function useScratch(frame: LessonFrame) {
-  const tool = frame.picture.kind === 'mathLesson' ? frame.picture.tool : undefined;
-  return useDraft(!!frame.demo && (tool?.kind === 'studyMap' || tool?.kind === 'dayClock' || tool?.kind === 'almanac'));
+// 只有早期题稿在讲解画面里隐含了草稿。新稿按本问声明打开。
+export function useScratch(frame: LessonFrame, current: boolean) {
+  return useDraft(!current && !!frame.demo && frame.picture.kind === 'mathLesson');
 }
 const useMathPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
 

@@ -15,7 +15,7 @@ import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { guideAnchor, parseZonePack } from './textbook-pack.ts';
 
 type Purpose = 'answer' | 'judge';
-type SheetRef = { api: 2; slot: Purpose; modes: [Purpose]; stateVersion: 1; id: string; sha256?: string; bytes?: number };
+type SheetRef = { api: 2; slot: Purpose | 'scratch'; modes: [Purpose]; stateVersion: 1; id: string; sha256?: string; bytes?: number };
 type Slot = { sheet: PackedPage; q: PackedZone; start: number; ref: TeachingToolRef | SheetRef };
 function slots(pack: ZonePack) {
   const result: Slot[] = [];
@@ -33,7 +33,11 @@ function slots(pack: ZonePack) {
         for (const [i, ref] of refs.entries()) {
           if (ref) result.push({ sheet, q, start: starts[i], ref });
           if (activity?.layout !== 'mathLesson') continue;
-          const id = activity.parts[i].sheet?.id, judge = activity.judges?.[i];
+          const { id, scratch } = activity.parts[i].sheet ?? {}, judge = activity.judges?.[i];
+          if (scratch) {
+            if (!ref || id || judge) throw Error(q.id + ' 的独立草稿不能关联答格');
+            result.push({ sheet, q, start: starts[i], ref: { id: scratch.id, api: 2, slot: 'scratch', modes: ['answer'], stateVersion: 1 } });
+          }
           if (!id && !judge) continue;
           if (!ref || !id || !judge) throw Error(q.id + ' 的随书作答缺少绑定');
           result.push({ sheet, q, start: starts[i], ref: { id, api: 2, slot: 'answer', modes: ['answer'], stateVersion: 1 } });

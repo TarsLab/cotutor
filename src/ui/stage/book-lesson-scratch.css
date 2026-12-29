@@ -30,3 +30,7 @@ dialog.bk-scratch {
   .bk-scratch>header { gap:2px; }
   .bk-scratch>header button { flex:none; padding:0 5px; }
 }
+/* 低矮横屏给独立草稿更宽的容器。具体排版由这一讲的脚本选择。 */
+@media (min-width:680px) and (max-height:610px) {
+  dialog.bk-scratch:has([data-scratch-ready]) { width:min(94vw,900px); font-size:17px; }
+}

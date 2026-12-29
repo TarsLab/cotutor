@@ -69,6 +69,8 @@ export const sheetPart = z.strictObject({
   ])).max(COLUMN_LIMIT),
   sheet: z.strictObject({
     v: z.literal(1), id: teachingToolId.optional(), params,
+    // 示范后的独立草稿没有格序、原笔或核对入口，按按钮才申请程序。
+    scratch: z.strictObject({ id: teachingToolId, label: mathLine(40) }).optional(),
     // 图面与答卷数据分开。讲解只拿图面和本步允许揭晓的格号。
     share: indices.optional(),
     reads: z.array(z.strictObject({ zone: mathLine(64).optional(), row: z.int().min(0).max(63) })).min(1).max(8).optional(),
@@ -77,7 +79,8 @@ export const sheetPart = z.strictObject({
     note: z.literal(true).optional(), listen: z.literal(true).optional(), digit: indices.optional(),
   }),
 }).refine(({ sheet, blanks, tool: { ref } }) => {
-  if (!!blanks.length !== !!sheet.id || sheet.id === ref.id || ref.slot === 'answer' || ref.slot === 'judge') return false;
+  if (!!blanks.length !== !!sheet.id || sheet.id === ref.id || ['answer', 'judge', 'scratch'].includes(ref.slot)) return false;
+  if (sheet.scratch && (blanks.length || sheet.scratch.id === ref.id || sheet.reads || sheet.share || sheet.listen)) return false;
   if (sheet.joint && blanks.length < 2 || sheet.digit?.some(i => blanks[i]?.kind !== 'digits')) return false;
   if (sheet.share?.some(i => !['choice', 'record'].includes(blanks[i]?.kind))) return false;
   if (sheet.reveal?.some(row => row.some(i => i >= blanks.length))) return false;

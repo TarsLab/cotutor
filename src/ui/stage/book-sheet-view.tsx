@@ -38,7 +38,7 @@ function eventFor(e: SyntheticEvent<Element>, target: string, type: string, prop
   if (props.disabled) return;
   const el = e.currentTarget;
   const out: SheetEvent = { target, type };
-  if (type === 'change' && el instanceof HTMLInputElement) out.value = el.value;
+  if (type === 'change' && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) out.value = el.value;
   if (type === 'keydown') {
     const key = e.nativeEvent as KeyboardEvent;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' ', 'Escape', 'Backspace', 'Delete'].includes(key.key)) return;
@@ -85,6 +85,7 @@ export function sheetView(tree: SheetNode, props: Props) {
       values.type = tag === 'button' ? 'button' : 'range';
       values.disabled = props.disabled || !!values.disabled;
     }
+    if (tag === 'select') values.disabled = props.disabled || !!values.disabled;
     if (ref) values.ref = (el: Element | null) => { if (el) refs.set(ref, el); else refs.delete(ref); };
     for (const [type, target] of Object.entries(events ?? {}))
       values[handlers[type]] = (e: SyntheticEvent<Element>) => eventFor(e, target, type, props, !!(events?.pointermove || events?.pointerup));

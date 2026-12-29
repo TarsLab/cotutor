@@ -48,6 +48,16 @@ for (const bad of [{ v: 2 }, { id: 'unregistered-bars' }, { digit: [0] }, { reve
 for (const bad of [null, JSON.parse('{"__proto__":{}}'), { constructor: 'x' }, { nested: { teacher: {} } },
   { data: Array(513).fill(0) }, { x: Infinity }, { text: '人'.repeat(2049) }]) assert.equal(publicData(bad), false);
 
+// 只有演示的小问可以挂不落笔的随书草稿。它有自己的装订位置，不能挟带正式答格或共享记录。
+const memo = structuredClone(q);
+const scratch = { id: 'sheet-local-calendar', label: '排月历' };
+Object.assign(memo.activity.parts[2], { sheet: { v: 1, params: {}, scratch } });
+const scratchPack = parseZonePack(JSON.stringify(compile(memo)));
+assert.ok(toolScripts(scratchPack).some(m => m.id === scratch.id));
+assert.equal(sheetPart.safeParse({ ...part, sheet: { ...sheet, scratch } }).success, false);
+for (const extra of [{ note: true }, { draft: true }, { id: 'other' }, { reads: [{ row: 0 }] }])
+  assert.equal(sheetPart.safeParse({ ...memo.activity.parts[2], sheet: { v: 1, params: {}, scratch, ...extra } }).success, false);
+
 const raw = Buffer.from(JSON.stringify(pack));
 const { baseSha256, questions } = splitGuideUnit(pack);
 const unit = { id: 'geometry', title: '图形', ...ref(raw), parts: { v: 1, revision: 1, baseSha256,
@@ -83,6 +93,10 @@ const input: SheetInput = {
   ink: [[], []], trial: false, crop: false, draft: false, listen: false,
   state: {}, disabled: false, review: false, seed: 1, event: { type: 'click', target: 'add' },
 };
+const loose: SheetInput = { ...input, year: 2028, ink: [], blanks: [] };
+const menu = { v: 1, state: {}, tree: { tag: 'select', children: [{ tag: 'option', children: ['二月'] }] } };
+assert.doesNotThrow(() => validateSheetFrame(menu, loose));
+for (const cell of [0, 'note']) assert.throws(() => validateSheetFrame({ ...menu, edits: [{ cell, ink: [] }] }, loose));
 const field = { tag: 'field', index: 1 };
 const frame = { v: 1, state: {}, tree: { tag: 'fragment', children: [
   { tag: 'button', events: { click: 'add' }, children: ['加一'] }, field,

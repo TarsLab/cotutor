@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { shapeLayout } from '../book-math-shapes.ts';
 import { drawingLayout } from '../book-math-drawing.ts';
 import { columnLayout } from '../book-math-columns.ts';
 import type { MathPart } from '../book-math-part.ts';
@@ -267,6 +268,11 @@ export const legacyPart = z.strictObject({
           slot.codec === 'drawing@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
     }
     if (coupled) return false;
+    if (view.kind === 'shapes') {
+      return !calculator && instrument.modes.length === 1 && shapeLayout(tool, blanks) === view.layout &&
+        blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
+          slot.codec === 'shapes@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
+    }
     if (view.kind === 'columns') {
       // 验算器是答卷上的另一件工具，不绑定结果格，也不能把计算器的结果当原笔。
       if (calculator && (calculator !== '验算' || tool.kind !== 'longProduct')) return false;

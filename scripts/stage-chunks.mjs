@@ -40,10 +40,24 @@ export function checkLessonChunks(raw) {
   const extensions = js.filter(file => capability(raw[file].entryPoint));
   // 按输入文件检查静态依赖。连线题可以用积木投影，但不能经共享分片载入整个作图画板。
   const drawing = entryOf('math-paper/drawing');
-  const boards = new Set([...reachable(raw, drawing)].flatMap(file =>
-    raw[file].imports.filter(im => !im.external && im.kind === 'dynamic-import').map(im => raw[im.path].entryPoint)));
+  const children = root => [...reachable(raw, root)].flatMap(file =>
+    raw[file].imports.filter(im => !im.external && im.kind === 'dynamic-import').map(im => im.path));
+  const boards = new Set(children(drawing).map(file => raw[file].entryPoint));
   if (!boards.size) throw Error('作图画板缺少按需入口');
   const lazy = new Set([drawing, entryOf('math-paper/match'), entryOf('math-paper/links')]);
+  // 每种填绘格只取自己的控件。小数涂色可以复用等份图，不能连带载入分数涂色。
+  const shapes = entryOf('math-paper/shapes');
+  const fills = children(shapes);
+  if (!fills.length) throw Error('填绘控件缺少按需入口');
+  const fillInputs = new Set(fills.map(file => raw[file].entryPoint));
+  for (const root of [...extensions, ...fills]) {
+    for (const file of reachable(raw, root)) {
+      for (const [input, info] of Object.entries(raw[file].inputs)) {
+        if (info.bytesInOutput && input !== raw[root].entryPoint && fillInputs.has(input))
+          throw Error(raw[root].entryPoint + ' 提前加载了填绘控件 ' + input);
+      }
+    }
+  }
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import { answerViews, controlSideRoom, drawingNames, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
+import type { ShapeSlot } from '../src/schema/book-answer.ts';
+import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
+import { answerViews, controlSideRoom, drawingNames, paperFeatures, shapeNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -236,7 +238,39 @@ assert.deepEqual(paperCapabilities(grid), []);
 assert.ok(controlSideRoom(grid));
 assert.ok(!instrumentPaper([grid, originalGrid]));
 assert.deepEqual([grid, question('regroup', ['choice'], true)].flatMap(paperCapabilities), ['mark']);
-let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0;
+// 填绘按具体格型取控件。先写宽再分割、双涂色、配分数线都不能把图限制为第一格。
+function fill(layout: ShapeLayout, entries: ShapeSlot['entry'][], props: object = {}): MathPart {
+  const row = withTool(layout, props, entries);
+  const slots = entries.map((entry, i) => ({ name: 's' + (i + 1), codec: 'shapes@1', entry, label: row.blanks[i].label }));
+  return { ...row, answer: { version: 1, slots,
+    views: [{ kind: 'shapes', layout, bind: slots.map(s => s.name) }] } } as MathPart;
+}
+for (const layout of shapeLayouts) {
+  const now = fill(layout, [shapeEntries[layout]]);
+  const old = { ...now, answer: undefined };
+  assert.deepEqual(shapeNames(now), [layout]);
+  assert.deepEqual(shapeNames(old), [layout]);
+  assert.deepEqual(paperCapabilities(old), ['shapes']);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.equal(paperMode([now]), 'basic');
+}
+const divide = fill('partition', ['digits', 'dividers']);
+const dual = fill('fraction', ['shade', 'shade', 'text']);
+const writeRatio = fill('fraction', ['shade', 'fraction']);
+const topBottom = fill('fraction', ['shade', 'digits', 'digits'], { asks: ['shade', 'top', 'bottom'] });
+const shapeMix = [divide, dual, question('wall', ['digits'], false), grid, writeRatio, question('snip', [], false)];
+assert.deepEqual(shapeMix.flatMap(shapeNames), ['partition', 'fraction', 'fraction']);
+assert.deepEqual(shapeMix.flatMap(paperCapabilities), []);
+assert.ok(instrumentPaper(shapeMix));
+assert.equal(paperMode([divide, dual, writeRatio, grid]), 'basic');
+assert.equal(paperMode([topBottom]), 'custom');
+assert.deepEqual(paperCapabilities({ ...topBottom, answer: undefined }), ['pairs', 'shapes']);
+assert.deepEqual(paperCapabilities(topBottom), ['pairs']);
+assert.ok(!instrumentPaper([divide, topBottom]));
+assert.ok(controlSideRoom(fill('straight', ['trace', 'choice', 'choice'])));
+assert.deepEqual([dual, previous].flatMap(paperCapabilities), ['links']);
+let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
@@ -246,6 +280,7 @@ const controls = paperFeatures({
   place: async () => { placeLoads++; return '数位表'; },
   columns: async () => { columnLoads++; return '竖式'; },
   drawing: async () => { drawingLoads++; return '作图'; },
+  shapes: async () => { shapeLoads++; return '填绘'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -282,6 +317,11 @@ assert.ok(!controls.ready(drawingMix));
 await controls.preload(drawingMix);
 assert.ok(controls.ready(drawingMix));
 assert.equal(drawingLoads, 1);
+assert.equal(shapeLoads, 0);
+assert.ok(!controls.ready(shapeMix));
+await controls.preload(shapeMix);
+assert.ok(controls.ready(shapeMix));
+assert.equal(shapeLoads, 1);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

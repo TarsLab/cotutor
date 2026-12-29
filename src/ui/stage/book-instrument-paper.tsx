@@ -50,6 +50,7 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   place: () => import('./math-paper/place.tsx'),
   columns: () => import('./math-paper/columns.tsx'),
   drawing: () => import('./math-paper/drawing.tsx'),
+  shapes: () => import('./math-paper/shapes.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 
@@ -120,9 +121,9 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
   const row: Row = { input, part, rows, group, id, ids, scratch, field: i => field(group, i),
     write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
   const extras = extensions?.(row);
-  const layout = module && 'fields' in module ? module : undefined;
+  const layout = module && !('Control' in module) ? module : undefined;
   function control(id: string, index: number, blank: MathBlank) {
-    const custom = extras?.control?.(id, blank);
+    const custom = layout?.control ? layout.control(row, id, blank) : extras?.control?.(id, blank);
     if (custom !== undefined) return custom;
     if (blank.kind === 'choice')
       return <Choice {...{ input, blank, id }} selected={mathSelections(at(id), blank.choices, blank.many)}/>;
@@ -138,7 +139,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
       return <Control key={id} {...{ id, slot, view, disabled }} ink={at(id)}
         edit={editAnswer && (() => editAnswer(id))} change={ink => input.change(id, ink)}/>;
     }
-    const content = layout ? layout.fields(row) : extras?.fields;
+    const content = layout?.fields ? layout.fields(row) : extras?.fields;
     if (content !== undefined) return content;
     if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
     return <div className="bk-math-fields">{part.blanks.map((blank, index) => {

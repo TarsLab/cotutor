@@ -6,7 +6,8 @@ import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-pa
 import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
-import { controlSideRoom, wideColumn } from '../book-paper-features.ts';
+import { hasFractionPair } from '../book-paper-mode.ts';
+import { controlSideRoom, shapeNames, wideColumn } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -49,12 +50,6 @@ for (const name of Object.keys(native) as Native[]) {
 
 export type PaperCapability = Native | 'columns' | 'layout' | 'calculator' | 'links' | 'mark' | 'shapes' | 'numbers' | 'pairs';
 
-export function fractionPair(part: MathPart, i: number) {
-  const asks = part.tool.kind === 'fraction' ? part.tool.asks : undefined;
-  return (asks?.[i] === 'top' || asks?.[i] === 'resultTop') && asks[i+1] === 'bottom' ||
-    asks?.[i] === 'other' && asks[i+1] === 'divisor';
-}
-
 // 相同教具可能只有普通手写、选择或键盘。按本问实际显示的控件分流。
 function nativeInput({ tool, blanks, instrument }: MathPart) {
   // 只有不读写原笔的独立试做能被程序替换。作图、听数、联动预览仍须保留宿主入口。
@@ -84,7 +79,7 @@ function layout(part: MathPart): PaperCapability | undefined {
     case 'frequency': if (t.ask === '分组' || t.ask === '合计') return 'layout'; break;
     case 'operationLaw': if (!t.numbers && !t.decimal) return 'layout'; break;
     case 'topicTree': case 'cageTable': return 'layout';
-    case 'fraction': if (part.blanks.some((_, i) => fractionPair(part, i))) return 'pairs'; break;
+    case 'fraction': if (hasFractionPair(part)) return 'pairs'; break;
   }
 }
 
@@ -92,8 +87,6 @@ function control(blank: MathBlank, tool: MathTool): PaperCapability | undefined 
   switch (blank.kind) {
     case 'longDigits': return 'calculator';
     case 'links': return 'links';
-    case 'shade': case 'paint': case 'outline': case 'angles': case 'trace': case 'mosaicTiles':
-    case 'dividers': case 'tags': case 'bricks': case 'cut': return 'shapes';
     case 'members': case 'integers': case 'serial': case 'strides': case 'trip': case 'fleet': return 'numbers';
     case 'rankCards': if (tool.kind === 'runningScores') return 'mark'; break;
     case 'choice': if (tool.kind === 'regroup' || tool.kind === 'decimalProduct' && tool.mode === '点位') return 'mark'; break;
@@ -102,13 +95,15 @@ function control(blank: MathBlank, tool: MathTool): PaperCapability | undefined 
 
 export function paperCapabilities(part: MathPart): PaperCapability[] {
   if (!part.blanks.length) return [];
-  // 声明接管本行作答，不接管旁边独立的验算器。
+  // 填绘声明接管涂色格，但不改分子、分母上下两格的排法。
+  if (part.answer?.views[0].kind === 'shapes' && hasFractionPair(part)) return ['pairs'];
   if (part.answer) return part.calculator ? ['calculator'] : [];
   const modes = new Set<PaperCapability>();
   const add = (mode?: PaperCapability) => { if (mode) modes.add(mode); };
   add(nativeInput(part));
   add(layout(part));
   if (part.calculator) add('calculator');
+  if (shapeNames(part).length) add('shapes');
   for (const blank of part.blanks) add(control(blank, part.tool));
   return [...modes];
 }

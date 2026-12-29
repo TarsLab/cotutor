@@ -49,8 +49,8 @@ export function answerScopes(source: string, page: number, generation?: string) 
     if (!plan?.parts.some(p => p.answer)) continue;
     const cells = plan.groups.flat();
     for (const [i, { answer, prompt, crop, tool, blanks }] of plan.parts.entries()) {
-      // 竖式和作图复用原格的笔迹编码，草稿另存，无独立控件编辑版本。
-      if (!answer || answer.views[0].kind === 'columns' || answer.views[0].kind === 'drawing') continue;
+      // 仅射线、连线和数位表使用独立编辑版本。竖式、作图和填绘沿用原格和草稿的笔迹编码。
+      if (!answer || !['ray', 'links', 'place'].includes(answer.views[0].kind)) continue;
       for (const [j, index] of plan.fields[i].entries()) {
         const id = page + '.' + cells[index];
         if (scopes.has(id)) throw Error('通用答格重复');

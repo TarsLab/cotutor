@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
+import { shapeLayouts } from '../src/schema/book-math-shapes.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -31,6 +32,13 @@ const lessons = {
   'sketch.js': { ...entry('math-paper/drawing'), imports: [{ path: 'treasure.js', kind: 'dynamic-import' }] },
   'treasure.js': entry('book-math-treasure-plan'),
   'campus.js': entry('book-math-campus-map'),
+  'shapes.js': { ...entry('math-paper/shapes'), imports: [
+    { path: 'shade.js', kind: 'dynamic-import' }, { path: 'outline.js', kind: 'dynamic-import' },
+  ] },
+  'shade.js': entry('book-math-shade', 'pieces.js'),
+  'outline.js': entry('book-math-polygon'),
+  'pieces.js': entry('book-math-pieces'),
+  'color.js': entry('math-paper/color', 'pieces.js'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -50,6 +58,20 @@ for (const file of ['sketch.js', 'links.js', 'match.js'] as const) {
 }
 assert.throws(() => checkLessonChunks({ ...lessons,
   'treasure.js': entry('book-math-treasure-plan', 'campus.js') }), /提前加载校园选点/);
+// 小数与分数只共享等份图。其他扩展、填绘入口和兄弟控件都不能静态载入分数涂色。
+assert.throws(() => checkLessonChunks({ ...lessons, 'shapes.js': entry('math-paper/shapes') }), /填绘控件缺少按需入口/);
+for (const file of ['shapes.js', 'color.js', 'outline.js'] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'shade.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports } }), /提前加载了填绘控件/);
+}
+// 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
+const shapes = 'src/ui/stage/math-paper/shapes.tsx';
+const fills = buildSync({ entryPoints: [shapes], bundle: true, splitting: true, format: 'esm', outdir: 'out',
+  write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });
+const registry = Object.values(fills.metafile.outputs).find(o => o.entryPoint === shapes)!;
+const controls = registry.imports.filter(i => i.kind === 'dynamic-import').map(i => i.path);
+assert.equal(new Set(controls).size, shapeLayouts.length);
 // 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张专用卷。
 const ray = buildSync({ entryPoints: ['src/ui/stage/math-paper/ray.tsx'], bundle: true,
   write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

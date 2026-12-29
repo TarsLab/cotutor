@@ -3,10 +3,11 @@
  * 等齐所需模块才挂载，加载失败可重开再试。整册排版探针不传小问，预取全部入口。
  */
 import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawing.ts';
+import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
-import type { Row, Feature } from './math-paper/types.ts';
+import type { Feature } from './math-paper/types.ts';
 
 export const answerViews = (part: MathPart) => part.answer?.views.map(v => v.kind) ?? [];
 
@@ -19,11 +20,22 @@ export function drawingNames({ answer, blanks, tool }: MathPart): DrawingLayout[
   return layout ? [layout] : [];
 }
 
+// 同一题面也有纯手写问。填绘控件跟着实际的格加载，分数线、旁边的手写格和选项仍由卷面提供。
+export function shapeNames({ answer, blanks, tool }: MathPart): ShapeLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'shapes' ? [view.layout] : [];
+  const layout = shapeLayout(tool, blanks);
+  return layout ? [layout] : [];
+}
+
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
-  // 竖式兼容旧稿的宽度，只有宽竖式或带选项的行需要给工具按钮留边。
+  // 竖式和图形填绘保持原卷宽度。宽竖式、点阵轮廓或带选项的行需要给工具按钮留边。
   const view = answer?.views[0];
-  if (view && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
+  if (view?.kind === 'shapes') {
+    if (view.layout === 'polygon') return true;
+  } else if (view && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
   return tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
     blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');
 }
@@ -45,7 +57,8 @@ export interface AnswerProps {
 export type AnswerControl = Pick<Feature, 'digit' | 'draft'> & {
   complete?(ink: BookInk['ink'], slot: AnswerProps['slot']): boolean;
 } & ({ Control: (props: AnswerProps) => React.ReactNode } |
-  Pick<Feature, 'before' | 'after' | 'cell'> & { fields(row: Row): React.ReactNode });
+  Pick<Feature, 'before' | 'after' | 'cell' | 'fields' | 'control'> &
+    (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>>));
 
 // 作图入口还有按题面选择的画板。即使父模块已缓存，切卷也要检查本次所需的子模块。
 interface Children {

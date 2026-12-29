@@ -20,7 +20,7 @@ export type TeachingNode = string | number | null | [string, TeachingProps, ...T
 export type TeachingTreeFrame = { state: Record<string, unknown>; tree: TeachingNode | TeachingNode[] };
 export type TeachingTreeInput = {
   api: 2; mode: 'guide' | 'paper'; params: TeachingToolRef['params']; seed: number;
-  picture: TeachingView; part?: MathPart; state: TeachingTreeFrame['state'];
+  picture: TeachingView | { tool: unknown }; part?: MathPart; state: TeachingTreeFrame['state'];
   event: { type: 'show'; beat: number; step: number; fraction: number; demo?: string[]; finished?: boolean } | { type: 'open' } | TeachingTreeEvent;
 };
 

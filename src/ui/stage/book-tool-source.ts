@@ -2,7 +2,7 @@
  * 舞台和制稿预览只在打开逐问教具时取源码。窗口共用已经核验的字节，
  * 每个新位置和用途仍须各自取得许可。脚本标识只是已知摘要的提示，不能作为授权。
  */
-export type ToolRequest = { id: string; slot: string; mode: 'guide' | 'paper'; start: number };
+export type ToolRequest = { id: string; slot: string; mode: 'guide' | 'paper' | 'answer'; start: number };
 export type ToolFile = { bytes: number; sha256: string; source?: string; programTicket?: string };
 export type ToolPreview = (request: ToolRequest & { known?: string; signal: AbortSignal }) => Promise<ToolFile>;
 export type ToolScope = { query?: string; preview?: ToolPreview };

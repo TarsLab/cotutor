@@ -9,6 +9,7 @@ import type { BookInk } from '../../schema/index.ts';
 import { answerViews, controlSideRoom, paperFeatures, type AnswerControl, type AnswerProps } from './book-paper-features.ts';
 import { needsLegacy } from './book-paper-mode.ts';
 import type { Row, Feature } from './math-paper/types.ts';
+import { sheetRecord } from '../../schema/book-sheet-record.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
@@ -68,6 +69,7 @@ const modules = {
   measure: () => import('./math-paper/measure.tsx'),
 } satisfies Record<View, () => Promise<AnswerControl>>;
 
+let sheets: typeof import('./book-sheet-row.tsx') | undefined;
 let compatibility: typeof import('./legacy-math/paper-mode.ts') | undefined;
 function names(part: MathPart) {
   const declared = answerViews(part);
@@ -79,10 +81,11 @@ const views = paperFeatures<View | 'trials', AnswerControl | Feature>({
 
 // 先读旧稿的控件名，再等本卷所需模块齐备。未完成前不能把交互格当普通手写格挂载。
 export function ready(parts: MathPart[]) {
-  return (!!compatibility || !parts.some(needsLegacy)) && views.ready(parts);
+  return (!!sheets || !parts.some(p => p.sheet?.id)) && (!!compatibility || !parts.some(needsLegacy)) && views.ready(parts);
 }
 
 export async function preload(parts?: MathPart[]) {
+  if (!sheets && (!parts || parts.some(p => p.sheet?.id))) sheets = await import('./book-sheet-row.tsx');
   if (!compatibility && (!parts || parts.some(needsLegacy)))
     compatibility = await import('./legacy-math/paper-mode.ts');
   await views.preload(parts);
@@ -95,6 +98,12 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
   const checks = new Map<string, (ink: Ink) => boolean>();
   // 同卷可同时有新版竖式、旧竖式与普通行。格型和草稿按本行选择，不能依赖之前打开过哪张卷。
   const controls = rows.map((part, group) => {
+    if (part.sheet) {
+      part.blanks.forEach((b, i) => {
+        if (b.kind === 'record' && b.sync) checks.set(groups[group][i], ink => !!sheetRecord(b, ink)?.complete);
+      });
+      return;
+    }
     const [primary] = names(part);
     const module = primary && views.loaded.get(primary);
     if (!module) return;
@@ -104,8 +113,8 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
   });
   return {
     actions, checks,
-    draft: (g: number) => !!controls[g]?.draft?.(rows[g]),
-    digit: (g: number, i: number) => !!controls[g]?.digit?.(rows[g], i),
+    draft: (g: number) => !!rows[g].sheet?.draft || !!controls[g]?.draft?.(rows[g]),
+    digit: (g: number, i: number) => !!rows[g].sheet?.digit?.includes(i) || !!controls[g]?.digit?.(rows[g], i),
   };
 }
 
@@ -138,6 +147,7 @@ function Keyboard({ input, id, blank, typing, setTyping }: Typing & {
 function InstrumentRow({ input, rows, group, typing, setTyping }: Typing &
   { input: Props; rows: MathPart[]; group: number }) {
   const part = rows[group];
+  if (part.sheet) return sheets && <sheets.SheetRow {...{ input, part, group }}/>;
   const { plan, disabled, voice, groups, at, field, crop, sy, editAnswer } = input;
   const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
   const image = part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>;
@@ -202,7 +212,7 @@ export function MathLessonPaper(input: Props) {
   const [typing, setTyping] = useState('');
   const sideRoom = compatibility && rows.some(needsLegacy) && !compatibility.instrumentPaper(rows)
     ? compatibility.needsSideRoom : controlSideRoom;
-  return <div className="bk-lesson-stem bk-math-paper" data-side-room={rows.some(sideRoom) || undefined}>
+  return <div className="bk-lesson-stem bk-math-paper" data-side-room={rows.some(p => p.sheet ? p.sheet.side : sideRoom(p)) || undefined}>
     {rows.map((_, group) => <InstrumentRow key={group} {...{ input, rows, group, typing, setTyping }}/>)}
   </div>;
 }

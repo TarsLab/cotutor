@@ -5,6 +5,9 @@
 import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';
 
 declare const __BOOK_WORKER__: string;
+export function programWorkerUrl() {
+  return URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
+}
 
 // 只在家庭舞台绑定，独立预览和 Worker 都拿不到回调和票据。
 const reports = new WeakMap<ProgramBundle, () => void>();
@@ -14,7 +17,7 @@ export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
 
 export function isolatedRuntime<Input extends object, Frame>(source: string,
   parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void, limit = 32768) {
-  const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
+  const url = programWorkerUrl();
   let worker: Worker;
   // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
   try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }

@@ -3,6 +3,7 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { answerGeneration, answerInkState, answerScopes, withAnswerGeneration } from './book-answer.ts';
+import { sheetGrader } from './book-sheet-grade.ts';
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { mathMark } from '../../schema/book-math-mark.ts';
 import { localMathBlank } from '../../schema/book-math-options.ts';
@@ -62,6 +63,7 @@ function receiptRevision(rule: SquareRule, cell: string, sheet: StoredBookInk) {
   const revision = sheet.answerEdits?.[cell]?.revision;
   if (!revision) return;
   const plan = mathLessonPlan(rule.zone), field = plan && mathSlot(plan, cell);
+  if (field?.blank.kind === 'record' && field.blank.sync) return revision;
   const view = field?.part.answer?.views[0].kind;
   if (view === 'ray' || view === 'links' || view === 'place' && field?.blank.kind === 'placeKeys') return revision;
 }
@@ -101,7 +103,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const kind = answerKind(zone, cells[i]);
     const blank = math && mathSlot(math, cells[i])?.blank;
     if (blank && localMathBlank(blank)) {
-      result[i] = mathMark(blank, strokes) ?? '?';
+      // 随书操作格把原笔直交判据，既不发给识图，也不把操作占位符当作手写转写。
+      result[i] = blank.kind === 'record' ? '' : mathMark(blank, strokes) ?? '?';
       return [];
     }
     if (style === 'reasoning' && kind === 'finger') {
@@ -319,7 +322,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const groups = submittedGroups(rule, items, paper?.fields);
   const joint = dependsOnRow(rule.zone);
   const submitted = new Set(items.map(s => s.cell));
-  const controlled = mathLessonPlan(rule.zone)?.parts.some(p => p.answer);
+  const plan = mathLessonPlan(rule.zone);
+  const controlled = plan?.parts.some(p => p.answer || p.sheet);
   const generation = rule.submissionGeneration ?? (controlled && items.length ? await answerGeneration(root, source) : undefined);
   const scopes = controlled && items.length ? answerScopes(source, n, generation) : undefined;
   const validVersion = (sheet: StoredBookInk, cell: string) => {
@@ -380,6 +384,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const todo = requests.filter(r => !result.passed.includes(r.cell));
   if (!todo.length) return { ...result, verdict: 'correct' };
 
+  const judge = plan?.parts.some(p => p.sheet) && await sheetGrader(root, source, plan, rule,
+    new Map(requests.map(r => [r.cell, r.strokes]))).catch(() => undefined);
   if (proofs.size) {
     // 识别可以合并，核对和凭据仍按组。单独重交一行也复用正在识别的同一行。
     const batches = [...proofs].map(([group, proof]) => ({ group, proof, key: JSON.stringify([root, source, proof]) }));
@@ -457,9 +463,11 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const style = math || reasoning || word || review || sharing ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
       const digits = await readRows(answers, model, look, style, rule, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
+      const checked = judge ? judge(fresh.map(b => b.group), byCell) : undefined;
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (math && mathSlot(math, group[0])?.part.sheet) return checked?.get(group[0]) ?? { verdict: 'unavailable' };
         if (math) return gradeMathRow(math, group, values, rule.answers);
         if (rule.alternatives) {
           const choices = rule.alternatives.get(group[0]) ?? [group.map(id => rule.answers.get(id)!)];
@@ -569,9 +577,13 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   }
   try {
     const rows = gradingRows(rule.zone);
+    const readings = new Map(await Promise.all(todo.map(async r =>
+      [r.cell, await checking.get(r.key)!.digits] as const)));
+    const checked = judge ? judge(todo.map(r => [r.cell]), readings) : undefined;
     const check = (cell: string, digits: string | null): PaperVerdict => {
       if (digits === null) return 'unavailable';
       if (digits === '?') return 'unclear';
+      if (math && mathSlot(math, cell)?.part.sheet) return checked?.get(cell)?.verdict ?? 'unavailable';
       if (math) return gradeMathBlank(math, cell, digits, rule.answers.get(cell)!);
       if (operation?.kind === 'partition') return digits === 'yes' ? 'correct' : 'retry';
       if (review) {
@@ -583,9 +595,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const i = rows.findIndex(group => group.includes(cell));
       return checkReasoning(reasoning, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
     };
-    const reads = await Promise.all(todo.map(async r => {
-      const reading = checking.get(r.key)!;
-      return { ...r, help: reading.help, verdict: check(r.cell, await reading.digits) };
+    const reads = todo.map(r => ({
+      ...r, help: checking.get(r.key)!.help, verdict: check(r.cell, readings.get(r.cell)!),
     }));
     await issue(sheet => {
       let saved = false;

@@ -1,0 +1,141 @@
+/**
+ * 正式答卷只在打开本问时申请 answer 槽。刷新只读原笔，操作按顺序应用到已核准的本行。
+ * 切题、换版、交卷或另一端改笔时，迟到的帧不能覆盖当前内容。试做用独立的程序实例。
+ */
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { mathLessonPlan } from '../../schema/book-activity.ts';
+import { lessonExtras } from '../../schema/book-squares.ts';
+import { sheetCSS, type SheetEvent, type SheetInput, type SheetFrame } from '../../schema/book-sheet-frame.ts';
+import type { MathPart } from '../../schema/book-math-part.ts';
+import { InstrumentHost } from './book-instrument.tsx';
+import { PaperCrop } from './lesson-paper-tools.tsx';
+import { useToolScope } from './book-resources.tsx';
+import { loadTool } from './book-tool-source.ts';
+import { sheetView, SheetListen } from './book-sheet-view.tsx';
+import { sheetSession } from './book-sheet-runtime.ts';
+import { watchGesture } from './book-guide-gesture.ts';
+import type { Props } from './book-instrument-paper.tsx';
+
+function snapshot(input: Props, part: MathPart, group: number): SheetInput {
+  const { sheet, tool, prompt, blanks } = part;
+  if (!sheet?.id || tool.kind !== 'instrument') throw Error('缺少作答入口');
+  // 同一本书里按题稿双向声明借用已写记录。没有声明共享的格、手写格、草稿和批改结果均不传。
+  const references = sheet.reads?.flatMap(({ row, zone }) => {
+    const plan = zone ? mathLessonPlan(zone) : input.plan;
+    const from = plan?.parts.filter(p => p.blanks.length)[row];
+    const share = from?.sheet?.share;
+    if (!plan || !from?.sheet || !share?.length || from === part || !zone && row >= group) return [];
+    const ink = plan.groups[row].map((id, i) => share.includes(i) ? input.at(plan.page + '.' + id) : null);
+    return [{ row, zone, params: from.sheet.params, ink }];
+  });
+  return {
+    api: 3, v: 1, params: sheet.params, prompt, blanks, group, count: input.groups.length,
+    crop: !!part.crop, trial: tool.ref.modes.some(m => m === 'paper'), draft: !!sheet.draft, listen: !!sheet.listen,
+    references, ink: input.groups[group].map(id => input.at(id)),
+    ...(sheet.note && { note: input.at(lessonExtras(input.zone, group)[2]) }),
+    disabled: input.disabled, review: !!input.editAnswer, state: {}, seed: 0,
+  };
+}
+const version = (s: SheetInput) => JSON.stringify([s.ink, s.note, s.disabled, s.review, s.references]);
+type Controller = { refresh(): void; send(event: SheetEvent): void };
+
+export function SheetRow({ input, part, group }: { input: Props; part: MathPart; group: number }) {
+  const scope = useToolScope(), prefix = 's-' + useId().replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const refs = useRef(new Map<string, Element>()).current;
+  const current = useRef(input), controller = useRef<Controller>();
+  const start = input.plan.starts[input.plan.parts.indexOf(part)];
+  const key = useMemo(() => ({ scope, part, start, group, zone: input.zone }), [scope, part, start, group, input.zone]);
+  const [out, set] = useState<{ key: typeof key; frame?: SheetFrame }>();
+  const frame = out?.key === key ? out.frame : undefined;
+  useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
+  useLayoutEffect(() => {
+    const { id } = part.sheet!;
+    if (!scope || !id) return;
+    const abort = new AbortController(), { signal } = abort;
+    const queue: SheetEvent[] = [];
+    let latest = '', busy = false, timer: number | undefined, epoch = 0, state: unknown = {};
+    const fail = () => { if (!signal.aborted) { set({ key }); abort.abort(); } };
+    void loadTool(scope, { mode: 'answer', slot: 'answer', id, start }, signal).then(file => {
+      if (signal.aborted) return;
+      const run = sheetSession(file.source, signal);
+      const next = () => {
+        if (busy || signal.aborted) return;
+        const input = snapshot(current.current, part, group);
+        const stamp = version(input), when = epoch;
+        const event = queue.shift();
+        if (!event && latest === stamp) return;
+        window.clearTimeout(timer);
+        busy = true;
+        run({ ...input, event, state, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, (frame, invalid) => {
+          busy = false;
+          if (!frame) {
+            if (invalid && file.ticket) void fetch('/api/kid/textbook/program-failure', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: file.ticket }),
+            }).catch(() => undefined);
+            fail();
+            return;
+          }
+          const live = current.current;
+          if (when !== epoch || version(snapshot(live, part, group)) !== stamp) {
+            queue.length = 0; latest = ''; state = {};
+            next();
+            return;
+          }
+          const ids = live.groups[group];
+          if (frame.edit !== undefined) live.editAnswer?.(ids[frame.edit]);
+          for (const { cell, ink } of frame.edits ?? []) {
+            if (cell === 'note') { input.note = ink; live.note(lessonExtras(live.zone, group)[2], ink); }
+            else { input.ink[cell] = ink; live.change(ids[cell], ink); }
+          }
+          latest = version(input);
+          state = frame.state;
+          set({ key, frame });
+          if (frame.tick && !input.disabled && !input.review)
+            timer = window.setTimeout(() => controller.current?.send({ type: 'tick' }), frame.tick);
+          // 写笔后等父组件给回实际落盘的格。没有改笔时可以直接消费下一步。
+          if (!frame.edits?.length && frame.edit === undefined) next();
+        });
+      };
+      controller.current = {
+        refresh: next,
+        send(event) {
+          if (signal.aborted || queue.length >= 128) return;
+          const last = queue.at(-1);
+          if (event.type === 'pointermove' && last?.type === 'pointermove' && event.pointer === last.pointer) queue.pop();
+          queue.push(event);
+          next();
+        },
+      };
+      next();
+    }).catch(fail);
+    const unwatch = watchGesture(() => {
+      epoch++;
+      queue.length = 0;
+      controller.current?.send({ type: 'cancel' });
+    });
+    return () => {
+      unwatch();
+      abort.abort();
+      controller.current = undefined;
+      window.clearTimeout(timer);
+    };
+  }, [key]);
+  useLayoutEffect(() => {
+    if (frame?.scroll) refs.get(frame.scroll)?.scrollIntoView({ block: 'nearest' });
+  }, [frame, refs]);
+
+  const { disabled, voice, zone } = input;
+  const spec = part.tool.kind === 'instrument' && part.tool.ref;
+  const styles = useMemo(() => sheetCSS(frame?.styles, prefix), [frame, prefix]);
+  return <section className="bk-paper-row" data-group={group} data-sheet-root={prefix}
+    data-sheet-ready={!!frame || undefined} style={{ isolation: 'isolate', contain: 'paint' }}>
+    {styles && <style>{styles}</style>}
+    {!frame ? <div className="bk-math-prompt">{part.prompt}</div> : sheetView(frame.tree, {
+      prefix, refs, ids: input.groups[group], scratch: lessonExtras(zone, group)[2], disabled, emit: e => controller.current?.send(e),
+      field: i => input.field(group, i), draft: () => input.draft(group),
+      listen: <SheetListen {...{ zone, start, voice, disabled }}/>,
+      crop: part.crop && <PaperCrop crop={input.crop} sy={input.sy} box={part.crop} label={part.prompt}/>,
+      trial: spec && <InstrumentHost {...{ spec, start, part, disabled, voice }} mode="paper"/>,
+    })}
+  </section>;
+}

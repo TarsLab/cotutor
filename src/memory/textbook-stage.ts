@@ -2,6 +2,8 @@
  * 单元编排只在制作时拆分。会员从指定提交重建相同题稿，安装端再次核对画面与题面，
  * 不让交互数据把教师材料或别题的揭晓记录带进课页。坐标和节奏由编排决定。
  */
+import { createHash } from 'node:crypto';
+import { publicData } from '../schema/book-sheet.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { CompiledActivity } from '../schema/book-activity.ts';
@@ -86,6 +88,13 @@ function same(value: unknown, expected: unknown) {
   return expected === undefined ? value === undefined : isDeepStrictEqual(value, JSON.parse(JSON.stringify(expected)));
 }
 
+// 听数等题的图面只在跟学时交付，答卷和原页只持有摘要。字段次序不影响复建。
+export function sheetSceneHash(data: unknown) {
+  const text = JSON.stringify(data, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+  return createHash('sha256').update(text).digest('hex');
+}
+
 export function checkStage(zone: string, plan: CompiledActivity, follow: BookFollow, source: string) {
   // 原始制稿可先核对题面再绑定编排。只要附上编排，就不能缺画法或夹带其他题的图。
   if (!follow.entries.some(e => e.stage) && !follow.drawings) return;
@@ -104,7 +113,13 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
         if (part && stage.instrument) return fail();
         if (part && (part.instrument || part.tool.kind === 'instrument')) {
           // 画面由脚本生成。宿主只核对公开参数、动作和各步可以揭晓的格，不重演旧画法。
-          if (!same(stage.picture, mathPicture(part, frames[0].speech))) return fail();
+          if (part.sheet?.scene) {
+            const picture = stage.picture;
+            if (part.tool.kind !== 'instrument' || picture.kind !== 'mathLesson' ||
+                !same(picture.instrument, part.tool.ref)) return fail();
+            const { kind: _kind, instrument: _ref, ...scene } = picture;
+            if (!scene.tool || !publicData(scene) || sheetSceneHash(scene) !== part.sheet.scene) return fail();
+          } else if (!same(stage.picture, mathPicture(part, frames[0].speech))) return fail();
           for (const [index, beat] of stage.beats.entries()) {
             if (beat.step !== index || beat.action?.gesture !== frames[index].gesture ||
                 !isDeepStrictEqual(beat.revealed, mathRevealed(part, parts[i].cells, index, frames.length - 1))) fail();

@@ -13,7 +13,7 @@ export function hasFractionPair({ tool, blanks }: MathPart) {
 
 // 只决定是否需要查阅旧题面。单视图的过渡版可能另带验算器或分数排版。
 export function needsLegacy(part: MathPart) {
-  if (!part.blanks.length) return false;
+  if (part.sheet || !part.blanks.length) return false;
   if (!part.answer) return part.tool.kind !== 'instrument' || !ordinaryFields(part);
   const [view, extra] = part.answer.views;
   if (extra || view.kind === 'calculator') return false;

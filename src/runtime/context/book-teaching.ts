@@ -95,6 +95,7 @@ import { readLinks } from '../../schema/book-math-network.ts';
 import { segmentEnds } from '../../schema/book-math-ruler.ts';
 import { faceMarks, faceNames } from '../../schema/book-math-fold.ts';
 import { serialDigits } from '../../schema/book-math-code.ts';
+import { sheetRecord } from '../../schema/book-sheet-record.ts';
 import { mathMark } from '../../schema/book-math-mark.ts';
 import { mathPrintedText } from '../../schema/book-math-options.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
@@ -336,6 +337,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const strokes = cells?.[cell] ?? [];
     const position = '这一问是「' + slot.part.prompt + '」，当前在「' + slot.blank.label + '」。';
     const graph = slot.blank;
+    if (graph.kind === 'record') {
+      const record = sheetRecord(graph, strokes);
+      return position + (!strokes.length ? '' : record?.text ? '孩子写的是「' + record.text + '」。' :
+        record?.complete ? '孩子已在这一格操作，请结合答卷图看。' : '孩子还在操作。');
+    }
     if (graph.kind==='placeKeys' && graph.entry==='自选') {
       const digits=placeEntry(graph,strokes);
       return position+(digits?'孩子自己举的数是'+digits+'，只按位数和首位核对。':'');

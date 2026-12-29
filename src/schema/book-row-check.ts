@@ -9,7 +9,7 @@ import { bookPlan as question, hasQuestionPair } from './book-activity.ts';
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
   if (plan?.layout === 'mathLesson') {
-    const joint = (part: typeof plan.parts[number]) => part.coupled || computedRow(part);
+    const joint = (part: typeof plan.parts[number]) => part.sheet ? part.sheet.joint : part.coupled || computedRow(part);
     if (!cell) return plan.parts.some(joint);
     const slot = plan.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
     return plan.parts.some((part, i) => joint(part) && plan.fields[i].includes(slot));

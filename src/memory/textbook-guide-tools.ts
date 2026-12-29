@@ -1,6 +1,6 @@
 /**
  * 制稿、签发、安装都从最终题稿重建同一份逐问绑定。更换程序只影响脚本和引用它的单元索引。
- * 家庭服务不运行代码。舞台只能凭当前题区、小问、位置和用途申请一份经过核对的正文。
+ * 舞台只能凭当前题区、小问、位置和用途申请公开脚本。家庭服务独占的判据与任何公开脚本均不能共用正文。
  */
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
@@ -14,7 +14,9 @@ import { cacheFiles, object } from './textbook-guide-files.ts';
 import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { guideAnchor, parseZonePack } from './textbook-pack.ts';
 
-type Slot = { sheet: PackedPage; q: PackedZone; start: number; ref: TeachingToolRef };
+type Purpose = 'answer' | 'judge';
+type SheetRef = { api: 2; slot: Purpose; modes: [Purpose]; stateVersion: 1; id: string; sha256?: string; bytes?: number };
+type Slot = { sheet: PackedPage; q: PackedZone; start: number; ref: TeachingToolRef | SheetRef };
 function slots(pack: ZonePack) {
   const result: Slot[] = [];
   for (const sheet of pack.content.pages) {
@@ -28,7 +30,15 @@ function slots(pack: ZonePack) {
         const starts = steps?.flatMap((step, i) => !i || step.hit ? [i] : []);
         if (sheet.fallback || !starts || starts.length !== refs.length || pack.content.layout !== 'math')
           throw Error(q.id + ' 的随书教具缺少正式题稿或小问入口');
-        for (const [i, ref] of refs.entries()) if (ref) result.push({ sheet, q, start: starts[i], ref });
+        for (const [i, ref] of refs.entries()) {
+          if (ref) result.push({ sheet, q, start: starts[i], ref });
+          if (activity?.layout !== 'mathLesson') continue;
+          const id = activity.parts[i].sheet?.id, judge = activity.judges?.[i];
+          if (!id && !judge) continue;
+          if (!ref || !id || !judge) throw Error(q.id + ' 的随书作答缺少绑定');
+          result.push({ sheet, q, start: starts[i], ref: { id, api: 2, slot: 'answer', modes: ['answer'], stateVersion: 1 } });
+          result.push({ sheet, q, start: starts[i], ref: { ...judge, api: 2, slot: 'judge', modes: ['judge'], stateVersion: 1 } });
+        }
       }
       q.children?.forEach(visit);
     }
@@ -43,7 +53,10 @@ export function toolIds(pack: ZonePack) {
 
 export function toolScripts(pack: ZonePack) {
   const scripts = new Map<string, TeachingToolRef['api']>();
-  for (const { ref: { id, api } } of slots(pack)) {
+  const purpose = new Map<string, string>();
+  for (const { ref: { id, api, modes } } of slots(pack)) {
+    if (purpose.has(id) && purpose.get(id) !== modes[0]) throw Error('教具、作答和判据不能共用脚本');
+    purpose.set(id, modes[0]);
     if (scripts.has(id) && scripts.get(id) !== api) throw Error('同一教具不能混用多个接口版本');
     scripts.set(id, api);
   }
@@ -59,6 +72,7 @@ function bindings(pack: ZonePack, scripts: GuideTools['scripts']) {
     const file = byId.get(id), page = sheet.page, zone = q.id;
     const key = JSON.stringify([page, zone, start, slot]);
     if (!file || file.api !== api || seen.has(key)) throw Error(zone + ' 的随书教具缺失或绑定重复');
+    if ('sha256' in ref && (ref.sha256 !== file.sha256 || ref.bytes !== file.bytes)) throw Error(zone + ' 的判据与脚本清单不符');
     seen.add(key);
     if (!hashes.has(q)) hashes.set(q, createHash('sha256').update(guideQuestionBytes(pack.content.source.sha256, sheet, q)).digest('hex'));
     return { page, zone, anchor: guideAnchor(sheet, q), questionSha256: hashes.get(q)!,
@@ -102,6 +116,9 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
     throw Error('随书教具清单与本册引用不符');
   const dir = join(objects, 'tools');
   await cacheFiles(dir, toolFiles(tools), receive);
+  const privateIds = new Set(slots(pack).filter(s => s.ref.modes[0] === 'judge').map(s => s.ref.id));
+  const hidden = new Set(tools.scripts.filter(s => privateIds.has(s.id)).map(s => s.sha256));
+  if (tools.scripts.some(s => !privateIds.has(s.id) && hidden.has(s.sha256))) throw Error('判据不能同时作为公开脚本');
   await checkToolFiles(objects, tools);
   const seen = new Set<string>();
   for (const unit of release.units) {
@@ -121,11 +138,28 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
   }
 }
 
-export type ToolRequest = { page: number; zone: Zone; start: number; slot: string; mode: 'guide' | 'paper' };
+export type ToolRequest = { page: number; zone: Zone; start: number; slot: string; mode: 'guide' | 'paper' | 'answer' };
 export async function loadTeachingTool(objects: string, release: GuideRelease, request: ToolRequest) {
+  if (!['guide', 'paper', 'answer'].includes(request.mode)) return;
+  const lookup = await boundScripts(objects, release, request);
+  return lookup?.(request.start, request.slot, request.mode);
+}
+
+/** 家庭服务只按有签名的本问取判据。一次交卷复核一次单元和绑定表，同一判据只取一次正文。 */
+export async function loadSheetJudges(objects: string, release: GuideRelease, page: number, zone: Zone, starts: number[]) {
+  const lookup = await boundScripts(objects, release, { page, zone });
+  const scripts = new Map<number, string>();
+  for (const start of starts) {
+    const file = await lookup?.(start, 'judge', 'judge');
+    if (!file) throw Error('随书判据与本问不符');
+    scripts.set(start, file.source);
+  }
+  return scripts;
+}
+
+async function boundScripts(objects: string, release: GuideRelease, { page, zone }: Pick<ToolRequest, 'page' | 'zone'>) {
   const tools = release.tools;
   if (!tools) return;
-  const { page, zone, start, slot, mode } = request;
   const dir = join(objects, 'tools');
   if (!(await lstat(dir)).isDirectory()) throw Error('随书教具目录无效');
   const unit = release.units.find(u => u.parts?.questions.some(q => q.page === page && q.zone === zone.id));
@@ -134,17 +168,26 @@ export async function loadTeachingTool(objects: string, release: GuideRelease, r
   // 绑定表已由安装时的原稿逐字重建。访问时重新核验其签名摘要，不信任浏览器提供的教具名。
   const raw = await required(dir, index.sha256 + '.json', index);
   const entries: ReturnType<typeof bindings> = JSON.parse(raw.toString()).bindings;
-  const entry = entries.find(e => e.page === page && e.zone === zone.id && e.start === start && e.slot === slot &&
-    e.modes.some(m => m === mode));
-  if (!entry) return;
-  const file = tools.scripts.find(s => s.id === entry.id && s.api === entry.api && s.sha256 === entry.script);
-  if (!file) return;
   const unitRaw = await required(objects, unit.sha256 + '.zones.json', unit);
   // 安装时已按契约解析完整单元，此处只读取签名覆盖、且字节完全相同的原稿，避免为一次切问重验全单元。
   const original: ZonePack = JSON.parse(unitRaw.toString());
-  const target = slots(original).find(s => s.sheet.page === page && s.q.id === zone.id && s.start === start && s.ref.slot === slot);
-  if (!target || zone.kind !== target.q.kind || !isDeepStrictEqual(zone.box, target.q.box) ||
-      !isDeepStrictEqual(zone.teacher, target.q.teacher) || !isDeepStrictEqual(zone.explanation, target.q.explanation)) return;
-  const script = await required(dir, file.sha256 + '.js', file);
-  return { sha256: file.sha256, bytes: file.bytes, source: script.toString(), revision: release.revision };
+  const refs = slots(original).filter(s => s.sheet.page === page && s.q.id === zone.id);
+  const q = refs[0]?.q;
+  if (!q || refs.some(r => r.q !== q) || zone.kind !== q.kind || !isDeepStrictEqual(zone.box, q.box) ||
+      !isDeepStrictEqual(zone.teacher, q.teacher) || !isDeepStrictEqual(zone.explanation, q.explanation)) return;
+  const scripts = new Map<string, string>();
+  return async (start: number, slot: string, mode: ToolRequest['mode'] | 'judge') => {
+    const entry = entries.find(e => e.page === page && e.zone === zone.id && e.start === start && e.slot === slot &&
+      e.modes.some(m => m === mode));
+    const ref = refs.find(s => s.start === start && s.ref.slot === slot)?.ref;
+    if (!entry || !ref || !ref.modes.some(m => m === mode) || ref.id !== entry.id) return;
+    const file = tools.scripts.find(s => s.id === entry.id && s.api === entry.api && s.sha256 === entry.script);
+    if (!file) return;
+    let source = scripts.get(file.sha256);
+    if (!source) {
+      source = (await required(dir, file.sha256 + '.js', file)).toString();
+      scripts.set(file.sha256, source);
+    }
+    return { sha256: file.sha256, bytes: file.bytes, source, revision: release.revision };
+  };
 }

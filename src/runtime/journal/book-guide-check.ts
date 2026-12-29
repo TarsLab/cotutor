@@ -69,6 +69,17 @@ function checkLessons(content: ZonePack['content'], { rows, interactive }: Retur
   const lessons: string[] = [];
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
+  for (const [zone, plan] of rows) {
+    if (plan.layout !== 'mathLesson') continue;
+    for (const part of plan.parts) for (const read of part.sheet?.reads ?? []) {
+      if (!read.zone) continue;
+      const other = rows.get(read.zone);
+      const from = other?.layout === 'mathLesson' && other.parts.filter(p => p.blanks.length)[read.row];
+      if (read.zone === zone || !from || !from.sheet?.share?.length || !content.lessons.some(l =>
+        [plan.page, other!.page].every(n => n >= l.pages[0] && n <= l.pages[1])))
+        throw Error(zone + ' 的共享记录须在同课内由指定来源授权');
+    }
+  }
   const covered = new Set<number>();
   let papers = 0, positions = 0;
   // 纸质目录单列的实践课（如四下的营养午餐）也能单独点开，页段在所属单元之外。

@@ -1250,7 +1250,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const missing = { status: 404, json: { error: 'not_found' } };
       const enabled = async () => ws.sandbox || (await enabledBookFiles(ws, ctx.now())).has(b);
       if (!generation || !id || !slot || !Number.isSafeInteger(page) || page <= 0 || !Number.isSafeInteger(start) ||
-          start < 0 || String(start) !== q.get('start') || mode !== 'guide' && mode !== 'paper' || !await enabled()) return missing;
+          start < 0 || String(start) !== q.get('start') || mode !== 'guide' && mode !== 'paper' && mode !== 'answer' || !await enabled()) return missing;
       const cache = join(ws.root, '.cotutor', 'textbooks');
       const index = await bookIndex(ws.paths.textbooks, cache, b, false, generation);
       if (!index?.sha256 || generationId(index) !== generation) return missing;

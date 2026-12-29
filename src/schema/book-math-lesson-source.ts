@@ -3,6 +3,7 @@
  * 纯随书教具由制稿端保证题意。保留专用题面的旧稿还要逐问按原规则验算。
  */
 import { z } from 'zod';
+import { sheetPart, sheetJudge, type SheetJudge } from './book-sheet.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { AnswerCheckSchema, type AnswerCheck } from './book-answer.ts';
 import { edgeKey, readMatch } from './book-math-network.ts';
@@ -18,14 +19,16 @@ import { legacyPart, legacyProblem } from './legacy-math/lesson-source.ts';
 import { legacyBlankProblem } from './legacy-math/blank-source.ts';
 export { mathGroupLimit } from './legacy-math/lesson-source.ts';
 
-export const mathPart: z.ZodType<MathPart> = z.union([legacyPart, instrumentPart]);
+export const mathPart: z.ZodType<MathPart> = z.union([sheetPart, legacyPart, instrumentPart]);
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(mathLine(41)).max(256),
+  judges: z.array(sheetJudge.nullable()).min(1).max(64).optional(),
   answerChecks: z.array(AnswerCheckSchema.nullable()).min(1).max(64).optional(),
   keys: z.array(z.array(mathLine(68)).min(1).max(32)).max(256).optional(),
 };
 
-type Material = { parts: MathPart[]; groups: string[][]; printed: string[]; keys?: string[][]; answerChecks?: (AnswerCheck | null)[] };
+type Material = { parts: MathPart[]; groups: string[][]; printed: string[]; keys?: string[][]; answerChecks?: (AnswerCheck | null)[];
+  judges?: (SheetJudge | null)[] };
 
 /** 只在家庭服务把受限运算编成现有的逐格核对表。混排时旧格依次消费 keys，本问无声明则 checks 对应位置为 null。 */
 export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[][] | undefined {
@@ -159,9 +162,19 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
   if (new Set(printed).size !== printed.length || printed.some(id => !cells.includes(id))) return '原格重复或未分配';
   const starts = script.methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
   const { fields } = mathMapping(a.parts, printed);
+  const checked = a.parts.some(p => p.sheet?.id);
+  if (checked ? a.judges?.length !== a.parts.length : a.judges !== undefined) return '随书判据与小问数不符';
   if (starts.length !== fields.length || !script.follow) return '逐问讲稿与教具不符';
   for (const [i, part] of a.parts.entries()) {
     const entry = script.follow.entries[i], demo = entry?.kind === 'lesson' && entry.frames.at(-1)?.demo;
+    if (part.sheet?.reads) {
+      const rows = a.parts.filter(p => p.blanks.length);
+      const j = rows.indexOf(part);
+      if (part.sheet.reads.some(r => !r.zone && (r.row >= j || !rows[r.row].sheet?.share?.length))) return '跨行引用须由前面小问共享';
+    }
+    if (!!part.sheet?.id !== !!a.judges?.[i]) return '随书判据与本问入口不符';
+    if (part.sheet?.reveal && (entry.kind !== 'lesson' || part.sheet.reveal.length !== entry.frames.length - 1))
+      return '揭晓的格序与讲解步数不符';
     const steps = script.methods[0].steps.slice(starts[i], starts[i + 1]);
     if (!demo || demo.length !== part.lines || !steps[0].hintSteps || steps[0].partSteps !== steps.length)
       return '提示、示范或小问停点与题稿不符';
@@ -183,7 +196,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         const issue = legacyBlankProblem(part, b, values, onPage);
         if (issue) return issue;
       }
-      const issue = answersProblem(b, values, onPage, !!part.coupled);
+      if (b.kind === 'record' && onPage && (!b.codec || b.codec.type === 'pairs' || b.codec.type === 'point')) return '原格缺少文字回显';
+      const issue = !part.sheet || b.kind === 'choice' ? answersProblem(b, values, onPage, !!part.coupled || !!part.sheet?.joint) : undefined;
       if (issue) return issue;
       if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {
         if (writes.some(w => w.at === id)) return '留空选项不用示范笔迹';
@@ -205,5 +219,5 @@ export function publicMathLesson<T extends Material>(a: T, script: BookExplanati
   // 保留题面原有的序列化次序，避免升级时改变既有凭据的摘要。新教师字段默认不下发。
   const fields = new Set(['layout', 'groups', 'fields', 'anchor', 'pencil', 'extra', 'whole', 'heading',
     'badge', 'sequence', 'parts', 'printed', 'notes']);
-  return Object.fromEntries(Object.entries(a).filter(([name]) => fields.has(name))) as Omit<T, 'keys' | 'answerChecks'>;
+  return Object.fromEntries(Object.entries(a).filter(([name]) => fields.has(name))) as Omit<T, 'keys' | 'answerChecks' | 'judges'>;
 }

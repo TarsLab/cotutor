@@ -16,6 +16,7 @@ import '../src/ui/stage/book-page-pad.css';
 import '../src/ui/stage/book-paper.css';
 import { HandInPaperSchema } from '../src/schema/lesson.ts';
 import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
+import { BookResources } from '../src/ui/stage/book-resources.tsx';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
 import { preloadMathPaper, useMathPicture } from '../src/ui/stage/book-math-modules.ts';
 
@@ -24,11 +25,17 @@ const render = node => flushSync(() => root.render(node));
 const crop = document.createElement('canvas');
 const sy = Math.SQRT2;
 crop.width = 1000; crop.height = Math.round(crop.width*sy);
-let lessons, grades;
+let lessons, grades, files;
+const preview = async ({id, known}) => {
+  const file = files?.[id];
+  if (!file) throw Error('没有公开脚本 ' + id);
+  return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
+};
 async function install(data) {
   // 下方逐帧同步测量，先取齐实际画法，不能让空的 SVG 或答卷通过检查。
   await Promise.all([useMathPicture.preload(), preloadMathPaper()]);
   lessons = data.lessons;
+  files = data.files;
   bindBookActivities(()=>data.activities);
   grades = pageGrades('', Object.keys(data.activities).map(zone=>({zone})), ()=>{}).snapshot();
 }
@@ -69,12 +76,23 @@ function markers(page, questions, errors) {
   return buttons.length;
 }
 
-function paper({id:zone,sizes},errors,handIn) {
+async function paper({id:zone,sizes},errors,handIn) {
   const plan = bookPlan(zone);
   if (!plan.groups.length) return 0;
   const groups = plan.groups.map(g=>g.map(k=>plan.page+'.'+k));
   const cells = new Map(groups.flat().map(id=>[id,{ id, kind:'blank', box:[20,50,70,80] }]));
-  render(h(LessonPaper,{key:zone,zone,groups,cells,grade:grades[zone],sy,crop,browse:true,start:groups[0][0],sizes}));
+  const view=h(LessonPaper,{key:zone,zone,groups,cells,grade:grades[zone],sy,crop,browse:true,start:groups[0][0],sizes});
+  render(files ? h(BookResources,{preview},view) : view);
+  const expected=plan.parts.filter(p=>p.sheet?.id).length;
+  if (expected) {
+    if(!files) throw Error('随书答卷的排版检查需要公开脚本');
+    const until=performance.now()+5000;
+    while(mount.querySelectorAll('[data-sheet-ready]').length!==expected ||
+      mount.querySelector('[data-instrument-trial][aria-busy="true"]')) {
+      if(performance.now()>until) throw Error(zone+' 随书答卷未打开 '+mount.querySelectorAll('[data-sheet-ready]').length+'/'+expected);
+      await new Promise(resolve=>setTimeout(resolve,8));
+    }
+  }
   const paper=mount.querySelector('.bk-lesson-paper'), container=paper.querySelector('.bk-lesson-question');
   const marked=new Set([...paper.querySelectorAll('[data-cell],[data-paper-cell]')].map(el=>el.dataset.cell??el.dataset.paperCell));
   for (const cell of cells.keys()) if (!marked.has(cell)) errors.push(zone+' 缺少作答位置 '+cell);
@@ -113,12 +131,12 @@ function paper({id:zone,sizes},errors,handIn) {
   return 1;
 }
 
-function measure(handIn=false) {
+async function measure(handIn=false) {
   const errors=[];
   let count=0,papers=0;
   for (const { page,questions } of lessons) {
     count+=markers(page,questions,errors);
-    for (const q of questions) papers+=paper(q,errors,handIn);
+    for (const q of questions) papers+=await paper(q,errors,handIn);
   }
   render(null);
   return {count,papers,errors};
@@ -255,4 +273,4 @@ async function follow() {
   }
 }
 
-window.mathScreen={install,measure,pictures,follow};
+window.mathScreen={install,measure,pictures,follow,paper};

@@ -91,7 +91,7 @@ async function readPages(dir: string, files?: readonly string[], answersOnly = f
   const bad: string[] = [], old: string[] = [];
   for (const f of files ?? await pageFiles(dir)) {
     const text = await readFile(join(dir, f), 'utf8').catch(() => '');
-    if (answersOnly && !text.includes('"answerChecks"')) continue;
+    if (answersOnly && !text.includes('"answerChecks"') && !text.includes('"judges"')) continue;
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { bad.push(f); continue; }
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }

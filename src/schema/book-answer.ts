@@ -316,10 +316,11 @@ export const AnswerCheckSchema = z.strictObject({
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
+export const SHEET_MIN_VERSION = '0.6.32';
 const versions = [
   ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION,
   DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION, SELECT_MIN_VERSION,
-  MARK_LAYOUT_MIN_VERSION, NOTES_COLOR_MEASURE_MIN_VERSION, NETWORK_PAIRS_CALCULATOR_NUMBERS_MIN_VERSION,
+  MARK_LAYOUT_MIN_VERSION, NOTES_COLOR_MEASURE_MIN_VERSION, NETWORK_PAIRS_CALCULATOR_NUMBERS_MIN_VERSION, SHEET_MIN_VERSION,
 ] as const;
 const composedLevel = 13;
 const level = {
@@ -343,6 +344,7 @@ export function packAnswerMinimum(packs: readonly ZonePack[]) {
   function visit(q: PackedZone) {
     const a = q.teacher?.activity;
     if (a?.layout === 'mathLesson') for (const part of a.parts) {
+      if (part.sheet) highest = versions.length - 1;
       if (part.answer) highest = Math.max(highest, answerLevel(part.answer));
     }
     q.children?.forEach(visit);

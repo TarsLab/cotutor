@@ -1,4 +1,5 @@
 /** 选择、拨数和组式可回填原页。舞台回显与交卷共用这些读法，无需载入其他教具和演示步骤。 */
+import { sheetRecord } from './book-sheet-record.ts';
 import type { MathBlank, MathPart } from './book-math-part.ts';
 export type { MathBlank, MathPart, MathTool } from './book-math-part.ts';
 import { longDigits } from './book-math-calculator.ts';
@@ -35,9 +36,11 @@ export function toggleChoice(blank: Option, ink: [number, number][][], index: nu
 
 /** 循环小数展开时，孩子只填数字。省略号由答卷提供，回到原页、读给老师和示范时都要保留。 */
 export function mathPrintedText(blank: MathBlank, value: string) {
+  if (blank.kind === 'record' && blank.append) return value + blank.append;
   return blank.kind === 'decimalKeys' && blank.mode === '原样' && blank.suffix === '…' ? value + '…' : value;
 }
 export function pageMark(blank: MathBlank, strokes: [number, number][][]) {
+  if (blank.kind === 'record') return sheetRecord(blank, strokes)?.text;
   if (blank.kind === 'longDigits') return longDigits(strokes);
   if (blank.kind === 'integers') return integerMark(blank, strokes);
   if (blank.kind === 'placeKeys') return placeMark(blank, strokes);

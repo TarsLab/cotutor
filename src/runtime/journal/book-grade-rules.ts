@@ -50,6 +50,7 @@ import { reasoningAnswers } from './book-reasoning-grade.ts';
 
 export type SquareRule = {
   zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback;
+  sheetZone?: Zone;
   submissionBases?: AnswerBases;
   submissionGeneration?: string;
   alternatives?: Map<string, string[][]>;
@@ -457,13 +458,14 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
       ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
   }
   // API 2 的引用只换画面。复用原题的批改凭据，保留原来的题面、格序、选项和解码条件。
-  const edition = jsonDigest(config.layout === 'mathLesson' && config.parts.some(p => p.instrument || p.answer)
+  const judges = source?.layout === 'mathLesson' && source.judges;
+  const edition = jsonDigest(judges ? [config, judges] : config.layout === 'mathLesson' && config.parts.some(p => p.instrument || p.answer)
     ? { ...config, parts: config.parts.map(({ instrument: _instrument, ...part }) =>
       part.answer?.views[0].kind === 'ray' || part.answer?.views[0].kind === 'links'
         ? { ...part, tool: undefined } : part) } : config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
-    zone, answers, edition, ...(feedback && { feedback }),
+    zone, answers, edition, ...(feedback && { feedback }), ...(judges && { sheetZone: q }),
     ...(inkFloors && inkFloors.size && { inkFloors }),
   });
   if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));

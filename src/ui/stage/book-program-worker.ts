@@ -4,25 +4,27 @@
  */
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import type { SheetInput } from '../../schema/book-sheet-frame.ts';
 import type { ProgramInput } from '../../schema/book-program.ts';
 import type { TeachingInput } from '../../schema/teaching-frame.ts';
 import type { TeachingTreeInput } from '../../schema/teaching-tree.ts';
 
 const engine = newQuickJSWASMModuleFromVariant(variant);
-self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingInput | TeachingTreeInput }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingInput | TeachingTreeInput | SheetInput }>) => {
   try {
     const module = await engine;
     const ctx = module.newContext();
     try {
       // 树式画面允许更多图元和局面。旧程序沿用原预算。
-      const tree = 'api' in data.input && data.input.api === 2;
-      ctx.runtime.setMemoryLimit((tree ? 8 : 4) * 1024 * 1024);
+      const tree = 'api' in data.input && data.input.api >= 2;
+      const sheet = 'api' in data.input && data.input.api === 3;
+      ctx.runtime.setMemoryLimit((sheet ? 14 : tree ? 8 : 4) * 1024 * 1024);
       ctx.runtime.setMaxStackSize((tree ? 512 : 256) * 1024);
-      const until = performance.now() + (tree ? 100 : 80);
+      const until = performance.now() + (sheet ? 160 : tree ? 100 : 80);
       ctx.runtime.setInterruptHandler(() => performance.now() > until);
       // 教具由宿主传入固定种子。独立探究旧版沿用原来的环境。
       const setup = 'api' in data.input ? 'delete globalThis.Date; delete Math.random; ' : '';
-      const result = ctx.evalCode(setup + 'JSON.stringify((\n' + data.source + '\n)(' + JSON.stringify(data.input) + '))',
+      const result = ctx.evalCode(setup + 'JSON.stringify((\n' + data.source + '\n)(' + 'JSON.parse(' + JSON.stringify(JSON.stringify(data.input)) + ')))',
         'lesson.js', { type: 'global', strict: true });
       if (result.error) {
         result.error.dispose();

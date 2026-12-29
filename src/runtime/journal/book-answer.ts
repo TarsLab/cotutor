@@ -2,6 +2,8 @@
  * 由家庭服务在打开原页、写格、核发凭据时核对格的身份。版本跟原件逐格保存，
  * 两课改不同格可合并。标点尚未连边也算一次写入，防止擦除后迟来的核对覆盖新笔。
  */
+import type { SheetRecord } from '../../schema/book-sheet.ts';
+import { sheetRecord } from '../../schema/book-sheet-record.ts';
 import { basename } from 'node:path';
 import { activeZoneDir, installedZonesDir, withZoneWrite } from '../../memory/textbook-disk.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
@@ -25,11 +27,15 @@ export function withAnswerGeneration<T>(root: string, source: string, run: () =>
 }
 
 // 写入和交卷都按家庭服务读到的声明解码。客户端的编辑版本只带摘要，不能自行更换分组和尺面。
-type AnswerScope = { scope: string } & ({ base: number } | { links: LinksSlot } | { place: PlaceKeys });
+type AnswerScope = { scope: string } & ({ base: number } | { links: LinksSlot } | { place: PlaceKeys } | { record: SheetRecord });
 
 /** 无返回值是非法原笔。合法但未配齐、未连边的格可以保存，不能交卷。 */
 export function answerInkState(control: AnswerScope, ink: BookInk['ink']) {
   if (!ink.length) return 'empty';
+  if ('record' in control) {
+    const state = sheetRecord(control.record, ink);
+    return state && (state.complete ? 'complete' : 'partial');
+  }
   if ('place' in control) {
     const text = placeEntry(control.place, ink);
     if (text) return text.includes('□') ? 'partial' : 'complete';
@@ -46,10 +52,20 @@ export function answerScopes(source: string, page: number, generation?: string) 
   const scopes = new Map<string, AnswerScope>();
   for (const zone of pageZones(page)) {
     const plan = mathLessonPlan(zone);
-    if (!plan?.parts.some(p => p.answer)) continue;
+    if (!plan?.parts.some(p => p.answer || p.sheet)) continue;
     const cells = plan.groups.flat();
-    for (const [i, { answer, prompt, crop, tool, blanks }] of plan.parts.entries()) {
-      // 仅射线、连线和数位表使用独立编辑版本。其余布局沿用原格和草稿的笔迹编码。
+    for (const [i, { answer, prompt, crop, tool, blanks, sheet }] of plan.parts.entries()) {
+      if (sheet) {
+        for (const [j, record] of blanks.entries()) {
+          if (record.kind !== 'record' || !record.sync) continue;
+          const id = page + '.' + cells[plan.fields[i][j]];
+          if (scopes.has(id)) throw Error('通用答格重复');
+          const scope = jsonDigest([source, generation, page, zone, i, j, id, prompt, crop, sheet, record]);
+          scopes.set(id, { scope, record });
+        }
+        continue;
+      }
+      // 旧版仅射线、连线和数位表使用独立编辑版本。
       if (!answer || !['ray', 'links', 'place'].includes(answer.views[0].kind)) continue;
       for (const [j, index] of plan.fields[i].entries()) {
         const id = page + '.' + cells[index];

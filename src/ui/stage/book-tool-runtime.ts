@@ -46,7 +46,8 @@ export function toolRuntime(source: string, spec: TeachingToolRef, mode: Teachin
     const state = mode === 'paper' && current ? current.state : {};
     if (tree) {
       if (event.type === 'tap' || event.type === 'commit') return false;
-      pending = runtime.step({ ...base, api: 2, state, event, picture: picture!, part }, first);
+      const trial = mode === 'paper' && part?.sheet?.params.tool;
+      pending = runtime.step({ ...base, api: 2, state, event, picture: trial ? { tool: trial } : picture!, part }, first);
     } else {
       if (event.type !== 'tap' && event.type !== 'commit' && event.type !== 'open' && event.type !== 'show') return false;
       const flat = current && 'controls' in current ? current.state : {};

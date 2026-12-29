@@ -14,8 +14,9 @@ import { latticeRevealed } from './book-math-lattice.ts';
 import { decimalPuzzleRevealed } from './book-math-decimal-puzzle.ts';
 import { productRevealed } from './book-math-product.ts';
 
-export function mathRevealed({ tool, blanks, form }: MathPart, cells: string[], step: number, last: number) {
+export function mathRevealed({ tool, blanks, form, sheet }: MathPart, cells: string[], step: number, last: number) {
   if (step === last) return cells;
+  if (sheet) return sheet.reveal?.[step]?.map(i => cells[i]) ?? [];
   if (tool.kind === 'placeSum') return sumRevealed(tool, step, cells);
   if (tool.kind === 'divisionPuzzle' || tool.kind === 'productPuzzle') return puzzleRevealed(tool, step, cells);
   if (tool.kind === 'longDivision') return divisionRevealed(tool, step, cells);

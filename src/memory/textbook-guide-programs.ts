@@ -16,7 +16,7 @@ import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { jsonDigest, parseZonePack } from './textbook-pack.ts';
 import { cacheFiles, object } from './textbook-guide-files.ts';
 import { prepareGuideResources, loadResourceFiles } from './textbook-guide-resources.ts';
-import { checkToolFiles, loadTeachingTool, prepareGuideTools, toolIds, type ToolRequest } from './textbook-guide-tools.ts';
+import { checkToolFiles, loadTeachingTool, loadSheetJudges, prepareGuideTools, toolIds, type ToolRequest } from './textbook-guide-tools.ts';
 import { readZoneBook } from './textbook-zones.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 
@@ -172,6 +172,15 @@ export async function readTeachingTool(objects: string, dir: string, source: str
   if (!book || !release?.tools || release.source !== source ||
       !(await originalPages(dir, book, new Set([request.page]))).has(request.page)) return;
   return loadTeachingTool(objects, release, request);
+}
+
+/** 一次交卷只复核一次签名与原页，逐问取本次实际提交的判据。 */
+export async function readSheetJudges(objects: string, dir: string, source: string, page: number, zone: Zone, starts: number[]) {
+  const book = await readZoneBook(dir);
+  const release = await signedReceipt(dir, book);
+  if (!book || !release?.tools || release.source !== source ||
+      !(await originalPages(dir, book, new Set([page]))).has(page)) throw Error('随书判据未绑定到本版原页');
+  return loadSheetJudges(objects, release, page, zone, starts);
 }
 
 async function signedReceipt(dir: string, book: Awaited<ReturnType<typeof readZoneBook>>) {

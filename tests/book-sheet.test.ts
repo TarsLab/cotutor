@@ -1,0 +1,121 @@
+/**
+ * 用合成题检验随书答卷和教师判据的边界。旧问、新问、旁观问同卷，不需要访问家庭或制稿仓。
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import { BookExplanationSchema } from '../src/schema/book-explanation.ts';
+import { mathLessonProblem, publicMathLesson } from '../src/schema/book-math-lesson-source.ts';
+import { packAnswerMinimum } from '../src/schema/book-answer.ts';
+import { publicData, sheetPart } from '../src/schema/book-sheet.ts';
+import { sheetRecord } from '../src/schema/book-sheet-record.ts';
+import { validateSheetFrame, type SheetInput } from '../src/schema/book-sheet-frame.ts';
+import type { GuideRelease, Zone } from '../src/schema/index.ts';
+import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
+import { loadSheetJudges, loadTeachingTool, prepareGuideTools, toolIndex, toolScripts } from '../src/memory/textbook-guide-tools.ts';
+import { runSheetChecks } from '../src/runtime/journal/book-sheet-grade.ts';
+import { compile, sha256, source } from './_book-teaching-tool.ts';
+
+const ref = (data: Buffer) => ({ bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') });
+const judge = Buffer.from('({cells}) => ({verdict: cells[0].read === cells[0].keys[0] ? "correct" : "retry"})');
+const view = Buffer.from('input=>({v:1,state:{},tree:{tag:"field",index:1}})');
+const trial = Buffer.from('input=>({})');
+const checker = { id: 'tally-check', ...ref(judge) };
+const q = structuredClone(source);
+const part = q.activity.parts[1];
+const sheet = { v: 1, id: 'tally', params: { capacity: 4 } };
+Object.assign(part, { sheet });
+Object.assign(q.activity, { judges: [null, checker, null] });
+const pack = parseZonePack(JSON.stringify(compile(q)));
+pack.sha256 = jsonDigest(pack.content);
+assert.equal(packAnswerMinimum([pack]), '0.6.32');
+const zone = pack.content.pages[0].zones[0] as Zone;
+const material = zone.teacher?.activity;
+assert.ok(material?.layout === 'mathLesson');
+const explanation = BookExplanationSchema.parse(zone.explanation);
+const visible = publicMathLesson(material, explanation);
+assert.ok(visible && visible.parts[1].sheet);
+assert.doesNotMatch(JSON.stringify(visible), /tally-check|judges|"keys"|sha256/);
+assert.ok(mathLessonProblem({ ...material, judges: [checker, null, null] }, explanation));
+assert.ok(mathLessonProblem({ ...material, judges: undefined }, explanation));
+for (const bad of [{ v: 2 }, { id: 'unregistered-bars' }, { digit: [0] }, { reveal: [[2]] }, { params: { a: [{ keys: [] }] } }, { params: { a: { criteria: {} } } }])
+  assert.equal(sheetPart.safeParse({ ...part, sheet: { ...sheet, ...bad } }).success, false);
+for (const bad of [null, JSON.parse('{"__proto__":{}}'), { constructor: 'x' }, { nested: { teacher: {} } },
+  { data: Array(513).fill(0) }, { x: Infinity }, { text: '人'.repeat(2049) }]) assert.equal(publicData(bad), false);
+
+const raw = Buffer.from(JSON.stringify(pack));
+const { baseSha256, questions } = splitGuideUnit(pack);
+const unit = { id: 'geometry', title: '图形', ...ref(raw), parts: { v: 1, revision: 1, baseSha256,
+  questions: questions.map(({ page, zone, data }) => ({ page, zone, ...ref(data) })) } } as const;
+const scripts = toolScripts(pack).map(s => ({ ...s, ...ref(s.id === checker.id ? judge : s.id === sheet.id ? view : trial) }));
+assert.deepEqual(scripts.map(s => s.id), ['unregistered-bars', 'tally', 'tally-check']);
+const index = toolIndex(unit.id, pack, scripts)!;
+assert.throws(() => toolIndex(unit.id, pack, scripts.map(s => s.id === checker.id ? { ...s, ...ref(trial) } : s)), /判据/);
+const release: GuideRelease = { v: 2, title: '合成', source: sha256, extractor: pack.content.extractor, revision: 1,
+  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.32',
+  tools: { scripts, indexes: [{ unit: unit.id, ...ref(index) }] } };
+const dir = await mkdtemp(join(tmpdir(), 'cotutor-sheet-'));
+try {
+  await writeFile(join(dir, unit.sha256 + '.zones.json'), raw);
+  const files = new Map([view, judge, trial, index].map(f => [ref(f).sha256, f]));
+  const receive = async ({ sha256 }: { sha256: string }) => files.get(sha256)!;
+  await prepareGuideTools(dir, pack, release, receive);
+  const target = { page: 7, zone, start: 2 };
+  const request = { ...target, slot: 'answer', mode: 'answer' as const };
+  assert.equal((await loadTeachingTool(dir, release, request))?.source, view.toString());
+  assert.equal((await loadSheetJudges(dir, release, target.page, target.zone, [target.start])).get(target.start), judge.toString());
+  for (const bad of [{ start: 4 }, { slot: 'frame' }, { slot: 'judge' }, { slot: 'judge', mode: 'judge' },
+    { mode: 'paper' }, { mode: 'guide' }, { zone: { ...zone, teacher: undefined } }])
+    assert.equal(await loadTeachingTool(dir, release, { ...request, ...bad } as typeof request), undefined);
+  await assert.rejects(prepareGuideTools(dir, pack, { ...release, tools: { ...release.tools!,
+    scripts: scripts.map(s => s.id === sheet.id ? { ...s, ...ref(judge) } : s) } }, receive), /判据/);
+  await writeFile(join(dir, 'tools', checker.sha256 + '.js'), Buffer.alloc(judge.length));
+  await assert.rejects(loadSheetJudges(dir, release, target.page, target.zone, [target.start]), /改动/);
+} finally { await rm(dir, { recursive: true, force: true }); }
+
+const input: SheetInput = {
+  api: 3, v: 1, params: {}, prompt: '记录', group: 0, count: 1, blanks: visible.parts[1].blanks,
+  ink: [[], []], trial: false, crop: false, draft: false, listen: false,
+  state: {}, disabled: false, review: false, seed: 1, event: { type: 'click', target: 'add' },
+};
+const field = { tag: 'field', index: 1 };
+const frame = { v: 1, state: {}, tree: { tag: 'fragment', children: [
+  { tag: 'button', events: { click: 'add' }, children: ['加一'] }, field,
+] }, edits: [{ cell: 0, ink: [[[1, 0]]] }] };
+assert.equal(validateSheetFrame(frame, input), frame);
+for (const patch of [{ disabled: true }, { review: true }, { event: undefined }, { event: { type: 'tick' } },
+  { event: { type: 'blur' } }, { event: { type: 'cancel' } }]) assert.throws(() => validateSheetFrame(frame, { ...input, ...patch }));
+for (const bad of [{ cell: 'note', ink: [] }, { cell: 1, ink: [] }, { cell: 2, ink: [] }, { cell: 0, ink: [[[3, 0]]] },
+  { cell: 0, ink: [[[1, -1]]] }, { cell: 0, ink: [[[1, 0]], [[1, 0]]] }])
+  assert.throws(() => validateSheetFrame({ ...frame, edits: [bad] }, input));
+for (const node of [{ tag: 'script' }, { tag: 'foreignObject' }, { tag: 'div', attrs: { style: { position: 'fixed' } } },
+  { tag: 'button', attrs: { onClick: 'oops' } }, field, { tag: 'draft' }, { tag: 'trial' }, { tag: 'listen' },
+  { tag: 'path', attrs: { fill: 'url(https://example.invalid)' } }, { tag: 'span', attrs: { 'data-cell': '7.边数' } }])
+  assert.throws(() => validateSheetFrame({ ...frame, tree: { tag: 'div', children: [field, node] } }, input));
+for (const css of [['.abc', 'background:url(http://example.invalid)'], ['.abc', 'position:fixed'], ['*}body{', 'color:red'],
+  ['[data-x="("]),body,:is(b', 'color:red'], ['.x','background:var(--other)'], ['.x','margin:calc(0']])
+  assert.throws(() => validateSheetFrame({ ...frame, styles: [css] }, input));
+
+const record = { label: '点', kind: 'record', codec: { type: 'pairs', y: 4, count: 2 } } as const;
+assert.equal(sheetRecord(record, [[[1, 4], [3, 4]]])?.complete, false);
+assert.equal(sheetRecord(record, [[[1, 4], [3, 4]], [[4, 4], [2, 4]]])?.complete, true);
+assert.equal(sheetRecord(record, [[[1, 4], [3, 4]], [[3, 4], [2, 4]]]), undefined);
+const module = await newQuickJSWASMModuleFromVariant(variant);
+const sample = { input: { v: 1 as const, params: {}, cells: [{ index: 1, ink: [], read: '4', keys: ['4'] }] }, group: ['本格'] };
+const run = (code: string) => runSheetChecks(module, code, [sample])[0];
+const other = { ...sample, group: ['另一格'] };
+assert.deepEqual(runSheetChecks(module, '()=>({verdict:"retry",corrections:[0]})', [sample, other]),
+  [sample, other].map(s => ({ verdict: 'retry', corrections: s.group })));
+assert.ok(runSheetChecks(module, '()=>({verdict:"retry",corrections:[1]})', [sample, other])
+  .every(s => s.verdict === 'unavailable'));
+assert.deepEqual(run(judge.toString()), { verdict: 'correct' });
+assert.deepEqual(run('()=>({verdict:"retry",corrections:[0]})'), { verdict: 'retry', corrections: ['本格'] });
+for (const code of ['()=>process.env', '()=>fetch("/")', '()=>Date.now()', '()=>Math.random()', '()=>{while(true){}}',
+  '()=>({verdict:"correct",medal:true})', '()=>({verdict:"retry",corrections:[1]})', '()=>({verdict:"correct",corrections:[0]})'])
+  assert.equal(run(code).verdict, 'unavailable');
+assert.deepEqual(run(judge.toString()), { verdict: 'correct' });

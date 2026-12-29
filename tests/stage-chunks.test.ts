@@ -27,6 +27,10 @@ const lessons = {
   'multiples.js': entry('book-multiples-picture'),
   'track.js': entry('book-track-picture'),
   'links.js': entry('math-paper/links', 'drawing.js'),
+  'match.js': entry('math-paper/match'),
+  'sketch.js': { ...entry('math-paper/drawing'), imports: [{ path: 'treasure.js', kind: 'dynamic-import' }] },
+  'treasure.js': entry('book-math-treasure-plan'),
+  'campus.js': entry('book-math-campus-map'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -36,6 +40,16 @@ const lessons = {
   'illustration.js': entry('book-lesson-picture'),
 };
 checkLessonChunks(lessons);
+// 作图入口按需取画板，配对题可以复用图形，但不能经共享分片载入交互画板。
+assert.throws(() => checkLessonChunks({ ...lessons, 'sketch.js': entry('math-paper/drawing') }), /作图画板缺少按需入口/);
+for (const file of ['sketch.js', 'links.js', 'match.js'] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('shared-icon', 'treasure.js') }), /提前加载了作图画板/);
+}
+assert.throws(() => checkLessonChunks({ ...lessons,
+  'treasure.js': entry('book-math-treasure-plan', 'campus.js') }), /提前加载校园选点/);
 // 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张专用卷。
 const ray = buildSync({ entryPoints: ['src/ui/stage/math-paper/ray.tsx'], bundle: true,
   write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

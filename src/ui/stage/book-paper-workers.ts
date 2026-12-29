@@ -1,0 +1,96 @@
+/**
+ * 答卷、示范草稿与试做按需借用至多两个 Worker。整卷的几十个小问同时打开时，
+ * 各自建立 WASM 会互相抢占首帧预算。这里只共用执行器，每步仍由 Worker 新建独立上下文。
+ * 同一行的输入次序由调用方管理。关闭最后一个入口时清队列、终止执行并撤销临时地址。
+ */
+import { programWorkerUrl } from './book-program-runtime.ts';
+
+type Job = {
+  source: string; input: object; signal: AbortSignal; retry: boolean;
+  finish(data?: unknown): void;
+};
+type Lane = { worker: Worker; job?: Job; timer?: number; started?: boolean };
+const lanes = new Set<Lane>();
+let queue: Job[] = [], url = '', users = 0;
+
+function retire(lane: Lane) {
+  if (!lanes.delete(lane)) return;
+  window.clearTimeout(lane.timer);
+  lane.job = undefined;
+  lane.worker.terminate();
+}
+function failed(lane: Lane) {
+  const job = lane.job;
+  retire(lane);
+  if (job && !job.signal.aborted) job.finish();
+  drain();
+}
+function newLane() {
+  if (!url) url = programWorkerUrl();
+  const worker = new Worker(url);
+  const lane: Lane = { worker };
+  lanes.add(lane);
+  worker.onmessage = ({ data }) => {
+    const job = lane.job;
+    if (!job) return;
+    lane.started = true;
+    lane.job = undefined;
+    window.clearTimeout(lane.timer);
+    // 空串代表运行失败。只有不会写笔的初始帧能在已启动的 Worker 上补开一次。
+    // 任何交互、非法输出或已离开的行都不重试。
+    if (!job.signal.aborted) {
+      if (data === '' && job.retry) queue.unshift({ ...job, retry: false });
+      else job.finish(data);
+    }
+    drain();
+  };
+  worker.onerror = worker.onmessageerror = () => failed(lane);
+  return lane;
+}
+function drain() {
+  while (queue.length && users) {
+    let lane = [...lanes].find(l => !l.job);
+    if (!lane && lanes.size >= 2) return;
+    const job = queue.shift()!;
+    if (job.signal.aborted) continue;
+    try {
+      lane ??= newLane();
+      lane.job = job;
+      lane.timer = window.setTimeout(() => failed(lane!), lane.started ? 1500 : 5000);
+      lane.worker.postMessage({ source: job.source, input: job.input });
+    } catch {
+      if (lane) retire(lane);
+      job.finish();
+    }
+  }
+}
+
+export function paperSession<Input extends object, Frame extends object>(
+  source: string, signal: AbortSignal, parse: (raw: unknown, input: Input) => Frame, limit: number,
+) {
+  signal.throwIfAborted();
+  ++users;
+  signal.addEventListener('abort', () => {
+    queue = queue.filter(j => j.signal !== signal);
+    if (--users) return;
+    for (const lane of lanes) retire(lane);
+    if (url) URL.revokeObjectURL(url);
+    url = '';
+  }, { once: true });
+  return (input: Input, opening: boolean, done: (frame?: Frame, invalid?: boolean) => void) => {
+    if (signal.aborted) return false;
+    if (queue.length >= 256) { done(); return false; }
+    queue.push({
+      source, input, signal, retry: opening,
+      finish(data) {
+        let frame: Frame | undefined;
+        try {
+          if (typeof data === 'string' && data.length <= limit) frame = parse(JSON.parse(data), input);
+        } catch { /* 无效帧不挂载、不写笔。 */ }
+        done(frame, !frame && !!data);
+      },
+    });
+    drain();
+    return true;
+  };
+}

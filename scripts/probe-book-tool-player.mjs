@@ -241,8 +241,11 @@ try {
   await page.locator('[data-paper-nav]').waitFor({ state: 'detached' });
   assert.equal(await art.count(), 0);
   await Promise.all([page.waitForRequest('**/program-failure'), open('paper', 8)]);
+  // 非法画面只报一次。执行超时的空首帧允许补开一次，两次都不能留下试做入口。
+  assert.deepEqual((await events()).slice(6), ['open']);
   await open('paper', 9);
-  await page.waitForFunction(() => events.length === 8 && !document.querySelector('[data-paper-nav]'));
+  await page.waitForFunction(() => events.length === 9 && !document.querySelector('[data-paper-nav]'));
+  assert.deepEqual((await events()).slice(6), ['open', 'open', 'open']);
   await open('paper', 6);
   await angle(0);
   await open(null);

@@ -1,5 +1,5 @@
 /**
- * 独立探究和逐问教具按需共用含 WASM 的分片。每个实例独占 Worker，每次只收一帧。
+ * 独立探究与跟学分别独占 Worker。试做和答卷复用这里的脚本地址生成器，另行排队。
  * Worker 里另有执行预算，这里防止初始化、内存不足或意外卡住锁住记录页。
  */
 import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';

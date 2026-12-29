@@ -1,0 +1,108 @@
+/**
+ * 同一张答卷可同时打开几十个试做和正式小问。假时钟和手动回帧验证共用 Worker 的上限、
+ * 各行的独立局面、离开后不回写以及失败时绝不自动重放孩子的交互。
+ */
+import assert from 'node:assert/strict';
+import type { TeachingToolRef } from '../src/schema/book-teaching-tool.ts';
+import { paperSession } from '../src/ui/stage/book-paper-workers.ts';
+import { toolRuntime } from '../src/ui/stage/book-tool-runtime.ts';
+
+const workers: FakeWorker[] = [], timers = new Map<number, () => void>();
+let serial = 0;
+type Message = { source: string; input: { api?: number; state?: object; id?: number } };
+class FakeWorker {
+  url: string;
+  log: Message[] = [];
+  terminated = false;
+  onmessage!: (message: { data: string }) => void;
+  constructor(url: string) { this.url = url; workers.push(this); }
+  postMessage(message: Message) { assert.ok(!this.terminated); this.log.push(structuredClone(message)); }
+  send(data: string) { this.onmessage({ data }); }
+  terminate() { this.terminated = true; }
+}
+Object.assign(globalThis, {
+  Worker: FakeWorker, __BOOK_WORKER__: '',
+  window: {
+    setTimeout(fn: () => void) { timers.set(++serial, fn); return serial; },
+    clearTimeout(id: number) { timers.delete(id); },
+  },
+});
+
+const painted = new Set<number>(), failures: boolean[] = [];
+const specs = Array.from({ length: 20 }, (_, i): TeachingToolRef => ({
+  api: i % 2 ? 1 : 2, id: 'trial', slot: 'trial', stateVersion: 1, params: { i }, modes: ['guide', 'paper'],
+}));
+const tools = specs.map((spec, i) => toolRuntime('trial-' + i, spec, 'paper', frame => {
+  assert.equal(frame.state.i, i);
+  painted.add(i);
+}, invalid => failures.push(invalid), { tool: { kind: 'instrument', ref: spec } }));
+const ctrl = new AbortController();
+const run = paperSession('answer', ctrl.signal, (data, input: { id: number }) => {
+  assert.deepEqual(data, input);
+  return input;
+}, 20);
+const results: unknown[] = [];
+const done = (value?: object, invalid?: boolean) => results.push(value ?? (invalid ? 'invalid' : 'failed'));
+run({ id: 21 }, true, done);
+assert.equal(workers.length, 2);
+const [one, two] = workers;
+assert.equal(one.url, two.url);
+assert.equal(timers.size, 2);
+// 第一行正在执行，第三行尚未派发。
+tools[0]!.close();
+tools[2]!.close();
+one.send('{}');
+assert.deepEqual(failures, []);
+for (let i = 1; i < 20; i++) {
+  if (i === 2) continue;
+  const lane = workers.find(w => w.log.at(-1)?.source === 'trial-' + i)!;
+  assert.equal(lane.log.at(-1)!.input.api, i % 2 ? 1 : 2);
+  lane.send(JSON.stringify(i % 2
+    ? { state: { i }, shapes: [{ kind: 'line', from: [0, 1], to: [1, 0], stroke: '#173620' }],
+        controls: [{ kind: 'button', id: 'go', label: '继续' }] }
+    : { state: { i }, tree: ['div', {}, '试做'] }));
+  assert.ok(painted.has(i));
+}
+assert.equal(painted.size, 18);
+assert.equal(workers.length, 2);
+workers.find(w => w.log.at(-1)?.source === 'answer')!.send('{"id":21}');
+assert.deepEqual(results, [{ id: 21 }]);
+assert.ok(tools[1]!.act({ type: 'tap', target: 'go' }));
+assert.deepEqual(one.log.at(-1)?.input.state, { i: 1 });
+one.send('');
+assert.deepEqual(failures, [false]);
+assert.equal(timers.size, 0);
+tools.forEach(t => t.close());
+assert.ok(!one.terminated);
+
+// 只有初始帧的执行失败可以补一次。超长、非法和不属于本行的帧直接拒收。
+run({ id: 22 }, true, done);
+one.send('');
+assert.equal(timers.size, 1);
+one.send('');
+for (const data of [' '.repeat(21) + '{"id":22}', '{', '{"id":21}']) {
+  run({ id: 22 }, true, done);
+  one.send(data);
+}
+assert.deepEqual(results.splice(1), ['failed', 'invalid', 'invalid', 'invalid']);
+
+// 一个执行器失去响应，另一个照常工作。迟到帧不能顶替新任务，最后离开释放全部资源。
+for (const id of [23, 24, 25, 26]) run({ id }, false, done);
+timers.values().next().value!();
+assert.ok(one.terminated);
+assert.equal(workers.length, 3);
+assert.equal(workers[2]!.log[0]!.input.id, 25);
+one.send('{"id":23}');
+two.send('{"id":24}');
+assert.deepEqual(results.slice(1), ['failed', { id: 24 }]);
+ctrl.abort();
+workers[2]!.send('{"id":25}');
+assert.equal(results.length, 3);
+assert.equal(timers.size, 0);
+assert.ok(workers.every(w => w.terminated));
+assert.equal(run({ id: 27 }, true, done), false);
+const fresh = new AbortController();
+paperSession('other', fresh.signal, () => ({}), 10)({}, true, done);
+assert.notEqual(workers.at(-1)?.url, one.url);
+fresh.abort();
+assert.equal(timers.size, 0);

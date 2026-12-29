@@ -277,7 +277,7 @@ for (const [file, name, spec] of [
 assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'trials.js': entry('other') }), /缺少按需入口/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'compatibility.js': entry('other') }), /缺少按需入口/);
-for (const name of ['book-tool-runtime', 'book-program-runtime', 'teaching-frame', 'teaching-tree']) {
+for (const name of ['book-tool-runtime', 'book-program-runtime', 'book-paper-workers', 'book-sheet-runtime', 'teaching-frame', 'teaching-tree']) {
   const runtime = { ...entry('book'), inputs: { [`src/ui/stage/${name}.ts`]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': runtime }), /提前加载/);
 }

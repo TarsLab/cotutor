@@ -120,7 +120,7 @@ export function checkLessonChunks(raw) {
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
         // QuickJS 和帧校验只在教具首次打开时加载。
         if (/\/(?:book-tool-runtime|teaching-frame|teaching-tree)\.ts$/.test(input) ||
-            root !== sheet && /\/(?:book-program-runtime|book-sheet-runtime|book-sheet-frame)\.ts$/.test(input))
+            root !== sheet && /\/(?:book-program-runtime|book-paper-workers|book-sheet-runtime|book-sheet-frame)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         if (panel >= 0 && entries[panel] !== root)

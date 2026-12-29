@@ -8,11 +8,30 @@ import { TeachingFrameSchema, teachingActionAllowed, type TeachingAction, type T
 import { teachingTreeAllows, validateTeachingTree, type TeachingTreeEvent, type TeachingTreeInput,
   type TeachingTreeFrame, type TeachingView } from '../../schema/teaching-tree.ts';
 import { isolatedRuntime } from './book-program-runtime.ts';
+import { paperSession } from './book-paper-workers.ts';
 
 export type Display = { beat: number; step: number; fraction: number; demo?: string[]; finished?: boolean };
 export type ToolFrame = TeachingFrame | TeachingTreeFrame;
 export type ToolAction = TeachingAction | TeachingTreeEvent;
 type Input = TeachingInput | TeachingTreeInput;
+
+// 跟学同一时刻只有当前一问。整卷的试做可同时出现多份，随同正式答卷排队。
+// 每个入口仍有独立的局面、动作队列和撤销信号。只在首次打开时允许补开。
+function trialRuntime(source: string, parse: (raw: unknown) => ToolFrame,
+  show: (frame: ToolFrame, input: Input) => void, fail: (invalid: boolean) => void, limit: number) {
+  const abort = new AbortController();
+  const run = paperSession<Input, ToolFrame>(source, abort.signal, parse, limit);
+  const close = () => abort.abort();
+  return {
+    close,
+    step(input: Input, opening: boolean) {
+      return run(input, opening && input.event.type === 'open', (frame, invalid) => {
+        if (frame) show(frame, input);
+        else { close(); fail(!!invalid); }
+      });
+    },
+  };
+}
 
 export function toolRuntime(source: string, spec: TeachingToolRef, mode: TeachingInput['mode'],
   show: (frame: ToolFrame, display?: Display) => void, fail: (invalid: boolean) => void, picture?: TeachingView, part?: MathPart) {
@@ -20,7 +39,8 @@ export function toolRuntime(source: string, spec: TeachingToolRef, mode: Teachin
   const queue: TeachingTreeEvent[] = [];
   const tree = spec.api === 2;
   if (tree && !picture) throw Error('缺少题面');
-  const runtime = isolatedRuntime<Input, ToolFrame>(source, raw => {
+  const start = mode === 'paper' ? trialRuntime : isolatedRuntime<Input, ToolFrame>;
+  const runtime = start(source, raw => {
     if (tree) {
       validateTeachingTree(raw, mode);
       return raw;

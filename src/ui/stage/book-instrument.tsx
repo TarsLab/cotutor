@@ -1,5 +1,5 @@
 /**
- * 随书教具共用的跟学图和答卷试做。加载按当前题、主讲起点和用途隔离，卸载会中止请求和 Worker。
+ * 随书教具共用的跟学图和答卷试做。加载按当前题、主讲起点和用途隔离，卸载会中止请求并丢弃迟到帧。
  * 第一版拖动只更新宿主的 SVG 变换，第二版合并本拍连续进度。试做不接触原笔、讲评或示范。
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';

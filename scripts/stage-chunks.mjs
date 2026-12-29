@@ -38,6 +38,17 @@ export function checkLessonChunks(raw) {
   for (const name of ['book-explore-guide', 'book-study-guide', 'book-multiples-picture']) entryOf(name);
   const capability = input => input?.includes('/stage/math-paper/') && input.endsWith('.tsx');
   const extensions = js.filter(file => capability(raw[file].entryPoint));
+  // 按输入文件检查静态依赖。连线题可以用积木投影，但不能经共享分片载入整个作图画板。
+  const drawing = entryOf('math-paper/drawing');
+  const boards = new Set([...reachable(raw, drawing)].flatMap(file =>
+    raw[file].imports.filter(im => !im.external && im.kind === 'dynamic-import').map(im => raw[im.path].entryPoint)));
+  if (!boards.size) throw Error('作图画板缺少按需入口');
+  const lazy = new Set([drawing, entryOf('math-paper/match'), entryOf('math-paper/links')]);
+  const treasure = entryOf('book-math-treasure-plan');
+  for (const file of reachable(raw, treasure)) {
+    if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)
+      throw Error('藏宝图只需要北向标，不应提前加载校园选点');
+  }
   const basic = js.find(file => raw[file].entryPoint?.endsWith('/stage/book-instrument-paper.tsx'));
   if (!basic) throw Error('book-instrument-paper 缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
@@ -46,6 +57,7 @@ export function checkLessonChunks(raw) {
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
+        if (lazy.has(root) && boards.has(input)) throw Error(raw[root].entryPoint + ' 提前加载了作图画板 ' + input);
         if (capability(input) && input !== raw[root].entryPoint ||
             root === entries[0] && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);

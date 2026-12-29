@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { ballColors } from '../../schema/book-math-chance-draw.ts';
-import { CubeFace } from './book-math-cube-views.tsx';
+import { CubeFace } from './book-math-cube-face.tsx';
 import { capturePencil, usePencilCancel } from './pencil.tsx';
 import { longPairs, linkWidth, networkSteps, diagramRoutes, roadLength, joinDots, readLinks, linkInk, type Edge, type Links } from '../../schema/book-math-network.ts';
 import type { BookInk } from '../../schema/index.ts';

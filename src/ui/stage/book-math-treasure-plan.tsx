@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {mathLessonPlan} from '../../schema/book-activity.ts';
 import {mathRows} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
-import {NorthArrow} from './book-math-campus-map.tsx';
+import {NorthArrow} from './book-math-north-arrow.tsx';
 import {emptyMap,enough,landmarkInk,putDot,readLandmarks,schoolLayout,siteTitles,dotAt,
   type Dot,type Draft,type TreasurePlan} from '../../schema/book-math-treasure-plan.ts';
 import './book-math-treasure-plan.css';

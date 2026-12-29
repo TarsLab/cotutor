@@ -4,7 +4,7 @@
  * 一节课的状态落在 conversations/<老师>/<date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts),旁边还是板的日志(board-log)。
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
-import { AnswerBasesSchema, AnswerEditSchema, type AnswerBases } from './book-answer.ts';
+import { AnswerBasesSchema, AnswerEditSchema, type AnswerBases } from './book-answer-edit.ts';
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';

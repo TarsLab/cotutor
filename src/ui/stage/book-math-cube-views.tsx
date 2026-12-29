@@ -7,6 +7,7 @@ import {lerp,type View} from '../../schema/book-math-space.ts';
 import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeInk,cubeLabels,cubeObjects,cubePuzzles,cubeCode,cubeRows,cubeSides,layerCount,readCubes,trimCubes,
   type CubeViews,type CubeSide,type Matrix} from '../../schema/book-math-cube-views.ts';
 import {TurnPicture,TurnLab} from './book-math-cube-turn.tsx';
+import {CubeFace} from './book-math-cube-face.tsx';
 import {Solids} from './book-math-solids.tsx';
 import './book-math-cube-views.css';
 
@@ -17,17 +18,6 @@ function Model({m,view,layer=0,beam=false}:{m:Matrix;view:View;layer?:number;bea
   const objects=cubeObjects(m,beam,layer);
   return objects.length?<Solids objects={objects} view={view} wide/>:
     <text x="400" y="190" textAnchor="middle" fill="#5b7777" fontSize="43">在格子里摆一摆</text>;
-}
-export function CubeFace({s}:{s:string}){
-  const rows=cubeRows(s),w=rows[0].length,h=rows.length,d=Math.min(67,198/w,159/h);
-  return <g transform={'translate('+(-d*w/2)+' '+(-d*h/2)+')'}>
-    {rows.map((r,i)=>r.map((v,j)=>{
-      if(!v||v===2&&r[j-1]===2)return null;
-      const a=v===2?r.slice(j).filter(x=>x===2).length:1;
-      return <rect key={i*10+j} x={j*d} y={i*d} width={a*d} height={d} fill={v===2?'#ffcc99':'#afe2d4'}
-        stroke={v===2?'#975125':'#276e6a'} strokeWidth="3"/>;
-    }))}
-  </g>;
 }
 function Trio({tool,lit=-1}:{tool:CubeViews;lit?:number}){
   return <g textAnchor="middle" fontSize="36">{tool.pictures!.map((s,i)=>

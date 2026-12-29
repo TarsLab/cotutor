@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { drawingLayout } from '../book-math-drawing.ts';
 import { columnLayout } from '../book-math-columns.ts';
 import type { MathPart } from '../book-math-part.ts';
 import { instrumentPart, matchesLinksBlank, mathLine as text } from '../book-math-instrument-source.ts';
@@ -257,8 +258,15 @@ export const legacyPart = z.strictObject({
   // 保留旧题图和独立试做，连线由宿主单独记录。旧问的判法和原格仍须通过原题校验。
   .refine(({ answer, tool, instrument, form, calculator, coupled, blanks }) => {
     if (!answer) return true;
-    if (!instrument || form || coupled) return false;
+    if (!instrument || form) return false;
     const view = answer.views[0];
+    if (view.kind === 'drawing') {
+      const paired = tool.kind === 'cubeViews' && tool.mode === '出题';
+      return !calculator && !!coupled === paired && instrument.modes.length === 1 && drawingLayout(tool) === view.layout &&
+        blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
+          slot.codec === 'drawing@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
+    }
+    if (coupled) return false;
     if (view.kind === 'columns') {
       // 验算器是答卷上的另一件工具，不绑定结果格，也不能把计算器的结果当原笔。
       if (calculator && (calculator !== '验算' || tool.kind !== 'longProduct')) return false;

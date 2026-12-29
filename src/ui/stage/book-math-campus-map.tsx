@@ -1,4 +1,5 @@
 /** 按题目切换校园、建筑物局部和楼层。作答时只标孩子选的位置，编号只在带标记的那张图出现。 */
+import {NorthArrow} from './book-math-north-arrow.tsx';
 import {campusData,pins,type CampusMap} from '../../schema/book-math-campus-map.ts';
 import {mathChoice,type MathBlank} from '../../schema/book-math-options.ts';
 import type {BookInk} from '../../schema/index.ts';
@@ -6,12 +7,6 @@ import type {Point} from '../../schema/book-lesson-story.ts';
 const ink='#174950',green='#087568',hot='#a9421c';
 function label([x,y]:Point,s:string,size=29,fill=ink){
   return <text x={x} y={y+size*.35} fontSize={size} textAnchor="middle" fontWeight={600} fill={fill}>{s}</text>;
-}
-export function NorthArrow(){
-  return <g>{label([704,26],'北',26,hot)}
-    <path d="M704 44l-13 28 13-7 13 7Z" fill={hot}/>
-    <path d="M704 45v45" stroke={hot} strokeWidth="4"/>
-  </g>;
 }
 function Campus({tool,level,selected,pick}:{tool:CampusMap;level:number;selected?:number;pick?(n:number):void}){
   const {points,names,base}=campusData(tool);

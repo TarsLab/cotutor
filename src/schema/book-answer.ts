@@ -7,9 +7,12 @@
  * 手写与选择仍按各自的方式输入。placeValue 每格给一个依据，由整题核对再验算。
  * columns@1 同问最多十八格，layout 与公开题面对应。按原格顺序绑定，不按屏幕坐标重排。
  * 手写、选择沿用原笔，进位、草稿和验算器不占槽。columnValues 交由各布局的原验算器逐格复算。
+ * drawing@1 一问一至九格，沿用作图、单选、多选、数字与小数键盘的原笔。视图由公开题面决定。
+ * drawingValues 按格保存整列。配套摆法、方向与视图的第 k 项须同时成立，不可把各列打散取并集。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { drawingLayouts } from './book-math-drawing.ts';
 import type { PackedZone, ZonePack } from './zone-pack.ts';
 
 export const ANSWER_MIN_VERSION = '0.6.18';
@@ -17,6 +20,7 @@ export const ROTATED_RAY_MIN_VERSION = '0.6.19';
 export const LINKS_MIN_VERSION = '0.6.20';
 export const PLACE_MIN_VERSION = '0.6.21';
 export const COLUMNS_MIN_VERSION = '0.6.22';
+export const DRAWING_MIN_VERSION = '0.6.23';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -68,8 +72,21 @@ const columnView = z.strictObject({
 const columnAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([columnSlot]).rest(columnSlot), views: z.tuple([columnView]),
 }).refine(ordered, '竖式须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer]);
+const drawingSlot = z.strictObject({
+  name, codec: z.literal('drawing@1'), label,
+  entry: z.enum(['pairPlot', 'setLine', 'shapeLoops', 'sliceLines', 'assembly', 'landmarks', 'paperArc', 'cubeMarks',
+    'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath', 'latticePath', 'tileDraft', 'bladeInk',
+    'choice', 'digits', 'decimalKeys']),
+});
+const drawingBind = rowBind(9);
+const drawingView = z.strictObject({ kind: z.literal('drawing'), layout: z.enum(drawingLayouts), bind: drawingBind });
+const drawingAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([drawingSlot]).rest(drawingSlot), views: z.tuple([drawingView]),
+}).refine(ordered, '作图须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type DrawingSlot = z.infer<typeof drawingSlot>;
+export type DrawingView = z.infer<typeof drawingView>;
 export type ColumnSlot = z.infer<typeof columnSlot>;
 export type ColumnView = z.infer<typeof columnView>;
 export type PlaceSlot = z.infer<typeof placeSlot>;
@@ -90,13 +107,16 @@ export const AnswerCheckSchema = z.strictObject({
       .refine(r => r.values.length === r.bind.length, '数位表每格须有一个依据'),
     z.strictObject({ op: z.literal('columnValues'), bind: columnBind, values: rowValues(COLUMN_LIMIT) })
       .refine(r => r.values.length === r.bind.length, '竖式每格须有一个依据'),
+    z.strictObject({ op: z.literal('drawingValues'), bind: drawingBind, values: z.array(rowValues(32)).min(1).max(9) })
+      .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
+        '作图每格须有一列依据，配套答案须等长'),
   ])]),
 });
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
-const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION] as const;
-const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4 } as const;
+const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION, DRAWING_MIN_VERSION] as const;
+const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4, 'drawing@1': 5 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];
 }
@@ -120,11 +140,4 @@ export function usesAnswerProtocol(pack: ZonePack): boolean {
   return packAnswerMinimum([pack]) !== undefined;
 }
 
-// scope 由家庭服务按原件、安装代和格义生成。相同 nonce 只可重试同一次编辑。
-const nonce = z.string().regex(/^[0-9a-f]{32}$/);
-// 两台设备可能同时从第 n 版连续写好几笔。仅比较 n+1 会让输掉的那台误接别人的笔。
-const base = z.strictObject({ scope: z.string().regex(/^[0-9a-f]{64}$/), revision: z.int().nonnegative(), parent: nonce.optional() });
-export const AnswerBasesSchema = z.record(z.string().min(1).max(128), base);
-export type AnswerBases = z.infer<typeof AnswerBasesSchema>;
-export const AnswerEditSchema = base.extend({ version: z.literal(1), nonce });
-export type AnswerEdit = z.infer<typeof AnswerEditSchema>;
+export { AnswerBasesSchema, AnswerEditSchema, type AnswerBases, type AnswerEdit } from './book-answer-edit.ts';

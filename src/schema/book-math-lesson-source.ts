@@ -47,13 +47,20 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     const { slots, views: [view] } = part.answer;
     const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
-    if (slot.codec === 'place@1' || slot.codec === 'columns@1') {
-      if (rule.op !== 'placeValue' && rule.op !== 'columnValues') return;
-      if (slot.codec === 'place@1' ? view.kind !== 'place' || rule.op !== 'placeValue'
-        : view.kind !== 'columns' || rule.op !== 'columnValues' || view.layout !== part.tool.kind) return;
+    if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1') {
+      if (rule.op !== 'placeValue' && rule.op !== 'columnValues' && rule.op !== 'drawingValues') return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      columns.push(...rule.values.map(value => [value]));
+      if (rule.op === 'drawingValues') {
+        if (slot.codec !== 'drawing@1' || view.kind !== 'drawing' || view.layout !== part.tool.kind) return;
+        // 配套问保留同一解法在每列中的位置。整题校验还要从公开题面重新枚举所有可行解。
+        if (rule.values.some(v => part.coupled ? v.length < 2 || v.length !== rule.values[0].length : v.length !== 1)) return;
+        columns.push(...rule.values);
+      } else {
+        if (rule.op === 'placeValue' ? slot.codec !== 'place@1' || view.kind !== 'place'
+          : slot.codec !== 'columns@1' || view.kind !== 'columns' || view.layout !== part.tool.kind) return;
+        columns.push(...rule.values.map(value => [value]));
+      }
       continue;
     }
     if (slot.codec === 'links@1') {

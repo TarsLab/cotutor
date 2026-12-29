@@ -11,7 +11,15 @@ import { source } from './_book-teaching-tool.ts';
 
 const entry = 'src/schema/book-math-instrument-source.ts';
 const { metafile } = buildSync({ entryPoints: [entry], bundle: true, packages: 'external', write: false, metafile: true });
-assert.deepEqual(Object.keys(metafile.inputs).sort(), ['src/schema/book-answer.ts', entry, 'src/schema/book-teaching-tool.ts']);
+// 局部制稿只允许声明、编辑版本、布局名与引用。没有任何画板实现、几何运算或整题验算器。
+assert.deepEqual(Object.keys(metafile.inputs).sort(), [
+  'src/schema/book-answer-edit.ts', 'src/schema/book-answer.ts', 'src/schema/book-math-drawing.ts',
+  entry, 'src/schema/book-teaching-tool.ts',
+]);
+const lesson = buildSync({ entryPoints: ['src/schema/lesson.ts'], bundle: true, packages: 'external', write: false, metafile: true });
+assert.ok('src/schema/book-answer-edit.ts' in lesson.metafile.inputs);
+assert.ok(!('src/schema/book-answer.ts' in lesson.metafile.inputs));
+assert.ok(!('src/schema/book-math-drawing.ts' in lesson.metafile.inputs));
 
 const [legacy, question, watch] = source.activity.parts;
 assert.equal(instrumentPart.safeParse(legacy).success, false);

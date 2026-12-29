@@ -49,6 +49,7 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   links: () => import('./math-paper/match.tsx'),
   place: () => import('./math-paper/place.tsx'),
   columns: () => import('./math-paper/columns.tsx'),
+  drawing: () => import('./math-paper/drawing.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 
@@ -142,7 +143,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
     if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
     return <div className="bk-math-fields">{part.blanks.map((blank, index) => {
       const id = groups[group][index];
-      const cell = extras?.cell?.(index, blank);
+      const cell = layout?.cell ? layout.cell(row, index, blank) : extras?.cell?.(index, blank);
       if (cell !== undefined) return <Fragment key={id}>{cell}</Fragment>;
       return <div key={id} className="bk-math-field" data-blank={blank.kind}>
         <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>

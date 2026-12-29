@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import { answerViews, controlSideRoom, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
+import { answerViews, controlSideRoom, drawingNames, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -215,7 +215,28 @@ assert.deepEqual(paperCapabilities(verify), ['calculator']);
 assert.ok(!instrumentPaper([column, verify]));
 assert.deepEqual([column, previous].flatMap(paperCapabilities), ['links']);
 assert.ok(!instrumentPaper([column, previous]));
-let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0;
+// 作图只取本卷用到的画板。旧版积木配对要显示投影题面，新版连线只取配对格。
+const originalGrid = withTool('gridMotion', { freeSheet: true }, ['latticeTrace']);
+const grid: MathPart = { ...originalGrid,
+  answer: { version: 1, slots: [{ name: 'd1', codec: 'drawing@1', entry: 'latticeTrace', label: '试一试' }],
+    views: [{ kind: 'drawing', layout: 'gridMotion', bind: ['d1'] }] },
+};
+const cubePairs = withTool('cubeViews', { mode: '连线' }, ['links']);
+const cubeLinks = { ...matching, tool: cubePairs.tool };
+const drawingMix = [grid, question('setSquare', [], false), cubeLinks, column, grid];
+assert.equal(paperMode(drawingMix), 'basic');
+assert.ok(instrumentPaper(drawingMix));
+assert.deepEqual(drawingMix.flatMap(paperCapabilities), []);
+assert.deepEqual(drawingMix.flatMap(drawingNames), ['gridMotion', 'gridMotion']);
+assert.deepEqual(drawingNames(originalGrid), ['gridMotion']);
+assert.deepEqual(drawingNames(cubePairs), ['cubeViews']);
+assert.deepEqual(paperCapabilities(cubePairs), ['drawing', 'links']);
+assert.deepEqual(paperCapabilities(originalGrid), ['drawing']);
+assert.deepEqual(paperCapabilities(grid), []);
+assert.ok(controlSideRoom(grid));
+assert.ok(!instrumentPaper([grid, originalGrid]));
+assert.deepEqual([grid, question('regroup', ['choice'], true)].flatMap(paperCapabilities), ['mark']);
+let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
@@ -224,6 +245,7 @@ const controls = paperFeatures({
   links: async () => { linkLoads++; return '连线'; },
   place: async () => { placeLoads++; return '数位表'; },
   columns: async () => { columnLoads++; return '竖式'; },
+  drawing: async () => { drawingLoads++; return '作图'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -255,3 +277,34 @@ await controls.preload([column, verify, previous]);
 assert.equal(controls.loaded.get('columns'), '竖式');
 await controls.preload([column, ...places]);
 assert.equal(columnLoads, 1);
+assert.equal(drawingLoads, 0);
+assert.ok(!controls.ready(drawingMix));
+await controls.preload(drawingMix);
+assert.ok(controls.ready(drawingMix));
+assert.equal(drawingLoads, 1);
+
+// 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
+const ruler = withTool('setSquare', {}, ['setLine']);
+const fetched: string[] = [];
+let failRuler = true;
+const boards = paperFeatures({
+  gridMotion: async () => { fetched.push('grid'); return '方格'; },
+  setSquare: async () => {
+    fetched.push('ruler');
+    if (failRuler) throw Error('中断');
+    return '三角尺';
+  },
+}, part => drawingNames(part).filter(k => k === 'gridMotion' || k === 'setSquare'));
+const parent = paperFeatures({ drawing: async () => boards },
+  part => drawingNames(part).length ? ['drawing'] : []);
+await parent.preload(drawingMix);
+assert.ok(parent.ready(drawingMix));
+assert.ok(!parent.ready([grid, ruler]));
+await assert.rejects(parent.preload([grid, ruler]), /中断/);
+assert.ok(parent.ready([grid]));
+assert.ok(!parent.ready([ruler]));
+failRuler = false;
+await parent.preload([grid, ruler]);
+assert.ok(parent.ready([ruler]));
+await parent.preload([grid, ruler, ruler]);
+assert.deepEqual(fetched, ['grid', 'ruler', 'ruler']);

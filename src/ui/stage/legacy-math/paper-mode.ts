@@ -3,6 +3,7 @@
  * 用来交卷的格、原笔联动、演算区和表格。一个观察问不应让整卷载入任何能力。
  */
 import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-part.ts';
+import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { controlSideRoom, wideColumn } from '../book-paper-features.ts';
@@ -32,11 +33,7 @@ const native = {
     'paperArea', 'pace', 'tunnel', 'areaStrip', 'localWeek', 'lunchTray', 'lunchPoll', 'twoKinds', 'batchScale',
   ],
   place: ['placeValue'],
-  drawing: [
-    'linePair', 'setSquare', 'shapeHunt', 'paperSlice', 'tileAssembly', 'treasurePlan', 'paperAngle', 'cubeViews',
-    'triangleHeight', 'polygonFan', 'symmetryAxes', 'gridMotion', 'shiftBoard', 'latticeArea', 'tileStudio',
-    'bladeTurn',
-  ],
+  drawing: [...drawingLayouts],
   actions: [
     'cage', 'sumGrid', 'makeFormula', 'splitProduct', 'rideRoutes', 'meanPile', 'patternBench', 'hundredWindow',
     'quantity', 'basket', 'productCards', 'digitGame', 'courier',
@@ -127,7 +124,6 @@ export function instrumentPaper(parts: readonly MathPart[]) {
 // 这些旧版题面在图上完成整行，不能再添普通答格。
 export function embedded({ tool }: MathPart) {
   switch (tool.kind) {
-    case 'cubeViews': return tool.mode === '出题';
     case 'spinDial': return tool.task.item === '花瓣' && tool.task.number === 1;
     case 'cashBook': case 'decimalPuzzle': case 'chanceTable': case 'numberWorkshop':
     case 'zooMap': case 'triangleSort': case 'overlay': case 'turnSeries': return true;

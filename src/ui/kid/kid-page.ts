@@ -674,16 +674,23 @@ ${HOME_TILES_JS}
   const coverArt = (t, c) => {
     const box = h('span', { class: 'cv cv-' + (c.kind === 'homework' ? 'hw' : c.kind === 'workbook' ? 'wb' : 'book') });
     if (c.kind !== 'homework') box.append(h('span', { class: 'cover-mark', html: markArt(t) }));
-    const img = c.image && whole(box, h('img', { src: c.image, alt: '', loading: 'lazy', decoding: 'async' }));
+    const shelf = !PREVIEW && c.kind === 'book' && c.shelfImage;
+    const src = shelf || c.image;
+    if (shelf) box.classList.add('cv-shelf');
+    const img = src && whole(box, h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }), shelf && c.image);
     if (!img) box.classList.add('nopic');
     else box.append(c.kind === 'homework' ? h('span', { class: 'print' }, img) : img);
     return box;
   };
-  /** 图整张下完才露(盒子加 pic,assets/home.css):没下完的 JPEG 只画出上面一截;取不到就是 nopic */
-  const whole = (box, img) => {
-    const done = () => { if (img.naturalWidth) box.classList.add('pic'); else box.classList.add('nopic'); };
-    img.addEventListener('load', done);
-    img.addEventListener('error', () => box.classList.add('nopic'));
+  /** 等整张图加载好再露出来。书架图缺失或解码失败时，再试一次 PDF 原封面。 */
+  const whole = (box, img, fallback) => {
+    img.addEventListener('load', () => box.classList.add('pic'));
+    img.addEventListener('error', () => {
+      box.classList.remove('cv-shelf');
+      if (!fallback) { box.classList.add('nopic'); return; }
+      img.src = fallback;
+      fallback = null;
+    });
     if (img.complete && img.naturalWidth) box.classList.add('pic');
     return img;
   };
@@ -718,6 +725,7 @@ ${HOME_TILES_JS}
     const lesson = b.cover?.kind === 'book' ? b.live?.lesson : null;
     const lecture = b.kind === 'lecture', oral = kind === 'oral';
     const cover = !oral && b.cover;
+    const printed = cover?.kind === 'book' && cover.shelfImage && !b.live && (tile || label === cover.sub.replace(' ', ''));
     // 课本的封面自己印着书名、学科在页签上，不再写；照片册的册名和入口名不同时才写
     const bookName = cover?.kind === 'homework' && cover.title !== label ? cover.title : null;
     const subtitle = lesson || bookName;
@@ -729,7 +737,7 @@ ${HOME_TILES_JS}
       if (current) pickButton(current, tile ? { ...b, kind: 'start' } : b);
     };
     return h('button', { type: 'button', class: 'bt ' + (tile ? 'bt-tile' : lecture ? 'bt-lecture' : 'bt-act') +
-      (oral ? ' bt-oral' : b.cover ? ' bt-cover' : '') + ' home-' + kind,
+      (oral ? ' bt-oral' : b.cover ? ' bt-cover' : '') + ' home-' + kind + (printed ? ' printed' : ''),
       title: [label, subtitle].filter(Boolean).join(' · '),
       'data-local-book': b.base === 'textbook' && b.cover?.kind === 'book' && !lecture,
       'aria-description': lecture ? '小课堂' + (b.ms ? '，时长 ' + lcClock(b.ms) : '') : oral && b.cover ? '打开' + b.cover.title : null,
@@ -977,9 +985,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     } catch { setOffline(true); }
   };
   /**
-   * 课本封面:首页上有一册还没有封面(cover 没有 image,底下是学科色 + 书名的占位),空闲时在本页画第 1 页交上来(PUT /api/kid/textbook/cover),
-   * 画好直接换上。画的那一小块是舞台包的 cover.js(src/ui/stage/pdf.ts:pdf.js 分段取,只拉第 1 页),不开舞台。
-   * 一册一次、一次画一册;画不出、交不上就一直是占位,这次打开不再试。家长端首页里的预览是同一个页面,家长放好课本、开家长端首页时就画好了;录像不画
+   * 课本原封面缺失时，空闲用舞台包的 cover.js 画第 1 页交上来，供家长端和缺图时使用。孩子书架已有二创图也照画。
+   * 一册一次、一次画一册，失败这次打开不再试。家长端首页里的预览是同一个页面，录像不画。
    */
   const COVER = { tried: new Set(), busy: false, timer: 0 };
   const coverSoon = () => {
@@ -987,8 +994,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const wait = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
     COVER.timer = setTimeout(() => wait(() => { COVER.timer = 0; coverDraw(); }), 800);
   };
-  /** 首页上所有课本的封面(方砖和 activity 按钮上的) */
-  const bookCovers = () => (S.home?.pages || []).flatMap(page => [...page.tiles, ...page.buttons]).map(x => x.cover).filter(c => c?.kind === 'book');
+  /** 优先给各科在学册画原封面，避免家长等第一科的整套书画完才看见下一科。 */
+  const bookCovers = () => {
+    const pages = S.home?.pages || [];
+    return [...pages.flatMap(p => p.tiles), ...pages.flatMap(p => p.buttons)].map(x => x.cover).filter(c => c?.kind === 'book');
+  };
   const coverDraw = async () => {
     const c = bookCovers().find((x) => !x.image && !COVER.tried.has(x.book));
     if (!c || document.hidden || S.tutor) return;

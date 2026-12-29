@@ -3,6 +3,7 @@
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
+ * GET /api/kid/textbook/cover?b[&shelf=书架图版本] 默认取原封面，指定 shelf 时只取该册匹配的书架图。PUT {book,image} 只存 PDF 原封面。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
@@ -116,7 +117,7 @@ import { installedResourceRefs, readGuideProgram, readTeachingTool } from '../..
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
-import { readCover, saveCover } from '../../memory/textbook-cover.ts';
+import { readCover, saveCover, shelfCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
@@ -973,14 +974,19 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!file) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, file, contentType: 'application/pdf' };
     }
-    // 课本的封面(首页课本那张卡;src/memory/textbook-cover.ts):GET ?b= 取画好的;PUT {book, image} 孩子端首页画了第 1 页交上来
     if (p === '/api/kid/textbook/cover' && (method === 'GET' || method === 'PUT')) {
       const covers = join(ws.root, '.cotutor', 'covers');
       if (method === 'PUT') {
         const ok = isObj(body) && typeof body.book === 'string' && (await saveCover(ws.paths.textbooks, covers, body.book, body.image));
         return ok ? { status: 200, json: { ok: true } } : { status: 400, json: { error: 'bad_request' } };
       }
-      const got = await readCover(ws.paths.textbooks, covers, url.searchParams.get('b') ?? '');
+      const book = url.searchParams.get('b') ?? '', shelf = url.searchParams.get('shelf');
+      if (shelf !== null) {
+        const art = await shelfCover(ws.paths.textbooks, book);
+        const file = art?.key === shelf ? await art.read() : null;
+        return file ? { status: 200, file, contentType: 'image/webp' } : { status: 404, json: { error: 'not_found' } };
+      }
+      const got = await readCover(ws.paths.textbooks, covers, book);
       return got ? { status: 200, file: got.file, contentType: 'image/jpeg' } : { status: 404, json: { error: 'not_found' } };
     }
     // 自己看课本时没有通话连接。翻页、书写、挪窗与通话中共用同一份课状态。

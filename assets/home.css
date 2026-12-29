@@ -52,6 +52,9 @@ body.offline .home-face, body.gated .bt:not([data-local-book]) .home-face { filt
 /* 图下完才露出来：平板上首页一打开要拉好几兆，没下完的 JPEG 只画出上面一截(2026-12-05 iPad 截图)，先露底下的学科色和记号 */
 .home-panels .cv > img, .home-panels .lp > img { opacity:0; transition:opacity .2s; }
 .home-panels .cv.pic > img, .home-panels .lp.pic > img { opacity:1; }
+/* 二创图左下已印年级。只在需要版本、续课等额外信息时用角签盖住印字，翻开内页后恢复普通角签。 */
+.home-textbook.printed:has(.cv-shelf.pic) .home-caption { opacity:0; }
+.home-textbook:not(.printed):has(.cv-shelf.pic):not(:has(.has-page)) .home-caption { min-width:82%; min-height:19%; justify-content:center; }
 .cover-mark { position:absolute; inset:var(--panel-inset); pointer-events:none; }
 .cover-mark svg { position:absolute; top:4%; right:calc(14% * var(--bm-right)); width:auto; height:calc(54% * var(--bm-k)); opacity:var(--bm-o); }
 .home-panels .book-page { display:none; position:absolute; inset:0; overflow:hidden; border:1px solid #46371e35; border-radius:3px; background:#fffdf6; }

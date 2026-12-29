@@ -21,11 +21,11 @@ export type KidHomeButton =
 
 /**
  * 孩子端首页用的册封面与照片：
- * book = 课本,PDF 第 1 页(孩子端首页画了交上来的,src/memory/textbook-cover.ts;还没有 image 就先画学科色 + title、sub 的占位,空闲时画 book 那一册);
+ * book = 课本。shelfImage 是孩子书架选用的二创图。image 始终是 PDF 第 1 页，缺时首页空闲画好交给服务端。
  * homework = 作业本,生成的(学科色 +「作业本」+ 最近一张照片和那天,一张都没有就只有字);workbook = 练习册,第一页的图
  */
 export type KidCover =
-  | { kind: 'book'; book: string; title: string; sub: string; image?: string }
+  | { kind: 'book'; book: string; title: string; sub: string; image?: string; shelfImage?: string }
   | { kind: 'homework'; title: string; subject: string; image?: string; day?: string }
   | { kind: 'workbook'; image: string }
   | { kind: 'courseware'; image: string };

@@ -16,7 +16,7 @@ import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
-import { coverText, readCover } from '../../memory/textbook-cover.ts';
+import { coverText, readCover, shelfCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
 import { learnedBook } from '../learned.ts';
@@ -43,8 +43,14 @@ export async function bookReady(ws: Workspace, tutor: string, now: Date): Promis
 /** 首页先给册名和已存封面，没画过的由孩子端空闲时画 PDF 第一页。 */
 async function bookCover(ws: Workspace, tutor: string, book: string): Promise<KidCover> {
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  const got = await readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book);
-  return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}) };
+  const [original, art] = await Promise.all([
+    readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book),
+    shelfCover(ws.paths.textbooks, book),
+  ]);
+  const url = '/api/kid/textbook/cover?b=' + encodeURIComponent(book);
+  return { kind: 'book', book, ...coverText(book, subject ?? null),
+    ...(original ? { image: url + '&v=' + original.key } : {}),
+    ...(art ? { shelfImage: url + '&shelf=' + art.key } : {}) };
 }
 
 /** 这位老师可用的照片册；多个 activity 同名的册只列一次。 */

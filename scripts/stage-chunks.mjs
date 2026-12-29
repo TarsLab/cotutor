@@ -72,6 +72,10 @@ export function checkLessonChunks(raw) {
   // 小数预览共享数字图元。抄表与分组共享原格排法，不应经统计试做带入其他题的表头。
   checkControls('mark', '标记控件', extensions);
   checkControls('layout', '答格排版', extensions);
+  // 配餐和调查各自记笔。小数涂色只借用等份图，移取周长才单独取尺，旧量角器与射线分开。
+  checkControls('notes', '笔记控件', extensions);
+  checkControls('color', '涂色控件', extensions);
+  checkControls('measure', '测量控件', extensions);
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

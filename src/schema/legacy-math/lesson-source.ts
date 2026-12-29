@@ -4,6 +4,9 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { noteLayout } from '../book-math-notes.ts';
+import { colorLayout } from '../book-math-color.ts';
+import { measureLayout } from '../book-math-measure.ts';
 import { markLayout } from '../book-math-marks.ts';
 import { fieldLayout, layoutTrial } from '../book-math-layout.ts';
 import { pairedTurn, selectLayout } from '../book-math-select.ts';
@@ -272,6 +275,13 @@ export const legacyPart = z.strictObject({
       return !calculator && !!coupled === paired && instrument.modes.length === 1 && drawingLayout(tool) === view.layout &&
         blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
           slot.codec === 'drawing@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
+    }
+    if (view.kind === 'notes' || view.kind === 'color' || view.kind === 'measure') {
+      if (calculator || coupled || instrument.modes.length !== 1) return false;
+      const layout = { notes: noteLayout, color: colorLayout, measure: measureLayout }[view.kind];
+      return layout(tool, blanks) === view.layout && blanks.length === answer.slots.length &&
+        answer.slots.every((slot, i) => 'entry' in slot && slot.codec === view.kind + '@1' &&
+          slot.entry === blanks[i].kind && slot.label === blanks[i].label);
     }
     if (view.kind === 'mark' || view.kind === 'layout') {
       if (calculator || !!coupled !== (tool.kind === 'regroup')) return false;

@@ -7,6 +7,9 @@ import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teachi
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
 import type { SelectSlot, ActionSlot, PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import { noteLayouts } from '../src/schema/book-math-notes.ts';
+import { colorLayouts } from '../src/schema/book-math-color.ts';
+import { measureLayouts } from '../src/schema/book-math-measure.ts';
 import { markLayouts } from '../src/schema/book-math-marks.ts';
 import { fieldLayouts } from '../src/schema/book-math-layout.ts';
 import { selectLayouts, type SelectLayout } from '../src/schema/book-math-select.ts';
@@ -14,7 +17,7 @@ import { actionLayouts, type ActionLayout } from '../src/schema/book-math-action
 import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-preview.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
-import { markNames, layoutNames, selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
+import { noteNames, colorNames, measureNames, markNames, layoutNames, selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -448,6 +451,37 @@ const combined = [...marks, ...layouts].map(old => {
 });
 assert.equal(paperMode([...combined, ...selections]), 'basic');
 assert.ok(instrumentPaper(combined));
+// 记录板用独立草稿，移取周长还需图尺。旧量角器和射线的分流不能改。
+const noteRows = [question('pace', ['choice'], false), question('tunnel', ['choice', 'choice'], false),
+  question('areaStrip', Array(3).fill('digits'), false), withTool('paperArea', {task:'格点六边形'}, ['decimalKeys']),
+  question('localWeek', ['digits'], false), withTool('lunchTray', {mode:'配餐'}, ['lunchCodes']),
+  question('lunchPoll', ['digits', 'choice'], false), question('twoKinds', Array(4).fill('digits'), false),
+  withTool('batchScale', {material:'米'}, ['text'])];
+const paintRows = [question('decimalTrack', ['scalePoints'], false), question('decimalPaint', ['decimalFill'], false),
+  withTool('areaRuler', {drawOnly:true}, ['rulerFoot']), question('areaPaint', ['paintedArea', ...Array(3).fill('decimalKeys')], false),
+  withTool('chancePaint', {mode:'球'}, ['chanceFill'])];
+const rulers = [withTool('ruler', {asks:['segment']}, ['segment']), withTool('perimeter', {mode:'周长'}, ['digits'])];
+assert.deepEqual(noteRows.flatMap(noteNames), noteLayouts);
+assert.deepEqual(paintRows.flatMap(colorNames), colorLayouts);
+assert.deepEqual(rulers.flatMap(measureNames), measureLayouts);
+assert.deepEqual(measureNames(question('protractor', ['ray'], true)), ['protractor']);
+assert.deepEqual(measureNames(question('protractor', ['digits'], true)), []);
+const transfer = withTool('perimeter', {mode:'移取'}, ['segment']);
+assert.deepEqual(measureNames(transfer), ['perimeter','ruler']);
+const activities = [...noteRows, ...paintRows, ...rulers, transfer].map(old => {
+  const kind = noteNames(old).length ? 'notes' : colorNames(old).length ? 'color' : 'measure';
+  const slots = old.blanks.map(({kind: entry, label}, i) => ({name: 's' + (i+1), codec: kind + '@1', entry, label}));
+  const views = [{kind, layout: old.tool.kind, bind: slots.map(s => s.name)}];
+  const now = {...old, answer: {version: 1, slots, views}} as MathPart;
+  assert.deepEqual(paperCapabilities(old), [kind]);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  for (const names of [noteNames, colorNames, measureNames]) assert.deepEqual(names(old), names(now));
+  return now;
+});
+assert.equal(paperMode([...activities, ...combined]), 'basic');
+assert.ok(instrumentPaper(activities));
+let noteLoads = 0, colorLoads = 0, measureLoads = 0;
 let markLoads = 0, layoutLoads = 0;
 let selectLoads = 0;
 let actionLoads = 0;
@@ -464,6 +498,9 @@ const controls = paperFeatures({
   shapes: async () => { shapeLoads++; return '填绘'; },
   table: async () => { tableLoads++; return '表格'; },
   preview: async () => { previewLoads++; return '联动预览'; },
+  notes: async () => { noteLoads++; return '记录'; },
+  color: async () => { colorLoads++; return '涂色'; },
+  measure: async () => { measureLoads++; return '测量'; },
   mark: async () => { markLoads++; return '标记'; },
   layout: async () => { layoutLoads++; return '版式'; },
   select: async () => { selectLoads++; return '选择'; },
@@ -543,6 +580,13 @@ assert.deepEqual([markLoads, layoutLoads], [1, 0]);
 await controls.preload([...combined, ...selectMix]);
 assert.ok(controls.ready(combined));
 assert.deepEqual([markLoads, layoutLoads], [1, 1]);
+assert.deepEqual([noteLoads, colorLoads, measureLoads], [0, 0, 0]);
+await controls.preload([activities[0]]);
+assert.ok(!controls.ready(activities));
+assert.deepEqual([noteLoads, colorLoads, measureLoads], [1, 0, 0]);
+await controls.preload([...activities, ...combined]);
+assert.ok(controls.ready(activities));
+assert.deepEqual([noteLoads, colorLoads, measureLoads], [1, 1, 1]);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

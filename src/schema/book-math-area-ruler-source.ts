@@ -1,4 +1,5 @@
 /** 保证尺的刻度与题图共用一份整数毫米尺寸。画在延长线上的高也经过原图的对顶点。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {rulerNames,rulerAnswers,rulerInfo,type AreaRuler} from './book-math-area-ruler.ts';
@@ -17,7 +18,7 @@ export function areaRulerProblem(t:AreaRuler,blanks:MathBlank[],demo:string[],ke
   if(t.identify){
     if(blanks.length!==3||keys.length!==3||demo.join('|')!==w.demo.join('|')||
        blanks.some((b,i)=>b.kind!=='choice'||!!b.many!==(i===0)||
-        b.choices.join()!==(i===0?'AB,BC,CD,DA':'两底,两腰')||keys[i].join()!==w.keys[i]))
+        !sameMathValues(b.choices,i===0?['AB','BC','CD','DA']:['两底','两腰'])||keys[i].join()!==w.keys[i]))
       return '点出两条平行边，再区分梯形的两底和两腰';
     return;
   }

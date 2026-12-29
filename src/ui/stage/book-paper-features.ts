@@ -8,6 +8,9 @@ import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts'
 import { previewLayout, type PreviewLayout } from '../../schema/book-math-preview.ts';
 import { markTool, type MarkLayout } from '../../schema/book-math-marks.ts';
 import { layoutTool, type FieldLayout } from '../../schema/book-math-layout.ts';
+import { noteTool, type NoteLayout } from '../../schema/book-math-notes.ts';
+import { colorTool, type ColorLayout } from '../../schema/book-math-color.ts';
+import { measureTool, type MeasureLayout } from '../../schema/book-math-measure.ts';
 import { selectTool, type SelectLayout } from '../../schema/book-math-select.ts';
 import { actionTool, type ActionLayout } from '../../schema/book-math-actions.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
@@ -91,6 +94,34 @@ export function layoutNames({ answer, blanks, tool }: MathPart): FieldLayout[] {
   return layout ? [layout] : [];
 }
 
+export function noteNames({ answer, blanks, tool }: MathPart): NoteLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'notes' ? [view.layout] : [];
+  const layout = noteTool(tool, blanks);
+  return layout ? [layout] : [];
+}
+
+export function colorNames({ answer, blanks, tool }: MathPart): ColorLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'color' ? [view.layout] : [];
+  const layout = colorTool(tool, blanks);
+  return layout ? [layout] : [];
+}
+
+// 周长题只在移取线段时再开图尺。旧卷量角器仍供画射线，读数时可以由随书试做替换。
+export function measureNames({ answer, blanks, tool, instrument }: MathPart): (MeasureLayout | 'protractor')[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view && view.kind !== 'measure') return [];
+  if (!view && tool.kind === 'protractor')
+    return blanks[0].kind !== 'ray' && instrument?.modes.some(m => m === 'paper') ? [] : ['protractor'];
+  const layout = view?.layout ?? measureTool(tool, blanks);
+  if (!layout) return [];
+  return layout === 'perimeter' && tool.kind === layout && tool.mode === '移取' ? [layout, 'ruler'] : [layout];
+}
+
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
   // 竖式和图形填绘保持原卷宽度。宽竖式、点阵轮廓或带选项的行需要给工具按钮留边。
@@ -99,7 +130,7 @@ export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) 
     if (view.layout === 'polygon') return true;
   } else if (view?.kind === 'preview') {
     if (widePreview(view.layout)) return true;
-  } else if (view && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
+  } else if (view && view.kind !== 'measure' && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
   return tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
     blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');
 }

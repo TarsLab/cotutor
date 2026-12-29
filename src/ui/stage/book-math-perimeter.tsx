@@ -6,7 +6,6 @@ import { useState } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import type { Span } from '../../schema/book-math-compass.ts';
 import { edgeColor, isReading, middle, perimeterPlot, transport, type Perimeter } from '../../schema/book-math-perimeter.ts';
-import { RulerPaper } from './book-math-ruler.tsx';
 import './book-math-paper-cut.css';
 
 const ink='#214d63',red='#bc4c1c';
@@ -71,21 +70,18 @@ export function PerimeterPicture({tool:t,step,fraction,reading=false}:{tool:Peri
     {both&&complete&&<path d={'M'+stand[1][0]+' 201V305'} stroke={red} strokeDasharray="6 6" strokeWidth="2.5"/>}
   </>;
 }
-export function PerimeterLab({tool,id,ink,disabled,onChange}:{tool:Perimeter;id?:string;ink:Point[][];disabled:boolean;onChange(p:Point[][]):void}){
+export function PerimeterLab({tool}:{tool:Perimeter}){
   const [x,set]=useState(0),n=perimeterPlot(tool).legs.length,k=Math.floor(x/100);
   const measure=isReading(tool);
-  return <>
-    <div className="bk-cutout" data-paper-nav="">
-      <svg viewBox="0 0 800 340" role="img" aria-label={measure?'逐边量长度':'移取各边的长度'}>
-        <PerimeterPicture tool={tool} reading step={x===n*100?n+1:Math.ceil(x/100)} fraction={x>0&&x%100===0?1:x/100-k}/>
-      </svg>
-      <div>
-        <button type="button" onClick={()=>set(0)}>从头量</button>
-        <input type="range" aria-label="移动量得的边" min="0" max={n*100} value={x} onChange={e=>set(+e.currentTarget.value)}/>
-        <button type="button" disabled={k>=n} onClick={()=>set(100*(k+1))}>{k>=n?'量完了':
-          tool.mode==='量面积'?(k===0?'量长':'量宽'):(measure?'量':'接')+(tool.other?(k<tool.points.length?'左图':'右图'):'')+'第'+(k>=tool.points.length?k-tool.points.length+1:k+1)+'条'}</button>
-      </div>
+  return <div className="bk-cutout" data-paper-nav="">
+    <svg viewBox="0 0 800 340" role="img" aria-label={measure?'逐边量长度':'移取各边的长度'}>
+      <PerimeterPicture tool={tool} reading step={x===n*100?n+1:Math.ceil(x/100)} fraction={x>0&&x%100===0?1:x/100-k}/>
+    </svg>
+    <div>
+      <button type="button" onClick={()=>set(0)}>从头量</button>
+      <input type="range" aria-label="移动量得的边" min="0" max={n*100} value={x} onChange={e=>set(+e.currentTarget.value)}/>
+      <button type="button" disabled={k>=n} onClick={()=>set(100*(k+1))}>{k>=n?'量完了':
+        tool.mode==='量面积'?(k===0?'量长':'量宽'):(measure?'量':'接')+(tool.other?(k<tool.points.length?'左图':'右图'):'')+'第'+(k>=tool.points.length?k-tool.points.length+1:k+1)+'条'}</button>
     </div>
-    {tool.mode==='移取'&&id&&<RulerPaper tool={{kind:'empty',limit:tool.limit}} {...{id,ink,disabled,onChange}}/>}
-  </>;
+  </div>;
 }

@@ -13,6 +13,9 @@ import { actionLayouts } from '../src/schema/book-math-actions.ts';
 import { selectLayouts } from '../src/schema/book-math-select.ts';
 import { markLayouts } from '../src/schema/book-math-marks.ts';
 import { fieldLayouts } from '../src/schema/book-math-layout.ts';
+import { noteLayouts } from '../src/schema/book-math-notes.ts';
+import { colorLayouts } from '../src/schema/book-math-color.ts';
+import { measureLayouts } from '../src/schema/book-math-measure.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -44,7 +47,23 @@ const lessons = {
   'shade.js': entry('book-math-shade', 'pieces.js'),
   'outline.js': entry('book-math-polygon'),
   'pieces.js': entry('book-math-pieces'),
-  'color.js': entry('math-paper/color', 'pieces.js'),
+  'color.js': { ...entry('math-paper/color'), imports: [
+    { path: 'paint.js', kind: 'dynamic-import' }, { path: 'track-lab.js', kind: 'dynamic-import' },
+  ] },
+  'paint.js': entry('book-math-decimal-paint', 'pieces.js'),
+  'track-lab.js': entry('book-math-decimal-track'),
+  'notes.js': { ...entry('math-paper/notes'), imports: [
+    { path: 'tray.js', kind: 'dynamic-import' }, { path: 'poll.js', kind: 'dynamic-import' },
+  ] },
+  'tray.js': entry('book-math-lunch-tray'),
+  'poll.js': entry('book-math-lunch-poll', 'bar.js'),
+  'measure.js': { ...entry('math-paper/measure'), imports: [
+    { path: 'ruler.js', kind: 'dynamic-import' }, { path: 'loop.js', kind: 'dynamic-import' },
+    { path: 'protractor.js', kind: 'dynamic-import' },
+  ] },
+  'ruler.js': entry('book-math-ruler'),
+  'loop.js': entry('book-math-perimeter'),
+  'protractor.js': entry('book-math-protractor', 'scale.js'),
   'table.js': { ...entry('math-paper/table'), imports: [
     { path: 'dice.js', kind: 'dynamic-import' }, { path: 'bar.js', kind: 'dynamic-import' },
   ] },
@@ -156,10 +175,27 @@ for (const [file, target, error] of [
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
     'via.js': entry('shared-fields', target) }), error);
 }
+// 调查读条形图，移取周长才用到图尺。量角器供旧卷，不能随通用射线接入。
+assert.throws(() => checkLessonChunks({ ...lessons, 'notes.js': entry('math-paper/notes') }), /笔记控件缺少按需入口/);
+assert.throws(() => checkLessonChunks({ ...lessons, 'color.js': entry('math-paper/color') }), /涂色控件缺少按需入口/);
+assert.throws(() => checkLessonChunks({ ...lessons, 'measure.js': entry('math-paper/measure') }), /测量控件缺少按需入口/);
+for (const [file, target, error] of [
+  ['notes.js', 'tray.js', /提前加载了笔记控件/], ['poll.js', 'tray.js', /提前加载了笔记控件/],
+  ['table.js', 'tray.js', /提前加载了笔记控件/], ['color.js', 'paint.js', /提前加载了涂色控件/],
+  ['track-lab.js', 'paint.js', /提前加载了涂色控件/], ['shapes.js', 'paint.js', /提前加载了涂色控件/],
+  ['measure.js', 'ruler.js', /提前加载了测量控件/], ['loop.js', 'ruler.js', /提前加载了测量控件/],
+  ['ray.js', 'protractor.js', /提前加载了测量控件/],
+] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('shared-figure', target) }), error);
+}
 // 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
 for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts],
   ['preview', previewLayouts], ['actions', actionLayouts], ['select', selectLayouts],
-  ['mark', markLayouts], ['layout', fieldLayouts]] as const) {
+  ['mark', markLayouts], ['layout', fieldLayouts], ['notes', noteLayouts], ['color', colorLayouts],
+  ['measure', [...measureLayouts, 'protractor']]] as const) {
   const module = 'src/ui/stage/math-paper/' + name + '.tsx';
   const built = buildSync({ entryPoints: [module], bundle: true, splitting: true, format: 'esm', outdir: 'out',
     write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

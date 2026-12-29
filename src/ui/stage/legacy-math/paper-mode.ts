@@ -8,10 +8,14 @@ import { tableLayouts } from '../../../schema/book-math-table.ts';
 import { previewLayouts } from '../../../schema/book-math-preview.ts';
 import { selectLayouts } from '../../../schema/book-math-select.ts';
 import { actionLayouts } from '../../../schema/book-math-actions.ts';
+import { noteLayouts } from '../../../schema/book-math-notes.ts';
+import { colorLayouts } from '../../../schema/book-math-color.ts';
+import { measureLayouts } from '../../../schema/book-math-measure.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
-import { actionNames, controlSideRoom, layoutNames, markNames, previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
+import { actionNames, colorNames, controlSideRoom, layoutNames, markNames, measureNames, noteNames,
+  previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -27,14 +31,12 @@ const native = {
   preview: [...previewLayouts],
   select: [...selectLayouts],
   table: [...tableLayouts],
-  notes: [
-    'paperArea', 'pace', 'tunnel', 'areaStrip', 'localWeek', 'lunchTray', 'lunchPoll', 'twoKinds', 'batchScale',
-  ],
+  notes: [...noteLayouts],
   place: ['placeValue'],
   drawing: [...drawingLayouts],
   actions: [...actionLayouts],
-  color: ['decimalTrack', 'decimalPaint', 'areaRuler', 'areaPaint', 'chancePaint'],
-  measure: ['protractor', 'perimeter', 'ruler'],
+  color: [...colorLayouts],
+  measure: ['protractor', ...measureLayouts],
 } satisfies Record<string, MathTool['kind'][]>;
 type Native = keyof typeof native;
 const inputs = new Map<MathTool['kind'], Native>();
@@ -46,14 +48,16 @@ export type PaperCapability = Native | 'columns' | 'layout' | 'calculator' | 'li
 
 // 相同教具可能只有普通手写、选择或键盘。按本问实际显示的控件分流。
 function nativeInput(part: MathPart) {
-  const { tool, blanks, instrument } = part;
+  const { tool, instrument } = part;
   // 只有不读写原笔的独立试做能被程序替换。作图、听数、联动预览仍须保留宿主入口。
   const capability = inputs.get(tool.kind);
   if (capability === 'preview') return previewNames(part).length ? capability : undefined;
   if (capability === 'select') return selectNames(part).length ? capability : undefined;
   if (capability === 'actions') return actionNames(part).length ? capability : undefined;
-  if (instrument?.modes.some(m => m === 'paper') &&
-      (capability === 'trials' || tool.kind === 'protractor' && blanks[0].kind !== 'ray')) return;
+  if (capability === 'notes') return noteNames(part).length ? capability : undefined;
+  if (capability === 'color') return colorNames(part).length ? capability : undefined;
+  if (capability === 'measure') return measureNames(part).length ? capability : undefined;
+  if (capability === 'trials' && instrument?.modes.some(m => m === 'paper')) return;
   switch (tool.kind) {
     case 'rectangle': if (!tool.lab) return; break;
     case 'decimalOrder': if (tool.mode === 'compare') return; break;
@@ -105,7 +109,7 @@ export function instrumentPaper(parts: readonly MathPart[]) {
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const compact = new Set<MathTool['kind']>([
   'mirror', 'paperCut', 'paperCraft', 'rectangle', 'stepShape', 'joinShapes', 'areaGrid', 'unitGrid',
-  'garden', 'tangram', 'compass', 'observe', 'overlay', 'turnSeries', 'perimeter', 'ruler',
+  'garden', 'tangram', 'compass', 'observe', 'overlay', 'turnSeries', ...measureLayouts,
   ...previewLayouts.filter(kind => !widePreview(kind)),
 ]);
 const sideRoom = new Set<MathTool['kind']>([
@@ -121,9 +125,7 @@ export function needsSideRoom(part: MathPart) {
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 export const writtenByTool = new Set<MathBlank['kind']>([
   'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'setLine', 'pairPlot', 'cubeMarks', 'scalePoints',
-  'decimalFill', 'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
-  'lunchCodes', 'rulerFoot', 'latticePath', 'paintedArea',
-  'tileDraft', 'chanceFill', 'bladeInk',
-  'ray', 'segment',
+  'setLine', 'pairPlot', 'cubeMarks',
+  'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
+  'latticePath', 'tileDraft', 'bladeInk',
 ]);

@@ -21,9 +21,15 @@
  * selectValues 每格一列。线段可有多种分组，旋转的方向与角度按同一序号配对，多选按题面顺序存成一个集合。
  * mark@1 一至五格。首步配对、积的小数点、当轮与累计名次。markValues 每格一列，首步、小计、总数按相同下标配套。
  * layout@1 二至九格。统计、运算律、主题树与列举表。layoutValues 每格一列一个值，自选数字举例时按实填验算。
+ * notes@1 一至四格。noteValues 只核对正式填写，实测推算保留多种单位写法，试算与草稿不占格。
+ * color@1 一至五格。colorValues 每格一项依据。数线、画高、涂色与后续读数同问，估面积按实涂重算。
+ * measure@1 一至九格。measureValues 量边后填周长，移取按题面允许的毫米数，量面积保留单位写法。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { NOTE_LIMIT, noteEntries, noteLayouts } from './book-math-notes.ts';
+import { COLOR_LIMIT, colorEntries, colorLayouts } from './book-math-color.ts';
+import { MEASURE_LIMIT, measureEntries, measureLayouts } from './book-math-measure.ts';
 import { MARK_LIMIT, markEntries, markLayouts } from './book-math-marks.ts';
 import { LAYOUT_LIMIT, layoutEntries, fieldLayouts } from './book-math-layout.ts';
 import { SELECT_LIMIT, selectEntries, selectLayouts } from './book-math-select.ts';
@@ -46,6 +52,7 @@ export const PREVIEW_MIN_VERSION = '0.6.26';
 export const ACTIONS_MIN_VERSION = '0.6.27';
 export const SELECT_MIN_VERSION = '0.6.28';
 export const MARK_LAYOUT_MIN_VERSION = '0.6.29';
+export const NOTES_COLOR_MEASURE_MIN_VERSION = '0.6.30';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -164,8 +171,30 @@ const layoutView = z.strictObject({ kind: z.literal('layout'), layout: z.enum(fi
 const layoutAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([layoutSlot]).rest(layoutSlot), views: z.tuple([layoutView]),
 }).refine(ordered, '版式须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer, markAnswer, layoutAnswer]);
+// 一种控件绑定一整问，视图、编码和格型成套生成，不能跨控件混用。
+function boundRow<K extends string, E extends string, L extends string>(
+  kind: K, entries: readonly E[], layouts: readonly L[], limit: number,
+) {
+  const bind = rowBind(limit);
+  const slot = z.strictObject({ name, codec: z.literal(`${kind}@1` as const), label, entry: z.enum(entries) });
+  const view = z.strictObject({ kind: z.literal(kind), layout: z.enum(layouts), bind });
+  const answer = z.strictObject({
+    version: z.literal(1), slots: z.tuple([slot]).rest(slot), views: z.tuple([view]),
+  }).refine(ordered, '须按原格顺序逐一绑定');
+  return { slot, view, bind, answer };
+}
+const notes = boundRow('notes', noteEntries, noteLayouts, NOTE_LIMIT);
+const color = boundRow('color', colorEntries, colorLayouts, COLOR_LIMIT);
+const measure = boundRow('measure', measureEntries, measureLayouts, MEASURE_LIMIT);
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer,
+  markAnswer, layoutAnswer, notes.answer, color.answer, measure.answer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type NoteSlot = z.infer<typeof notes.slot>;
+export type NoteView = z.infer<typeof notes.view>;
+export type ColorSlot = z.infer<typeof color.slot>;
+export type ColorView = z.infer<typeof color.view>;
+export type MeasureSlot = z.infer<typeof measure.slot>;
+export type MeasureView = z.infer<typeof measure.view>;
 export type MarkSlot = z.infer<typeof markSlot>;
 export type MarkView = z.infer<typeof markView>;
 export type LayoutSlot = z.infer<typeof layoutSlot>;
@@ -193,6 +222,10 @@ export type LinksView = z.infer<typeof linksView>;
 
 const point = z.int().min(1).max(12);
 const rowValues = (limit: number) => z.array(z.string().trim().min(1).max(68).regex(/^[^\r\n]+$/)).min(1).max(limit);
+function rowCheck<O extends string>(op: O, bind: ReturnType<typeof rowBind>, limit: number, count: number) {
+  return z.strictObject({ op: z.literal(op), bind, values: z.array(rowValues(count)).min(1).max(limit) })
+    .refine(r => r.values.length === r.bind.length && r.values.every(v => !v.includes('?')), '按格提供可辨认的核对依据');
+}
 export const AnswerCheckSchema = z.strictObject({
   version: z.literal(1),
   rules: z.tuple([z.discriminatedUnion('op', [
@@ -211,6 +244,9 @@ export const AnswerCheckSchema = z.strictObject({
     z.strictObject({ op: z.literal('previewValues'), bind: previewBind, values: z.array(rowValues(32)).min(1).max(PREVIEW_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
         '预览每格须有一列依据，配套答案须等长'),
+    rowCheck('noteValues', notes.bind, NOTE_LIMIT, 8),
+    rowCheck('colorValues', color.bind, COLOR_LIMIT, 1),
+    rowCheck('measureValues', measure.bind, MEASURE_LIMIT, 3),
     z.strictObject({ op: z.literal('markValues'), bind: markBind, values: z.array(rowValues(10)).min(1).max(MARK_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length && !v.includes('?')),
         '标记每格一列，成套答案须等长且可辨认'),
@@ -231,12 +267,13 @@ export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 const versions = [
   ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION,
   DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION, SELECT_MIN_VERSION,
-  MARK_LAYOUT_MIN_VERSION,
+  MARK_LAYOUT_MIN_VERSION, NOTES_COLOR_MEASURE_MIN_VERSION,
 ] as const;
 const level = {
   'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4,
   'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8, 'actions@1': 9, 'select@1': 10,
   'mark@1': 11, 'layout@1': 11,
+  'notes@1': 12, 'color@1': 12, 'measure@1': 12,
 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];

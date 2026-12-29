@@ -49,11 +49,22 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     if (!rule || rule.bind[0] !== slot.name) return;
     if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
         slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1' ||
-        slot.codec === 'select@1' || slot.codec === 'mark@1' || slot.codec === 'layout@1') {
+        slot.codec === 'select@1' || slot.codec === 'mark@1' || slot.codec === 'layout@1' ||
+        slot.codec === 'notes@1' || slot.codec === 'color@1' || slot.codec === 'measure@1') {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      if (rule.op === 'markValues' || rule.op === 'layoutValues') {
+      if (rule.op === 'noteValues' || rule.op === 'colorValues' || rule.op === 'measureValues') {
+        const kind = { noteValues: 'notes', colorValues: 'color', measureValues: 'measure' }[rule.op];
+        if (!('layout' in view) || view.kind !== kind || view.layout !== part.tool.kind ||
+            slot.codec !== kind + '@1' || part.coupled) return;
+        // 只有实测换算、长宽面积的单位写法和移取误差允许多值。各列独立，具体值由原题逐项验算。
+        const tool = part.tool;
+        if (tool.kind !== 'batchScale' && rule.values.some((v, j) => v.length !== 1 &&
+            !(tool.kind === 'perimeter' && (tool.mode === '移取' ||
+              tool.mode === '量面积' && part.blanks[j].kind === 'text')))) return;
+        columns.push(...rule.values);
+      } else if (rule.op === 'markValues' || rule.op === 'layoutValues') {
         const kind = rule.op === 'markValues' ? 'mark' : 'layout';
         if (!('layout' in view) || view.kind !== kind || view.layout !== part.tool.kind || slot.codec !== kind + '@1') return;
         // 配对首步可以任选，但小计和总数必须出自同一次选择。总数相同也要逐组保留。

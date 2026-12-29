@@ -1,19 +1,53 @@
-/** 量尺和量角器在作图时写入线段或射线，读取数字时保留原来的刻度操作。 */
+/**
+ * 图尺和周长图按题加载。只有移取周长时还需要图尺接收线段。旧量角器供未声明的
+ * 量角和作图使用，新射线控件通过独立入口加载。
+ */
 import type { Row } from './types.ts';
-import { ProtractorLab } from '../book-math-protractor.tsx';
-import { RulerPaper } from '../book-math-ruler.tsx';
-import { PerimeterLab } from '../book-math-perimeter.tsx';
+import type { MathBlank } from '../../../schema/book-math-part.ts';
+import type { MeasureLayout } from '../../../schema/book-math-measure.ts';
+import { measureNames, paperFeatures } from '../book-paper-features.ts';
 
-export function before({ part, id, write, input }: Row) {
-  const { at, disabled } = input;
-  return <>
-    {part.tool.kind === 'protractor' && <ProtractorLab tool={part.tool}
-      id={part.blanks[0]?.kind==='ray'?id:undefined}
-      disabled={disabled} ink={part.blanks[0]?.kind==='ray'?at(id):[]}
-      onChange={write}/>}
-    {part.tool.kind === 'perimeter' && <PerimeterLab tool={part.tool} {...{ id, disabled }}
-      ink={at(id)} onChange={write}/>}
-    {part.tool.kind === 'ruler' && <RulerPaper tool={part.tool} id={id}
-      ink={at(id)} disabled={disabled} onChange={write}/>}
-  </>;
+const modules = {
+  ruler: () => import('../book-math-ruler.tsx'),
+  perimeter: () => import('../book-math-perimeter.tsx'),
+  protractor: () => import('../book-math-protractor.tsx'),
+};
+type Kind = MeasureLayout | 'protractor';
+type Board<K extends Kind> = Awaited<ReturnType<(typeof modules)[K]>>;
+const boards = paperFeatures<Kind, Board<Kind>>(modules, measureNames);
+export const { ready, preload } = boards;
+
+function loaded<K extends Kind>(kind: K) {
+  return boards.loaded.get(kind) as Board<K>;
+}
+
+export function before({ part, id, ids, write, input: { at, disabled } }: Row) {
+  const { tool, answer, blanks: [blank] } = part;
+  const [layout] = measureNames(part);
+  if (layout !== tool.kind || answer && answer.views[0].bind.length !== ids.length)
+    throw Error('测量布局与原格不符');
+  switch (tool.kind) {
+    case 'protractor': {
+      const { ProtractorLab } = loaded(tool.kind);
+      const draw = blank.kind === 'ray';
+      return <ProtractorLab tool={tool} disabled={disabled} id={draw ? id : undefined}
+        ink={draw ? at(id) : []} onChange={write}/>;
+    }
+    case 'perimeter': {
+      const { PerimeterLab } = loaded(tool.kind);
+      const Ruler = tool.mode === '移取' ? loaded('ruler').RulerPaper : undefined;
+      return <>
+        <PerimeterLab tool={tool}/>
+        {Ruler && <Ruler tool={{ kind: 'empty', limit: tool.limit }} {...{ id, disabled }} ink={at(id)} onChange={write}/>}
+      </>;
+    }
+    case 'ruler': {
+      const { RulerPaper } = loaded(tool.kind);
+      return <RulerPaper {...{ tool, id, disabled }} ink={at(id)} onChange={write}/>;
+    }
+  }
+}
+
+export function cell(_row: Row, _index: number, blank: MathBlank) {
+  if (blank.kind === 'segment' || blank.kind === 'ray') return null;
 }

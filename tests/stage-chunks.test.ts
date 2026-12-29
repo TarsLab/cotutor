@@ -31,7 +31,10 @@ const lessons = {
   'guide.js': entry('book-lesson-guide'),
   'paper.js': entry('book-lesson-paper'),
   'picture.js': entry('legacy-math/book-math-lesson-picture', 'drawing.js'),
-  'fields.js': entry('book-math-lesson-paper', 'basic.js'),
+  'compatibility.js': {
+    entryPoint: 'src/ui/stage/legacy-math/paper-mode.ts',
+    inputs: { 'src/ui/stage/legacy-math/paper-mode.ts': { bytesInOutput: 1 } }, imports: [],
+  },
   'explore.js': entry('book-explore-guide'),
   'study.js': entry('book-study-guide'),
   'multiples.js': entry('book-multiples-picture'),
@@ -223,21 +226,24 @@ for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts]
   const controls = registry.imports.filter(i => i.kind === 'dynamic-import').map(i => i.path);
   assert.equal(new Set(controls).size, layouts.length);
 }
-// 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张专用卷。
+// 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张答卷。
 const ray = buildSync({ entryPoints: ['src/ui/stage/math-paper/ray.tsx'], bundle: true,
   write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });
 const rayInputs = Object.keys(ray.metafile.inputs);
 assert.ok(rayInputs.includes('src/ui/stage/book-math-scale.tsx'));
 assert.deepEqual(rayInputs.filter(path => path.includes('/legacy-math/') ||
-  /\/stage\/(?:book-math-(?:protractor|lesson-paper)|math-paper\/measure)\.tsx$/.test(path)), []);
+  /\/stage\/(?:book-instrument-paper|book-math-protractor|math-paper\/measure)\.tsx$/.test(path)), []);
 for (const [file, name, spec] of [
   ['shared.js', 'book', 'guide.js'],
   ['guide.js', 'book-lesson-guide', 'explore.js'],
   ['guide.js', 'book-lesson-guide', 'study.js'],
   ['guide.js', 'book-lesson-guide', 'multiples.js'],
   ['guide.js', 'book-lesson-guide', 'track.js'],
-  ['fields.js', 'book-math-lesson-paper', 'links.js'],
-  ['fields.js', 'book-math-lesson-paper', 'drawing.js'],
+  ['basic.js', 'book-instrument-paper', 'links.js'],
+  ['basic.js', 'book-instrument-paper', 'trials.js'],
+  ['basic.js', 'book-instrument-paper', 'compatibility.js'],
+  ['ray.js', 'math-paper/ray', 'compatibility.js'],
+  ['trials.js', 'math-paper/trials', 'basic.js'],
   ['links.js', 'math-paper/links', 'columns.js'],
   ['guide.js', 'book-lesson-guide', 'scratch.js'],
   ['guide.js', 'book-lesson-guide', 'illustration.js'],
@@ -248,14 +254,14 @@ for (const [file, name, spec] of [
   ['basic.js', 'book-instrument-paper', 'drawing.js'],
   ['basic.js', 'book-instrument-paper', 'ray.js'],
   ['shared.js', 'book', 'ray.js'],
-  ['fields.js', 'book-math-lesson-paper', 'ray.js'],
-  ['ray.js', 'math-paper/ray', 'fields.js'],
+  ['ray.js', 'math-paper/ray', 'basic.js'],
   ['ray.js', 'math-paper/ray', 'links.js'],
-  ['picture.js', 'legacy-math/book-math-lesson-picture', 'fields.js'],
-  ['fields.js', 'book-math-lesson-paper', 'picture.js'],
+  ['picture.js', 'legacy-math/book-math-lesson-picture', 'basic.js'],
+  ['basic.js', 'book-instrument-paper', 'picture.js'],
 ]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);
 assert.throws(() => checkLessonChunks({ ...lessons, 'picture.js': entry('other') }), /缺少按需入口/);
-checkLessonChunks({ ...lessons, 'fields.js': entry('book-math-lesson-paper', 'basic.js') });
+assert.throws(() => checkLessonChunks({ ...lessons, 'trials.js': entry('other') }), /缺少按需入口/);
+assert.throws(() => checkLessonChunks({ ...lessons, 'compatibility.js': entry('other') }), /缺少按需入口/);
 for (const name of ['book-tool-runtime', 'book-program-runtime', 'teaching-frame', 'teaching-tree']) {
   const runtime = { ...entry('book'), inputs: { [`src/ui/stage/${name}.ts`]: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': runtime }), /提前加载/);

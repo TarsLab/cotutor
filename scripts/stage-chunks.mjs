@@ -17,7 +17,7 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
   return seen;
 }
 
-// 跟学、答卷和逐问画法各有按需入口。纯随书答卷无需内置实验组件，混排答卷可复用随书答格。
+// 跟学、答卷和逐问画法各有按需入口。新旧卷共用答卷入口。旧题面识别、独立试做和作答控件分别按需加载。
 export function checkLessonChunks(raw) {
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
   // 逐问布局推算只用于制稿、装包和家庭服务核对，按需分片也只读取绑定好的教具编排。
@@ -27,13 +27,14 @@ export function checkLessonChunks(raw) {
         throw Error(file + ' 包含教具推演规则 ' + input);
     }
   }
-  const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/book-math-lesson-picture', 'book-math-lesson-paper', 'book-math-scratch', 'book-lesson-picture'];
+  const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/book-math-lesson-picture', 'book-instrument-paper', 'book-math-scratch', 'book-lesson-picture'];
   function entryOf(name) {
     const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
     if (!entry) throw Error(name + ' 缺少按需入口');
     return entry;
   }
   const entries = panels.map(entryOf);
+  const [guide, , picture, paper] = entries;
   // 读题探究、猜算式和倍数总结没有随书脚本，仍应各自按需打开。
   for (const name of ['book-explore-guide', 'book-study-guide', 'book-multiples-picture']) entryOf(name);
   const capability = input => input?.includes('/stage/math-paper/') && input.endsWith('.tsx');
@@ -84,31 +85,31 @@ export function checkLessonChunks(raw) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)
       throw Error('藏宝图只需要北向标，不应提前加载校园选点');
   }
-  const basic = js.find(file => raw[file].entryPoint?.endsWith('/stage/book-instrument-paper.tsx'));
-  if (!basic) throw Error('book-instrument-paper 缺少按需入口');
+  entryOf('math-paper/trials');
+  const compatibility = js.find(file => raw[file].entryPoint?.endsWith('/stage/legacy-math/paper-mode.ts'));
+  if (!compatibility) throw Error('旧题面识别缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
-  for (const root of [...roots, ...entries, basic, ...extensions]) {
+  for (const root of [...roots, ...entries, compatibility, ...extensions]) {
     const extension = extensions.includes(root);
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
         if (lazy.has(root) && boards.has(input)) throw Error(raw[root].entryPoint + ' 提前加载了作图画板 ' + input);
         if (capability(input) && input !== raw[root].entryPoint ||
-            root === entries[0] && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
+            root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
-        if (root !== entries[2] && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
-            input.includes('/stage/legacy-math/') && !((root === entries[3] || extension) && input.endsWith('/legacy-math/paper-mode.ts'))))
+        if (root !== picture && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
+            input.includes('/stage/legacy-math/') && !(root === compatibility && input === raw[root].entryPoint)))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
         // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
         if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
-        // QuickJS 和帧校验只在教具首次打开时加载。通用答卷可与混排答卷共享行和控件。
-        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame|teaching-tree)\.ts$/.test(input) ||
-            (input.endsWith('/stage/book-instrument-paper.tsx') && root !== basic && root !== entries[3]))
+        // QuickJS 和帧校验只在教具首次打开时加载。
+        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame|teaching-tree)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
         const math = /\/stage\/book-math-.*\.tsx$/.test(input);
-        if ((panel >= 0 && entries[panel] !== root) || (math && panel < 0 && !extension && (root === entries[3] || !entries.slice(2).includes(root))))
+        if ((panel >= 0 && entries[panel] !== root) || (math && panel < 0 && !extension && (root === paper || !entries.slice(2).includes(root))))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
       }
     }

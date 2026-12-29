@@ -93,6 +93,7 @@ export function fields({ part: { tool } }: Row) {
   if (tool.kind === 'cubeViews' && tool.mode === '出题') return null;
 }
 
-export function cell({ part }: Row, _index: number, blank: MathBlank) {
-  if (part.answer && blank.kind !== 'choice' && blank.kind !== 'digits' && blank.kind !== 'decimalKeys') return null;
+// 画板已经写入的格不再显示第二个输入框。旧积木题还会在画板下另放一格连线。
+export function cell(_row: Row, _index: number, blank: MathBlank) {
+  if (blank.kind !== 'choice' && blank.kind !== 'digits' && blank.kind !== 'decimalKeys' && blank.kind !== 'links') return null;
 }

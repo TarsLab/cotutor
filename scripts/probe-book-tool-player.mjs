@@ -66,7 +66,7 @@ const trialSource = `({picture,part,event,state,params}) => {
 }`;
 const { outputFiles } = await build({
   plugins: [{name: 'load-check', setup(b) {
-    b.onLoad({ filter: /(?:book-(?:math-lesson-(?:picture|paper)|lesson-picture)|math-paper\/\w+)\.tsx$/ }, async ({path}) => ({
+    b.onLoad({ filter: /(?:book-(?:math-lesson-picture|instrument-paper|lesson-picture)|math-paper\/\w+)\.tsx$/ }, async ({path}) => ({
       loader: 'tsx', contents: await readFile(path, 'utf8') + '\n(globalThis.panels ??= []).push(' + JSON.stringify(path.split('/').at(-1)) + ')',
     }));
   }}],
@@ -122,7 +122,7 @@ const { outputFiles } = await build({
       const module = usePaperModule(plan);
       const [ink,set] = useState({});
       window.answers = ink;
-      return module && <module.MathLessonPaper plan={plan} groups={[[1],[2],[3],[4]]} disabled={false}
+      return module && <module.MathLessonPaper plan={plan} zone="9-1" groups={[[1],[2],[3],[4]]} disabled={false}
         at={id=>ink[id]??[]} change={(id,data)=>set({...ink,[id]:data})}/>;
     }
     window.mixed = () => root.render(<BookResources query="b=sample&generation=rev&page=9&id=mixed"><Mixed/></BookResources>);
@@ -130,13 +130,23 @@ const { outputFiles } = await build({
     const calc = { tool:{kind:'tiles'}, prompt:'输入', blanks:[{kind:'longDigits',label:'长数'}] };
     const ratio = { tool:{kind:'fraction',asks:['top','bottom']}, prompt:'分数',
       blanks:['分子','分母'].map(label=>({kind:'digits',label})) };
-    const sheets = [[plan.parts[2],calc],[ratio,calc]].map(parts=>({layout:'mathLesson',parts,starts:[0,1]}));
+    // 同一张卷保留旧试做、旧图上连线和新版配对。旧连线不受新版一一配对的交卷限制。
+    const rods = { tool:{kind:'stickTriangle',lengths:[3,4,5]},prompt:'试摆',blanks:[choice] };
+    const dots = ['甲','乙','丙','丁'].map((name,i)=>({name,x:i%2?600:200,y:i<2?80:260}));
+    const graph = {dots,split:2,label:'连线'};
+    const network = {tool:{kind:'tiles'},prompt:'连一连',blanks:[{...graph,kind:'links',rule:'match',unique:true}]};
+    const match = {...network,instrument:{...treeSpec,modes:['guide']},answer:{version:1,
+      slots:[{...graph,name:'line',codec:'links@1'}],views:[{kind:'links',bind:['line']}]}};
+    const sheets = [[plan.parts[2],calc],[ratio,calc],[rods,network,match]].map(parts=>({
+      layout:'mathLesson',parts,starts:parts.map((_,i)=>i)}));
     function Sheet({index}) {
       const plan = sheets[index], module = usePaperModule(plan);
       const [ink,set] = useState({});
       window.answers = ink;
       if (!module) return null;
-      return <module.MathLessonPaper plan={plan} zone="sheet" groups={index ? [['a','b'],['c']] : [['a'],['c']]}
+      const groups = index === 2 ? [['a'],['b'],['c']] : index ? [['a','b'],['c']] : [['a'],['c']];
+      window.checked = [...module.paperFields(plan,groups).checks.keys()];
+      return <module.MathLessonPaper plan={plan} zone="9-2" groups={groups}
         field={(g,i)=><span data-digit={i}/>} disabled={false} at={id=>ink[id]??[]}
         change={(id,data)=>set({...ink,[id]:data})}/>;
     }
@@ -314,17 +324,33 @@ try {
   await row(3).locator('[data-paper-cell]').first().click();
   await row(3).getByRole('button', {name:'3',exact:true}).click();
   assert.ok(await page.evaluate(() => window.answers[4]?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels ?? []), []);
+  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx']);
   await page.evaluate(() => window.sheet(0));
   await row(1).getByRole('button', {name:'7',exact:true}).click();
   await row(0).getByRole('button', {name:'右'}).click();
   assert.ok(await page.evaluate(() => window.answers.c?.length && window.answers.a?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-math-lesson-paper.tsx','calculator.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','calculator.tsx']);
   await page.evaluate(() => window.sheet(1));
   await row(0).locator('.bk-math-pair').waitFor();
   assert.equal(await row(0).locator('[data-digit]').count(), 2);
   assert.deepEqual(await page.evaluate(() => window.answers), {});
-  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-math-lesson-paper.tsx','calculator.tsx','pairs.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-instrument-paper.tsx','calculator.tsx','pairs.tsx']);
+  await page.evaluate(() => window.sheet(2));
+  await row(0).getByRole('button', {name:'试摆小棒'}).click();
+  await row(0).getByRole('button', {name:'往中间转'}).click();
+  assert.equal(await row(0).getByRole('slider').inputValue(),'100');
+  assert.deepEqual(await page.evaluate(() => window.answers), {});
+  assert.deepEqual(await page.evaluate(() => window.checked), ['c']);
+  for (const n of [1,2]) {
+    const points = row(n).locator('[data-link-index]');
+    await points.first().click();
+    await points.nth(2).click();
+  }
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.answers).sort()), ['b','c']);
+  assert.deepEqual(await page.evaluate(() => window.panels.splice(0).sort()), ['links.tsx','match.tsx','trials.tsx']);
+  await page.evaluate(() => window.sheet(1));
+  await row(0).locator('.bk-math-pair').waitFor();
+  assert.deepEqual(await page.evaluate(() => [window.checked,window.answers,window.panels]), [[],{},[]]);
   const oldCount = calls.length;
   await lesson('objects', true);
   await page.locator('.bk-roll-current .bk-page-action').waitFor();

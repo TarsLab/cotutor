@@ -12,18 +12,10 @@ export function useScratch(frame: LessonFrame) {
   const tool = frame.picture.kind === 'mathLesson' ? frame.picture.tool : undefined;
   return useDraft(!!frame.demo && (tool?.kind === 'studyMap' || tool?.kind === 'dayClock' || tool?.kind === 'almanac'));
 }
-export const useMathPaper = moduleLoader(() => import('./book-math-lesson-paper.tsx'));
-
-const useLegacyMode = moduleLoader(() => import('./legacy-math/paper-mode.ts'));
-const useInstrumentPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
+const useMathPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
 
 export function usePaperModule(plan?: MathLessonPlan) {
-  const basic = useInstrumentPaper(!!plan);
-  const mode = plan && basic?.paperMode(plan.parts);
-  const legacy = useLegacyMode(mode === 'legacy');
-  const generic = mode === 'basic' || !!(legacy && plan && legacy.instrumentPaper(plan.parts));
-  const custom = useMathPaper(mode === 'custom' || !!legacy && !generic);
-  const paper = generic ? basic : custom;
+  const paper = useMathPaper(!!plan);
   const parts = plan?.parts;
   const waiting = !!paper && !!parts && !paper.ready(parts);
   const [result, setResult] = useState<{ parts: MathLessonPlan['parts']; failed: boolean }>();
@@ -37,14 +29,14 @@ export function usePaperModule(plan?: MathLessonPlan) {
     });
     return () => { active = false; };
   }, [paper, parts, waiting]);
-  if (basic === null || legacy === null || waiting && result?.failed && result.parts === parts) return null;
+  if (waiting && result?.failed && result.parts === parts) return null;
   if (waiting) return;
   return paper;
 }
 
 // 整册探针逐帧同步量取答卷，须在开始前备齐可能命中的入口。
 export function preloadMathPaper() {
-  return Promise.all([useLegacyMode.preload(), useMathPaper.preload().then(m => m.preload()), useInstrumentPaper.preload()]);
+  return useMathPaper.preload().then(m => m.preload());
 }
 
 export function lessonEntry(zone: string, start: number, script?: BookFollow) {

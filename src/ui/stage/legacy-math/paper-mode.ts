@@ -98,6 +98,11 @@ export function paperCapabilities(part: MathPart): PaperCapability[] {
   return [...modes];
 }
 
+// 旧稿里的 links 指的是图上连线。通用入口的 links 留给完整一对一，图上连线走 network。
+export function legacyViews(part: MathPart) {
+  return paperCapabilities(part).map(name => name === 'links' ? 'network' : name);
+}
+
 export function instrumentRow(part: MathPart) {
   return paperCapabilities(part).length === 0;
 }
@@ -121,11 +126,3 @@ export function needsSideRoom(part: MathPart) {
   return controlSideRoom(part) || calculator || wideColumn(tool.kind) || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
     blanks.some(b => b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
 }
-
-// 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
-export const writtenByTool = new Set<MathBlank['kind']>([
-  'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'setLine', 'pairPlot', 'cubeMarks',
-  'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
-  'latticePath', 'tileDraft', 'bladeInk',
-]);

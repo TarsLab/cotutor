@@ -11,22 +11,11 @@ export function hasFractionPair({ tool, blanks }: MathPart) {
   return tool.kind === 'fraction' && blanks.some((_, i) => fractionPair(tool.asks, i));
 }
 
-// 没有旧工具的题直接走通用答卷。保留旧工具的小问仍须确认原来的试做和联动布局。
-export function paperMode(parts: readonly MathPart[]) {
-  let legacy = false;
-  for (const p of parts) {
-    if (!p.blanks.length) continue;
-    if (p.answer) {
-      if (p.answer.views[1] || p.answer.views[0].kind === 'calculator') continue;
-      if (p.calculator) return 'custom';
-      if (p.answer.views[0].kind === 'shapes' && hasFractionPair(p)) return 'custom';
-      continue;
-    }
-    if (!ordinaryFields(p)) return 'custom';
-    if (p.tool.kind !== 'instrument') {
-      if (!p.instrument) return 'custom';
-      legacy = true;
-    }
-  }
-  return legacy ? 'legacy' : 'basic';
+// 只决定是否需要查阅旧题面。单视图的过渡版可能另带验算器或分数排版。
+export function needsLegacy(part: MathPart) {
+  if (!part.blanks.length) return false;
+  if (!part.answer) return part.tool.kind !== 'instrument' || !ordinaryFields(part);
+  const [view, extra] = part.answer.views;
+  if (extra || view.kind === 'calculator') return false;
+  return !!part.calculator || view.kind === 'shapes' && hasFractionPair(part);
 }

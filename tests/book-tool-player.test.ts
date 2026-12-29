@@ -18,8 +18,8 @@ import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-prev
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
 import { noteNames, colorNames, measureNames, markNames, layoutNames, selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
-import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
-import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
+import { needsLegacy } from '../src/ui/stage/book-paper-mode.ts';
+import { instrumentPaper, legacyViews, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
 
 const slider = { kind: 'slider', id: 'move', label: '滑动', min: -1, max: 1, step: .1, value: .2 };
@@ -115,11 +115,11 @@ const question = (tool: string, kinds: string[], paper: boolean) => ({
 }) as MathPart;
 const pure = { ...question('tiles', ['choice'], true), instrument: undefined,
   tool: { kind: 'instrument', ref: { ...spec, modes: ['guide','paper'] } } } as MathPart;
-assert.equal(paperMode([pure]), 'basic');
+assert.equal(needsLegacy(pure), false);
 const draw = question('stickTriangle', ['choice'], true);
 const read = question('tiles', ['choice'], false);
 const mixed = [question('protractor', [], false), pure, draw, read, question('decimalShift', ['decimalKeys'], true)];
-assert.equal(paperMode(mixed), 'legacy');
+assert.equal(mixed.some(needsLegacy), true);
 assert.ok(instrumentPaper(mixed));
 function withTool(kind: string, props: object, blanks: string[], paper = false): MathPart {
   return { ...question(kind, blanks, paper), tool: { kind, ...props } } as MathPart;
@@ -144,10 +144,11 @@ for (const [row, expected] of [
   [{ ...draw, calculator: '计算' as const }, ['calculator']],
 ] as const) {
   assert.deepEqual(paperCapabilities(row), expected, row.tool.kind);
+  assert.deepEqual(legacyViews(row), expected.map(name => name === 'links' ? 'network' : name));
   assert.equal(instrumentPaper([draw, row]), !expected.length, row.tool.kind);
 }
 assert.ok(!instrumentPaper([draw, { ...read, instrument: undefined }]));
-assert.equal(paperMode([{ ...pure, blanks: question('protractor', ['ray'], true).blanks }]), 'custom');
+assert.ok(needsLegacy({ ...pure, blanks: question('protractor', ['ray'], true).blanks }));
 
 // 新声明按视图加载。换随书教具名、插入观察问和旧式小问都不会把这格改回旧量角器。
 const ray = (start: 0 | 180): MathPart => ({
@@ -157,13 +158,13 @@ const ray = (start: 0 | 180): MathPart => ({
     views: [{ kind: 'ray', bind: ['edge'], clockwise: !!start }] },
 });
 const rays = [ray(0), ray(180)];
-assert.equal(paperMode(rays), 'basic');
-assert.equal(paperMode([...rays, pure]), 'basic');
-assert.equal(paperMode([...mixed, ...rays]), 'legacy');
+assert.equal(rays.some(needsLegacy), false);
+assert.equal([...rays, pure].some(needsLegacy), false);
+assert.equal([...mixed, ...rays].some(needsLegacy), true);
 assert.ok(instrumentPaper([...mixed, ...rays]));
 assert.deepEqual(paperCapabilities(rays[0]), []);
 const withTable = [rays[0], question('barChart', ['barHeights'], false), rays[1]];
-assert.equal(paperMode(withTable), 'custom');
+assert.equal(withTable.some(needsLegacy), true);
 assert.deepEqual(withTable.flatMap(paperCapabilities), ['table']);
 // 同一张旧题图可继续试做，正式连线只按声明加载。空白观察问不占格，换成纯随书讲解也复用同一控件。
 const dots = ['北', '南', '甲', '乙'].map((name, i) => ({ name, x: i % 2 ? 600 : 200, y: i < 2 ? 80 : 260 }));
@@ -188,11 +189,11 @@ for (const room of [controlSideRoom, needsSideRoom]) {
   assert.ok(!room(guideOnly));
 }
 const matches = [question('observe', [], false), matching, { ...matching, tool: pure.tool, instrument: undefined }];
-assert.equal(paperMode([previous]), 'custom');
+assert.equal(needsLegacy(previous), true);
 assert.deepEqual(paperCapabilities(previous), ['links']);
-assert.equal(paperMode(matches), 'basic');
+assert.equal(matches.some(needsLegacy), false);
 assert.ok(instrumentPaper(matches));
-assert.equal(paperMode([...mixed, ...matches]), 'legacy');
+assert.equal([...mixed, ...matches].some(needsLegacy), true);
 assert.ok(instrumentPaper([...mixed, ...matches]));
 assert.deepEqual([...matches, ...withTable].flatMap(paperCapabilities), ['table']);
 assert.deepEqual([...matches, previous, ...rays].flatMap(answerViews), ['links', 'links', 'ray', 'ray']);
@@ -203,7 +204,7 @@ const places: MathPart[] = [{
     views: [{ kind: 'place', bind: ['p1'] }] },
 }];
 assert.deepEqual(places.flatMap(paperCapabilities), []);
-assert.equal(paperMode(places), 'basic');
+assert.equal(places.some(needsLegacy), false);
 // 竖式行复用原格，独立的验算器和同卷的旧连线仍按需加载。纯手写行保留原宽度。
 const oldColumn = withTool('longDivision', { a: 68, b: 2, paper: 'work' }, ['digits']);
 const column: MathPart = { ...oldColumn,
@@ -217,11 +218,11 @@ const verify: MathPart = {
 };
 assert.deepEqual(paperCapabilities(oldColumn), ['columns']);
 assert.deepEqual(paperCapabilities(column), []);
-assert.equal(paperMode([column]), 'basic');
+assert.equal(needsLegacy(column), false);
 assert.ok(instrumentPaper([column, ...places]));
 assert.equal(controlSideRoom(column), needsSideRoom(oldColumn));
 assert.equal(controlSideRoom(verify), true);
-assert.equal(paperMode([column, verify]), 'custom');
+assert.equal([column, verify].some(needsLegacy), true);
 assert.deepEqual(paperCapabilities(verify), ['calculator']);
 assert.ok(!instrumentPaper([column, verify]));
 assert.deepEqual([column, previous].flatMap(paperCapabilities), ['links']);
@@ -235,7 +236,7 @@ const grid: MathPart = { ...originalGrid,
 const cubePairs = withTool('cubeViews', { mode: '连线' }, ['links']);
 const cubeLinks = { ...matching, tool: cubePairs.tool };
 const drawingMix = [grid, question('setSquare', [], false), cubeLinks, column, grid];
-assert.equal(paperMode(drawingMix), 'basic');
+assert.equal(drawingMix.some(needsLegacy), false);
 assert.ok(instrumentPaper(drawingMix));
 assert.deepEqual(drawingMix.flatMap(paperCapabilities), []);
 assert.deepEqual(drawingMix.flatMap(drawingNames), ['gridMotion', 'gridMotion']);
@@ -262,7 +263,7 @@ for (const layout of shapeLayouts) {
   assert.deepEqual(paperCapabilities(old), ['shapes']);
   assert.deepEqual(paperCapabilities(now), []);
   assert.equal(controlSideRoom(now), needsSideRoom(old));
-  assert.equal(paperMode([now]), 'basic');
+  assert.equal(needsLegacy(now), false);
 }
 const divide = fill('partition', ['digits', 'dividers']);
 const dual = fill('fraction', ['shade', 'shade', 'text']);
@@ -272,8 +273,8 @@ const shapeMix = [divide, dual, question('wall', ['digits'], false), grid, write
 assert.deepEqual(shapeMix.flatMap(shapeNames), ['partition', 'fraction', 'fraction']);
 assert.deepEqual(shapeMix.flatMap(paperCapabilities), []);
 assert.ok(instrumentPaper(shapeMix));
-assert.equal(paperMode([divide, dual, writeRatio, grid]), 'basic');
-assert.equal(paperMode([topBottom]), 'custom');
+assert.equal([divide, dual, writeRatio, grid].some(needsLegacy), false);
+assert.equal(needsLegacy(topBottom), true);
 assert.deepEqual(paperCapabilities({ ...topBottom, answer: undefined }), ['pairs', 'shapes']);
 assert.deepEqual(paperCapabilities(topBottom), ['pairs']);
 assert.ok(!instrumentPaper([divide, topBottom]));
@@ -299,10 +300,10 @@ for (const now of tables) {
   assert.deepEqual(paperCapabilities(old), ['table']);
   assert.deepEqual(paperCapabilities(now), []);
   assert.equal(controlSideRoom(now), needsSideRoom(old));
-  assert.equal(paperMode([now]), 'basic');
+  assert.equal(needsLegacy(now), false);
 }
 const tableMix = [paired, grid, question('tally', ['choice'], true), question('cashBook', [], false)];
-assert.equal(paperMode(tableMix), 'legacy');
+assert.equal(tableMix.some(needsLegacy), true);
 assert.ok(instrumentPaper(tableMix));
 assert.deepEqual(tableMix.flatMap(tableNames), ['barChart']);
 assert.deepEqual([paired, previous].flatMap(paperCapabilities), ['links']);
@@ -337,14 +338,14 @@ for (const now of [...previews, linked('tryValues', ['digits'], { given: '2a' })
   assert.deepEqual(paperCapabilities(old), ['preview']);
   assert.deepEqual(paperCapabilities(now), []);
   assert.equal(controlSideRoom(now), needsSideRoom(old));
-  assert.equal(paperMode([now]), 'basic');
+  assert.equal(needsLegacy(now), false);
 }
 assert.ok(!controlSideRoom(fold));
 const rings = question('integerRings', ['integers'], false);
 const previewMix = [rings, rings, joined];
 assert.deepEqual(previewMix.flatMap(paperCapabilities), ['numbers', 'numbers']);
 assert.deepEqual(previewMix.flatMap(previewNames), ['integerRings']);
-assert.equal(paperMode(previewMix), 'custom');
+assert.equal(previewMix.some(needsLegacy), true);
 assert.ok(!instrumentPaper(previewMix));
 const plain = [question('fold', [], false), question('decimalColumn', ['decimalKeys'], false),
   withTool('decimalProduct', { mode: '算积' }, ['decimalKeys']),
@@ -379,7 +380,7 @@ for (const now of [...actions, action('quantity', ['terms', 'digits']),
   assert.deepEqual(paperCapabilities(old), ['actions']);
   assert.deepEqual(paperCapabilities(now), []);
   assert.equal(controlSideRoom(now), needsSideRoom(old));
-  assert.equal(paperMode([now]), 'basic');
+  assert.equal(needsLegacy(now), false);
 }
 const nonActions = [question('cage', [], false), withTool('meanPile', { mode: '合计' }, ['digits', 'digits', 'digits'])];
 assert.deepEqual(nonActions.flatMap(actionNames), []);
@@ -393,7 +394,7 @@ assert.deepEqual(paperCapabilities(unordered), ['actions']);
 const actionMix = [quantity, question('topicTree', ['choice'], false), question('cageTable', ['digits'], false), cage];
 assert.deepEqual(actionMix.flatMap(actionNames), ['quantity', 'cage']);
 assert.deepEqual(actionMix.flatMap(paperCapabilities), ['layout', 'layout']);
-assert.equal(paperMode(actionMix), 'legacy');
+assert.equal(actionMix.some(needsLegacy), true);
 assert.ok(!instrumentPaper(actionMix));
 // 选择题的旧入口与声明共用布局。四上 110-3 的旧主题树仍走混排。
 function selection(layout: SelectLayout, entries: SelectSlot['entry'][]): MathPart {
@@ -415,7 +416,7 @@ for (const now of [...selections, selection('spinDial', ['digits']), selection('
   assert.deepEqual(paperCapabilities(old), ['select']);
   assert.deepEqual(paperCapabilities(now), []);
   assert.equal(controlSideRoom(now), needsSideRoom(old));
-  assert.equal(paperMode([now]), 'basic');
+  assert.equal(needsLegacy(now), false);
 }
 const nonSelect = [question('spinDial', [], false), withTool('headingDial', {}, ['digits']), withTool('campusMap', {}, ['digits'])];
 assert.deepEqual(nonSelect.flatMap(selectNames), []);
@@ -423,7 +424,7 @@ assert.deepEqual(nonSelect.flatMap(paperCapabilities), []);
 assert.ok(instrumentPaper(selections));
 const selectMix = [question('topicTree', ['choice'], false), selection('edgeSort', ['edgeGroups'])];
 assert.deepEqual(selectMix.flatMap(paperCapabilities), ['layout']);
-assert.equal(paperMode(selectMix), 'legacy');
+assert.equal(selectMix.some(needsLegacy), true);
 // 两种声明同卷。原有试做不占统计格，带给定数的算式和小数验算不应取这些布局。
 const marks = [withTool('regroup', {}, ['choice', 'digits', 'digits']),
   withTool('decimalProduct', { mode: '点位' }, ['choice']), withTool('runningScores', {}, ['rankCards'])];
@@ -449,7 +450,7 @@ const combined = [...marks, ...layouts].map(old => {
   assert.deepEqual(layoutNames(old), layoutNames(now));
   return now;
 });
-assert.equal(paperMode([...combined, ...selections]), 'basic');
+assert.equal([...combined, ...selections].some(needsLegacy), false);
 assert.ok(instrumentPaper(combined));
 // 记录板用独立草稿，移取周长还需图尺。旧量角器和射线的分流不能改。
 const noteRows = [question('pace', ['choice'], false), question('tunnel', ['choice', 'choice'], false),
@@ -479,7 +480,7 @@ const activities = [...noteRows, ...paintRows, ...rulers, transfer].map(old => {
   for (const names of [noteNames, colorNames, measureNames]) assert.deepEqual(names(old), names(now));
   return now;
 });
-assert.equal(paperMode([...activities, ...combined]), 'basic');
+assert.equal([...activities, ...combined].some(needsLegacy), false);
 assert.ok(instrumentPaper(activities));
 let noteLoads = 0, colorLoads = 0, measureLoads = 0;
 let markLoads = 0, layoutLoads = 0;
@@ -599,7 +600,12 @@ const augmented = [verify, topBottom].map((part, i) => ({
     : {kind:'pairs', layout:'fraction', bind:['s1','s2','s3'], stacks:[['s2','s3']]}] },
 })) as MathPart[];
 assert.deepEqual(augmented.flatMap(answerViews), ['columns','calculator','shapes','pairs']);
-assert.equal(paperMode(augmented), 'basic');
+assert.equal(augmented.some(needsLegacy), false);
+assert.deepEqual([verify, topBottom].flatMap(legacyViews), ['calculator', 'pairs']);
+assert.deepEqual(augmented.flatMap(legacyViews), []);
+assert.deepEqual(legacyViews(withTool('cubeViews', { mode:'连线' }, ['links'])), ['drawing', 'network']);
+assert.deepEqual(legacyViews(matching), []);
+assert.deepEqual(legacyViews(previous), ['network']);
 assert.ok(instrumentPaper(augmented));
 assert.ok(!controls.ready(augmented));
 await controls.preload(augmented);

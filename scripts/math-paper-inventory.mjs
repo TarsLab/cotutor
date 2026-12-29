@@ -1,8 +1,8 @@
 /**
  * 数学迁移验收。node scripts/math-paper-inventory.mjs [--json] [制稿仓根目录]
- * 按册清单重建逐问数学题，直接调用舞台的分流与能力判断，不读原件、原笔或家庭配置。
+ * 按册清单重建逐问数学题，逐行核对舞台的兼容判断与实际需要补齐的控件，不读原件、原笔或家庭配置。
  * 一张答卷可同时用多种能力。逐能力计数会重叠，按能力组合计数时每卷、每行各算一次。
- * 通用答卷也可以使用声明式控件。单列视图覆盖，不把它们混入仍需旧专用卷的能力。
+ * 通用答卷也可以使用声明式控件。单列视图覆盖，不把它们混入需要从旧题面推断的控件。
  */
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { buildGuideUnit } from '../src/memory/textbook-guide-pack.ts';
 import { mathRows } from '../src/schema/book-math-options.ts';
 import { GuideBookSchema } from '../src/schema/textbook-guides.ts';
 import { walkZones } from '../src/schema/zones.ts';
-import { ordinaryFields, paperMode } from '../src/ui/stage/book-paper-mode.ts';
+import { ordinaryFields, needsLegacy } from '../src/ui/stage/book-paper-mode.ts';
 import { answerViews } from '../src/ui/stage/book-paper-features.ts';
 import { instrumentPaper, instrumentRow, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 
@@ -29,6 +29,7 @@ function inspect(name, unit, { id, teacher }) {
   const rows = mathRows(plan.parts).map(part => {
     const ref = part.instrument ?? part.tool.ref;
     const capabilities = paperCapabilities(part).sort();
+    assert.ok(!capabilities.length || needsLegacy(part), name + id + ' 旧控件未触发兼容判断');
     assert.equal(instrumentRow(part), !capabilities.length, name + id + ' 小问能力与入口不符');
     return {
       part: plan.parts.indexOf(part) + 1, tool: part.tool.kind, fields: part.blanks.map(b => b.kind),
@@ -38,8 +39,9 @@ function inspect(name, unit, { id, teacher }) {
   });
   assert.equal(rows.length, plan.groups.length, name + id + ' 卷面行数与原格分组不符');
   assert.deepEqual(rows.map(r => r.fields.length), plan.groups.map(g => g.length), name + id + ' 卷面格数与原格分组不符');
-  const mode = paperMode(plan.parts);
-  const generic = mode === 'basic' || mode === 'legacy' && instrumentPaper(plan.parts);
+  const generic = instrumentPaper(plan.parts);
+  // 保留清单的三种统计口径。三种都使用同一个答卷组件。
+  const mode = !generic ? 'custom' : plan.parts.some(needsLegacy) ? 'legacy' : 'basic';
   const capabilities = unique(rows.flatMap(r => r.capabilities));
   assert.equal(generic, !capabilities.length, name + id + ' 整卷能力与入口不符');
   return { book: name, unit, zone: id, mode, capabilities, answerViews: unique(rows.flatMap(r => r.answerViews)), rows };
@@ -108,7 +110,7 @@ else {
   console.table([...volumes, { book: '合计', ...total }]);
   console.log('通用作答的声明式控件覆盖');
   console.table(views);
-  console.log('旧专用卷逐能力覆盖，可重叠');
+  console.log('需要从旧题面补齐的控件，可重叠');
   console.table(capabilities);
   console.log('整卷和单行各自的完整能力组合');
   console.table(combinations);

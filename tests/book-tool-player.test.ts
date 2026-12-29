@@ -6,12 +6,13 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import type { ActionSlot, PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import type { SelectSlot, ActionSlot, PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import { selectLayouts, type SelectLayout } from '../src/schema/book-math-select.ts';
 import { actionLayouts, type ActionLayout } from '../src/schema/book-math-actions.ts';
 import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-preview.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
-import { actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
+import { selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -389,6 +390,36 @@ assert.deepEqual(actionMix.flatMap(actionNames), ['quantity', 'cage']);
 assert.deepEqual(actionMix.flatMap(paperCapabilities), ['layout', 'layout']);
 assert.equal(paperMode(actionMix), 'legacy');
 assert.ok(!instrumentPaper(actionMix));
+// 选择题的旧入口与声明共用布局。四上 110-3 的主题树继续走混排。
+function selection(layout: SelectLayout, entries: SelectSlot['entry'][]): MathPart {
+  const row = withTool(layout, {}, entries);
+  const slots = entries.map((entry, i) => ({ name: 's' + (i + 1), codec: 'select@1', entry, label: row.blanks[i].label }));
+  return { ...row, answer: { version: 1, slots,
+    views: [{ kind: 'select', layout, bind: slots.map(s => s.name) }] } } as MathPart;
+}
+const selections = [
+  selection('overlay', ['choice']), selection('turnSeries', ['choice']), selection('headingDial', ['choice']),
+  selection('campusMap', ['choice', 'digits', 'digits']), selection('edgeSort', ['edgeGroups', 'digits']),
+  selection('triangleSort', ['choice']), selection('metricRank', ['rankCards']), selection('spinDial', ['choice', 'digits']),
+];
+assert.deepEqual(selections.flatMap(selectNames).sort(), [...selectLayouts].sort());
+for (const now of [...selections, selection('spinDial', ['digits']), selection('campusMap', ['choice', 'choice'])]) {
+  const old = { ...now, answer: undefined };
+  assert.deepEqual(selectNames(old), [now.tool.kind]);
+  assert.deepEqual(selectNames(now), selectNames(old));
+  assert.deepEqual(paperCapabilities(old), ['select']);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.equal(paperMode([now]), 'basic');
+}
+const nonSelect = [question('spinDial', [], false), withTool('headingDial', {}, ['digits']), withTool('campusMap', {}, ['digits'])];
+assert.deepEqual(nonSelect.flatMap(selectNames), []);
+assert.deepEqual(nonSelect.flatMap(paperCapabilities), []);
+assert.ok(instrumentPaper(selections));
+const selectMix = [question('topicTree', ['choice'], false), selection('edgeSort', ['edgeGroups'])];
+assert.deepEqual(selectMix.flatMap(paperCapabilities), ['layout']);
+assert.equal(paperMode(selectMix), 'legacy');
+let selectLoads = 0;
 let actionLoads = 0;
 let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0, previewLoads = 0;
 const controls = paperFeatures({
@@ -403,6 +434,7 @@ const controls = paperFeatures({
   shapes: async () => { shapeLoads++; return '填绘'; },
   table: async () => { tableLoads++; return '表格'; },
   preview: async () => { previewLoads++; return '联动预览'; },
+  select: async () => { selectLoads++; return '选择'; },
   actions: async () => { actionLoads++; return '操作'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
@@ -465,6 +497,13 @@ await controls.preload(actionMix);
 await controls.preload(actions);
 assert.ok(controls.ready([...actionMix, ...actions]));
 assert.equal(actionLoads, 1);
+await controls.preload(nonSelect);
+assert.equal(selectLoads, 0);
+assert.ok(!controls.ready(selectMix));
+await controls.preload(selectMix);
+await controls.preload(selections);
+assert.ok(controls.ready([...selectMix, ...selections]));
+assert.equal(selectLoads, 1);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

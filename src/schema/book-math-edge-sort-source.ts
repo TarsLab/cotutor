@@ -1,4 +1,5 @@
 /** 图中有字母时允许长线段和短线段共存。无字母时用编号标在每段中间，给相邻按钮留距离。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {between} from './book-math-straight.ts';
@@ -40,7 +41,7 @@ export const edgeSortTool=shape.refine(t=>{
 export function edgeSortProblem(t:EdgeSort,blanks:MathBlank[],demo:string[],keys:string[][]) {
   const [b,c]=blanks;
   if(blanks.length!==(t.count?2:1)||b.kind!=='edgeGroups'||b.size!==t.edges.length||
-    b.paint!==(t.mode==='涂平行')||keys[0].join('|')!==edgeAnswers(t).join('|'))return '按图核对线段的分组和取法';
+    b.paint!==(t.mode==='涂平行')||!sameMathValues(keys[0],edgeAnswers(t)))return '按图核对线段的分组和取法';
   if(t.count&&(c.kind!=='digits'||keys[1].join()!==String(edgeRelations(t).length)))return '线段分组数有误';
-  if(demo.join('|')!==edgeDemo(t).join('|'))return '请按线段名给出示范';
+  if(!sameMathValues(demo,edgeDemo(t)))return '请按线段名给出示范';
 }

@@ -15,11 +15,12 @@ const { metafile } = buildSync({ entryPoints: [entry], bundle: true, packages: '
 assert.deepEqual(Object.keys(metafile.inputs).sort(), [
   'src/schema/book-answer-edit.ts', 'src/schema/book-answer.ts', 'src/schema/book-math-actions.ts',
   'src/schema/book-math-drawing.ts',
-  entry, 'src/schema/book-math-preview.ts', 'src/schema/book-math-shapes.ts', 'src/schema/book-math-table.ts', 'src/schema/book-teaching-tool.ts',
+  entry, 'src/schema/book-math-preview.ts', 'src/schema/book-math-select.ts', 'src/schema/book-math-shapes.ts', 'src/schema/book-math-table.ts', 'src/schema/book-teaching-tool.ts',
 ]);
 const lesson = buildSync({ entryPoints: ['src/schema/lesson.ts'], bundle: true, packages: 'external', write: false, metafile: true });
 assert.ok('src/schema/book-answer-edit.ts' in lesson.metafile.inputs);
 assert.ok(!('src/schema/book-answer.ts' in lesson.metafile.inputs));
+assert.ok(!('src/schema/book-math-select.ts' in lesson.metafile.inputs));
 assert.ok(!('src/schema/book-math-actions.ts' in lesson.metafile.inputs));
 assert.ok(!('src/schema/book-math-drawing.ts' in lesson.metafile.inputs));
 assert.ok(!('src/schema/book-math-shapes.ts' in lesson.metafile.inputs));

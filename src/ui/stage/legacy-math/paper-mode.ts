@@ -6,11 +6,12 @@ import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-pa
 import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
 import { tableLayouts } from '../../../schema/book-math-table.ts';
 import { previewLayouts } from '../../../schema/book-math-preview.ts';
+import { selectLayouts } from '../../../schema/book-math-select.ts';
 import { actionLayouts } from '../../../schema/book-math-actions.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
-import { actionNames, controlSideRoom, previewNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
+import { actionNames, controlSideRoom, previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -24,9 +25,7 @@ const native = {
     'decimalOrder', 'overlap', 'decimalCards', 'garden', 'venn', 'awards', 'tangram', 'compass', 'observe',
   ],
   preview: [...previewLayouts],
-  select: [
-    'spinDial', 'edgeSort', 'headingDial', 'campusMap', 'metricRank', 'triangleSort', 'overlay', 'turnSeries',
-  ],
+  select: [...selectLayouts],
   table: [...tableLayouts],
   notes: [
     'paperArea', 'pace', 'tunnel', 'areaStrip', 'localWeek', 'lunchTray', 'lunchPoll', 'twoKinds', 'batchScale',
@@ -51,6 +50,7 @@ function nativeInput(part: MathPart) {
   // 只有不读写原笔的独立试做能被程序替换。作图、听数、联动预览仍须保留宿主入口。
   const capability = inputs.get(tool.kind);
   if (capability === 'preview') return previewNames(part).length ? capability : undefined;
+  if (capability === 'select') return selectNames(part).length ? capability : undefined;
   if (capability === 'actions') return actionNames(part).length ? capability : undefined;
   if (instrument?.modes.some(m => m === 'paper') &&
       (capability === 'trials' || tool.kind === 'protractor' && blanks[0].kind !== 'ray')) return;
@@ -59,7 +59,6 @@ function nativeInput(part: MathPart) {
     case 'decimalOrder': if (tool.mode === 'compare') return; break;
     case 'statTable': if (tool.from !== undefined) return; break;
     case 'venn': if (tool.data.mode !== '个数') return; break;
-    case 'campusMap': case 'headingDial': if (blanks[0].kind !== 'choice') return; break;
   }
   return capability;
 }
@@ -109,15 +108,6 @@ export function instrumentPaper(parts: readonly MathPart[]) {
   return parts.every(p => !p.blanks.length || (p.tool.kind === 'instrument' || !!p.instrument) && instrumentRow(p));
 }
 
-// 这些旧版题面在图上完成整行，不能再添普通答格。
-export function embedded({ tool }: MathPart) {
-  switch (tool.kind) {
-    case 'spinDial': return tool.task.item === '花瓣' && tool.task.number === 1;
-    case 'triangleSort': case 'overlay': case 'turnSeries': return true;
-    default: return false;
-  }
-}
-
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const compact = new Set<MathTool['kind']>([
   'mirror', 'paperCut', 'paperCraft', 'rectangle', 'stepShape', 'joinShapes', 'areaGrid', 'unitGrid',
@@ -137,8 +127,8 @@ export function needsSideRoom(part: MathPart) {
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 export const writtenByTool = new Set<MathBlank['kind']>([
   'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'edgeGroups', 'setLine', 'pairPlot', 'cubeMarks', 'scalePoints',
-  'decimalFill', 'rankCards', 'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
+  'setLine', 'pairPlot', 'cubeMarks', 'scalePoints',
+  'decimalFill', 'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
   'lunchCodes', 'rulerFoot', 'latticePath', 'paintedArea',
   'tileDraft', 'chanceFill', 'bladeInk',
   'ray', 'segment',

@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { pairedTurn, selectLayout } from '../book-math-select.ts';
 import { actionLayout } from '../book-math-actions.ts';
 import { previewLayout } from '../book-math-preview.ts';
 import { tableLayout, tableTrial } from '../book-math-table.ts';
@@ -269,6 +270,15 @@ export const legacyPart = z.strictObject({
       return !calculator && !!coupled === paired && instrument.modes.length === 1 && drawingLayout(tool) === view.layout &&
         blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
           slot.codec === 'drawing@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
+    }
+    if (view.kind === 'select') {
+      if (calculator || instrument.modes.length !== 1 || selectLayout(tool, blanks) !== view.layout) return false;
+      if (!!coupled !== (tool.kind === 'spinDial' && pairedTurn(tool.task))) return false;
+      if (tool.kind === 'edgeSort' && blanks.length !== (tool.count ? 2 : 1)) return false;
+      if (tool.kind === 'campusMap' && blanks.length !== 1 &&
+          !(tool.mode === '教室' && blanks.length === 3 || tool.mode === '角落' && blanks.length === 2)) return false;
+      return blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
+        slot.codec === 'select@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
     }
     if (view.kind === 'actions') {
       if (calculator || instrument.modes.length !== 1 || actionLayout(tool, blanks) !== view.layout) return false;

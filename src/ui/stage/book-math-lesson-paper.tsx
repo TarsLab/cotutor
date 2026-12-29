@@ -8,7 +8,7 @@ import { mathRows, type MathPart } from '../../schema/book-math-options.ts';
 import { InstrumentRow, paperFields as basicFields, ready as basicReady, preload as preloadBasic,
   type Props, type RowExtras } from './book-instrument-paper.tsx';
 import { paperFeatures } from './book-paper-features.ts';
-import { paperCapabilities, needsSideRoom, embedded, writtenByTool, type PaperCapability } from './legacy-math/paper-mode.ts';
+import { paperCapabilities, needsSideRoom, writtenByTool, type PaperCapability } from './legacy-math/paper-mode.ts';
 import type { Row, Feature } from './math-paper/types.ts';
 
 const modules: Record<PaperCapability, () => Promise<Feature>> = {
@@ -54,7 +54,7 @@ function extensions(row: Row): RowExtras | undefined {
   return {
     crop: wrap && (image => wrap(row, image)),
     before: features.map((f, i) => f.before && <Fragment key={names[i]}>{f.before(row)}</Fragment>),
-    fields: embedded(part) ? null : layout?.fields?.(row),
+    fields: layout?.fields?.(row),
     cell(index, blank) {
       for (const f of features) {
         const node = f.cell?.(row, index, blank);

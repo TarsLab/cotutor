@@ -1,7 +1,7 @@
 /** 一行可以由不同三角形举例。跟学累积出现过的性质，独立操作只提供可切换的图形，勾选仍由孩子完成。 */
 import {useState} from 'react';
 import {caseWork,triangleColumns,type TriangleCases} from '../../schema/book-math-triangle-cases.ts';
-import {TriangleFigure} from './book-math-triangle-sort.tsx';
+import {TriangleFigure} from './book-math-triangle-figure.tsx';
 
 export const TriangleCasesPicture = { caseWork, TriangleFigure, triangleColumns };
 export function TriangleCasesLab({tool}:{tool:TriangleCases}){

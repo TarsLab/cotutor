@@ -23,11 +23,6 @@ export const actionLayouts = Object.keys(patterns) as ActionLayout[];
 export const actionEntries = [...new Set(Object.values(patterns).flat(2))];
 export const ACTION_LIMIT = 4;
 
-// 核对时按位置逐项匹配，不能把含分隔符的一条记录当成多种写法或多个路线选项。
-export function sameActionValues(actual: readonly string[], expected: readonly string[]) {
-  return actual.length === expected.length && actual.every((s, i) => s === expected[i]);
-}
-
 type Kind = { kind: string };
 type Tool = Kind & { mode?: unknown };
 

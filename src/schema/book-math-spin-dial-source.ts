@@ -1,4 +1,5 @@
 /** 指针的终点和转角只能给一项。对能向两边转的题，必须逐组检查方向和角度。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {dialWork,petalSpots,type SpinDial} from './book-math-spin-dial.ts';
@@ -15,9 +16,9 @@ const task=z.discriminatedUnion('item',[
 export const spinDialTool=z.strictObject({kind:z.literal('spinDial'),task});
 export function spinDialProblem(t:SpinDial,blanks:MathBlank[],demo:string[],keys:string[][],coupled?:boolean){
   const w=dialWork(t),b=blanks[0];
-  if(JSON.stringify(w.keys)!==JSON.stringify(keys)||w.demo.join('|')!==demo.join('|')||!!coupled!==(w.keys[0].length>1)||
+  if(JSON.stringify(w.keys)!==JSON.stringify(keys)||!sameMathValues(w.demo,demo)||!!coupled!==(w.keys[0].length>1)||
     blanks.length!==w.keys.length||blanks.some((b,i)=>b.kind!==(/^\d+$/.test(w.keys[i][0])?'digits':'choice'))||
-    t.task.item==='重合'&&(b.kind!=='choice'||!b.many)||
-    t.task.item==='花瓣'&&t.task.number===1&&(b.kind!=='choice'||b.choices.join()!==petalSpots.join()))
+    blanks.some(field=>field.kind==='choice'&&!!field.many!==(t.task.item==='重合'))||
+    t.task.item==='花瓣'&&t.task.number===1&&(b.kind!=='choice'||!sameMathValues(b.choices,petalSpots)))
     return '核对起点、终点、方向和转角，等效转法的方向与度数须配套';
 }

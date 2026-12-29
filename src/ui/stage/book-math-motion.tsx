@@ -1,34 +1,14 @@
 /** 运动跟学保留起点和两个标记。拖动试摆副本不翻面。旋转题可以自己转向，点选涂色另记一笔。 */
 import { useState } from 'react';
-import { moving, origin, partners, travel, trialTurn, turnStep, type Motion, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
+import { moving, origin, partners, travel, trialTurn, turnStep, type Overlay, type Pose } from '../../schema/book-math-motion.ts';
 import { mathSelections, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
+import { SpinShape } from './book-math-spin-shape.tsx';
 import { DotBoard } from './book-math-points.tsx';
 import './book-math-motion.css';
 
-const ink='#224e67', blue='#176e94', green='#087366', fire='#c5462f';
+const ink='#224e67', green='#087366', fire='#c5462f';
 const translate=([x,y]:Point)=>'translate('+x+' '+y+')';
-
-export function SpinShape({item}:{item:Motion['item']}) {
-  if (item==='clock') return <path d="M0 10V-94M-12 -85L0 -113L12 -85Z" fill={ink} stroke={ink} strokeWidth="9" strokeLinejoin="round"/>;
-  if (item==='quarter') return <g>
-    <circle r="114" fill="#fafdff" stroke={ink} strokeWidth="4"/>
-    <path d="M0 0H-114A114 114 0 0 1 0 -114Z" fill="#78d5c9"/>
-    <path d="M-114 0H114M0 -114V114" stroke={ink} strokeWidth="4"/>
-  </g>;
-  if (item==='triangle') return <path d="M-82 -82V82H82Z" strokeWidth="4" stroke={ink} fill="#abe1db"/>;
-  if (item==='wind') return <>{[0,90,180,270].map((a,i)=>
-    <g key={a} transform={'rotate('+a+')'}><path d="M0 0Q-28 -71 0 -123L62 -61Z"
-      fill={['#f6bb49','#64bdaf','#e97759','#6daed2'][i]} stroke={ink} strokeWidth="2"/>
-      <path d="M0 0L0 -122Q14 -60 62 -61Z" fill="#fff" opacity=".34"/></g>)}</>;
-  if (item==='rotor') return <>{[0,120,240].map(a=>
-    <path key={a} d="M-5 0L-10 -126Q6 -134 13 -121L8 0Z" transform={'rotate('+a+')'} fill={a?blue:fire} stroke={ink} strokeWidth="2"/>)}</>;
-  return <>
-    <circle r="116" fill={item==='top'?'#eff7fb':'#fbf7e1'} stroke={ink} strokeWidth="5"/>
-    {[0,45,90,135].map(a=><path key={a} d="M0 -115V115" stroke={item==='top'?'#9ac9d0':'#da9f25'} strokeWidth="5" transform={'rotate('+a+')'}/>)}
-    {item==='top'&&[36,76].map(r=><circle key={r} r={r} fill="none" stroke={blue} strokeWidth="3"/>)}
-  </>;
-}
 
 export const MotionPicture = { travel, moving, SpinShape };
 

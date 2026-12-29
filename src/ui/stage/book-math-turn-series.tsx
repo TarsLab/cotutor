@@ -5,7 +5,8 @@
 import { handEnd, turnAngle, turnFocus, type TurnSeries } from '../../schema/book-math-turn-series.ts';
 import { mathChoice, toggleChoice, type MathBlank } from '../../schema/book-math-options.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
-import { SpinShape } from './book-math-motion.tsx';
+import { SpinShape } from './book-math-spin-shape.tsx';
+import './book-math-motion.css';
 import { DotBoard } from './book-math-points.tsx';
 
 const ink='#204d66',red='#c84825',c:Point=[170,170];

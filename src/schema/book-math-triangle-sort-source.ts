@@ -1,4 +1,5 @@
 /** 图形按顶点验算。等边图用精确的等边构造，避免近似坐标在比较三边时被判成不等。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {triangleInfo} from './book-math-triangle.ts';
@@ -17,6 +18,6 @@ export const triangleSortTool=shapeSpec.refine(t=>{
 },'请按分类要求给出三角形的三个顶点或完整条件');
 export function triangleSortProblem(t:TriangleSort,blanks:MathBlank[],demo:string[],keys:string[][]){
   const {choices,many,line}=triangleTags(t),[b]=blanks;
-  if(blanks.length!==1||b.kind!=='choice'||b.onPage||!!b.many!==many||b.choices.join()!==choices.join()||
+  if(blanks.length!==1||b.kind!=='choice'||b.onPage||!!b.many!==many||!sameMathValues(b.choices,choices)||
     keys[0].join()!==line||demo.join()!==line)return '请核对条件、角的类型和相等的边，把一定符合的类别全部连上';
 }

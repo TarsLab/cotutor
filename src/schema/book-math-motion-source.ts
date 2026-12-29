@@ -1,4 +1,5 @@
 /** 按图中角度及正反面核对平移的同组物体。旋转展示只指定物体与方向，运动轨迹由舞台算出。 */
+import { sameMathValues } from './book-math-values.ts';
 import { z } from 'zod';
 import type { MathBlank } from './book-math-lesson.ts';
 import { overlayMatches,partners,turnStep,type Overlay } from './book-math-motion.ts';
@@ -20,6 +21,6 @@ export function overlayProblem(t:Overlay,blanks:MathBlank[],keys:string[][]) {
   const ids=partners(t),same=overlayMatches(t),b=blanks[0];
   const label=(i:number)=>String(i+1);
   if (!same.length || blanks.length!==1 || b.kind!=='choice' || !b.many || (b.onPage&&t.item!=='triangle') ||
-      b.choices.join()!==ids.map(label).join() || keys[0]?.length!==1 || keys[0][0]!==same.map(label).join('、'))
+      !sameMathValues(b.choices,ids.map(label)) || keys[0]?.length!==1 || keys[0][0]!==same.map(label).join('、'))
     return t.turn?'旋转要改变方向并保持同一面，候选中不含原图本身':'只能平移到朝向和细节都相同的物体，候选中不含原图本身';
 }

@@ -48,11 +48,18 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
     if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
-        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1') {
+        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1' ||
+        slot.codec === 'select@1') {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      if (rule.op === 'actionValues') {
+      if (rule.op === 'selectValues') {
+        if (slot.codec !== 'select@1' || view.kind !== 'select' || view.layout !== part.tool.kind) return;
+        // 自选若干组线段的多解只在一个格里。转盘才允许方向和角度各有两项，并按相同下标核对。
+        const alternatives = part.tool.kind === 'edgeSort' && part.tool.want !== undefined;
+        if (rule.values.some((v, j) => !(alternatives && j === 0) && v.length !== (part.coupled ? 2 : 1))) return;
+        columns.push(...rule.values);
+      } else if (rule.op === 'actionValues') {
         if (slot.codec !== 'actions@1' || view.kind !== 'actions' || view.layout !== part.tool.kind) return;
         // 数量关系卡、横式和得数独立取值。路线的两段和总长必须来自同一次选择。
         if (part.tool.kind === 'quantity') {

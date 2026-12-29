@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.27",
+  "version": "0.6.28",
   "releaseNotes": [
-    "数学操作题按需加载，拼数量关系、选路线、拆分乘数都能接着上次的步骤做"
+    "数学图上选择、分组和排卡按题加载，换页后还能继续上次的选择"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

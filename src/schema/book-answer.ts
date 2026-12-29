@@ -17,9 +17,12 @@
  * previewValues 每格保留整列。多种估法、折法按同一序号联判，自选数和调查题按实填重算。
  * actions@1 一至四格。按原格顺序绑定点击、拖动、指令和随后的填写格，保留各自的操作记录。
  * actionValues 每格一列。数量关系与算式可各有多种写法，自选路线按同一序号联判，拆分乘法按实切重算。
+ * select@1 一至三格。图上单选、多选、线段分组和卡片排序均沿用原笔，后续选择和手写按原序绑定。
+ * selectValues 每格一列。线段可有多种分组，旋转的方向与角度按同一序号配对，多选按题面顺序存成一个集合。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { SELECT_LIMIT, selectEntries, selectLayouts } from './book-math-select.ts';
 import { ACTION_LIMIT, actionEntries, actionLayouts } from './book-math-actions.ts';
 import { PREVIEW_LIMIT, previewEntries, previewLayouts } from './book-math-preview.ts';
 import { TABLE_LIMIT, tableEntries, tableLayouts } from './book-math-table.ts';
@@ -37,6 +40,7 @@ export const SHAPES_MIN_VERSION = '0.6.24';
 export const TABLE_MIN_VERSION = '0.6.25';
 export const PREVIEW_MIN_VERSION = '0.6.26';
 export const ACTIONS_MIN_VERSION = '0.6.27';
+export const SELECT_MIN_VERSION = '0.6.28';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -131,8 +135,18 @@ const actionView = z.strictObject({ kind: z.literal('actions'), layout: z.enum(a
 const actionAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([actionSlot]).rest(actionSlot), views: z.tuple([actionView]),
 }).refine(ordered, '操作须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer]);
+const selectSlot = z.strictObject({
+  name, codec: z.literal('select@1'), label, entry: z.enum(selectEntries),
+});
+const selectBind = rowBind(SELECT_LIMIT);
+const selectView = z.strictObject({ kind: z.literal('select'), layout: z.enum(selectLayouts), bind: selectBind });
+const selectAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([selectSlot]).rest(selectSlot), views: z.tuple([selectView]),
+}).refine(ordered, '选择须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type SelectSlot = z.infer<typeof selectSlot>;
+export type SelectView = z.infer<typeof selectView>;
 export type ActionSlot = z.infer<typeof actionSlot>;
 export type ActionView = z.infer<typeof actionView>;
 export type PreviewSlot = z.infer<typeof previewSlot>;
@@ -172,6 +186,9 @@ export const AnswerCheckSchema = z.strictObject({
     z.strictObject({ op: z.literal('previewValues'), bind: previewBind, values: z.array(rowValues(32)).min(1).max(PREVIEW_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
         '预览每格须有一列依据，配套答案须等长'),
+    z.strictObject({ op: z.literal('selectValues'), bind: selectBind, values: z.array(rowValues(32)).min(1).max(SELECT_LIMIT) })
+      .refine(r => r.values.length === r.bind.length, '选择题每格须有一列依据')
+      .refine(r => r.values.every(column => !column.includes('?')), '问号表示无法辨认，不能单独作为选择题答案'),
     z.strictObject({ op: z.literal('actionValues'), bind: actionBind, values: z.array(rowValues(6)).min(1).max(ACTION_LIMIT) })
       .refine(r => r.values.length === r.bind.length, '操作题每格须有一列依据'),
     z.strictObject({ op: z.literal('shapeValues'), bind: shapeBind, values: z.array(rowValues(32)).min(1).max(6) })
@@ -183,11 +200,11 @@ export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
 const versions = [
   ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION,
-  DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION,
+  DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION, SELECT_MIN_VERSION,
 ] as const;
 const level = {
   'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4,
-  'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8, 'actions@1': 9,
+  'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8, 'actions@1': 9, 'select@1': 10,
 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];

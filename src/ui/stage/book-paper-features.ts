@@ -6,6 +6,7 @@ import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawi
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
 import { previewLayout, type PreviewLayout } from '../../schema/book-math-preview.ts';
+import { selectTool, type SelectLayout } from '../../schema/book-math-select.ts';
 import { actionTool, type ActionLayout } from '../../schema/book-math-actions.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
@@ -59,6 +60,15 @@ export function actionNames({ answer, blanks, tool }: MathPart): ActionLayout[] 
   const view = answer?.views[0];
   if (view) return view.kind === 'actions' ? [view.layout] : [];
   const layout = actionTool(tool);
+  return layout ? [layout] : [];
+}
+
+// 校园图和方向盘只在首格是选择时联动。已声明的问按视图选控件，不从题面补载。
+export function selectNames({ answer, blanks, tool }: MathPart): SelectLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'select' ? [view.layout] : [];
+  const layout = selectTool(tool, blanks);
   return layout ? [layout] : [];
 }
 

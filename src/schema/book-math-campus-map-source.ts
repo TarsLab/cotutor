@@ -1,4 +1,5 @@
 /** 校园方向、局部角落、楼层和另一幅带编号的图分别校验。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {campusData} from './book-math-campus-map.ts';
@@ -10,6 +11,6 @@ export const campusMapTool=shape.refine(t=>
 export function campusMapProblem(t:CampusMap,blanks:MathBlank[],demo:string[],keys:string[][]){
   const {names,i,demo:expected}=campusData(t);
   const [b]=blanks;
-  if(!b||b.kind!=='choice'||b.many||names.join()!==b.choices.join()||keys[0].join()!==names[i])return '请按图中方向和编号标点';
-  if(demo.join('|')!==expected.join('|'))return '标记位置与题图不符';
+  if(!b||b.kind!=='choice'||b.many||!sameMathValues(names,b.choices)||keys[0].join()!==names[i])return '请按图中方向和编号标点';
+  if(!sameMathValues(demo,expected))return '标记位置与题图不符';
 }

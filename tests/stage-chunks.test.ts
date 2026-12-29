@@ -10,6 +10,7 @@ import { shapeLayouts } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts } from '../src/schema/book-math-table.ts';
 import { previewLayouts } from '../src/schema/book-math-preview.ts';
 import { actionLayouts } from '../src/schema/book-math-actions.ts';
+import { selectLayouts } from '../src/schema/book-math-select.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -61,6 +62,16 @@ const lessons = {
   'courier.js': entry('book-math-courier'),
   'legs.js': entry('leg-count'),
   'layout.js': entry('math-paper/layout', 'legs.js'),
+  'select.js': { ...entry('math-paper/select'), imports: [
+    { path: 'overlay.js', kind: 'dynamic-import' }, { path: 'turn.js', kind: 'dynamic-import' },
+    { path: 'rank.js', kind: 'dynamic-import' },
+  ] },
+  'overlay.js': entry('book-math-motion', 'spin.js'),
+  'turn.js': entry('book-math-turn-series', 'spin.js'),
+  'spin.js': entry('book-math-spin-shape'),
+  'rank.js': entry('book-math-metric-rank', 'list.js'),
+  'list.js': entry('book-math-rank-list'),
+  'mark.js': entry('math-paper/mark', 'list.js'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -110,9 +121,17 @@ for (const file of ['actions.js', 'layout.js', 'courier.js'] as const) {
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
     'via.js': entry('shared-legs', 'cage.js') }), /提前加载了操作控件/);
 }
+// 转向图共享轮廓，排名共享列表，其他扩展和同级选择控件不能间接带进整块画板。
+assert.throws(() => checkLessonChunks({ ...lessons, 'select.js': entry('math-paper/select') }), /选择控件缺少按需入口/);
+for (const [file, target] of [['select.js', 'overlay.js'], ['turn.js', 'overlay.js'], ['mark.js', 'rank.js']] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('shared-control', target) }), /提前加载了选择控件/);
+}
 // 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
 for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts],
-  ['preview', previewLayouts], ['actions', actionLayouts]] as const) {
+  ['preview', previewLayouts], ['actions', actionLayouts], ['select', selectLayouts]] as const) {
   const module = 'src/ui/stage/math-paper/' + name + '.tsx';
   const built = buildSync({ entryPoints: [module], bundle: true, splitting: true, format: 'esm', outdir: 'out',
     write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

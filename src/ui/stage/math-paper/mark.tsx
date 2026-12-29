@@ -4,7 +4,7 @@ import type { MathBlank } from '../../../schema/book-math-part.ts';
 import { mathSelections, toggleChoice } from '../../../schema/book-math-options.ts';
 import { Digits } from '../book-math-decimal-digits.tsx';
 import { PairCards } from '../book-math-regroup.tsx';
-import { RankList } from '../book-math-metric-rank.tsx';
+import { RankList } from '../book-math-rank-list.tsx';
 
 function DotPaper({ choices, selected, id, disabled, choose }: {
   choices: string[]; selected: string[]; id: string; disabled: boolean; choose(i: number): void;

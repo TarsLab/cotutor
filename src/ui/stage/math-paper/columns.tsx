@@ -23,6 +23,9 @@ export function digit({ tool }: MathPart, i: number) {
 
 export function fields({ part, input, id, scratch, field }: Row) {
   const { tool, blanks } = part, count = blanks.length;
+  const view = part.answer?.views[0];
+  if (view && (view.kind !== 'columns' || view.layout !== tool.kind || view.bind.length !== count))
+    throw Error('竖式布局与原格不符');
   const { disabled, at, change, note } = input;
   const working = { count, field, setup: id, carries: scratch, disabled, at, change, note };
   switch (tool.kind) {

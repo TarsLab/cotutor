@@ -88,6 +88,12 @@ function paper({id:zone,sizes},errors,handIn) {
     mount.classList.toggle('kt-hand-left',left);
     const prefix=zone+' '+innerWidth+' '+(left?'左手':'右手');
     if (container.scrollWidth>container.clientWidth+2) errors.push(prefix+' 答卷溢出 '+(container.scrollWidth-container.clientWidth));
+    // 格子乘法的两个答格共用一条斜线，内层手写区不能像斜线一样铺满整块。
+    for(const field of paper.querySelectorAll('.bk-lattice-box .bk-page-field')){
+      const r=field.getBoundingClientRect(), tile=field.closest('.bk-lattice-box>div').getBoundingClientRect();
+      if(!r.width||!r.height||r.left<tile.left-1||r.right>tile.right+1||r.top<tile.top-1||r.bottom>tile.bottom+1)
+        errors.push(prefix+' 格子乘法原笔越界 '+field.dataset.cell);
+    }
     // 头像和交卷键固定在舞台的页边。滚动后每一格都有可能经过它们，检查留边题型以及窄屏时才出现的配对按钮。
     const side=innerWidth<=640||innerHeight<=465?86:110;
     for(const el of paper.querySelectorAll('[data-side-room] :is(button,.bk-blank-target,th,td,.bk-math-prompt), .bk-net-pairs button')){

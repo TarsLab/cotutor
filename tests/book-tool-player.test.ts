@@ -193,7 +193,29 @@ const places: MathPart[] = [{
 }];
 assert.deepEqual(places.flatMap(paperCapabilities), []);
 assert.equal(paperMode(places), 'basic');
-let loads = 0, linkLoads = 0, placeLoads = 0;
+// 竖式行复用原格，独立的验算器和同卷的旧连线仍按需加载。纯手写行保留原宽度。
+const oldColumn = withTool('longDivision', { a: 68, b: 2, paper: 'work' }, ['digits']);
+const column: MathPart = { ...oldColumn,
+  answer: { version: 1, slots: [{ name: 'c1', codec: 'columns@1', entry: 'digits', label: '试一试' }],
+    views: [{ kind: 'columns', layout: 'longDivision', bind: ['c1'] }] },
+};
+const verify: MathPart = {
+  ...withTool('longProduct', { a: 312, b: 13, mode: 'column', paper: 'work' }, ['digits']), calculator: '验算',
+  answer: { version: 1, slots: [{ name: 'c1', codec: 'columns@1', entry: 'digits', label: '试一试' }],
+    views: [{ kind: 'columns', layout: 'longProduct', bind: ['c1'] }] },
+};
+assert.deepEqual(paperCapabilities(oldColumn), ['columns']);
+assert.deepEqual(paperCapabilities(column), []);
+assert.equal(paperMode([column]), 'basic');
+assert.ok(instrumentPaper([column, ...places]));
+assert.equal(controlSideRoom(column), needsSideRoom(oldColumn));
+assert.equal(controlSideRoom(verify), true);
+assert.equal(paperMode([column, verify]), 'custom');
+assert.deepEqual(paperCapabilities(verify), ['calculator']);
+assert.ok(!instrumentPaper([column, verify]));
+assert.deepEqual([column, previous].flatMap(paperCapabilities), ['links']);
+assert.ok(!instrumentPaper([column, previous]));
+let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
@@ -201,6 +223,7 @@ const controls = paperFeatures({
   },
   links: async () => { linkLoads++; return '连线'; },
   place: async () => { placeLoads++; return '数位表'; },
+  columns: async () => { columnLoads++; return '竖式'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -226,3 +249,9 @@ await controls.preload([...places, ...places, ...matches]);
 assert.equal(controls.loaded.get('place'), '数位表');
 assert.equal(placeLoads, 1);
 assert.equal(loads, 2);
+await controls.preload([oldColumn]);
+assert.equal(columnLoads, 0);
+await controls.preload([column, verify, previous]);
+assert.equal(controls.loaded.get('columns'), '竖式');
+await controls.preload([column, ...places]);
+assert.equal(columnLoads, 1);

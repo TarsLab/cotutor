@@ -3,10 +3,9 @@
  * 用来交卷的格、原笔联动、演算区和表格。一个观察问不应让整卷载入任何能力。
  */
 import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-part.ts';
-import { divisionDraft } from '../../../schema/book-math-division.ts';
-import { productDraft, byDigit } from '../../../schema/book-math-long-product.ts';
+import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
-import { controlSideRoom } from '../book-paper-features.ts';
+import { controlSideRoom, wideColumn } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -82,11 +81,8 @@ function nativeInput({ tool, blanks, instrument }: MathPart) {
 
 function layout(part: MathPart): PaperCapability | undefined {
   const t = part.tool;
+  if (columnLayout(t)) return 'columns';
   switch (t.kind) {
-    case 'longDivision': if (t.paper === 'digits' || divisionDraft(t)) return 'columns'; break;
-    case 'longProduct': if (byDigit(t) || productDraft(t)) return 'columns'; break;
-    case 'product': case 'placeSum': if (t.paper) return 'columns'; break;
-    case 'divisionPuzzle': case 'productPuzzle': case 'lattice': return 'columns';
     case 'statTable': if (t.from !== undefined) return 'layout'; break;
     case 'frequency': if (t.ask === '分组' || t.ask === '合计') return 'layout'; break;
     case 'operationLaw': if (!t.numbers && !t.decimal) return 'layout'; break;
@@ -108,7 +104,9 @@ function control(blank: MathBlank, tool: MathTool): PaperCapability | undefined 
 }
 
 export function paperCapabilities(part: MathPart): PaperCapability[] {
-  if (!part.blanks.length || part.answer) return [];
+  if (!part.blanks.length) return [];
+  // 声明接管本行作答，不接管旁边独立的验算器。
+  if (part.answer) return part.calculator ? ['calculator'] : [];
   const modes = new Set<PaperCapability>();
   const add = (mode?: PaperCapability) => { if (mode) modes.add(mode); };
   add(nativeInput(part));
@@ -144,11 +142,11 @@ const compact = new Set<MathTool['kind']>([
 ]);
 const sideRoom = new Set<MathTool['kind']>([
   ...[...inputs.keys()].filter(kind => !compact.has(kind)),
-  'topicTree', 'cageTable', 'regroup', 'pairSeries', 'runningScores', 'productPuzzle', 'lattice', 'longProduct', 'rental',
+  'topicTree', 'cageTable', 'regroup', 'pairSeries', 'runningScores', 'rental',
 ]);
 export function needsSideRoom(part: MathPart) {
   const { tool, blanks, calculator } = part;
-  return controlSideRoom(part) || calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
+  return controlSideRoom(part) || calculator || wideColumn(tool.kind) || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
     blanks.some(b => b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
 }
 

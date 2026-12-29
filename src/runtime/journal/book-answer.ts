@@ -49,7 +49,8 @@ export function answerScopes(source: string, page: number, generation?: string) 
     if (!plan?.parts.some(p => p.answer)) continue;
     const cells = plan.groups.flat();
     for (const [i, { answer, prompt, crop, tool, blanks }] of plan.parts.entries()) {
-      if (!answer) continue;
+      // 竖式借用原手写格和单选格，进位与草稿写在笔记区，无独立控件编辑版本。
+      if (!answer || answer.views[0].kind === 'columns') continue;
       for (const [j, index] of plan.fields[i].entries()) {
         const id = page + '.' + cells[index];
         if (scopes.has(id)) throw Error('通用答格重复');

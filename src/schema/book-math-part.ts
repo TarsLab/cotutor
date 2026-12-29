@@ -1,14 +1,14 @@
 /** 数学小问的公开题面和格序。制包、安装与旧版编排共用，核对新画面无需推演旧动作。 */
 import type { z } from 'zod';
 import type { instrumentPart } from './book-math-instrument-source.ts';
-import type { legacyPart } from './legacy-math/lesson-source.ts';
+import type { legacyPart, LegacyTool } from './legacy-math/lesson-source.ts';
 import type { Links } from './book-math-network.ts';
 
 export type InstrumentPart = z.infer<typeof instrumentPart>;
 type LegacyPart = z.infer<typeof legacyPart>;
 // 原有消费者要遍历混排的一组格，沿用统一的访问形状。源稿先按各自契约单独解析。
-export type MathPart = Omit<LegacyPart, 'tool'> & { tool: LegacyPart['tool'] | InstrumentPart['tool'] };
-export type MathTool = MathPart['tool'];
+export type MathTool = LegacyTool | InstrumentPart['tool'];
+export type MathPart = Omit<LegacyPart, 'tool'> & { tool: MathTool };
 export type MathBlank = MathPart['blanks'][number];
 export type MathPicture = { kind: 'mathLesson'; tool: MathTool; graph?: Links; piece?: Extract<MathBlank, { kind:'shade' }>['shape'];
   instrument?: MathPart['instrument'] };

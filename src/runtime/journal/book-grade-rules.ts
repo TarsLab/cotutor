@@ -459,7 +459,8 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   // API 2 的引用只换画面。复用原题的批改凭据，保留原来的题面、格序、选项和解码条件。
   const edition = jsonDigest(config.layout === 'mathLesson' && config.parts.some(p => p.instrument || p.answer)
     ? { ...config, parts: config.parts.map(({ instrument: _instrument, ...part }) =>
-      part.answer && part.answer.views[0].kind !== 'place' ? { ...part, tool: undefined } : part) } : config);
+      part.answer?.views[0].kind === 'ray' || part.answer?.views[0].kind === 'links'
+        ? { ...part, tool: undefined } : part) } : config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
     zone, answers, edition, ...(feedback && { feedback }),

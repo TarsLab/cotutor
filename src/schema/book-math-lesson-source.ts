@@ -44,11 +44,15 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
       }
       continue;
     }
-    const slot = part.answer.slots[0], view = part.answer.views[0], rule = check?.rules[0], blank = part.blanks[0];
+    const { slots, views: [view] } = part.answer;
+    const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
-    if (slot.codec === 'place@1') {
-      if (view.kind !== 'place' || rule.op !== 'placeValue' || rule.bind.length !== part.blanks.length ||
-          rule.values.length !== rule.bind.length || rule.bind.some((name, j) => name !== view.bind[j])) return;
+    if (slot.codec === 'place@1' || slot.codec === 'columns@1') {
+      if (rule.op !== 'placeValue' && rule.op !== 'columnValues') return;
+      if (slot.codec === 'place@1' ? view.kind !== 'place' || rule.op !== 'placeValue'
+        : view.kind !== 'columns' || rule.op !== 'columnValues' || view.layout !== part.tool.kind) return;
+      if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
+          rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
       columns.push(...rule.values.map(value => [value]));
       continue;
     }
@@ -117,7 +121,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const values = columns[j], id = cells[fields[i][j]];
       if (!values?.length || !id) return '答格与核对依据不符';
       const onPage = printed.includes(id);
-      if (part.answer && part.answer.views[0].kind !== 'place' && onPage) return '射线与配对须在独立答卷上完成';
+      const view = part.answer?.views[0].kind;
+      if (onPage && (view === 'ray' || view === 'links')) return '射线与配对须在独立答卷上完成';
       if (part.tool.kind !== 'instrument') {
         const issue = legacyBlankProblem(part, b, values, onPage);
         if (issue) return issue;

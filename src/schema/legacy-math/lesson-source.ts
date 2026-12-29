@@ -3,6 +3,8 @@
  * 先按题面分派一次，每个验算器只拿本问的答案列。与前问有关的图表和操作还要核对上下文。
  */
 import { z } from 'zod';
+import { COLUMN_LIMIT } from '../book-answer.ts';
+import { columnLayout } from '../book-math-columns.ts';
 import type { MathPart } from '../book-math-part.ts';
 import { instrumentPart, matchesLinksBlank, mathLine as text } from '../book-math-instrument-source.ts';
 import { legacyBlank } from './blank-source.ts';
@@ -235,8 +237,10 @@ const tool = z.discriminatedUnion('kind', [
     }),
   })).min(1).max(3) }),
 ]);
+// 先确定题面类型，答卷校验再据此检查布局，避免让题面类型依赖小问自身的校验。
+export type LegacyTool = z.infer<typeof tool>;
 // 逐位书写时一问最多容纳两行各五位的部分积、六位合计、对齐选项和横式得数。
-export const mathGroupLimit = 18;
+export const mathGroupLimit = COLUMN_LIMIT;
 const { coupled, prompt, crop, lines, answer } = instrumentPart.shape;
 export const legacyPart = z.strictObject({
   coupled, calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
@@ -253,7 +257,18 @@ export const legacyPart = z.strictObject({
   // 保留旧题图和独立试做，连线由宿主单独记录。旧问的判法和原格仍须通过原题校验。
   .refine(({ answer, tool, instrument, form, calculator, coupled, blanks }) => {
     if (!answer) return true;
-    if (!instrument || form || calculator || coupled) return false;
+    if (!instrument || form || coupled) return false;
+    const view = answer.views[0];
+    if (view.kind === 'columns') {
+      // 验算器是答卷上的另一件工具，不绑定结果格，也不能把计算器的结果当原笔。
+      if (calculator && (calculator !== '验算' || tool.kind !== 'longProduct')) return false;
+      return instrument.modes.length === 1 && columnLayout(tool) === view.layout &&
+        blanks.length === answer.slots.length && answer.slots.every((s, i) => {
+          const b = blanks[i];
+          return s.codec === 'columns@1' && s.label === b.label && s.entry === b.kind && !(b.kind === 'choice' && b.many);
+        });
+    }
+    if (calculator) return false;
     if (answer.views[0].kind !== 'place') return blanks.length === 1 && matchesLinksBlank(answer, blanks[0]);
     return tool.kind === 'placeValue' && instrument.modes.length === 1 && blanks.length === answer.slots.length &&
       answer.slots.every((s, i) => {

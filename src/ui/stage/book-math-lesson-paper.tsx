@@ -5,7 +5,6 @@
 import { Fragment, useState } from 'react';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { mathRows, type MathPart } from '../../schema/book-math-options.ts';
-import { lessonExtras } from '../../schema/book-squares.ts';
 import { InstrumentRow, paperFields as basicFields, ready as basicReady, preload as preloadBasic,
   type Props, type RowExtras } from './book-instrument-paper.tsx';
 import { paperFeatures } from './book-paper-features.ts';
@@ -43,21 +42,12 @@ export async function preload(parts?: MathPart[]) {
 }
 
 export function paperFields(plan: MathLessonPlan, groups: string[][]) {
-  const { actions, checks } = basicFields(plan, groups), rows = mathRows(plan.parts);
-  const columns = custom.loaded.get('columns');
-  return {
-    actions, checks,
-    draft: (g: number) => !!rows[g] && !!columns?.draft?.(rows[g]),
-    digit: (g: number, i: number) => !!rows[g] && !!columns?.digit?.(rows[g], i),
-  };
+  return basicFields(plan, groups, custom.loaded.get('columns'));
 }
 
-function extensions(input: Props, rows: MathPart[], group: number): RowExtras | undefined {
-  const part = rows[group], names = paperCapabilities(part);
+function extensions(row: Row): RowExtras | undefined {
+  const { part } = row, names = paperCapabilities(part);
   if (!names.length) return;
-  const ids = input.groups[group], id = ids[0], scratch = lessonExtras(input.zone, group)[2];
-  const row: Row = { input, part, rows, group, id, ids, scratch, field: i => input.field(group, i),
-    write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
   const features = names.map(name => custom.loaded.get(name)!);
   const layout = features.find(f => f.fields);
   const wrap = features.find(f => f.crop)?.crop;
@@ -86,7 +76,6 @@ export function MathLessonPaper(input: Props) {
   const [typing, setTyping] = useState('');
   const rows = mathRows(input.plan.parts);
   return <div className="bk-lesson-stem bk-math-paper" data-side-room={rows.some(needsSideRoom) || undefined}>
-    {rows.map((part, group) => <InstrumentRow key={group} {...{ input, part, group, typing, setTyping }}
-      count={rows.length} extras={extensions(input, rows, group)}/>)}
+    {rows.map((_, group) => <InstrumentRow key={group} {...{ input, rows, group, typing, setTyping, extensions }}/>)}
   </div>;
 }

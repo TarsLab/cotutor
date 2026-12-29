@@ -5,6 +5,8 @@
  * links@1 是两组等长的一一配对。按 dots 从 1 编号，前 split 个点为第一组。edgeSet 不计方向和顺序。
  * place@1 一问一至四格，按原格顺序连续绑定。共用数位表的公开题面，键盘格保留逐键原笔，
  * 手写与选择仍按各自的方式输入。placeValue 每格给一个依据，由整题核对再验算。
+ * columns@1 同问最多十八格，layout 与公开题面对应。按原格顺序绑定，不按屏幕坐标重排。
+ * 手写、选择沿用原笔，进位、草稿和验算器不占槽。columnValues 交由各布局的原验算器逐格复算。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
@@ -14,6 +16,8 @@ export const ANSWER_MIN_VERSION = '0.6.18';
 export const ROTATED_RAY_MIN_VERSION = '0.6.19';
 export const LINKS_MIN_VERSION = '0.6.20';
 export const PLACE_MIN_VERSION = '0.6.21';
+export const COLUMNS_MIN_VERSION = '0.6.22';
+export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
 const direction = z.int().min(0).max(359);
@@ -43,14 +47,31 @@ const singleAnswer = z.strictObject({
 const placeSlot = z.strictObject({
   name, codec: z.literal('place@1'), label, entry: z.enum(['读数', '写数', '数数', '自选', 'digits', 'choice']),
 });
-const placeBind = z.array(name).min(1).max(4).refine(names => new Set(names).size === names.length);
+const rowBind = (limit: number) => z.array(name).min(1).max(limit).refine(names => new Set(names).size === names.length);
+const placeBind = rowBind(4);
+function ordered({ slots, views }: { slots: { name: string }[]; views: { bind: string[] }[] }) {
+  const { bind } = views[0];
+  return slots.length === bind.length && slots.every((s, i) => s.name === bind[i]);
+}
 const placeView = z.strictObject({ kind: z.literal('place'), bind: placeBind });
 const placeAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([placeSlot]).rest(placeSlot), views: z.tuple([placeView]),
-}).refine(({ slots, views: [{ bind }] }) => slots.length === bind.length && slots.every((s, i) => s.name === bind[i]),
-  '数位表须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer]);
+}).refine(ordered, '数位表须按原格顺序逐一绑定');
+const columnSlot = z.strictObject({
+  name, codec: z.literal('columns@1'), label, entry: z.enum(['digits', 'expression', 'choice']),
+});
+const columnBind = rowBind(COLUMN_LIMIT);
+const columnView = z.strictObject({
+  kind: z.literal('columns'), bind: columnBind,
+  layout: z.enum(['placeSum', 'product', 'longProduct', 'longDivision', 'productPuzzle', 'divisionPuzzle', 'lattice']),
+});
+const columnAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([columnSlot]).rest(columnSlot), views: z.tuple([columnView]),
+}).refine(ordered, '竖式须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type ColumnSlot = z.infer<typeof columnSlot>;
+export type ColumnView = z.infer<typeof columnView>;
 export type PlaceSlot = z.infer<typeof placeSlot>;
 export type PlaceView = z.infer<typeof placeView>;
 export type RaySlot = z.infer<typeof raySlot>;
@@ -59,21 +80,23 @@ export type LinksSlot = z.infer<typeof linksSlot>;
 export type LinksView = z.infer<typeof linksView>;
 
 const point = z.int().min(1).max(12);
+const rowValues = (limit: number) => z.array(z.string().trim().min(1).max(68).regex(/^[^\r\n]+$/)).min(1).max(limit);
 export const AnswerCheckSchema = z.strictObject({
   version: z.literal(1),
   rules: z.tuple([z.discriminatedUnion('op', [
     z.strictObject({ op: z.literal('rayDirection'), bind, direction }),
     z.strictObject({ op: z.literal('edgeSet'), bind, edges: z.array(z.tuple([point, point])).min(1).max(6) }),
-    z.strictObject({ op: z.literal('placeValue'), bind: placeBind,
-      values: z.array(z.string().trim().min(1).max(68).regex(/^[^\r\n]+$/)).min(1).max(4) })
+    z.strictObject({ op: z.literal('placeValue'), bind: placeBind, values: rowValues(4) })
       .refine(r => r.values.length === r.bind.length, '数位表每格须有一个依据'),
+    z.strictObject({ op: z.literal('columnValues'), bind: columnBind, values: rowValues(COLUMN_LIMIT) })
+      .refine(r => r.values.length === r.bind.length, '竖式每格须有一个依据'),
   ])]),
 });
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
-const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION] as const;
-const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3 } as const;
+const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION] as const;
+const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];
 }

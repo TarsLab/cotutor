@@ -5,15 +5,21 @@
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
-import type { Row } from './math-paper/types.ts';
+import type { Row, Feature } from './math-paper/types.ts';
 
 export const answerViews = (part: MathPart) => part.answer?.views.map(v => v.kind) ?? [];
 
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
-  return !!answer || tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
+  // 竖式兼容旧稿的宽度，只有宽竖式或带选项的行需要给工具按钮留边。
+  const view = answer?.views[0];
+  if (view && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
+  return tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
     blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');
 }
+
+export const wideColumn = (kind: MathPart['tool']['kind']) =>
+  kind === 'productPuzzle' || kind === 'lattice' || kind === 'longProduct';
 
 // 控件仅收到本格公开声明和原笔。保存中间状态与判断是否交卷分开。
 export interface AnswerProps {
@@ -25,14 +31,11 @@ export interface AnswerProps {
   edit?(): void;
   change(ink: BookInk['ink']): void;
 }
-// 共用一张数位表的槽按整行显示，普通手写和选项可以继续交还给宿主。交卷仍逐格判断。
-export type AnswerRow = Pick<Row, 'input' | 'part' | 'group' | 'ids'>;
-export type AnswerControl = {
-  complete: (ink: BookInk['ink'], slot: AnswerProps['slot']) => boolean;
-} & ({ Control: (props: AnswerProps) => React.ReactNode } | {
-  before(row: AnswerRow): React.ReactNode;
-  fields(row: AnswerRow): React.ReactNode;
-});
+// 单格控件负责自己的原笔。整行控件共用宿主的格、草稿和进位区，可以只接管排版。
+export type AnswerControl = Pick<Feature, 'digit' | 'draft'> & {
+  complete?(ink: BookInk['ink'], slot: AnswerProps['slot']): boolean;
+} & ({ Control: (props: AnswerProps) => React.ReactNode } |
+  Pick<Feature, 'before' | 'after'> & { fields(row: Row): React.ReactNode });
 
 export function paperFeatures<K extends string, T>(modules: Record<K, () => Promise<T>>, names: (part: MathPart) => K[]) {
   const loaded = new Map<K, T>();

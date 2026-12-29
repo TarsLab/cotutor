@@ -7,6 +7,8 @@ import { LetterKeys } from './book-letter-keys.tsx';
 import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
 import { answerViews, controlSideRoom, paperFeatures, type AnswerControl, type AnswerProps } from './book-paper-features.ts';
+import type { Row, Feature } from './math-paper/types.ts';
+import { lessonExtras } from '../../schema/book-squares.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -46,20 +48,28 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   ray: () => import('./math-paper/ray.tsx'),
   links: () => import('./math-paper/match.tsx'),
   place: () => import('./math-paper/place.tsx'),
+  columns: () => import('./math-paper/columns.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 
-export function paperFields(plan: MathLessonPlan, groups: string[][]) {
+export function paperFields(plan: MathLessonPlan, groups: string[][], legacyColumns?: Feature) {
   const rows = mathRows(plan.parts);
   const actions = new Set(rows.flatMap((p, g) =>
     p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
   const checks = new Map<string, (ink: Ink) => boolean>();
-  rows.forEach(({ answer }, group) => {
-    if (!answer) return;
-    const { complete } = views.loaded.get(answer.views[0].kind)!;
-    answer.slots.forEach((slot, index) => checks.set(groups[group][index], ink => complete(ink, slot)));
+  // 同卷可同时有新版竖式、旧竖式与普通行。格型和草稿按本行选择，不能依赖之前打开过哪张卷。
+  const controls = rows.map(({ answer }, group) => {
+    if (!answer) return legacyColumns;
+    const control = views.loaded.get(answer.views[0].kind)!;
+    const { complete } = control;
+    if (complete) answer.slots.forEach((slot, index) => checks.set(groups[group][index], ink => complete(ink, slot)));
+    return control;
   });
-  return { actions, checks, draft: () => false, digit: () => false };
+  return {
+    actions, checks,
+    draft: (g: number) => !!controls[g]?.draft?.(rows[g]),
+    digit: (g: number, i: number) => !!controls[g]?.digit?.(rows[g], i),
+  };
 }
 
 export function Choice({ input, blank, id, selected }: {
@@ -98,15 +108,18 @@ export interface RowExtras {
   after?: ReactNode;
 }
 
-export function InstrumentRow({ input, part, group, count, typing, setTyping, extras: legacy }: Typing &
-  { input: Props; part: MathPart; group: number; count: number; extras?: RowExtras }) {
+export function InstrumentRow({ input, rows, group, typing, setTyping, extensions }: Typing &
+  { input: Props; rows: MathPart[]; group: number; extensions?(row: Row): RowExtras | undefined }) {
+  const part = rows[group];
   const { plan, disabled, voice, groups, at, field, crop, sy, editAnswer } = input;
   const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
   const image = part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>;
   const view = part.answer?.views[0], module = view && views.loaded.get(view.kind)!;
-  const row = { input, part, group, ids: groups[group] };
-  const extras: RowExtras | undefined = module && 'before' in module
-    ? { before: module.before(row), fields: module.fields(row) } : legacy;
+  const ids = groups[group], id = ids[0], scratch = lessonExtras(input.zone, group)[2];
+  const row: Row = { input, part, rows, group, id, ids, scratch, field: i => field(group, i),
+    write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
+  const extras = extensions?.(row);
+  const layout = module && 'fields' in module ? module : undefined;
   function control(id: string, index: number, blank: MathBlank) {
     const custom = extras?.control?.(id, blank);
     if (custom !== undefined) return custom;
@@ -124,7 +137,8 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
       return <Control key={id} {...{ id, slot, view, disabled }} ink={at(id)}
         edit={editAnswer && (() => editAnswer(id))} change={ink => input.change(id, ink)}/>;
     }
-    if (extras?.fields !== undefined) return extras.fields;
+    const content = layout ? layout.fields(row) : extras?.fields;
+    if (content !== undefined) return content;
     if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
     return <div className="bk-math-fields">{part.blanks.map((blank, index) => {
       const id = groups[group][index];
@@ -139,14 +153,16 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
   }
   return <section data-group={group} data-answer-view={view?.kind} className="bk-paper-row">
     <div className="bk-math-prompt">
-      {count > 1 && <span className="bk-math-index">{group + 1}</span>}
+      {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>
     </div>
     {image && (extras?.crop ? extras.crop(image) : image)}
     {extras?.before}
+    {layout?.before?.(row)}
     {spec?.modes.some(m => m === 'paper') &&
       <InstrumentHost spec={spec} start={plan.starts[plan.parts.indexOf(part)]} mode="paper" {...{ part, disabled, voice }}/>}
     {fields()}
+    {layout?.after?.(row)}
     {extras?.after}
   </section>;
 }
@@ -155,6 +171,6 @@ export function MathLessonPaper(input: Props) {
   const rows = mathRows(input.plan.parts);
   const [typing, setTyping] = useState('');
   return <div className="bk-lesson-stem bk-math-paper" data-side-room={rows.some(controlSideRoom) || undefined}>
-    {rows.map((part, group) => <InstrumentRow key={group} {...{ input, part, group, typing, setTyping }} count={rows.length}/>)}
+    {rows.map((_, group) => <InstrumentRow key={group} {...{ input, rows, group, typing, setTyping }}/>)}
   </div>;
 }

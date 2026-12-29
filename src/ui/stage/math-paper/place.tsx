@@ -1,7 +1,7 @@
 /** 数位表、听数与拨数共用一行。声明式答卷和旧稿使用同一组原格，听数只在这里请求音频。 */
-import type { AnswerProps, AnswerRow } from '../book-paper-features.ts';
+import type { AnswerProps } from '../book-paper-features.ts';
+import type { Row } from './types.ts';
 import { placeMark } from '../../../schema/book-math-place-value.ts';
-import { lessonExtras } from '../../../schema/book-squares.ts';
 import { PlaceValueLab } from '../book-math-place-value.tsx';
 import { useEffect, useState } from 'react';
 import type { GridVoice } from '../book-grid-voice.ts';
@@ -26,11 +26,10 @@ export function complete(ink: AnswerProps['ink'], slot: AnswerProps['slot']) {
   return entry === 'choice' || entry === 'digits' || !!placeMark({ kind: 'placeKeys', entry, label }, ink);
 }
 
-export function before({ part, group, ids, input }: AnswerRow) {
+export function before({ part, scratch, ids, input }: Row) {
   const { plan, zone, voice, at, change, disabled, note } = input;
   const { tool, blanks } = part;
   if (tool.kind !== 'placeValue') throw Error('数位表控件与答格不符');
-  const scratch = lessonExtras(zone, group)[2];
   return <>
     {tool.listen &&
       <Listen zone={zone} start={plan.starts[plan.parts.indexOf(part)]} voice={voice} disabled={disabled}/>}
@@ -40,10 +39,10 @@ export function before({ part, group, ids, input }: AnswerRow) {
   </>;
 }
 
-export function fields({ part: { tool, blanks }, input, group }: AnswerRow) {
+export function fields({ part: { tool, blanks }, field }: Row) {
   if (tool.kind !== 'placeValue') return;
   if (tool.round) return <div className="bk-math-fields">
-    <div className="bk-math-field"><span>约是</span>{input.field(group, 1)}<span>{tool.round === 4 ? '万' : '亿'}</span></div>
+    <div className="bk-math-field"><span>约是</span>{field(1)}<span>{tool.round === 4 ? '万' : '亿'}</span></div>
   </div>;
   if (blanks[0]?.kind === 'placeKeys' || tool.mode === '数位' || tool.mode === '单位') return null;
 }

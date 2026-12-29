@@ -47,6 +47,10 @@ export function Formula({ text }: { text: string }) {
 const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   ray: () => import('./math-paper/ray.tsx'),
   links: () => import('./math-paper/match.tsx'),
+  network: () => import('./math-paper/links.tsx'),
+  pairs: () => import('./math-paper/pairs.tsx'),
+  calculator: () => import('./math-paper/calculator.tsx'),
+  numbers: () => import('./math-paper/numbers.tsx'),
   place: () => import('./math-paper/place.tsx'),
   columns: () => import('./math-paper/columns.tsx'),
   drawing: () => import('./math-paper/drawing.tsx'),
@@ -62,6 +66,7 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   measure: () => import('./math-paper/measure.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
+export { paperMode } from './book-paper-mode.ts';
 
 export function paperFields(plan: MathLessonPlan, groups: string[][], legacyColumns?: Feature) {
   const rows = mathRows(plan.parts);
@@ -131,6 +136,8 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
     write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
   const extras = extensions?.(row);
   const layout = module && !('Control' in module) ? module : undefined;
+  const extra = part.answer?.views[1], extension = extra && views.loaded.get(extra.kind);
+  const supplement = extension && !('Control' in extension) ? extension : undefined;
   const wrapped = image && (layout?.crop ? layout.crop(row, image) : extras?.crop ? extras.crop(image) : image);
   function control(id: string, index: number, blank: MathBlank) {
     const custom = layout?.control ? layout.control(row, id, blank) : extras?.control?.(id, blank);
@@ -154,7 +161,8 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
     if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
     return <div className="bk-math-fields">{part.blanks.map((blank, index) => {
       const id = groups[group][index];
-      const cell = layout?.cell ? layout.cell(row, index, blank) : extras?.cell?.(index, blank);
+      const render = supplement?.cell ?? layout?.cell;
+      const cell = render ? render(row, index, blank) : extras?.cell?.(index, blank);
       if (cell !== undefined) return <Fragment key={id}>{cell}</Fragment>;
       return <div key={id} className="bk-math-field" data-blank={blank.kind}>
         <span><Formula text={blank.label}/>{blank.kind === 'choice' && blank.many && '（可多选）'}</span>
@@ -163,7 +171,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
       </div>;
     })}</div>;
   }
-  return <section data-group={group} data-answer-view={view?.kind} className="bk-paper-row">
+  return <section data-group={group} data-answer-view={view?.kind} data-answer-extra={extra?.kind} className="bk-paper-row">
     <div className="bk-math-prompt">
       {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>
@@ -175,6 +183,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
       <InstrumentHost spec={spec} start={plan.starts[plan.parts.indexOf(part)]} mode="paper" {...{ part, disabled, voice }}/>}
     {fields()}
     {layout?.after?.(row)}
+    {supplement?.after?.(row)}
     {extras?.after}
   </section>;
 }

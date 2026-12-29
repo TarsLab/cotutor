@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { bookPlan, type MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
-import { paperMode } from './book-paper-mode.ts';
 import { moduleLoader } from './book-module.ts';
 
 export const useMathPicture = moduleLoader(() => import('./legacy-math/book-math-lesson-picture.tsx'));
@@ -19,11 +18,11 @@ const useLegacyMode = moduleLoader(() => import('./legacy-math/paper-mode.ts'));
 const useInstrumentPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
 
 export function usePaperModule(plan?: MathLessonPlan) {
-  const mode = plan && paperMode(plan.parts);
+  const basic = useInstrumentPaper(!!plan);
+  const mode = plan && basic?.paperMode(plan.parts);
   const legacy = useLegacyMode(mode === 'legacy');
   const generic = mode === 'basic' || !!(legacy && plan && legacy.instrumentPaper(plan.parts));
   const custom = useMathPaper(mode === 'custom' || !!legacy && !generic);
-  const basic = useInstrumentPaper(generic);
   const paper = generic ? basic : custom;
   const parts = plan?.parts;
   const waiting = !!paper && !!parts && !paper.ready(parts);
@@ -38,7 +37,7 @@ export function usePaperModule(plan?: MathLessonPlan) {
     });
     return () => { active = false; };
   }, [paper, parts, waiting]);
-  if (legacy === null || waiting && result?.failed && result.parts === parts) return null;
+  if (basic === null || legacy === null || waiting && result?.failed && result.parts === parts) return null;
   if (waiting) return;
   return paper;
 }

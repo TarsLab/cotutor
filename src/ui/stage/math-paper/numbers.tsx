@@ -1,40 +1,55 @@
-/** 用原卷的数字、编码或集合成员控件填写单格。只传本格原笔和写入回调。 */
+/** 每行只加载实际用到的编码、分组或路程控件。历史答卷也从原格取得同一套原笔。 */
 import type { Row } from './types.ts';
 import type { MathBlank } from '../../../schema/book-math-part.ts';
-import { MembersPaper } from '../book-math-venn.tsx';
-import { optionsIn, readRing, toggleInteger, type Integers } from '../../../schema/book-math-integer-rings.ts';
-import type { Point } from '../../../schema/book-lesson-story.ts';
-import { Circle } from '../book-math-integer-circle.tsx';
-import { StridePaper } from '../book-math-transfer.tsx';
-import { FleetPaper } from '../book-math-rental.tsx';
-import { TripPaper } from '../book-math-meeting.tsx';
-import { CodePaper } from '../book-math-code.tsx';
+import { paperFeatures } from '../book-paper-features.ts';
 
-function IntegersPaper({blank,id,ink,disabled,onChange}:{blank:Integers;id:string;ink:Point[][];
-  disabled:boolean;onChange(p:Point[][]):void}){
-  const ns=readRing(blank,ink)??[];
-  return <div className="bk-integer-rings">
-    <div className="bk-math-options" role="group" aria-label={blank.label} data-paper-nav="">
-      {optionsIn(blank).map(n=><button key={n} type="button" aria-pressed={ns.includes(n)}
-        disabled={disabled} onClick={()=>onChange(toggleInteger(blank,ink,n))}>{n}</button>)}
-    </div>
-    <svg role="img" aria-label={blank.label+'已填'+ns.join('、')} data-paper-cell={id} viewBox="0 40 800 268">
-      <Circle ns={ns}/>
-    </svg>
-    <div className="bk-math-options" data-paper-nav="">
-      <button type="button" disabled={disabled||!ink.length} onClick={()=>onChange([])}>清空这一圈</button>
-    </div>
-  </div>;
+const modules = {
+  members: () => import('../book-math-members.tsx'),
+  integers: () => import('../book-math-integers.tsx'),
+  strides: () => import('../book-math-transfer.tsx'),
+  fleet: () => import('../book-math-rental.tsx'),
+  trip: () => import('../book-math-meeting.tsx'),
+  serial: () => import('../book-math-code.tsx'),
+};
+type Entry = keyof typeof modules;
+type Board<K extends Entry> = Awaited<ReturnType<(typeof modules)[K]>>;
+const boards = paperFeatures<Entry, Board<Entry>>(modules, ({ blanks }) =>
+  blanks.map(b => b.kind).filter((k): k is Entry => Object.hasOwn(modules, k)));
+export const { ready, preload } = boards;
+function board<K extends Entry>(kind: K) {
+  return boards.loaded.get(kind) as Board<K>;
 }
 
 export function control({ part: { tool }, input: { at, change, disabled } }: Row, id: string, blank: MathBlank) {
   const props = { id, disabled, ink: at(id), onChange: (ink: ReturnType<typeof at>) => change(id, ink) };
   switch (blank.kind) {
-    case 'fleet': if (tool.kind === 'rental') return <FleetPaper {...props} tool={tool} field={blank}/>; break;
-    case 'trip': if (tool.kind === 'meeting') return <TripPaper {...props} tool={tool} field={blank}/>; break;
-    case 'members': if (tool.kind === 'venn') return <MembersPaper {...props} tool={tool} blank={blank}/>; break;
-    case 'integers': return <IntegersPaper {...props} blank={blank}/>;
-    case 'strides': if (tool.kind === 'transfer') return <StridePaper {...props} tool={tool}/>; break;
-    case 'serial': return <CodePaper {...props} field={blank}/>;
+    case 'fleet': {
+      const { FleetPaper } = board(blank.kind);
+      if (tool.kind === 'rental') return <FleetPaper {...props} tool={tool} field={blank}/>;
+      break;
+    }
+    case 'trip': {
+      const { TripPaper } = board(blank.kind);
+      if (tool.kind === 'meeting') return <TripPaper {...props} tool={tool} field={blank}/>;
+      break;
+    }
+    case 'members': {
+      const { MembersPaper } = board(blank.kind);
+      if (tool.kind === 'venn') return <MembersPaper {...props} tool={tool} blank={blank}/>;
+      break;
+    }
+    case 'integers': {
+      const { IntegersPaper } = board(blank.kind);
+      return <IntegersPaper {...props} blank={blank}/>;
+    }
+    case 'strides': {
+      const { StridePaper } = board(blank.kind);
+      if (tool.kind === 'transfer') return <StridePaper {...props} tool={tool}/>;
+      break;
+    }
+    case 'serial': {
+      const { CodePaper } = board(blank.kind);
+      return <CodePaper {...props} field={blank}/>;
+    }
   }
 }

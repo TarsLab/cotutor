@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { calculatorLayout, calculatorModes, fractionStacks, networkLayout, numberLayout } from '../book-math-answer-layouts.ts';
 import { noteLayout } from '../book-math-notes.ts';
 import { colorLayout } from '../book-math-color.ts';
 import { measureLayout } from '../book-math-measure.ts';
@@ -254,7 +255,7 @@ export type LegacyTool = z.infer<typeof tool>;
 export const mathGroupLimit = COLUMN_LIMIT;
 const { coupled, prompt, crop, lines, answer } = instrumentPart.shape;
 export const legacyPart = z.strictObject({
-  coupled, calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
+  coupled, calculator: z.enum(calculatorModes).optional(),
   prompt, crop, answer, form: z.array(text(35)).min(1).max(5).optional(), tool, lines,
   blanks: z.array(legacyBlank).max(mathGroupLimit),
   // 原有题面可以更换随书画面，仍要保留原笔编码和判题规则。
@@ -269,7 +270,26 @@ export const legacyPart = z.strictObject({
   .refine(({ answer, tool, instrument, form, calculator, coupled, blanks }) => {
     if (!answer) return true;
     if (!instrument || form) return false;
-    const view = answer.views[0];
+    const [view, extra] = answer.views;
+    // 附加排版复用主视图的原格，不允许漏掉一条分数线或把两个不同的分数拼起来。
+    const pairs = view.kind === 'pairs' ? view : extra?.kind === 'pairs' ? extra : undefined;
+    if (pairs) {
+      if (tool.kind !== 'fraction') return false;
+      const expected = fractionStacks(tool.asks, pairs.bind);
+      if (expected.length !== pairs.stacks.length ||
+          expected.some(([a, b], i) => a !== pairs.stacks[i][0] || b !== pairs.stacks[i][1])) return false;
+    }
+    if (extra?.kind === 'calculator' && extra.mode !== calculator) return false;
+    if (view.kind === 'network' || view.kind === 'numbers' || view.kind === 'pairs' || view.kind === 'calculator') {
+      if (coupled || instrument.modes.length !== 1 && !(view.kind === 'network' && tool.kind === 'tangram')) return false;
+      if (view.kind === 'calculator') {
+        if (calculator !== view.mode || calculatorLayout(tool, blanks, calculator) !== view.layout) return false;
+      } else if (calculator || view.kind === 'network' && networkLayout(tool, blanks) !== view.layout ||
+          view.kind === 'numbers' && numberLayout(tool, blanks) !== view.layout) return false;
+      const codec = view.kind === 'network' ? 'links@2' : view.kind + '@1';
+      return blanks.length === answer.slots.length && answer.slots.every((s, i) =>
+        'entry' in s && s.codec === codec && s.label === blanks[i].label && s.entry === blanks[i].kind);
+    }
     if (view.kind === 'drawing') {
       const paired = tool.kind === 'cubeViews' && tool.mode === '出题';
       return !calculator && !!coupled === paired && instrument.modes.length === 1 && drawingLayout(tool) === view.layout &&

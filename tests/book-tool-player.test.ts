@@ -492,6 +492,10 @@ const controls = paperFeatures({
     return '画射线';
   },
   links: async () => { linkLoads++; return '连线'; },
+  network: async () => '路线',
+  pairs: async () => '分数线',
+  calculator: async () => '试算器',
+  numbers: async () => '分组记录',
   place: async () => { placeLoads++; return '数位表'; },
   columns: async () => { columnLoads++; return '竖式'; },
   drawing: async () => { drawingLoads++; return '作图'; },
@@ -587,6 +591,40 @@ assert.deepEqual([noteLoads, colorLoads, measureLoads], [1, 0, 0]);
 await controls.preload([...activities, ...combined]);
 assert.ok(controls.ready(activities));
 assert.deepEqual([noteLoads, colorLoads, measureLoads], [1, 1, 1]);
+
+// 旧声明的附加排版与新协议用同一控件。主视图已缓存，仍要等齐另一项。
+const augmented = [verify, topBottom].map((part, i) => ({
+  ...part, answer: { ...part.answer, views: [part.answer!.views[0], i === 0
+    ? {kind:'calculator', mode:'验算', bind:[]}
+    : {kind:'pairs', layout:'fraction', bind:['s1','s2','s3'], stacks:[['s2','s3']]}] },
+})) as MathPart[];
+assert.deepEqual(augmented.flatMap(answerViews), ['columns','calculator','shapes','pairs']);
+assert.equal(paperMode(augmented), 'basic');
+assert.ok(instrumentPaper(augmented));
+assert.ok(!controls.ready(augmented));
+await controls.preload(augmented);
+assert.ok(controls.ready(augmented));
+assert.equal(controls.loaded.get('pairs'), '分数线');
+assert.ok(!controls.loaded.has('network') && !controls.loaded.has('numbers'));
+const records = [
+  ['numbers','code','serial'], ['numbers','transfer','strides'], ['numbers','integerRings','integers'],
+  ['numbers','venn','members'], ['numbers','meeting','trip'], ['numbers','rental','fleet'],
+  ['network','network','links'], ['network','pairSeries','links'], ['network','tangram','links'],
+  ['calculator','productPattern','longDigits'], ['pairs','fraction','digits'],
+].map(([kind,layout,entry]) => {
+  const old = question(layout,[entry],layout === 'tangram');
+  const now = { ...old, answer:{ version:1, views:[{kind,layout,bind:['s']}],
+    slots:[{name:'s',codec:kind === 'network' ? 'links@2' : kind+'@1',label:'试一试',entry}] } } as MathPart;
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), !!needsSideRoom(old), layout);
+  return now;
+});
+assert.ok(instrumentPaper(records));
+assert.ok(!controls.ready(records));
+await controls.preload(records);
+assert.ok(controls.ready(records));
+assert.equal(controls.loaded.get('network'), '路线');
+assert.equal(controls.loaded.get('numbers'), '分组记录');
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

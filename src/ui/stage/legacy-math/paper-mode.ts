@@ -83,7 +83,7 @@ function control(blank: MathBlank): PaperCapability | undefined {
 }
 
 export function paperCapabilities(part: MathPart): PaperCapability[] {
-  if (!part.blanks.length) return [];
+  if (!part.blanks.length || part.answer?.views[1] || part.answer?.views[0].kind === 'calculator') return [];
   // 填绘声明接管涂色格，但不改分子、分母上下两格的排法。
   if (part.answer?.views[0].kind === 'shapes' && hasFractionPair(part)) return ['pairs'];
   if (part.answer) return part.calculator ? ['calculator'] : [];

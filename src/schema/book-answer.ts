@@ -24,9 +24,15 @@
  * notes@1 一至四格。noteValues 只核对正式填写，实测推算保留多种单位写法，试算与草稿不占格。
  * color@1 一至五格。colorValues 每格一项依据。数线、画高、涂色与后续读数同问，估面积按实涂重算。
  * measure@1 一至九格。measureValues 量边后填周长，移取按题面允许的毫米数，量面积保留单位写法。
+ * links@2 用 network 视图在原图上连线，可接数字格。networkValues 的首列保留全部合法路线或配对，后续列各一值。
+ * pairs@1 按题面顺序绑定整行，stacks 只将相邻两个数字格上下排放，pairValues 仍按格核对。
+ * calculator@1 绑定长数字、手写或小数键盘格，calculatorValues 不接收试算。numbers@1 的 numberValues
+ * 保留学号前导零、整组名单、移取长度、整数圈、方案或位置，可另有一个手写数。
+ * shapes@1 可追加 pairs 视图，columns@1 可追加无槽的验算器。都只用原来的核对规则。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { calculatorLayouts, calculatorModes, networkLayouts, numberLayouts } from './book-math-answer-layouts.ts';
 import { NOTE_LIMIT, noteEntries, noteLayouts } from './book-math-notes.ts';
 import { COLOR_LIMIT, colorEntries, colorLayouts } from './book-math-color.ts';
 import { MEASURE_LIMIT, measureEntries, measureLayouts } from './book-math-measure.ts';
@@ -53,6 +59,7 @@ export const ACTIONS_MIN_VERSION = '0.6.27';
 export const SELECT_MIN_VERSION = '0.6.28';
 export const MARK_LAYOUT_MIN_VERSION = '0.6.29';
 export const NOTES_COLOR_MEASURE_MIN_VERSION = '0.6.30';
+export const NETWORK_PAIRS_CALCULATOR_NUMBERS_MIN_VERSION = '0.6.31';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -101,9 +108,30 @@ const columnView = z.strictObject({
   kind: z.literal('columns'), bind: columnBind,
   layout: z.enum(['placeSum', 'product', 'longProduct', 'longDivision', 'productPuzzle', 'divisionPuzzle', 'lattice']),
 });
+const verifyView = z.strictObject({ kind: z.literal('calculator'), bind: z.tuple([]), mode: z.literal('验算') });
 const columnAnswer = z.strictObject({
-  version: z.literal(1), slots: z.tuple([columnSlot]).rest(columnSlot), views: z.tuple([columnView]),
-}).refine(ordered, '竖式须按原格顺序逐一绑定');
+  version: z.literal(1), slots: z.tuple([columnSlot]).rest(columnSlot),
+  views: z.union([z.tuple([columnView]), z.tuple([columnView, verifyView])]),
+}).refine(({ views }) => !views[1] || views[0].layout === 'longProduct', '仅乘法竖式可以附加验算器').refine(ordered, '竖式须按原格顺序逐一绑定');
+const pairBind = rowBind(9, 2);
+const pairSlot = z.strictObject({ name, codec: z.literal('pairs@1'), label, entry: z.enum(['digits', 'text']) });
+const pairView = z.strictObject({
+  kind: z.literal('pairs'), layout: z.literal('fraction'), bind: pairBind,
+  stacks: z.array(z.tuple([name, name])).min(1).max(4),
+});
+function validStacks(slots: { name: string; entry: string }[], view: z.infer<typeof pairView>) {
+  if (view.bind.length !== slots.length || slots.some((s, i) => s.name !== view.bind[i])) return false;
+  let last = -1;
+  for (const [top, bottom] of view.stacks) {
+    const i = view.bind.indexOf(top);
+    if (i <= last || view.bind[i + 1] !== bottom || slots[i].entry !== 'digits' || slots[i + 1].entry !== 'digits') return false;
+    last = i + 1;
+  }
+  return true;
+}
+const pairAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([pairSlot]).rest(pairSlot), views: z.tuple([pairView]),
+}).refine(({ slots, views }) => validStacks(slots, views[0]), '分数线须按原序连接相邻的两个数字格');
 const drawingSlot = z.strictObject({
   name, codec: z.literal('drawing@1'), label,
   entry: z.enum(['pairPlot', 'setLine', 'shapeLoops', 'sliceLines', 'assembly', 'landmarks', 'paperArc', 'cubeMarks',
@@ -121,8 +149,27 @@ const shapeSlot = z.strictObject({
 const shapeBind = rowBind(6);
 const shapeView = z.strictObject({ kind: z.literal('shapes'), layout: z.enum(shapeLayouts), bind: shapeBind });
 const shapeAnswer = z.strictObject({
-  version: z.literal(1), slots: z.tuple([shapeSlot]).rest(shapeSlot), views: z.tuple([shapeView]),
-}).refine(ordered, '填绘须按原格顺序逐一绑定');
+  version: z.literal(1), slots: z.tuple([shapeSlot]).rest(shapeSlot),
+  views: z.union([z.tuple([shapeView]), z.tuple([shapeView, pairView])]),
+}).refine(({ slots, views }) => !views[1] || views[0].layout === 'fraction' && validStacks(slots, views[1]),
+  '填绘只可在分数问附加分数线').refine(ordered, '填绘须按原格顺序逐一绑定');
+const calculatorBind = rowBind(3);
+const calculatorSlot = z.strictObject({
+  name, codec: z.literal('calculator@1'), label, entry: z.enum(['digits', 'longDigits', 'decimalKeys']),
+});
+const calculatorView = z.strictObject({
+  kind: z.literal('calculator'), layout: z.enum(calculatorLayouts), bind: calculatorBind, mode: z.enum(calculatorModes).optional(),
+});
+const calculatorAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([calculatorSlot]).rest(calculatorSlot), views: z.tuple([calculatorView]),
+}).refine(ordered, '计算须按原格顺序逐一绑定');
+const networkBind = rowBind(4);
+const networkSlot = z.strictObject({ name, codec: z.literal('links@2'), label, entry: z.enum(['links', 'digits']) });
+const networkView = z.strictObject({ kind: z.literal('network'), layout: z.enum(networkLayouts), bind: networkBind });
+const networkAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([networkSlot]).rest(networkSlot), views: z.tuple([networkView]),
+}).refine(row => ordered(row) && row.slots.every((s, i) => s.entry === (i === 0 ? 'links' : 'digits')),
+  '先绑定图，再按原序绑定数字格');
 const tableSlot = z.strictObject({
   name, codec: z.literal('table@1'), label, entry: z.enum(tableEntries),
 });
@@ -186,8 +233,9 @@ function boundRow<K extends string, E extends string, L extends string>(
 const notes = boundRow('notes', noteEntries, noteLayouts, NOTE_LIMIT);
 const color = boundRow('color', colorEntries, colorLayouts, COLOR_LIMIT);
 const measure = boundRow('measure', measureEntries, measureLayouts, MEASURE_LIMIT);
+const numbers = boundRow('numbers', ['serial', 'strides', 'integers', 'members', 'fleet', 'trip', 'digits'] as const, numberLayouts, 2);
 export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer,
-  markAnswer, layoutAnswer, notes.answer, color.answer, measure.answer]);
+  markAnswer, layoutAnswer, notes.answer, color.answer, measure.answer, networkAnswer, pairAnswer, calculatorAnswer, numbers.answer]);
 export type Answer = z.infer<typeof AnswerSchema>;
 export type NoteSlot = z.infer<typeof notes.slot>;
 export type NoteView = z.infer<typeof notes.view>;
@@ -244,6 +292,10 @@ export const AnswerCheckSchema = z.strictObject({
     z.strictObject({ op: z.literal('previewValues'), bind: previewBind, values: z.array(rowValues(32)).min(1).max(PREVIEW_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
         '预览每格须有一列依据，配套答案须等长'),
+    rowCheck('networkValues', networkBind, 4, 32),
+    rowCheck('pairValues', pairBind, 9, 1),
+    rowCheck('calculatorValues', calculatorBind, 3, 1),
+    rowCheck('numberValues', numbers.bind, 2, 1),
     rowCheck('noteValues', notes.bind, NOTE_LIMIT, 8),
     rowCheck('colorValues', color.bind, COLOR_LIMIT, 1),
     rowCheck('measureValues', measure.bind, MEASURE_LIMIT, 3),
@@ -267,16 +319,22 @@ export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 const versions = [
   ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION,
   DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION, SELECT_MIN_VERSION,
-  MARK_LAYOUT_MIN_VERSION, NOTES_COLOR_MEASURE_MIN_VERSION,
+  MARK_LAYOUT_MIN_VERSION, NOTES_COLOR_MEASURE_MIN_VERSION, NETWORK_PAIRS_CALCULATOR_NUMBERS_MIN_VERSION,
 ] as const;
+const composedLevel = 13;
 const level = {
   'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4,
   'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8, 'actions@1': 9, 'select@1': 10,
   'mark@1': 11, 'layout@1': 11,
   'notes@1': 12, 'color@1': 12, 'measure@1': 12,
+  'links@2': composedLevel, 'pairs@1': composedLevel, 'calculator@1': composedLevel, 'numbers@1': composedLevel,
 } as const;
+function answerLevel(answer: Answer) {
+  // 追加视图不改旧槽的编码，旧版仍无法解析这一问。
+  return answer.views.length > 1 ? composedLevel : level[answer.slots[0].codec];
+}
 export function answerMinimum(answer: Answer) {
-  return versions[level[answer.slots[0].codec]];
+  return versions[answerLevel(answer)];
 }
 
 // 单元制包、整册重建和家庭安装共用。旧题可以和新版同册，不能只看遇到的第一格。
@@ -285,7 +343,7 @@ export function packAnswerMinimum(packs: readonly ZonePack[]) {
   function visit(q: PackedZone) {
     const a = q.teacher?.activity;
     if (a?.layout === 'mathLesson') for (const part of a.parts) {
-      if (part.answer) highest = Math.max(highest, level[part.answer.slots[0].codec]);
+      if (part.answer) highest = Math.max(highest, answerLevel(part.answer));
     }
     q.children?.forEach(visit);
   }

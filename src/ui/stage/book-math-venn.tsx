@@ -1,9 +1,8 @@
 /**
  * 先连起两列同名者，再把两份名单收成重叠的圈。成语题合并的是题给数量的点，
- * 全部包含时内圈落在大圈里面。独立摆名字时，圈里只出现孩子已经放过的姓名。
+ * 全部包含时内圈落在大圈里面。
  */
-import { useState } from 'react';
-import { byRegion,memberPlaces,moveMember,vennMoves,type Members,type Venn } from '../../schema/book-math-venn.ts';
+import { byRegion, vennMoves, type Venn } from '../../schema/book-math-venn.ts';
 import { along } from '../../schema/book-math-straight.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { MathTrial } from './book-math-trial.tsx';
@@ -96,34 +95,4 @@ export function VennLab({tool}:{tool:Venn}){
   return <MathTrial label={tool.a+'和'+tool.b} moves={vennMoves(tool).map(m=>m[1])}>
     {(step,fraction)=><VennPicture tool={tool} step={step} fraction={fraction}/>}
   </MathTrial>;
-}
-export function MembersPaper({blank,id,ink,disabled,onChange,tool:t}:{blank:Members;id:string;ink:Point[][];
-  disabled:boolean;onChange(p:Point[][]):void;tool:Venn}){
-  const [place,select]=useState(0);
-  const groups=memberPlaces(blank,ink)??[[],[],[]];
-  const labels=['只在'+t.a,'两项都有','只在'+t.b];
-  return <div className="bk-venn">
-    <div data-paper-nav="">
-      <p>先选放在哪儿，再点姓名。同一个人只放一回。换位置再点可移动，在原位置再点可取回。</p>
-      <div role="group" aria-label="放在哪儿" className="bk-math-options">
-        {labels.map((v,i)=><button type="button" key={i} disabled={disabled} aria-pressed={place===i} onClick={()=>select(i)}>{v}</button>)}
-      </div>
-      {[blank.left,blank.right].map((row,k)=><div key={k} className="bk-venn-list" role="group" aria-label={k?t.b:t.a}>
-        <strong>{k?t.b:t.a}</strong>
-        {row.map(name=>{
-          const where=groups.findIndex(g=>g.includes(name));
-          return <button key={name} type="button" aria-pressed={where>=0} disabled={disabled} data-region={where}
-            onClick={()=>onChange(moveMember(blank,ink,name,place))}>{name}
-            {where>=0&&<small>{['左','中','右'][where]}</small>}
-          </button>;
-        })}
-      </div>)}
-    </div>
-    <svg data-paper-cell={id} viewBox="0 0 800 340" role="img" aria-label={blank.label}>
-      <VennLabels a={t.a} b={t.b} groups={groups}/>
-    </svg>
-    <div className="bk-math-options" data-paper-nav="">
-      <button type="button" disabled={!ink.length||disabled} onClick={()=>onChange([])}>全部取回</button>
-    </div>
-  </div>;
 }

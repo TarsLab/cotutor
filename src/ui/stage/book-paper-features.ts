@@ -2,6 +2,7 @@
  * 混排卷与通用答卷用同一套按需加载。只缓存控件模块，原笔和手势留给当次打开的答卷。
  * 等齐所需模块才挂载，加载失败可重开再试。整册排版探针不传小问，预取全部入口。
  */
+import { longPairs } from '../../schema/book-math-network.ts';
 import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawing.ts';
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
@@ -130,7 +131,12 @@ export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) 
     if (view.layout === 'polygon') return true;
   } else if (view?.kind === 'preview') {
     if (widePreview(view.layout)) return true;
-  } else if (view && view.kind !== 'measure' && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
+  } else if (view?.kind === 'network') {
+    if (view.layout === 'pairSeries' || blanks.some(b => b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique))) return true;
+  } else if (view?.kind === 'numbers') {
+    if (view.layout === 'rental' || view.layout === 'venn' || view.layout === 'integerRings') return true;
+  } else if (view && view.kind !== 'measure' && view.kind !== 'pairs' &&
+      (view.kind !== 'columns' || wideColumn(view.layout))) return true;
   return tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
     blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');
 }
@@ -153,7 +159,7 @@ export type AnswerControl = Pick<Feature, 'digit' | 'draft'> & {
   complete?(ink: BookInk['ink'], slot: AnswerProps['slot']): boolean;
 } & ({ Control: (props: AnswerProps) => React.ReactNode } |
   Pick<Feature, 'crop' | 'before' | 'after' | 'cell' | 'fields' | 'control'> &
-    (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>> | Required<Pick<Feature, 'before' | 'cell'>>));
+    (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>> | Required<Pick<Feature, 'cell'>>));
 
 // 作图入口还有按题面选择的画板。即使父模块已缓存，切卷也要检查本次所需的子模块。
 interface Children {

@@ -1,10 +1,13 @@
 /** 同一个分数的上下两格共同显示一条分数线，落笔仍取各自的格号。 */
 import type { Row } from './types.ts';
-import { fractionPair } from '../book-paper-mode.ts';
+import { fractionPair } from '../../../schema/book-math-answer-layouts.ts';
 
 export function cell({ part, field }: Row, index: number) {
-  if (fractionPair(part, index - 1)) return null;
-  if (!fractionPair(part, index)) return;
+  const view = part.answer?.views.find(v => v.kind === 'pairs');
+  const starts = (i: number) => view ? view.stacks.some(([top]) => top === view.bind[i]) :
+    part.tool.kind === 'fraction' && fractionPair(part.tool.asks, i);
+  if (starts(index - 1)) return null;
+  if (!starts(index)) return;
   const name = part.blanks[index].label.replace(/分子$/, '');
   return <div className="bk-math-field">
     {name && <span>{name}</span>}

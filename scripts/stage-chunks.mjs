@@ -76,6 +76,9 @@ export function checkLessonChunks(raw) {
   checkControls('notes', '笔记控件', extensions);
   checkControls('color', '涂色控件', extensions);
   checkControls('measure', '测量控件', extensions);
+  // 独立学号题不读入摆船等控件。验算器与长数字键盘也可以各自打开。
+  checkControls('numbers', '分组记录控件', extensions);
+  checkControls('calculator', '计算控件', extensions);
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

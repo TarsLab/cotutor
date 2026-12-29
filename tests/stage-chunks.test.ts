@@ -75,7 +75,16 @@ const lessons = {
   'rings.js': entry('book-math-integer-rings', 'circle.js'),
   'fold.js': entry('book-math-fold'),
   'circle.js': entry('book-math-integer-circle'),
-  'numbers.js': entry('math-paper/numbers', 'circle.js'),
+  'numbers.js': { ...entry('math-paper/numbers'), imports: [
+    { path: 'code.js', kind: 'dynamic-import' }, { path: 'integers.js', kind: 'dynamic-import' },
+  ] },
+  'integers.js': entry('book-math-integers', 'circle.js'),
+  'code.js': entry('book-math-code'),
+  'calculator.js': { ...entry('math-paper/calculator'), imports: [
+    { path: 'verify.js', kind: 'dynamic-import' }, { path: 'long.js', kind: 'dynamic-import' },
+  ] },
+  'verify.js': entry('book-math-calculator'),
+  'long.js': entry('book-math-long-digits'),
   'actions.js': { ...entry('math-paper/actions'), imports: [
     { path: 'cage.js', kind: 'dynamic-import' }, { path: 'courier.js', kind: 'dynamic-import' },
   ] },
@@ -145,6 +154,17 @@ for (const file of ['preview.js', 'numbers.js', 'fold.js'] as const) {
   const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
     'via.js': entry('shared-circle', 'rings.js') }), /提前加载了联动预览/);
+}
+for (const [name, sibling, target, label] of [
+  ['numbers', 'integers.js', 'code.js', /分组记录控件/], ['calculator', 'verify.js', 'long.js', /计算控件/],
+] as const) {
+  assert.throws(() => checkLessonChunks({ ...lessons, [name + '.js']: entry('math-paper/' + name) }), label);
+  for (const file of [sibling, 'preview.js', 'links.js'] as const) {
+    const current = lessons[file];
+    const imports = [...current.imports, { path: 'via.js', kind: 'import-statement' }];
+    assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...current, imports },
+      'via.js': entry('helper', target) }), label);
+  }
 }
 // 鸡兔表复用计数，不应把换鸡兔的操作带入表格、其他操作或操作入口。
 assert.throws(() => checkLessonChunks({ ...lessons, 'actions.js': entry('math-paper/actions') }), /操作控件缺少按需入口/);

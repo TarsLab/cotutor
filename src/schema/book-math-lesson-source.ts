@@ -47,14 +47,19 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     const { slots, views: [view] } = part.answer;
     const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
-    if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
-        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1' ||
-        slot.codec === 'select@1' || slot.codec === 'mark@1' || slot.codec === 'layout@1' ||
-        slot.codec === 'notes@1' || slot.codec === 'color@1' || slot.codec === 'measure@1') {
+    if ('entry' in slot) {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      if (rule.op === 'noteValues' || rule.op === 'colorValues' || rule.op === 'measureValues') {
+      if (rule.op === 'networkValues' || rule.op === 'pairValues' || rule.op === 'calculatorValues' || rule.op === 'numberValues') {
+        const kind = { networkValues: 'network', pairValues: 'pairs', calculatorValues: 'calculator', numberValues: 'numbers' }[rule.op];
+        const codec = kind === 'network' ? 'links@2' : kind + '@1';
+        if (part.coupled || slot.codec !== codec || !('layout' in view) || view.kind !== kind || view.layout !== part.tool.kind) return;
+        // 只在图上允许多条路线。点号、可达性、等值小数和路径全集都由原图核对。
+        if (rule.op === 'networkValues' && (blank.kind !== 'links' || linkProblem(blank, rule.values[0]) ||
+            blank.rule === 'match' && rule.values[0].length !== 1 || rule.values.slice(1).some(v => v.length !== 1))) return;
+        columns.push(...rule.values);
+      } else if (rule.op === 'noteValues' || rule.op === 'colorValues' || rule.op === 'measureValues') {
         const kind = { noteValues: 'notes', colorValues: 'color', measureValues: 'measure' }[rule.op];
         if (!('layout' in view) || view.kind !== kind || view.layout !== part.tool.kind ||
             slot.codec !== kind + '@1' || part.coupled) return;

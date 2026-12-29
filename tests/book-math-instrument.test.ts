@@ -13,7 +13,7 @@ const entry = 'src/schema/book-math-instrument-source.ts';
 const { metafile } = buildSync({ entryPoints: [entry], bundle: true, packages: 'external', write: false, metafile: true });
 // 局部制稿只允许声明、编辑版本、布局名与引用。没有任何画板实现、几何运算或整题验算器。
 assert.deepEqual(Object.keys(metafile.inputs).sort(), [
-  'src/schema/book-answer-edit.ts', 'src/schema/book-answer.ts', 'src/schema/book-math-actions.ts',
+  'src/schema/book-answer-edit.ts', 'src/schema/book-answer.ts', 'src/schema/book-math-actions.ts', 'src/schema/book-math-answer-layouts.ts',
   'src/schema/book-math-color.ts', 'src/schema/book-math-drawing.ts',
   entry, 'src/schema/book-math-layout.ts', 'src/schema/book-math-marks.ts',
   'src/schema/book-math-measure.ts', 'src/schema/book-math-notes.ts',

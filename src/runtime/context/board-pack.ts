@@ -13,6 +13,7 @@
 import { illustrationField } from '../illustration-ink.ts';
 import { BOOK_TOC, zoneBlocks } from '../../chalk/index.ts';
 import { lessonPage, lessonStrip } from '../../board/lesson.ts';
+import { photoWindow } from '../../board/photo-strip.ts';
 import { stripRead } from '../../board/strip.ts';
 import { PHOTO_PAGE, type BoardEvent, type BookIndex, type BookPage, type ContextPack, type ZonePage, type Lesson, type MarkName, type StripItem } from '../../schema/index.ts';
 
@@ -64,7 +65,7 @@ export interface LessonBits { drawn?: string; ops: string[]; covers: Record<'遮
 
 /** 白纸条里的一样说成几个字:点阵 6 行 6 个、方向盘(上 东)、写 6×4=24 */
 export function stripItemLine(it: StripItem): string {
-  if (it.kind === 'answers') return '老师给的答案 ' + it.rows.map(r => r.label + ' ' + r.text).join('、');
+  if (it.kind === 'answers') return '老师给的答案 ' + it.rows.map(r => r.label + ' ' + r.text).join('、').slice(0, 1000);
   if (it.kind === 'write') return `写 ${it.text}`;
   const p = it.params;
   if (it.kit === '点阵') return `点阵 ${p['共'] ? `共 ${p['共']} 个、每行 ${p['每行']} 个` : `${p['行']} 行 ${p['每行']} 个`}${p['线'] ? `(线 ${p['线']})` : ''}`;
@@ -82,8 +83,11 @@ export function lessonSlateBits(l: Lesson): LessonBits {
   if (!p) return { ops: [], covers: { 遮: [], 盖: [] }, revealed: [] };
   const of = (k: MarkName): string[] => [...new Set(p.teacher.marks.filter((m) => m.k === k).map((m) => m.text))];
   const strip = lessonStrip(l);
+  const view = l.view ? photoWindow(l.viewSpace ?? null, l.view) : l.look?.box;
+  const answers = p.teacher.answers?.filter(({ box: b }) => view && b[0] < view[2] && b[2] > view[0] && b[1] < view[3] && b[3] > view[1]);
   const parts = [
     ...(l.look ? [`看 ${l.look.label}`] : []),
+    ...(answers?.length ? ['照片上老师给的答案 ' + answers.map(a => a.label + ' ' + a.text).join('、').slice(0, 1000)] : []),
     ...(['遮', '盖'] as const).flatMap((k) => (of(k).length ? [`${k} ${of(k).join('、')}`] : [])),
     ...(strip?.items.length ? [`${p.kind === 'white' ? '白纸上' : '白纸条'}:${strip.items.map(stripItemLine).join('、')}`] : []),
     ...(l.hanzi ? [`田字格还开着:${l.hanzi.text}`] : []),

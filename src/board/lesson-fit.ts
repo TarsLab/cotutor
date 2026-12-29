@@ -26,6 +26,7 @@ import { clockLabel, lectureRange, parseClock, type LectureClock } from './lectu
 import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
 import { photoWindow } from './photo-strip.ts';
+import { placePhotoAnswer, type PhotoAnswerPlace } from './photo-answer-place.ts';
 
 /** 一课或目录铺哪几页。认不出时返回 null，同名课文的标题带编号。 */
 export function bookLesson(index: BookIndex, name: string | BookLesson | null): { title: string; pages: BookPage[]; entry?: BookLesson } | null {
@@ -59,6 +60,8 @@ export interface LessonSource {
   recallOnly?: true;
   /** 直接给答案。顺序照本批交图顺序，和册里的「今天第几张」分开。 */
   answerPhotos?: readonly string[];
+  /** 只在这一轮定稿时构建，按照片路径找到各自的空白。 */
+  answerPlacers?: ReadonlyMap<string, PhotoAnswerPlace>;
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -500,18 +503,22 @@ function finalChoices(section: BoardSection): BoardSection {
   return { ...section, acts: section.acts?.filter(keep), lines };
 }
 
-/** 本批题号可能重复，合在最后一张下面时标明张数。只发一次排好的答案，不跟着逐句移窗。 */
-function fitAnswers(section: BoardSection, l: Lesson, photos: readonly string[]): { section: BoardSection; why: string[] } {
+/** 每个空先尝试写在自己的照片上。放不下的按张号、题号合在最后一张下面。 */
+function fitAnswers(section: BoardSection, l: Lesson, src: LessonSource): { section: BoardSection; why: string[] } {
   const lines = section.lines.map(({ text, ask }) => ({ text, ask }));
   const plain = { ...section, acts: undefined, lines };
   if (section.partial) return { section: plain, why: [] };
+  const photos = src.answerPhotos ?? [];
   const p = lessonPage(l);
   if (p?.kind !== 'photo' || !p.day || !photos.length) return { section: plain, why: ['直接给答案需要本轮的作业照片'] };
   const labels = homeworkLabels(p);
   const ids = photos.map(src => p.photos.findIndex((ph, i) => ph.src === src && labels[i].day === p.day));
+  const { boxes } = homeworkPaper(p.photos, p.day, p.origin, p.cardRuns);
   const why: string[] = [];
   const acts: LineAct[] = [];
-  const rows: Extract<LessonAct, { k: '答' }>['rows'] = [];
+  type Answer = Extract<LessonAct, { k: '答' }>;
+  const rows: Answer['rows'] = [], ink: NonNullable<Answer['ink']> = [];
+  let first = -1;
   for (const a of orderedActs(section)) {
     if (a.name !== '答') continue;
     try {
@@ -519,21 +526,28 @@ function fitAnswers(section: BoardSection, l: Lesson, photos: readonly string[])
       if (part.name !== '答') continue;
       const i = ids[part.photo - 1];
       if (!(i >= 0)) { why.push(`本次没有第${part.photo}张作业，略过这道答案`); continue; }
-      const label = (photos.length > 1 ? labels[i].label + ' · ' : '') + part.question;
-      rows.push({ label, text: part.text });
+      const path = p.photos[i].src, place = src.answerPlacers?.get(path);
+      const spot = place && placePhotoAnswer(place, src.photos?.[path], part);
+      const label = labels[i].label + ' · ' + part.question;
+      if (spot) {
+        if (first < 0) first = i;
+        const top = boxes[i][1], [x1, y1, x2, y2] = spot.box;
+        ink.push({ label, text: part.text, box: [x1, top + y1, x2, top + y2], font: spot.font });
+      } else rows.push({ label: photos.length > 1 ? label : part.question, text: part.text });
       acts.push({ name: a.name, arg: a.arg });
     } catch (err) { why.push(String(err)); }
   }
-  if (!rows.length) return { section: plain, why: why.length ? why : ['这轮没有可写的答案'] };
-  const last = Math.max(...ids);
-  const box = homeworkPaper(p.photos, p.day, p.origin, p.cardRuns).boxes[last];
-  acts[0].do = { k: '答', anchor: { label: labels[last].label, box }, rows };
+  if (!acts.length) return { section: plain, why: why.length ? why : ['这轮没有可写的答案'] };
+  // 全写得下时窗对准第一处，别让整张长照片的页顶把答案挤出窗。
+  const host = rows.length ? Math.max(...ids) : first;
+  const box = rows.length ? boxes[host] : ink[0].box;
+  acts[0].do = { k: '答', anchor: { label: labels[host].label, box }, rows, ...(ink.length ? { ink } : {}) };
   return { section: { ...plain, acts }, why };
 }
 
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
 export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, warnings: readonly string[] = []): { section: BoardSection; why: string[] } {
-  if (src.answerPhotos) return fitAnswers(section, l, src.answerPhotos);
+  if (src.answerPhotos) return fitAnswers(section, l, src);
   if (src.recallOnly) {
     const lines = section.lines.map(({ text, ask }) => ({ text, ask }));
     const why = orderedActs(section).length ? ['口头回顾学过的课文，只念讲稿，略去所有动作'] : [];

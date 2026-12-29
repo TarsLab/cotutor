@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 检查作业。用临时试用家庭、假老师、假嘴和手绘题图，验头像入口、预览、单批发送和白纸条。
+ * 检查作业。用临时试用家庭、假老师、假嘴和手绘题图，验头像入口、预览、单批发送、照片落字和白纸条。
  * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<有 node_modules/playwright-core 的目录> node scripts/probe-homework-answers.mjs [--browser webkit|chromium]
  */
 import assert from 'node:assert/strict';
@@ -28,12 +28,13 @@ const dir = probeDir('cotutor-probe-answers-');
 delete process.env.COTUTOR_WORKSPACE;
 process.env.HOME = process.env.USERPROFILE = dir;
 const seen = [];
+let directReply = '第三题是四十二，第四题是六十三。[[答 1 3 @440,400 42]][[答 1 4 @440,800 63]]';
 const teacher = await startFakeChat({ reply({ messages }) {
   const content = messages.findLast(m => m.role === 'user').content;
   const text = Array.isArray(content) ? content.map(p => p.text).join('') : content;
   const direct = text.includes('本轮直接给答案。本次交了');
   seen.push(direct);
-  return { text: direct ? '第三题是四十二。[[答 1 3 42]]' : '一起看这一题。' };
+  return { text: direct ? directReply : '一起看这一题。' };
 } });
 const mouth = await startFakeRealtime(), tts = await startFakeTts({ wav: PROBE_WAV });
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
@@ -50,10 +51,23 @@ const server = createServer(createHandler(ctx));
 server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then(took => { if (!took) socket.destroy(); }); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = 'http://127.0.0.1:' + server.address().port;
-const canvas = createCanvas(1000, 280), pen = canvas.getContext('2d');
-pen.fillStyle = 'white'; pen.fillRect(0, 0, 1000, 280);
-pen.fillStyle = 'black'; pen.font = '52px sans-serif'; pen.fillText('3.   6 × 7 = ______', 60, 142);
-const photo = { name: 'homework.jpg', mimeType: 'image/jpeg', buffer: canvas.toBuffer('image/jpeg') };
+// 横图上 (440,400) 对应原图 (440,120)。第 3 题留空，第 4 题孩子涂掉的地方没有空间再写。
+function sheet(factor, dense = false) {
+  const canvas = createCanvas(1000, 300), pen = canvas.getContext('2d');
+  pen.fillStyle = 'white'; pen.fillRect(0, 0, 1000, 300);
+  pen.fillStyle = 'black'; pen.font = '52px sans-serif';
+  pen.fillText('3.   6 × ' + factor + ' =', 60, 139);
+  pen.fillRect(350, 158, 180, 3);
+  if (dense) {
+    pen.fillText('4.   9 × 7 =', 60, 259);
+    pen.strokeStyle = '#334e7a'; pen.lineWidth = 4;
+    pen.beginPath(); pen.moveTo(350, 279);
+    for (let x = 350; x < 530; x += 12) { pen.lineTo(x + 6, 200); pen.lineTo(x + 12, 279); }
+    pen.stroke();
+  }
+  return { name: 'homework-' + factor + '.jpg', mimeType: 'image/jpeg', buffer: canvas.toBuffer('image/jpeg') };
+}
+const photo = sheet(7, true);
 const landscape = { width: 1133, height: 744 };
 let browser;
 try {
@@ -72,6 +86,26 @@ try {
   const idle = page.locator('#cv-hold[data-reader="答案"]');
   const answers = page.locator('#hw-answers'), check = page.locator('#ps-direct'), go = page.locator('#ps-go');
   const album = stage.locator('.bk-blank [data-go="album"]');
+  const overlay = stage.locator('text.bk-photo-answer'), labels = stage.locator('.bk-strip-text');
+  // 逐张比对屏幕坐标，连同照片和文字各自的缩放、平移一起验。画布按本册从上往下排。
+  const checkOverlay = async expected => {
+    await overlay.filter({ hasText: expected.at(-1) }).first().waitFor();
+    const result = await overlay.evaluateAll(items => {
+      const pages = [...document.querySelectorAll('canvas.bk-page')].map(p => p.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      return items.map(item => {
+        // 以屏上字形为准，WebKit 的 getScreenCTM 在这里没算外层 CSS 缩放。
+        const rect = item.getBoundingClientRect();
+        const px = rect.left + rect.width / 2, py = rect.top + rect.height / 2;
+        const i = pages.findIndex(p => py > p.top && py < p.bottom);
+        return { i, text: item.textContent,
+          dx: i < 0 ? null : px - (pages[i].left + pages[i].width * .44),
+          dy: i < 0 ? null : py - (pages[i].top + pages[i].height * .4),
+          visible: rect.width > 0 && rect.height > 0 };
+      }).sort((a, b) => a.i - b.i);
+    });
+    assert.deepEqual(result.map(r => r.text), expected);
+    assert.ok(result.every((r, i) => r.i === i && r.visible && Math.abs(r.dx) < 3 && Math.abs(r.dy) < 3), JSON.stringify(result));
+  };
   const enter = async (subject, tile = '[data-tile="check"]') => {
     await page.locator('#tabs [data-tutor="' + subject + '-tutor"]').tap();
     await page.locator('.pc.front[data-tutor="' + subject + '-tutor"] ' + tile).tap();
@@ -140,10 +174,16 @@ try {
   assert.deepEqual(seen, []);
   await go.tap();
   await sent('math', 1, 'answers');
-  const labels = stage.locator('.bk-strip-text');
-  await labels.filter({ hasText: '42' }).first().waitFor();
-  assert.match((await labels.allTextContents()).join(' '), /3.*42/);
+  await labels.filter({ hasText: '63' }).first().waitFor();
   await idle.waitFor();
+  for (const size of [landscape, { width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
+    await page.setViewportSize(size);
+    await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, size.width);
+    await checkOverlay(['42']);
+    const strip = (await labels.allTextContents()).join(' ');
+    assert.match(strip, /4.*63/);
+    assert.doesNotMatch(strip, /42/);
+  }
   // 白纸条会在作业页下展开，把续拍区推到下一屏。
   await page.mouse.move(820, 380);
   await page.mouse.wheel(0, 2400);
@@ -172,13 +212,16 @@ try {
   await enter('english');
   await sign.tap();
   assert.ok(!await answers.isVisible());
-  await choose(album, [photo, photo], false);
+  directReply = '两张的第三题分别是四十二和四十八。[[答 1 3 @440,400 42]][[答 2 3 @440,400 48]]';
+  await choose(album, [sheet(7), sheet(8)], false);
   await check.tap();
   await go.tap();
   await sent('english', 1, 'answers', 2);
+  await checkOverlay(['42', '48']);
+  assert.equal(await stage.locator('.bk-strip-bg').count(), 0, '两张照片都能写下就不另铺白纸条');
   assert.deepEqual(seen, [true, false, true]);
   assert.deepEqual(errors, []);
-  console.log(engine, '作业头像、相机、预览与取消、转屏、上传重试、按批给答案、白纸条、切科、英语书与一直听全过');
+  console.log(engine, '作业头像、相机、预览与取消、上传重试、照片原位落字与转屏、写不下退白纸条、按批给答案、切科、英语书与一直听全过');
 } finally {
   await browser?.close();
   server.close();

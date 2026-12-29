@@ -7,7 +7,7 @@
  *   圈 心理辅导室、井沿 / 划 一句原话 / 加点 迎(一句最多 3 处,多写的只做前 3 处)
  *   遮 傍晚、晒(拼音盖住,最多 8 处)   盖 3×5=15(印好的答案盖住,最多 8 处)
  *   写 6×4=24(白纸条里写字，中文最多 24 个字，英文可按词换行。前后可带 大 / 中 / 小)
- *   答 1 3 42(本批第几张、题号或小问、答案。只在作业本直接给答案的这一轮生效)
+ *   答 1 3 @440,400 42(本批第几张、题号或小问、空白中心、答案。横纵分别按照片宽高的千分比，不确定时省掉位置)
  *   写 闪电 / 写 又大又红的 苹果(只有汉字、8 个字以内:应用弹田字格浮层,不认大小;后面顺手带的拼音音节数对得上就丢掉,读音由应用配)
  *   擦(擦掉自己上一样)/ 擦 全部(整条白纸条)
  *   摆 点阵 6 行 6 个 / 摆 方向盘 上 东(白纸条里摆一个图形;可带 大 / 中 / 小)
@@ -53,7 +53,7 @@ export type ActParts =
   /** over = 写多了没做的那几处(圈、划、加点一句最多 3 处) */
   | { name: MarkName; spots: string[]; over?: string[] }
   | { name: '写'; text: string; size: Size }
-  | { name: '答'; photo: number; question: string; text: string }
+  | { name: '答'; photo: number; question: string; at?: [number, number] | null; text: string }
   | { name: '擦'; all: boolean }
   | { name: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { name: '字卡'; char: string; reading: string; word: string }
@@ -133,8 +133,15 @@ export function actParts(act: LineAct): ActParts {
     }
     case '答': {
       const m = /^([1-9]\d?)\s+(\S{1,20})\s+(.+)$/.exec(arg);
-      if (!m || m[3].length > 240 || /[\p{C}<>\[\]]/u.test(m[2]) || /[\p{C}\[\]]/u.test(m[3])) throw new Error('答 要写本次第几张、题号和答案，如 答 1 3 42');
-      return { name: '答', photo: Number(m[1]), question: m[2], text: m[3] };
+      if (!m || /[\p{C}<>\[\]]/u.test(m[2])) throw new Error('答 要写本次第几张、题号和答案，如 答 1 3 @440,400 42');
+      // 落点写错时保留答案上白纸条，坐标不当正文。
+      const pos = /^[@＠]([^\s,，]+)\s*[,，]\s*(\S+)(?:\s+|$)/.exec(m[3]);
+      const prefix = pos?.[0] ?? /^[@＠]\S*(?:\s+|$)/.exec(m[3])?.[0];
+      const text = m[3].slice(prefix?.length ?? 0);
+      if (!text || text.length > 240 || /[\p{C}\[\]]/u.test(text)) throw new Error('答 要写 1 到 240 个字的答案');
+      const answer = { name: '答' as const, photo: Number(m[1]), question: m[2], text };
+      if (!prefix) return answer;
+      return { ...answer, at: pos && pos.slice(1).every(n => /^\d{1,4}$/.test(n) && Number(n) <= 1000) ? [Number(pos[1]), Number(pos[2])] : null };
     }
     case '写': {
       // 只有汉字的进田字格:格子大小由应用排,「大 / 中 / 小」也是字(写 大 小 就是这两个字)

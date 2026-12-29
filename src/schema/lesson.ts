@@ -14,7 +14,7 @@ import type { BookLayout } from './textbook.ts';
 
 /**
  * 讲稿里的动作有哪些(《底层设计》第五节):
- * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
+ * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 答(作业照片上给答案)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
  */
 export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '答', '擦', '摆', '请', '翻', '演示', '气泡'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
@@ -93,6 +93,8 @@ export interface TeacherMark { k: MarkName; text: string; box: Box; at?: number 
 export const STRIP_TEXT_MAX = 96;
 /** 一次发送的作业答案合为一个条目，按题号顺排，避免八次普通板书的上限截断整页答案。 */
 export interface PhotoAnswer { label: string; text: string }
+/** 落在原照片上的答案用册内坐标保存。纸条临时撑开的高度只在显示时算。 */
+export interface PhotoAnswerInk extends PhotoAnswer { box: Box; font: number }
 /** 白纸条里的一样:写的一段字,或摆的一个图形(src/chalk/kit/ 的画法与参数) */
 export type StripItem =
   | { kind: 'write'; text: string; size: Size }
@@ -196,7 +198,7 @@ export interface KidRing {
 /** 一页:铺的是什么,加三层 */
 export type LessonPage = PageSource & {
   /** 老师的那一层 */
-  teacher: { marks: TeacherMark[]; strips: Strip[] };
+  teacher: { marks: TeacherMark[]; strips: Strip[]; answers?: PhotoAnswerInk[] };
   /**
    * 孩子的那一层:笔画(场景坐标,原样不归整)、写在白纸条上的笔画(键:白纸条;收起来就跟着收,回到那道题还在)、
    * 揭开了哪些、点开看过哪些字词(先后)、白纸条里的图形转到多少度(键:<白纸条>#<第几样>)、
@@ -257,7 +259,7 @@ export type LessonAct =
   | { k: MarkName; spots: { text: string; box: Box }[] }
   /** 照片册里没有先看题时，随写字动作带上原照片上的落点。 */
   | { k: '写'; text: string; size: Size; anchor?: { label: string; box: Box } }
-  | { k: '答'; anchor: { label: string; box: Box }; rows: PhotoAnswer[] }
+  | { k: '答'; anchor: { label: string; box: Box }; rows: PhotoAnswer[]; ink?: PhotoAnswerInk[] }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
   | BubbleAct
@@ -300,9 +302,10 @@ export const PhotoSpaceSchema = z.object({ after: num, height: num.positive() })
 export const BoxSchema = z.tuple([num, num, num, num]);
 const SizeSchema = z.enum(SIZES);
 const AskSchema = z.enum(ASK_NAMES);
-const AnswerRowsSchema = z.array(z.object({ label: z.string().min(1).max(48), text: z.string().min(1).max(240) })).min(1);
+const AnswerSchema = z.object({ label: z.string().min(1).max(48), text: z.string().min(1).max(240) });
+const AnswerInkSchema = AnswerSchema.extend({ box: BoxSchema, font: num.positive() });
 const StripItemSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('answers'), rows: AnswerRowsSchema }),
+  z.object({ kind: z.literal('answers'), rows: z.array(AnswerSchema).min(1) }),
   z.object({ kind: z.literal('write'), text: z.string().min(1).max(STRIP_TEXT_MAX), size: SizeSchema }),
   z.object({ kind: z.literal('shape'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
 ]);
@@ -409,6 +412,7 @@ export const RingOutlineSchema = z.union([
 ]);
 const Layers = {
   teacher: z.object({
+    answers: z.array(AnswerInkSchema).optional(),
     marks: z.array(z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), text: z.string().min(1), box: BoxSchema, at: z.number().int().nonnegative().optional() })).max(LESSON_MARKS_MAX),
     strips: z.array(z.object({ key: z.string().min(1), box: BoxSchema, items: z.array(StripItemSchema).max(STRIP_ITEMS_MAX) })),
   }),
@@ -449,7 +453,8 @@ export const LessonSchema = z.object({
   hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),
 });
 export const LessonActSchema = z.discriminatedUnion('k', [
-  z.object({ k: z.literal('答'), anchor: z.object({ label: z.string(), box: BoxSchema }), rows: AnswerRowsSchema }),
+  z.object({ k: z.literal('答'), anchor: z.object({ label: z.string(), box: BoxSchema }), rows: z.array(AnswerSchema), ink: z.array(AnswerInkSchema).optional() })
+    .refine(a => a.rows.length || a.ink?.length),
   z.object({ k: z.literal('翻'), page: PageSourceSchema }),
   z.object({ k: z.literal('看'), label: z.string(), box: BoxSchema, at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional() }),
   z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), spots: z.array(z.object({ text: z.string().min(1), box: BoxSchema })) }),

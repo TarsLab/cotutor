@@ -152,11 +152,14 @@ check('actText 说回原文', actText({ name: '看', arg: '第 3 题' }) === '[[
 }
 // ——— 给老师的那一页(assets/动作怎么写.md):里面写的每个动作都读得成 ———
 {
-  const full = actsGuide('pinyin');
+  const full = actsGuide('pinyin', 'direct');
   const all = [...full.matchAll(/\[\[([^\[\]]+)\]\]/g)].map((m) => m[1]);
   const wrong = all.filter((x) => readMark(x).kind !== 'act');
   check('动作怎么写.md:每个 [[ ]] 都是读得成的动作', all.length >= 15 && !wrong.length, wrong.join(' / '));
   const g = actsGuide();
+  check('直接给答案的示例、位置和白纸条的用法只给开了这项的老师',
+    full.includes('[[答 1 3 @440,400 42]]') && full.includes('[[答 2 D4 It is a cat.]]') &&
+    [g, actsGuide('pinyin')].every(guide => !/\[\[答 |直接给答案|@x,y|答题空白/.test(guide)));
   check('只有开了拼音字卡才给老师看摆字卡的例子', full.includes('[[摆 字卡 ') && !g.includes('摆 字卡') && g.includes('[[气泡 '));
   check('递给老师的那一页剥掉了给人看的注释', g.startsWith('# 讲稿与动作怎么写') && !g.includes('给人看'), g.slice(0, 80));
   for (const t of ['math-tutor', 'chinese-tutor']) {

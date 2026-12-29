@@ -35,6 +35,7 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   check('不出厂了:你说我画、写话(2026-11-15)', !shipped.some((x) => x.name.startsWith('你说我画') || x.name.startsWith('写话')));
   check('听写跟着出厂,在老师的家里(不是 activity)', shipped.filter((x) => x.home).map((x) => `${x.tutor}/${x.name}`).join() === 'chinese-tutor/听写,english-tutor/听写' && shipped.filter((x) => x.home).every((x) => x.file.endsWith(join(x.tutor, '听写.md'))));
   const { parseBoard } = await import('../src/board/parse.ts');
+  const { actParts } = await import('../src/board/acts.ts');
   const direct: string[] = [];
   for (const s of shipped.filter((x) => !x.name.endsWith('.例子') && !x.home)) {
     const { activity, issues } = lintActivity(readFileSync(s.file, 'utf8'), { fileName: s.name });
@@ -44,8 +45,10 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
       const body = renderTutorSection(activity) ?? '';
       const example = parseBoard(body.split('\n').find(line => line.includes('[[答 ')) ?? '');
       const line = example.section.lines[0];
-      check(`${s.tutor} 的直接给答案只看本轮，示例一句话能写多处`, body.includes('本轮直接给答案') &&
-        !example.warnings.length && !!line?.text && !line.ask && line.acts?.length === 2 && line.acts.every(a => a.name === '答'));
+      const acts = line?.acts?.map(actParts) ?? [];
+      check(`${s.tutor} 的直接给答案只看本轮，示例一句话能写多处，首个答案写在照片上`, body.includes('本轮直接给答案') &&
+        !example.warnings.length && !!line?.text && !line.ask && acts.length === 2 &&
+        acts.every(a => a.name === '答' && a.at !== null && !a.text.startsWith('@')) && acts[0].name === '答' && !!acts[0].at);
     }
   }
   check('只有三科检查作业出厂允许直接给答案', direct.sort().join() === 'chinese-tutor/检查作业,english-tutor/检查作业,math-tutor/检查作业');

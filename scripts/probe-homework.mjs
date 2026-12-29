@@ -27,7 +27,7 @@ const picture = args.includes('--picture-book');
 const T = picture ? 'chinese-tutor' : 'math-tutor';
 const bookTitle = picture ? '看图说话本' : '作业本';
 const entry = picture ? '.bt-act[data-bid="activity/看图说话"]' : '.bt-tile[data-tile="check"]';
-const paperTitle = picture ? '把要说的那幅图拍进来' : '把写好的作业拍进来';
+const paperTitle = picture ? '把要说的那幅图拍进来' : '把作业拍进来';
 const photo = resolve(opt('--photo') ?? join(repo, 'grades', 'grade-2', 'agents', T, 'activities', '例子图', picture ? '借伞.jpg' : '疏散图-填错.jpg'));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const cdp = 9363;

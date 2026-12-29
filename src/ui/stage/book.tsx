@@ -1,6 +1,6 @@
 /**
  * 一节课的舞台(课本、孩子拍的作业照片、练习册、白纸都铺在这里):
- * 照一节课的状态画(src/schema/lesson.ts,页面一句一句落好了发进来):现在这一页、老师的一层(记号、白纸条)、孩子的一层(笔、揭开)、开放的、老师让看的那一处。
+ * 照一节课的状态画(src/schema/lesson.ts,页面一句一句落好了发进来):现在这一页、老师的一层(记号、照片答案、白纸条)、孩子的一层(笔、揭开)、开放的、老师让看的那一处。
  * 一页可以铺课本的一课(几页 PDF)、课件(许可范围内的原页)、作业照片(几张)、练习册(几页图,文字层和能写的格子是排版时记下的,/api/kid/workbook/)、白纸,都从上往下连成一条(场景坐标:一页宽 1000,src/chalk/kit/book.ts 的 bookSheets),屏幕是看它的一扇窗:
  *  - 窗只有两种大小:页宽铺满、两倍,双击切换;不两指缩放、不滚轮缩放。页宽时手指只上下滚,两倍时上下左右都能挪,松手带惯性。
  *    《望庐山瀑布》开动画后，页宽时在插画处横滑调整远近，纵滚与点字仍由书页接管。
@@ -406,6 +406,21 @@ const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, n
 /** 白纸条的底色(盖住下面的题;比纸色白一点,孩子看得出这是一条白纸) */
 const STRIP_FILL = '#ffffff';
 const STRIP_EDGE = '#d9c9a3';
+/** 相同的册内框用于舞台和窗图，两边各留出排字时预留的 4 个单位。 */
+function answerType(space: PhotoSpace | null, box: Box) {
+  const [l, t, r, b] = paperBox(space, box);
+  return { x: (l + r) / 2, y: (t + b) / 2, width: r - l - 8 };
+}
+/** 不同设备的字体宽度不同，插入实际的纸面后再量。 */
+function fitTeacherText(layer: Element) {
+  for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text[data-width]')) {
+    const width = Number(line.dataset.width);
+    if (line.getComputedTextLength() > width) {
+      line.setAttribute('textLength', String(width));
+      line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    }
+  }
+}
 /** 普通板书居中。整页答案左列题号、右列老师的字，长句续行对齐右列。 */
 function stripType(slot: StripSlot) {
   const [l, t, r, b] = slot.box;
@@ -535,6 +550,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const page = lessonPage(lesson);
   const blankText = page?.title === '看图说话本' ? ['把要说的那幅图拍进来', '整幅图都拍进来;没有图,直接说也行']
     : page?.title === '英语书' ? ['把今天学的那一页拍进来', '拍好了老师就开始;想练以前那一页,往上翻到它,跟老师说']
+    : page?.kind === 'photo' && page.directAnswers ? ['把作业拍进来', '拍清整页。只想问其中几题，就圈出来。']
     : ['把写好的作业拍进来', '拍正一点,整页都拍进来;几张都行'];
   /** 最新的状态(铺页是异步的,铺好时照最新的摆) */
   const latest = useRef(lesson);
@@ -1147,6 +1163,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const layer = svg.current?.querySelector('.bk-teacher');
     const p = lessonPage(l);
     if (!layer || !p) return;
+    const answers = svg.current?.querySelector('.bk-answers');
+    if (answers) {
+      answers.replaceChildren(...(p.teacher.answers ?? []).map(({ box, font, text }) => {
+        const { x, y, width } = answerType(geo.current?.hw?.space ?? null, box);
+        const word = el('text', { class: 'bk-photo-answer', x: String(x), y: String(y), 'font-size': String(font),
+          'text-anchor': 'middle', 'dominant-baseline': 'central', fill: TEACHER_INK, 'data-width': String(width) });
+        word.textContent = text;
+        return word;
+      }));
+      fitTeacherText(answers);
+    }
     const opened = new Set(p.kid.revealed);
     const fresh = markFresh(l, p);
     const have = new Map<string, Element>();
@@ -1261,14 +1288,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     for (const stroke of sInk.current) out.push(el('path', { d: pathD(stroke), ...common }));
     layer.replaceChildren(...out);
-    // 不同设备的字体宽度不同，插入实际的白纸条后再量。
-    for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text.bk-strip-text')) {
-      const width = Number(line.dataset.width);
-      if (line.getComputedTextLength() > width) {
-        line.setAttribute('textLength', String(width));
-        line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-      }
-    }
+    fitTeacherText(layer);
     setMarks(ink.current.length + sInk.current.length);
   }, []);
   const canTurnRef = useRef(canTurn);
@@ -2778,6 +2798,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       ctx.globalAlpha = 1;
       // 窗图留着孩子看到的淡记号；交给老师看的图只画新记号。
       const pp = lessonPage(latest.current);
+      for (const answer of pp?.teacher.answers ?? []) {
+        const { x, y, width } = answerType(g.hw?.space ?? null, answer.box);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${answer.font}px sans-serif`;
+        ctx.fillText(answer.text, x, y, width);
+      }
       if (pp?.kind === 'photo' && pp.day) pp.photos.forEach((ph, i) => {
         const got = pastRef.current?.[ph.src];
         if (!got) return;
@@ -3014,6 +3039,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                 </g>)}
               </g>
               <g className="bk-teacher" />
+              <g className="bk-answers" />
               <g className="bk-cells" />
               <g className="bk-ink" />
               <g className="bk-strip" />

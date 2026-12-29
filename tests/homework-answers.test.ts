@@ -11,15 +11,22 @@ import { kidSend } from './_kid-send.ts';
 import { writeKeys } from './_keys.ts';
 import { startFakeChat } from './_fake-bailian-chat.ts';
 import { FAKE_RUNTIMES } from './_fake-teacher.ts';
-import { readMark } from '../src/board/acts.ts';
+import { actParts, readMark } from '../src/board/acts.ts';
 import { parseBoard } from '../src/board/parse.ts';
 import { fitSection, sectionActs } from '../src/board/lesson-fit.ts';
-import { lessonPage, lessonStrip, lessonSection } from '../src/board/lesson.ts';
+import { homeworkPaper, lessonPage, lessonStrip, lessonSection } from '../src/board/lesson.ts';
+import { lessonSlateBits } from '../src/runtime/context/board-pack.ts';
 import { stripLayout } from '../src/board/strip.ts';
 import { BoardSectionSchema, LessonSchema } from '../src/schema/index.ts';
 
 check('答需要张号、题号和答案，支持保留英文空格', ['答 0 2 开心', '答 1 2', '答 2'].every(s => readMark(s).kind === 'bad') &&
   readMark('答 1 D4 It is a cat.').kind === 'act');
+const at = actParts({ name: '答', arg: '1 D4 @440， 400 It is a cat.' });
+check('位置按原图宽高的千分比，容许中文逗号', at.name === '答' && at.at?.join() === '440,400' && at.text === 'It is a cat.');
+check('错误坐标不当答案显示，缺正文的略过', ['@1100,500', '@-20,500', '@abc', '@x,y'].every(pos => {
+  const part = actParts({ name: '答', arg: '1 3 ' + pos + ' 大树' });
+  return part.name === '答' && part.at === null && part.text === '大树';
+}) && readMark('答 1 3 @30,50').kind === 'bad');
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-answers-')));
 process.env.HOME = home;
 delete process.env.COTUTOR_WORKSPACE;
@@ -32,9 +39,10 @@ const { Turns } = await import('../src/runtime/live/turns.ts');
 const { readIndex, writeCapture } = await import('../src/runtime/journal/store.ts');
 const now = new Date(2026, 10, 16, 19, 5);
 const date = '2026-11-16';
+let directReply = '';
 const teacher = await startFakeChat({ reply(body) {
   const input = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user')?.content);
-  return input.includes('本轮直接给答案。') ? { text: '我写给你看。[[答 1 2-1 开心]][[答 2 D4 It is a cat.]][[请 说 yes]]\n## 记忆\n- 孩子已经会做了。' }
+  return input.includes('本轮直接给答案。') ? { text: directReply }
     : { text: '你先试试看。[[答 1 3 999]][[请 说]]' };
 } });
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
@@ -63,6 +71,7 @@ try {
       return m!;
     };
     await send([await photo()], false);
+    directReply = '我写给你看。[[答 1 2-1 开心]][[答 2 D4 It is a cat.]][[请 说 yes]]\n## 记忆\n- 孩子已经会做了。';
     const photos = [await photo(), await photo()];
     const m = await send(photos, true);
     const lesson = await readLesson(ws, tutor, date, thread);
@@ -86,6 +95,24 @@ try {
     const normal = await send([await photo()], false);
     check(tutor + ' 下次拍照恢复普通检查，误写的答不落笔', normal.section && sectionActs(normal.section).map(a => a.k).join() === '请' &&
       !lessonStrip(await readLesson(ws, tutor, date, thread)));
+    directReply = '我写好了。[[答 1 1 @132,175 3]][[答 2 2 @402,175 4]][[答 2 3 @402,175 这里放不下这么长的句子。]]';
+    const batch = [await photo(), await photo()];
+    await send(batch, true);
+    const mixed = LessonSchema.parse(await readLesson(ws, tutor, date, thread));
+    const p = lessonPage(mixed), leftover = lessonStrip(mixed)?.items[0];
+    if (p?.kind !== 'photo') throw new Error('没有作业照片');
+    const boxes = homeworkPaper(p.photos, date, p.origin, p.cardRuns).boxes;
+    check(tutor + ' 两张照片都写进各自的括号，保留原件和孩子的笔迹层', p.teacher.answers?.length === 2 && !p.kid.ink.length &&
+      p.teacher.answers.every((a, i) => a.text === String(i + 3) && a.label === '第' + (5 + i) + '张 · ' + (i + 1) &&
+        Math.abs((a.box[1] + a.box[3]) / 2 - boxes[4 + i][1] - 100) < 3 && readFileSync(join(root, batch[i])).equals(jpeg)),
+      JSON.stringify(p.teacher.answers));
+    check(tutor + ' 只有放不下的答案在纸条上，追问时区分老师示范', leftover?.kind === 'answers' && leftover.rows.length === 1 &&
+      leftover.rows[0].label === '第6张 · 3' && lessonSlateBits(mixed).drawn?.includes('照片上老师给的答案 第6张 · 2 4'));
+    directReply = '写在括号里了。[[答 1 1 @132,175 3]][[答 1 2 @402,175 4]]';
+    const written = await send([await photo()], true);
+    const all = await readLesson(ws, tutor, date, thread);
+    check(tutor + ' 全部放得下时不弹白纸条，不清掉前面照片上的答案', !lessonStrip(all) && all.look?.label === '第7张' &&
+      lessonPage(all)?.teacher.answers?.length === 4 && written.section && BoardSectionSchema.safeParse(written.section).success);
     if (tutor === 'math-tutor') {
       const received: unknown[] = [];
       const turns = new Turns({ runner: ctx.runner, now: () => now, tutor, live: body => { received.push(body.action ?? body.text); return {}; },

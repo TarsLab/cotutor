@@ -70,6 +70,7 @@ import { bookLesson, lentPages, bookPageOf, fitSection, homeworkLabels, lessonOp
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBook } from './homework.ts';
+import { answerPlacers } from './photo-answers.ts';
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
@@ -1643,8 +1644,15 @@ export class Runner {
     kidView.warnings.push(...warnings);
     if (kidView.section) {
       // 这一轮写着的时候后台可能刚认完字:定稿前再读一遍
-      if (active.lesson) active.lesson = { ...active.lesson, src: { ...active.lesson.src, photos: (await this.photoTexts(ws, active.lesson.at)).photos } };
-      const fit = this.fitBoard(kidView.section, active, kidView.warnings);
+      const batch = active.lesson?.src.answerPhotos;
+      if (active.lesson) {
+        // 孩子等答案时可能又动了笔，临时缩图也要避开这些笔迹。
+        const at = batch ? await readLesson(ws, tutor, date, thread) : active.lesson.at;
+        active.lesson = { ...active.lesson, at, src: { ...active.lesson.src, photos: (await this.photoTexts(ws, at)).photos } };
+      }
+      const fit = batch && active.lesson
+        ? fitSection(kidView.section, active.lesson.at, { ...active.lesson.src, answerPlacers: await answerPlacers(ws, active.lesson.at, batch) })
+        : this.fitBoard(kidView.section, active, kidView.warnings);
       kidView.section = fit.section;
       kidView.kidText = fit.section.lines.map(line => line.text).join('\n') || null;
       kidView.warnings.push(...fit.why);

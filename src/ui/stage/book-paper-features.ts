@@ -3,8 +3,25 @@
  * 等齐所需模块才挂载，加载失败可重开再试。整册排版探针不传小问，预取全部入口。
  */
 import type { MathPart } from '../../schema/book-math-part.ts';
+import type { Answer } from '../../schema/book-answer.ts';
+import type { BookInk } from '../../schema/index.ts';
 
 export const answerViews = (part: MathPart) => part.answer?.views.map(v => v.kind) ?? [];
+
+// 控件仅收到本格公开声明和原笔。保存中间状态与判断是否交卷分开。
+export interface AnswerProps {
+  id: string;
+  slot: Answer['slots'][0];
+  view: Answer['views'][0];
+  ink: BookInk['ink'];
+  disabled: boolean;
+  edit?(): void;
+  change(ink: BookInk['ink']): void;
+}
+export interface AnswerControl {
+  Control: (props: AnswerProps) => React.ReactNode;
+  complete: (ink: BookInk['ink'], slot: AnswerProps['slot']) => boolean;
+}
 
 export function paperFeatures<K extends string, T>(modules: Record<K, () => Promise<T>>, names: (part: MathPart) => K[]) {
   const loaded = new Map<K, T>();

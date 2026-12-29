@@ -154,11 +154,33 @@ assert.deepEqual(paperCapabilities(rays[0]), []);
 const withTable = [rays[0], question('barChart', ['barHeights'], false), rays[1]];
 assert.equal(paperMode(withTable), 'custom');
 assert.deepEqual(withTable.flatMap(paperCapabilities), ['table']);
-let loads = 0;
-const controls = paperFeatures({ ray: async () => {
-  if (++loads === 1) throw Error('中断');
-  return '画射线';
-} }, answerViews);
+// 同一张旧题图可继续试做，正式连线只按声明加载。空白观察问不占格，换成纯随书讲解也复用同一控件。
+const dots = ['北', '南', '甲', '乙'].map((name, i) => ({ name, x: i % 2 ? 600 : 200, y: i < 2 ? 80 : 260 }));
+const graph = { dots, split: 2, label: '配对' };
+const matching: MathPart = {
+  ...question('observe', ['links'], true),
+  blanks: [{ ...graph, kind: 'links', rule: 'match', unique: true }],
+  answer: { version: 1, slots: [{ ...graph, name: 'pairs', codec: 'links@1' }],
+    views: [{ kind: 'links', bind: ['pairs'] }] },
+};
+const previous = { ...matching, answer: undefined };
+const matches = [question('observe', [], false), matching, { ...matching, tool: pure.tool, instrument: undefined }];
+assert.equal(paperMode([previous]), 'custom');
+assert.deepEqual(paperCapabilities(previous), ['links']);
+assert.equal(paperMode(matches), 'basic');
+assert.ok(instrumentPaper(matches));
+assert.equal(paperMode([...mixed, ...matches]), 'legacy');
+assert.ok(instrumentPaper([...mixed, ...matches]));
+assert.deepEqual([...matches, ...withTable].flatMap(paperCapabilities), ['table']);
+assert.deepEqual([...matches, previous, ...rays].flatMap(answerViews), ['links', 'links', 'ray', 'ray']);
+let loads = 0, linkLoads = 0;
+const controls = paperFeatures({
+  ray: async () => {
+    if (++loads === 1) throw Error('中断');
+    return '画射线';
+  },
+  links: async () => { linkLoads++; return '连线'; },
+}, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
 assert.ok(controls.ready(existing));
@@ -169,4 +191,13 @@ await controls.preload(withTable);
 assert.ok(controls.ready(rays));
 assert.equal(controls.loaded.get('ray'), '画射线');
 await controls.preload(rays);
+assert.equal(loads, 2);
+await controls.preload([previous]);
+assert.equal(linkLoads, 0);
+assert.ok(!controls.ready(matches));
+await controls.preload(matches);
+assert.ok(controls.ready([...matches, ...rays]));
+assert.equal(controls.loaded.get('links'), '连线');
+await controls.preload([...matches, ...withTable]);
+assert.equal(linkLoads, 1);
 assert.equal(loads, 2);

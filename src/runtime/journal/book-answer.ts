@@ -8,7 +8,8 @@ import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageZones } from '../../schema/book-squares.ts';
 import { onRayScale, rayBase, readRay } from '../../schema/book-math-protractor.ts';
-import type { AnswerBases, AnswerEdit } from '../../schema/book-answer.ts';
+import { readMatch } from '../../schema/book-math-network.ts';
+import type { AnswerBases, AnswerEdit, LinksSlot } from '../../schema/book-answer.ts';
 import type { BookInk, StoredBookInk } from '../../schema/lesson.ts';
 
 export async function answerGeneration(root: string, source: string) {
@@ -22,8 +23,20 @@ export function withAnswerGeneration<T>(root: string, source: string, run: () =>
   return withZoneWrite(installedZonesDir(root, source), run);
 }
 
-// 基线仅留在服务端。客户端仍只收到原有的版本摘要，不能自行指定一张更宽的尺面。
-type AnswerScope = { scope: string; base: number };
+// 写入和交卷都按家庭服务读到的声明解码。客户端的编辑版本只带摘要，不能自行更换分组和尺面。
+type AnswerScope = { scope: string } & ({ base: number; links?: never } | { links: LinksSlot; base?: never });
+
+/** 无返回值是非法原笔。合法但未配齐、未连边的格可以保存，不能交卷。 */
+export function answerInkState(control: AnswerScope, ink: BookInk['ink']) {
+  if (!ink.length) return 'empty';
+  if (control.links) {
+    const pairs = readMatch(control.links, ink);
+    if (pairs) return pairs.length === control.links.split ? 'complete' : 'partial';
+  } else {
+    const ray = readRay(ink);
+    if (ray && onRayScale(control.base, ray.direction)) return ray.joined ? 'complete' : 'partial';
+  }
+}
 
 export function answerScopes(source: string, page: number, generation?: string) {
   const scopes = new Map<string, AnswerScope>();
@@ -37,7 +50,10 @@ export function answerScopes(source: string, page: number, generation?: string) 
         const id = page + '.' + cells[index];
         if (scopes.has(id)) throw Error('通用答格重复');
         const scope = jsonDigest([source, generation, page, zone, i, j, id, prompt, crop, answer]);
-        scopes.set(id, { scope, base: rayBase(answer.slots[0].start, answer.views[0].clockwise) });
+        const slot = answer.slots[0], view = answer.views[0];
+        if (slot.codec === 'links@1' && view.kind === 'links') scopes.set(id, { scope, links: slot });
+        else if (slot.codec !== 'links@1' && view.kind === 'ray') scopes.set(id, { scope, base: rayBase(slot.start, view.clockwise) });
+        else throw Error('通用答格和控件不符');
       }
     }
   }
@@ -52,9 +68,9 @@ export function answerBases(scopes: ReadonlyMap<string, AnswerScope>, sheet: Sto
 }
 
 /** 只在原页写队列中调用。未通过时不改原页和课状态。重发最后一笔不重复计数或撤回凭据。 */
-export function editAnswer(sheet: StoredBookInk, id: string, { scope, base }: AnswerScope, ink: BookInk['ink'], edit?: AnswerEdit) {
-  const line = readRay(ink);
-  if (!edit || edit.scope !== scope || (ink.length && (!line || !onRayScale(base, line.direction)))) throw Error('通用答格或原笔不符');
+export function editAnswer(sheet: StoredBookInk, id: string, control: AnswerScope, ink: BookInk['ink'], edit?: AnswerEdit) {
+  const { scope } = control;
+  if (!edit || edit.scope !== scope || !answerInkState(control, ink)) throw Error('通用答格或原笔不符');
   const last = sheet.answerEdits?.[id];
   if (last?.nonce === edit.nonce) {
     if (last.scope !== scope || last.revision !== edit.revision + 1 || last.parent !== edit.parent ||

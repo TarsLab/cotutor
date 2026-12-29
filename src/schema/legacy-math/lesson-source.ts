@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import type { MathPart } from '../book-math-part.ts';
-import { instrumentPart, mathLine as text } from '../book-math-instrument-source.ts';
+import { instrumentPart, matchesLinksBlank, mathLine as text } from '../book-math-instrument-source.ts';
 import { legacyBlank } from './blank-source.ts';
 import { fractionProblem, fractionTool } from '../book-math-fraction-source.ts';
 import { diagramRoutes, shortestRoutes, networkSteps } from '../book-math-network.ts';
@@ -237,10 +237,10 @@ const tool = z.discriminatedUnion('kind', [
 ]);
 // 逐位书写时一问最多容纳两行各五位的部分积、六位合计、对齐选项和横式得数。
 export const mathGroupLimit = 18;
-const { coupled, prompt, crop, lines } = instrumentPart.shape;
+const { coupled, prompt, crop, lines, answer } = instrumentPart.shape;
 export const legacyPart = z.strictObject({
   coupled, calculator: z.enum(['计算', '验算', '小数乘法', '小数除法']).optional(),
-  prompt, crop, form: z.array(text(35)).min(1).max(5).optional(), tool, lines,
+  prompt, crop, answer, form: z.array(text(35)).min(1).max(5).optional(), tool, lines,
   blanks: z.array(legacyBlank).max(mathGroupLimit),
   // 原有题面可以更换随书画面，仍要保留原笔编码和判题规则。
   instrument: TeachingToolRefSchema.extend({ api: z.literal(2) }).optional(),
@@ -250,6 +250,9 @@ export const legacyPart = z.strictObject({
   tool.kind === 'longDivision' && tool.paper === 'digits' ||
   tool.kind === 'longProduct' && (tool.paper === 'align' || tool.paper === 'digits'),
   '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表')
+  // 保留旧题图和独立试做，连线由宿主单独记录。旧问的判法和原格仍须通过原题校验。
+  .refine(p => !p.answer || !!p.instrument && !p.form && !p.calculator && !p.coupled &&
+    p.blanks.length === 1 && matchesLinksBlank(p.answer, p.blanks[0]), '通用配对必须与随书小问的原格一致')
   .refine(p => p.blanks.length > 0 || !p.instrument?.modes.some(mode => mode === 'paper'), '观察问不能申请答卷试做');
 
 export function legacyProblem(parts: MathPart[], i: number, demo: string[], keys: string[][], speech: string) {

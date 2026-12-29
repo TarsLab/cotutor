@@ -107,7 +107,7 @@ function control(blank: MathBlank, tool: MathTool): PaperCapability | undefined 
 }
 
 export function paperCapabilities(part: MathPart): PaperCapability[] {
-  if (!part.blanks.length) return [];
+  if (!part.blanks.length || part.answer) return [];
   const modes = new Set<PaperCapability>();
   const add = (mode?: PaperCapability) => { if (mode) modes.add(mode); };
   add(nativeInput(part));

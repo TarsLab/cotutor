@@ -2,6 +2,7 @@
  * 通用作答 v1，制稿和家庭服务共用。槽归一小问，视图和教师规则分别引用槽名。
  * 一槽一格。ray@1 从正右或正左起，沿上半圆作图。ray@2 可旋转半圆尺，起边与读数方向共同确定尺面。
  * 两者原笔和 rayDirection 都是从正右逆时针数的绝对方向。声明不含目标角，核对表单独交给家庭服务。
+ * links@1 是两组等长的一一配对。按 dots 从 1 编号，前 split 个点为第一组。edgeSet 不计方向和顺序。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
@@ -9,6 +10,7 @@ import type { PackedZone, ZonePack } from './zone-pack.ts';
 
 export const ANSWER_MIN_VERSION = '0.6.18';
 export const ROTATED_RAY_MIN_VERSION = '0.6.19';
+export const LINKS_MIN_VERSION = '0.6.20';
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
 const direction = z.int().min(0).max(359);
@@ -16,37 +18,60 @@ const label = z.string().trim().min(1).max(40).regex(/^[^\r\n]+$/);
 export const rayBlank = z.strictObject({ kind: z.literal('ray'), label, start: direction });
 const raySlot = z.strictObject({ name, codec: z.enum(['ray@1', 'ray@2']), start: direction, label });
 const rayView = z.strictObject({ kind: z.literal('ray'), bind, clockwise: z.boolean() });
+const dot = z.strictObject({
+  x: z.int().min(35).max(765), y: z.int().min(34).max(306),
+  name: z.string().trim().min(1).max(13).regex(/^[^\r\n]+$/),
+});
+export const linkDots = z.array(dot).min(2).max(12);
+const graph = { label, dots: linkDots, split: z.int().min(1).max(6) };
+export const linksBlank = z.strictObject({
+  kind: z.literal('links'), ...graph, rule: z.literal('match'), unique: z.literal(true),
+});
+const linksSlot = z.strictObject({ name, codec: z.literal('links@1'), ...graph })
+  .refine(({ dots, split }) => dots.length === split * 2 && new Set(dots.map(d => d.name)).size === dots.length &&
+    dots.every(({ x, y }, i) => dots.slice(0, i).every(p => Math.hypot(x - p.x, y - p.y) >= 60)),
+    '配对图须有两组等长且可区分的点');
+const linksView = z.strictObject({ kind: z.literal('links'), bind });
 export const AnswerSchema = z.strictObject({
-  version: z.literal(1), slots: z.tuple([raySlot]), views: z.tuple([rayView]),
+  version: z.literal(1), slots: z.tuple([z.union([raySlot, linksSlot])]), views: z.tuple([z.union([rayView, linksView])]),
 }).refine(({ slots: [s], views: [v] }) => v.bind[0] === s.name &&
-  (s.codec === 'ray@2' || s.start === (v.clockwise ? 180 : 0)),
-  '射线控件须引用本问的格，水平尺须从对应的零刻度起读');
+  (s.codec === 'links@1' ? v.kind === 'links' : v.kind === 'ray' && (s.codec === 'ray@2' || s.start === (v.clockwise ? 180 : 0))),
+  '控件须引用本问对应类型的格，水平尺须从对应的零刻度起读');
 export type Answer = z.infer<typeof AnswerSchema>;
 export type RaySlot = z.infer<typeof raySlot>;
 export type RayView = z.infer<typeof rayView>;
+export type LinksSlot = z.infer<typeof linksSlot>;
+export type LinksView = z.infer<typeof linksView>;
 
+const point = z.int().min(1).max(12);
 export const AnswerCheckSchema = z.strictObject({
   version: z.literal(1),
-  rules: z.tuple([z.strictObject({ op: z.literal('rayDirection'), bind, direction })]),
+  rules: z.tuple([z.discriminatedUnion('op', [
+    z.strictObject({ op: z.literal('rayDirection'), bind, direction }),
+    z.strictObject({ op: z.literal('edgeSet'), bind, edges: z.array(z.tuple([point, point])).min(1).max(6) }),
+  ])]),
 });
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
+// 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
+const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION] as const;
+const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2 } as const;
 export function answerMinimum(answer: Answer) {
-  return answer.slots[0].codec === 'ray@2' ? ROTATED_RAY_MIN_VERSION : ANSWER_MIN_VERSION;
+  return versions[level[answer.slots[0].codec]];
 }
 
 // 单元制包、整册重建和家庭安装共用。旧题可以和新版同册，不能只看遇到的第一格。
 export function packAnswerMinimum(packs: readonly ZonePack[]) {
-  let minimum: ReturnType<typeof answerMinimum> | undefined;
+  let highest = -1;
   function visit(q: PackedZone) {
     const a = q.teacher?.activity;
     if (a?.layout === 'mathLesson') for (const part of a.parts) {
-      if (part.answer && minimum !== ROTATED_RAY_MIN_VERSION) minimum = answerMinimum(part.answer);
+      if (part.answer) highest = Math.max(highest, level[part.answer.slots[0].codec]);
     }
     q.children?.forEach(visit);
   }
   for (const pack of packs) for (const page of pack.content.pages) page.zones.forEach(visit);
-  return minimum;
+  return highest < 0 ? undefined : versions[highest];
 }
 
 // 旧制稿提交重建时仍从这里判断是否使用第一批通用格。

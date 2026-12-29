@@ -2,6 +2,7 @@
  * 课本中的路线、两两连线和搭配。每条线以两端的点号存入原笔，换屏不改点号。
  * 比路线时先按连通顺序走一遍，核对一般连线时只看无向边的集合。
  */
+import type { LinksSlot } from './book-answer.ts';
 import type { MathBlank } from './book-math-lesson.ts';
 import { swipe, tap } from './book-lesson-story.ts';
 import type { layout } from './book-lesson-layout.ts';
@@ -64,6 +65,15 @@ export function readLinks(g: Links, ink: Ink) {
     edges = next;
   }
   return edges;
+}
+
+// 公开槽的点序就是旧原笔的点号。只开放分组一一配对，路线、自由连线和有余项的题继续用原规则。
+export function matchGraph({ label, dots, split }: LinksSlot): Links {
+  return { kind: 'links', rule: 'match', unique: true, label, dots, split };
+}
+export function readMatch(slot: LinksSlot, ink: Ink) {
+  if (ink.length > slot.split) return;
+  return readLinks(matchGraph(slot), ink);
 }
 
 export function markedLinks(g: Links, ink: Ink) {

@@ -2,8 +2,7 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
-import { answerGeneration, answerScopes, withAnswerGeneration } from './book-answer.ts';
-import { onRayScale, readRay } from '../../schema/book-math-protractor.ts';
+import { answerGeneration, answerInkState, answerScopes, withAnswerGeneration } from './book-answer.ts';
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { mathMark } from '../../schema/book-math-mark.ts';
 import { localMathBlank } from '../../schema/book-math-options.ts';
@@ -325,8 +324,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const scope = scopes?.get(cell), base = rule.submissionBases?.[cell];
     const edit = sheet.answerEdits?.[cell];
     if (!scope) return !base;
-    const line = readRay(sheet.cells[cell] ?? []);
-    return line?.joined && onRayScale(scope.base, line.direction) && base?.scope === scope.scope &&
+    return answerInkState(scope, sheet.cells[cell] ?? []) === 'complete' && base?.scope === scope.scope &&
       (edit?.revision ?? 0) === base.revision && edit?.nonce === base.parent;
   };
   const requests = items.map(({ cell, strokes, help }) => {

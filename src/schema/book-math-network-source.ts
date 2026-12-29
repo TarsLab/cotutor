@@ -1,16 +1,13 @@
 /** 题图编稿。所有路段和连线按图中点号验算，点号不依赖屏幕坐标，普通配对的答案只在教师侧。 */
 import { z } from 'zod';
+import { linkDots } from './book-answer.ts';
 import { decimalCanonical, decimalKeyValue } from './book-math-decimal-keys.ts';
 import { longPairs, linkWidth, canJoin, edgeKey, diagramRoutes, networkSteps, roadLength, shortestRoutes, type Links, type Edge } from './book-math-network.ts';
 
 const id = z.int().min(0).max(9);
-const dot = z.strictObject({
-  x: z.int().min(35).max(765), y: z.int().min(34).max(306),
-  name: z.string().trim().min(1).max(13).regex(/^[^\r\n]+$/),
-});
 export const linksShape = {
   kind:z.literal('links'), rule:z.enum(['path','pairs','cross','match','boxes']),
-  dots:z.array(dot).min(2).max(12), split:z.int().min(1).max(9).optional(),
+  dots:linkDots, split:z.int().min(1).max(9).optional(),
   equalDecimals:z.literal(true).optional(), unique:z.literal(true).optional(), distinct:z.literal(true).optional(),
   map:z.enum(['任意','最近','最远']).optional(),
   segments:z.array(z.tuple([id,id])).min(1).max(15).optional(),

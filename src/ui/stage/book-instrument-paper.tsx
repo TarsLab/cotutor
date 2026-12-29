@@ -6,7 +6,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { LetterKeys } from './book-letter-keys.tsx';
 import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
-import { answerViews, paperFeatures } from './book-paper-features.ts';
+import { answerViews, paperFeatures, type AnswerControl, type AnswerProps } from './book-paper-features.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -42,7 +42,10 @@ export function Formula({ text }: { text: string }) {
 }
 
 // 家庭服务已核对槽名、视图绑定和原格投影。只按声明取控件，讲解脚本不接触这个入口。
-const views = paperFeatures({ ray: () => import('./math-paper/ray.tsx') }, answerViews);
+const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
+  ray: () => import('./math-paper/ray.tsx'),
+  links: () => import('./math-paper/match.tsx'),
+}, answerViews);
 export const { ready, preload } = views;
 
 export function paperFields(plan: MathLessonPlan, groups: string[][]) {
@@ -51,7 +54,9 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
     p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
   const checks = new Map<string, (ink: Ink) => boolean>();
   rows.forEach(({ answer }, group) => {
-    if (answer) checks.set(groups[group][0], views.loaded.get(answer.views[0].kind)!.complete);
+    if (!answer) return;
+    const { complete } = views.loaded.get(answer.views[0].kind)!;
+    checks.set(groups[group][0], ink => complete(ink, answer.slots[0]));
   });
   return { actions, checks, draft: () => false, digit: () => false };
 }

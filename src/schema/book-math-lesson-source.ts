@@ -5,6 +5,8 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { AnswerCheckSchema, type AnswerCheck } from './book-answer.ts';
+import { edgeKey, readMatch } from './book-math-network.ts';
+import { linkProblem } from './book-math-network-source.ts';
 import { onRayScale, rayBase, rayInk, rayMark } from './book-math-protractor.ts';
 import { mathMapping, type MathPart, type MathBlank } from './book-math-part.ts';
 import { mathText } from './book-math-order.ts';
@@ -42,9 +44,20 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
       }
       continue;
     }
-    const slot = part.answer.slots[0], rule = check?.rules[0], blank = part.blanks[0];
-    if (rule?.op !== 'rayDirection' || rule.bind[0] !== slot.name || blank.kind !== 'ray' ||
-        rule.direction === slot.start || !onRayScale(rayBase(slot.start, part.answer.views[0].clockwise), rule.direction)) return;
+    const slot = part.answer.slots[0], view = part.answer.views[0], rule = check?.rules[0], blank = part.blanks[0];
+    if (!rule || rule.bind[0] !== slot.name) return;
+    if (slot.codec === 'links@1') {
+      if (rule.op !== 'edgeSet' || view.kind !== 'links' || blank.kind !== 'links') return;
+      // 教师表按原笔点号填写。用相同的解码器拦住自连、同组、重边、抢占和越界。
+      const pairs = readMatch(slot, rule.edges.map(([a, b]) => [[a, 4], [b, 4]]));
+      if (pairs?.length !== slot.split) return;
+      const key = edgeKey(pairs);
+      if (linkProblem(blank, [key])) return;
+      columns.push([key]);
+      continue;
+    }
+    if (rule.op !== 'rayDirection' || view.kind !== 'ray' || blank.kind !== 'ray' ||
+        rule.direction === slot.start || !onRayScale(rayBase(slot.start, view.clockwise), rule.direction)) return;
     const value = rayMark(blank, rayInk(rule.direction, true));
     if (!value) return;
     columns.push([value]);
@@ -98,7 +111,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const values = columns[j], id = cells[fields[i][j]];
       if (!values?.length || !id) return '答格与核对依据不符';
       const onPage = printed.includes(id);
-      if (part.answer && onPage) return '射线须在独立答卷上完成';
+      if (part.answer && onPage) return '通用作答须在独立答卷上完成';
       if (part.tool.kind !== 'instrument') {
         const issue = legacyBlankProblem(part, b, values, onPage);
         if (issue) return issue;

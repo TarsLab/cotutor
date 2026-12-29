@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { BookInk } from '../../../schema/index.ts';
-import type { RaySlot, RayView } from '../../../schema/book-answer.ts';
+import type { AnswerProps } from '../book-paper-features.ts';
 import { polar } from '../../../schema/book-math-angle.ts';
 import { degrees, rayBase, rayInk, readRay } from '../../../schema/book-math-protractor.ts';
 import { capturePencil, usePencilCancel } from '../pencil.tsx';
@@ -13,11 +13,6 @@ import { rayBox, rayCenter, rayLength, rayTick } from './ray-layout.ts';
 
 type Ink = BookInk['ink'];
 type Pen = PointerEvent<SVGSVGElement>;
-interface Props {
-  id: string; slot: RaySlot; view: RayView; ink: Ink;
-  disabled: boolean; edit?(): void;
-  change(ink: Ink): void;
-}
 
 export const complete = (ink: Ink) => !!readRay(ink)?.joined;
 
@@ -36,7 +31,8 @@ function Dot({ direction, preview }: { direction: number; preview?: boolean }) {
     fill={preview ? '#157366' : '#bd4a19'} stroke="white" strokeWidth="2"/>;
 }
 
-export function Control({ id, slot, view, ink, disabled, edit, change }: Props) {
+export function Control({ id, slot, view, ink, disabled, edit, change }: AnswerProps) {
+  if (view.kind !== 'ray' || !('start' in slot)) throw Error('射线控件与答格不符');
   // 屏幕、原笔用绝对方向。标点、微调和两圈读数只在尺内的 0..180 之间移动。
   const base = rayBase(slot.start, view.clockwise);
   const ray = readRay(ink), position = ray && degrees(ray.direction - base);

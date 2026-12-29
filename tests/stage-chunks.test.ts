@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
 import { shapeLayouts } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts } from '../src/schema/book-math-table.ts';
+import { previewLayouts } from '../src/schema/book-math-preview.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -45,6 +46,13 @@ const lessons = {
   ] },
   'dice.js': entry('book-math-dice-trial'),
   'bar.js': entry('book-math-bar-chart'),
+  'preview.js': { ...entry('math-paper/preview'), imports: [
+    { path: 'rings.js', kind: 'dynamic-import' }, { path: 'fold.js', kind: 'dynamic-import' },
+  ] },
+  'rings.js': entry('book-math-integer-rings', 'circle.js'),
+  'fold.js': entry('book-math-fold'),
+  'circle.js': entry('book-math-integer-circle'),
+  'numbers.js': entry('math-paper/numbers', 'circle.js'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -78,8 +86,16 @@ for (const file of ['table.js', 'dice.js'] as const) {
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
     'via.js': entry('graph', 'bar.js') }), /提前加载了表格控件/);
 }
+// 单圈选数和合圈预览同用圆面。数字控件、预览入口和其他预览都不应直接导入合圈。
+assert.throws(() => checkLessonChunks({ ...lessons, 'preview.js': entry('math-paper/preview') }), /联动预览缺少按需入口/);
+for (const file of ['preview.js', 'numbers.js', 'fold.js'] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('shared-circle', 'rings.js') }), /提前加载了联动预览/);
+}
 // 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
-for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts]] as const) {
+for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts], ['preview', previewLayouts]] as const) {
   const module = 'src/ui/stage/math-paper/' + name + '.tsx';
   const built = buildSync({ entryPoints: [module], bundle: true, splitting: true, format: 'esm', outdir: 'out',
     write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

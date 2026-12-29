@@ -13,9 +13,12 @@
  * shapeValues 每格独立保留一至三十二种可接受写法，各格数量无须相同。原格仍决定几何约束。
  * table@1 一至十八格。一个视图按题面顺序绑定全部列。原格、跨行引用和草稿仍按原表读取。
  * tableValues 每格一列。植树配套解按相同序号联判，记录类表格按孩子实际填写的数据重算。
+ * preview@1 一至九格。预览读取本问原笔，交集另读前两问。折纸试折与竖式验算不另建槽。
+ * previewValues 每格保留整列。多种估法、折法按同一序号联判，自选数和调查题按实填重算。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { PREVIEW_LIMIT, previewEntries, previewLayouts } from './book-math-preview.ts';
 import { TABLE_LIMIT, tableEntries, tableLayouts } from './book-math-table.ts';
 import { shapeCompanions, shapeEntries, shapeLayouts } from './book-math-shapes.ts';
 import { drawingLayouts } from './book-math-drawing.ts';
@@ -29,6 +32,7 @@ export const COLUMNS_MIN_VERSION = '0.6.22';
 export const DRAWING_MIN_VERSION = '0.6.23';
 export const SHAPES_MIN_VERSION = '0.6.24';
 export const TABLE_MIN_VERSION = '0.6.25';
+export const PREVIEW_MIN_VERSION = '0.6.26';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -107,8 +111,18 @@ const tableView = z.strictObject({ kind: z.literal('table'), layout: z.enum(tabl
 const tableAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([tableSlot]).rest(tableSlot), views: z.tuple([tableView]),
 }).refine(ordered, '表格须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer]);
+const previewSlot = z.strictObject({
+  name, codec: z.literal('preview@1'), label, entry: z.enum(previewEntries),
+});
+const previewBind = rowBind(PREVIEW_LIMIT);
+const previewView = z.strictObject({ kind: z.literal('preview'), layout: z.enum(previewLayouts), bind: previewBind });
+const previewAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([previewSlot]).rest(previewSlot), views: z.tuple([previewView]),
+}).refine(ordered, '预览须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type PreviewSlot = z.infer<typeof previewSlot>;
+export type PreviewView = z.infer<typeof previewView>;
 export type TableSlot = z.infer<typeof tableSlot>;
 export type TableView = z.infer<typeof tableView>;
 export type ShapeSlot = z.infer<typeof shapeSlot>;
@@ -141,6 +155,9 @@ export const AnswerCheckSchema = z.strictObject({
     z.strictObject({ op: z.literal('tableValues'), bind: tableBind, values: z.array(rowValues(32)).min(1).max(TABLE_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
         '表格每格须有一列依据，配套答案须等长'),
+    z.strictObject({ op: z.literal('previewValues'), bind: previewBind, values: z.array(rowValues(32)).min(1).max(PREVIEW_LIMIT) })
+      .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
+        '预览每格须有一列依据，配套答案须等长'),
     z.strictObject({ op: z.literal('shapeValues'), bind: shapeBind, values: z.array(rowValues(32)).min(1).max(6) })
       .refine(r => r.values.length === r.bind.length, '填绘每格须有一列依据'),
   ])]),
@@ -148,8 +165,8 @@ export const AnswerCheckSchema = z.strictObject({
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
-const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION, DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION] as const;
-const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4, 'drawing@1': 5, 'shapes@1': 6, 'table@1': 7 } as const;
+const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION, DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION] as const;
+const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4, 'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];
 }

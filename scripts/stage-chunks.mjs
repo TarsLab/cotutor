@@ -63,6 +63,8 @@ export function checkLessonChunks(raw) {
   checkControls('shapes', '填绘控件', extensions);
   // 投掷记录与作图分别加载。表格以外的调查笔记也会用到条形图。
   checkControls('table', '表格控件');
+  // 点小数点、单圈选数和手写举例可以复用图元，不能同时加载对应的联动预览。
+  checkControls('preview', '联动预览', extensions);
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

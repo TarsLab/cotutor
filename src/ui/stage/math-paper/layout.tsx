@@ -3,9 +3,16 @@ import type { ReactNode } from 'react';
 import type { Row } from './types.ts';
 import { binNames } from '../../../schema/book-math-frequency.ts';
 import { StatFields, StatSource } from '../book-math-stat-table.tsx';
-import { LawExamplePaper } from '../book-math-operation-law.tsx';
+import { lawIndex, lawForms, type OperationLaw } from '../../../schema/book-math-operation-law.ts';
 import { CageTablePaper } from '../book-math-cage.tsx';
 import { TopicTreeLab } from '../book-math-topic-tree.tsx';
+import '../book-math-operation-law.css';
+
+function LawExamplePaper({tool,field}:{tool:OperationLaw;field(i:number):ReactNode}){
+  let n=0;
+  return <div className="bk-law-example">{lawForms(tool).map((s,i)=>
+    <div key={i}>{i===1?'＝':''}{[...s].map((c,j)=>lawIndex(c)===-1?c:<span key={j}>{field(n++)}</span>)}</div>)}</div>;
+}
 
 export function crop({ part: { tool } }: Row, image: ReactNode) {
   return tool.kind === 'statTable' && tool.from !== undefined ? <StatSource tool={tool}>{image}</StatSource> : image;

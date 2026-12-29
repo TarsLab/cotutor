@@ -48,7 +48,7 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
     if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
-        slot.codec === 'shapes@1' || slot.codec === 'table@1') {
+        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1') {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
@@ -56,10 +56,9 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
         if (slot.codec !== 'shapes@1' || view.kind !== 'shapes' || view.layout !== part.tool.kind || part.coupled) return;
         // 例如线段两种端点顺序均可，其后的选择格仍只有一个值。不能套用作图的同解列。
         columns.push(...rule.values);
-      } else if (rule.op === 'drawingValues' || rule.op === 'tableValues') {
-        if (!('layout' in view) || view.layout !== part.tool.kind) return;
-        if (rule.op === 'drawingValues' ? slot.codec !== 'drawing@1' || view.kind !== 'drawing'
-          : slot.codec !== 'table@1' || view.kind !== 'table') return;
+      } else if (rule.op === 'drawingValues' || rule.op === 'tableValues' || rule.op === 'previewValues') {
+        const kind = { drawingValues: 'drawing', tableValues: 'table', previewValues: 'preview' }[rule.op];
+        if (!('layout' in view) || view.layout !== part.tool.kind || view.kind !== kind || slot.codec !== kind + '@1') return;
         // 配套问保留同一解法在每列中的位置。整题校验还要从公开题面重新枚举所有可行解。
         if (rule.values.some(v => part.coupled ? v.length < 2 || v.length !== rule.values[0].length : v.length !== 1)) return;
         columns.push(...rule.values);

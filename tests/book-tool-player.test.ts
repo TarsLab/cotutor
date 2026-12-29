@@ -6,10 +6,11 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import type { ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import type { PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-preview.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
-import { answerViews, controlSideRoom, drawingNames, paperFeatures, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
+import { answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -301,7 +302,51 @@ assert.deepEqual([paired, previous].flatMap(paperCapabilities), ['links']);
 assert.deepEqual(tableNames(chart), ['diceTrial', 'barChart']);
 assert.deepEqual(tableNames({ ...chart, answer: undefined }), ['diceTrial', 'barChart']);
 assert.deepEqual(tableNames(game), ['diceTrial']);
-let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0;
+// 同一题面可能有观察、普通填写和联动三种小问。新版只取声明的预览，旧版仍按原格取同一个控件。
+function linked(layout: PreviewLayout, entries: PreviewSlot['entry'][], props: object = {}): MathPart {
+  const row = withTool(layout, props, entries);
+  const slots = entries.map((entry, i) => ({ name: 'p' + (i + 1), codec: 'preview@1', entry, label: row.blanks[i].label }));
+  return { ...row, answer: { version: 1, slots,
+    views: [{ kind: 'preview', layout, bind: slots.map(s => s.name) }] } } as MathPart;
+}
+const joined = linked('integerRings', ['digits'], { other: { lo: 60, hi: 80 } });
+const fold = linked('fold', ['faces']);
+const previews = [
+  linked('exchangeSheet', Array(9).fill('decimalKeys')), linked('tryValues', ['letterKeys']),
+  linked('measureTrap', ['text', 'decimalKeys']), linked('surveyProduct', ['decimalKeys', 'decimalKeys']),
+  linked('decimalProduct', ['digits', 'decimalKeys'], { mode: '变倍' }), linked('boundProduct', ['choice', 'digits']),
+  linked('crease', ['choice', 'choice', 'choice']),
+  linked('decimalColumn', ['columnSeat', 'decimalKeys', 'choice'], { arrange: true, verify: true }),
+  linked('decimalPuzzle', ['decimalKeys', 'decimalKeys']), joined, fold,
+  linked('operationLaw', Array(7).fill('decimalKeys'), { decimal: true }),
+];
+assert.deepEqual(previews.flatMap(previewNames).sort(), [...previewLayouts].sort());
+for (const now of [...previews, linked('tryValues', ['digits'], { given: '2a' }),
+  linked('decimalColumn', ['decimalKeys', 'choice'], { verify: true }),
+  linked('fold', ['digits']), linked('fold', ['choice'])]) {
+  const old = { ...now, answer: undefined };
+  assert.deepEqual(previewNames(old), [now.tool.kind]);
+  assert.deepEqual(previewNames(now), previewNames(old));
+  assert.deepEqual(paperCapabilities(old), ['preview']);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.equal(paperMode([now]), 'basic');
+}
+assert.ok(!controlSideRoom(fold));
+const rings = question('integerRings', ['integers'], false);
+const previewMix = [rings, rings, joined];
+assert.deepEqual(previewMix.flatMap(paperCapabilities), ['numbers', 'numbers']);
+assert.deepEqual(previewMix.flatMap(previewNames), ['integerRings']);
+assert.equal(paperMode(previewMix), 'custom');
+assert.ok(!instrumentPaper(previewMix));
+const plain = [question('fold', [], false), question('decimalColumn', ['decimalKeys'], false),
+  withTool('decimalProduct', { mode: '算积' }, ['decimalKeys']),
+  withTool('operationLaw', { numbers: [2, 3], decimal: true }, ['decimalKeys'])];
+assert.deepEqual(plain.flatMap(previewNames), []);
+assert.deepEqual(plain.flatMap(paperCapabilities), []);
+assert.ok(instrumentPaper([...previews, ...plain]));
+assert.deepEqual(previewNames(withTool('decimalProduct', { mode: '点位' }, ['choice'])), []);
+let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0, previewLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
@@ -313,6 +358,7 @@ const controls = paperFeatures({
   drawing: async () => { drawingLoads++; return '作图'; },
   shapes: async () => { shapeLoads++; return '填绘'; },
   table: async () => { tableLoads++; return '表格'; },
+  preview: async () => { previewLoads++; return '联动预览'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -360,6 +406,13 @@ await controls.preload(tableMix);
 await controls.preload(tables);
 assert.ok(controls.ready([...tableMix, ...tables]));
 assert.equal(tableLoads, 1);
+await controls.preload(plain);
+assert.equal(previewLoads, 0);
+assert.ok(!controls.ready(previewMix));
+await controls.preload(previewMix);
+await controls.preload(previews);
+assert.ok(controls.ready([...previewMix, ...previews]));
+assert.equal(previewLoads, 1);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

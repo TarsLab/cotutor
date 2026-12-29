@@ -5,6 +5,7 @@
 import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawing.ts';
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
+import { previewLayout, type PreviewLayout } from '../../schema/book-math-preview.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -40,12 +41,25 @@ export function tableNames({ answer, blanks, tool }: MathPart): TableLayout[] {
   return layout === 'diceTrial' && tool.kind === layout && tool.mode === '画图' ? [layout, 'barChart'] : [layout];
 }
 
+// 同题的前两问可以只选数，合并两个整数圈时才用到预览。新版按声明，旧版按题面和原格选。
+export function previewNames({ answer, blanks, tool }: MathPart): PreviewLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'preview' ? [view.layout] : [];
+  const layout = previewLayout(tool, blanks);
+  return layout ? [layout] : [];
+}
+
+export const widePreview = (kind: PreviewLayout) => kind !== 'fold' && kind !== 'surveyProduct';
+
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
   // 竖式和图形填绘保持原卷宽度。宽竖式、点阵轮廓或带选项的行需要给工具按钮留边。
   const view = answer?.views[0];
   if (view?.kind === 'shapes') {
     if (view.layout === 'polygon') return true;
+  } else if (view?.kind === 'preview') {
+    if (widePreview(view.layout)) return true;
   } else if (view && (view.kind !== 'columns' || wideColumn(view.layout))) return true;
   return tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
     blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');

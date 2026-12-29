@@ -5,10 +5,11 @@
 import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-part.ts';
 import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
 import { tableLayouts } from '../../../schema/book-math-table.ts';
+import { previewLayouts } from '../../../schema/book-math-preview.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
-import { controlSideRoom, shapeNames, wideColumn } from '../book-paper-features.ts';
+import { controlSideRoom, previewNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -21,10 +22,7 @@ const native = {
     'statTable', 'frequency', 'dateSpan', 'dayClock', 'solarTerms', 'decimalUnits', 'integerLine', 'decimalLine',
     'decimalOrder', 'overlap', 'decimalCards', 'garden', 'venn', 'awards', 'tangram', 'compass', 'observe',
   ],
-  preview: [
-    'exchangeSheet', 'tryValues', 'measureTrap', 'surveyProduct', 'decimalProduct', 'boundProduct', 'crease',
-    'decimalColumn', 'decimalPuzzle', 'integerRings', 'fold', 'operationLaw',
-  ],
+  preview: [...previewLayouts],
   select: [
     'spinDial', 'edgeSort', 'headingDial', 'campusMap', 'metricRank', 'triangleSort', 'overlay', 'turnSeries',
   ],
@@ -50,20 +48,18 @@ for (const name of Object.keys(native) as Native[]) {
 export type PaperCapability = Native | 'columns' | 'layout' | 'calculator' | 'links' | 'mark' | 'shapes' | 'numbers' | 'pairs';
 
 // 相同教具可能只有普通手写、选择或键盘。按本问实际显示的控件分流。
-function nativeInput({ tool, blanks, instrument }: MathPart) {
+function nativeInput(part: MathPart) {
+  const { tool, blanks, instrument } = part;
   // 只有不读写原笔的独立试做能被程序替换。作图、听数、联动预览仍须保留宿主入口。
   const capability = inputs.get(tool.kind);
+  if (capability === 'preview') return previewNames(part).length ? capability : undefined;
   if (instrument?.modes.some(m => m === 'paper') &&
       (capability === 'trials' || tool.kind === 'protractor' && blanks[0].kind !== 'ray')) return;
   switch (tool.kind) {
-    case 'decimalColumn': if (!tool.arrange && !tool.verify) return; break;
-    case 'decimalProduct': if (!tool.work && tool.mode !== '变倍' && tool.mode !== '验算') return; break;
-    case 'operationLaw': if (!tool.decimal || tool.numbers) return; break;
     case 'rectangle': if (!tool.lab) return; break;
     case 'decimalOrder': if (tool.mode === 'compare') return; break;
     case 'statTable': if (tool.from !== undefined) return; break;
     case 'meanPile': if (tool.mode !== '分一分') return; break;
-    case 'integerRings': if (!tool.other) return; break;
     case 'venn': if (tool.data.mode !== '个数') return; break;
     case 'campusMap': case 'headingDial': if (blanks[0].kind !== 'choice') return; break;
   }
@@ -119,7 +115,7 @@ export function instrumentPaper(parts: readonly MathPart[]) {
 export function embedded({ tool }: MathPart) {
   switch (tool.kind) {
     case 'spinDial': return tool.task.item === '花瓣' && tool.task.number === 1;
-    case 'decimalPuzzle': case 'triangleSort': case 'overlay': case 'turnSeries': return true;
+    case 'triangleSort': case 'overlay': case 'turnSeries': return true;
     default: return false;
   }
 }
@@ -127,7 +123,8 @@ export function embedded({ tool }: MathPart) {
 // 窄屏要给浮动的交卷按钮让位，避免挡住图的一角或一整列输入。
 const compact = new Set<MathTool['kind']>([
   'mirror', 'paperCut', 'paperCraft', 'rectangle', 'stepShape', 'joinShapes', 'areaGrid', 'unitGrid',
-  'garden', 'tangram', 'compass', 'observe', 'surveyProduct', 'fold', 'overlay', 'turnSeries', 'perimeter', 'ruler',
+  'garden', 'tangram', 'compass', 'observe', 'overlay', 'turnSeries', 'perimeter', 'ruler',
+  ...previewLayouts.filter(kind => !widePreview(kind)),
 ]);
 const sideRoom = new Set<MathTool['kind']>([
   ...[...inputs.keys()].filter(kind => !compact.has(kind)),
@@ -143,9 +140,9 @@ export function needsSideRoom(part: MathPart) {
 export const writtenByTool = new Set<MathBlank['kind']>([
   'legPairs', 'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
   'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints',
-  'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'latticeTrace', 'shiftPath',
+  'decimalFill', 'rankCards', 'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
   'pourMoves', 'lunchCodes', 'patternTiles', 'windowNumbers', 'rulerFoot', 'latticePath', 'paintedArea',
   'tileDraft', 'chanceFill', 'bladeInk', 'terms', 'baskets', 'cardMaximum',
   'deal', 'commands',
-  'ray', 'segment', 'faces',
+  'ray', 'segment',
 ]);

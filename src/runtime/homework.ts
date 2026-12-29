@@ -102,13 +102,13 @@ async function photoBatch(ws: Workspace, book: PhotoBook, end: string) {
   return { photos, ...(cardRuns.length ? { cardRuns } : {}), older: days.at(-1) };
 }
 
-/** read = 这个 activity 头上写了 read: aloud,孩子能在册上按 ▶ 朗读 */
-export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean, read = false): Promise<Extract<PageSource, { kind: 'photo' }>> {
-  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, ...(read ? { read: true } : {}), day: today };
+/** 照片册的朗读和直接给答案入口由 activity 分别声明。 */
+export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean, read = false, directAnswers = false): Promise<Extract<PageSource, { kind: 'photo' }>> {
+  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, ...(read ? { read: true } : {}), ...(directAnswers ? { directAnswers: true } : {}), day: today };
 }
 
 /** 续同一天的课时，把别的入口新收的照片接到册尾。旧页、窗、笔迹和已翻开的历史批次都沿用话题里的坐标。 */
-export async function resumePhotoBook(ws: Workspace, tutor: string, date: string, thread: string): Promise<Lesson> {
+export async function resumePhotoBook(ws: Workspace, tutor: string, date: string, thread: string, directAnswers?: boolean): Promise<Lesson> {
   const lesson = await readLesson(ws, tutor, date, thread);
   const album = lesson.pages.find(p => p.kind === 'photo' && p.day === date);
   if (!album) return lesson;
@@ -122,8 +122,9 @@ export async function resumePhotoBook(ws: Workspace, tutor: string, date: string
       added.push(ph);
       known.add(ph.src);
     }
-    if (!added.length) return l;
-    return { ...l, pages: l.pages.map(p => p === page ? { ...page, photos: [...page.photos, ...added] } : p) };
+    const enabled = directAnswers ?? !!page.directAnswers;
+    if (!added.length && !!page.directAnswers === enabled) return l;
+    return { ...l, pages: l.pages.map(p => p === page ? { ...page, directAnswers: enabled || undefined, photos: [...page.photos, ...added] } : p) };
   });
 }
 

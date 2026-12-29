@@ -13,6 +13,7 @@
  *  - 擦、请:照写的做
  *  - 气泡:只在语文课本上认字用。定稿取第一个有效气泡，放在末句。
  *  - 演示:作业本上只认本轮给老师的可演示序号，一节讲稿至多选一道。
+ *  - 答:只认本轮新交的照片。定稿时把所有题一起排好，流式中途不换题、不弹字卡。
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
@@ -56,6 +57,8 @@ export interface LessonSource {
   bookSubject?: string | null;
   /** 点「学过的课文」只听口头回顾。流式首句就可能带翻页动作，要和定稿一起拦。 */
   recallOnly?: true;
+  /** 直接给答案。顺序照本批交图顺序，和册里的「今天第几张」分开。 */
+  answerPhotos?: readonly string[];
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -346,6 +349,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
   const p = lessonPage(l);
   if (!p) return { why: '页上还没有东西' };
   switch (parts.name) {
+    case '答': return { why: '答只在直接给答案的这批作业定稿时使用' };
     case '气泡': {
       if (p.kind !== 'book' || p.layout !== 'prose' || p.title === BOOK_TOC || src.bookSubject !== '语文') return { why: '气泡只在语文课本的一课里认字用' };
       const { name: k, ...fields } = parts;
@@ -496,8 +500,40 @@ function finalChoices(section: BoardSection): BoardSection {
   return { ...section, acts: section.acts?.filter(keep), lines };
 }
 
+/** 本批题号可能重复，合在最后一张下面时标明张数。只发一次排好的答案，不跟着逐句移窗。 */
+function fitAnswers(section: BoardSection, l: Lesson, photos: readonly string[]): { section: BoardSection; why: string[] } {
+  const lines = section.lines.map(({ text, ask }) => ({ text, ask }));
+  const plain = { ...section, acts: undefined, lines };
+  if (section.partial) return { section: plain, why: [] };
+  const p = lessonPage(l);
+  if (p?.kind !== 'photo' || !p.day || !photos.length) return { section: plain, why: ['直接给答案需要本轮的作业照片'] };
+  const labels = homeworkLabels(p);
+  const ids = photos.map(src => p.photos.findIndex((ph, i) => ph.src === src && labels[i].day === p.day));
+  const why: string[] = [];
+  const acts: LineAct[] = [];
+  const rows: Extract<LessonAct, { k: '答' }>['rows'] = [];
+  for (const a of orderedActs(section)) {
+    if (a.name !== '答') continue;
+    try {
+      const part = actParts(a);
+      if (part.name !== '答') continue;
+      const i = ids[part.photo - 1];
+      if (!(i >= 0)) { why.push(`本次没有第${part.photo}张作业，略过这道答案`); continue; }
+      const label = (photos.length > 1 ? labels[i].label + ' · ' : '') + part.question;
+      rows.push({ label, text: part.text });
+      acts.push({ name: a.name, arg: a.arg });
+    } catch (err) { why.push(String(err)); }
+  }
+  if (!rows.length) return { section: plain, why: why.length ? why : ['这轮没有可写的答案'] };
+  const last = Math.max(...ids);
+  const box = homeworkPaper(p.photos, p.day, p.origin, p.cardRuns).boxes[last];
+  acts[0].do = { k: '答', anchor: { label: labels[last].label, box }, rows };
+  return { section: { ...plain, acts }, why };
+}
+
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
 export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, warnings: readonly string[] = []): { section: BoardSection; why: string[] } {
+  if (src.answerPhotos) return fitAnswers(section, l, src.answerPhotos);
   if (src.recallOnly) {
     const lines = section.lines.map(({ text, ask }) => ({ text, ask }));
     const why = orderedActs(section).length ? ['口头回顾学过的课文，只念讲稿，略去所有动作'] : [];

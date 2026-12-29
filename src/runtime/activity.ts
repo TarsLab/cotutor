@@ -176,6 +176,7 @@ export function parseActivity(text: string): ParsedActivity {
     ...(frontmatter.learned?.trim() ? { learned: frontmatter.learned.trim() } : {}),
     ...(frontmatter.cards?.trim() ? { cards: frontmatter.cards.trim() } : {}),
     ...(frontmatter.read?.trim() ? { read: frontmatter.read.trim() } : {}),
+    ...(frontmatter.answers?.trim() ? { answers: frontmatter.answers.trim() } : {}),
     params: [],
     tutor: null,
     tools: [],
@@ -270,6 +271,8 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);
   if (a.learned !== undefined && (a.base !== 'homework' || a.learned !== 'active'))
     fix('照片册要看在学课本学到哪时，头上写 base: homework 和 learned: active');
+  if (a.answers !== undefined && (a.base !== 'homework' || a.answers !== 'direct'))
+    fix('照片册允许孩子选「直接给答案」时，头上写 base: homework 和 answers: direct');
   if (a.cards !== undefined && !ACTIVITY_CARDS[a.cards]) fix(`头上 cards 写的「${a.cards}」不认得:只有 ${Object.keys(ACTIVITY_CARDS).join('、')}`);
   else if (a.cards !== undefined && activityBase(a) !== 'homework') fix('cards 要和 base: homework 一起写:字卡摆在当天的照片册上');
   if (a.read !== undefined && !ACTIVITY_READS[a.read]) fix(`头上 read 写的「${a.read}」不认得:只有 ${Object.keys(ACTIVITY_READS).join('、')}`);

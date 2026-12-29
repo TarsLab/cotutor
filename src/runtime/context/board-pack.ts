@@ -64,6 +64,7 @@ export interface LessonBits { drawn?: string; ops: string[]; covers: Record<'遮
 
 /** 白纸条里的一样说成几个字:点阵 6 行 6 个、方向盘(上 东)、写 6×4=24 */
 export function stripItemLine(it: StripItem): string {
+  if (it.kind === 'answers') return '老师给的答案 ' + it.rows.map(r => r.label + ' ' + r.text).join('、');
   if (it.kind === 'write') return `写 ${it.text}`;
   const p = it.params;
   if (it.kit === '点阵') return `点阵 ${p['共'] ? `共 ${p['共']} 个、每行 ${p['每行']} 个` : `${p['行']} 行 ${p['每行']} 个`}${p['线'] ? `(线 ${p['线']})` : ''}`;

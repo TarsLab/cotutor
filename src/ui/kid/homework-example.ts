@@ -1,11 +1,14 @@
 /**
- * 内联进孩子页。老师讲完才露出课本例题，孩子点开时优先用随题录音，旧题用点读的声音。
+ * 内联进孩子页。作业本的老师签共用一个选择气泡，老师讲完只邀孩子看例题，孩子主动点老师才能选拍照给答案。
+ * 孩子点开例题时优先用随题录音，旧题用点读的声音。
  * 单独的舞台只画一道题。作业本留在原来的 iframe，笔迹、缩放和给老师看的窗图都不动。
  */
 import { EXAMPLE_OFFER } from './bubble-actions.ts';
 
 export const EXAMPLE_CSS = String.raw`
-  #stage:has(#st-pick:not([hidden])) #hw-offer { visibility:hidden; }
+  #stage:has(#hw-offer:not([hidden])) #st-pick { visibility:hidden; }
+  #hw-offer .pair { --action-font:20px; }
+  @media (width < 600px) { #hw-offer .pair { flex-direction:column; } #hw-offer .pair .bubble-action { flex:none; } }
   #hw-example button { display:flex; align-items:center; justify-content:center; gap:6px; height:46px; padding:0 16px;
     border:0; border-radius:23px; background:var(--tone); color:white; white-space:nowrap; font-size:17px; font-weight:650; }
   #hw-example button:active { scale:.96; }
@@ -41,9 +44,13 @@ export const EXAMPLE_CSS = String.raw`
 `;
 
 export const EXAMPLE_HTML = `
-  <div id="hw-offer" class="book-bubble action-bubble" role="group" aria-label="课本例题" hidden>
+  <div id="hw-offer" class="book-bubble action-bubble" role="group" aria-label="作业本" hidden>
     <div class="bubble-say" aria-live="polite">${EXAMPLE_OFFER}</div>
-    <button class="bubble-action primary" id="hw-watch" type="button"></button>
+    <div class="bubble-row">
+      <button class="bubble-action primary" id="hw-watch" type="button"></button>
+      <button class="bubble-action" id="hw-answers" type="button" hidden></button>
+      <button class="bubble-action" id="hw-read" type="button" hidden></button>
+    </div>
   </div>
   <dialog id="hw-example" aria-labelledby="hw-title">
     <header><strong id="hw-title"></strong><button type="button" id="hw-back">回到作业</button></header>
@@ -55,10 +62,32 @@ export const EXAMPLE_HTML = `
 
 export const EXAMPLE_JS = String.raw`
   let exampleCard = null, examplePlayer = null;
-  const exampleTapOk = () => exampleCard && !LV.model.open && LV.model.status === 'quiet' && !S.pending && LV.turnJob === exampleCard.job;
-  const exampleBubble = show => {
+  const canAnswerPhotos = () => canSend() && LV.on && S.thread && !S.lecture && LS.on && LS.l && lessonPage(LS.l)?.directAnswers === true;
+  const homeworkSign = () => {
+    if (LV.model.open || LV.model.status !== 'quiet' || S.pending || !LV.ready || RD.menu) return '';
+    if (exampleCard && LV.turnJob === exampleCard.job) return '例题';
+    return canAnswerPhotos() ? '答案' : '';
+  };
+  const homeworkBubble = (show, tapped = false) => {
     const offer = $('#hw-offer');
-    if (offer.hidden === !show) return readerSign();
+    if (offer.hidden === !show) return;
+    if (show) {
+      const demo = Boolean(exampleCard && LV.turnJob === exampleCard.job);
+      const answers = tapped && canAnswerPhotos();
+      if (!demo && !answers) return;
+      // 家长自编的照片册可以同时开朗读和直接给答案。
+      const read = tapped && readerTapOk();
+      const count = [demo, answers, read].filter(Boolean).length;
+      const row = offer.querySelector('.bubble-row');
+      row.classList.toggle('pair', count === 2);
+      row.classList.toggle('column', count === 3);
+      offer.querySelector('.bubble-say').hidden = !demo;
+      $('#hw-watch').hidden = !demo;
+      $('#hw-read').hidden = !read;
+      $('#hw-answers').hidden = !answers;
+      $('#hw-answers').classList.toggle('primary', !demo);
+      clearVoiceHint();
+    }
     offer.hidden = !show;
     // 舞台在落指时记下气泡是否展开，轻点只收气泡，写画仍交给纸面。
     lsShow();
@@ -69,7 +98,7 @@ export const EXAMPLE_JS = String.raw`
     const act = [section, ...section.lines].flatMap(x => lsActs(x.acts)).find(a => a.do.k === '演示')?.do;
     if (!act) return;
     exampleCard = { job: section.job, act };
-    exampleBubble(true);
+    homeworkBubble(true);
   };
   const examplePost = (p, msg) => p.frame.contentWindow?.postMessage({ source: STAGE_SOURCE, ...msg }, location.origin);
   const examplePaint = (p, ms) => {
@@ -100,13 +129,12 @@ export const EXAMPLE_JS = String.raw`
     exampleBox.close();
     p.frame.remove();
     // 一直听时轻点老师管麦克风，回到作业要保留例题入口。
-    if (LV.model.open && exampleCard) exampleBubble(true);
+    if (LV.model.open && exampleCard) homeworkBubble(true);
   };
   const exampleClear = () => {
-    if (!exampleCard) return;
     exampleCard = null;
     exampleClose();
-    exampleBubble(false);
+    homeworkBubble(false);
   };
   // 用同一只 Audio 和通话的 reading 状态。暂停留下当前帧，音频不可用时按字幕时长走。
   const examplePlay = () => {
@@ -155,7 +183,7 @@ export const EXAMPLE_JS = String.raw`
   const exampleOpen = async (job, act) => {
     if (examplePlayer || S.pending || LV.model.status !== 'quiet' || LV.turnJob !== job) return;
     unlock();
-    exampleBubble(false);
+    homeworkBubble(false);
     const url = hwUrl('example') + '&job=' + encodeURIComponent(job) + '&slot=' + act.slot;
     const scene = h('iframe', { title:'课本例题', tabindex:'-1', src:'/stage/?homeworkExample=1' });
     const p = examplePlayer = { job, slot:act.slot, base:LS.l.at, thread:S.thread, frame:scene, ms:0, watched:false };
@@ -209,6 +237,12 @@ export const EXAMPLE_JS = String.raw`
   };
   bubbleButton($('#hw-watch'), '看例题');
   $('#hw-watch').onclick = () => { if (exampleCard) exampleOpen(exampleCard.job, exampleCard.act); };
+  bubbleButton($('#hw-answers'), '直接给答案');
+  $('#hw-answers').onclick = () => {
+    if (homeworkSign() && canAnswerPhotos()) bpPick(true, true);
+  };
+  bubbleButton($('#hw-read'), '朗读');
+  $('#hw-read').onclick = () => { homeworkBubble(false); readerOpen(); };
   $('#hw-back').onclick = exampleClose;
   exampleBox.oncancel = ev => { ev.preventDefault(); exampleClose(); };
   document.addEventListener('visibilitychange', () => {

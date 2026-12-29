@@ -34,10 +34,21 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   check('包里出厂:语文老师的看图说话与它的例子;语文、数学、英语各一份小课堂;英语老师的口语课', 'chinese-tutor/听写 chinese-tutor/小课堂 chinese-tutor/看图说话 chinese-tutor/看图说话.例子 english-tutor/口语课 english-tutor/听写 english-tutor/小课堂 math-tutor/小课堂 math-tutor/小课堂.例子'.split(' ').every((key) => shipped.some((x) => `${x.tutor}/${x.name}` === key)), JSON.stringify(shipped));
   check('不出厂了:你说我画、写话(2026-11-15)', !shipped.some((x) => x.name.startsWith('你说我画') || x.name.startsWith('写话')));
   check('听写跟着出厂,在老师的家里(不是 activity)', shipped.filter((x) => x.home).map((x) => `${x.tutor}/${x.name}`).join() === 'chinese-tutor/听写,english-tutor/听写' && shipped.filter((x) => x.home).every((x) => x.file.endsWith(join(x.tutor, '听写.md'))));
+  const { parseBoard } = await import('../src/board/parse.ts');
+  const direct: string[] = [];
   for (const s of shipped.filter((x) => !x.name.endsWith('.例子') && !x.home)) {
-    const { issues } = lintActivity(readFileSync(s.file, 'utf8'), { fileName: s.name });
+    const { activity, issues } = lintActivity(readFileSync(s.file, 'utf8'), { fileName: s.name });
     check(`出厂的 ${s.tutor}/${s.name} 过检查`, issues.filter((i) => i.level === 'fix').length === 0, JSON.stringify(issues));
+    if (activity.answers === 'direct') {
+      direct.push(s.tutor + '/' + s.name);
+      const body = renderTutorSection(activity) ?? '';
+      const example = parseBoard(body.split('\n').find(line => line.includes('[[答 ')) ?? '');
+      const line = example.section.lines[0];
+      check(`${s.tutor} 的直接给答案只看本轮，示例一句话能写多处`, body.includes('本轮直接给答案') &&
+        !example.warnings.length && !!line?.text && !line.ask && line.acts?.length === 2 && line.acts.every(a => a.name === '答'));
+    }
   }
+  check('只有三科检查作业出厂允许直接给答案', direct.sort().join() === 'chinese-tutor/检查作业,english-tutor/检查作业,math-tutor/检查作业');
   const kantu = readFileSync(join(PACKAGE_AGENTS_DIR, 'chinese-tutor', 'activities', '看图说话.md'), 'utf8');
   check('出厂的看图说话过检查,连提醒都没有', lintActivity(kantu, { fileName: '看图说话' }).issues.length === 0, JSON.stringify(lintActivity(kantu, { fileName: '看图说话' }).issues));
   check('看图说话:老师收到的那节不说「点一下能听」', !(renderTutorSection(parseActivity(kantu).activity, {}) ?? '点一下能听').includes('点一下能听'));
@@ -64,6 +75,9 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   check('头上 read: aloud 只和照片册一起、不和一直听一起，写错的值要改', lintActivity(text.replace('base: homework', 'base: homework\nread: aloud'), { fileName: '练词' }).activity.read === 'aloud' &&
     !readOn('base: homework\nread: aloud') && readOn('base: homework\nread: 朗读') && readOn('base: textbook\nread: aloud') && readOn('base: homework\nlisten: open\nread: aloud'));
   const { activity: a } = parseActivity(text);
+  const answersOn = (base: string, value: string) => fixesAfter('base: homework', `base: ${base}\nanswers: ${value}`);
+  check('直接给答案由照片册自选，未声明不启用，错值或别的页型要改', !a.answers && !answersOn('homework', 'direct').length &&
+    has(answersOn('homework', 'all'), 'answers') && has(answersOn('textbook', 'direct'), 'answers'));
   check('头:name、description、base', a.name === '练词' && a.description.length > 0 && a.base === 'homework');
   const [ci, most] = a.params;
   check('家长填的:词(词表,可空)', a.params.length === 2 && ci.name === '词' && ci.type === '词表' && ci.optional && ci.default === undefined && ci.line === lineOf('词: 词表'));

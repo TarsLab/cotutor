@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+/**
+ * 检查作业。用临时试用家庭、假老师、假嘴和手绘题图，验头像入口、预览、单批发送和白纸条。
+ * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<有 node_modules/playwright-core 的目录> node scripts/probe-homework-answers.mjs [--browser webkit|chromium]
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createCanvas } from '@napi-rs/canvas';
+import { initWorkspace } from '../src/app/cli/init.ts';
+import { openSandbox } from '../src/app/cli/sandbox.ts';
+import { loadWorkspace } from '../src/app/workspace.ts';
+import { createContext, createHandler } from '../src/app/http/app.ts';
+import { makeLiveUpgrade } from '../src/app/ws/route.ts';
+import { startFakeChat } from '../tests/_fake-bailian-chat.ts';
+import { startFakeRealtime } from '../tests/_fake-realtime.ts';
+import { startFakeTts } from '../tests/_fake-tts.ts';
+import { probeDir } from './_guard.mjs';
+import { QUIET_ARGS, PROBE_WAV } from './_quiet.mjs';
+
+const engine = process.argv.includes('--browser') ? process.argv[process.argv.indexOf('--browser') + 1] : 'webkit';
+if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const dir = probeDir('cotutor-probe-answers-');
+delete process.env.COTUTOR_WORKSPACE;
+process.env.HOME = process.env.USERPROFILE = dir;
+const seen = [];
+const teacher = await startFakeChat({ reply({ messages }) {
+  const content = messages.findLast(m => m.role === 'user').content;
+  const text = Array.isArray(content) ? content.map(p => p.text).join('') : content;
+  const direct = text.includes('本轮直接给答案。本次交了');
+  seen.push(direct);
+  return { text: direct ? '第三题是四十二。[[答 1 3 42]]' : '一起看这一题。' };
+} });
+const mouth = await startFakeRealtime(), tts = await startFakeTts({ wav: PROBE_WAV });
+process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
+process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
+const ws = await initWorkspace({ slug: 'probe', name: '小明', dir: join(dir, 'ws') });
+const { root } = await openSandbox(ws.root);
+const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
+cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
+writeFileSync(config, JSON.stringify(cfg));
+const ctx = createContext(loadWorkspace(root));
+const upgrade = makeLiveUpgrade({ endpoint: mouth.endpoint });
+const server = createServer(createHandler(ctx));
+server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then(took => { if (!took) socket.destroy(); }); });
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = 'http://127.0.0.1:' + server.address().port;
+const canvas = createCanvas(1000, 280), pen = canvas.getContext('2d');
+pen.fillStyle = 'white'; pen.fillRect(0, 0, 1000, 280);
+pen.fillStyle = 'black'; pen.font = '52px sans-serif'; pen.fillText('3.   6 × 7 = ______', 60, 142);
+const photo = { name: 'homework.jpg', mimeType: 'image/jpeg', buffer: canvas.toBuffer('image/jpeg') };
+const landscape = { width: 1133, height: 744 };
+let browser;
+try {
+  browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
+  // WebKit 的 mobile 上下文没有 wheel。用触屏和 iPad 尺寸点按，用滚轮移到白纸条下方。
+  const page = await browser.newPage({ viewport: landscape, isMobile: engine !== 'webkit', hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    localStorage.setItem('kid-mic-ok', '1');
+    MediaDevices.prototype.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+  });
+  const stage = page.frameLocator('#st-frame'), sign = page.locator('#cv-hold');
+  const idle = page.locator('#cv-hold[data-reader="答案"]');
+  const answers = page.locator('#hw-answers'), check = page.locator('#ps-direct'), go = page.locator('#ps-go');
+  const album = stage.locator('.bk-blank [data-go="album"]');
+  const enter = async (subject, tile = '[data-tile="check"]') => {
+    await page.locator('#tabs [data-tutor="' + subject + '-tutor"]').tap();
+    await page.locator('.pc.front[data-tutor="' + subject + '-tutor"] ' + tile).tap();
+    await album.waitFor();
+  };
+  const leave = async () => {
+    await page.locator('#st-x').tap();
+    await page.locator('#stage').waitFor({ state: 'hidden' });
+    assert.ok(!await answers.isVisible());
+  };
+  const choose = async (button, files, direct) => {
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), button.tap()]);
+    assert.equal(await picker.element().getAttribute('capture'), direct ? 'environment' : null);
+    await picker.setFiles(files);
+    await go.waitFor();
+    assert.equal(await check.isChecked(), direct);
+  };
+  const sent = async (subject, n, action, count = 1) => {
+    for (let i = 0; i < 120; i++) {
+      const r = await fetch(base + '/api/kid/conversations/' + subject + '-tutor/today');
+      const rows = (await r.json()).messages.filter(m => m.photos?.length);
+      if (rows.length === n && !rows.at(-1).pending) {
+        assert.equal(rows.at(-1).action, action);
+        assert.equal(rows.at(-1).photos.length, count);
+        return;
+      }
+      await delay(100);
+    }
+    assert.fail(subject + ' 没有收到第 ' + n + ' 次发来的照片');
+  };
+  await page.goto(base);
+  await enter('math');
+  await idle.tap();
+  await answers.waitFor();
+  assert.equal(await answers.textContent(), '直接给答案');
+  await sign.tap();
+  await answers.waitFor({ state: 'hidden' });
+  await idle.tap();
+  await stage.locator('.bk-view').tap({ position: { x: 860, y: 150 } });
+  await answers.waitFor({ state: 'hidden' });
+  await idle.tap();
+  await choose(answers, photo, true);
+  for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
+    await page.setViewportSize(size);
+    const r = await page.locator('#ps-answers').boundingBox();
+    assert.ok(r.x >= 0 && r.x + r.width <= size.width && r.y + r.height <= size.height);
+    assert.ok(await check.isChecked());
+  }
+  await page.locator('#ps-cancel').tap();
+  await choose(album, [photo, photo], false);
+  await check.tap();
+  assert.ok(await check.isChecked());
+  await page.locator('#ps-cancel').tap();
+  assert.deepEqual(seen, []);
+  await idle.tap();
+  await choose(answers, photo, true);
+  for (const tool of ['crop', 'pen']) {
+    await page.locator('#ps-t-' + tool).tap();
+    await page.locator('#ps-' + tool[0] + '-ok').tap();
+    assert.ok(await check.isChecked());
+  }
+  await page.route('**/api/kid/conversations/*/photos', r => r.fulfill({ status: 500, json: {} }), { times: 1 });
+  await Promise.all([page.waitForResponse(r => r.status() === 500 && r.url().endsWith('/photos')), go.tap()]);
+  await page.locator('#ps-go:enabled').waitFor();
+  assert.ok(await check.isChecked());
+  assert.deepEqual(seen, []);
+  await go.tap();
+  await sent('math', 1, 'answers');
+  const labels = stage.locator('.bk-strip-text');
+  await labels.filter({ hasText: '42' }).first().waitFor();
+  assert.match((await labels.allTextContents()).join(' '), /3.*42/);
+  await idle.waitFor();
+  // 白纸条会在作业页下展开，把续拍区推到下一屏。
+  await page.mouse.move(820, 380);
+  await page.mouse.wheel(0, 2400);
+  await page.waitForFunction(() => document.querySelector('#st-frame').contentDocument.querySelector('.bk-blank [data-go="album"]').getBoundingClientRect().bottom <= innerHeight);
+  await choose(album, photo, false);
+  await go.tap();
+  await sent('math', 2);
+  assert.deepEqual(seen, [true, false]);
+  await idle.tap();
+  await answers.waitFor();
+  await leave();
+  await enter('chinese');
+  await idle.tap();
+  await answers.waitFor();
+  await leave();
+  await enter('english', '[data-tile="textbook"]');
+  assert.notEqual(await sign.getAttribute('data-reader'), '答案');
+  await choose(album, photo, false);
+  assert.ok(!await check.isVisible());
+  await page.locator('#ps-cancel').tap();
+  await leave();
+  cfg.live = { ...cfg.live, listen: 'open' };
+  writeFileSync(config, JSON.stringify(cfg));
+  await ctx.reload();
+  await page.reload();
+  await enter('english');
+  await sign.tap();
+  assert.ok(!await answers.isVisible());
+  await choose(album, [photo, photo], false);
+  await check.tap();
+  await go.tap();
+  await sent('english', 1, 'answers', 2);
+  assert.deepEqual(seen, [true, false, true]);
+  assert.deepEqual(errors, []);
+  console.log(engine, '作业头像、相机、预览与取消、转屏、上传重试、按批给答案、白纸条、切科、英语书与一直听全过');
+} finally {
+  await browser?.close();
+  server.close();
+  mouth.close();
+  await Promise.all([teacher.close(), tts.close(), ctx.runner.flush()]);
+  rmSync(dir, { recursive: true, force: true });
+}

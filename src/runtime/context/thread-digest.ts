@@ -32,6 +32,7 @@ export function threadDigest(messages: readonly ConversationMessage[]): string {
   messages.forEach((m, i) => {
     if (m.backMinutes !== undefined) { out.push(`应用:孩子离开了 ${m.backMinutes} 分钟，刚回来`); return; }
     if (m.bookkeep) out.push('应用:(记账)');
+    else if (m.action === 'answers') out.push(`应用:孩子为这批 ${m.photos?.length ?? 0} 张照片选了「直接给答案」。仅限当时那一轮。`);
     else {
       const did = [
         m.text.trim(),

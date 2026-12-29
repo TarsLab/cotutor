@@ -22,7 +22,7 @@
  * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。朗读页的单字查字卡和朗读控制在老师签旁，其余卡贴着那个字，页滚了跟着走。
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
  * 老师写的田字格(一节课的 hanzi)也在 #st-pick:跟着这节课的状态开、收(tcSync),贴着舞台报的那一处(hanziAt);孩子 ×、长按了别的字收了报 unhanzi;轻点页上别处、点读、落笔不收(docs/dev/一节课.md)。
- * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。
+ * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。选了「直接给答案」的这批照片随消息带 action: answers。
  * 流式:老师还在写时 pending 条目带 partial 讲稿;整轮跑完那节换成正式的,不重播。
  * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(见文末启动):`?tutor=` 只管这一次打开哪位老师;`?device=` 一直留着。
  */
@@ -394,12 +394,23 @@ __BRAND_CSS__
   #ps { position:absolute; inset:0; z-index:40; background:#1d1c1a; color:#fff; display:none; flex-direction:column; }
   #ps.on { display:flex; }
   /* 发给谁:头像和名字;「发给」按钮用这位老师的颜色,和拍照听写拍完的「开始听写」分得开 */
-  #ps-top { display:flex; align-items:center; padding:calc(env(safe-area-inset-top) + 12px) 16px 0; }
+  #ps-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:calc(env(safe-area-inset-top) + 12px) 16px 0; }
   #ps-to { display:inline-flex; align-items:center; gap:10px; height:50px; padding:0 18px 0 6px; border-radius:25px; background:#ffffff14; border:1px solid #ffffff26; font-size:17px; }
   #ps-to:empty { display:none; }
   #ps-to small { font-size:17px; color:#ffffffb3; }
   #ps-to .av { width:38px; height:38px; font-size:18px; }
   #ps-to .av .ring circle { stroke-width:8; }
+  #ps-answers { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; border-radius:23px; background:#ffffff1f; font-size:16px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  #ps-answers[hidden] { display:none; }
+  #ps-answers:has(:checked) { background:#fff; color:#1d1c1a; }
+  #ps-direct { margin:0; width:20px; height:20px; accent-color:var(--tc); cursor:pointer; }
+  #ps-count:empty { display:none; }
+  #ps-count:empty + #ps-answers { margin-left:auto; }
+  @media (width < 480px) {
+    #ps-top:has(#ps-answers:not([hidden])) #ps-count { order:1; width:100%; text-align:right; }
+    #ps-answers { margin-left:auto; }
+  }
+  @media (width < 410px) { #ps-top:has(#ps-answers:not([hidden])) #ps-to small { display:none; } }
   #ps .view { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:8px 16px; }
   #ps .cv { position:relative; }
   #ps canvas { display:block; touch-action:none; }
@@ -510,7 +521,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
     <label><span class="ic" id="ic-cam2"></span>拍照<input type="file" accept="image/*" capture="environment"></label>
   </div></div></div>
   <div id="ps">
-    <div id="ps-top"><span id="ps-to"></span><span id="ps-count" role="status"></span></div>
+    <div id="ps-top"><span id="ps-to"></span><span id="ps-count" role="status"></span><label id="ps-answers" hidden><input id="ps-direct" type="checkbox">直接给答案</label></div>
     <div class="view"><div class="cv"><canvas id="ps-cv"></canvas><div id="ps-crop" hidden><div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="fr" data-g="move"><span class="g nw" data-g="nw"></span><span class="g ne" data-g="ne"></span><span class="g sw" data-g="sw"></span><span class="g se" data-g="se"></span></div></div></div></div>
     <div id="ps-strip"></div>
     <div class="tools" id="ps-tools"><button type="button" id="ps-t-crop">裁剪</button><button type="button" id="ps-t-pen">圈画</button><button type="button" id="ps-t-rot">转 90°</button></div>
@@ -1115,11 +1126,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (t && th) bookBoardQueue.then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
   };
   /** 拍照 / 相册:一个现做的 file input(和选照片的单子同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
-  const bpPick = (camera) => {
+  const bpPick = (camera, answers = false) => {
     if (!S.tutor || S.pending || REEL) return;
+    homeworkBubble(false);
     unlock();
     const f = h('input', camera ? { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' } : { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
-    wireFile(f);
+    wireFile(f, answers);
     f.addEventListener('cancel', () => f.remove());
     f.addEventListener('change', () => setTimeout(() => f.remove(), 0));
     document.body.append(f);
@@ -1563,7 +1575,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       previewSoon(PV_HAND_MS);
       return;
     }
-    if (exampleCard && (m.type === 'stroke' || m.type === 'pick')) exampleBubble(false);
+    if (m.type === 'stroke' || m.type === 'pick') homeworkBubble(false);
     if (m.type === 'stroke' && Array.isArray(m.pts)) {
       const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
       const ring = m.ring === true && !stroke.strip && typeof m.ringId === 'string' && m.outline ? { id: m.ringId, outline: m.outline } : null;
@@ -1596,7 +1608,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (LS.l?.at !== m.page || REEL) return;
       if (m.k !== undefined) readerOpen(m.k);
       else if (choices.open) { choiceClear(); lsShow(); }
-      else if (!$('#hw-offer').hidden) exampleBubble(false);
+      else if (!$('#hw-offer').hidden) homeworkBubble(false);
       else if ($('#st-pick').classList.contains('book-bubble')) pickHide();
       else readerClose();
       return;
@@ -1829,8 +1841,14 @@ __PHONICS_JS__
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
   /** 选照片的单子、册尾白纸都把完整的选择交给发照片屏。 */
-  const wireFile = (f) => {
-    f.addEventListener('change', () => { $('#sheet').classList.remove('on'); const files = Array.from(f.files || []); f.value = ''; psOpen(files); });
+  const wireFile = (f, answers = false) => {
+    // 头像打开的相机只给本次选择预勾。系统相机取消时没有 change，不会影响下次拍照。
+    const visit = tutorVisit;
+    f.addEventListener('change', () => {
+      $('#sheet').classList.remove('on');
+      const files = Array.from(f.files || []); f.value = '';
+      if (!answers || visit === tutorVisit) psOpen(files, null, answers);
+    });
   };
   const avListen = () => document.body.classList.toggle('listening', S.bar === 'holding' || (LV.on && LV.model.open && LV.model.hearing));
   /** 换端(转屏)或窗口变了:记下端;录像里孩子的屏幕整块重画 */
@@ -3609,7 +3627,7 @@ ${CHOICES_JS}
   /** 按满 150 毫秒:嘴、小课堂那一段停(liveStep),告诉服务端 hold,开始推声音(常开那路麦克风接到采音节点上,第一次要等它开好);
    *  fed = 试用推的是配音,不开麦克风 */
   const liveHold = (fed) => {
-    if (exampleCard) exampleBubble(false);
+    homeworkBubble(false);
     choiceClear();
     readerClose();
     if ($('#st-pick').classList.contains('book-bubble')) pickHide();
@@ -3679,6 +3697,7 @@ ${CHOICES_JS}
   /** 打字、拍照、给老师看:同说了一句,脑写(liveStep 的 send) */
   const liveSendNow = (text, opts) => {
     choiceClear();
+    homeworkBubble(false);
     silence();
     const body = { text, ...liveBody() }, ws = LV.ws;
     if (opts.action) body.action = opts.action;
@@ -3826,7 +3845,7 @@ ${CHOICES_JS}
       el.addEventListener('blur', () => finish('keyboard', true, true));
     }
   };
-  /** 轻点老师签可开关一直听的麦克风、开合朗读或作业例题气泡，老师在说、在想或其他页在读就停下。 */
+  /** 轻点老师签可开关一直听的麦克风、开合朗读或作业气泡，老师在说、在想或其他页在读就停下。 */
   const holdTap = () => {
     if (film) { filmClose(); return; }
     if (LV.on && LV.model.open) { liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); voiceHint(LV.model.muted ? 'mute' : 'unmute'); return; }
@@ -3838,7 +3857,7 @@ ${CHOICES_JS}
     if (choices.open) { choiceClose(); return; }
     const card = choiceCurrent();
     if (card) { choiceShow(card); return; }
-    if (exampleTapOk()) { exampleBubble($('#hw-offer').hidden); return; }
+    if (homeworkSign()) { homeworkBubble($('#hw-offer').hidden, true); return; }
     if (readerTapOk()) { readerOpen(); return; }
     if (LV.on && LV.ready && liveStop()) return;
     voiceHint('tap');
@@ -3876,7 +3895,7 @@ ${CHOICES_JS}
     });
   }
 
-  // ---- 发照片屏:拍 / 选了先到这里——看一眼、裁剪 / 圈画 / 转 90°、配一句话,再一条消息发出去 ----
+  // ---- 发照片屏:拍 / 选了先到这里，看一眼、裁剪 / 圈画 / 转 90°。检查作业还可以选这批照片要不要直接给答案 ----
   // 坐标都在 photo-edit(内联在上面),这里只管画和点。原图只留 objectURL,导出时再解一次(几张 12MP 常驻内存 iPad 吃不消)
   const PS = { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, sc: 1, R: null, raf: 0, preview: null };
   const psEl = $('#ps'), cv = $('#ps-cv'), cropEl = $('#ps-crop');
@@ -3963,6 +3982,7 @@ ${CHOICES_JS}
     const limit = photoSlots();
     $('#ps-count').textContent = PS.items.length > 1 ? '已选 ' + PS.items.length + ' 张' + (PS.items.length > limit ? (PS.owner ? '，一次最多放 ' : '，这次最多发 ') + limit + ' 张' : '') : '';
     $('#ps-go').disabled = PS.busy || PS.items.length > limit;
+    $('#ps-direct').disabled = PS.busy;
     const n = psCur() ? psCur().edit.strokes.length : 0;
     $('#ps-p-undo').disabled = !n; $('#ps-p-clear').disabled = !n;
   };
@@ -3984,6 +4004,8 @@ ${CHOICES_JS}
   const psEdit = (e) => { const it = psCur(); it.edit = e; it.path = null; };
   const psReset = () => {
     for (const it of PS.items) URL.revokeObjectURL(it.url);
+    $('#ps-direct').checked = false;
+    $('#ps-answers').hidden = true;
     Object.assign(PS, { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, preview: null });
   };
   const psClose = () => {
@@ -4008,7 +4030,7 @@ ${CHOICES_JS}
     $('#ps-to').replaceChildren(avatarEl(S.tutor), h('span', {}, h('small', {}, '发给 '), h('b', {}, S.tutor.display)));
     $('#ps-go').textContent = '发给' + S.tutor.display; $('#ps-go').style.background = colorOf(S.tutor);
   };
-  const psOpen = async (files, owner = null) => {
+  const psOpen = async (files, owner = null, answers = false) => {
     if (!files.length || (!owner && (!S.tutor || !canSend() || S.pending))) return;
     const chooseAgain = (note) => { $('#sheet-note').textContent = note; $('#sheet-note').hidden = false; $('#sheet').classList.add('on'); };
     const limit = photoSlots();
@@ -4025,6 +4047,10 @@ ${CHOICES_JS}
       }
     }
     psReset(); PS.items = items;
+    if (!owner && canAnswerPhotos()) {
+      $('#ps-answers').hidden = false;
+      $('#ps-direct').checked = answers;
+    }
     if (owner) {
       if (CW.owner !== owner.name) { psReset(); return; }
       PS.owner = owner;
@@ -4081,20 +4107,22 @@ ${CHOICES_JS}
     if (PS.owner) { await cwPut(); return; }
     if (!S.tutor || !canSend() || S.pending) return;
     PS.busy = true; psUi();
-    const name = S.tutor.name;
+    const name = S.tutor.name, visit = tutorVisit;
+    const answers = $('#ps-direct').checked && canAnswerPhotos();
     try {
       for (const it of PS.items) if (!it.path) { const data = await psExport(it); const r = await api('POST', CONV + name + '/photos', { image: data }); it.path = r.path; it.w = r.w; it.h = r.h; }
     } catch (e) {
+      if (visit !== tutorVisit) return;
       PS.busy = false; psUi();
       if (e && e.status === 404) { psClose(); closeTutor(); }
       return;
     }
+    if (visit !== tutorVisit) return;
     const photos = PS.items.map((it) => it.path);
     const sized = PS.items.map((it) => ({ path: it.path, w: it.w, h: it.h }));
     playRec({ k: 'ps', e: 'send', photo: photos[PS.at] });
     psClose();
-    // 只发照片(2026-10-21 撤了配一句话:孩子一次都没用过;实时老师先说「我看一看图片」,孩子接着说就行)
-    if (S.tutor && S.tutor.name === name) { send('', { photos }); bpPhotos(sized); }
+    if (S.tutor && S.tutor.name === name) { send('', { photos, ...(answers ? { action:'answers' } : {}) }); bpPhotos(sized); }
   });
 
   // ---- 启动与心跳:不通就头像灰,什么都不报 ----

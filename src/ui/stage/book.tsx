@@ -406,6 +406,12 @@ const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, n
 /** 白纸条的底色(盖住下面的题;比纸色白一点,孩子看得出这是一条白纸) */
 const STRIP_FILL = '#ffffff';
 const STRIP_EDGE = '#d9c9a3';
+/** 普通板书居中。整页答案左列题号、右列老师的字，长句续行对齐右列。 */
+function stripType(slot: StripSlot) {
+  const [l, t, r, b] = slot.box;
+  return { x: slot.column ? l : (l + r) / 2, y: (t + b) / 2, align: slot.column ? 'start' as const : 'center' as const,
+    color: slot.column === 'label' ? '#736754' : slot.column ? TEACHER_INK : '#1e1e1e', width: slot.column ? r - l : STRIP_TEXT_W };
+}
 /** 白纸条里一样图形的骨架摆到页上(转过的照转到的样子) */
 const slotSkeletons = (slot: StripSlot, deg: number): ChalkSkeleton[] => (slot.scene ? (deg ? turnedSkeletons(slot.scene, { turn: Object.fromEntries(slot.scene.turns.map((t) => [t.id, deg])) }) : slot.scene.skeletons) : []);
 const numOf = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -977,7 +983,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (writing?.some(slot => slot.box[0] < BOOK_W / 4 || slot.box[2] > BOOK_W * 3 / 4)) zoom.current = 1;
     const s = (vw / BOOK_W) * zoom.current;
     const top = LOOK_TOP_PX / s, win = vh / s;
-    const written = writing?.at(-1)?.box[3];
+    // 一次交来的答案从第一题开始看。普通板书照旧跟到新写的末行。
+    const written = (writing?.at(-1)?.column ? writing[0] : writing?.at(-1))?.box[3];
     const y0 = Math.max(q[1] - top, q[3] - win + win * STRIP_SHOW, written ? written + LOOK_BOTTOM_PX / s - win : -Infinity);
     moveTo(clamp({ s, cx: BOOK_W / 2, cy: y0 + win / 2 }), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (writing && !readonly) reportMove();
@@ -1214,13 +1221,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     const out = ink.current.map(st => el('path', { d: pathD(st), transform: `translate(0 ${paperOffset(geo.current?.hw?.space ?? null, st[0][1])})`, ...common }));
     layer.replaceChildren(...out);
-    // 同一行英文在不同设备上用的字体有差别，只有实际超宽时才收紧。
-    for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text.bk-strip-text')) {
-      if (line.getComputedTextLength() > STRIP_TEXT_W) {
-        line.setAttribute('textLength', String(STRIP_TEXT_W));
-        line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-      }
-    }
     setMarks(ink.current.length + sInk.current.length);
   }, []);
 
@@ -1239,7 +1239,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ];
     for (const slot of st.lay.slots) {
       if (slot.item.kind === 'write') {
-        const t = el('text', { x: String((slot.box[0] + slot.box[2]) / 2), y: String((slot.box[1] + slot.box[3]) / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': String(slot.font), fill: '#1e1e1e', class: 'bk-strip-text' });
+        const type = stripType(slot);
+        const t = el('text', { x: String(type.x), y: String(type.y), 'text-anchor': type.align === 'center' ? 'middle' : 'start', 'dominant-baseline': 'central', 'font-size': String(slot.font), fill: type.color, class: 'bk-strip-text', 'data-width': String(type.width) });
         t.textContent = slot.item.text;
         out.push(t);
         continue;
@@ -1260,6 +1261,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     for (const stroke of sInk.current) out.push(el('path', { d: pathD(stroke), ...common }));
     layer.replaceChildren(...out);
+    // 不同设备的字体宽度不同，插入实际的白纸条后再量。
+    for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text.bk-strip-text')) {
+      const width = Number(line.dataset.width);
+      if (line.getComputedTextLength() > width) {
+        line.setAttribute('textLength', String(width));
+        line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+    }
     setMarks(ink.current.length + sInk.current.length);
   }, []);
   const canTurnRef = useRef(canTurn);
@@ -2802,7 +2811,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const [sx1, sy1, sx2, sy2] = strip.lay.rect;
         ctx.fillStyle = STRIP_FILL; ctx.fillRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
         for (const slot of strip.lay.slots) {
-          if (slot.item.kind === 'write') { ctx.fillStyle = '#1e1e1e'; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(slot.item.text, (slot.box[0] + slot.box[2]) / 2, (slot.box[1] + slot.box[3]) / 2, STRIP_TEXT_W); continue; }
+          if (slot.item.kind === 'write') {
+            const type = stripType(slot);
+            ctx.fillStyle = type.color; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = type.align; ctx.textBaseline = 'middle';
+            ctx.fillText(slot.item.text, type.x, type.y, type.width); continue;
+          }
           ctx.save();
           ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
           for (const sk of slotSkeletons(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0)) skeletonDraw(ctx, sk);

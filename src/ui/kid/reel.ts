@@ -305,6 +305,7 @@ function reelParse(at: string | undefined): number {
 export function reelSaid(m: Pick<ConversationMessage, 'text' | 'via' | 'action'>): string {
   if (m.action === 'submit') return '给老师看';
   if (m.action === 'recall') return '学过的课文';
+  if (m.action === 'answers') return '直接给答案';
   if (m.via) return m.via.label;
   return m.text;
 }

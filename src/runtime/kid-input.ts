@@ -2,12 +2,14 @@
  * 孩子端发一条的验与拼:孩子端只走实时那条连接(src/runtime/live/turns.ts),经 Runner.accept 进来。
  * 验正文、话题、首页按钮、小课堂、activity、照片,拼成 Runner.send 的入参;不对回 reject(状态码 + 错误名),连接上回 {t:'err'}。不起老师。
  */
+import { join, relative, sep } from 'node:path';
 import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
-import { HomeViaSchema, DeviceSchema, BookPracticePositionSchema, KID_IMAGE_LIMIT, canonicalSubject, type ActivityValue } from '../schema/index.ts';
+import { HomeViaSchema, DeviceSchema, BookPracticePositionSchema, KidActionSchema, KID_IMAGE_LIMIT, HOMEWORK_TITLE, canonicalSubject, type ActivityValue } from '../schema/index.ts';
 import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { spokeIn, threads } from '../schema/index.ts';
 import { MARK_MAX, MARK_MAX_POINTS, MARK_MAX_STROKES } from '../board/lecture.ts';
+import { lessonPage } from '../board/lesson.ts';
 import type { Workspace } from '../schema/index.ts';
 import { messageVia, resolveVia } from './home/store.ts';
 import { validDevice } from './journal/kid-log.ts';
@@ -30,8 +32,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof
 
 export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false, now = new Date()): Promise<KidAccept> {
   if (!isObj(body) || typeof body.text !== 'string') return reject(400, 'bad_request');
-  const action = body.action;
-  if (action !== undefined && action !== 'submit' && action !== 'recall') return reject(400, 'bad_request');
+  const action = body.action === undefined ? undefined : KidActionSchema.safeParse(body.action).data;
+  if (body.action !== undefined && !action) return reject(400, 'bad_request');
   const photos = await photosOf(ws, body.photos);
   if (photos === null) return reject(400, 'bad_request');
   const thread = body.thread === undefined ? undefined : typeof body.thread === 'string' && /^\d{4}-\d+$/.test(body.thread) ? body.thread : null;
@@ -97,6 +99,24 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     if (button ? button.kind === 'activity' && button.activity === '看课件' : door?.base === 'courseware') return reject(400, 'bad_request');
   }
   if (!entering && !text.trim() && action !== 'submit' && !photos?.length) return reject(400, 'bad_request');
+  // 「直接给答案」只随已进门的照片册交图。小课堂也能挂照片册，不能从那里借这个入口。
+  if (action === 'answers') {
+    if (entering || !thread || button || lecture || body.practice !== undefined || text || !photos?.length)
+      return reject(400, 'bad_request');
+    const door = today.messages.find(m => m.job === thread);
+    if (!door?.enter || door.base !== 'homework' || !door.activity) return reject(400, 'bad_request');
+    const act = await readActivity(ws, tutor, door.activity.name);
+    if (act?.base !== 'homework' || act.answers !== 'direct' || !act.tutor) return reject(400, 'bad_request');
+    const lesson = await readLesson(ws, tutor, date, thread);
+    const page = lessonPage(lesson);
+    if (page?.kind !== 'photo' || !page.directAnswers || page.day !== date || page.title !== (act.book ?? HOMEWORK_TITLE) ||
+      lesson.pages.some(p => p.kind === 'lecture')) return reject(400, 'bad_request');
+    // 张号按本批顺序。只收今天刚上传的原图，路径和 writeCapture 返回的写法一致，旧照片不能重用。
+    const dir = relative(ws.root, join(ws.paths.captures, date)).split(sep).join('/') + '/';
+    const batch = new Set(photos);
+    if (batch.size !== photos.length || page.photos.some(p => batch.has(p.src)) ||
+      photos.some(src => !src.startsWith(dir) || !/^\d{4}-\d+\.(?:jpg|png)$/.test(src.slice(dir.length)))) return reject(400, 'bad_request');
+  }
   // 「学过的课文」是已有语文课本话题里的口头提问，不接受新入口或交题。
   if (action === 'recall' && (entering || !thread || button || lecture || photos?.length || body.practice ||
     canonicalSubject(ws.config.tutors[tutor]?.subject) !== '语文' || today.messages.find(m => m.job === thread)?.base !== 'textbook')) {

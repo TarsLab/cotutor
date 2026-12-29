@@ -58,7 +58,7 @@ try {
   await page.locator('#go').tap();
   await offer.waitFor();
   assert.equal(await bubble.locator('.bubble-say').textContent(), '课本里有一道像的。');
-  assert.deepEqual(await bubble.locator('button').allTextContents(), ['看例题']);
+  assert.deepEqual(await bubble.locator('button:visible').allTextContents(), ['看例题']);
   assert.equal(await offer.locator('svg').count(), 1);
   for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
     await page.setViewportSize(size);
@@ -70,6 +70,7 @@ try {
   await bubble.waitFor({ state: 'hidden' });
   await teacher.tap();
   await offer.waitFor();
+  assert.deepEqual(await bubble.locator('button:visible').allTextContents(), ['看例题', '直接给答案']);
   await teacher.tap();
   await bubble.waitFor({ state: 'hidden' });
   await teacher.tap();

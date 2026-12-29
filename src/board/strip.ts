@@ -57,6 +57,8 @@ export function shapeScene(item: Extract<StripItem, { kind: 'shape' }>): { scene
 /** 白纸条里的一样排在哪:box 是它在页上的框;图形另有 scale(画面坐标 × scale + 平移 = 页上)、原点 */
 export interface StripSlot {
   item: StripItem;
+  /** 同一批答案的题号与正文分别对齐，舞台和窗图共用各自的列宽。 */
+  column?: 'label' | 'answer';
   /** 第几样(孩子转方向盘的键:<白纸条>#<第几样>) */
   n: number;
   box: Box;
@@ -69,12 +71,38 @@ export interface StripSlot {
   font?: number;
 }
 
+/** 答案可能是中文答句或英文例句。按汉字、单词换行，特别长的单词留给单独一行。 */
+function answerLines(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const token of text.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*|./gu) ?? []) {
+    if (line && widthOf(line + token) > width) { lines.push(line.trimEnd()); line = ''; }
+    if (line || token.trim()) line += token;
+  }
+  if (line) lines.push(line.trimEnd());
+  return lines;
+}
+
 /** 白纸条的样子:盖住的那一块(页坐标)和每一样的位置 */
 export function stripLayout(strip: Strip): { rect: Box; slots: StripSlot[] } {
   const top = strip.box[3] + GAP / 2;
   let y = top + GAP;
   const slots: StripSlot[] = [];
   strip.items.forEach((item, n) => {
+    if (item.kind === 'answers') {
+      const start = Math.min(344, item.rows.reduce((x, row) => Math.max(x, 88 + 35 * widthOf(row.label)), 158));
+      const col = (column: 'label' | 'answer', text: string, x: number, end: number, size: number) =>
+        slots.push({ n, column, item: { kind: 'write', text, size: '小' }, box: [x, y, end, y + 62], font: Math.min(size, (end - x) / widthOf(text)) });
+      for (const row of item.rows) {
+        col('label', row.label, 48, start - 30, 35);
+        for (const line of answerLines(row.text, (952 - start) / 46)) {
+          col('answer', line, start, 952, 46);
+          y += 62;
+        }
+        y += 18;
+      }
+      return;
+    }
     if (item.kind === 'write') {
       for (const text of writeRows(item.text, item.size)) {
         const font = Math.min(FONT[item.size], STRIP_TEXT_W / Math.max(1, widthOf(text)));

@@ -166,9 +166,10 @@ export const READER_JS = String.raw`
   };
   const readerSign = () => {
     const b = $('#cv-hold');
-    if (exampleTapOk()) {
-      b.dataset.reader = '例题';
-      b.setAttribute('aria-label', '老师，轻点' + ($('#hw-offer').hidden ? '打开' : '收起') + '例题，按住说话');
+    const homework = homeworkSign();
+    if (homework) {
+      b.dataset.reader = homework;
+      b.setAttribute('aria-label', '老师，轻点' + ($('#hw-offer').hidden ? '打开' : '收起') + '作业选项，按住说话');
       b.setAttribute('aria-controls', 'hw-offer');
       b.setAttribute('aria-expanded', String(!$('#hw-offer').hidden));
       return;

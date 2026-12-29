@@ -12,6 +12,7 @@
  *  - said:老师念完一句,said 加一;round:老师开始说新的一轮,各页上老师的圈、划、加点都收掉。
  *    圈、划、加点什么时候是新的、旧的(淡)由 markFresh 算(舞台画、交给老师的窗图都照它);遮、盖留到孩子揭开
  *  - 写、摆:落进「看」着的那道题的白纸条(没有就开一条,紧贴题的下沿);白纸页上整页就是一条(从页顶摆起);照片册里写字可随动作带上落点
+ *  - 答:本批作业的答案在定稿时一起落下，整批用一条白纸条，单个汉字也留在里面。
  *  - 写的只有汉字、8 个字以内(hanziRows)、那一处的白纸条上还没东西:不进白纸条,弹田字格浮层(hanzi),贴着这一轮最后圈的那一处、没圈就贴着看的那一块;
  *    再写一张换掉它。老师看别处、翻页、擦(擦 全部 连白纸条一起)、孩子关了(hanziOff)、孩子拍了照片就收
  *  - 摆 字卡:作业本照服务端给的格组落卡，同词同音重问时看回原处。
@@ -300,6 +301,15 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
         const add = a.spots.filter((s) => line || !p.teacher.marks.some((m) => same(m, s))).map((s) => ({ k: a.k, text: s.text, box: s.box, ...(line ? { at: l.said ?? 0 } : {}) }));
         return add.length ? { ...p, teacher: { ...p.teacher, marks: [...keep, ...add].slice(-LS_MARKS_MAX) } } : p;
       });
+    case '答': {
+      const p = lessonPage(l);
+      if (p?.kind !== 'photo' || !p.day) return l;
+      const { label, box } = a.anchor;
+      const strip: Strip = { key: label, box, items: [{ kind: 'answers', rows: a.rows }] };
+      const next = onLessonPage(l, page => ({ ...page, open: [], teacher: { ...page.teacher,
+        strips: [...page.teacher.strips.filter(s => s.key !== label), strip] } }));
+      return { ...next, look: { label, box, n: (l.look?.n ?? 0) + 1 }, strip: label, hanzi: null };
+    }
     case '写':
     case '摆': {
       if (a.k === '写' && a.anchor) l = lessonAct(l, { k: '看', ...a.anchor });

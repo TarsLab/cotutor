@@ -20,7 +20,10 @@ process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { readIndex, readRunFile } = await import('../src/runtime/journal/store.ts');
+const { readIndex, readRunFile, writeCapture } = await import('../src/runtime/journal/store.ts');
+const { threadDigest } = await import('../src/runtime/context/thread-digest.ts');
+const { kidQuestions } = await import('../src/memory/diary.ts');
+const { kidSaid } = await import('../src/memory/proposals.ts');
 const { resolveVia } = await import('../src/runtime/home/store.ts');
 const { deleteThread } = await import('../src/runtime/journal/store.ts');
 const { startReplay } = await import('../src/app/replay.ts');
@@ -59,6 +62,7 @@ async function run(argv: string[]): Promise<{ out: string; code: number }> {
 const now = new Date(2026, 9, 12, 16, 20);
 const DATE = '2026-10-12';
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const photo = Buffer.concat([PNG, Buffer.from('00000014000000140802000000', 'hex')]);
 const ctx = createContext(loadWorkspace(root), { now: () => now });
 const wait = async (tutor: string): Promise<void> => {
   for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25));
@@ -71,6 +75,7 @@ try {
   const homework = await activityParts(ctx.ws, 'chinese-tutor', { name: '检查作业', params: {} });
   check('语文课本问字用气泡，作业本才有摆字卡的例子', !!book && book.guide.includes('[[气泡 ') &&
     ![book.body, book.guide].some(text => text.includes('摆 字卡')) && !!homework?.guide.includes('[[摆 字卡 '));
+  check('直接给答案的动作说明只交给有这个选项的老师', !book?.guide.includes('[[答 ') && !!homework?.guide.includes('[[答 '));
 
   const first = await ctx.runner.send('chinese-tutor', { from: 'kid', text: '我来出题', activity: { name: '练词', params: { 词: ['播种','睡大觉','羞愧'] } }, newThread: true });
   await first.done;
@@ -151,14 +156,45 @@ try {
     const calls = teacher.requests.length;
     const oral = await enter('talk');
     check('口语课进门不请老师', Boolean(oral.thread) && teacher.requests.length === calls);
-    const up = (await route('POST', '/api/kid/conversations/' + tutor + '/photos', ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('00000014000000140802000000', 'hex')]).toString('base64') })).json as { path: string };
+    const up = (await route('POST', '/api/kid/conversations/' + tutor + '/photos', ctx, { image: 'data:image/png;base64,' + photo.toString('base64') })).json as { path: string };
     const sent = await kidSend(tutor, { text: '', photos: [up.path], thread: oral.thread });
     await wait(tutor);
     const m = (await readIndex(ctx.ws, tutor, DATE)).messages.find((x) => x.job === sent.json.job);
     check('照片自己就是口语第一轮，老师随即带热身', m?.photos?.[0] === up.path && m.thread === oral.thread && !!m.section?.lines.some((line) => line.text.includes('热身')), JSON.stringify(m?.section));
     const book = await enter('textbook');
+    const capture = (at = now) => writeCapture(ctx.ws, at, photo, 'png');
+    const a = await capture(), b = await capture(), yesterday = await capture(new Date(2026, 9, 11));
+    const direct = { text: '', photos: [b, a], action: 'answers' };
+    check('英语书有朗读也不能直接给答案', (await kidSend(tutor, { ...direct, thread: book.thread })).status === 400);
     const laid = (await route('GET', `/api/kid/lesson?tutor=${tutor}&date=${DATE}&thread=${book.thread}`, ctx)).json as { lesson: { pages: { title: string; photos?: { src: string }[] }[] } };
     check('课本直接看到从口语课拍进来的那一页', book.thread !== oral.thread && laid.lesson.pages.some((p) => p.title === '英语书' && p.photos?.[0]?.src === up.path));
+
+    const { thread } = await enter('check');
+    const request = { ...direct, thread };
+    const reject = async (patch: Record<string, unknown>) => (await kidSend(tutor, { ...request, ...patch })).status === 400;
+    check('只有进门后交图能直接给答案，不与开口、进门或交题混用', await reject({ thread: undefined }) &&
+      await reject({ photos: [] }) && await reject({ text: '帮我看看' }) && await reject({ via: { button: 'check' } }) &&
+      await reject({ practice: {} }) && 'reject' in await ctx.runner.accept(tutor, request, DATE, null, true));
+    check('同批重复、路径别名和以前的图不能当新图交', await reject({ photos: [a, a] }) &&
+      await reject({ photos: [a, a.replace('/' + DATE, '/./' + DATE)] }) && await reject({ photos: [yesterday] }));
+    const lessonFile = join(root, 'agents', tutor, 'activities', '检查作业.md');
+    const shipped = readFileSync(lessonFile, 'utf8');
+    writeFileSync(lessonFile, shipped.replace('answers: direct', ''));
+    check('进门后家长关掉直接给答案，同一个入口不再接受', await reject({}));
+    writeFileSync(lessonFile, shipped);
+    const result = await kidSend(tutor, request);
+    await wait(tutor);
+    const records = (await readIndex(ctx.ws, tutor, DATE)).messages.filter(m => m.thread === thread);
+    const answer = records.find(m => m.job === result.json.job);
+    check('检查作业接受一批新图并保留顺序，这批图不能再交一次直接给答案', result.status === 202 &&
+      answer?.action === 'answers' && answer.photos?.join() === [b, a].join() && await reject({}));
+    check('按钮不记为孩子原话，压缩的前情也标明当时的选择来自应用', !kidQuestions(records, thread).length &&
+      !kidSaid(records, thread).length && !kidSaid(records, null).length && threadDigest(records).includes('应用:孩子为这批 2 张照片选了「直接给答案」'));
+    const next = await kidSend(tutor, { thread, text: '', photos: [await capture()] });
+    await wait(tutor);
+    const prompt = async (job: unknown) => (await readRunFile(ctx.ws, tutor, DATE, String(job)))?.prompt;
+    check('同一话题下一次普通拍照不再直接给答案', !!(await prompt(result.json.job))?.includes('本轮直接给答案') &&
+      next.status === 202 && (await prompt(next.json.job))?.includes('本轮直接给答案') === false);
   }
 
   // ---- 小课堂按钮下面挂 activity(看图说话)----
@@ -178,11 +214,16 @@ try {
     const door = (await enter(true)).json as { thread: string };
     const laid = (await route('GET', `/api/kid/lesson?tutor=${tutor}&date=${DATE}&thread=${door.thread}`, ctx)).json as { lesson: { at: string; pages: { kind: string; title: string }[] } };
     check('看完才铺看图说话本，小课堂仍在页集里，进门不请老师', laid.lesson?.at === '作业' && laid.lesson.pages.some((p) => p.kind === 'lecture') && laid.lesson.pages.some((p) => p.title === '看图说话本') && teacher.requests.length === calls);
-    const up = (await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('00000014000000140802000000', 'hex')]).toString('base64') })).json as { path: string };
+    const up = (await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: 'data:image/png;base64,' + photo.toString('base64') })).json as { path: string };
     const first = await kidSend(tutor, { thread: door.thread, text: '', photos: [up.path], lecture: watch });
     await wait(tutor);
     const spoken = (await readIndex(ctx.ws, tutor, DATE)).messages.find((m) => m.job === first.json.job);
     check('从册上拍图就是第一轮，附着刚看完的课和照片', spoken?.thread === door.thread && spoken.lecture?.bundle === bundle && !spoken.lecture.again && spoken.photos?.[0] === up.path);
+    writeFileSync(sceneFile, JSON.stringify({ ...scene, subject: '语文', activity: '检查作业' }));
+    const checkDoor = (await enter(true)).json as { thread: string };
+    const fresh = await writeCapture(ctx.ws, now, photo, 'png');
+    check('小课堂挂了支持直接给答案的照片册，省略小课堂字段也不能借用入口', !!checkDoor.thread &&
+      (await kidSend(tutor, { thread: checkDoor.thread, text: '', photos: [fresh], action: 'answers' })).status === 400);
     writeFileSync(sceneFile, JSON.stringify({ ...scene, subject: '语文', activity: '不存在' }));
     check('课后 activity 不在时不能进门', await resolveVia(ctx.ws, tutor, via) === null);
   }

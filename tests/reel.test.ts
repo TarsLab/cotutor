@@ -164,6 +164,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
     playRecordOk({ at: 1, k: 'desk', d: { ...desk, readable: true, reading: false } }) && !playRecordOk({ at: 1, k: 'desk', d: { ...desk, next1: 3 } }));
 }
 check('实录的形状:好的收、坏的丢;播放位置、喇叭、弹窗、卡、翻板书的记录不再收', playRecordOk({ at: 1, k: 'visible', on: true }) && !playRecordOk({ at: 1, k: 'stage', job: '1620-1', card: 2, open: true }) && !playRecordOk({ at: 1, k: 'scroll', job: '1620-1', card: 0, dy: 3 }) && !playRecordOk({ at: 1, k: 'play', job: '1620-1', line: 0, status: 'playing' }) && !playRecordOk({ at: 1, k: 'autoplay', on: true }) && !playRecordOk({ at: 1, k: 'stage', job: '../x', card: 2, open: true }) && !playRecordOk({ at: 'x', k: 'visible', on: true }) && !playRecordOk({ at: 1, k: 'eval', on: true }) && !playRecordOk(null));
+check('直接给答案在进度条上区分普通拍照', reelSaid({ text: '(拍了一张)', action: 'answers' }) === '直接给答案');
 check('回顾按钮在进度条上只显示孩子点的动作', reelSaid({ text:'自动附上的课名', action:'recall' }) === '学过的课文');
 check('进度条上怎么写孩子这句', reelSaid({ text: '', action: 'submit', via: { button: 0, label: '6 的口诀' } }) === '给老师看' && reelSaid({ text: 'x', via: { button: 0, label: '开场' } }) === '开场' && reelSaid({ text: '原话' }) === '原话');
 check('时长的写法', reelDuration(23400) === '23 秒' && reelDuration(130000) === '2 分 10 秒' && reelDuration(120000) === '2 分' && reelDuration(3_900_000) === '1 小时 5 分');

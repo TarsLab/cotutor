@@ -59,6 +59,8 @@ check('最近几天(含今天,跨月)', recentDiaryDates('2026-09-02', 3).join()
   check('没打分', bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [] }).includes('还没打分'));
   const math = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], mathHomework: true });
   const other = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], photos: 1 });
+  const direct = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], photos: 2, directAnswers: true });
+  check('选了直接给答案才提醒记账区分老师示范和孩子作答', direct.includes('答案是老师示范的') && !other.includes('答案是老师示范的'));
   check('数学作业接着旧图口答也提醒记账，其他照片话题不带订正提示', math.includes('旧照片看不到后来的修改') && !other.includes('旧照片看不到后来的修改'));
   check('打没打分都要 asked:照孩子原话挑 1–3 句(2026-10-30)', keep.includes('  asked:\n    - 孩子在这个话题里问的、说的,挑 1–3 句') && low.includes('  asked:'));
   const review = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], memory: { lines: ['孩子:说妈妈打我', '收尾时会说困了'], over: ['他会演急救来收尾'] } });

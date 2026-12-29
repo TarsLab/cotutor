@@ -13,6 +13,8 @@ import { MemoryLineSchema, MemoryProposalSchema, PendingCommitSchema } from './m
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** 一轮里孩子选的照片与小课堂新画的截图合计上限。 */
 export const KID_IMAGE_LIMIT = 9;
+/** 孩子点的按钮。submit 交画，recall 口头回顾学过的课文，answers 请老师直接给这批作业照片的答案。 */
+export const KidActionSchema = z.enum(['submit', 'recall', 'answers']);
 /** 孩子端设备的编号:服务端种的 cookie,随机 12 位十六进制 */
 export const DEVICE_ID_RE = /^[0-9a-f]{12}$/;
 
@@ -41,8 +43,8 @@ const MessageObjectSchema = z.object({
   from: z.enum(MESSAGE_FROM),
   /** 消息原文(不含上下文包) */
   text: z.string(),
-  /** 孩子点的按钮。submit 交画，recall 请老师口头回顾学过的课文。按钮文案不算孩子的原话。 */
-  action: z.enum(['submit', 'recall']).optional(),
+  /** 按钮文案不算孩子的原话。 */
+  action: KidActionSchema.optional(),
   /**
    * 进门:孩子点了首页的砖、页铺好了,还没开口。不是一轮:没有转录、没有讲稿,text 是按钮上的字。
    * 记在话题第一条(via、activity、base、listen 都在它上面);孩子说了话、拍照交上来、按「给老师看」才起第一轮。

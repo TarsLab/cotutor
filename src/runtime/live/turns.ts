@@ -2,6 +2,7 @@
  * 实时那一轮交给脑:
  * 孩子端发来的那条验过、拼好(runner.accept;孩子端只走这条路),带上这一轮实时的那些(live:)交给 runner.send;
  * 这位老师别处正在写(BusyError)就排着,它写完把排着的几句合并成一条再发;脑在写时孩子又说的(submit 时 running)也排着,这一轮写完一起发。
+ * 选了「直接给答案」的一批照片单独交，不能被排在后面的追问替换，也不把前面的话当成拍照附言。
  * 一轮写完,收尾时把流式没发出来的讲稿从正式的一节补上(整块出的运行时、最后几句)。
  */
 import { lineFlags } from '../../board/parse.ts';
@@ -68,6 +69,7 @@ export class Turns {
     const r = await runner.accept(tutor, rest, localDate(this.deps.now()), this.deps.deviceId);
     if ('reject' in r) {
       this.deps.send({ t: 'err', status: r.reject.status, error: r.reject.error });
+      this.flushWaiting();
       return;
     }
     const live = this.deps.live(body);
@@ -77,11 +79,12 @@ export class Turns {
     } catch (err) {
       // 别处(页面、工作台)正在让这位老师写:排着,它写完再发
       if (err instanceof BusyError) {
-        this.waiting.push(body);
+        this.waiting.unshift(body);
         this.afterBusy();
         return;
       }
       this.deps.send({ t: 'err', status: 500, error: err instanceof Error ? err.message : String(err) });
+      this.flushWaiting();
       return;
     }
     this.running = started;
@@ -118,7 +121,8 @@ export class Turns {
   /** 脑忙时孩子说的几句:合并成一条(话题等照最后一句的),发 */
   private flushWaiting(): void {
     if (this.deps.ended() || this.running || !this.waiting.length) return;
-    const all = this.waiting.splice(0);
+    const batch = this.waiting.findIndex(b => b.action === 'answers');
+    const all = this.waiting.splice(0, batch < 0 ? this.waiting.length : Math.max(1, batch));
     const last = all[all.length - 1];
     void this.dispatch({ ...last, text: all.map((b) => String(b.text ?? '').trim()).filter(Boolean).join('\n') });
   }

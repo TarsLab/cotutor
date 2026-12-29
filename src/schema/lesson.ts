@@ -16,7 +16,7 @@ import type { BookLayout } from './textbook.ts';
  * 讲稿里的动作有哪些(《底层设计》第五节):
  * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
  */
-export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示', '气泡'] as const;
+export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '答', '擦', '摆', '请', '翻', '演示', '气泡'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
 
 /** 认字气泡上的按钮，老师从里面选。顺序、样式和此刻能不能点由孩子端决定。 */
@@ -91,9 +91,12 @@ export interface TeacherMark { k: MarkName; text: string; box: Box; at?: number 
 
 /** 英文按词换行。一次写下的内容是一个整体，擦掉时一起收。 */
 export const STRIP_TEXT_MAX = 96;
+/** 一次发送的作业答案合为一个条目，按题号顺排，避免八次普通板书的上限截断整页答案。 */
+export interface PhotoAnswer { label: string; text: string }
 /** 白纸条里的一样:写的一段字,或摆的一个图形(src/chalk/kit/ 的画法与参数) */
 export type StripItem =
   | { kind: 'write'; text: string; size: Size }
+  | { kind: 'answers'; rows: PhotoAnswer[] }
   | { kind: 'shape'; kit: string; params: Record<string, string>; size: Size };
 
 /**
@@ -153,7 +156,7 @@ export type PageSource =
     pick: boolean;
   }
   /** 照片页;read = 孩子能按 ▶ 朗读(activity 头上 read: aloud,拍的英语书) */
-  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; read?: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
+  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; read?: boolean; directAnswers?: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
   | { id: string; kind: 'courseware'; tutor: string; title: string; src: string; revision: string; sheets: { n: number; w: number; h: number }[]; pick: false }
   | {
     /** 练习册#<目录名> */
@@ -254,6 +257,7 @@ export type LessonAct =
   | { k: MarkName; spots: { text: string; box: Box }[] }
   /** 照片册里没有先看题时，随写字动作带上原照片上的落点。 */
   | { k: '写'; text: string; size: Size; anchor?: { label: string; box: Box } }
+  | { k: '答'; anchor: { label: string; box: Box }; rows: PhotoAnswer[] }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
   | BubbleAct
@@ -296,7 +300,9 @@ export const PhotoSpaceSchema = z.object({ after: num, height: num.positive() })
 export const BoxSchema = z.tuple([num, num, num, num]);
 const SizeSchema = z.enum(SIZES);
 const AskSchema = z.enum(ASK_NAMES);
+const AnswerRowsSchema = z.array(z.object({ label: z.string().min(1).max(48), text: z.string().min(1).max(240) })).min(1);
 const StripItemSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('answers'), rows: AnswerRowsSchema }),
   z.object({ kind: z.literal('write'), text: z.string().min(1).max(STRIP_TEXT_MAX), size: SizeSchema }),
   z.object({ kind: z.literal('shape'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
 ]);
@@ -328,7 +334,7 @@ const BookSourceSchema = z.object({
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
-const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), read: z.boolean().optional(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
+const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), read: z.boolean().optional(), directAnswers: z.boolean().optional(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
 const CourseSourceSchema = z.object({
   id: z.string().min(1), kind: z.literal('courseware'), tutor: z.string().min(1), src: z.string().uuid(), title: z.string().min(1),
   revision: z.string().min(1), pick: z.literal(false),
@@ -443,6 +449,7 @@ export const LessonSchema = z.object({
   hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),
 });
 export const LessonActSchema = z.discriminatedUnion('k', [
+  z.object({ k: z.literal('答'), anchor: z.object({ label: z.string(), box: BoxSchema }), rows: AnswerRowsSchema }),
   z.object({ k: z.literal('翻'), page: PageSourceSchema }),
   z.object({ k: z.literal('看'), label: z.string(), box: BoxSchema, at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional() }),
   z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), spots: z.array(z.object({ text: z.string().min(1), box: BoxSchema })) }),

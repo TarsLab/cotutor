@@ -200,7 +200,7 @@ export function recentDiaryDates(today: string, days: number): string[] {
 export function bookkeepingPrompt(opts: {
   book?: string; thread: string; rating?: number; keepScore: number; headings: string[];
   /** 照片数用于摘要；数学作业还可能接着以前的照片做口头订正。 */
-  photos?: number; mathHomework?: boolean;
+  photos?: number; mathHomework?: boolean; directAnswers?: boolean;
   memory?: { lines: readonly string[]; over: readonly string[] };
 }): string {
   const keep = opts.rating !== undefined && opts.rating >= opts.keepScore;
@@ -211,6 +211,7 @@ export function bookkeepingPrompt(opts: {
     '',
     ...(opts.book ? ['这次用《' + opts.book + '》，只记这一册的课和进度。'] : []),
     ...(opts.mathHomework ? ['观察和记忆里分清口答和纸面。旧照片看不到后来的修改，不能据此说孩子没改、归为习惯或建议重拍。'] : []),
+    ...(opts.directAnswers ? ['选了「直接给答案」的那批照片，答案是老师示范的。只凭孩子自己的作答判断他会不会。'] : []),
     '## 记账',
     `- thread: ${opts.thread}`,
     '  name: 这个话题叫什么(不超过 12 字,像日记里的小标题)',

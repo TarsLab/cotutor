@@ -48,11 +48,22 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     const slot = slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
     if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
-        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1') {
+        slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1') {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      if (rule.op === 'shapeValues') {
+      if (rule.op === 'actionValues') {
+        if (slot.codec !== 'actions@1' || view.kind !== 'actions' || view.layout !== part.tool.kind) return;
+        // 数量关系卡、横式和得数独立取值。路线的两段和总长必须来自同一次选择。
+        if (part.tool.kind === 'quantity') {
+          if (part.coupled || rule.values.some((v, j) =>
+            v.length > (part.blanks[j].kind === 'terms' ? 2 : part.blanks[j].kind === 'expression' ? 4 : 1))) return;
+        } else {
+          const paired = part.tool.kind === 'rideRoutes' && !part.tool.shortest;
+          if (!!part.coupled !== paired || rule.values.some(v => v.length !== (paired ? 6 : 1))) return;
+        }
+        columns.push(...rule.values);
+      } else if (rule.op === 'shapeValues') {
         if (slot.codec !== 'shapes@1' || view.kind !== 'shapes' || view.layout !== part.tool.kind || part.coupled) return;
         // 例如线段两种端点顺序均可，其后的选择格仍只有一个值。不能套用作图的同解列。
         columns.push(...rule.values);

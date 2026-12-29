@@ -65,6 +65,8 @@ export function checkLessonChunks(raw) {
   checkControls('table', '表格控件');
   // 点小数点、单圈选数和手写举例可以复用图元，不能同时加载对应的联动预览。
   checkControls('preview', '联动预览', extensions);
+  // 鸡兔表与换鸡兔共用计数规则，只有操作问需要加载可点击的动物。
+  checkControls('actions', '操作控件', extensions);
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

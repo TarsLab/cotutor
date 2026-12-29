@@ -1,6 +1,6 @@
 /** 课本的圆头和线脚保留在同一位置。跟学演示添、减和抬脚，作答可以任意换一只，不预置解。 */
 import type {BookInk} from '../../schema/index.ts';
-import {cageColumns,columnX,groundFeet,type CageTable,cageInk,cagePlace,cageStart,cageValue,putRabbits,readCage,solveCage,type Cage,type Flock} from '../../schema/book-math-cage.ts';
+import {columnX,groundFeet,cageInk,cagePlace,cageStart,cageValue,putRabbits,readCage,solveCage,type Cage,type Flock} from '../../schema/book-math-cage.ts';
 import './book-math-cage.css';
 
 function Animal({rabbit,half,pair=false,extra=false}:{rabbit:boolean;half:boolean;pair?:boolean;extra?:boolean}){
@@ -48,18 +48,3 @@ export function CageLab({tool:t,disabled,id,ink,onChange}:{tool:Cage;disabled:bo
 }
 
 export const CageTablePicture = { columnX, groundFeet };
-
-export function CageTablePaper({tool:t,field}:{tool:CageTable;field(i:number):React.ReactNode}){
-  return <div className="bk-stat-fields">
-    <div>每列都有 {t.heads} 个头</div>
-    <div data-items>{cageColumns(t).map(({c,cells},i,cols)=>{
-      const start=cols.slice(0,i).reduce((n,col)=>n+col.cells.length,0);
-      const rabbit=start+cells.length-2;
-      return <div key={i}>
-        {cells.length===2?<span>鸡 {c} 只</span>:<><span>鸡（只）</span>{field(start)}</>}
-        <span>兔（只）</span>{field(rabbit)}
-        <span>脚（只）</span>{field(rabbit+1)}
-      </div>;
-    })}</div>
-  </div>;
-}

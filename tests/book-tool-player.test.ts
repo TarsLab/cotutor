@@ -6,11 +6,12 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import type { PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import type { ActionSlot, PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import { actionLayouts, type ActionLayout } from '../src/schema/book-math-actions.ts';
 import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-preview.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
-import { answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
+import { actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -346,6 +347,49 @@ assert.deepEqual(plain.flatMap(previewNames), []);
 assert.deepEqual(plain.flatMap(paperCapabilities), []);
 assert.ok(instrumentPaper([...previews, ...plain]));
 assert.deepEqual(previewNames(withTool('decimalProduct', { mode: '点位' }, ['choice'])), []);
+// 操作格在题图上保存，同行的手写和键盘顺序不变。百数表即使只用来试圈，也需要操作控件。
+function action(layout: ActionLayout, entries: ActionSlot['entry'][], props: object = {}): MathPart {
+  const row = withTool(layout, props, entries);
+  const slots = entries.map((entry, i) => ({ name: 'a' + (i + 1), codec: 'actions@1', entry, label: row.blanks[i].label }));
+  return { ...row, answer: { version: 1, slots,
+    views: [{ kind: 'actions', layout, bind: slots.map(s => s.name) }] } } as MathPart;
+}
+const cage = action('cage', ['legPairs']), quantity = action('quantity', ['terms', 'expression', 'digits']);
+const actions = [
+  cage, action('sumGrid', ['sumGroups']), action('makeFormula', ['formulaKeys']),
+  action('splitProduct', ['factorCut', 'digits', 'digits', 'digits']),
+  action('rideRoutes', ['choice', 'choice', 'decimalKeys']), action('meanPile', ['pourMoves', 'digits'], { mode: '分一分' }),
+  action('patternBench', ['patternTiles']), action('hundredWindow', ['windowNumbers'], { task: '圈田字' }),
+  quantity, action('basket', ['baskets']), action('productCards', ['cardMaximum']),
+  action('digitGame', ['deal']), action('courier', ['commands']),
+];
+assert.deepEqual(actions.flatMap(actionNames).sort(), [...actionLayouts].sort());
+for (const now of [...actions, action('quantity', ['terms', 'digits']),
+  action('hundredWindow', ['letterKeys', 'letterKeys'], { task: '十字' }),
+  action('hundredWindow', Array(4).fill('letterKeys'), { task: '右下角' })]) {
+  const old = { ...now, answer: undefined };
+  assert.deepEqual(actionNames(old), [now.tool.kind]);
+  assert.deepEqual(actionNames(now), actionNames(old));
+  assert.deepEqual(paperCapabilities(old), ['actions']);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.equal(paperMode([now]), 'basic');
+}
+const nonActions = [question('cage', [], false), withTool('meanPile', { mode: '合计' }, ['digits', 'digits', 'digits'])];
+assert.deepEqual(nonActions.flatMap(actionNames), []);
+assert.deepEqual(nonActions.flatMap(paperCapabilities), []);
+assert.ok(instrumentPaper([...actions, ...nonActions]));
+// 格序出错时仍需操作控件，制稿工具应拦下此问。
+const unordered = withTool('quantity', {}, ['digits', 'terms']);
+assert.deepEqual(actionNames(unordered), ['quantity']);
+assert.deepEqual(paperCapabilities(unordered), ['actions']);
+// 四上 110-1 与四下 100-1 的旧知识图、鸡兔表仍走混排，操作问只加载自己的布局。
+const actionMix = [quantity, question('topicTree', ['choice'], false), question('cageTable', ['digits'], false), cage];
+assert.deepEqual(actionMix.flatMap(actionNames), ['quantity', 'cage']);
+assert.deepEqual(actionMix.flatMap(paperCapabilities), ['layout', 'layout']);
+assert.equal(paperMode(actionMix), 'legacy');
+assert.ok(!instrumentPaper(actionMix));
+let actionLoads = 0;
 let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0, previewLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
@@ -359,6 +403,7 @@ const controls = paperFeatures({
   shapes: async () => { shapeLoads++; return '填绘'; },
   table: async () => { tableLoads++; return '表格'; },
   preview: async () => { previewLoads++; return '联动预览'; },
+  actions: async () => { actionLoads++; return '操作'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -413,6 +458,13 @@ await controls.preload(previewMix);
 await controls.preload(previews);
 assert.ok(controls.ready([...previewMix, ...previews]));
 assert.equal(previewLoads, 1);
+await controls.preload(nonActions);
+assert.equal(actionLoads, 0);
+assert.ok(!controls.ready(actionMix));
+await controls.preload(actionMix);
+await controls.preload(actions);
+assert.ok(controls.ready([...actionMix, ...actions]));
+assert.equal(actionLoads, 1);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

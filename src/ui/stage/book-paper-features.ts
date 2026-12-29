@@ -6,6 +6,7 @@ import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawi
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
 import { previewLayout, type PreviewLayout } from '../../schema/book-math-preview.ts';
+import { actionTool, type ActionLayout } from '../../schema/book-math-actions.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -52,6 +53,15 @@ export function previewNames({ answer, blanks, tool }: MathPart): PreviewLayout[
 
 export const widePreview = (kind: PreviewLayout) => kind !== 'fold' && kind !== 'surveyProduct';
 
+// 分一分才要移瓶子。其他平均数题继续只填数，百数表的字母题也保留试圈。
+export function actionNames({ answer, blanks, tool }: MathPart): ActionLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'actions' ? [view.layout] : [];
+  const layout = actionTool(tool);
+  return layout ? [layout] : [];
+}
+
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
   // 竖式和图形填绘保持原卷宽度。宽竖式、点阵轮廓或带选项的行需要给工具按钮留边。
@@ -83,7 +93,7 @@ export type AnswerControl = Pick<Feature, 'digit' | 'draft'> & {
   complete?(ink: BookInk['ink'], slot: AnswerProps['slot']): boolean;
 } & ({ Control: (props: AnswerProps) => React.ReactNode } |
   Pick<Feature, 'before' | 'after' | 'cell' | 'fields' | 'control'> &
-    (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>>));
+    (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>> | Required<Pick<Feature, 'before' | 'cell'>>));
 
 // 作图入口还有按题面选择的画板。即使父模块已缓存，切卷也要检查本次所需的子模块。
 interface Children {

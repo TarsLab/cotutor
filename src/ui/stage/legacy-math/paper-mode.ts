@@ -6,10 +6,11 @@ import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-pa
 import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
 import { tableLayouts } from '../../../schema/book-math-table.ts';
 import { previewLayouts } from '../../../schema/book-math-preview.ts';
+import { actionLayouts } from '../../../schema/book-math-actions.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
-import { controlSideRoom, previewNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
+import { actionNames, controlSideRoom, previewNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -32,10 +33,7 @@ const native = {
   ],
   place: ['placeValue'],
   drawing: [...drawingLayouts],
-  actions: [
-    'cage', 'sumGrid', 'makeFormula', 'splitProduct', 'rideRoutes', 'meanPile', 'patternBench', 'hundredWindow',
-    'quantity', 'basket', 'productCards', 'digitGame', 'courier',
-  ],
+  actions: [...actionLayouts],
   color: ['decimalTrack', 'decimalPaint', 'areaRuler', 'areaPaint', 'chancePaint'],
   measure: ['protractor', 'perimeter', 'ruler'],
 } satisfies Record<string, MathTool['kind'][]>;
@@ -53,13 +51,13 @@ function nativeInput(part: MathPart) {
   // 只有不读写原笔的独立试做能被程序替换。作图、听数、联动预览仍须保留宿主入口。
   const capability = inputs.get(tool.kind);
   if (capability === 'preview') return previewNames(part).length ? capability : undefined;
+  if (capability === 'actions') return actionNames(part).length ? capability : undefined;
   if (instrument?.modes.some(m => m === 'paper') &&
       (capability === 'trials' || tool.kind === 'protractor' && blanks[0].kind !== 'ray')) return;
   switch (tool.kind) {
     case 'rectangle': if (!tool.lab) return; break;
     case 'decimalOrder': if (tool.mode === 'compare') return; break;
     case 'statTable': if (tool.from !== undefined) return; break;
-    case 'meanPile': if (tool.mode !== '分一分') return; break;
     case 'venn': if (tool.data.mode !== '个数') return; break;
     case 'campusMap': case 'headingDial': if (blanks[0].kind !== 'choice') return; break;
   }
@@ -138,11 +136,10 @@ export function needsSideRoom(part: MathPart) {
 
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 export const writtenByTool = new Set<MathBlank['kind']>([
-  'legPairs', 'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
-  'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints',
+  'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
+  'edgeGroups', 'setLine', 'pairPlot', 'cubeMarks', 'scalePoints',
   'decimalFill', 'rankCards', 'altitude', 'diagonals', 'axisMarks', 'latticeTrace', 'shiftPath',
-  'pourMoves', 'lunchCodes', 'patternTiles', 'windowNumbers', 'rulerFoot', 'latticePath', 'paintedArea',
-  'tileDraft', 'chanceFill', 'bladeInk', 'terms', 'baskets', 'cardMaximum',
-  'deal', 'commands',
+  'lunchCodes', 'rulerFoot', 'latticePath', 'paintedArea',
+  'tileDraft', 'chanceFill', 'bladeInk',
   'ray', 'segment',
 ]);

@@ -65,9 +65,13 @@
 .bk-net-pairs[data-six] > .bk-math-options + .bk-math-options { flex-basis:45%; grid-template-columns:minmax(0,1fr); }
 /* 当点图的触点随画布缩到手指大小以下，文字配对也能用两列按钮操作。 */
 .bk-net-paper { container-type:inline-size; }
-.bk-net-pairs[data-compact] { display:flex; }
+/* 配对后先在两端名称之间换行，让左右两列的触区仍然对齐。 */
+.bk-net-pairs[data-compact] { display:flex; align-items:stretch; }
 .bk-net-pairs[data-compact] > .bk-math-options,
-.bk-net-pairs[data-compact] > .bk-math-options + .bk-math-options { flex:1 1 50%; grid-template-columns:minmax(0,1fr); }
+.bk-net-pairs[data-compact] > .bk-math-options + .bk-math-options {
+  flex:1 1 50%; grid-template-columns:minmax(0,1fr); grid-auto-rows:1fr; align-items:stretch;
+}
+.bk-net-pairs[data-compact] button { word-break:keep-all; }
 @container (min-width:460px) {
   .bk-net-pairs[data-compact] { display:none; }
 }

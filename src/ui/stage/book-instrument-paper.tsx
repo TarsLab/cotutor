@@ -6,7 +6,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { LetterKeys } from './book-letter-keys.tsx';
 import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
-import { answerViews, paperFeatures, type AnswerControl, type AnswerProps } from './book-paper-features.ts';
+import { answerViews, controlSideRoom, paperFeatures, type AnswerControl, type AnswerProps } from './book-paper-features.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -149,9 +149,7 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
 export function MathLessonPaper(input: Props) {
   const rows = mathRows(input.plan.parts);
   const [typing, setTyping] = useState('');
-  const room = rows.some(p => p.tool.kind === 'instrument' || p.instrument?.modes.some(m => m === 'paper') ||
-    p.blanks.some(b => b.kind === 'decimalKeys' || b.kind === 'letterKeys'));
-  return <div className="bk-lesson-stem bk-math-paper" data-side-room={room || undefined}>
+  return <div className="bk-lesson-stem bk-math-paper" data-side-room={rows.some(controlSideRoom) || undefined}>
     {rows.map((part, group) => <InstrumentRow key={group} {...{ input, part, group, typing, setTyping }} count={rows.length}/>)}
   </div>;
 }

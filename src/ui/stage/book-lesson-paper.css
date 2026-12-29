@@ -261,7 +261,8 @@
   .bk-lesson-statement { gap:.2em; }
   .bk-lesson-answers,.kt-hand-left .bk-lesson-answers { padding-inline:5px; }
   .kt-hand-left .bk-lesson-heading { padding-right:8px; }
-  .bk-lesson-paper .bk-lesson-stem,.kt-hand-left .bk-lesson-paper .bk-lesson-stem { padding-inline:10px; }
+  /* 题面随卷滚动，老师签和交卷键固定。有交互控件的卷沿用上方随写字手换边的留白。 */
+  .bk-lesson-paper .bk-lesson-stem:not([data-side-room]) { padding-inline:10px; }
   .bk-lesson-paper[data-illustration="cake"] .bk-lesson-stem { padding-inline:var(--gutter) 10px; }
   .bk-lesson-paper .bk-lesson-facts { font-size:clamp(15px,4.35vw,21px); }
   .bk-lesson-paper .bk-grid-answers .bk-blank-target { width:max(44px,12vw); }

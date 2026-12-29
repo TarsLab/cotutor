@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import { answerViews, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
+import { answerViews, controlSideRoom, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
-import { instrumentPaper, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
+import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
 
 const slider = { kind: 'slider', id: 'move', label: '滑动', min: -1, max: 1, step: .1, value: .2 };
@@ -164,6 +164,18 @@ const matching: MathPart = {
     views: [{ kind: 'links', bind: ['pairs'] }] },
 };
 const previous = { ...matching, answer: undefined };
+// 信息卡只在跟学时出现。独立配对、画角和选项在两种卷中都要给浮动工具留边。
+const guideOnly = question('tiles', ['digits'], false);
+const pairOnly = { ...matching, instrument: guideOnly.instrument, tool: guideOnly.tool };
+for (const room of [controlSideRoom, needsSideRoom]) {
+  assert.ok(room(pairOnly));
+  assert.ok(room({ ...rays[0], instrument: guideOnly.instrument, tool: guideOnly.tool }));
+  assert.ok(room(read));
+  assert.ok(room(pure));
+  assert.ok(room(question('tiles', ['digits'], true)));
+  assert.ok(room(question('tiles', ['letterKeys'], false)));
+  assert.ok(!room(guideOnly));
+}
 const matches = [question('observe', [], false), matching, { ...matching, tool: pure.tool, instrument: undefined }];
 assert.equal(paperMode([previous]), 'custom');
 assert.deepEqual(paperCapabilities(previous), ['links']);

@@ -34,11 +34,7 @@
   .bk-stat-fields[data-orientation=column]>[data-items] { grid-template-columns:1fr; }
 }
 
-/* 页边的老师签和交卷键不跟着表格滚动。窄屏让整张卷留边，长表改为同一组竖着读。 */
-@media (max-width:550px) {
-  .bk-lesson-paper .bk-lesson-stem.bk-math-paper[data-side-room] { padding-inline:var(--gutter) 8px; }
-  .kt-hand-left .bk-lesson-paper .bk-lesson-stem.bk-math-paper[data-side-room] { padding-inline:8px var(--gutter); }
-}
+/* 侧边留白后放不下长表时，同一组竖着读。 */
 @container (max-width: 354px) {
   .bk-stat-read table[data-wide] { display:block; }
   .bk-stat-read table[data-wide] tbody { display:flex; }

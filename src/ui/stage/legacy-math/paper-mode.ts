@@ -6,6 +6,7 @@ import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-pa
 import { divisionDraft } from '../../../schema/book-math-division.ts';
 import { productDraft, byDigit } from '../../../schema/book-math-long-product.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
+import { controlSideRoom } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -146,9 +147,10 @@ const sideRoom = new Set<MathTool['kind']>([
   ...[...inputs.keys()].filter(kind => !compact.has(kind)),
   'topicTree', 'cageTable', 'regroup', 'pairSeries', 'runningScores', 'productPuzzle', 'lattice', 'longProduct', 'rental',
 ]);
-export function needsSideRoom({ tool, blanks, calculator }: MathPart) {
-  return calculator || tool.kind === 'instrument' || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
-    blanks.some(b => b.kind === 'letterKeys' || b.kind === 'decimalKeys' || b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
+export function needsSideRoom(part: MathPart) {
+  const { tool, blanks, calculator } = part;
+  return controlSideRoom(part) || calculator || sideRoom.has(tool.kind) || tool.kind === 'overlay' && tool.turn ||
+    blanks.some(b => b.kind === 'outline' || b.kind === 'longDigits' || b.kind === 'links' && (longPairs(b) || b.rule === 'match' && b.unique));
 }
 
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。

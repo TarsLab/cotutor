@@ -8,6 +8,12 @@ import type { BookInk } from '../../schema/index.ts';
 
 export const answerViews = (part: MathPart) => part.answer?.views.map(v => v.kind) ?? [];
 
+// 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
+export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
+  return !!answer || tool.kind === 'instrument' || !!instrument?.modes.some(m => m === 'paper') ||
+    blanks.some(b => b.kind === 'choice' || b.kind === 'decimalKeys' || b.kind === 'letterKeys');
+}
+
 // 控件仅收到本格公开声明和原笔。保存中间状态与判断是否交卷分开。
 export interface AnswerProps {
   id: string;

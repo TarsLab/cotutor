@@ -195,7 +195,7 @@ export function NetworkPaper({ g, pictures, id, ink, disabled:busy, onChange, ma
         {g.dots.slice(from,col?undefined:g.split).map(({name},j)=>{
           const i=from+j,edge=edges.find(e=>e.includes(i));
           // 点名本身可能带圈号。配对格直接显示与它相连的点，避免把组号看成图号。
-          const text = !edge ? name : match ? name + ' ↔ ' + g.dots[edge[0] === i ? edge[1] : edge[0]].name
+          const text = !edge ? name : match ? <><span>{name}</span> ↔ <span>{g.dots[edge[0] === i ? edge[1] : edge[0]].name}</span></>
             : '①②③④⑤⑥⑦⑧⑨'[Math.min(...edge)] + ' · ' + name;
           return <button type="button" key={i} disabled={disabled} aria-pressed={i===at}
             onClick={()=>select(i)}>{text}</button>;

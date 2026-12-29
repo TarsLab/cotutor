@@ -71,7 +71,8 @@
 .bk-net-pairs[data-compact] > .bk-math-options + .bk-math-options {
   flex:1 1 50%; grid-template-columns:minmax(0,1fr); grid-auto-rows:1fr; align-items:stretch;
 }
-.bk-net-pairs[data-compact] button { word-break:keep-all; }
+/* 算式里的加号也会触发换行。只有端点本身比整列还宽时才在名称内部折行。 */
+.bk-net-pairs[data-compact] button > span { display:inline-block; max-width:100%; }
 @container (min-width:460px) {
   .bk-net-pairs[data-compact] { display:none; }
 }

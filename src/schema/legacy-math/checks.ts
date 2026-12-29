@@ -120,17 +120,8 @@ export function normalize(blank: MathBlank, value: string) {
   return blank.kind === 'letterKeys' ? value : mathText(value);
 }
 
-export function answersProblem(b: MathBlank, values: string[], printed: boolean, coupled: boolean) {
+export function answersProblem(b: MathBlank, values: string[], coupled: boolean) {
   if (b.kind === 'fraction' && values.some(v => !/^(?:[01]|\d+\/[1-9]\d*)$/.test(v))) return '分数格的核对依据不符';
-  if (b.kind === 'choice') {
-    if (printed !== !!b.onPage) return '选项与原格不符';
-    if (b.unmarked && (!b.onPage || b.many || !b.choices.includes(b.unmarked))) return '留空选项只用于原格单选';
-    if (b.many && b.choices.some(v => v.includes('、'))) return '多选项内不能再用顿号';
-    for (const value of values) {
-      const selected = b.many ? value.split('、') : [value];
-      if (b.choices.filter(v => selected.includes(v)).join('、') !== value) return '选项或作答依据不符，请按题面顺序填写';
-    }
-  }
   if (!coupled && new Set(values.map(v => normalize(b, v))).size !== values.length) return '同一格写法重复';
   if (b.kind === 'letterKeys' && values.some(v => !letterAllowed(b, v))) return '请核对字母键盘的符号、式子或简写要求';
   if (b.kind === 'decimalKeys' && values.some(v => !decimalKeyValue(b.mode, v))) return '小数键盘的依据应为数值或读法';

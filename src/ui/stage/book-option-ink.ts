@@ -6,6 +6,4 @@ export function pageMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'choice') return mathChoice(strokes, blank.choices, blank.many);
   if (blank.kind === 'record') return sheetRecord(blank, strokes)?.text;
 }
-export function mathPrintedText(blank: MathBlank, value: string) {
-  return blank.kind === 'record' && blank.append ? value + blank.append : value;
-}
+export { sheetPrintedText as mathPrintedText } from '../../schema/book-lesson-fields.ts';

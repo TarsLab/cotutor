@@ -11,13 +11,12 @@ import { letterMark } from './letters.ts';
 import { decimalKeysMark } from './decimal-keys.ts';
 import { trialMarksMark } from './sample-log.ts';
 
-import { mathChoice } from '../book-lesson-fields.ts';
+import { mathChoice, sheetPrintedText } from '../book-lesson-fields.ts';
 export { mathRows, localMathBlank, mathSelections, mathChoice, toggleChoice } from '../book-lesson-fields.ts';
 
 /** 循环小数展开时，孩子只填数字。省略号由答卷提供，回到原页、读给老师和示范时都要保留。 */
 export function mathPrintedText(blank: MathBlank, value: string) {
-  if (blank.kind === 'record' && blank.append) return value + blank.append;
-  return blank.kind === 'decimalKeys' && blank.mode === '原样' && blank.suffix === '…' ? value + '…' : value;
+  return blank.kind === 'decimalKeys' && blank.mode === '原样' && blank.suffix === '…' ? value + '…' : sheetPrintedText(blank, value);
 }
 export function pageMark(blank: MathBlank, strokes: [number, number][][]) {
   if (blank.kind === 'record') return sheetRecord(blank, strokes)?.text;

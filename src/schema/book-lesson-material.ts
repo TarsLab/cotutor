@@ -4,7 +4,8 @@
  */
 import { z } from 'zod';
 import { sheetPart, sheetJudge, type SheetJudge } from './book-sheet.ts';
-import { mathLine } from './book-lesson-field-source.ts';
+import { sheetPrintedText } from './book-lesson-fields.ts';
+import { choiceProblem, mathLine } from './book-lesson-field-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { mathMapping, type MathPart } from './book-lesson-part.ts';
 import { AnswerCheckSchema, type AnswerCheck } from './book-answer.ts';
@@ -55,6 +56,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       return '提示、示范或小问停点与题稿不符';
     const writes = steps.flatMap(step => step.write ?? []);
     const columns = fields[i].map(index => keys[index]);
+    const printedText = part.sheet ? sheetPrintedText : mathPrintedText;
     if (part.coupled) {
       const size = columns[0]?.length;
       if (columns.length < 2 || !size || size < 2 || columns.some(v => v?.length !== size)) return '配套答案的格数或组数不符';
@@ -71,15 +73,22 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
         if (issue) return issue;
       }
       if (b.kind === 'record' && onPage && (!b.codec || b.codec.type === 'pairs' || b.codec.type === 'point')) return '原格缺少文字回显';
-      const issue = !part.sheet || b.kind === 'choice' ? answersProblem(b, values, onPage, !!part.coupled || !!part.sheet?.joint) : undefined;
-      if (issue) return issue;
+      if (b.kind === 'choice') {
+        const issue = choiceProblem(b, values, onPage);
+        if (issue) return issue;
+        if (part.sheet && !part.sheet.joint && new Set(values).size !== values.length) return '同一格写法重复';
+      }
+      if (!part.sheet) {
+        const issue = answersProblem(b, values, !!part.coupled);
+        if (issue) return issue;
+      }
       if (b.kind === 'choice' && b.unmarked && values[0] === b.unmarked) {
         if (writes.some(w => w.at === id)) return '留空选项不用示范笔迹';
-      } else if (onPage && !writes.some(w => w.at === id && w.text === mathPrintedText(b, values[0]))) return '原格示范与核对依据不符';
+      } else if (onPage && !writes.some(w => w.at === id && w.text === printedText(b, values[0]))) return '原格示范与核对依据不符';
     }
     if (writes.some(w => {
       const j = fields[i].indexOf(cells.indexOf(w.at));
-      return !printed.includes(w.at) || j < 0 || mathPrintedText(part.blanks[j], columns[j][0]) !== w.text;
+      return !printed.includes(w.at) || j < 0 || printedText(part.blanks[j], columns[j][0]) !== w.text;
     })) return '示范须对应本问原格';
     if (part.tool.kind !== 'instrument') {
       const issue = legacyProblem(a.parts, i, demo, columns, entry.frames[0].speech);

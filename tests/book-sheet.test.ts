@@ -50,6 +50,22 @@ for (const bad of [{ v: 2 }, { id: 'unregistered-bars' }, { digit: [0] }, { reve
 for (const bad of [null, JSON.parse('{"__proto__":{}}'), { constructor: 'x' }, { nested: { teacher: {} } },
   { data: Array(513).fill(0) }, { x: Infinity }, { text: '人'.repeat(2049) }]) assert.equal(publicData(bad), false);
 
+// 新题可以把大小写字母都列为正确选项，乘号仍是另一个选项。旧稿继续按旧算式合并。
+const variants = structuredClone(material);
+const option = variants.parts[1].blanks[0];
+assert.ok(option.kind === 'choice' && variants.keys);
+option.choices = ['x', 'X', '×'];
+variants.keys[0] = ['x', 'X'];
+assert.equal(mathLessonProblem(variants, explanation), undefined);
+variants.keys[0] = ['x', 'x'];
+assert.equal(mathLessonProblem(variants, explanation), '同一格写法重复');
+variants.keys[0] = ['x', '*'];
+assert.match(mathLessonProblem(variants, explanation)!, /选项或作答依据不符/);
+variants.keys[0] = ['x', 'X'];
+delete variants.parts[1].sheet;
+delete variants.judges;
+assert.equal(mathLessonProblem(variants, explanation), '同一格写法重复');
+
 // 只有演示的小问可以挂不落笔的随书草稿。它有自己的装订位置，不能挟带正式答格或共享记录。
 const memo = structuredClone(q);
 const scratch = { id: 'sheet-local-calendar', label: '排月历' };

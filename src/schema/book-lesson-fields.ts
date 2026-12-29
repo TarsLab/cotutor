@@ -29,3 +29,8 @@ export function mathRows(parts: MathPart[]) {
   return parts.filter(part => part.blanks.length);
 }
 export { localMathBlank } from './book-lesson-ink.ts';
+
+/** 原页、讲解示范和核对共用随书记录声明的字尾。 */
+export function sheetPrintedText(blank: MathBlank, value: string) {
+  return blank.kind === 'record' && blank.append ? value + blank.append : value;
+}

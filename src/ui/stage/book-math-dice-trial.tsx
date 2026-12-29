@@ -4,7 +4,7 @@ import {bookPlan} from '../../schema/book-activity.ts';
 import type {Point} from '../../schema/book-lesson-story.ts';
 import {diePairs,readRolls,readRules,rollInk,rollLimit,rulesInk,scoreFor,shownRolls,
   simulateRoll,sums,teacherSums,trialChart,type DiceTrial} from '../../schema/book-math-dice-trial.ts';
-import {BarChartLab} from './book-math-bar-chart.tsx';
+import type {BarChartLab} from './book-math-bar-chart.tsx';
 
 const ink='#183859',green='#9be0c1',gold='#ffe199',light='#d5edf8',pink='#ffcfb7';
 const tiles=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
@@ -48,14 +48,15 @@ function CoinPairs({n=4,last}:{n?:number;last?:number}){
   </g>;
 }
 export const DiceTrialPicture = { shownRolls, scoreFor, sums, teacherSums, Die, CoinPairs, Pairs };
-type Props={tool:DiceTrial;ids:string[];at:(id:string)=>Point[][];change:(id:string,v:Point[][])=>void;disabled:boolean};
+type Props={tool:DiceTrial;ids:string[];at:(id:string)=>Point[][];change:(id:string,v:Point[][])=>void;disabled:boolean;
+  Chart?:typeof BarChartLab};
 function DiceFace({last,single=false}:{last?:Point;single?:boolean}){
   return <svg width={single?90:188} viewBox={single?'0 0 90 80':'0 0 188 80'} role="img" aria-label={last?'点数'+(single?last[0]:last.join('和')):'待投掷'}>
     <Die x={43} y={40} n={last?.[0]??0} color={green}/>
     {!single&&<Die x={144} y={40} n={last?.[1]??0} color={gold}/>}
   </svg>;
 }
-function RecordThrows({tool:t,ids,at,change,disabled}:Props){
+function RecordThrows({tool:t,ids,at,change,disabled,Chart}:Props){
   const [manual,pick]=useState(false),[pair,select]=useState<Point>([1,1]),[reset,clear]=useState(false);
   const graph=t.mode==='画图',id=ids[0],saved=readRolls(at(id))??[];
   const from=t.from&&bookPlan(t.from);
@@ -63,7 +64,7 @@ function RecordThrows({tool:t,ids,at,change,disabled}:Props){
     from.parts[0].tool.mode==='游戏'&&from.groups[0]?.[0]&&from.page+'.'+from.groups[0][0];
   const copy=prev&&prev.split('.')[0]===id.split('.')[0]?readRolls(at(prev)):undefined;
   const {first,second,counts}=scoreFor(saved);
-  const n=saved.length,last=saved.at(-1),chart=trialChart(counts);
+  const n=saved.length,last=saved.at(-1),chart=graph&&trialChart(counts);
   function save(rolls:Point[]){
     if(disabled)return;
     clear(false);
@@ -107,7 +108,7 @@ function RecordThrows({tool:t,ids,at,change,disabled}:Props){
         {saved.map(([a,b],i)=><span key={i}>{i+1}. {a}＋{b}＝{a+b}</span>)}
       </div>
     </details>}
-    {graph&&<BarChartLab key={chart.step} tool={chart} id={ids[1]} paper={ids[1]}
+    {chart&&Chart&&<Chart key={chart.step} tool={chart} id={ids[1]} paper={ids[1]}
       groups={[ids]} disabled={disabled||!n} {...{at,change}} note={change}/>}
     {graph&&!n&&<div>先记录点数，再画条形图。没有出现的和也要记0。</div>}
   </>;

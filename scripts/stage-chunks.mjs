@@ -45,19 +45,24 @@ export function checkLessonChunks(raw) {
   const boards = new Set(children(drawing).map(file => raw[file].entryPoint));
   if (!boards.size) throw Error('作图画板缺少按需入口');
   const lazy = new Set([drawing, entryOf('math-paper/match'), entryOf('math-paper/links')]);
-  // 每种填绘格只取自己的控件。小数涂色可以复用等份图，不能连带载入分数涂色。
-  const shapes = entryOf('math-paper/shapes');
-  const fills = children(shapes);
-  if (!fills.length) throw Error('填绘控件缺少按需入口');
-  const fillInputs = new Set(fills.map(file => raw[file].entryPoint));
-  for (const root of [...extensions, ...fills]) {
-    for (const file of reachable(raw, root)) {
-      for (const [input, info] of Object.entries(raw[file].inputs)) {
-        if (info.bytesInOutput && input !== raw[root].entryPoint && fillInputs.has(input))
-          throw Error(raw[root].entryPoint + ' 提前加载了填绘控件 ' + input);
+  function checkControls(name, label, peers = []) {
+    const registry = entryOf('math-paper/' + name);
+    const controls = children(registry);
+    if (!controls.length) throw Error(label + '缺少按需入口');
+    const inputs = new Set(controls.map(file => raw[file].entryPoint));
+    for (const root of new Set([registry, ...peers, ...controls])) {
+      for (const file of reachable(raw, root)) {
+        for (const [input, info] of Object.entries(raw[file].inputs)) {
+          if (info.bytesInOutput && input !== raw[root].entryPoint && inputs.has(input))
+            throw Error(raw[root].entryPoint + ' 提前加载了' + label + ' ' + input);
+        }
       }
     }
   }
+  // 小数涂色可以复用等份图，不能连带载入分数涂色。
+  checkControls('shapes', '填绘控件', extensions);
+  // 投掷记录与作图分别加载。表格以外的调查笔记也会用到条形图。
+  checkControls('table', '表格控件');
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

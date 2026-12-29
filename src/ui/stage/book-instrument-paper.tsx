@@ -51,6 +51,7 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   columns: () => import('./math-paper/columns.tsx'),
   drawing: () => import('./math-paper/drawing.tsx'),
   shapes: () => import('./math-paper/shapes.tsx'),
+  table: () => import('./math-paper/table.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 

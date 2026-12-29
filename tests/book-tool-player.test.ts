@@ -6,9 +6,10 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
-import type { ShapeSlot } from '../src/schema/book-answer.ts';
+import type { ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
-import { answerViews, controlSideRoom, drawingNames, paperFeatures, shapeNames } from '../src/ui/stage/book-paper-features.ts';
+import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
+import { answerViews, controlSideRoom, drawingNames, paperFeatures, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -270,7 +271,37 @@ assert.deepEqual(paperCapabilities(topBottom), ['pairs']);
 assert.ok(!instrumentPaper([divide, topBottom]));
 assert.ok(controlSideRoom(fill('straight', ['trace', 'choice', 'choice'])));
 assert.deepEqual([dual, previous].flatMap(paperCapabilities), ['links']);
-let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0;
+// 读图旁的随书试做和表格本身独立。跨问作图只在用到对应控件的卷上加载。
+function table(layout: TableLayout, entries: TableSlot['entry'][], props: object = {}, trial = false): MathPart {
+  const row = withTool(layout, props, entries, trial);
+  const slots = entries.map((entry, i) => ({ name: 't' + (i + 1), codec: 'table@1', entry, label: row.blanks[i].label }));
+  return { ...row, answer: { version: 1, slots,
+    views: [{ kind: 'table', layout, bind: slots.map(s => s.name) }] } } as MathPart;
+}
+const game = table('diceTrial', ['rollPaper', 'digits', 'digits'], { mode: '游戏' });
+const chart = table('diceTrial', ['rollPaper', 'rollPaper'], { mode: '画图' });
+const paired = table('barChart', ['choice', 'choice'], {}, true);
+const tables = [paired, table('cashBook', Array(5).fill('decimalKeys')), table('numberWorkshop', ['ownNumber']),
+  table('zooMap', ['zooTrip']), table('chanceTable', Array(18).fill('choice')),
+  table('sampleLog', ['trialMarks', 'decimalKeys']), game, table('planting', ['treeRow', 'choice'])];
+assert.deepEqual(tables.flatMap(tableNames).sort(), [...tableLayouts].sort());
+for (const now of tables) {
+  const old = { ...now, answer: undefined };
+  assert.deepEqual(tableNames(now), tableNames(old));
+  assert.deepEqual(paperCapabilities(old), ['table']);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.equal(paperMode([now]), 'basic');
+}
+const tableMix = [paired, grid, question('tally', ['choice'], true), question('cashBook', [], false)];
+assert.equal(paperMode(tableMix), 'legacy');
+assert.ok(instrumentPaper(tableMix));
+assert.deepEqual(tableMix.flatMap(tableNames), ['barChart']);
+assert.deepEqual([paired, previous].flatMap(paperCapabilities), ['links']);
+assert.deepEqual(tableNames(chart), ['diceTrial', 'barChart']);
+assert.deepEqual(tableNames({ ...chart, answer: undefined }), ['diceTrial', 'barChart']);
+assert.deepEqual(tableNames(game), ['diceTrial']);
+let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
@@ -281,6 +312,7 @@ const controls = paperFeatures({
   columns: async () => { columnLoads++; return '竖式'; },
   drawing: async () => { drawingLoads++; return '作图'; },
   shapes: async () => { shapeLoads++; return '填绘'; },
+  table: async () => { tableLoads++; return '表格'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -322,6 +354,12 @@ assert.ok(!controls.ready(shapeMix));
 await controls.preload(shapeMix);
 assert.ok(controls.ready(shapeMix));
 assert.equal(shapeLoads, 1);
+assert.equal(tableLoads, 0);
+assert.ok(!controls.ready(tableMix));
+await controls.preload(tableMix);
+await controls.preload(tables);
+assert.ok(controls.ready([...tableMix, ...tables]));
+assert.equal(tableLoads, 1);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

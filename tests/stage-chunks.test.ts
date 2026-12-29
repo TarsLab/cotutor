@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
 import { shapeLayouts } from '../src/schema/book-math-shapes.ts';
+import { tableLayouts } from '../src/schema/book-math-table.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -39,6 +40,11 @@ const lessons = {
   'outline.js': entry('book-math-polygon'),
   'pieces.js': entry('book-math-pieces'),
   'color.js': entry('math-paper/color', 'pieces.js'),
+  'table.js': { ...entry('math-paper/table'), imports: [
+    { path: 'dice.js', kind: 'dynamic-import' }, { path: 'bar.js', kind: 'dynamic-import' },
+  ] },
+  'dice.js': entry('book-math-dice-trial'),
+  'bar.js': entry('book-math-bar-chart'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -65,13 +71,22 @@ for (const file of ['shapes.js', 'color.js', 'outline.js'] as const) {
   const imports = [...feature.imports, { path: 'shade.js', kind: 'import-statement' }];
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports } }), /提前加载了填绘控件/);
 }
+assert.throws(() => checkLessonChunks({ ...lessons, 'table.js': entry('math-paper/table') }), /表格控件缺少按需入口/);
+for (const file of ['table.js', 'dice.js'] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('graph', 'bar.js') }), /提前加载了表格控件/);
+}
 // 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
-const shapes = 'src/ui/stage/math-paper/shapes.tsx';
-const fills = buildSync({ entryPoints: [shapes], bundle: true, splitting: true, format: 'esm', outdir: 'out',
-  write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });
-const registry = Object.values(fills.metafile.outputs).find(o => o.entryPoint === shapes)!;
-const controls = registry.imports.filter(i => i.kind === 'dynamic-import').map(i => i.path);
-assert.equal(new Set(controls).size, shapeLayouts.length);
+for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts]] as const) {
+  const module = 'src/ui/stage/math-paper/' + name + '.tsx';
+  const built = buildSync({ entryPoints: [module], bundle: true, splitting: true, format: 'esm', outdir: 'out',
+    write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });
+  const registry = Object.values(built.metafile.outputs).find(o => o.entryPoint === module)!;
+  const controls = registry.imports.filter(i => i.kind === 'dynamic-import').map(i => i.path);
+  assert.equal(new Set(controls).size, layouts.length);
+}
 // 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张专用卷。
 const ray = buildSync({ entryPoints: ['src/ui/stage/math-paper/ray.tsx'], bundle: true,
   write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

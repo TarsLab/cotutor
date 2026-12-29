@@ -14,13 +14,14 @@ const { metafile } = buildSync({ entryPoints: [entry], bundle: true, packages: '
 // 局部制稿只允许声明、编辑版本、布局名与引用。没有任何画板实现、几何运算或整题验算器。
 assert.deepEqual(Object.keys(metafile.inputs).sort(), [
   'src/schema/book-answer-edit.ts', 'src/schema/book-answer.ts', 'src/schema/book-math-drawing.ts',
-  entry, 'src/schema/book-math-shapes.ts', 'src/schema/book-teaching-tool.ts',
+  entry, 'src/schema/book-math-shapes.ts', 'src/schema/book-math-table.ts', 'src/schema/book-teaching-tool.ts',
 ]);
 const lesson = buildSync({ entryPoints: ['src/schema/lesson.ts'], bundle: true, packages: 'external', write: false, metafile: true });
 assert.ok('src/schema/book-answer-edit.ts' in lesson.metafile.inputs);
 assert.ok(!('src/schema/book-answer.ts' in lesson.metafile.inputs));
 assert.ok(!('src/schema/book-math-drawing.ts' in lesson.metafile.inputs));
 assert.ok(!('src/schema/book-math-shapes.ts' in lesson.metafile.inputs));
+assert.ok(!('src/schema/book-math-table.ts' in lesson.metafile.inputs));
 
 const [legacy, question, watch] = source.activity.parts;
 assert.equal(instrumentPart.safeParse(legacy).success, false);

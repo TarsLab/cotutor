@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { COLUMN_LIMIT } from '../book-answer.ts';
+import { tableLayout, tableTrial } from '../book-math-table.ts';
 import { shapeLayout } from '../book-math-shapes.ts';
 import { drawingLayout } from '../book-math-drawing.ts';
 import { columnLayout } from '../book-math-columns.ts';
@@ -266,6 +267,12 @@ export const legacyPart = z.strictObject({
       return !calculator && !!coupled === paired && instrument.modes.length === 1 && drawingLayout(tool) === view.layout &&
         blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
           slot.codec === 'drawing@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
+    }
+    if (view.kind === 'table') {
+      return !calculator && (!coupled || tool.kind === 'planting') && tableLayout(tool, blanks) === view.layout &&
+        (instrument.modes.length === 1 || tableTrial(tool, blanks)) &&
+        blanks.length === answer.slots.length && answer.slots.every((slot, i) =>
+          slot.codec === 'table@1' && slot.entry === blanks[i].kind && slot.label === blanks[i].label);
     }
     if (coupled) return false;
     if (view.kind === 'shapes') {

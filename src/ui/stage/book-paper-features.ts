@@ -4,6 +4,7 @@
  */
 import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawing.ts';
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
+import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -27,6 +28,16 @@ export function shapeNames({ answer, blanks, tool }: MathPart): ShapeLayout[] {
   if (view) return view.kind === 'shapes' ? [view.layout] : [];
   const layout = shapeLayout(tool, blanks);
   return layout ? [layout] : [];
+}
+
+// 只有把实际投掷记录画成图的问，需要同时加载两件控件。只掷骰子和只读点数不取图表。
+export function tableNames({ answer, blanks, tool }: MathPart): TableLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view && view.kind !== 'table') return [];
+  const layout = view?.layout ?? tableLayouts.find(k => k === tool.kind);
+  if (!layout) return [];
+  return layout === 'diceTrial' && tool.kind === layout && tool.mode === '画图' ? [layout, 'barChart'] : [layout];
 }
 
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。

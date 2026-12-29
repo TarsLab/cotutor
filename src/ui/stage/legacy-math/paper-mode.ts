@@ -4,6 +4,7 @@
  */
 import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-part.ts';
 import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
+import { tableLayouts } from '../../../schema/book-math-table.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
@@ -27,9 +28,7 @@ const native = {
   select: [
     'spinDial', 'edgeSort', 'headingDial', 'campusMap', 'metricRank', 'triangleSort', 'overlay', 'turnSeries',
   ],
-  table: [
-    'chanceTable', 'numberWorkshop', 'zooMap', 'cashBook', 'sampleLog', 'diceTrial', 'planting', 'barChart',
-  ],
+  table: [...tableLayouts],
   notes: [
     'paperArea', 'pace', 'tunnel', 'areaStrip', 'localWeek', 'lunchTray', 'lunchPoll', 'twoKinds', 'batchScale',
   ],
@@ -120,8 +119,7 @@ export function instrumentPaper(parts: readonly MathPart[]) {
 export function embedded({ tool }: MathPart) {
   switch (tool.kind) {
     case 'spinDial': return tool.task.item === '花瓣' && tool.task.number === 1;
-    case 'cashBook': case 'decimalPuzzle': case 'chanceTable': case 'numberWorkshop':
-    case 'zooMap': case 'triangleSort': case 'overlay': case 'turnSeries': return true;
+    case 'decimalPuzzle': case 'triangleSort': case 'overlay': case 'turnSeries': return true;
     default: return false;
   }
 }
@@ -143,11 +141,11 @@ export function needsSideRoom(part: MathPart) {
 
 // 这些原笔由上方的整件教具写入，通用答格不再为它们添空白输入框。
 export const writtenByTool = new Set<MathBlank['kind']>([
-  'legPairs', 'paperArc', 'zooTrip', 'ownNumber', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
+  'legPairs', 'paperArc', 'landmarks', 'assembly', 'sliceLines', 'shapeLoops',
   'edgeGroups', 'setLine', 'pairPlot', 'sumGroups', 'formulaKeys', 'cubeMarks', 'factorCut', 'scalePoints',
   'decimalFill', 'rankCards', 'altitude', 'diagonals', 'columnSeat', 'axisMarks', 'latticeTrace', 'shiftPath',
   'pourMoves', 'lunchCodes', 'patternTiles', 'windowNumbers', 'rulerFoot', 'latticePath', 'paintedArea',
-  'tileDraft', 'trialMarks', 'chanceFill', 'rollPaper', 'treeRow', 'bladeInk', 'terms', 'baskets', 'cardMaximum',
+  'tileDraft', 'chanceFill', 'bladeInk', 'terms', 'baskets', 'cardMaximum',
   'deal', 'commands',
-  'barHeights', 'ray', 'segment', 'faces',
+  'ray', 'segment', 'faces',
 ]);

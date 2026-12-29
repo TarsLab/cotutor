@@ -90,7 +90,7 @@ const release: GuideRelease = { v: 2, title: '合成', source: sha256, extractor
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-sheet-'));
 try {
   await writeFile(join(dir, unit.sha256 + '.zones.json'), raw);
-  const files = new Map([view, judge, trial, index].map(f => [ref(f).sha256, f]));
+  const files = new Map([view, judge, trial].map(f => [ref(f).sha256, f]));
   const receive = async ({ sha256 }: { sha256: string }) => files.get(sha256)!;
   await prepareGuideTools(dir, pack, release, receive);
   const target = { page: 7, zone, start: 2 };

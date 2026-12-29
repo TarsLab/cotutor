@@ -1,4 +1,4 @@
-/** 整册脚本、教具和动景共用的内容缓存。只给缺失或损坏的对象取短链，验完字节才替换旧文件。 */
+/** 整册脚本、教具和动景共用的内容缓存。下载和本地重建都先核对清单，再原子替换损坏的对象。 */
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,6 +15,18 @@ export async function object(file: string, ref: File) {
   if (digest(data) === ref.sha256) return data;
 }
 
+async function replace(dir: string, name: string, data: Buffer) {
+  const tmp = join(dir, randomUUID() + '.tmp');
+  try { await writeFile(tmp, data, { flag: 'wx' }); await rename(tmp, join(dir, name)); }
+  finally { await rm(tmp, { force: true }); }
+}
+
+/** 即使本机已缓存同名对象，也必须证明本次从原稿还原的内容与签名一致。 */
+export async function cacheRebuilt(dir: string, name: string, ref: File, data: Buffer) {
+  if (data.length !== ref.bytes || digest(data) !== ref.sha256) throw Error('随书绑定与签名清单不符');
+  if (!await object(join(dir, name), ref)) await replace(dir, name, data);
+}
+
 export async function cacheFiles(dir: string, files: Map<string, File>, receive: ReceiveGuideClip) {
   await mkdir(dir, { recursive: true });
   if (!(await lstat(dir)).isDirectory()) throw new Error('随书对象目录无效');
@@ -26,9 +38,7 @@ export async function cacheFiles(dir: string, files: Map<string, File>, receive:
     for (const [name, ref] of batch) {
       const data = await receive(ref);
       if (data.length !== ref.bytes || digest(data) !== ref.sha256) throw new Error('随书文件下载校验失败');
-      const tmp = join(dir, randomUUID() + '.tmp');
-      try { await writeFile(tmp, data, { flag: 'wx' }); await rename(tmp, join(dir, name)); }
-      finally { await rm(tmp, { force: true }); }
+      await replace(dir, name, data);
     }
   }
 }

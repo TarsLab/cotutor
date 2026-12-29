@@ -45,7 +45,7 @@ export async function check([mode, pdf, input, next], keys) {
       return active();
     }
     const { units, tools } = cloud.first;
-    const old = await visit(cloud.first, [...units, ...tools.scripts, ...tools.indexes]);
+    const old = await visit(cloud.first, [...units, ...tools.scripts]);
     const ink = () => readSheet(service.workspace, source, page);
     if (ray) {
       const commit = execFileSync('git', ['rev-parse', '--verify', (process.env.GUIDE_NEXT_COMMIT || 'HEAD') + '^{commit}'],
@@ -56,7 +56,8 @@ export async function check([mode, pdf, input, next], keys) {
       const script = after.tools.scripts.find(s => s.id === 'ray-guide');
       const question = after.units.flatMap(u => u.parts.questions).find(q => q.page === page && q.zone === id);
       const index = after.tools.indexes.find(i => i.unit === 'angles');
-      const current = await visit(after, [question, script, index]);
+      assert.ok(index && !tools.indexes.some(i => i.sha256 === index.sha256));
+      const current = await visit(after, [question, script]);
       assert.notEqual(current, old);
       const tool = (generation, mode) => request('kid/textbook/tool', { b, generation, page, id, start: 0, slot: 'main', mode });
       const previous = tools.scripts.find(s => s.id === 'math-protractor');

@@ -1,7 +1,7 @@
 /** 只用临时签名密钥和合成稿。覆盖版本隔离、重建绑定、跨问拒收、缓存复用和坏件重补。 */
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guideProgramMessage, verifyGuidePrograms } from '../src/schema/guide-programs.ts';
@@ -52,25 +52,59 @@ const dir = await mkdtemp(join(tmpdir(), 'cotutor-tool-'));
 try {
   await writeFile(join(dir, unit.sha256 + '.zones.json'), raw);
   await assert.rejects(prepareGuidePrograms(dir, pack, [], base), /签名清单/);
-  const downloads: string[] = [];
-  const files = new Map([[scripts[0].sha256, script], [tools.indexes[0].sha256, index]]);
-  const receive = async ({ sha256 }: { sha256: string }) => { downloads.push(sha256); return files.get(sha256)!; };
+  const downloads: string[] = [], batches: string[][] = [];
+  const receive = async ({ sha256 }: { sha256: string }) => {
+    downloads.push(sha256);
+    assert.equal(sha256, scripts[0].sha256);
+    return script;
+  };
+  receive.prepare = async (files: { sha256: string }[]) => { batches.push(files.map(f => f.sha256)); };
+  const local = join(dir, 'tools', tools.indexes[0].sha256 + '.json');
   await prepareGuideTools(dir, pack, release, receive);
+  assert.deepEqual(await readFile(local), index);
+  const first = await stat(local);
   await prepareGuideTools(dir, pack, release, receive);
-  assert.deepEqual(downloads, [...files.keys()]);
+  assert.equal((await stat(local)).ino, first.ino);
+  assert.deepEqual(downloads.splice(0), [scripts[0].sha256]);
+  assert.deepEqual(batches.splice(0), [[scripts[0].sha256]]);
   const zone = pack.content.pages[0].zones[0] as Zone;
   const request = { page: 7, zone, start: 2, slot: 'frame', mode: 'paper' as const };
   assert.equal((await loadTeachingTool(dir, release, request))!.source, script.toString());
   for (const bad of [{ page: 8 }, { slot: 'other' }, { start: 0 }, { start: 4 }, { zone: { ...zone, teacher: undefined } }])
     assert.equal(await loadTeachingTool(dir, release, { ...request, ...bad }), undefined);
   const wrong = Buffer.from(index.toString().replace('拉一拉', '推一推'));
-  files.set(ref(wrong).sha256, wrong);
-  const changed = { ...tools, indexes: [{ unit: unit.id, ...ref(wrong) }] };
-  await assert.rejects(prepareGuideTools(dir, pack, { ...release, tools: changed }, receive), /绑定/);
+  // 同长度的坏件或丢件都不能在点题时放行。重新安装时从原单元修复，无须签发索引短链。
+  for (const damage of [
+    () => writeFile(local, wrong), () => rm(local),
+    async () => { await rm(local); await symlink(join(dir, unit.sha256 + '.zones.json'), local); },
+  ]) {
+    await damage();
+    await assert.rejects(checkToolFiles(dir, tools), /改动/);
+    await assert.rejects(loadTeachingTool(dir, release, request), /改动/);
+    await prepareGuideTools(dir, pack, release, receive);
+    assert.deepEqual(await readFile(local), index);
+    assert.equal((await loadTeachingTool(dir, release, request))!.source, script.toString());
+  }
+  // 签名和缓存彼此吻合也不够，索引必须由本次收到的原稿和脚本清单重建出来。
+  const other = join(dir, 'tools', ref(wrong).sha256 + '.json');
+  for (const entry of [ref(wrong), { ...ref(index), bytes: index.length - 1 }]) {
+    const changed = { ...release, tools: { ...tools, indexes: [{ unit: unit.id, ...entry }] } };
+    changed.programSignature = sign(null, guideProgramMessage(changed), privateKey).toString('base64');
+    verifyGuidePrograms(GuideReleaseSchema.parse(changed), publicKey);
+    await assert.rejects(prepareGuideTools(dir, pack, changed, receive), /绑定/);
+    await assert.rejects(stat(other), { code: 'ENOENT' });
+    await writeFile(other, wrong);
+    await assert.rejects(prepareGuideTools(dir, pack, changed, receive), /绑定/);
+    await rm(other);
+    assert.deepEqual(await readFile(local), index);
+  }
+  await assert.rejects(prepareGuideTools(dir, pack, { ...release, tools: { ...tools, indexes: [] } }, receive), /绑定/);
+  assert.deepEqual(batches, []);
+  assert.deepEqual(downloads, []);
   await writeFile(join(dir, 'tools', scripts[0].sha256 + '.js'), Buffer.alloc(script.length));
   await assert.rejects(checkToolFiles(dir, tools), /改动/);
   await assert.rejects(loadTeachingTool(dir, release, request), /改动/);
-  downloads.length = 0;
   await prepareGuideTools(dir, pack, release, receive);
   assert.deepEqual(downloads, [scripts[0].sha256]);
+  assert.deepEqual(batches, [[scripts[0].sha256]]);
 } finally { await rm(dir, { recursive: true, force: true }); }

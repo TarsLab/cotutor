@@ -10,7 +10,7 @@ import type { GuideRelease, PackedPage, PackedZone, Zone, ZonePack } from '../sc
 import type { GuideTools } from '../schema/textbook-guides.ts';
 import type { TeachingToolRef } from '../schema/book-teaching-tool.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
-import { cacheFiles, object } from './textbook-guide-files.ts';
+import { cacheFiles, cacheRebuilt, object } from './textbook-guide-files.ts';
 import { guideQuestionBytes } from './textbook-guide-parts.ts';
 import { guideAnchor, parseZonePack } from './textbook-pack.ts';
 
@@ -90,9 +90,14 @@ export function toolIndex(unit: string, pack: ZonePack, scripts: GuideTools['scr
 }
 
 type File = { sha256: string; bytes: number };
-export function toolFiles(tools: GuideTools) {
+function scriptFiles(tools: GuideTools) {
   const files = new Map<string, File>();
   for (const { sha256, bytes } of tools.scripts) files.set(sha256 + '.js', { sha256, bytes });
+  return files;
+}
+
+export function toolFiles(tools: GuideTools) {
+  const files = scriptFiles(tools);
   for (const { sha256, bytes } of tools.indexes) files.set(sha256 + '.json', { sha256, bytes });
   return files;
 }
@@ -118,12 +123,11 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
   const ids = new Map(toolScripts(pack).map(s => [s.id, s.api]));
   if (ids.size !== tools.scripts.length || tools.scripts.some(s => ids.get(s.id) !== s.api))
     throw Error('随书教具清单与本册引用不符');
-  const dir = join(objects, 'tools');
-  await cacheFiles(dir, toolFiles(tools), receive);
   const privateIds = new Set(slots(pack).filter(s => s.ref.modes[0] === 'judge').map(s => s.ref.id));
   const hidden = new Set(tools.scripts.filter(s => privateIds.has(s.id)).map(s => s.sha256));
   if (tools.scripts.some(s => !privateIds.has(s.id) && hidden.has(s.sha256))) throw Error('判据不能同时作为公开脚本');
-  await checkToolFiles(objects, tools);
+  const dir = join(objects, 'tools');
+  await cacheFiles(dir, scriptFiles(tools), receive);
   const seen = new Set<string>();
   for (const unit of release.units) {
     const raw = await required(objects, unit.sha256 + '.zones.json', unit);
@@ -131,15 +135,18 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
     const expected = toolIndex(unit.id, original, tools.scripts);
     const index = tools.indexes.find(i => i.unit === unit.id);
     if (original.content.source.sha256 !== release.source || original.content.extractor !== release.extractor ||
-        (index ? !expected?.equals(await required(dir, index.sha256 + '.json', index)) : expected))
+        !!index !== !!expected)
       throw Error('随书教具绑定与本版单元不符');
-    if (!expected) continue;
+    if (!expected || !index) continue;
+    // 签名仍覆盖完整索引。由本代原单元逐字生成，首装、更新和修复均无需另取短链。
+    await cacheRebuilt(dir, index.sha256 + '.json', index, expected);
     for (const { sheet, q, start, ref } of slots(original)) {
       const key = JSON.stringify([sheet.page, q.id, start, ref.slot]);
       if (seen.has(key)) throw Error('随书教具跨单元重复绑定');
       seen.add(key);
     }
   }
+  await checkToolFiles(objects, tools);
 }
 
 export type ToolRequest = { page: number; zone: Zone; start: number; slot: string; mode: 'guide' | 'paper' | 'answer' };

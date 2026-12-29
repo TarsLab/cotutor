@@ -15,11 +15,10 @@ import { bookMember } from './_book-guide-member.mjs';
 import { mixedApi } from './_mixed-book-probe.mjs';
 import { loadWorkspace } from '../src/app/workspace.ts';
 import { installedZonesDir, guideObjectsDir } from '../src/memory/textbook-disk.ts';
-import { toolFiles } from '../src/memory/textbook-guide-tools.ts';
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const hash = data => createHash('sha256').update(data).digest('hex');
-const objects = r => [...r.units, ...r.audio ?? [], ...r.programs ?? [], ...toolFiles(r.tools).values()];
+const objects = r => [...r.units, ...r.audio ?? [], ...r.programs ?? [], ...r.tools.scripts];
 
 export async function check([, pdf, input, updated], keys) {
   const b = basename(pdf), first = read(join(input, 'report.json')), next = read(join(updated, 'report.json'));
@@ -31,7 +30,9 @@ export async function check([, pdf, input, updated], keys) {
   const before = new Set(objects(first).map(r => r.sha256));
   const changes = objects(next).filter(r => !before.has(r.sha256));
   const [script, ...rest] = next.tools.scripts.filter(r => !before.has(r.sha256));
-  assert.ok(script && !rest.length && changes.length > 1);
+  assert.ok(script && !rest.length);
+  assert.deepEqual(changes, [script]);
+  assert.notDeepEqual(next.tools.indexes, first.tools.indexes);
   const bindings = first.tools.indexes.flatMap(ref => read(join(input, 'tools', ref.sha256 + '.json')).bindings)
     .filter(row => row.id === script.id).sort((a, b) => a.start - b.start);
   const slots = bindings.map(({ page, zone: id, start, slot }) => ({ b, page, id, start, slot }));
@@ -98,6 +99,16 @@ export async function check([, pdf, input, updated], keys) {
     await refused(a, { known: original.sha256 });
     await service.setTextbookEnabled(true);
     const oldFile = join(guideObjectsDir(service.workspace, source), 'tools', original.sha256 + '.js');
+    const unit = first.units.find(u => u.parts.questions.some(q => q.page === main.page && q.zone === main.id));
+    const index = first.tools.indexes.find(i => i.unit === unit.id);
+    const at = join(guideObjectsDir(service.workspace, source), 'tools', index.sha256 + '.json');
+    writeFileSync(at, Buffer.alloc(index.bytes));
+    await refused(a);
+    await visit();
+    files('从本机单元重建损坏的索引', []);
+    assert.equal(active(), a);
+    assert.deepEqual(readFileSync(at), readFileSync(join(input, 'tools', index.sha256 + '.json')));
+    assert.equal((await tool(a)).source, original.source);
     writeFileSync(oldFile, 'damaged');
     await refused(a);
     await visit();

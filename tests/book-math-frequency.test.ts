@@ -1,8 +1,8 @@
 /** 按原始记录核对分段表，覆盖边界、空栏、同值及同一个成绩按两组不同标准查表。 */
 import assert from 'node:assert/strict';
-import { binIndex,binCounts,combinedCounts,limitsOf,type Frequency } from '../src/schema/book-math-frequency.ts';
-import { frequencyProblem,frequencyTool } from '../src/schema/book-math-frequency-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { binIndex,binCounts,combinedCounts,limitsOf,type Frequency } from '../src/schema/legacy-math/frequency.ts';
+import { frequencyProblem,frequencyTool } from '../src/schema/legacy-math/frequency-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const left={name:'甲',limits:[38,108,124],data:[108]};
 const right={name:'乙',limits:[33,103,115],data:[108]};
 const names=['甲等','乙等','丙等','丁等'];

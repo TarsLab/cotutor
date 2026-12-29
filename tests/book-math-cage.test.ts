@@ -1,7 +1,7 @@
 /** 不固定兔的位置。枚举小图和可行头脚数，核对假设、添腿、抬脚和非法笔迹。 */
 import assert from 'node:assert/strict';
-import {cageTableDemo,cageColumns,cageDemo,cageInk,cagePlace,cageStart,cageValue,legPairsMark,putRabbits,readCage,solveCage} from '../src/schema/book-math-cage.ts';
-import {cageProblem,cageTool,cageTableProblem,cageTableTool} from '../src/schema/book-math-cage-source.ts';
+import {cageTableDemo,cageColumns,cageDemo,cageInk,cagePlace,cageStart,cageValue,legPairsMark,putRabbits,readCage,solveCage} from '../src/schema/legacy-math/cage.ts';
+import {cageProblem,cageTool,cageTableProblem,cageTableTool} from '../src/schema/legacy-math/cage-source.ts';
 
 let checked=0;
 for(const mode of ['全鸡','全兔','添脚','抬脚'] as const)for(let n=3;n<=40;n++)for(let r=mode==='添脚'?2:1;r<n;r++){

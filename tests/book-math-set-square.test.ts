@@ -1,8 +1,8 @@
 /** 过直线上点、线外点、斜线与平行线。检查可重复定位、选边以及自由落笔时的重合。 */
 import assert from 'node:assert/strict';
-import {between} from '../src/schema/book-math-straight.ts';
-import {setSquareTool,setSquareProblem} from '../src/schema/book-math-set-square-source.ts';
-import {readSquare,setLineMark,squareDemo,squareInk,squareModel,squareResult,traceLeg,type SetSquare} from '../src/schema/book-math-set-square.ts';
+import {between} from '../src/schema/legacy-math/straight.ts';
+import {setSquareTool,setSquareProblem} from '../src/schema/legacy-math/set-square-source.ts';
+import {readSquare,setLineMark,squareDemo,squareInk,squareModel,squareResult,traceLeg,type SetSquare} from '../src/schema/legacy-math/set-square.ts';
 
 const cases:SetSquare[]=[
   {kind:'setSquare',mode:'垂线',base:[[250,50],[510,300]],point:[475,80]},

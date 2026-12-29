@@ -1,8 +1,8 @@
 /** 用独立的十进制整数分母和原题逐格核对小数乘法，尤其是原有零、前补零和进位。 */
 import assert from 'node:assert/strict';
-import { decimalProductProblem, decimalProductTool } from '../src/schema/book-math-decimal-product-source.ts';
-import { decimalWork, multiplyDecimals, partialProducts, type DecimalProduct } from '../src/schema/book-math-decimal-product.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { decimalProductProblem, decimalProductTool } from '../src/schema/legacy-math/decimal-product-source.ts';
+import { decimalWork, multiplyDecimals, partialProducts, type DecimalProduct } from '../src/schema/legacy-math/decimal-product.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 function check(a: string, b: string, expected: string[], extra: Partial<DecimalProduct> = {}) {
   const t = decimalProductTool.parse({kind:'decimalProduct',mode:'算积',a,b,...extra});

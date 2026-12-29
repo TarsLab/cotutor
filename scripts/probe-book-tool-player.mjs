@@ -66,14 +66,14 @@ const trialSource = `({picture,part,event,state,params}) => {
 }`;
 const { outputFiles } = await build({
   plugins: [{name: 'load-check', setup(b) {
-    b.onLoad({ filter: /(?:book-(?:math-lesson-picture|instrument-paper|lesson-picture)|math-paper\/\w+)\.tsx$/ }, async ({path}) => ({
+    b.onLoad({ filter: /(?:book-(?:instrument-paper|lesson-picture|sheet-row)|legacy-math\/(?:lesson-picture|paper|controls\/\w+))\.tsx$/ }, async ({path}) => ({
       loader: 'tsx', contents: await readFile(path, 'utf8') + '\n(globalThis.panels ??= []).push(' + JSON.stringify(path.split('/').at(-1)) + ')',
     }));
   }}],
   loader: { '.css': 'empty' },
   stdin: { resolveDir: process.cwd(), loader: 'jsx', contents: `
     import { useState } from 'react';
-    import { usePaperModule } from './src/ui/stage/book-math-modules.ts';
+    import { usePaperModule } from './src/ui/stage/book-lesson-modules.ts';
     import { createRoot } from 'react-dom/client';
     import { bindBookActivities } from './src/schema/book-activity.ts';
     import { LessonGuide } from './src/ui/stage/book-lesson-entry.tsx';
@@ -324,17 +324,17 @@ try {
   await row(3).locator('[data-paper-cell]').first().click();
   await row(3).getByRole('button', {name:'3',exact:true}).click();
   assert.ok(await page.evaluate(() => window.answers[4]?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','paper.tsx']);
   await page.evaluate(() => window.sheet(0));
   await row(1).getByRole('button', {name:'7',exact:true}).click();
   await row(0).getByRole('button', {name:'右'}).click();
   assert.ok(await page.evaluate(() => window.answers.c?.length && window.answers.a?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','calculator.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','paper.tsx','calculator.tsx']);
   await page.evaluate(() => window.sheet(1));
   await row(0).locator('.bk-math-pair').waitFor();
   assert.equal(await row(0).locator('[data-digit]').count(), 2);
   assert.deepEqual(await page.evaluate(() => window.answers), {});
-  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-instrument-paper.tsx','calculator.tsx','pairs.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-instrument-paper.tsx','paper.tsx','calculator.tsx','pairs.tsx']);
   await page.evaluate(() => window.sheet(2));
   await row(0).getByRole('button', {name:'试摆小棒'}).click();
   await row(0).getByRole('button', {name:'往中间转'}).click();

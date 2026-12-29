@@ -1,8 +1,8 @@
 /** 拼式验收覆盖同值不同解、未完成重开、顺序敏感的图形代入和分母为零。 */
 import assert from 'node:assert/strict';
-import {formulaInk,formulaKeysMark,formulaMatches,formulaSample,type MakeFormula} from '../src/schema/book-math-make-formula.ts';
-import {makeFormulaTool,makeFormulaProblem} from '../src/schema/book-math-make-formula-source.ts';
-import {gradeMathBlank} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {formulaInk,formulaKeysMark,formulaMatches,formulaSample,type MakeFormula} from '../src/schema/legacy-math/make-formula.ts';
+import {makeFormulaTool,makeFormulaProblem} from '../src/schema/legacy-math/make-formula-source.ts';
+import {gradeMathBlank} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 
 const game=makeFormulaTool.parse({kind:'makeFormula',cards:'6234',target:24});

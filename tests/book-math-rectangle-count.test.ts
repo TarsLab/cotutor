@@ -1,7 +1,7 @@
 /** 射线端点可以取交点或对角的顶点。穷举后还要检查四个合成直角、四个跨越两小块的大三角形。 */
 import assert from 'node:assert/strict';
-import {angleTypes,figureAt,rectWork} from '../src/schema/book-math-rectangle-count.ts';
-import {rectangleCountProblem} from '../src/schema/book-math-rectangle-count-source.ts';
+import {angleTypes,figureAt,rectWork} from '../src/schema/legacy-math/rectangle-count.ts';
+import {rectangleCountProblem} from '../src/schema/legacy-math/rectangle-count-source.ts';
 const blanks=['角','三角形'].map(label=>({kind:'digits' as const,label}));
 for(const [i,angle] of angleTypes.entries()){
   const t={kind:'rectangleCount' as const,angle};

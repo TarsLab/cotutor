@@ -1,9 +1,9 @@
 /** 整个滑动范围内每根杆的长度不变。固定底边后，三角形和装了斜撑的四边形都不应被拉歪。 */
 import assert from 'node:assert/strict';
-import {frameState,frameAnswer,type BraceFrame} from '../src/schema/book-math-brace-frame.ts';
-import {braceFrameProblem} from '../src/schema/book-math-brace-frame-source.ts';
-import {between} from '../src/schema/book-math-straight.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {frameState,frameAnswer,type BraceFrame} from '../src/schema/legacy-math/brace-frame.ts';
+import {braceFrameProblem} from '../src/schema/legacy-math/brace-frame-source.ts';
+import {between} from '../src/schema/legacy-math/straight.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const mode of ['小棒','围栏'] as const){
   const t:BraceFrame={kind:'braceFrame',mode};
   const {choices,line,key}=frameAnswer(t),b={kind:'choice' as const,choices,label:'哪一个'};

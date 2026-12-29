@@ -1,11 +1,11 @@
 /** 检查七巧板的七块恰好铺满原正方形。平移比角不缩放板子，两块小板沿等长直角边拼合。 */
 import assert from 'node:assert/strict';
 import type { Point } from '../src/schema/book-lesson-story.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { directionSize } from '../src/schema/book-math-angle.ts';
-import { between } from '../src/schema/book-math-straight.ts';
-import { centerOf, compareTiles, pairTiles, puzzle, tileNames, type Tangram } from '../src/schema/book-math-tangram.ts';
-import { tangramProblem } from '../src/schema/book-math-tangram-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { directionSize } from '../src/schema/legacy-math/angle.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
+import { centerOf, compareTiles, pairTiles, puzzle, tileNames, type Tangram } from '../src/schema/legacy-math/tangram.ts';
+import { tangramProblem } from '../src/schema/legacy-math/tangram-source.ts';
 
 const cross=(p:Point,q:Point,r:Point)=>(p[0]-r[0])*(q[1]-r[1])-(p[1]-r[1])*(q[0]-r[0]);
 const contains=(ps:Point[],r:Point)=>{

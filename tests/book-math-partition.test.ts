@@ -1,8 +1,8 @@
 /** 按整分米等分的画纸。检查反向、乱序、误分八块、越界和重复落笔。 */
 import assert from 'node:assert/strict';
-import { mathMark,mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { partitionProblem,partitionTool } from '../src/schema/book-math-partition-source.ts';
-import { partitionCuts,readDividers,type Partition,type Dividers } from '../src/schema/book-math-partition.ts';
+import { mathMark,mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { partitionProblem,partitionTool } from '../src/schema/legacy-math/partition-source.ts';
+import { partitionCuts,readDividers,type Partition,type Dividers } from '../src/schema/legacy-math/partition.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 
 const tool:Partition={kind:'partition',width:20,height:10,length:5,pieces:8};

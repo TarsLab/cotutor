@@ -1,10 +1,10 @@
 /** 用真实的轴向和相对位置核对观察图，不把左看、右看和从右侧俯视混在一起。 */
 import assert from 'node:assert/strict';
-import { houseFaces } from '../src/schema/book-math-house.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { observeProblem } from '../src/schema/book-math-observe-source.ts';
-import { dieValue, looking, observeDemo, shapeOutline, sight, type Observe, type Place } from '../src/schema/book-math-observe.ts';
-import { dot, viewAxes, projection, front, right, down, type Vec } from '../src/schema/book-math-space.ts';
+import { houseFaces } from '../src/schema/legacy-math/house.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { observeProblem } from '../src/schema/legacy-math/observe-source.ts';
+import { dieValue, looking, observeDemo, shapeOutline, sight, type Observe, type Place } from '../src/schema/legacy-math/observe.ts';
+import { dot, viewAxes, projection, front, right, down, type Vec } from '../src/schema/legacy-math/space.ts';
 
 const nearly=(x:number,y:number)=>Math.abs(x-y)<1e-7;
 const places:Place[]=['前','右','后','左','上','下'];

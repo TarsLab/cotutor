@@ -1,8 +1,8 @@
 /** 班级最喜欢的六种方案可能没有全菜单蛋白质最多的那份，也可能并列。原记录、画条和选择分别回读。 */
 import assert from 'node:assert/strict';
-import {barInk,chartSlots} from '../src/schema/book-math-bar-chart.ts';
-import {lunchPollTool} from '../src/schema/book-math-lunch-poll-source.ts';
-import {pollChart,pollInk,readPoll,pollSummary,pollEntry} from '../src/schema/book-math-lunch-poll.ts';
+import {barInk,chartSlots} from '../src/schema/legacy-math/bar-chart.ts';
+import {lunchPollTool} from '../src/schema/legacy-math/lunch-poll-source.ts';
+import {pollChart,pollInk,readPoll,pollSummary,pollEntry} from '../src/schema/legacy-math/lunch-poll.ts';
 const dishes=[['炸鸡排',1254,19,20],['西红柿炒鸡蛋',899,15,11],['香菇油菜',911,11,7],['糖醋鱼块',2112,18,14],['家常豆腐',1020,16,13],['香菜冬瓜',564,7,1],['宫保鸡丁',1033,18,7],['土豆炖牛肉',1095,23,16],['韭菜炒豆芽',497,12,3]];
 const rules={dishes,minHeat:2926,maxFat:50};
 const tool=lunchPollTool.parse({kind:'lunchPoll',...rules});

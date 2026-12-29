@@ -8,7 +8,7 @@ import { checkedActivityIndex } from '../src/memory/textbook-activity-index.ts';
 import { toolIndex, toolScripts } from '../src/memory/textbook-guide-tools.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
-import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
+import { gradeMathBlank } from '../src/runtime/journal/legacy-math/grade.ts';
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';

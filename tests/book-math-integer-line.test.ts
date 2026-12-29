@@ -1,8 +1,8 @@
 /** 大数跨过千万时，数区间、换起点和上下排原格顺序不能混。 */
 import assert from 'node:assert/strict';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { integerLineTool,integerLineProblem } from '../src/schema/book-math-integer-line-source.ts';
-import { lineBase, lineDemo, lineStep, integerLineRevealed, type IntegerLine } from '../src/schema/book-math-integer-line.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { integerLineTool,integerLineProblem } from '../src/schema/legacy-math/integer-line-source.ts';
+import { lineBase, lineDemo, lineStep, integerLineRevealed, type IntegerLine } from '../src/schema/legacy-math/integer-line.ts';
 
 const t:IntegerLine={kind:'integerLine', known:[[0,9900000],[3,9930000],[7,9970000]],above:[1,5,8,11],below:[10,13]};
 assert.ok(integerLineTool.safeParse(t).success);

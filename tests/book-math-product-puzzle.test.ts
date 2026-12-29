@@ -1,9 +1,9 @@
 /** 乘法谜覆盖书上两题、歧义、缺位、错位、重复揭示以及答卷不提前出现的数字。 */
 import assert from 'node:assert/strict';
-import { puzzleSlots, puzzleRevealed } from '../src/schema/book-math-division-puzzle.ts';
-import { solveProduct, type ProductPuzzle } from '../src/schema/book-math-product-puzzle.ts';
-import { productPuzzleProblem } from '../src/schema/book-math-product-puzzle-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { puzzleSlots, puzzleRevealed } from '../src/schema/legacy-math/division-puzzle.ts';
+import { solveProduct, type ProductPuzzle } from '../src/schema/legacy-math/product-puzzle.ts';
+import { productPuzzleProblem } from '../src/schema/legacy-math/product-puzzle-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const a:ProductPuzzle = {kind:'productPuzzle',rows:['··4□','··□6','·□□0','□□5·','3□□□'],
   order:[[0],[2,3],[1],[4,5],[6,7,8]]};

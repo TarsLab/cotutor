@@ -1,8 +1,8 @@
 /** 各次展开都应满足一层半个、相邻两层拼成一只。 */
 import assert from 'node:assert/strict';
-import {stripWork} from '../src/schema/book-math-fold-strip.ts';
-import {foldStripProblem} from '../src/schema/book-math-fold-strip-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {stripWork} from '../src/schema/legacy-math/fold-strip.ts';
+import {foldStripProblem} from '../src/schema/legacy-math/fold-strip-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const folds of [1,2,3,4]){
   const tool={kind:'foldStrip' as const,folds};
   const {layers,count,demo,keys}=stripWork(tool);

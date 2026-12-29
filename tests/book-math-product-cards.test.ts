@@ -1,8 +1,8 @@
 /** 对照所有合法排列逐套验最大积和并列解。中途换屏、首位零、重用、越界、未选中不算已答。 */
 import assert from 'node:assert/strict';
-import {cardCases,cardMaximumMark,pickInk,productOf,readPicks} from '../src/schema/book-math-product-cards.ts';
-import {productCardsTool} from '../src/schema/book-math-product-cards-source.ts';
-import {mathMark} from '../src/schema/book-math-lesson.ts';
+import {cardCases,cardMaximumMark,pickInk,productOf,readPicks} from '../src/schema/legacy-math/product-cards.ts';
+import {productCardsTool} from '../src/schema/legacy-math/product-cards-source.ts';
+import {mathMark} from '../src/schema/legacy-math/model.ts';
 
 function permute(s:string):string[] {
   return s?[...s].flatMap(d=>permute(s.replace(d,'')).map(rest=>d+rest)):[''];

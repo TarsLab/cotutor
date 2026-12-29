@@ -1,8 +1,8 @@
 /** 一格和十格要分清。逐项比较每个十等份、百等份，把整米、整元加回时不能挤掉占位零。 */
 import assert from 'node:assert/strict';
-import { smallUnit,unitsNumber,unitCenter,type DecimalUnits } from '../src/schema/book-math-decimal-units.ts';
-import { decimalUnitsTool,decimalUnitsProblem } from '../src/schema/book-math-decimal-units-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { smallUnit,unitsNumber,unitCenter,type DecimalUnits } from '../src/schema/legacy-math/decimal-units.ts';
+import { decimalUnitsTool,decimalUnitsProblem } from '../src/schema/legacy-math/decimal-units-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const fields=['digits','digits','expression','expression'].map(kind=>({kind:kind as 'digits'|'expression',label:'格'}));
 let count=0;

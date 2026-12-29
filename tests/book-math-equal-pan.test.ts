@@ -1,7 +1,7 @@
 /** 逐种测试两边同算与只动一边。作答校验逆运算的选择、非零除数和有限小数解。 */
 import assert from 'node:assert/strict';
-import {equalPanWork,panState,panActions,type EqualPan} from '../src/schema/book-math-equal-pan.ts';
-import {equalPanTool,equalPanProblem} from '../src/schema/book-math-equal-pan-source.ts';
+import {equalPanWork,panState,panActions,type EqualPan} from '../src/schema/legacy-math/equal-pan.ts';
+import {equalPanTool,equalPanProblem} from '../src/schema/legacy-math/equal-pan-source.ts';
 for(const [op,n,total,v] of [['+','25','37','12'],['−','25','37','62'],['×','6','9','1.5'],['÷','6','9','54']] as const){
   const t:EqualPan={kind:'equalPan',letter:'m',op,n,total},w=equalPanWork(t);
   assert.equal(w.value,v);

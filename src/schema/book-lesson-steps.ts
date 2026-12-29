@@ -7,9 +7,9 @@ import {
   arrayLayout, arraySlot, berryX, columnX, columnY, gateX, lotusX, objectX, petalPoint, sourceX, trayPitch, trayX, triangle, weekY,
 } from './book-lesson-geometry.ts';
 export * from './book-lesson-geometry.ts';
-import { mathRevealed } from './book-math-reveal.ts';
-import type { MathPicture } from './book-math-part.ts';
-import { mathDrawing } from './legacy-math/book-math-lesson.ts';
+import { mathRevealed } from './book-lesson-reveal.ts';
+import type { MathPicture } from './book-lesson-part.ts';
+import { mathDrawing } from './legacy-math/lesson.ts';
 import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
 import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';

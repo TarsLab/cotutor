@@ -4,7 +4,7 @@
  * 通过整帧校验后才挂载或落笔，失败时保留此前的原笔。
  */
 import type { BookInk } from './lesson.ts';
-import type { MathPart } from './book-math-part.ts';
+import type { MathPart } from './book-lesson-part.ts';
 import { sheetRecord } from './book-sheet-record.ts';
 
 type Ink = BookInk['ink'];

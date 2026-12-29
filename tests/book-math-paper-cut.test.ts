@@ -1,8 +1,8 @@
 /** 方纸的上下剪角，展开后分别出现中间孔和边缘缺口。纸人的手要碰到相邻一层。 */
 import assert from 'node:assert/strict';
-import { cutView,cutPattern,paperLayers,type Cutout } from '../src/schema/book-math-paper-cut.ts';
-import { cutoutProblem } from '../src/schema/book-math-paper-cut-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { cutView,cutPattern,paperLayers,type Cutout } from '../src/schema/legacy-math/paper-cut.ts';
+import { cutoutProblem } from '../src/schema/legacy-math/paper-cut-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const cut=(model:Cutout['model']):Cutout=>({kind:'paperCut',model});
 for (const m of ['upper','lower','pair','one','apart','ring'] as const) {

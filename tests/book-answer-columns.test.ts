@@ -8,8 +8,8 @@ import { answerScopes } from '../src/runtime/journal/book-answer.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { AnswerCheckSchema, AnswerSchema, COLUMNS_MIN_VERSION, packAnswerMinimum } from '../src/schema/book-answer.ts';
-import { columnLayout } from '../src/schema/book-math-columns.ts';
-import { mathLessonKeys, mathPart } from '../src/schema/book-math-lesson-source.ts';
+import { columnLayout } from '../src/schema/legacy-math/columns.ts';
+import { mathLessonKeys, mathPart } from '../src/schema/book-lesson-material.ts';
 import type { ZonePage } from '../src/schema/index.ts';
 import { compile, sha256, source, stage, zone } from './_book-teaching-tool.ts';
 

@@ -1,7 +1,7 @@
 /** 覆盖比随轮廓复核。擦边允许两种判断，整格与零头算式必须按这张图来，种植方案要覆盖全部格子。 */
 import assert from 'node:assert/strict';
-import {paintAreaInk,readPaintArea,coverage,paintWork,paintMismatch,paintedAreaMark,type AreaPaint} from '../src/schema/book-math-area-paint.ts';
-import {areaPaintTool} from '../src/schema/book-math-area-paint-source.ts';
+import {paintAreaInk,readPaintArea,coverage,paintWork,paintMismatch,paintedAreaMark,type AreaPaint} from '../src/schema/legacy-math/area-paint.ts';
+import {areaPaintTool} from '../src/schema/legacy-math/area-paint-source.ts';
 const t:AreaPaint={kind:'areaPaint',width:4,height:4,mode:'估算',unit:'平方米',outlines:[
   [[0,0],[3.5,0],[3.5,4],[0,4]],[[1,1],[2,1],[2,3],[1,3]]
 ]};

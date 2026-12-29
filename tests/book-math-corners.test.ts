@@ -1,9 +1,9 @@
 /** 用同一顶点上的四条射线、四边形的对角线、分开的角和曲线检查标角与计数。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { cornerList, cornerPlace, cornerDemo, cornerTargets, tagInk, readTags, tagAnswers, noCorners, type Corners, type Tags } from '../src/schema/book-math-corners.ts';
-import { cornersTool, cornersProblem } from '../src/schema/book-math-corners-source.ts';
-import { kinds } from '../src/schema/book-math-angle.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { cornerList, cornerPlace, cornerDemo, cornerTargets, tagInk, readTags, tagAnswers, noCorners, type Corners, type Tags } from '../src/schema/legacy-math/corners.ts';
+import { cornersTool, cornersProblem } from '../src/schema/legacy-math/corners-source.ts';
+import { kinds } from '../src/schema/legacy-math/angle.ts';
 
 const rays:Corners={kind:'corners',mode:'数角',points:[[301,282],[200,60],[404,60],[565,118],[594,282]],edges:[[0,1],[0,2],[0,3],[0,4]]};
 const quad:Corners={...rays,points:[[156,68],[577,68],[464,272],[259,272]],edges:[[0,1],[1,2],[2,3],[3,0],[0,2]]};

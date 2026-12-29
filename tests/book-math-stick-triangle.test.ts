@@ -1,9 +1,9 @@
 /** 检查转动全过程的棒长，区分能围成、平铺和两端够不着。六根棒按可用根数取，重复的组合只算一次。 */
 import assert from 'node:assert/strict';
-import {between} from '../src/schema/book-math-straight.ts';
-import {rodPose,stickWork} from '../src/schema/book-math-stick-triangle.ts';
-import {stickTriangleProblem,stickTriangleTool} from '../src/schema/book-math-stick-triangle-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {between} from '../src/schema/legacy-math/straight.ts';
+import {rodPose,stickWork} from '../src/schema/legacy-math/stick-triangle.ts';
+import {stickTriangleProblem,stickTriangleTool} from '../src/schema/legacy-math/stick-triangle-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(let i=1;i<=12;i++)for(let j=1;j<=12;j++)for(let k=1;k<=12;k++)for(let s=0;s<=10;s++){
   const {a,b,c,start,end,left,right,can,scale}=rodPose([i,j,k],s/10);
   assert.equal(can,i+j>k&&j+k>i&&k+i>j);

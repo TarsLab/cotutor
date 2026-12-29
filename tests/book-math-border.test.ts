@@ -1,9 +1,9 @@
 /** 逐段定位测试覆盖直边和曲边。曲线拉直过程中不能改变绳长，边线不代表面积。 */
 import assert from 'node:assert/strict';
-import {outlines,edgeParts,edgeInk,edgeLength,paintMark,thread,nearestEdge,readPaint,type Paint} from '../src/schema/book-math-border.ts';
-import { mathMark,mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { borderProblem,borderTool } from '../src/schema/book-math-border-source.ts';
-import { along,between } from '../src/schema/book-math-straight.ts';
+import {outlines,edgeParts,edgeInk,edgeLength,paintMark,thread,nearestEdge,readPaint,type Paint} from '../src/schema/legacy-math/border.ts';
+import { mathMark,mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { borderProblem,borderTool } from '../src/schema/legacy-math/border-source.ts';
+import { along,between } from '../src/schema/legacy-math/straight.ts';
 for(const shape of outlines){
   const parts=edgeParts(shape),n=parts.length;
   parts.forEach((ps,i)=>{

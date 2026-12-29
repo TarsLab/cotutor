@@ -1,8 +1,8 @@
 /** 把循环和逐条编排还原到第一次经过每桌的先后，换指令、到边界和末次转向分别检查。 */
 import assert from 'node:assert/strict';
-import { commandsInk, courierDemo, courierTrack, exampleProgram, readCommands, type Courier, type Program } from '../src/schema/book-math-courier.ts';
-import { courierProblem, courierTool } from '../src/schema/book-math-courier-source.ts';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
+import { commandsInk, courierDemo, courierTrack, exampleProgram, readCommands, type Courier, type Program } from '../src/schema/legacy-math/courier.ts';
+import { courierProblem, courierTool } from '../src/schema/legacy-math/courier-source.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
 
 const field={kind:'commands' as const,label:'送餐指令'};
 const mark=(codes:number[],repeat=1)=>mathMark(field,commandsInk({codes,repeat}));

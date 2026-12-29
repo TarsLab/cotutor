@@ -1,8 +1,8 @@
 /** 整数逐个放进原圈。首尾、漏项、回填行宽以及两个范围中同时出现的数都独立检查。 */
 import assert from 'node:assert/strict';
-import { mathDrawing,mathMark,type MathPart } from '../src/schema/book-math-lesson.ts';
-import { integerRingsProblem,integerRingsTool } from '../src/schema/book-math-integer-rings-source.ts';
-import { integerRows,inside,readRing,ringZones,toggleInteger,type IntegerRings,type Integers } from '../src/schema/book-math-integer-rings.ts';
+import { mathDrawing,mathMark,type MathPart } from '../src/schema/legacy-math/model.ts';
+import { integerRingsProblem,integerRingsTool } from '../src/schema/legacy-math/integer-rings-source.ts';
+import { integerRows,inside,readRing,ringZones,toggleInteger,type IntegerRings,type Integers } from '../src/schema/legacy-math/integer-rings.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 
 const part=(lo:number,hi:number):MathPart=>({prompt:'列整数',lines:2,tool:{kind:'integerRings',lo,hi},blanks:[{kind:'integers',lo,hi,label:'放进圈里'}]});

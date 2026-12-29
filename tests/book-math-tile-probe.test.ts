@@ -1,8 +1,8 @@
 /** 不只验角度和。取连续平面内的点，逐一查所属拼片，兼顾斜移、一般三角形与不同形状的四边形。 */
 import assert from 'node:assert/strict';
-import {tileForms,testTiles,tileAnswers} from '../src/schema/book-math-tile-probe.ts';
-import {pointPlace} from '../src/schema/book-math-lattice-area.ts';
-import {tileProbeProblem} from '../src/schema/book-math-tile-probe-source.ts';
+import {tileForms,testTiles,tileAnswers} from '../src/schema/legacy-math/tile-probe.ts';
+import {pointPlace} from '../src/schema/legacy-math/lattice-area.ts';
+import {tileProbeProblem} from '../src/schema/legacy-math/tile-probe-source.ts';
 for(const name of tileForms){
   const t={kind:'tileProbe' as const,name},a=tileAnswers(t);
   const blanks=a.keys.map(v=>/^\d+$/.test(v)?{kind:'digits' as const,label:'数'}:

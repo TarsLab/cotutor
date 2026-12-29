@@ -4,9 +4,10 @@
  */
 import { answerGeneration, answerInkState, answerScopes, withAnswerGeneration } from './book-answer.ts';
 import { sheetGrader } from './book-sheet-grade.ts';
-import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
-import { mathMark } from '../../schema/book-math-mark.ts';
-import { localMathBlank } from '../../schema/book-math-options.ts';
+import { mathSlot } from './book-lesson-slot.ts';
+import { gradeMathBlank, gradeMathRow } from './legacy-math/grade.ts';
+import { mathMark } from '../../schema/legacy-math/mark.ts';
+import { localMathBlank, mathChoice } from '../../schema/book-lesson-fields.ts';
 import { explorePlan, listOfDigits, mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
@@ -104,7 +105,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const blank = math && mathSlot(math, cells[i])?.blank;
     if (blank && localMathBlank(blank)) {
       // 随书操作格把原笔直交判据，既不发给识图，也不把操作占位符当作手写转写。
-      result[i] = blank.kind === 'record' ? '' : mathMark(blank, strokes) ?? '?';
+      result[i] = blank.kind === 'record' ? '' :
+        (blank.kind === 'choice' ? mathChoice(strokes, blank.choices, blank.many) : mathMark(blank, strokes)) ?? '?';
       return [];
     }
     if (style === 'reasoning' && kind === 'finger') {

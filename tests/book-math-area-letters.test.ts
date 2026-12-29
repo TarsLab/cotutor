@@ -1,8 +1,8 @@
 /** 检查剪纸小数、周长和面积不能对调，两种分割按同一块面积验算。 */
 import assert from 'node:assert/strict';
-import {areaLettersTool,areaLettersProblem} from '../src/schema/book-math-area-letters-source.ts';
-import {areaRelations,areaTasks} from '../src/schema/book-math-area-letters.ts';
-import {letterMatches} from '../src/schema/book-math-letters.ts';
+import {areaLettersTool,areaLettersProblem} from '../src/schema/legacy-math/area-letters-source.ts';
+import {areaRelations,areaTasks} from '../src/schema/legacy-math/area-letters.ts';
+import {letterMatches} from '../src/schema/legacy-math/letters.ts';
 for(const task of areaTasks){
   const parsed=areaLettersTool.parse({kind:'areaLetters',task,length:task==='剪纸'?'5.6':undefined});
   const {demo,keys}=areaRelations(parsed);

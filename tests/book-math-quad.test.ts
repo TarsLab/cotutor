@@ -1,7 +1,7 @@
 /** 分类不能随位置、读图方向或起点变化。用同一个旋转中心验证两块纸恰好重合。 */
 import assert from 'node:assert/strict';
-import {quadTool,quadProblem,type Quad} from '../src/schema/book-math-quad-source.ts';
-import {quadFacts,quadPaths,quadDrawing} from '../src/schema/book-math-quad.ts';
+import {quadTool,quadProblem,type Quad} from '../src/schema/legacy-math/quad-source.ts';
+import {quadFacts,quadPaths,quadDrawing} from '../src/schema/legacy-math/quad.ts';
 import {layout} from '../src/schema/book-lesson-layout.ts';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 const check=(points:Point[],name:string,pairs:number)=>{

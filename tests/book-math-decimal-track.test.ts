@@ -1,8 +1,8 @@
 /** 数线要允许任意次改点，落在刻度中点也能精确重开。未标完和越界都不能被当作完整的一组。 */
 import assert from 'node:assert/strict';
-import {onTrack,scalePointsMark,trackInk,trackPitch,trackPoints,trackResult} from '../src/schema/book-math-decimal-track.ts';
-import {decimalTrackTool,decimalTrackProblem} from '../src/schema/book-math-decimal-track-source.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {onTrack,scalePointsMark,trackInk,trackPitch,trackPoints,trackResult} from '../src/schema/legacy-math/decimal-track.ts';
+import {decimalTrackTool,decimalTrackProblem} from '../src/schema/legacy-math/decimal-track-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const [end,values,sign] of [[500,['0.4','1.6','2.3','3.85'],undefined],[40,['0.4','0.04'],'＞'],
   [40,['0.28','0.3'],'＜'],[40,['0.09','0.12'],'＜']] as const){
   const t=decimalTrackTool.parse({kind:'decimalTrack',end,values,compare:sign?true:undefined});

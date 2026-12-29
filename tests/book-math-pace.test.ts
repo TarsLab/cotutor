@@ -1,7 +1,7 @@
 /** 同一条时间轴上重放不同路程。核对停止、非整数速度、不同时长与等速。 */
 import assert from 'node:assert/strict';
-import {paceModel,walkPositions,paceX,type Pace} from '../src/schema/book-math-pace.ts';
-import {paceProblem,paceTool} from '../src/schema/book-math-pace-source.ts';
+import {paceModel,walkPositions,paceX,type Pace} from '../src/schema/legacy-math/pace.ts';
+import {paceProblem,paceTool} from '../src/schema/legacy-math/pace-source.ts';
 
 const pair=(am:number,ad:number,bm:number,bd:number):Pace=>paceTool.parse({kind:'pace',walks:[
   {name:'甲',minutes:am,metres:ad},{name:'乙',minutes:bm,metres:bd}]});

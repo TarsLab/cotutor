@@ -1,8 +1,8 @@
 /** 同时出发，两边每次的路程可以不同。既看每个时段的落点，也检查从题图时刻起余下的时间。 */
 import assert from 'node:assert/strict';
-import { mathMark, mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { meetingTool, meetingProblem } from '../src/schema/book-math-meeting-source.ts';
-import { meetDemo, travel, tripInk, tripTicks, type Meeting, type Trip } from '../src/schema/book-math-meeting.ts';
+import { mathMark, mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { meetingTool, meetingProblem } from '../src/schema/legacy-math/meeting-source.ts';
+import { meetDemo, travel, tripInk, tripTicks, type Meeting, type Trip } from '../src/schema/legacy-math/meeting.ts';
 
 const t:Meeting={kind:'meeting',parts:9,left:1,right:2,minutes:10,km:18,mode:'再走'};
 const field:Trip={kind:'trip',parts:9,label:'画位置'};

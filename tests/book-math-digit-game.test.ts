@@ -1,9 +1,9 @@
 /** 两套卡片轮流摸，验示例、平局、放回原位、收起再开和非法多摸。 */
 import assert from 'node:assert/strict';
 import type { Point } from '../src/schema/book-lesson-story.ts';
-import { mathDrawing,mathMark,type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { digitGameProblem,digitGameTool } from '../src/schema/book-math-digit-game-source.ts';
-import { readDeal, takeCard, playCard, gameExample, dealDemo, dealText, signs } from '../src/schema/book-math-digit-game.ts';
+import { mathDrawing,mathMark,type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { digitGameProblem,digitGameTool } from '../src/schema/legacy-math/digit-game-source.ts';
+import { readDeal, takeCard, playCard, gameExample, dealDemo, dealText, signs } from '../src/schema/legacy-math/digit-game.ts';
 
 const b:MathBlank={kind:'deal',label:'甲和乙'}, t={kind:'digitGame'} as const;
 assert.ok(digitGameTool.safeParse(t).success);

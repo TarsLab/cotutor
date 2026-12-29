@@ -1,7 +1,7 @@
 /** 检查两条窄条各自恢复哪条边，演示收回后才换方向。制包时拦下把两个条件合在一次的解法。 */
 import assert from 'node:assert/strict';
-import { areaStripTool, areaStripProblem } from '../src/schema/book-math-area-strip-source.ts';
-import { stripProgress } from '../src/schema/book-math-area-strip.ts';
+import { areaStripTool, areaStripProblem } from '../src/schema/legacy-math/area-strip-source.ts';
+import { stripProgress } from '../src/schema/legacy-math/area-strip.ts';
 const input = { kind: 'areaStrip' as const, add: 1, rightArea: 16, bottomArea: 25 };
 const blanks = ['原宽', '原长', '原面积'].map((label, i) => ({ kind: 'digits' as const, label, suffix: i === 2 ? '平方米' : '米' }));
 const demo = ['原宽 16÷1＝16（米）', '原长 25÷1＝25（米）', '25×16＝400（平方米）'];

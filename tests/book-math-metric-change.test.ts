@@ -1,8 +1,8 @@
 /** 分开核对长度、质量、面积、速度和万亿改写，复名数中小单位的量不能多算原有的整份。 */
 import assert from 'node:assert/strict';
-import {metricChangeProblem,metricChangeTool} from '../src/schema/book-math-metric-change-source.ts';
-import {changeWork} from '../src/schema/book-math-metric-change.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {metricChangeProblem,metricChangeTool} from '../src/schema/legacy-math/metric-change-source.ts';
+import {changeWork} from '../src/schema/legacy-math/metric-change.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 const b:MathBlank={kind:'decimalKeys',mode:'等值',label:'换算'};
 for(const [value,from,to,whole,key] of [['80','厘米','米',undefined,'0.8'],['40','千克','吨',8,'8.04'],
   ['195','米','千米',42,'42.195'],['0.86','平方米','平方分米',undefined,'86'],['44','公顷','平方千米',undefined,'0.44'],

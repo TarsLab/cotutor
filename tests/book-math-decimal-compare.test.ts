@@ -1,9 +1,9 @@
 /** 千分位的第一处不同、补零相等、不同单位大小倒转和相同单位下的大数都按串对齐。 */
 import assert from 'node:assert/strict';
-import {metricShift,metricUnits,shiftDecimal,compareDecimals} from '../src/schema/book-math-metric.ts';
-import {decimalCompareTool,decimalCompareProblem} from '../src/schema/book-math-decimal-compare-source.ts';
-import {compareColumns} from '../src/schema/book-math-decimal-compare.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {metricShift,metricUnits,shiftDecimal,compareDecimals} from '../src/schema/legacy-math/metric.ts';
+import {decimalCompareTool,decimalCompareProblem} from '../src/schema/legacy-math/decimal-compare-source.ts';
+import {compareColumns} from '../src/schema/legacy-math/decimal-compare.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const [l,r,u,v,to,d] of [['0.51','0.509','','','','＞'],['4.300','4.3','','','','＝'],['0.458','0.54','','','','＜'],
  ['3.61','362','米','厘米','厘米','＜'],['284','0.284','克','千克','克','＝'],['1480','1.5','米','千米','米','＜'],
  ['70','0.7','克','千克','克','＜'],['570','5.70','厘米','米','米','＝'],['1.374','1.3','','','','＞']] as const){

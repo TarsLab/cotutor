@@ -1,8 +1,8 @@
 /** 用竖式每行的余数反向核对乘回的积，再以整数比交叉检验每档近似值。 */
 import assert from 'node:assert/strict';
-import { divisionWork,divisionLayout,type DecimalDivide } from '../src/schema/book-math-decimal-divide.ts';
-import { decimalDivideTool, decimalDivideProblem } from '../src/schema/book-math-decimal-divide-source.ts';
-import type { MathBlank } from '../src/schema/book-math-lesson.ts';
+import { divisionWork,divisionLayout,type DecimalDivide } from '../src/schema/legacy-math/decimal-divide.ts';
+import { decimalDivideTool, decimalDivideProblem } from '../src/schema/legacy-math/decimal-divide-source.ts';
+import type { MathBlank } from '../src/schema/legacy-math/model.ts';
 
 function check(a:string,b:string,props:Partial<DecimalDivide>={}){
   const t=decimalDivideTool.parse({kind:'decimalDivide',mode:'算商',a,b,...props});

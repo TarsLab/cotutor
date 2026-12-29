@@ -1,9 +1,9 @@
 /** 从独立的整格占用枚举重算前、上、左三图。特别检查左视镜像、隐藏的支撑块和多种合法搭法。 */
 import assert from 'node:assert/strict';
-import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,type CubeGoal,cubeCode,cubeFaces,cubeInk,cubeLinks,cubeMarksMark,cubeObjects,cubeRows,cubeSelection,layerCount,readCubes,trimCubes,type CubeMarks} from '../src/schema/book-math-cube-views.ts';
-import {cubeViewsProblem,cubeViewsTool} from '../src/schema/book-math-cube-views-source.ts';
-import {looking} from '../src/schema/book-math-observe.ts';
-import {dot,viewAxes} from '../src/schema/book-math-space.ts';
+import {assembleFaces,cubeBuildBoard,cubeBuildExample,cubeBuildKey,cubeBuildRule,type CubeGoal,cubeCode,cubeFaces,cubeInk,cubeLinks,cubeMarksMark,cubeObjects,cubeRows,cubeSelection,layerCount,readCubes,trimCubes,type CubeMarks} from '../src/schema/legacy-math/cube-views.ts';
+import {cubeViewsProblem,cubeViewsTool} from '../src/schema/legacy-math/cube-views-source.ts';
+import {looking} from '../src/schema/legacy-math/observe.ts';
+import {dot,viewAxes} from '../src/schema/legacy-math/space.ts';
 
 const models=['010/111','11/11','11/01/01','110/011','10/10/11','111/001'];
 assert.deepEqual(cubeSelection(models,'前','11'),['②','③','⑤']);
@@ -92,8 +92,8 @@ assert.deepEqual(cubeSelection(ten,'左','10/11'),['⑤','⑩']);
 assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',models:['4'],goal:{count:4}}).success);
 assert.ok(!cubeViewsTool.safeParse({kind:'cubeViews',mode:'试搭',goal:{count:3,top:'11'}}).success);
 
-import {addQuarter,alignCubes,cubeCamera,cubeOrientations,slant,turnVector,type Quarter} from '../src/schema/book-math-cube-turn.ts';
-import type {Vec} from '../src/schema/book-math-space.ts';
+import {addQuarter,alignCubes,cubeCamera,cubeOrientations,slant,turnVector,type Quarter} from '../src/schema/legacy-math/cube-turn.ts';
+import type {Vec} from '../src/schema/legacy-math/space.ts';
 const staircase=['321/001','211/011/001','200/110/111','100/110/112','11/20/30'];
 const rotate=cubeViewsTool.parse({kind:'cubeViews',mode:'转体',models:staircase});
 const abcd={kind:'choice' as const,label:'哪一组',choices:['A','B','C','D']};
@@ -121,8 +121,8 @@ for(const path of cubeOrientations)for(const t of [0,.24,.5,.73,1]){
 console.log('转动比较保留 24 种朝向，投影与实物正向转动一致，镜像不能靠转动重合');
 
 // 给定左面两个格，先枚举底板的所有占格，再将摆法、方向和手画图一同送入实际核对入口。
-import {cubePuzzles} from '../src/schema/book-math-cube-views.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {cubePuzzles} from '../src/schema/legacy-math/cube-views.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 {
   const t=cubeViewsTool.parse({kind:'cubeViews',mode:'出题',goal:{count:4},side:'左',look:'11'});

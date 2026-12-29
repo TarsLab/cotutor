@@ -1,7 +1,7 @@
 /** 两个验算式可以对调次序，但不能把同一算式算两次或把结果填串。用百分位整数逐个重算所有接受的式子。 */
 import assert from 'node:assert/strict';
-import {checkWork} from '../src/schema/book-math-double-check.ts';
-import {doubleCheckProblem,doubleCheckTool} from '../src/schema/book-math-double-check-source.ts';
+import {checkWork} from '../src/schema/legacy-math/double-check.ts';
+import {doubleCheckProblem,doubleCheckTool} from '../src/schema/legacy-math/double-check-source.ts';
 const cases=['419+387','2.84+3.76','16.32−7.95','100−74.5','80×64','105×28','884÷26','1435÷35'];
 for(const [i,s]of cases.entries()){
   const [a,sign,b]=s.split(/([+−×÷])/);

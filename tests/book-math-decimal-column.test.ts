@@ -1,8 +1,8 @@
 /** 用千分之一作整数基准交叉核对竖式。特别覆盖中间连续退位、进二、末尾零和错列留痕。 */
 import assert from 'node:assert/strict';
-import {columnWork,columnSeatMark,seatInk,seatOffsets,initialSeats,seatDescription,type DecimalColumn} from '../src/schema/book-math-decimal-column.ts';
-import {decimalColumnTool,decimalColumnProblem} from '../src/schema/book-math-decimal-column-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {columnWork,columnSeatMark,seatInk,seatOffsets,initialSeats,seatDescription,type DecimalColumn} from '../src/schema/legacy-math/decimal-column.ts';
+import {decimalColumnTool,decimalColumnProblem} from '../src/schema/legacy-math/decimal-column-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(let i=0;i<42000;i++){
   const a=String((i*37%94817)/100),b=String((i*73%7777)/1000);
   const sign=i%3===0?'−':'+',values=[a,b];

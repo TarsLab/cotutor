@@ -1,8 +1,8 @@
 /** 检查两圈零线、斜放、平周角与作图方向。独立答格只接收有效定点且连边的原笔。 */
 import assert from 'node:assert/strict';
-import { localMathBlank, mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { bearing, meterLayout, protractorDemo, rayInk, readRay, toward, type Protractor } from '../src/schema/book-math-protractor.ts';
-import { protractorProblem, protractorTool } from '../src/schema/book-math-protractor-source.ts';
+import { localMathBlank, mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { bearing, meterLayout, protractorDemo, rayInk, readRay, toward, type Protractor } from '../src/schema/legacy-math/protractor.ts';
+import { protractorProblem, protractorTool } from '../src/schema/legacy-math/protractor-source.ts';
 
 const draw:Protractor={kind:'protractor',mode:'画角',start:50,opening:50};
 const slot:MathBlank={kind:'ray',label:'另一条边',start:50};

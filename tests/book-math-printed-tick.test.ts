@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type {GuideActivity} from '../src/schema/book-activity-source.ts';
 import {answerRegion,printedTick} from '../src/schema/book-reasoning.ts';
-import {mathMark,toggleChoice} from '../src/schema/book-math-lesson.ts';
+import {mathMark,toggleChoice} from '../src/schema/legacy-math/model.ts';
 import {zonesKidPage,zonesReviewPage,zoneRegions,type ZoneRegion,type ZonePage} from '../src/schema/zones.ts';
 import {bookCellsOf,bookSheets} from '../src/chalk/kit/book.ts';
 

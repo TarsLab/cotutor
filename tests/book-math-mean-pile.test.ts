@@ -1,8 +1,8 @@
 /** 移多补少的各种移法都检查原堆有无物品和总量守恒。去极值时并列也各去一个。 */
 import assert from 'node:assert/strict';
-import {meanWork,pourInk,pourMovesMark,replayPour,type MeanPile} from '../src/schema/book-math-mean-pile.ts';
-import {meanPileTool,meanPileProblem} from '../src/schema/book-math-mean-pile-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {meanWork,pourInk,pourMovesMark,replayPour,type MeanPile} from '../src/schema/legacy-math/mean-pile.ts';
+import {meanPileTool,meanPileProblem} from '../src/schema/legacy-math/mean-pile-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const t:MeanPile={kind:'meanPile',mode:'分一分',unit:'个',names:['甲','乙','丙','丁'],values:[14,12,11,15]};
 const {moves,demo,keys}=meanWork(t);
 assert.deepEqual(moves,[[0,1],[3,2],[3,2]]);

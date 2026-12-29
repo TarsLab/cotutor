@@ -1,7 +1,7 @@
 /** 每十分之一都检查点位与比较，防止把长度比和差额混用。 */
 import assert from 'node:assert/strict';
-import { rateStripTool,rateStripProblem } from '../src/schema/book-math-rate-strip-source.ts';
-import { rateWork,rateExtent,rateTicks } from '../src/schema/book-math-rate-strip.ts';
+import { rateStripTool,rateStripProblem } from '../src/schema/legacy-math/rate-strip-source.ts';
+import { rateWork,rateExtent,rateTicks } from '../src/schema/legacy-math/rate-strip.ts';
 for(let i=1;i<=30;i++){
   const t=rateStripTool.parse({kind:'rateStrip',mode:'比较',base:'3.9',factor:String(i/10)});
   const b={kind:'choice' as const,label:'比较',choices:['＞','＜','＝']};

@@ -1,7 +1,7 @@
 /** 两张藏宝图不可按同一组编号作答。校园的东西南北和建筑的四角使用不同的中心。 */
 import assert from 'node:assert/strict';
-import {campusData,campusCenters} from '../src/schema/book-math-campus-map.ts';
-import {campusMapTool,campusMapProblem,type CampusMap} from '../src/schema/book-math-campus-map-source.ts';
+import {campusData,campusCenters} from '../src/schema/legacy-math/campus-map.ts';
+import {campusMapTool,campusMapProblem,type CampusMap} from '../src/schema/legacy-math/campus-map-source.ts';
 const check=(mode:CampusMap['mode'],n:number,expected:string,site?:string)=>{
   const t=campusMapTool.parse({kind:'campusMap',mode,n,site});
   const {points,i,names,demo,base}=campusData(t);

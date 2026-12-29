@@ -1,8 +1,8 @@
 /** 平移不改变方向，纯旋转改变方向，两种都排除翻面。逐个核对手动旋转能达到的朝向。 */
 import assert from 'node:assert/strict';
-import { travel,moving,partners,overlayMatches,trialTurn,turnStep,type Overlay } from '../src/schema/book-math-motion.ts';
-import { overlayTool,overlayProblem,motionTool } from '../src/schema/book-math-motion-source.ts';
-import { mathDrawing,toggleChoice,mathMark } from '../src/schema/book-math-lesson.ts';
+import { travel,moving,partners,overlayMatches,trialTurn,turnStep,type Overlay } from '../src/schema/legacy-math/motion.ts';
+import { overlayTool,overlayProblem,motionTool } from '../src/schema/legacy-math/motion-source.ts';
+import { mathDrawing,toggleChoice,mathMark } from '../src/schema/legacy-math/model.ts';
 
 const t:Overlay={kind:'overlay',from:1,item:'fish',poses:[
   {x:120,y:80,angle:0},{x:365,y:210,angle:0},{x:560,y:80,angle:0,flip:true},{x:720,y:225,angle:90},

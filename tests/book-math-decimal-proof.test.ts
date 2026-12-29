@@ -1,8 +1,8 @@
 /** 同样的一位小数，改写成百分之一或千分之一时只能改变份数，不能改变数值。 */
 import assert from 'node:assert/strict';
-import {decimalProofProblem} from '../src/schema/book-math-decimal-proof-source.ts';
-import {proofRows,type DecimalProof} from '../src/schema/book-math-decimal-proof.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {decimalProofProblem} from '../src/schema/legacy-math/decimal-proof-source.ts';
+import {proofRows,type DecimalProof} from '../src/schema/legacy-math/decimal-proof.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const meter of [true,false])for(let tenths=1;tenths<=9;tenths++){
   const tool:DecimalProof={kind:'decimalProof',meter,tenths};
   const {rows,line}=proofRows(tool);

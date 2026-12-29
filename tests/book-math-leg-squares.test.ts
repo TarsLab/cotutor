@@ -1,9 +1,9 @@
 /** 检查三组图的边长、垂直和面积。逐帧用分离轴检查滑动时四片均未出界、拉伸或互相穿过。 */
 import assert from 'node:assert/strict';
 import type {Point} from '../src/schema/book-lesson-story.ts';
-import {legSets,threeSquares,fourPieces,type LegSquares} from '../src/schema/book-math-leg-squares.ts';
-import {legSquaresProblem} from '../src/schema/book-math-leg-squares-source.ts';
-import {outlineArea} from '../src/schema/book-math-area-parts.ts';
+import {legSets,threeSquares,fourPieces,type LegSquares} from '../src/schema/legacy-math/leg-squares.ts';
+import {legSquaresProblem} from '../src/schema/legacy-math/leg-squares-source.ts';
+import {outlineArea} from '../src/schema/legacy-math/area-parts.ts';
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8);
 const lengths=(ps:Point[])=>ps.map(([x,y],i)=>{
   const [u,v]=ps[(i+1)%ps.length];return Math.hypot(x-u,y-v);

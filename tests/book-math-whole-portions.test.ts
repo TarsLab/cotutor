@@ -1,7 +1,7 @@
 /** 逐次扣掉一份，独立核对有余量、恰好分完和一份也不够时的两种问法。 */
 import assert from 'node:assert/strict';
-import {portionWork} from '../src/schema/book-math-whole-portions.ts';
-import {wholePortionsProblem,wholePortionsTool} from '../src/schema/book-math-whole-portions-source.ts';
+import {portionWork} from '../src/schema/legacy-math/whole-portions.ts';
+import {wholePortionsProblem,wholePortionsTool} from '../src/schema/legacy-math/whole-portions-source.ts';
 const base={kind:'wholePortions',unit:'千克',item:'瓶',goal:'两问'};
 for(const size of [1,5,8,15,185,200])for(let x=1;x<=Math.min(1100,32*size);x++){
   const t=wholePortionsTool.parse({...base,total:String(x/10),size:String(size/10)});

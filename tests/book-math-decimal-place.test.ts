@@ -1,8 +1,8 @@
 /** 同一数字换位、同一单位的局部份数与总份数分别核对。包括十分位为零和末尾零。 */
 import assert from 'node:assert/strict';
-import {decimalPlaceTool,decimalPlaceProblem} from '../src/schema/book-math-decimal-place-source.ts';
-import {columnInfo,placeExample} from '../src/schema/book-math-decimal-place.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {decimalPlaceTool,decimalPlaceProblem} from '../src/schema/legacy-math/decimal-place-source.ts';
+import {columnInfo,placeExample} from '../src/schema/legacy-math/decimal-place.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const [value,power,place,valueOf] of [['20.04',1,'十位','20'],['5.42',-2,'百分位','0.02'],
   ['0.25',-1,'十分位','0.2'],['0.672',-3,'千分位','0.002'],['20000.0002',-4,'万分位','0.0002']] as const){
   const t=decimalPlaceTool.parse({kind:'decimalPlace',value,focus:[power],asks:['数位','表示']});

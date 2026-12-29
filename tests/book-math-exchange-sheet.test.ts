@@ -1,8 +1,8 @@
 /** 自报牌价的两种换算与日期。检查同一行改单价会同时使两笔金额重新核算。 */
 import assert from 'node:assert/strict';
-import {exchangeMismatch,exchangeExample,conversion,exchangeUnits} from '../src/schema/book-math-exchange-sheet.ts';
-import {exchangeSheetTool,exchangeSheetProblem} from '../src/schema/book-math-exchange-sheet-source.ts';
-import {gradeMathRow,gradeMathBlank} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {exchangeMismatch,exchangeExample,conversion,exchangeUnits} from '../src/schema/legacy-math/exchange-sheet.ts';
+import {exchangeSheetTool,exchangeSheetProblem} from '../src/schema/legacy-math/exchange-sheet-source.ts';
+import {gradeMathRow,gradeMathBlank} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 
 const t=exchangeSheetTool.parse({kind:'exchangeSheet',dollars:'2.8',yuan:'100'});

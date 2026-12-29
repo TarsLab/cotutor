@@ -1,8 +1,8 @@
 /** 验证闭环、交叉、共线、换起点与换朝向。点阵作图的依据不能依赖某个固定画法。 */
 import assert from 'node:assert/strict';
-import { mathDrawing,mathMark } from '../src/schema/book-math-lesson.ts';
-import { polygonTool,polygonProblem } from '../src/schema/book-math-polygon-source.ts';
-import { vertices,rectangleSize,type Polygon,type Outline } from '../src/schema/book-math-polygon.ts';
+import { mathDrawing,mathMark } from '../src/schema/legacy-math/model.ts';
+import { polygonTool,polygonProblem } from '../src/schema/legacy-math/polygon-source.ts';
+import { vertices,rectangleSize,type Polygon,type Outline } from '../src/schema/legacy-math/polygon.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 
 const box:Outline={kind:'outline',task:'长宽',label:'画出长方形'};

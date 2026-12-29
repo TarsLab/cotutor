@@ -1,8 +1,8 @@
 /** 按原图两边夹出的角检验拼角，三类三角形的名字和几何性质都要吻合。 */
 import assert from 'node:assert/strict';
-import {cornerShapes,joinWork,type JoinCorners} from '../src/schema/book-math-join-corners.ts';
-import {joinCornersProblem} from '../src/schema/book-math-join-corners-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {cornerShapes,joinWork,type JoinCorners} from '../src/schema/legacy-math/join-corners.ts';
+import {joinCornersProblem} from '../src/schema/legacy-math/join-corners-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const shape of cornerShapes){
   const t:JoinCorners={kind:'joinCorners',shape};
   const {ps,pieces,total,kind,line}=joinWork(t);

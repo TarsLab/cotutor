@@ -1,8 +1,8 @@
 /** 遍历整块点阵，用最长边与另两边的平方和独立检查角型，也验证闭合与不同画法。 */
 import assert from 'node:assert/strict';
-import {triangleInfo} from '../src/schema/book-math-triangle.ts';
-import {outlineMark,boardCols,maxDots,type Outline} from '../src/schema/book-math-polygon.ts';
-import {polygonProblem} from '../src/schema/book-math-polygon-source.ts';
+import {triangleInfo} from '../src/schema/legacy-math/triangle.ts';
+import {outlineMark,boardCols,maxDots,type Outline} from '../src/schema/legacy-math/polygon.ts';
+import {polygonProblem} from '../src/schema/legacy-math/polygon-source.ts';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 const dots:Point[]=Array.from({length:maxDots},(_,i)=>[i%(boardCols+1),Math.floor(i/(boardCols+1))]);
 const blank=(task:Outline['task']):Outline=>({kind:'outline',task,label:'作图'});

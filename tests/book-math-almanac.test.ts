@@ -1,9 +1,9 @@
 /** 年历比较和自选月历覆盖跨六周、星期日开头、闰日、七八月都凸起。 */
 import assert from 'node:assert/strict';
-import { monthCells,monthLength } from '../src/schema/book-math-calendar.ts';
-import { almanacList,knuckleSteps,sheetDays,trialMonth,type Almanac } from '../src/schema/book-math-almanac.ts';
-import { almanacTool,almanacProblem } from '../src/schema/book-math-almanac-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { monthCells,monthLength } from '../src/schema/legacy-math/calendar.ts';
+import { almanacList,knuckleSteps,sheetDays,trialMonth,type Almanac } from '../src/schema/legacy-math/almanac.ts';
+import { almanacTool,almanacProblem } from '../src/schema/legacy-math/almanac-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 for(let year=1997;year<=2032;year++)for(let month=1;month<=12;month++){
   const cells=monthCells(year,month);

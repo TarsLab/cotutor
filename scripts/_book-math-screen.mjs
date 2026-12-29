@@ -18,7 +18,7 @@ import { HandInPaperSchema } from '../src/schema/lesson.ts';
 import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
 import { BookResources } from '../src/ui/stage/book-resources.tsx';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
-import { preloadMathPaper, useMathPicture } from '../src/ui/stage/book-math-modules.ts';
+import { preloadMathPaper, useMathPicture } from '../src/ui/stage/book-lesson-modules.ts';
 
 const mount = document.getElementById('book'), root = createRoot(mount);
 const render = node => flushSync(() => root.render(node));

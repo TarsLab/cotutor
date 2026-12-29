@@ -1,8 +1,8 @@
 /** 确认旋转方向、离中心距离、分段画线和涂色都来自同一幅图，第三次旋转使用图②。 */
 import assert from 'node:assert/strict';
-import type {MathPart} from '../src/schema/book-math-lesson.ts';
-import {bladeCells,bladeDemo,bladeInkMark,bladeKey,bladeSample,bladeStages,blades} from '../src/schema/book-math-blade-turn.ts';
-import {bladeTurnProblem} from '../src/schema/book-math-blade-turn-source.ts';
+import type {MathPart} from '../src/schema/legacy-math/model.ts';
+import {bladeCells,bladeDemo,bladeInkMark,bladeKey,bladeSample,bladeStages,blades} from '../src/schema/legacy-math/blade-turn.ts';
+import {bladeTurnProblem} from '../src/schema/legacy-math/blade-turn-source.ts';
 assert.deepEqual(blades.slice(1).map(x=>x[0]),[
   [[6,6],[4,6],[1,6],[1,7],[4,7],[4,6]],
   [[6,6],[8,6],[11,6],[11,5],[8,5],[8,6]],

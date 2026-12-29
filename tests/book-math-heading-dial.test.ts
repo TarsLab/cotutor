@@ -1,7 +1,7 @@
 /** 转动面朝方向，检查钟面和地图的转换。北与西之间跨过零的位置，正前方始终是十二点。 */
 import assert from 'node:assert/strict';
-import {dialKey,dialNames,dialDemo,dialPoint,type HeadingDial} from '../src/schema/book-math-heading-dial.ts';
-import {headingDialTool,headingDialProblem} from '../src/schema/book-math-heading-dial-source.ts';
+import {dialKey,dialNames,dialDemo,dialPoint,type HeadingDial} from '../src/schema/legacy-math/heading-dial.ts';
+import {headingDialTool,headingDialProblem} from '../src/schema/legacy-math/heading-dial-source.ts';
 const test=(t:HeadingDial,expected:number)=>{
   headingDialTool.parse(t);
   const choices=dialNames(t);

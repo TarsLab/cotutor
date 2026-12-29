@@ -1,0 +1,67 @@
+/* 兼容旧版数学控件。随书答卷把相同用途的样式放在各自的脚本中。 */
+.bk-math-form { width:fit-content; margin:.5em auto 0; }
+.bk-math-form > div,.bk-math-form > div > span { display:flex; align-items:center; gap:.25em; }
+.bk-math-form > div + div { margin-top:.4em; }
+.bk-math-form .bk-blank-target { width:clamp(54px,19vw,110px); }
+.bk-math-field:is([data-blank=outline],[data-blank=mosaicTiles],[data-blank=paint],[data-blank=dividers],[data-blank=members],[data-blank=integers],[data-blank=shade],[data-blank=links],[data-blank=trace],[data-blank=tags],[data-blank=cut],[data-blank=bricks],[data-blank=trip],[data-blank=fleet],[data-blank=angles],[data-blank=strides],[data-blank=serial]) { flex-direction:column; width:100%; }
+.bk-angle-pad { display:flex; flex-wrap:wrap; justify-content:center; width:100%; gap:.8em; text-align:center; }
+.bk-angle-pad > .bk-net-paper { flex:1 1 310px; max-width:492px; margin:.4em 0; }
+.bk-angle-pad .bk-dot-board { border:1px solid #a3cdc2; border-radius:.55em; background:#f3fbf7; }
+.bk-shade-paper { display:flex; flex-direction:column; align-items:center; gap:.4em; width:100%; }
+.bk-shade-paper svg { max-width:100%; height:auto; touch-action:manipulation; }
+.bk-lesson-paper svg path[data-inside][role=button] { pointer-events:fill; cursor:pointer; outline-offset:2px; }
+.bk-lesson-paper .bk-shade-paper path[data-piece-index] { pointer-events:all; cursor:pointer; outline-offset:2px; }
+.bk-shade-paper small { font-size:max(16px,.68em); color:#55707b; }
+.bk-shade-paper path[data-piece-index]:focus:not(:focus-visible) { outline:none; }
+.bk-math-ratio { display:inline-block; width:auto; height:1.72em; vertical-align:middle; margin:0 .09em; }
+.bk-math-pair { display:flex; flex-direction:column; align-items:center; gap:.24em; }
+.bk-math-pair > svg { width:clamp(68px,12vw,98px); height:auto; }
+.bk-math-pair .bk-blank-target { width:clamp(62px,11vw,90px); }
+.bk-fold-paper { width:min(100%,760px); margin:.4em auto 0; color:#274959; text-align:center; }
+.bk-fold-paper svg { display:block; width:100%; max-height:310px; touch-action:manipulation; }
+.bk-fold-paper [data-face-slot] { cursor:pointer; }
+.bk-lesson-paper .bk-fold-paper [data-face-slot] path:first-child { pointer-events:all; }
+.bk-fold-paper [data-face-slot]:focus:not(:focus-visible) { outline:none; }
+.bk-fold-paper .bk-math-options { margin-top:.25em; font-size:max(18px,.82em); }
+.bk-fold-try { font-size:max(17px,.76em); margin-top:.4em; }
+.bk-observe-lab { text-align:center; }
+.bk-observe-lab svg { display:block; max-width:100%; max-height:32vh; width:700px; margin:auto; }
+.bk-fold-try > button,.bk-observe-lab label button { background:#e6f4ee; color:#075f59; font:inherit; border:0; border-radius:.6em; padding:.45em .9em; min-height:44px; }
+.bk-fold-try label { display:inline-flex; align-items:center; gap:.5em; margin:.2em .7em; }
+.bk-fold-try input { width:clamp(108px,20vw,208px); height:42px; accent-color:#10726a; touch-action:none; }
+.bk-math-code { width:min(100%,650px); text-align:center; }
+.bk-math-code > svg { width:100%; max-height:92px; cursor:pointer; touch-action:manipulation; }
+.bk-math-code .bk-math-options { font-size:max(.88em,18px); margin:.28em auto .05em; }
+.bk-math-code .bk-math-options button { padding:.08em .22em; }
+.bk-net-pairs { display:flex; align-items:flex-start; justify-content:center; column-gap:.36em; }
+.bk-net-pairs > .bk-math-options { display:grid; flex:1 1 65%; min-width:0; grid-template-columns:minmax(0,1fr); }
+.bk-net-pairs > .bk-math-options + .bk-math-options { flex-basis:35%; }
+.bk-net-pairs .bk-math-options button { font-size:16px; white-space:normal; min-height:46px; overflow-wrap:anywhere; line-height:1.35; padding:.24em; }
+@media (max-width:480px) {
+  .bk-net-pairs { display:block; }
+  .bk-net-pairs > .bk-math-options + .bk-math-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.bk-net-paper,.bk-ruler-paper { width:min(100%,800px); margin:.4em auto 0; }
+.bk-net-paper svg,.bk-ruler-paper svg { display:block; width:100%; height:auto; touch-action:none; cursor:crosshair; }
+.bk-net-paper .bk-math-options,.bk-ruler-paper .bk-math-options { font-size:max(.72em,16px); margin-top:.3em; color:#385666; }
+/* 六个算式和六个积按两列改选，在小屏也能同时看到相邻的两个端点。 */
+.bk-net-pairs[data-six] { display:flex; }
+.bk-net-pairs[data-six] > .bk-math-options { flex:1 1 55%; grid-template-columns:minmax(0,1fr); }
+.bk-net-pairs[data-six] > .bk-math-options + .bk-math-options { flex-basis:45%; grid-template-columns:minmax(0,1fr); }
+/* 当点图的触点随画布缩到手指大小以下，文字配对也能用两列按钮操作。 */
+.bk-net-paper { container-type:inline-size; }
+/* 配对后先在两端名称之间换行，让左右两列的触区仍然对齐。 */
+.bk-net-pairs[data-compact] { display:flex; align-items:stretch; }
+.bk-net-pairs[data-compact] > .bk-math-options,
+.bk-net-pairs[data-compact] > .bk-math-options + .bk-math-options {
+  flex:1 1 50%; grid-template-columns:minmax(0,1fr); grid-auto-rows:1fr; align-items:stretch;
+}
+/* 算式里的加号也会触发换行。只有端点本身比整列还宽时才在名称内部折行。 */
+.bk-net-pairs[data-compact] button > span { display:inline-block; max-width:100%; }
+@container (min-width:460px) {
+  .bk-net-pairs[data-compact] { display:none; }
+}
+/* 原算式和孩子选择的估法分开保留，小屏按算式换行。 */
+.bk-bound { display:flex; flex-wrap:wrap; justify-content:center; gap:.45em; color:#375668; margin:.45em auto;
+  font-size:clamp(18px,3vw,26px); padding:.32em; background:#f0f6f4; border-radius:12px; }
+.bk-bound strong { color:#036754; }

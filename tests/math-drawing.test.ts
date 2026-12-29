@@ -7,7 +7,7 @@ import { unitStage } from '../src/memory/textbook-stage.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { stageFrames } from '../src/schema/book-stage-play.ts';
 import { mathDrawingSlots, validateMathDrawing, type MathDrawings } from '../src/schema/math-drawing.ts';
-import { mathPen } from '../src/ui/stage/legacy-math/book-math-pen.ts';
+import { mathPen } from '../src/ui/stage/legacy-math/pen.ts';
 
 const drawings = samples as unknown as MathDrawings;
 assert.equal(Object.keys(mathDrawingSlots).length, 120);

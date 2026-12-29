@@ -1,7 +1,7 @@
 /** 上段的高度必须只随该段的数值变化。逐年复核两个部分与总额，越界的合计不能制包。 */
 import assert from 'node:assert/strict';
-import {stackWork,type StackedBars} from '../src/schema/book-math-stacked-bars.ts';
-import {stackedBarsProblem,stackedBarsTool} from '../src/schema/book-math-stacked-bars-source.ts';
+import {stackWork,type StackedBars} from '../src/schema/legacy-math/stacked-bars.ts';
+import {stackedBarsProblem,stackedBarsTool} from '../src/schema/legacy-math/stacked-bars-source.ts';
 const t:StackedBars={kind:'stackedBars',step:50000,column:4,rows:[
   [2017,153309,124790],[2018,164129,140881],[2019,172374,143254],[2020,179279,142936],[2021,217287,173634]]};
 for(const [column,[,a,b]] of t.rows.entries()){

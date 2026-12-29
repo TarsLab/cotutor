@@ -1,8 +1,8 @@
 /** 每轮最高分与累计第一名可能不同。分别核对两个次序，并用只差百分之一分与并列的样例检查边界。 */
 import assert from 'node:assert/strict';
-import {scoreWork} from '../src/schema/book-math-running-scores.ts';
-import {runningScoresTool,runningScoresProblem} from '../src/schema/book-math-running-scores-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {scoreWork} from '../src/schema/legacy-math/running-scores.ts';
+import {runningScoresTool,runningScoresProblem} from '../src/schema/legacy-math/running-scores-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const names=['甲','乙','丙'],kind='runningScores';
 const lists=[['10.05','1.21','9'],['6.5','4.75','5'],['5.03','4','12.25']];
 for(let i=1;i<=3;i++){

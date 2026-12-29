@@ -1,8 +1,8 @@
 /** 百数表允许九乘九个田字位置。遍历所有位置验读笔、端点配对和字母式。 */
 import assert from 'node:assert/strict';
-import {windowInk,windowNumbersMark,windowAnchor,windowCells,windowTasks,windowWork,readWindow,describeWindow} from '../src/schema/book-math-hundred-window.ts';
-import {letterValue} from '../src/schema/book-math-letters.ts';
-import {hundredWindowProblem} from '../src/schema/book-math-hundred-window-source.ts';
+import {windowInk,windowNumbersMark,windowAnchor,windowCells,windowTasks,windowWork,readWindow,describeWindow} from '../src/schema/legacy-math/hundred-window.ts';
+import {letterValue} from '../src/schema/legacy-math/letters.ts';
+import {hundredWindowProblem} from '../src/schema/legacy-math/hundred-window-source.ts';
 const list=Array.from({length:100},(_,i)=>i+1).filter(i=>windowAnchor(i));
 assert.equal(list.length,81);
 assert.equal(list.filter(i=>windowAnchor(i,true)).length,64);

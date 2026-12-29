@@ -1,8 +1,8 @@
 /** 枚举每套三张数字卡的所有点法。试摆只能停在合法的四卡小数，跟学排列与实际走法完全一致。 */
 import assert from 'node:assert/strict';
-import { cardRows,canAppendCard,type DecimalCards } from '../src/schema/book-math-decimal-cards.ts';
-import { decimalCardsTool,decimalCardsProblem } from '../src/schema/book-math-decimal-cards-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { cardRows,canAppendCard,type DecimalCards } from '../src/schema/legacy-math/decimal-cards.ts';
+import { decimalCardsTool,decimalCardsProblem } from '../src/schema/legacy-math/decimal-cards-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const tool:DecimalCards={kind:'decimalCards',digits:'123'},blanks=[{kind:'digits' as const,label:'组数'}];
 let sets=0;

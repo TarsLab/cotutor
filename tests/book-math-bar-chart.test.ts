@@ -1,9 +1,9 @@
 /** 逐项验算直条的轴向、刻度、图例和预印范围。调查图上的零、并列和未填格要能区分。 */
 import assert from 'node:assert/strict';
 import { chartAnswers, chartDemo, chartGeometry, adjustBar, chartSlots, barInk, barValues, drawnSource,
-  type BarChart, type BarHeights } from '../src/schema/book-math-bar-chart.ts';
-import { barChartProblem, barChartTool } from '../src/schema/book-math-bar-chart-source.ts';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
+  type BarChart, type BarHeights } from '../src/schema/legacy-math/bar-chart.ts';
+import { barChartProblem, barChartTool } from '../src/schema/legacy-math/bar-chart-source.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
 const book:BarChart={kind:'barChart',ask:'作图',items:['历史类','文学类','艺术类','科学类'],unit:'人',ticks:17,
   series:[{name:'人数',color:'绿',values:[12,28,17,32]}],step:2,given:[0,1,3]};
 const blank:BarHeights={kind:'barHeights',label:'作图',count:1,max:34};

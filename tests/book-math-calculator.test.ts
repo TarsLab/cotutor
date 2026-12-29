@@ -1,9 +1,9 @@
 /** 验证教材的长积、两头极值、重输、修正与空格，防止把试算结果当作孩子提交的数。 */
 import assert from 'node:assert/strict';
-import { calculateProduct, longDigits, pressProduct } from '../src/schema/book-math-calculator.ts';
-import { serialInk } from '../src/schema/book-math-code.ts';
-import { mathMark } from '../src/schema/book-math-lesson.ts';
-import { mathPart } from '../src/schema/book-math-lesson-source.ts';
+import { calculateProduct, longDigits, pressProduct } from '../src/schema/legacy-math/calculator.ts';
+import { serialInk } from '../src/schema/legacy-math/code.ts';
+import { mathMark } from '../src/schema/legacy-math/model.ts';
+import { mathPart } from '../src/schema/book-lesson-material.ts';
 
 const key = (s: string) => [...s].reduce(pressProduct, '');
 for (let n = 2; n <= 9; n++) {
@@ -36,8 +36,8 @@ assert.ok(!mathPart.safeParse({...p,calculator:{result:123}}).success);
 assert.ok(!mathPart.safeParse({...p,blanks:[{...p.blanks[0],digits:'123'}]}).success);
 console.log('乘法计算器、十七位积和长数输入通过');
 
-import { pressDecimal } from '../src/schema/book-math-calculator.ts';
-import { divideDecimals } from '../src/schema/book-math-decimal-quotient.ts';
+import { pressDecimal } from '../src/schema/legacy-math/calculator.ts';
+import { divideDecimals } from '../src/schema/legacy-math/decimal-quotient.ts';
 const press=(s:string,op:'×'|'÷'='×')=>[...s].reduce((v,c)=>pressDecimal(v,c,op),'');
 assert.equal(press('.1×.2＝'),'0.1×0.2＝0.02');
 assert.equal(press('3.3333×6666.7＝'),'3.3333×6666.7＝22222.11111');

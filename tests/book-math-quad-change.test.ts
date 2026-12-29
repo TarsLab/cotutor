@@ -1,9 +1,9 @@
 /** 实测各滑杆全程。每根棒长不变，纸片转动后外缘正好闭合，遮纸右侧在两种情形下保持相同。 */
 import assert from 'node:assert/strict';
-import {rods,stickPoints,firstTrap,rotateAround,crossing,cornersAt,hiddenAt,clipping} from '../src/schema/book-math-quad-change.ts';
-import {between} from '../src/schema/book-math-straight.ts';
-import {quadFacts} from '../src/schema/book-math-quad.ts';
-import {vertices} from '../src/schema/book-math-polygon.ts';
+import {rods,stickPoints,firstTrap,rotateAround,crossing,cornersAt,hiddenAt,clipping} from '../src/schema/legacy-math/quad-change.ts';
+import {between} from '../src/schema/legacy-math/straight.ts';
+import {quadFacts} from '../src/schema/legacy-math/quad.ts';
+import {vertices} from '../src/schema/legacy-math/polygon.ts';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 
 const lengths=(ps:Point[])=>ps.map((a,i)=>between(a,ps[(i+1)%4])).sort((a,b)=>a-b);

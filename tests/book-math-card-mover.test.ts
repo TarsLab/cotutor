@@ -1,7 +1,7 @@
 /** 核对四片各归其位，特别验证绕角转时中心的横向变化及中途弧线。 */
 import assert from 'node:assert/strict';
-import {cardWork,cardPosition,type CardMover} from '../src/schema/book-math-card-mover.ts';
-import {cardMoverProblem} from '../src/schema/book-math-card-mover-source.ts';
+import {cardWork,cardPosition,type CardMover} from '../src/schema/legacy-math/card-mover.ts';
+import {cardMoverProblem} from '../src/schema/legacy-math/card-mover-source.ts';
 for(const picture of ['花鸟','熊猫'] as const){
   const got=new Set<number>();
   for(let index=1;index<=4;index++){

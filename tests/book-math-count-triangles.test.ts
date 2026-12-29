@@ -1,8 +1,8 @@
 /** 枚举两个端点核对所有三角形都被记了一次。整图只计一次，零面积的组合不计。 */
 import assert from 'node:assert/strict';
-import {countFan,type CountTriangles} from '../src/schema/book-math-count-triangles.ts';
-import {countTrianglesProblem} from '../src/schema/book-math-count-triangles-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {countFan,type CountTriangles} from '../src/schema/legacy-math/count-triangles.ts';
+import {countTrianglesProblem} from '../src/schema/legacy-math/count-triangles-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const parts of [1,2,3,4]){
   const t:CountTriangles={kind:'countTriangles',parts};
   const {pts,from,pairs,groups,line}=countFan(t);

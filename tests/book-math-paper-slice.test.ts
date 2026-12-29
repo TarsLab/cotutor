@@ -1,9 +1,9 @@
 /** 穷举边上可选的分割线，检查总面积、反向画和落笔次序，验证另一块纸允许出现的不同形状。 */
 import assert from 'node:assert/strict';
 import type {Point} from '../src/schema/book-lesson-story.ts';
-import {cutCount,cutDemo,cutExamples,cutInk,paperShapes,readPaperCuts,sliceLinesMark,sliceTasks} from '../src/schema/book-math-paper-slice.ts';
-import {outlineMark} from '../src/schema/book-math-polygon.ts';
-import {paperSliceProblem} from '../src/schema/book-math-paper-slice-source.ts';
+import {cutCount,cutDemo,cutExamples,cutInk,paperShapes,readPaperCuts,sliceLinesMark,sliceTasks} from '../src/schema/legacy-math/paper-slice.ts';
+import {outlineMark} from '../src/schema/legacy-math/polygon.ts';
+import {paperSliceProblem} from '../src/schema/legacy-math/paper-slice-source.ts';
 const area=(ps:Point[])=>Math.abs(ps.reduce((s,[x,y],i)=>s+x*ps[(i+1)%ps.length][1]-y*ps[(i+1)%ps.length][0],0))/2;
 let cases=0;
 for(const task of sliceTasks){

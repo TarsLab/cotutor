@@ -1,8 +1,8 @@
 /** 整秒位置之差应与该秒的路程成正比。最后一秒走的距离不能当成全程。 */
 import assert from 'node:assert/strict';
-import {fallData} from '../src/schema/book-math-fall-intervals.ts';
-import {fallIntervalsProblem,fallIntervalsTool} from '../src/schema/book-math-fall-intervals-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {fallData} from '../src/schema/legacy-math/fall-intervals.ts';
+import {fallIntervalsProblem,fallIntervalsTool} from '../src/schema/legacy-math/fall-intervals-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const seconds of [2,3,4]){
   const t=fallIntervalsTool.parse({kind:'fallIntervals',seconds,firstDM:49,deltaDM:98});
   const w=fallData(t);

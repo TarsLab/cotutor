@@ -1,8 +1,8 @@
 /** 重叠只扣一次。用十分之一米的所有分段复算水上和水下的长度，并检查叠角的面积。 */
 import assert from 'node:assert/strict';
-import { overlapTool,overlapProblem } from '../src/schema/book-math-overlap-source.ts';
-import { overlapNumbers,rodShape,rodLabel,type Overlap } from '../src/schema/book-math-overlap.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { overlapTool,overlapProblem } from '../src/schema/legacy-math/overlap-source.ts';
+import { overlapNumbers,rodShape,rodLabel,type Overlap } from '../src/schema/legacy-math/overlap.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const pole:Overlap={kind:'overlap',mode:'探深',left:24,right:32,overlap:8,above:9,asks:['先合计','合并后','水下']};
 const blanks=pole.asks.map(label=>({kind:'expression' as const,label}));

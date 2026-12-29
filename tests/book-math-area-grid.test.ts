@@ -1,8 +1,8 @@
 /** 比较教材中斜放的每排格数、正方形不同拼法的外边和全部小长方形的面积。 */
 import assert from 'node:assert/strict';
-import { gridSquares,type AreaGrid } from '../src/schema/book-math-area-grid.ts';
-import { areaGridProblem,areaGridTool } from '../src/schema/book-math-area-grid-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { gridSquares,type AreaGrid } from '../src/schema/legacy-math/area-grid.ts';
+import { areaGridProblem,areaGridTool } from '../src/schema/legacy-math/area-grid-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const b={kind:'digits' as const,label:'面积'};
 const tilted:AreaGrid={kind:'areaGrid',pattern:['0010','0111','1110','0100'],tilt:true};

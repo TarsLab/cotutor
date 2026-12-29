@@ -1,7 +1,7 @@
 /** 检查换底后三个积不变、延长线上的高和逆向求邻边的单位。 */
 import assert from 'node:assert/strict';
-import {basePlan,baseWork,baseShapes,type BaseHeights} from '../src/schema/book-math-base-heights.ts';
-import {baseHeightsTool,baseHeightsProblem} from '../src/schema/book-math-base-heights-source.ts';
+import {basePlan,baseWork,baseShapes,type BaseHeights} from '../src/schema/legacy-math/base-heights.ts';
+import {baseHeightsTool,baseHeightsProblem} from '../src/schema/legacy-math/base-heights-source.ts';
 const t:BaseHeights={kind:'baseHeights',name:'平行四边形',high:'18',other:'22.5',half:'270'};
 for(const name of baseShapes){
   const shape:BaseHeights=name===t.name?t:{kind:'baseHeights',name};

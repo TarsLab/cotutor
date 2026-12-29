@@ -1,9 +1,9 @@
 /** 从万到亿的空级读零、带零回填、三次换档与独立数位表。用合成数据覆盖每个数位和临界值。 */
 import assert from 'node:assert/strict';
-import { localMathBlank, mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { placeValueTool, placeValueProblem } from '../src/schema/book-math-place-value-source.ts';
+import { localMathBlank, mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { placeValueTool, placeValueProblem } from '../src/schema/legacy-math/place-value-source.ts';
 import { countTo, leadingDifference, maxPlace, parseLarge, placeAnswers, placeDemo, placeEntry, placeInk, placeValueRevealed,
-  putPlace, readLarge, roundedValue, type PlaceValue } from '../src/schema/book-math-place-value.ts';
+  putPlace, readLarge, roundedValue, type PlaceValue } from '../src/schema/legacy-math/place-value.ts';
 
 const spoken:MathBlank={kind:'placeKeys',entry:'读数',label:'读作'};
 const written:MathBlank={kind:'placeKeys',entry:'写数',label:'写作'};

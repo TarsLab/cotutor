@@ -1,8 +1,8 @@
 /** 金额跨过整百恰好一次和两次的边界必须按分比较，换一组商品不能保留原来的优惠和总价。 */
 import assert from 'node:assert/strict';
-import {slipWork} from '../src/schema/book-math-shopping-slip.ts';
-import {shoppingSlipProblem,shoppingSlipTool} from '../src/schema/book-math-shopping-slip-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {slipWork} from '../src/schema/legacy-math/shopping-slip.ts';
+import {shoppingSlipProblem,shoppingSlipTool} from '../src/schema/legacy-math/shopping-slip-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const offer={every:100,off:20},kind='shoppingSlip';
 const items=(xs:string[])=>xs.map((price,i)=>({name:'甲乙丙丁'[i],price}));
 const names=['甲','乙','丙','丁'];

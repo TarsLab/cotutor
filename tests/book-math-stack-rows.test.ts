@@ -1,7 +1,7 @@
 /** 逐一取层将两堆拼靠。对比直接数每一层和利用配对数，逐对检查端面间距。 */
 import assert from 'node:assert/strict';
-import {stackCounts,stackDots,type StackRows} from '../src/schema/book-math-stack-rows.ts';
-import {stackRowsProblem} from '../src/schema/book-math-stack-rows-source.ts';
+import {stackCounts,stackDots,type StackRows} from '../src/schema/legacy-math/stack-rows.ts';
+import {stackRowsProblem} from '../src/schema/legacy-math/stack-rows-source.ts';
 for(let top=1;top<=6;top++)for(let layers=2;layers<=9;layers++){
   const t:StackRows={kind:'stackRows',top,layers};
   const {rows,paired,total,keys,demo}=stackCounts(t);

@@ -1,10 +1,10 @@
 /** 六种前后段都可走，每次独立验证总长。最短路线必须同时选对两段，和不由图上曲线长短决定。 */
 import assert from 'node:assert/strict';
-import {routeWork,routeCurve} from '../src/schema/book-math-ride-routes.ts';
-import {rideRoutesTool,rideRoutesProblem} from '../src/schema/book-math-ride-routes-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {routeWork,routeCurve} from '../src/schema/legacy-math/ride-routes.ts';
+import {rideRoutesTool,rideRoutesProblem} from '../src/schema/legacy-math/ride-routes-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {gradeMathRow,gradeMathBlank} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {gradeMathRow,gradeMathBlank} from '../src/runtime/journal/legacy-math/grade.ts';
 const base={kind:'rideRoutes',first:['1.80','1.55'],second:['2.76','2.30','2.65']};
 for(const shortest of [true,undefined]){
   const tool=rideRoutesTool.parse({...base,shortest}),w=routeWork(tool);

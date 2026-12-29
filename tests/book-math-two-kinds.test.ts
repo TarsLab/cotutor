@@ -1,7 +1,7 @@
 /** 用不同起点和独立计数核对每一档，特别检查 10 分变为扣 6 分时的变化，以及越界、重复记录。 */
 import assert from 'node:assert/strict';
-import {twoKindsProblem,twoKindsTool} from '../src/schema/book-math-two-kinds-source.ts';
-import {exchangeInk,exchangeWork,readExchange,exchangeCell} from '../src/schema/book-math-two-kinds.ts';
+import {twoKindsProblem,twoKindsTool} from '../src/schema/legacy-math/two-kinds-source.ts';
+import {exchangeInk,exchangeWork,readExchange,exchangeCell} from '../src/schema/legacy-math/two-kinds.ts';
 const data={kind:'twoKinds',names:['排球','篮球'],piece:'个',unit:'元',count:6,total:360,values:[58,62],start:'少'};
 for(const [count,total,a,b,n] of [[6,360,58,62,3],[10,26,2,3,6],[30,266,7,11,14],[40,112,2,4,16],
     [8,38,4,6,3],[12,32,2,3,8],[9,21,2,3,3],[8,64,-6,10,7],[10,36,-6,10,6],[16,16,-6,10,7]]){

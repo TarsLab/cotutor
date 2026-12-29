@@ -1,8 +1,8 @@
 /** 连出必然满足的类别，检查等边图的三条线、斜放的直角和按任意次序选取后单独撤回。 */
 import assert from 'node:assert/strict';
-import {mathChoice,toggleChoice,mathDrawing} from '../src/schema/book-math-lesson.ts';
-import {triangleSortTool,triangleSortProblem} from '../src/schema/book-math-triangle-sort-source.ts';
-import {triangleTags,traits} from '../src/schema/book-math-triangle-sort.ts';
+import {mathChoice,toggleChoice,mathDrawing} from '../src/schema/legacy-math/model.ts';
+import {triangleSortTool,triangleSortProblem} from '../src/schema/legacy-math/triangle-sort-source.ts';
+import {triangleTags,traits} from '../src/schema/legacy-math/triangle-sort.ts';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 for(const [mode,shape,expected] of [
   ['按角',[[0,0],[0,3],[4,3]],'直角三角形'],['按边','正三角','等腰三角形、等边三角形'],

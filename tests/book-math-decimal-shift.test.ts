@@ -1,9 +1,9 @@
 /** 箭头题每次接着上一步走，分别扩大则每次回到原数。两端已知时不限制只向右或只移动三位。 */
 import assert from 'node:assert/strict';
-import {moveBetween,dotLane,shiftedWork} from '../src/schema/book-math-decimal-shift.ts';
-import {decimalShiftProblem,decimalShiftTool} from '../src/schema/book-math-decimal-shift-source.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
-import {shiftDecimal} from '../src/schema/book-math-metric.ts';
+import {moveBetween,dotLane,shiftedWork} from '../src/schema/legacy-math/decimal-shift.ts';
+import {decimalShiftProblem,decimalShiftTool} from '../src/schema/legacy-math/decimal-shift-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
+import {shiftDecimal} from '../src/schema/legacy-math/metric.ts';
 for(const [value,moves,chain,row] of [['4.35',[1,-2,3],true,['43.5','0.435','435']],
   ['0.08',[2,-1,1],true,['8','0.8','8']],['0.67',[3,-2,-1],true,['670','6.7','0.67']],
   ['0.07',[1,2,3],undefined,['0.7','7','70']],['3.2',[-1,-2,-3],undefined,['0.32','0.032','0.0032']],

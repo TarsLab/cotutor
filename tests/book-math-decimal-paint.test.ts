@@ -1,8 +1,8 @@
 /** 小数涂色只核对量，不指定从哪个扇区开始。尺要连续，独立的一整块不能当一小格。 */
 import assert from 'node:assert/strict';
-import {decimalPaintTool,decimalPaintProblem} from '../src/schema/book-math-decimal-paint-source.ts';
-import {decimalFillMark,filled,fillInk,paintDemo} from '../src/schema/book-math-decimal-paint.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {decimalPaintTool,decimalPaintProblem} from '../src/schema/legacy-math/decimal-paint-source.ts';
+import {decimalFillMark,filled,fillInk,paintDemo} from '../src/schema/legacy-math/decimal-paint.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 const range=(k:number,n=0)=>Array.from({length:k},(_,i)=>n+i);
 for(const [view,value,cells,key] of [['竖条','0.6',range(6,2),'6'],['双条','1.7',range(17,1),'17'],
   ['厘米尺','0.05',range(5),'5'],['圆','0.8',range(8,1),'8'],['百格','0.39',range(39,20),'39'],

@@ -1,9 +1,9 @@
 /** 用逐格数边和数草坪的办法独立复算，防止把花坛边计入栅栏或把花坛也算成草坪。 */
 import assert from 'node:assert/strict';
-import { gardenTool, gardenProblem } from '../src/schema/book-math-garden-source.ts';
-import { gardenMeasures,gardenPlot,type Garden } from '../src/schema/book-math-garden.ts';
-import { between } from '../src/schema/book-math-straight.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { gardenTool, gardenProblem } from '../src/schema/legacy-math/garden-source.ts';
+import { gardenMeasures,gardenPlot,type Garden } from '../src/schema/legacy-math/garden.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const t:Garden={kind:'garden',width:9,height:6,side:6,flower:3,ask:'草坪'};
 const blank={kind:'digits',label:'数量'} as const;
 assert.ok(gardenTool.safeParse(t).success);

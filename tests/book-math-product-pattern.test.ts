@@ -1,8 +1,8 @@
 /** 完整覆盖连续数字的位数及所有十位相同、个位和为十的两位数对，另验不满足条件的近似式。 */
 import assert from 'node:assert/strict';
-import { patternParts,type ProductPattern } from '../src/schema/book-math-product-pattern.ts';
-import { productPatternProblem } from '../src/schema/book-math-product-pattern-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { patternParts,type ProductPattern } from '../src/schema/legacy-math/product-pattern.ts';
+import { productPatternProblem } from '../src/schema/legacy-math/product-pattern-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 let count=0;
 const pattern=(a:number,b:number):ProductPattern=>({kind:'productPattern',a,b});

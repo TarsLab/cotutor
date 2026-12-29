@@ -3,10 +3,10 @@
  * 在各个折叠角度量边并检查共享边没有断开。另核对纸盒的开口、标注和退回。
  */
 import assert from 'node:assert/strict';
-import { type Fold, corners, foldDemo, foldStatus, sheets, faceRead, faceNames, faceMarks, putFace } from '../src/schema/book-math-fold.ts';
-import { foldProblem } from '../src/schema/book-math-fold-source.ts';
-import { type Vec, dot, mix, shift, projection } from '../src/schema/book-math-space.ts';
-import { mathDrawing, mathMark, localMathBlank, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { type Fold, corners, foldDemo, foldStatus, sheets, faceRead, faceNames, faceMarks, putFace } from '../src/schema/legacy-math/fold.ts';
+import { foldProblem } from '../src/schema/legacy-math/fold-source.ts';
+import { type Vec, dot, mix, shift, projection } from '../src/schema/legacy-math/space.ts';
+import { mathDrawing, mathMark, localMathBlank, type MathBlank } from '../src/schema/legacy-math/model.ts';
 type XY=[number,number];
 const close=(a:number,b:number)=>Math.abs(a-b)<1e-8;
 const match=(a:Vec,b:Vec)=>a.every((v,i)=>close(v,b[i]));

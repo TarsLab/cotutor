@@ -1,8 +1,8 @@
 /** 逐帧检查刚体边长，终点用凸包面积核对恰好补齐；拉框保留边长却改变面积。 */
 import assert from 'node:assert/strict';
 import type {Point} from '../src/schema/book-lesson-story.ts';
-import {areaTransformProblem} from '../src/schema/book-math-area-transform-source.ts';
-import {areaChange,transformTasks,transformed} from '../src/schema/book-math-area-transform.ts';
+import {areaTransformProblem} from '../src/schema/legacy-math/area-transform-source.ts';
+import {areaChange,transformTasks,transformed} from '../src/schema/legacy-math/area-transform.ts';
 const close=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-7,x+' 与 '+y);
 function area(ps:Point[]){
   return Math.abs(ps.reduce((s,[x,y],i)=>{const [u,v]=ps[(i+1)%ps.length];return s+x*v-y*u;},0))/2;

@@ -1,7 +1,7 @@
 /** 从两张纸的共用边、方框的四个长方形和小路面积核对拼图中要找的长度。 */
 import assert from 'node:assert/strict';
-import { joinShapesTool,joinShapesProblem,joinKeys } from '../src/schema/book-math-join-source.ts';
-import { joinActions,type JoinTool } from '../src/schema/book-math-join.ts';
+import { joinShapesTool,joinShapesProblem,joinKeys } from '../src/schema/legacy-math/join-source.ts';
+import { joinActions,type JoinTool } from '../src/schema/legacy-math/join.ts';
 const cut:JoinTool={kind:'joinShapes',mode:'曲线分纸'};
 const add:JoinTool={kind:'joinShapes',mode:'贴边拼合',rect:16,square:8};
 const row:JoinTool={kind:'joinShapes',mode:'围外框',square:24};

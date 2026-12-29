@@ -1,8 +1,8 @@
 /** 正向允许交换分量或乘数，反向要用总量作被减数或被除数。部分填写可还原，未完成不判断。 */
 import assert from 'node:assert/strict';
-import {quantityWork,readTerms,termInk,termMark,type Quantity} from '../src/schema/book-math-quantity.ts';
-import {quantityProblem,quantityTool} from '../src/schema/book-math-quantity-source.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {quantityWork,readTerms,termInk,termMark,type Quantity} from '../src/schema/legacy-math/quantity.ts';
+import {quantityProblem,quantityTool} from '../src/schema/legacy-math/quantity-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 
 for (const family of ['购物','分合','行程','加法','减法','乘法','除法'] as const) for(const target of [0,1,2]) {
   const v=[15,3,['分合','加法','减法'].includes(family)?18:45],known:Quantity['known']=[v[0],v[1],v[2]];

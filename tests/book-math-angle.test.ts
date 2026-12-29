@@ -1,11 +1,11 @@
 /** 在全点阵上核对角的分类和大小不变量，包括三只同类不同大的角和不按示范方向作图。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { angleProblem, angleTool } from '../src/schema/book-math-angle-source.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { angleProblem, angleTool } from '../src/schema/legacy-math/angle-source.ts';
 import {
   angleDots, angleDiagram, angleInk, angleMark, angleDemo, gridCenter, directionSize, gridOpening, readAngles, distinctAngles,
   type Angles, type Angle, type RayPair,
-} from '../src/schema/book-math-angle.ts';
+} from '../src/schema/legacy-math/angle.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 
 const field:Angles={kind:'angles',count:1,label:'任意画角'};

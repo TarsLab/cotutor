@@ -1,11 +1,11 @@
 /** 分别数点和段，穷举表中五个位置的所有画法。核对两行可互换、只种一端能换边，同时防止局部串行。 */
 import assert from 'node:assert/strict';
-import {plantInk,plantingWork,treeRowMark,plantPattern,sites,relations} from '../src/schema/book-math-planting.ts';
-import {plantingTool,plantingProblem} from '../src/schema/book-math-planting-source.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {plantInk,plantingWork,treeRowMark,plantPattern,sites,relations} from '../src/schema/legacy-math/planting.ts';
+import {plantingTool,plantingProblem} from '../src/schema/legacy-math/planting-source.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import type {MathBlank} from '../src/schema/book-math-lesson.ts';
-import {mathMark} from '../src/schema/book-math-lesson.ts';
+import type {MathBlank} from '../src/schema/legacy-math/model.ts';
+import {mathMark} from '../src/schema/legacy-math/model.ts';
 
 const row={kind:'treeRow',label:'示意图',places:5} as const;
 for(let mask=1;mask<32;mask++){

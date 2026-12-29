@@ -1,11 +1,11 @@
 /** 把逐位计算的记录拼回原积。覆盖内部零、末尾零、进位后的零、最高位多一位和已印的尾数。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 import {
   alignment, byPlace, carryNotes, carryStrokes, mentalParts, productActions, productColumns, productRevealed,
   trailing, type ProductTool,
-} from '../src/schema/book-math-product.ts';
-import { productProblem, productTool } from '../src/schema/book-math-product-source.ts';
+} from '../src/schema/legacy-math/product.ts';
+import { productProblem, productTool } from '../src/schema/legacy-math/product-source.ts';
 
 for (let a = 10; a <= 9999; a++) for (let b = 1; b <= 9; b++) {
   for (const shift of trailing(a) ? [0, trailing(a)] : [0]) {

@@ -6,7 +6,7 @@ import { treeNodes } from './teaching-nodes.ts';
 export { treeNodes } from './teaching-nodes.ts';
 import type { TeachingToolRef } from './book-teaching-tool.ts';
 import type { LessonPicture } from './book-lesson-steps.ts';
-import type { MathPart, MathPicture } from './book-math-part.ts';
+import type { MathPart, MathPicture } from './book-lesson-part.ts';
 
 export type TeachingView = Pick<MathPicture, 'tool' | 'graph' | 'piece'> | Exclude<LessonPicture, MathPicture>;
 export type TeachingTreeEvent = {

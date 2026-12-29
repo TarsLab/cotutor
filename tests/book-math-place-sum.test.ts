@@ -1,8 +1,8 @@
 /** 隔零退位、连续进位、小数点以及分步揭晓。预期值用缩放后的整数独立计算。 */
 import assert from 'node:assert/strict';
-import { sumRevealed, sumWork, type PlaceSum } from '../src/schema/book-math-place-sum.ts';
-import { sumProblem, placeSumTool } from '../src/schema/book-math-place-sum-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { sumRevealed, sumWork, type PlaceSum } from '../src/schema/legacy-math/place-sum.ts';
+import { sumProblem, placeSumTool } from '../src/schema/legacy-math/place-sum-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const subtract:PlaceSum = { kind:'placeSum', a:'503', b:'278', op:'−', paper:'digits' };
 const cross = sumWork(subtract);

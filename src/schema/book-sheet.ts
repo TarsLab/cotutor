@@ -5,8 +5,9 @@
  */
 import { z } from 'zod';
 import { teachingToolId, TeachingToolRefSchema } from './book-teaching-tool.ts';
-import { mathChoiceField, mathField, mathLine } from './book-math-instrument-source.ts';
-import { COLUMN_LIMIT } from './book-answer.ts';
+import { mathChoiceField, mathField, mathLine } from './book-lesson-field-source.ts';
+// 单行按旧书可容纳的最大格数设上限。只依赖本协议，不加载旧版控件表。
+const FIELD_LIMIT = 18;
 
 const privateFields = new Set(['__proto__', 'prototype', 'constructor', 'teacher', 'keys', 'answers', 'answer',
   'answerChecks', 'prep', 'solution', 'solutions', 'judge', 'judges', 'criteria', 'rules', 'checks', 'correct',
@@ -30,8 +31,8 @@ function safeData(data: unknown, visible: boolean) {
   return !!data && typeof data === 'object' && !Array.isArray(data) && valid(data, 0) && JSON.stringify(data).length <= 32768;
 }
 const params = z.custom<Record<string, unknown>>(publicData, '随书答卷只接收有界的公开题面');
-const index = z.int().min(0).lt(COLUMN_LIMIT);
-const indices = z.array(index).max(COLUMN_LIMIT).refine(list => new Set(list).size === list.length);
+const index = z.int().min(0).lt(FIELD_LIMIT);
+const indices = z.array(index).max(FIELD_LIMIT).refine(list => new Set(list).size === list.length);
 const count = z.int().positive().max(128);
 const pos = z.int().min(0).max(1000);
 const edge = z.number().min(0).max(1000);
@@ -42,7 +43,7 @@ export const recordCodec = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('keys'), y: pos, symbols: palette, limit: count }),
   z.strictObject({ type: z.literal('sequence'), base: pos, symbols: palette, limit: count,
     ordered: z.literal(true).optional(), gap: pos.optional() }),
-  z.strictObject({ type: z.literal('columns'), values: z.array(palette).min(1).max(COLUMN_LIMIT) }),
+  z.strictObject({ type: z.literal('columns'), values: z.array(palette).min(1).max(FIELD_LIMIT) }),
   z.strictObject({ type: z.literal('ranges'), min: pos, max: pos, y: pos }).refine(c => c.max >= c.min),
   z.strictObject({ type: z.literal('point'), from: pos, span: pos, period: z.int().positive().max(1000),
     pending: pos, done: pos }).refine(c => c.from < c.period && c.span < c.period && c.pending !== c.done),
@@ -66,7 +67,7 @@ export const sheetPart = z.strictObject({
   blanks: z.array(z.discriminatedUnion('kind', [
     z.strictObject({ ...mathField, kind: z.enum(['digits', 'expression', 'text', 'fraction']) }),
     mathChoiceField, record,
-  ])).max(COLUMN_LIMIT),
+  ])).max(FIELD_LIMIT),
   sheet: z.strictObject({
     v: z.literal(1), id: teachingToolId.optional(), params,
     // 示范后的独立草稿没有格序、原笔或核对入口，按按钮才申请程序。

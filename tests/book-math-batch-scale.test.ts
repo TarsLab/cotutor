@@ -1,8 +1,8 @@
 /** 推到 1 亿时再换回原单位核对，防止小数输入或重进把孩子实测值抹成课本例子。 */
 import assert from 'node:assert/strict';
-import { batchKeys,batchDemo,readSample,sampleMeasure,sampleInk,sampleRecord,type BatchScale } from '../src/schema/book-math-batch-scale.ts';
-import { batchScaleProblem } from '../src/schema/book-math-batch-scale-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { batchKeys,batchDemo,readSample,sampleMeasure,sampleInk,sampleRecord,type BatchScale } from '../src/schema/legacy-math/batch-scale.ts';
+import { batchScaleProblem } from '../src/schema/legacy-math/batch-scale-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const scale:Record<string,number>={毫米:1,厘米:10,米:1000,千米:1000000,克:1,千克:1000,吨:1000000};
 const cases:BatchScale[]=[{kind:'batchScale',material:'纸'},{kind:'batchScale',material:'米'}];
 for(const t of cases) {

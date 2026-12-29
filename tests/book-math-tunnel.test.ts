@@ -1,7 +1,7 @@
 /** 车头、车尾在入口和出口的四个位置及连续移动。车头出洞时车尾还差一段车长。 */
 import assert from 'node:assert/strict';
-import {entrance,exit,trainDemo,trainLength,trainMoments,trainPosition} from '../src/schema/book-math-tunnel.ts';
-import {tunnelProblem} from '../src/schema/book-math-tunnel-source.ts';
+import {entrance,exit,trainDemo,trainLength,trainMoments,trainPosition} from '../src/schema/legacy-math/tunnel.ts';
+import {tunnelProblem} from '../src/schema/legacy-math/tunnel-source.ts';
 assert.equal(trainPosition(0).nose,entrance);
 assert.equal(trainPosition(1).tail,entrance);
 assert.equal(trainPosition(2).nose,exit);

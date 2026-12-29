@@ -1,8 +1,8 @@
 /** 逐笔核正字、钩与圈。同一项的姓名和票数必须配对，不能单独对调一行。 */
 import assert from 'node:assert/strict';
-import { tallyLines,tallyStrokes,type Tally } from '../src/schema/book-math-tally.ts';
-import { tallyProblem,tallyTool,tallyValue } from '../src/schema/book-math-tally-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { tallyLines,tallyStrokes,type Tally } from '../src/schema/legacy-math/tally.ts';
+import { tallyProblem,tallyTool,tallyValue } from '../src/schema/legacy-math/tally-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const num={kind:'digits' as const,label:'人数'};
 const name={kind:'choice' as const,label:'姓名',choices:['甲','乙']};
 const rows=[{name:'甲',marks:'正正正'},{name:'乙',marks:'正正正正2'}];

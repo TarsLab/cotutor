@@ -1,10 +1,10 @@
 /** 从手写竖式逐列拼回原数。逐题验算首位不够分、简写、预印数位和求助时已经揭示的格。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { mathGroupLimit, mathPart } from '../src/schema/book-math-lesson-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { mathGroupLimit, mathPart } from '../src/schema/book-lesson-material.ts';
 import { BookPracticePositionSchema } from '../src/schema/book-explanation.ts';
-import { divisionLengths, divisionRevealed, divisionWork, type DivisionTool } from '../src/schema/book-math-division.ts';
-import { divisionProblem, divisionTool } from '../src/schema/book-math-division-source.ts';
+import { divisionLengths, divisionRevealed, divisionWork, type DivisionTool } from '../src/schema/legacy-math/division.ts';
+import { divisionProblem, divisionTool } from '../src/schema/legacy-math/division-source.ts';
 
 const board = (a: number, b: number, extra: Partial<DivisionTool> = {}): DivisionTool =>
   ({ kind: 'longDivision', a, b, paper: 'digits', ...extra });

@@ -1,8 +1,8 @@
 /** 钟面跨越十二的整点以及两个相反的转向，转角和答卷只共享题面。 */
 import assert from 'node:assert/strict';
-import { turnAngle, handEnd, turnFocus, positiveTurn, type TurnSeries } from '../src/schema/book-math-turn-series.ts';
-import { turnTool, turnProblem } from '../src/schema/book-math-turn-series-source.ts';
-import { mathDrawing, mathMark, toggleChoice } from '../src/schema/book-math-lesson.ts';
+import { turnAngle, handEnd, turnFocus, positiveTurn, type TurnSeries } from '../src/schema/legacy-math/turn-series.ts';
+import { turnTool, turnProblem } from '../src/schema/legacy-math/turn-series-source.ts';
+import { mathDrawing, mathMark, toggleChoice } from '../src/schema/legacy-math/model.ts';
 const clock:TurnSeries={kind:'turnSeries',item:'clock',given:[0,90,180]};
 const b={kind:'choice' as const,label:'时针',choices:Array.from({length:12},(_,i)=>String(i+1))};
 assert.equal(turnProblem(clock,[b],[['9']]),undefined);

@@ -1,12 +1,12 @@
 /** 用样线和图尺从正反两个方向截取长度，逐笔核对开度与方向，不能只看总长。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { between } from '../src/schema/book-math-straight.ts';
-import { compassProblem } from '../src/schema/book-math-compass-source.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
+import { compassProblem } from '../src/schema/legacy-math/compass-source.ts';
 import {
   compassDemo, measurePath, readStrides, swing, transferKey, transferDemo, transferLimit, transferStart, strideInk,
   type Compass, type Span, type Transfer, type Strides,
-} from '../src/schema/book-math-compass.ts';
+} from '../src/schema/legacy-math/compass.ts';
 
 const sample:Compass={kind:'compass',path:[[180,85],[540,235]],other:[[204,245],[564,95]]};
 const paths:Compass[]=[sample,{...sample,path:[[215,225],[575,225]],other:[[395,53],[395,296]]},

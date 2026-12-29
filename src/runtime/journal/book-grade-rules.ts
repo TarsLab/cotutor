@@ -3,7 +3,7 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import type { AnswerBases } from '../../schema/book-answer.ts';
-import { mathLessonKeys } from '../../schema/book-math-lesson-source.ts';
+import { mathLessonKeys } from '../../schema/book-lesson-material.ts';
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';

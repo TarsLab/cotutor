@@ -1,8 +1,8 @@
 /** 用同一份数据正放、转置，核实两种合表的手势、0 的落笔和各组比较。 */
 import assert from 'node:assert/strict';
-import { statSheets,type StatTable } from '../src/schema/book-math-stat-table.ts';
-import { statTableTool,statTableProblem } from '../src/schema/book-math-stat-table-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { statSheets,type StatTable } from '../src/schema/legacy-math/stat-table.ts';
+import { statTableTool,statTableProblem } from '../src/schema/legacy-math/stat-table-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const num={kind:'digits' as const,label:'数量'},item={kind:'choice' as const,label:'项目',choices:['甲','乙','丙']};
 const rows=[{name:'上周',values:[0,4,9]},{name:'这周',values:[5,3,1]}];
 const t:StatTable={kind:'statTable',topic:'项目',items:item.choices,rows,ask:'移入',from:0};

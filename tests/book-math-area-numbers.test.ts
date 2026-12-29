@@ -1,7 +1,7 @@
 /** 反求时先还原份数。原图未知量不可作为条件重复出现，不能用米核对平方米。 */
 import assert from 'node:assert/strict';
-import {areaNumbersWork,type AreaNumbers} from '../src/schema/book-math-area-numbers.ts';
-import {areaNumbersTool,areaNumbersProblem} from '../src/schema/book-math-area-numbers-source.ts';
+import {areaNumbersWork,type AreaNumbers} from '../src/schema/legacy-math/area-numbers.ts';
+import {areaNumbersTool,areaNumbersProblem} from '../src/schema/legacy-math/area-numbers-source.ts';
 const examples:[AreaNumbers,string][]=[
   [{kind:'areaNumbers',name:'平行四边形',unit:'厘米',bottom:'21.5',rise:'9.8'},'210.7'],
   [{kind:'areaNumbers',name:'三角形',unit:'厘米',bottom:'120',rise:'39.8'},'2388'],

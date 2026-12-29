@@ -1,7 +1,7 @@
 /** 逐点核对整幅图，包括上边两点到轴距离不等的梯形。用角的平移距离检验屋顶格数。 */
 import assert from 'node:assert/strict';
-import {comparison,pairScenes} from '../src/schema/book-math-compare-points.ts';
-import {comparePointsProblem} from '../src/schema/book-math-compare-points-source.ts';
+import {comparison,pairScenes} from '../src/schema/legacy-math/compare-points.ts';
+import {comparePointsProblem} from '../src/schema/legacy-math/compare-points-source.ts';
 for(const [i,scene] of pairScenes.entries()){
   const t={kind:'comparePoints' as const,scene},w=comparison(t),{contour,axis,gap,keys,demo}=w;
   assert.equal(keys.join(),['3,3','2,2','3,3,是','4,5,否','9'][i]);

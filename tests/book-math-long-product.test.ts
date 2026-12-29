@@ -1,9 +1,9 @@
 /** 穷举两行竖式的对位与进位，另测预印行、横式空、尝试对齐和验算前已揭的部分。 */
 import assert from 'node:assert/strict';
-import { byDigit, longProductWork, longProductRevealed, offsets, type LongProduct } from '../src/schema/book-math-long-product.ts';
-import { longProductProblem, longProductTool } from '../src/schema/book-math-long-product-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { mathGroupLimit, mathPart } from '../src/schema/book-math-lesson-source.ts';
+import { byDigit, longProductWork, longProductRevealed, offsets, type LongProduct } from '../src/schema/legacy-math/long-product.ts';
+import { longProductProblem, longProductTool } from '../src/schema/legacy-math/long-product-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { mathGroupLimit, mathPart } from '../src/schema/book-lesson-material.ts';
 
 const tool = (a: number, b: number, options: Partial<LongProduct> = {}): LongProduct =>
   ({ kind: 'longProduct', mode: 'column', paper: 'digits', a, b, ...options });

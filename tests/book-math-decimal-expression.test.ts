@@ -1,11 +1,11 @@
 /** 按独立例值核对小数等式、分配律、零和凑整次序。中途不近似，避免把无限小数当作精确值。 */
 import assert from 'node:assert/strict';
-import { decimalSteps, exactStep } from '../src/schema/book-math-decimal-expression.ts';
-import { operationLawProblem, operationLawTool } from '../src/schema/book-math-operation-law-source.ts';
-import { lawWork } from '../src/schema/book-math-operation-law.ts';
-import { groupWork } from '../src/schema/book-math-regroup.ts';
-import { regroupProblem } from '../src/schema/book-math-regroup-source.ts';
-import type { MathBlank } from '../src/schema/book-math-lesson.ts';
+import { decimalSteps, exactStep } from '../src/schema/legacy-math/decimal-expression.ts';
+import { operationLawProblem, operationLawTool } from '../src/schema/legacy-math/operation-law-source.ts';
+import { lawWork } from '../src/schema/legacy-math/operation-law.ts';
+import { groupWork } from '../src/schema/legacy-math/regroup.ts';
+import { regroupProblem } from '../src/schema/legacy-math/regroup-source.ts';
+import type { MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const result=(s:string)=>decimalSteps(s)?.result;
 assert.equal(result('0.1+0.2'),'0.3');

@@ -1,7 +1,7 @@
 /** 方向判断允许交换端点、在纸外相交、共用点和重合。独立作答按实画的图核对。 */
 import assert from 'node:assert/strict';
-import {intersection,pairGrid,pairLabels,pairPlotInk,pairPlotMark,pairType,readPairPlot,strips} from '../src/schema/book-math-line-pair.ts';
-import {linePairTool,linePairProblem} from '../src/schema/book-math-line-pair-source.ts';
+import {intersection,pairGrid,pairLabels,pairPlotInk,pairPlotMark,pairType,readPairPlot,strips} from '../src/schema/legacy-math/line-pair.ts';
+import {linePairTool,linePairProblem} from '../src/schema/legacy-math/line-pair-source.ts';
 const pt=(...xs:number[])=>xs.map(x=>pairGrid[x]);
 for(const [points,label] of [
   [pt(0,10,44,45),'互相平行'],[pt(4,7,1,8),'重合'],[pt(0,1,0,22),'相交'],

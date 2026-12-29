@@ -1,8 +1,8 @@
 /** 验证首个循环节不包含前缀，同位比较能识别无限小数末尾的差别。 */
 import assert from 'node:assert/strict';
-import {cycleWork,recurringPart} from '../src/schema/book-math-cycle-strip.ts';
-import {cycleStripTool,cycleStripProblem} from '../src/schema/book-math-cycle-strip-source.ts';
-import {cycleText} from '../src/schema/book-math-cycle.ts';
+import {cycleWork,recurringPart} from '../src/schema/legacy-math/cycle-strip.ts';
+import {cycleStripTool,cycleStripProblem} from '../src/schema/legacy-math/cycle-strip-source.ts';
+import {cycleText} from '../src/schema/legacy-math/cycle.ts';
 for(const [a,prefix,cycle] of [['1.555…','','5'],['1.746746…','','746'],['0.105353…','10','53'],
   ['6.9258258…','9','258'],['1.29090…','2','90']]){
   const t=cycleStripTool.parse({kind:'cycleStrip',a,mode:'简写'});

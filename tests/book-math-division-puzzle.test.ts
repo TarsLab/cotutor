@@ -1,8 +1,8 @@
 /** 只给原题能看见的数，检验唯一解、不能补出的竖式、多解、手势顺序和订正依据。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { puzzleRevealed, puzzleSlots, solveDivision, type Puzzle } from '../src/schema/book-math-division-puzzle.ts';
-import { puzzleProblem, puzzleTool } from '../src/schema/book-math-division-puzzle-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { puzzleRevealed, puzzleSlots, solveDivision, type Puzzle } from '../src/schema/legacy-math/division-puzzle.ts';
+import { puzzleProblem, puzzleTool } from '../src/schema/legacy-math/division-puzzle-source.ts';
 
 const a:Puzzle = { kind:'divisionPuzzle', b:6, rows:['□□□','7□8','6··','□□·','□8·','·18','·□□','··0'],
   order:[[0,4],[6,1],[5,3],[2,7,8]] };

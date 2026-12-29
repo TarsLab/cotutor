@@ -2,20 +2,20 @@
  * 旧题面的工具名只在这里换算成所需答卷能力。试做绑定取代独立实验，但不能取代
  * 用来交卷的格、原笔联动、演算区和表格。一个观察问不应让整卷载入任何能力。
  */
-import type { MathPart, MathTool, MathBlank } from '../../../schema/book-math-part.ts';
-import { drawingLayouts } from '../../../schema/book-math-drawing.ts';
-import { tableLayouts } from '../../../schema/book-math-table.ts';
-import { previewLayouts } from '../../../schema/book-math-preview.ts';
-import { selectLayouts } from '../../../schema/book-math-select.ts';
-import { actionLayouts } from '../../../schema/book-math-actions.ts';
-import { noteLayouts } from '../../../schema/book-math-notes.ts';
-import { colorLayouts } from '../../../schema/book-math-color.ts';
-import { measureLayouts } from '../../../schema/book-math-measure.ts';
-import { columnLayout } from '../../../schema/book-math-columns.ts';
-import { longPairs } from '../../../schema/book-math-network.ts';
-import { hasFractionPair } from '../book-paper-mode.ts';
+import type { MathPart, MathTool, MathBlank } from '../../../schema/book-lesson-part.ts';
+import { drawingLayouts } from '../../../schema/legacy-math/drawing.ts';
+import { tableLayouts } from '../../../schema/legacy-math/table.ts';
+import { previewLayouts } from '../../../schema/legacy-math/preview.ts';
+import { selectLayouts } from '../../../schema/legacy-math/select.ts';
+import { actionLayouts } from '../../../schema/legacy-math/actions.ts';
+import { noteLayouts } from '../../../schema/legacy-math/notes.ts';
+import { colorLayouts } from '../../../schema/legacy-math/color.ts';
+import { measureLayouts } from '../../../schema/legacy-math/measure.ts';
+import { columnLayout } from '../../../schema/legacy-math/columns.ts';
+import { longPairs } from '../../../schema/legacy-math/network.ts';
+import { hasFractionPair } from './paper-selection.ts';
 import { actionNames, colorNames, controlSideRoom, layoutNames, markNames, measureNames, noteNames,
-  previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
+  previewNames, selectNames, shapeNames, wideColumn, widePreview } from './features.ts';
 
 const native = {
   trials: [

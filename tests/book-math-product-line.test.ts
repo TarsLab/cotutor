@@ -1,7 +1,7 @@
 /** 枚举十分位的所有合规取值，积在较小因数左边。核对原格选项、演示和错误示例。 */
 import assert from 'node:assert/strict';
-import {atUnit,lineValues,type ProductLine} from '../src/schema/book-math-product-line.ts';
-import {productLineTool,productLineProblem} from '../src/schema/book-math-product-line-source.ts';
+import {atUnit,lineValues,type ProductLine} from '../src/schema/legacy-math/product-line.ts';
+import {productLineTool,productLineProblem} from '../src/schema/legacy-math/product-line-source.ts';
 for(let a=0;a<=10;a++)for(let b=0;b<=10;b++){
   const t:ProductLine={kind:'productLine',a,b};
   const r=lineValues(a,b);

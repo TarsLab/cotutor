@@ -10,11 +10,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { buildGuideUnit } from '../src/memory/textbook-guide-pack.ts';
-import { mathRows } from '../src/schema/book-math-options.ts';
+import { mathRows } from '../src/schema/book-lesson-fields.ts';
 import { GuideBookSchema } from '../src/schema/textbook-guides.ts';
 import { walkZones } from '../src/schema/zones.ts';
-import { ordinaryFields, needsLegacy } from '../src/ui/stage/book-paper-mode.ts';
-import { answerViews } from '../src/ui/stage/book-paper-features.ts';
+import { ordinaryFields, needsLegacy } from '../src/ui/stage/legacy-math/paper-selection.ts';
+import { answerViews } from '../src/ui/stage/legacy-math/features.ts';
 import { instrumentPaper, instrumentRow, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' } } });
@@ -28,6 +28,16 @@ function inspect(name, unit, { id, teacher }) {
   if (plan?.layout !== 'mathLesson' || !plan.groups.length) return;
   const rows = mathRows(plan.parts).map(part => {
     const ref = part.instrument ?? part.tool.ref;
+    if (part.sheet) {
+      assert.ok(part.sheet.id && !part.answer, name + id + ' 随书答卷不能依赖旧控件');
+      const index = plan.parts.indexOf(part);
+      assert.ok(plan.judges?.[index], name + id + ' 缺少教师判据');
+      return {
+        part: index + 1, tool: ref.id, fields: part.blanks.map(b => b.kind),
+        sheet: part.sheet.id, answerViews: [part.sheet.id], capabilities: [], ordinary: true,
+        ...(ref.modes.includes('paper') && { trial: ref.id, api: ref.api }),
+      };
+    }
     const capabilities = paperCapabilities(part).sort();
     assert.ok(!capabilities.length || needsLegacy(part), name + id + ' 旧控件未触发兼容判断');
     assert.equal(instrumentRow(part), !capabilities.length, name + id + ' 小问能力与入口不符');
@@ -39,9 +49,9 @@ function inspect(name, unit, { id, teacher }) {
   });
   assert.equal(rows.length, plan.groups.length, name + id + ' 卷面行数与原格分组不符');
   assert.deepEqual(rows.map(r => r.fields.length), plan.groups.map(g => g.length), name + id + ' 卷面格数与原格分组不符');
-  const generic = instrumentPaper(plan.parts);
-  // 保留清单的三种统计口径。三种都使用同一个答卷组件。
-  const mode = !generic ? 'custom' : plan.parts.some(needsLegacy) ? 'legacy' : 'basic';
+  const older = plan.parts.filter(p => p.blanks.length && !p.sheet);
+  const generic = !older.length || instrumentPaper(older);
+  const mode = !older.length ? 'sheet' : !generic ? 'custom' : older.some(needsLegacy) ? 'legacy' : 'basic';
   const capabilities = unique(rows.flatMap(r => r.capabilities));
   assert.equal(generic, !capabilities.length, name + id + ' 整卷能力与入口不符');
   return { book: name, unit, zone: id, mode, capabilities, answerViews: unique(rows.flatMap(r => r.answerViews)), rows };
@@ -74,6 +84,8 @@ function summary(items) {
   return {
     papers: items.length, generic: items.length - special.length, special: special.length,
     mixed: special.filter(p => p.rows.some(r => !r.capabilities.length)).length,
+    sheet: items.filter(p => p.mode === 'sheet').length,
+    sheetRows: rows.filter(r => r.sheet).length,
     basic: items.filter(p => p.mode === 'basic').length,
     legacy: items.filter(p => p.mode === 'legacy').length,
     custom: items.filter(p => p.mode === 'custom').length,
@@ -106,9 +118,9 @@ assert.equal(combinations.reduce((sum, x) => sum + x.rows, 0), total.rows);
 
 if (values.json) console.log(JSON.stringify({ total, volumes, capabilities, views, combinations, papers }, null, 2));
 else {
-  console.log('逐问数学答卷。混排计入专用，旧题面经兼容判断后也可以走通用答卷。');
+  console.log('逐问数学答卷。sheet 只统计整卷使用随书脚本的题，sheetRows 按实际行计。');
   console.table([...volumes, { book: '合计', ...total }]);
-  console.log('通用作答的声明式控件覆盖');
+  console.log('随书程序与旧声明式控件覆盖');
   console.table(views);
   console.log('需要从旧题面补齐的控件，可重叠');
   console.table(capabilities);

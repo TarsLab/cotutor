@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { AnswerSchema, AnswerCheckSchema, ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, packAnswerMinimum, type AnswerEdit } from '../src/schema/book-answer.ts';
-import { rayInk } from '../src/schema/book-math-protractor.ts';
+import { rayInk } from '../src/schema/legacy-math/protractor.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { gradeSquares, lessonGrades } from '../src/runtime/journal/book-grid-grade.ts';

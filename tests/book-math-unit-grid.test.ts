@@ -1,8 +1,8 @@
 /** 面积比较时不能因单独缩放某个图形而得出错误结论。核对图的比例、三个动作和答卷。 */
 import assert from 'node:assert/strict';
-import { surfacePair,unitGridActions,type UnitGrid } from '../src/schema/book-math-unit-grid.ts';
-import { unitGridProblem,unitGridTool } from '../src/schema/book-math-unit-grid-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { surfacePair,unitGridActions,type UnitGrid } from '../src/schema/legacy-math/unit-grid.ts';
+import { unitGridProblem,unitGridTool } from '../src/schema/legacy-math/unit-grid-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const a:UnitGrid={kind:'unitGrid',mode:'重叠',left:[5,2],right:[4,3]};
 const b:UnitGrid={...a,mode:'同一单位'};
 const c:UnitGrid={...a,mode:'换单位',left:[3,4],right:[6,8]};

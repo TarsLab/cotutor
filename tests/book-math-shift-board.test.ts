@@ -1,7 +1,7 @@
 /** 逐格路线按课本各格坐标复核，允许任意先后顺序和中间退回，禁止跳格、跨边界和斜跳。 */
 import assert from 'node:assert/strict';
-import {shiftBoardProblem} from '../src/schema/book-math-shift-board-source.ts';
-import {shiftItems,shiftWork,shiftSample,shiftPathMark,describeShift,readShift} from '../src/schema/book-math-shift-board.ts';
+import {shiftBoardProblem} from '../src/schema/legacy-math/shift-board-source.ts';
+import {shiftItems,shiftWork,shiftSample,shiftPathMark,describeShift,readShift} from '../src/schema/legacy-math/shift-board.ts';
 const results=['上5','右7','左6','下5','右4','右9下4','左10下7','左8上9'];
 for(const [i,item] of shiftItems.entries()){
   const t={kind:'shiftBoard' as const,item};

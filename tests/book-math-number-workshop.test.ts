@@ -1,11 +1,11 @@
 /** 大数举例、互读、改写用合成笔迹覆盖前导空白、内部空位、边界和不整万的选择。 */
 import assert from 'node:assert/strict';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
-import {mathMark} from '../src/schema/book-math-lesson.ts';
-import {units} from '../src/schema/book-math-place-value.ts';
-import {describeNumber,entryInk,numberFromTable,ownNumberMark,readEntry,tableInk,tableKeys,tableSample,workshopDemo} from '../src/schema/book-math-number-workshop.ts';
-import {numberWorkshopProblem} from '../src/schema/book-math-number-workshop-source.ts';
+import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
+import {mathMark} from '../src/schema/legacy-math/model.ts';
+import {units} from '../src/schema/legacy-math/place-value.ts';
+import {describeNumber,entryInk,numberFromTable,ownNumberMark,readEntry,tableInk,tableKeys,tableSample,workshopDemo} from '../src/schema/legacy-math/number-workshop.ts';
+import {numberWorkshopProblem} from '../src/schema/legacy-math/number-workshop-source.ts';
 const group=Array.from(units,(_,i)=>'1-格'+i);
 const blanks=group.map((_,i)=>({kind:'choice' as const,choices:tableKeys,onPage:true as const,unmarked:'空',label:units[11-i]+'位'}));
 const tool={kind:'numberWorkshop' as const,mode:'举数' as const};

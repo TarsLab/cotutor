@@ -1,8 +1,8 @@
 /** 用同长岔路、绕远路和反向配对检查描路线、连线和搭配。点选次序不改变连线的含义。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { linkProblem, networkDemo } from '../src/schema/book-math-network-source.ts';
-import { linkWidth, diagramRoutes, shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/book-math-network.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { linkProblem, networkDemo } from '../src/schema/legacy-math/network-source.ts';
+import { linkWidth, diagramRoutes, shortestRoutes, joinDots, edgeKey, linkInk, readLinks, networkSteps, type Links, type Edge } from '../src/schema/legacy-math/network.ts';
 
 const points = (n:number) => Array.from({length:n},(_,i)=>({name:String(i+1),x:90+i%5*147,y:65+180*Math.floor(i/5)}));
 const roads:Links = {kind:'links',rule:'path',label:'从左向右走',dots:points(4),

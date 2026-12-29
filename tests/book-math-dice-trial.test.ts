@@ -1,8 +1,8 @@
 /** 用所有有序对验证掷两枚的规则，非典型投掷也能作图。枚举所有按点数和给双方分组的设计。 */
 import assert from 'node:assert/strict';
-import {barInk} from '../src/schema/book-math-bar-chart.ts';
+import {barInk} from '../src/schema/legacy-math/bar-chart.ts';
 import {diceExample,diePairs,readRolls,readRules,rollInk,rollMismatch,rollPaperMark,rulesInk,scoreFor,shownRolls,
-  simulateRoll,sumCounts,sums,trialChart} from '../src/schema/book-math-dice-trial.ts';
+  simulateRoll,sumCounts,sums,trialChart} from '../src/schema/legacy-math/dice-trial.ts';
 assert.deepEqual(sumCounts(diePairs),[1,2,3,4,5,6,5,4,3,2,1]);
 assert.equal(scoreFor(diePairs).first,24);
 assert.equal(scoreFor(diePairs).second,12);

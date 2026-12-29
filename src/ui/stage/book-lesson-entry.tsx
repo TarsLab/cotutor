@@ -4,7 +4,7 @@
  */
 import { forwardRef, type ComponentPropsWithoutRef } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { lessonEntry, useIllustration, usePaperModule, useMathPicture } from './book-math-modules.ts';
+import { lessonEntry, useIllustration, usePaperModule, useMathPicture } from './book-lesson-modules.ts';
 import { useOpening, OpenTools } from './book-resources.tsx';
 import { Waiting } from './book-lesson-waiting.tsx';
 import { moduleLoader } from './book-module.ts';

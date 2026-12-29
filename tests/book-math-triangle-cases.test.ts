@@ -1,7 +1,7 @@
 /** 每行同时核验“有时”和“总是”，防止把等边单列后从等腰删除，或把三边相等计入“只有两条”。 */
 import assert from 'node:assert/strict';
-import {caseWork,triangleRows,triangleColumns} from '../src/schema/book-math-triangle-cases.ts';
-import {triangleCasesProblem} from '../src/schema/book-math-triangle-cases-source.ts';
+import {caseWork,triangleRows,triangleColumns} from '../src/schema/legacy-math/triangle-cases.ts';
+import {triangleCasesProblem} from '../src/schema/legacy-math/triangle-cases-source.ts';
 const lookup=(s:string[])=>s.map(x=>triangleColumns.indexOf(x)+1).join('');
 for(const [i,row] of triangleRows.entries()){
   const t={kind:'triangleCases' as const,row};

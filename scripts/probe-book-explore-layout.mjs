@@ -41,7 +41,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { LessonGuide, preloadExploreGuide } from './src/ui/stage/book-lesson-guide.tsx';
 import { ExploreStart } from './src/ui/stage/book-explore-start.tsx';
-import { useIllustration } from './src/ui/stage/book-math-modules.ts';
+import { useIllustration } from './src/ui/stage/book-lesson-modules.ts';
 import { bindBookActivities } from './src/schema/book-activity.ts';
 const root = createRoot(document.getElementById('root'));
 const noop = () => {};

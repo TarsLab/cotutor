@@ -1,8 +1,8 @@
 /** 圆盘与扇形表盘的标数、手势和编稿核对共用刻度。石头、盐对应不同替换任务。 */
 import assert from 'node:assert/strict';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { dialPoint, dialValue, weighDemo, type Boat, type Dial } from '../src/schema/book-math-weigh.ts';
-import { weighProblem } from '../src/schema/book-math-weigh-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { dialPoint, dialValue, weighDemo, type Boat, type Dial } from '../src/schema/legacy-math/weigh.ts';
+import { weighProblem } from '../src/schema/legacy-math/weigh-source.ts';
 const tray:Dial = {kind:'dial',unit:'克',capacity:1000,divisions:20,major:2,tick:2};
 const spring:Dial = {kind:'dial',unit:'千克',capacity:5,divisions:50,major:10,tick:20};
 const person:Dial = {kind:'dial',unit:'千克',capacity:40,divisions:40,major:10,tick:30,arc:true};

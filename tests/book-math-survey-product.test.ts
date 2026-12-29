@@ -1,9 +1,9 @@
 /** 用不同于示例的价格、距离和乘数交卷。只改一格也要核对所有依赖它的数。 */
 import assert from 'node:assert/strict';
 import type { MathLessonPlan } from '../src/schema/book-activity.ts';
-import { surveySample } from '../src/schema/book-math-survey-product.ts';
-import { surveyProductProblem, surveyProductTool } from '../src/schema/book-math-survey-product-source.ts';
-import { gradeMathBlank, gradeMathRow } from '../src/runtime/journal/book-math-lesson-grade.ts';
+import { surveySample } from '../src/schema/legacy-math/survey-product.ts';
+import { surveyProductProblem, surveyProductTool } from '../src/schema/legacy-math/survey-product-source.ts';
+import { gradeMathBlank, gradeMathRow } from '../src/runtime/journal/legacy-math/grade.ts';
 
 function check(input: object, units: string[]) {
   const t = surveyProductTool.parse({ kind:'surveyProduct', ...input });

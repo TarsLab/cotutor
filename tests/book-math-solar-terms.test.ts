@@ -1,8 +1,8 @@
 /** 二十四个位置、原图定向、两分两至和投影几何，确保示意结果不写入观察表。 */
 import assert from 'node:assert/strict';
-import { noonShade,solarNames,termPoint,type SolarTerms } from '../src/schema/book-math-solar-terms.ts';
-import { solarTermsProblem } from '../src/schema/book-math-solar-terms-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { noonShade,solarNames,termPoint,type SolarTerms } from '../src/schema/legacy-math/solar-terms.ts';
+import { solarTermsProblem } from '../src/schema/legacy-math/solar-terms-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const model=(mode:SolarTerms['mode']):SolarTerms=>({kind:'solarTerms',mode});
 assert.equal(new Set(solarNames).size,24);

@@ -1,8 +1,8 @@
 /** 验证各形状所有过中心的候选线组合，尤其防止只核条数或把正六边形的两组轴都当成同一个斜向。 */
 import assert from 'node:assert/strict';
-import {axisWork,axisMarksMark,axesInk,type SymmetryAxes} from '../src/schema/book-math-symmetry-axes.ts';
-import {symmetryAxesProblem} from '../src/schema/book-math-symmetry-axes-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {axisWork,axisMarksMark,axesInk,type SymmetryAxes} from '../src/schema/legacy-math/symmetry-axes.ts';
+import {symmetryAxesProblem} from '../src/schema/legacy-math/symmetry-axes-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const [shape,expect] of [
   ['长方形',[0,2]],['正方形',[0,1,2,3]],['等边三角形',[0,2,4]],['正六边形',[0,1,2,3,4,5]],
   ['等腰三角形',[0]],['格上六边形',[0,2]],['风筝形',[0]],['四角星',[0,1,2,3]],['四条鱼',[0,1,2,3]],['直行标志',[0]],['警告标志',[0]],['双喜剪纸',[0]],['对开门',[0]],
@@ -25,8 +25,8 @@ for(const [shape,expect] of [
     assert.equal(axisMarksMark(b,axesInk(attempt)),undefined);
 }
 
-import {fishTurn} from '../src/schema/book-math-symmetry-axes.ts';
-import {symmetryAxesTool} from '../src/schema/book-math-symmetry-axes-source.ts';
+import {fishTurn} from '../src/schema/legacy-math/symmetry-axes.ts';
+import {symmetryAxesTool} from '../src/schema/legacy-math/symmetry-axes-source.ts';
 for(const target of [2,3,4] as const){
   const t=symmetryAxesTool.parse({kind:'symmetryAxes',shape:'四条鱼',target});
   const {choices,degrees,answer,demo}=fishTurn(target);

@@ -1,7 +1,7 @@
 /** 穷举四格，既收下横竖、方块和斜排，也拦住跳格与重复圈。核对回看时能还原未圈的组。 */
 import assert from 'node:assert/strict';
-import {sumGridProblem,sumGridTool} from '../src/schema/book-math-sum-grid-source.ts';
-import {gridSample,gridSum,groupInk,readGroups,sumDescription,sumGroupsMark,type SumGroups} from '../src/schema/book-math-sum-grid.ts';
+import {sumGridProblem,sumGridTool} from '../src/schema/legacy-math/sum-grid-source.ts';
+import {gridSample,gridSum,groupInk,readGroups,sumDescription,sumGroupsMark,type SumGroups} from '../src/schema/legacy-math/sum-grid.ts';
 const t=sumGridTool.parse({kind:'sumGrid',target:340,numbers:[10,80,100,150,140,110,50,40,70,20,160,90,120,130,30,60]});
 const b:SumGroups={...t,kind:'sumGroups',label:'圈数'};
 const first=[0,1,2,3],next=[5,4,1,0],diag=[15,10,5,0],key='相邻四数达标';

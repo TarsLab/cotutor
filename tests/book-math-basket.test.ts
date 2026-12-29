@@ -1,8 +1,8 @@
 /** 逐份、整箱、混买、不可重复和恰好用完预算。未选试算及半途暂停的份数不参与核对。 */
 import assert from 'node:assert/strict';
-import {basketInk,baskets,basketPrice,basketCode,basketMark,readBaskets,basketDemo,type Basket} from '../src/schema/book-math-basket.ts';
-import {basketProblem} from '../src/schema/book-math-basket-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {basketInk,baskets,basketPrice,basketCode,basketMark,readBaskets,basketDemo,type Basket} from '../src/schema/legacy-math/basket.ts';
+import {basketProblem} from '../src/schema/legacy-math/basket-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 
 const items=(cost:number[],sizes?:number[])=>cost.map((price,i)=>({name:'商品'+i,price,size:sizes?.[i]??1}));
 const books:Basket={kind:'basket',unit:'本',need:3,limit:100,distinct:true,items:items([34,21,49,26])};

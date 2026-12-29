@@ -1,8 +1,8 @@
 /** 从分出的每份数还原被除数。估算同时检验两条轴的位置和题目准许的答案。 */
 import assert from 'node:assert/strict';
-import { estimateBounds, unitGroups, type Estimate, type ShareUnits } from '../src/schema/book-math-quotient.ts';
-import { estimateTool, quotientProblem } from '../src/schema/book-math-quotient-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { estimateBounds, unitGroups, type Estimate, type ShareUnits } from '../src/schema/legacy-math/quotient.ts';
+import { estimateTool, quotientProblem } from '../src/schema/legacy-math/quotient-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const share = (a:number,b:number):ShareUnits => ({ kind:'shareUnits', a,b });
 const near = (a:number,b:number,step:1|10|100=10):Estimate => ({ kind:'estimateDivision', a,b,step });

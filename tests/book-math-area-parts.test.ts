@@ -1,7 +1,7 @@
 /** 组合面积不随点序或整体平移变化。检查同色多片、孔洞、零面积和漏掉的减号。 */
 import assert from 'node:assert/strict';
-import {outlineArea,piecesWork,type AreaParts} from '../src/schema/book-math-area-parts.ts';
-import {areaPartsTool,areaPartsProblem} from '../src/schema/book-math-area-parts-source.ts';
+import {outlineArea,piecesWork,type AreaParts} from '../src/schema/legacy-math/area-parts.ts';
+import {areaPartsTool,areaPartsProblem} from '../src/schema/legacy-math/area-parts-source.ts';
 const letter:AreaParts={kind:'areaParts',method:'逐块合计',unit:'平方厘米',pieces:[
   {color:'蓝',name:'外框',faces:[[[0,0],[10,0],[6,12],[4,12]]]},
   {color:'黄',name:'上孔',faces:[[[3.5,6],[6.5,6],[5,10]]],cut:true},

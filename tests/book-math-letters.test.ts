@@ -1,7 +1,7 @@
 /** 交换、分配、逆向等式、重字母的平方以及只代数值容易漏过的错误。 */
 import assert from 'node:assert/strict';
-import {readLetter,letterAllowed,letterInk,letterMark,letterMatches,letterValue,type LetterField} from '../src/schema/book-math-letters.ts';
-import {gradeMathBlank} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {readLetter,letterAllowed,letterInk,letterMark,letterMatches,letterValue,type LetterField} from '../src/schema/legacy-math/letters.ts';
+import {gradeMathBlank} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 for(const [left,right] of [
   ['320(a+b)','320a+320b'],['(a+b)²','a²+2ab+b²'],['n(n−3)÷2','n×(n−3)÷2'],

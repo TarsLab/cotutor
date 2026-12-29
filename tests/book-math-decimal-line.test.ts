@@ -1,8 +1,8 @@
 /** 核对读数与续写跨过整格时的起点。错误的箭头次序、步长和漏零都要在编稿时发现。 */
 import assert from 'node:assert/strict';
-import { tickNumber,tickX,lineJump,type DecimalLine } from '../src/schema/book-math-decimal-line.ts';
-import { decimalLineTool,decimalLineProblem } from '../src/schema/book-math-decimal-line-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { tickNumber,tickX,lineJump,type DecimalLine } from '../src/schema/legacy-math/decimal-line.ts';
+import { decimalLineTool,decimalLineProblem } from '../src/schema/legacy-math/decimal-line-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 function check(t:DecimalLine){
   const blanks=t.ticks.map(()=>({kind:'expression' as const,label:'读数'}));

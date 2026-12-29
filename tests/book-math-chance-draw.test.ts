@@ -1,7 +1,7 @@
 /** 同一张卡不能连续抽出两次。比颜色时按实物个数抽，枚举同取的结果时不计顺序。 */
 import assert from 'node:assert/strict';
-import {chanceDrawTool,drawConclusion,chanceDrawProblem} from '../src/schema/book-math-chance-draw-source.ts';
-import {wholeLot,leftInLot,pickFromLot,sortLot,triples} from '../src/schema/book-math-chance-draw.ts';
+import {chanceDrawTool,drawConclusion,chanceDrawProblem} from '../src/schema/legacy-math/chance-draw-source.ts';
+import {wholeLot,leftInLot,pickFromLot,sortLot,triples} from '../src/schema/legacy-math/chance-draw.ts';
 const cards={kind:'chanceDraw',item:'节目卡',ask:'抽签',lot:['唱歌','跳舞','朗诵'].map(name=>({name,count:1}))};
 for(const [i,expected] of ['唱歌、跳舞、朗诵','唱歌、朗诵','唱歌'].entries()){
   const t=chanceDrawTool.parse({...cards,removed:i?['跳舞','朗诵'].slice(0,i):undefined});

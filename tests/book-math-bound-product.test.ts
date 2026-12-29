@@ -1,8 +1,8 @@
 /** 估大、估小、刚好等于界限、只改动一个数及多种估法。独立按实际值检验方向和情境结论。 */
 import assert from 'node:assert/strict';
-import {boundsFor,type BoundProduct} from '../src/schema/book-math-bound-product.ts';
-import {boundProductProblem} from '../src/schema/book-math-bound-product-source.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {boundsFor,type BoundProduct} from '../src/schema/legacy-math/bound-product.ts';
+import {boundProductProblem} from '../src/schema/legacy-math/bound-product-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 
 const cases:[number,number,number,BoundProduct['scene'],number][]=[
  [108,18,2600,'买东西',2200],[130,18,2600,'买东西',2600],[208,18,2600,'买东西',3600],

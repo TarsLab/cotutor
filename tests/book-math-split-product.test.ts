@@ -1,10 +1,10 @@
 /** 各种拆法都要按孩子选的两段重算，检查只换切点不换积以及误写一格时给出的订正范围。 */
 import assert from 'node:assert/strict';
-import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {factorInk,factorCutMark,splitWork} from '../src/schema/book-math-split-product.ts';
-import {splitProductProblem,splitProductTool} from '../src/schema/book-math-split-product-source.ts';
-import {reduceExpression} from '../src/schema/book-math-order.ts';
+import {factorInk,factorCutMark,splitWork} from '../src/schema/legacy-math/split-product.ts';
+import {splitProductProblem,splitProductTool} from '../src/schema/legacy-math/split-product-source.ts';
+import {reduceExpression} from '../src/schema/legacy-math/order.ts';
 
 for(const [whole,times,reverse] of [[103,12],[55,20,true],[205,24,true],[12,25,true],[999,999]] as const){
   const tool=splitProductTool.parse({kind:'splitProduct',whole,times,reverse});

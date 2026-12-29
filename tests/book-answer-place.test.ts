@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { AnswerCheckSchema, AnswerSchema, PLACE_MIN_VERSION, packAnswerMinimum } from '../src/schema/book-answer.ts';
-import { placeInk } from '../src/schema/book-math-place-value.ts';
+import { placeInk } from '../src/schema/legacy-math/place-value.ts';
 import type { StoredBookInk, ZonePage } from '../src/schema/index.ts';
 import { answerBases, answerInkState, answerScopes, editAnswer } from '../src/runtime/journal/book-answer.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';

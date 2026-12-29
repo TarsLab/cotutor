@@ -1,8 +1,8 @@
 /** 末尾去零保留整数的零。位数不足要补齐，位数太多不能在改写题里悄悄舍去。 */
 import assert from 'node:assert/strict';
-import {rewriteWork,rewritten} from '../src/schema/book-math-decimal-rewrite.ts';
-import {decimalRewriteTool,decimalRewriteProblem} from '../src/schema/book-math-decimal-rewrite-source.ts';
-import {mathDrawing,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {rewriteWork,rewritten} from '../src/schema/legacy-math/decimal-rewrite.ts';
+import {decimalRewriteTool,decimalRewriteProblem} from '../src/schema/legacy-math/decimal-rewrite-source.ts';
+import {mathDrawing,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const [mode,value,v] of [['化简','105.0900','105.09'],['化简','12.000','12'],['化简','500','500'],
   ['化简','0.080','0.08'],['化简','20.20','20.2'],['两位','8','8.00'],['三位','3','3.000'],
   ['三位','4.08','4.080'],['三位','5.0500','5.050'],['三位','0.4050','0.405'],

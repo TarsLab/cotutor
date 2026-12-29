@@ -1,7 +1,7 @@
 /** 零次、反常结果、自记与模拟都按实际次数计数。课堂硬币不要求两面人数相同。 */
 import assert from 'node:assert/strict';
-import {drawInk,exampleSequence,experiments,readTrials,sampleExample,sampleMismatch,tallyInk,tallyWord,trialMarksMark} from '../src/schema/book-math-sample-log.ts';
-import {mathMark,type MathBlank} from '../src/schema/book-math-lesson.ts';
+import {drawInk,exampleSequence,experiments,readTrials,sampleExample,sampleMismatch,tallyInk,tallyWord,trialMarksMark} from '../src/schema/legacy-math/sample-log.ts';
+import {mathMark,type MathBlank} from '../src/schema/legacy-math/model.ts';
 for(const mode of experiments){
   const {keys}=sampleExample(mode);
   assert.deepEqual(sampleMismatch({kind:'sampleLog',mode},keys),[]);

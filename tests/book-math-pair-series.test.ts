@@ -1,9 +1,9 @@
 /** 用逐项相加减复算所有允许的项数和间隔。组数按整个算式算，连线只是其中几对的样例。 */
 import assert from 'node:assert/strict';
-import {seriesWork} from '../src/schema/book-math-pair-series.ts';
-import {pairSeriesProblem,pairSeriesTool} from '../src/schema/book-math-pair-series-source.ts';
-import {edgeKey} from '../src/schema/book-math-network.ts';
-import type {MathBlank} from '../src/schema/book-math-lesson.ts';
+import {seriesWork} from '../src/schema/legacy-math/pair-series.ts';
+import {pairSeriesProblem,pairSeriesTool} from '../src/schema/legacy-math/pair-series-source.ts';
+import {edgeKey} from '../src/schema/legacy-math/network.ts';
+import type {MathBlank} from '../src/schema/legacy-math/model.ts';
 
 for(const form of ['连加','交替','原木'])for(let count=10;count<=100;count+=2)for(let step=1;step<=9;step++){
   if(form==='原木'&&(count!==10||step!==1))continue;

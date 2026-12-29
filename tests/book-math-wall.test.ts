@@ -1,8 +1,8 @@
 /** 穷举每行最多取一块的所有拼法。拼墙与排大小对取砖的顺序有不同要求。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { brickInk, readBricks, denominators, units, fullRows, wallDemo, wallSteps, type Wall, type Bricks } from '../src/schema/book-math-wall.ts';
-import { wallProblem } from '../src/schema/book-math-wall-source.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { brickInk, readBricks, denominators, units, fullRows, wallDemo, wallSteps, type Wall, type Bricks } from '../src/schema/legacy-math/wall.ts';
+import { wallProblem } from '../src/schema/legacy-math/wall-source.ts';
 
 const ns=denominators(9);
 const fill:Bricks={kind:'bricks',max:9,mode:'拼满',label:'拼满一行'};

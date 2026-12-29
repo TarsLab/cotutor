@@ -8,7 +8,7 @@ import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
-import { lessonEntry, useScratch } from './book-math-modules.ts';
+import { lessonEntry, useScratch } from './book-lesson-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { stageFrames } from '../../schema/book-stage-play.ts';

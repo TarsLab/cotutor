@@ -6,7 +6,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { TeachingToolRef } from '../../schema/book-teaching-tool.ts';
 import type { LessonFrame, LessonPicture } from '../../schema/book-lesson-steps.ts';
 import type { TeachingView } from '../../schema/teaching-tree.ts';
-import type { MathPart } from '../../schema/book-math-part.ts';
+import type { MathPart } from '../../schema/book-lesson-part.ts';
 import { TeachingTree } from './book-teaching-tree.tsx';
 import type { TeachingAction, TeachingFrame, TeachingShape, TeachingTransform } from '../../schema/teaching-frame.ts';
 import type { GridVoice } from './book-grid-voice.ts';

@@ -1,8 +1,8 @@
 /** 号码不是整数。分段补零、改中间一位、不同书写顺序都应按最后留下的位次核对。 */
 import assert from 'node:assert/strict';
-import { codeBands, serialDigits, serialInk, type CodeTool } from '../src/schema/book-math-code.ts';
-import { codeProblem } from '../src/schema/book-math-code-source.ts';
-import { mathDrawing, localMathBlank, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { codeBands, serialDigits, serialInk, type CodeTool } from '../src/schema/legacy-math/code.ts';
+import { codeProblem } from '../src/schema/legacy-math/code-source.ts';
+import { mathDrawing, localMathBlank, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const example:CodeTool = {kind:'code', bands:[
   {name:'班级',places:2,value:3}, {name:'顺序',places:2,value:7},

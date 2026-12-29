@@ -1,11 +1,11 @@
 /** 从原笔回读小数与读法。保留一位小数时的 1.0、化简时的 1、表示同一长度时的 1.00 需分开核对。 */
 import assert from 'node:assert/strict';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {decimalInk,decimalKeysMark,decimalCanonical,decimalKeyValue} from '../src/schema/book-math-decimal-keys.ts';
-import {mathLessonProblem} from '../src/schema/book-math-lesson-source.ts';
+import {decimalInk,decimalKeysMark,decimalCanonical,decimalKeyValue} from '../src/schema/legacy-math/decimal-keys.ts';
+import {mathLessonProblem} from '../src/schema/book-lesson-material.ts';
 import type {BookExplanation} from '../src/schema/book-explanation.ts';
-import {mathMark,mathPrintedText} from '../src/schema/book-math-lesson.ts';
-import {gradeMathBlank} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {mathMark,mathPrintedText} from '../src/schema/legacy-math/model.ts';
+import {gradeMathBlank} from '../src/runtime/journal/legacy-math/grade.ts';
 
 for(const mode of ['原样','等值','读法'] as const){
   const cell={kind:'decimalKeys' as const,mode,label:'数'};

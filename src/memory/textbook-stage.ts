@@ -11,8 +11,8 @@ import { mathDrawingSlots, validateMathDrawing, type MathDrawings } from '../sch
 import { BookFollowSchema, type BookFollow } from '../schema/book-explanation.ts';
 import { gridModes, gridWidth, seriesTool } from '../schema/book-grid-series.ts';
 import { lessonDrawing, revealedAnswers } from '../schema/book-lesson-steps.ts';
-import { mathPicture } from '../schema/book-math-part.ts';
-import { mathRevealed } from '../schema/book-math-reveal.ts';
+import { mathPicture } from '../schema/book-lesson-part.ts';
+import { mathRevealed } from '../schema/book-lesson-reveal.ts';
 import { pageLayout } from '../schema/book-page-steps.ts';
 import { pageParts } from '../schema/book-squares.ts';
 import { withBookActivities } from './textbook-activity-context.ts';

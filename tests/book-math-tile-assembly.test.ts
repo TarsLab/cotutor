@@ -1,7 +1,7 @@
 /** 核对换板、顺序、整体移动和另一种有效拼法。空隙、覆盖、重复拿同一块均不算拼满。 */
 import assert from 'node:assert/strict';
-import {areaNames,assemblyInk,assemblyMark,assemblyName,placePiece,readAssembly,samplePieces,tileDemo,type Piece} from '../src/schema/book-math-tile-assembly.ts';
-import {tileAssemblyProblem} from '../src/schema/book-math-tile-assembly-source.ts';
+import {areaNames,assemblyInk,assemblyMark,assemblyName,placePiece,readAssembly,samplePieces,tileDemo,type Piece} from '../src/schema/legacy-math/tile-assembly.ts';
+import {tileAssemblyProblem} from '../src/schema/legacy-math/tile-assembly-source.ts';
 for(const n of [2,3,4] as const){
   const ps=samplePieces[n];
   const other=ps.map(([i,r,x,y]):Piece=>[i===4?3:i===3?4:i,r,x-1,y-1]).reverse();

@@ -1,7 +1,7 @@
 /** 两次对折共八种选择。同向对折时是否先打开影响条数，换方向对折时不影响。 */
 import assert from 'node:assert/strict';
-import {creaseLines,creaseWork,foldWays} from '../src/schema/book-math-crease.ts';
-import {creaseProblem} from '../src/schema/book-math-crease-source.ts';
+import {creaseLines,creaseWork,foldWays} from '../src/schema/legacy-math/crease.ts';
+import {creaseProblem} from '../src/schema/legacy-math/crease-source.ts';
 for(const paper of ['长方形','正方形'] as const){
   const t={kind:'crease' as const,paper}, {keys,demo}=creaseWork(t);
   const fields=foldWays.map(choices=>({kind:'choice' as const,choices,label:'折法'}));

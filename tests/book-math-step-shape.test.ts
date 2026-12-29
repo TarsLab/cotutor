@@ -1,8 +1,8 @@
 /** 用轮廓逐边累加并对照顶点算出的面积，验证教材里不同位置的剪口和凸台。 */
 import assert from 'node:assert/strict';
-import { between } from '../src/schema/book-math-straight.ts';
-import { stepPlot,stepResults,stepActions,type StepShape } from '../src/schema/book-math-step-shape.ts';
-import { stepShapeTool,stepShapeProblem } from '../src/schema/book-math-step-shape-source.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
+import { stepPlot,stepResults,stepActions,type StepShape } from '../src/schema/legacy-math/step-shape.ts';
+import { stepShapeTool,stepShapeProblem } from '../src/schema/legacy-math/step-shape-source.ts';
 
 const c:StepShape={kind:'stepShape',mode:'剪去一块',shape:'缺角',width:5,height:5,span:3,depth:2,asks:['面积','周长']};
 const field={kind:'digits' as const,label:'作答'};

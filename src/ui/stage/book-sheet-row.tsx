@@ -6,7 +6,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
 import { sheetCSS, type SheetEvent, type SheetInput, type SheetFrame } from '../../schema/book-sheet-frame.ts';
-import type { MathPart } from '../../schema/book-math-part.ts';
+import type { MathPart } from '../../schema/book-lesson-part.ts';
 import { InstrumentHost } from './book-instrument.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import { useToolScope } from './book-resources.tsx';

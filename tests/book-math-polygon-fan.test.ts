@@ -1,9 +1,9 @@
 /** 四到八边形遍历所有候选对角线子集，合法剖分数应为相应卡特兰数。不许交叉、重复边和未分完的原图。 */
 import assert from 'node:assert/strict';
-import {diagonalsMark,fanWork,diagonalInk,fanPoints,readDiagonals,type PolygonFan} from '../src/schema/book-math-polygon-fan.ts';
-import {polygonFanProblem,polygonFanTool} from '../src/schema/book-math-polygon-fan-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
-import {vertices} from '../src/schema/book-math-polygon.ts';
+import {diagonalsMark,fanWork,diagonalInk,fanPoints,readDiagonals,type PolygonFan} from '../src/schema/legacy-math/polygon-fan.ts';
+import {polygonFanProblem,polygonFanTool} from '../src/schema/legacy-math/polygon-fan-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
+import {vertices} from '../src/schema/legacy-math/polygon.ts';
 for(const sides of [4,5,6,7,8]){
   const tool:PolygonFan={kind:'polygonFan',sides,asks:['个数','内角和']};
   const [a,b]=['个数','内角和'].map(label=>({kind:'digits' as const,label}));

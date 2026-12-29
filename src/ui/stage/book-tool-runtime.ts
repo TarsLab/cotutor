@@ -3,7 +3,7 @@
  * 试做的动作逐个以最新局面复核，同一控件连续移动时可以合并，但不能吞掉按下和松开。
  */
 import type { TeachingToolRef } from '../../schema/book-teaching-tool.ts';
-import type { MathPart } from '../../schema/book-math-part.ts';
+import type { MathPart } from '../../schema/book-lesson-part.ts';
 import { TeachingFrameSchema, teachingActionAllowed, type TeachingAction, type TeachingInput, type TeachingFrame } from '../../schema/teaching-frame.ts';
 import { teachingTreeAllows, validateTeachingTree, type TeachingTreeEvent, type TeachingTreeInput,
   type TeachingTreeFrame, type TeachingView } from '../../schema/teaching-tree.ts';

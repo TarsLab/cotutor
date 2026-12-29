@@ -1,8 +1,8 @@
 /** 核对折前折后面积、折痕两端距离和方格六边形的两种分法，试画的辅助线不影响独立答案。 */
 import assert from 'node:assert/strict';
-import {areaNotes,areaTasks,cutOutline,flapAt,oldFlap,paperAreaWork,partsOfSix,sixCorners} from '../src/schema/book-math-paper-area.ts';
-import {paperAreaProblem} from '../src/schema/book-math-paper-area-source.ts';
-import {outlineArea} from '../src/schema/book-math-area-parts.ts';
+import {areaNotes,areaTasks,cutOutline,flapAt,oldFlap,paperAreaWork,partsOfSix,sixCorners} from '../src/schema/legacy-math/paper-area.ts';
+import {paperAreaProblem} from '../src/schema/legacy-math/paper-area-source.ts';
+import {outlineArea} from '../src/schema/legacy-math/area-parts.ts';
 
 for(const task of areaTasks){
   const {keys,demo}=paperAreaWork(task),tool={kind:'paperArea' as const,task};

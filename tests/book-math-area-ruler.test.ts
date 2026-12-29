@@ -1,7 +1,7 @@
 /** 用图尺量平底、竖底和底边以外的高。作答既要有作图，也要给对应的长度和面积。 */
 import assert from 'node:assert/strict';
-import {rulerInfo,rulerAnswers,rulerFootMark,rulerInk,readRuler,describeRuler,type AreaRuler} from '../src/schema/book-math-area-ruler.ts';
-import {areaRulerTool,areaRulerProblem} from '../src/schema/book-math-area-ruler-source.ts';
+import {rulerInfo,rulerAnswers,rulerFootMark,rulerInk,readRuler,describeRuler,type AreaRuler} from '../src/schema/legacy-math/area-ruler.ts';
+import {areaRulerTool,areaRulerProblem} from '../src/schema/legacy-math/area-ruler-source.ts';
 const figures:[AreaRuler,string][]=[
   [{kind:'areaRuler',name:'平行四边形',bottom:18,rise:14,offset:6,vertical:true},'2.52'],
   [{kind:'areaRuler',name:'三角形',bottom:24,rise:27,offset:-23},'3.24'],

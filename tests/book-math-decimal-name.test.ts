@@ -1,8 +1,8 @@
 /** 验证按数字串读数。几种写法数值相等时，读出来的位数仍应与图上相同。 */
 import assert from 'node:assert/strict';
-import { nameValue,decimalVoices,nameColumns,type DecimalName } from '../src/schema/book-math-decimal-name.ts';
-import { decimalNameProblem,decimalNameTool } from '../src/schema/book-math-decimal-name-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { nameValue,decimalVoices,nameColumns,type DecimalName } from '../src/schema/legacy-math/decimal-name.ts';
+import { decimalNameProblem,decimalNameTool } from '../src/schema/legacy-math/decimal-name-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const make=(value:string):DecimalName=>({kind:'decimalName',value});
 for(const [value,name] of [['3.45','三点四五'],['2.60','二点六零'],['36.6','三十六点六'],['0.03','零点零三'],['10.00','十点零零']]){

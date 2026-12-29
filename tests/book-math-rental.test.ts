@@ -1,8 +1,8 @@
 /** 用全部船数组合复核按大船数搜索的答案，包括单租一种、有空座、价格并列及还没保存的试摆。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { rentalTool, rentalProblem } from '../src/schema/book-math-rental-source.ts';
-import { compareRows, cost, seats, fleetMark, cheapest, rentals, fleetDemo, fleetKey, fleetInk, readFleet, type Fleet, type Rental, type Boats } from '../src/schema/book-math-rental.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { rentalTool, rentalProblem } from '../src/schema/legacy-math/rental-source.ts';
+import { compareRows, cost, seats, fleetMark, cheapest, rentals, fleetDemo, fleetKey, fleetInk, readFleet, type Fleet, type Rental, type Boats } from '../src/schema/legacy-math/rental.ts';
 const t:Rental={kind:'rental',people:28,big:6,small:4};
 const withFee:Rental={...t,fee:[40,30]};
 const field:Fleet={kind:'fleet',label:'记录',large:5,little:7};

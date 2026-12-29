@@ -1,8 +1,8 @@
 /** 从中文读法写回阿拉伯数字，再从该数取近似数。自选的大数只查位数与首位。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { placeValueProblem, placeValueTool } from '../src/schema/book-math-place-value-source.ts';
-import { placeDemo, placeEntry, placeInk, placeAnswers, readLarge, type PlaceValue } from '../src/schema/book-math-place-value.ts';
+import { mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { placeValueProblem, placeValueTool } from '../src/schema/legacy-math/place-value-source.ts';
+import { placeDemo, placeEntry, placeInk, placeAnswers, readLarge, type PlaceValue } from '../src/schema/legacy-math/place-value.ts';
 
 for (const [n,round,v] of [[1862690,4,186],[1683336,4,168],[10909,4,1],[706498900,8,7],[5615000000,8,56],
   [724000000,8,7],[4005900,4,401],[384080000,8,4],[100333900000,8,1003],[9950000000,8,100]] as const) {

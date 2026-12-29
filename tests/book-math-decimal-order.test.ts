@@ -1,8 +1,8 @@
 /** 同名同分不能排唯一名次。所有交换过程保留原四张卡，最后的排序与逐位比较一致。 */
 import assert from 'node:assert/strict';
-import { decimalOrderTool,decimalOrderProblem } from '../src/schema/book-math-decimal-order-source.ts';
-import { hundredths,firstDifference,orderAfter,orderSign,type DecimalOrder } from '../src/schema/book-math-decimal-order.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { decimalOrderTool,decimalOrderProblem } from '../src/schema/legacy-math/decimal-order-source.ts';
+import { hundredths,firstDifference,orderAfter,orderSign,type DecimalOrder } from '../src/schema/legacy-math/decimal-order.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const raw=['0.88','1.20','0.96','1.10'];
 const names=['小明','小刚','小强','小林'];

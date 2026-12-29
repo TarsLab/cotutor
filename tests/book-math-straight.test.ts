@@ -1,8 +1,8 @@
 /** 从有名点作图，检验反画线段、反向射线、边界、命名及残笔。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark } from '../src/schema/book-math-lesson.ts';
-import { straightProblem, straightTool } from '../src/schema/book-math-straight-source.ts';
-import { beyond, rightAt, lineDemo, lineTypes, traceAnswers, traceInk, type Straight, type Trace } from '../src/schema/book-math-straight.ts';
+import { mathDrawing, mathMark } from '../src/schema/legacy-math/model.ts';
+import { straightProblem, straightTool } from '../src/schema/legacy-math/straight-source.ts';
+import { beyond, rightAt, lineDemo, lineTypes, traceAnswers, traceInk, type Straight, type Trace } from '../src/schema/legacy-math/straight.ts';
 
 const fixture:Straight={kind:'straight',mode:'射线',through:'DA',letters:'ABCD',points:[[344,98],[461,150],[481,218],[324,245]]};
 const field:Trace={kind:'trace',label:'画线',letters:'ABCD'};

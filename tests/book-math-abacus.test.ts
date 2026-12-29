@@ -1,8 +1,8 @@
 /** 从各档靠梁的珠子独立计算原图。沿最高位逐档拨数，核对跳过零档后读数不移位。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { placeValueTool, placeValueProblem } from '../src/schema/book-math-place-value-source.ts';
-import { abacusGroups, loadedRods, placeInk, placeDemo, placeAnswers, rackValue, type PlaceValue } from '../src/schema/book-math-place-value.ts';
+import { mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { placeValueTool, placeValueProblem } from '../src/schema/legacy-math/place-value-source.ts';
+import { abacusGroups, loadedRods, placeInk, placeDemo, placeAnswers, rackValue, type PlaceValue } from '../src/schema/legacy-math/place-value.ts';
 
 const examples:[string,string,number][]=[
   ['100','102',602],['100011','034012',534067],['01001110','30210312',35215862],['10010001000','10420020000',60470025000],

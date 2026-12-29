@@ -1,10 +1,10 @@
 /** 由余数求出最短循环节，再用点选、回读和老师端逐格判读验证简写。 */
 import assert from 'node:assert/strict';
-import { cycleParts, cycleText, cycleExpansion, switchCycleDot,cycleDot } from '../src/schema/book-math-cycle.ts';
-import { divideDecimals } from '../src/schema/book-math-decimal-quotient.ts';
-import { decimalInk,decimalKeyValue } from '../src/schema/book-math-decimal-keys.ts';
-import { mathMark } from '../src/schema/book-math-lesson.ts';
-import { gradeMathBlank } from '../src/runtime/journal/book-math-lesson-grade.ts';
+import { cycleParts, cycleText, cycleExpansion, switchCycleDot,cycleDot } from '../src/schema/legacy-math/cycle.ts';
+import { divideDecimals } from '../src/schema/legacy-math/decimal-quotient.ts';
+import { decimalInk,decimalKeyValue } from '../src/schema/legacy-math/decimal-keys.ts';
+import { mathMark } from '../src/schema/legacy-math/model.ts';
+import { gradeMathBlank } from '../src/runtime/journal/legacy-math/grade.ts';
 import type { MathLessonPlan } from '../src/schema/book-activity.ts';
 
 const cell={kind:'decimalKeys' as const,mode:'循环' as const,label:'商'};

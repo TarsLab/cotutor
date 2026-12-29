@@ -1,11 +1,11 @@
 /** 分数图的总量、实际取量和分数写法必须一致。换涂色位置可以，重复一块、篡改给定块或混色不行。 */
 import assert from 'node:assert/strict';
 import { demoInk } from '../src/schema/book-formula-ink.ts';
-import { mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { fractionProblem, fractionTool, shadeProblem } from '../src/schema/book-math-fraction-source.ts';
+import { mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { fractionProblem, fractionTool, shadeProblem } from '../src/schema/legacy-math/fraction-source.ts';
 import {
   fractionDemo, fractionValue, shadeCount, shadeMarks, shadeStroke, type FractionTool, type Shade,
-} from '../src/schema/book-math-fraction.ts';
+} from '../src/schema/legacy-math/fraction.ts';
 
 const demoMark = demoInk('1/10')!;
 assert.ok(demoMark.height > demoInk('10')!.height * 1.8);

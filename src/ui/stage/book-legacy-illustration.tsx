@@ -1,6 +1,6 @@
 /** 旧版跟学、回看和阅读版共用数学画笔入口。只允许没有随书教具的旧题面选择内置画法。 */
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
-import { useIllustration, useMathPicture } from './book-math-modules.ts';
+import { useIllustration, useMathPicture } from './book-lesson-modules.ts';
 
 type Props = { frame: LessonFrame; preview: number | null; finished: boolean };
 

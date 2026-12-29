@@ -1,7 +1,7 @@
 /** 整理知识按卡片记录，每次改放只改一格。分支的举例不能直接取要交给学生的卡片。 */
 import assert from 'node:assert/strict';
-import {topicTreeTool,topicTreeProblem,treeDemo} from '../src/schema/book-math-topic-tree-source.ts';
-import {mathMark,toggleChoice} from '../src/schema/book-math-lesson.ts';
+import {topicTreeTool,topicTreeProblem,treeDemo} from '../src/schema/legacy-math/topic-tree-source.ts';
+import {mathMark,toggleChoice} from '../src/schema/legacy-math/model.ts';
 
 const t=topicTreeTool.parse({kind:'topicTree',root:'图形',branches:[{name:'线',example:'射线'},{name:'角',example:'钝角'}]});
 const blanks=['直角','线段','锐角'].map(label=>({kind:'choice' as const,label,choices:['线','角']}));

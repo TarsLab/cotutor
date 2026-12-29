@@ -1,7 +1,7 @@
 /** 穷举三色与红蓝涂法，区分只涂一种色与所有颜色都有机会。试转指针应与选中的格吻合。 */
 import assert from 'node:assert/strict';
-import {chanceFillMark,designs,pointAngle,readScheme,schemeExample,schemeInk,schemeWorks,spinnerIndex} from '../src/schema/book-math-chance-paint.ts';
-import {chancePaintTool,paintConclusion} from '../src/schema/book-math-chance-paint-source.ts';
+import {chanceFillMark,designs,pointAngle,readScheme,schemeExample,schemeInk,schemeWorks,spinnerIndex} from '../src/schema/legacy-math/chance-paint.ts';
+import {chancePaintTool,paintConclusion} from '../src/schema/legacy-math/chance-paint-source.ts';
 for(const mode of designs){
   const colors=schemeExample(mode),ink=schemeInk(mode,colors);
   assert.equal(readScheme(mode,ink),colors);

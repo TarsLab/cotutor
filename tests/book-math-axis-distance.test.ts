@@ -1,8 +1,8 @@
 /** 核对树图的四组观察点，树顶留在原处，不把两点之间六格误读成单点到轴六格。 */
 import assert from 'node:assert/strict';
-import {treeWork,twigs,treePair,halfTree} from '../src/schema/book-math-axis-distance.ts';
-import {axisDistanceProblem} from '../src/schema/book-math-axis-distance-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {treeWork,twigs,treePair,halfTree} from '../src/schema/legacy-math/axis-distance.ts';
+import {axisDistanceProblem} from '../src/schema/legacy-math/axis-distance-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const p of halfTree)assert.deepEqual(treePair(treePair(p)),p);
 for(const [i,site]of twigs.entries()){
   const tool={kind:'axisDistance' as const,site};

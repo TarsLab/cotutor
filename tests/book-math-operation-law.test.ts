@@ -1,10 +1,10 @@
 /** 自举例子只看交换、结合的对应位置。数字变大或相等仍然成立，偶然同值的别的式子不算例子。 */
 import assert from 'node:assert/strict';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {operationLawProblem,operationLawTool} from '../src/schema/book-math-operation-law-source.ts';
-import {lawDisplay} from '../src/ui/stage/book-math-law-motion.ts';
-import {lawForm,lawMismatches,lawWork} from '../src/schema/book-math-operation-law.ts';
-import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {operationLawProblem,operationLawTool} from '../src/schema/legacy-math/operation-law-source.ts';
+import {lawDisplay} from '../src/ui/stage/legacy-math/law-motion.ts';
+import {lawForm,lawMismatches,lawWork} from '../src/schema/legacy-math/operation-law.ts';
+import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 
 for(const law of ['加法交换律','乘法交换律','加法结合律','乘法结合律']){
   const t=operationLawTool.parse({kind:'operationLaw',law});

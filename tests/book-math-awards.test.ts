@@ -1,8 +1,8 @@
 /** 用两班合成名单检查同名去重、换序和串班。序号对不上也要认出两项都参加的人。 */
 import assert from 'node:assert/strict';
-import { awardsTool,awardsProblem } from '../src/schema/book-math-awards-source.ts';
-import { awardGroups,type Awards } from '../src/schema/book-math-awards.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { awardsTool,awardsProblem } from '../src/schema/legacy-math/awards-source.ts';
+import { awardGroups,type Awards } from '../src/schema/legacy-math/awards.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 const endings=Array.from('春夏秋冬东西南北日月星光');
 const first={event:'模型',names:endings.map((c,i)=>({name:'甲'+c,room:(i%2?2:1) as 1|2}))};

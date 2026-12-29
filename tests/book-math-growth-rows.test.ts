@@ -1,8 +1,8 @@
 /** 枚举摆法，核对每个位置的实物数与字母式。末端、底面、第一幅的偏移都要算进去。 */
 import assert from 'node:assert/strict';
-import {growthAnswers,growthTasks,rowPieces,type GrowthRows} from '../src/schema/book-math-growth-rows.ts';
-import {growthRowsProblem} from '../src/schema/book-math-growth-rows-source.ts';
-import {letterValue} from '../src/schema/book-math-letters.ts';
+import {growthAnswers,growthTasks,rowPieces,type GrowthRows} from '../src/schema/legacy-math/growth-rows.ts';
+import {growthRowsProblem} from '../src/schema/legacy-math/growth-rows-source.ts';
+import {letterValue} from '../src/schema/legacy-math/letters.ts';
 for(const task of growthTasks){
   const tool:GrowthRows={kind:'growthRows',task};
   const {demo,keys}=growthAnswers(tool);

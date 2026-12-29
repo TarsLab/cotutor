@@ -1,9 +1,9 @@
 /** 折角与折正方形的动作有方向。两把三角尺对齐后要保留真实比例。 */
 import assert from 'node:assert/strict';
-import { craftActions, paperOutline, rulers, pinches, tucked, type Craft } from '../src/schema/book-math-paper-craft.ts';
-import { craftProblem } from '../src/schema/book-math-paper-craft-source.ts';
-import { vertices,rectangleSize } from '../src/schema/book-math-polygon.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { craftActions, paperOutline, rulers, pinches, tucked, type Craft } from '../src/schema/legacy-math/paper-craft.ts';
+import { craftProblem } from '../src/schema/legacy-math/paper-craft-source.ts';
+import { vertices,rectangleSize } from '../src/schema/legacy-math/polygon.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const t:Craft={kind:'paperCraft',model:'折角'};
 const f=[1,2,3,4].map(k=>({kind:'digits' as const,label:'折'+k+'次'}));
 for(let k=0;k<=4;k++)assert.equal(vertices(paperOutline(k))?.length,k+4);

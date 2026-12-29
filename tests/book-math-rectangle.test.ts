@@ -1,9 +1,9 @@
 /** 长宽从真实纸片的边长计算。换排法不增加纸片，图形的朝向也不改变长度。 */
 import assert from 'node:assert/strict';
-import { rectMeasures,rectPlot,type Rectangle } from '../src/schema/book-math-rectangle.ts';
-import { rectangleProblem,rectangleTool } from '../src/schema/book-math-rectangle-source.ts';
-import { between } from '../src/schema/book-math-straight.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { rectMeasures,rectPlot,type Rectangle } from '../src/schema/legacy-math/rectangle.ts';
+import { rectangleProblem,rectangleTool } from '../src/schema/legacy-math/rectangle-source.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 const t:Rectangle={kind:'rectangle',mode:'拼摆',lab:'试排',unit:'厘米',cols:3,rows:2,side:2,asks:['周长','面积']};
 const b={kind:'digits' as const,label:'周长',suffix:'厘米'},a={...b,label:'面积',suffix:'平方厘米'};
 assert.ok(rectangleTool.safeParse(t).success);

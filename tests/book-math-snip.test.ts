@@ -1,8 +1,8 @@
 /** 穷举一刀剪纸的所有落点和保留方向。反向下剪、换一角剪都可以，切去整条边的梯形不作三角形。 */
 import assert from 'node:assert/strict';
-import { cutModes, cutInk, cutMark, readCut, sampleCut, square, rim, dividePaper, slidePiece } from '../src/schema/book-math-snip.ts';
-import { snipProblem } from '../src/schema/book-math-snip-source.ts';
-import { mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { cutModes, cutInk, cutMark, readCut, sampleCut, square, rim, dividePaper, slidePiece } from '../src/schema/legacy-math/snip.ts';
+import { snipProblem } from '../src/schema/legacy-math/snip-source.ts';
+import { mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 
 function area(p:Point[]) {

@@ -1,8 +1,8 @@
 /** 检查毫米图尺的姿态、起点和非唯一画法。答卷按两个真实端点核对，不能按图的像素或终点数字核对。 */
 import assert from 'node:assert/strict';
-import { mathDrawing, mathMark, type MathBlank } from '../src/schema/book-math-lesson.ts';
-import { rulerProblem } from '../src/schema/book-math-ruler-source.ts';
-import { rulerAnswer, rulerDemo, rulerMM, rulerPoint, segmentEnds, segmentInk, type RulerTool } from '../src/schema/book-math-ruler.ts';
+import { mathDrawing, mathMark, type MathBlank } from '../src/schema/legacy-math/model.ts';
+import { rulerProblem } from '../src/schema/legacy-math/ruler-source.ts';
+import { rulerAnswer, rulerDemo, rulerMM, rulerPoint, segmentEnds, segmentInk, type RulerTool } from '../src/schema/legacy-math/ruler.ts';
 
 const line: RulerTool = { kind:'ruler', article:'线段', start:0, limit:9, size:'1分米−3厘米5毫米', asks:['segment'] };
 const b: MathBlank = { kind:'segment', label:'画线', limit:9 };

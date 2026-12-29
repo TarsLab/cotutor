@@ -1,9 +1,9 @@
 /** 两列姓名可以交叉、换序、全部重合。摆放只核对所属区域，漏放、重复和越界不能算成一幅完整图。 */
 import assert from 'node:assert/strict';
 import type { Point } from '../src/schema/book-lesson-story.ts';
-import { mathMark,mathDrawing } from '../src/schema/book-math-lesson.ts';
-import { vennTool,vennProblem } from '../src/schema/book-math-venn-source.ts';
-import { allNames,byRegion,moveMember,memberKey,memberPlaces,type Venn,type Members } from '../src/schema/book-math-venn.ts';
+import { mathMark,mathDrawing } from '../src/schema/legacy-math/model.ts';
+import { vennTool,vennProblem } from '../src/schema/legacy-math/venn-source.ts';
+import { allNames,byRegion,moveMember,memberKey,memberPlaces,type Venn,type Members } from '../src/schema/legacy-math/venn.ts';
 
 const left=['甲春','甲夏','甲秋','甲冬','甲山','甲水'];
 const count={kind:'digits',label:'一共'} as const;

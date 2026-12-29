@@ -1,8 +1,8 @@
 /** 以整数字符串核对四舍五入的边界，全体三位小数都直接按原数取舍，末尾零和连续进位都要保留。 */
 import assert from 'node:assert/strict';
-import {decimalApproxProblem,decimalApproxTool} from '../src/schema/book-math-decimal-approx-source.ts';
-import {approxWork} from '../src/schema/book-math-decimal-approx.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {decimalApproxProblem,decimalApproxTool} from '../src/schema/legacy-math/decimal-approx-source.ts';
+import {approxWork} from '../src/schema/legacy-math/decimal-approx.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 
 for(const [value,places,unit,result,between] of [
   ['1.995',2,undefined,'2.00'],['0.984',1,undefined,'1.0'],['9.956',1,undefined,'10.0'],

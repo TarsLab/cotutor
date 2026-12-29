@@ -1,8 +1,8 @@
 /** 穷举两位数格子乘法。按斜带还原、跨两位进位、可见格与独立答格分别检查。 */
 import assert from 'node:assert/strict';
-import { latticeWork,latticeRevealed,type Lattice } from '../src/schema/book-math-lattice.ts';
-import { latticeProblem } from '../src/schema/book-math-lattice-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { latticeWork,latticeRevealed,type Lattice } from '../src/schema/legacy-math/lattice.ts';
+import { latticeProblem } from '../src/schema/legacy-math/lattice-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 for (let a=10;a<100;a++) for (let b=10;b<100;b++) {
   const {bands}=latticeWork({kind:'lattice',a,b});
   assert.equal(bands.reduce((s,d)=>s+d.value*10**d.pos,0),a*b);

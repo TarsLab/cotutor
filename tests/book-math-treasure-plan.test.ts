@@ -1,7 +1,7 @@
 /** 试找状态不得在给老师的提示中透露原藏点。两个学生都做完时对照位置，试找的点不会改写原图。 */
 import assert from 'node:assert/strict';
-import {describeMap,emptyMap,landmarkInk,landmarksMark,putDot,readLandmarks,schoolLayout,type Draft} from '../src/schema/book-math-treasure-plan.ts';
-import {treasurePlanTool} from '../src/schema/book-math-treasure-plan-source.ts';
+import {describeMap,emptyMap,landmarkInk,landmarksMark,putDot,readLandmarks,schoolLayout,type Draft} from '../src/schema/legacy-math/treasure-plan.ts';
+import {treasurePlanTool} from '../src/schema/legacy-math/treasure-plan-source.ts';
 const original:Draft={...emptyMap(),sites:schoolLayout,pins:[[0,1,3],[3,2,1]]};
 const guest:Draft={...original,stage:1,guesses:[[0,1,3]]};
 const both:Draft={...guest,stage:2,guesses:[[0,1,3],[3,0,0]]};

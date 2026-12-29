@@ -1,6 +1,6 @@
 /** 检查两种指路要求和互问。在全部地标之间枚举不折返的可行游览顺序，比较首站、终点与示例。 */
 import assert from 'node:assert/strict';
-import {fromHill,onRoad,readZoo,zooDirection,zooInk,zooRoads,zooTripMark,type TripMode} from '../src/schema/book-math-zoo-map.ts';
+import {fromHill,onRoad,readZoo,zooDirection,zooInk,zooRoads,zooTripMark,type TripMode} from '../src/schema/legacy-math/zoo-map.ts';
 assert.deepEqual(fromHill.map(n=>zooDirection(4,n)),['北','东北','东','东南','西南','西','西北']);
 assert.equal(zooRoads.length,16);
 for(const [i,j]of zooRoads) assert.ok(onRoad(i,j)&&onRoad(j,i));

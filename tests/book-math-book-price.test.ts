@@ -1,9 +1,9 @@
 /** 实际书价可与示例完全不同。校验每列和订正范围，防止误用示例或把百本总价再乘一千。 */
 import assert from 'node:assert/strict';
-import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {gradeMathBlank,gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
-import {examplePrices} from '../src/schema/book-math-book-price.ts';
-import {bookPriceProblem,bookPriceTool} from '../src/schema/book-math-book-price-source.ts';
+import {examplePrices} from '../src/schema/legacy-math/book-price.ts';
+import {bookPriceProblem,bookPriceTool} from '../src/schema/legacy-math/book-price-source.ts';
 
 for(const subject of ['语文','数学','科学','英语']){
   const tool=bookPriceTool.parse({kind:'bookPrice',subject});

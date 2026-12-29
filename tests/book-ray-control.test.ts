@@ -1,9 +1,9 @@
 /** 射线格转尺、触摸取点和视口的回归。尺内总是从内圈零刻度数，原笔按纸面方向保存。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { polar } from '../src/schema/book-math-angle.ts';
-import { degrees, rayBase } from '../src/schema/book-math-protractor.ts';
-import { rayBox, rayCenter, rayLength, rayTick } from '../src/ui/stage/math-paper/ray-layout.ts';
+import { polar } from '../src/schema/legacy-math/angle.ts';
+import { degrees, rayBase } from '../src/schema/legacy-math/protractor.ts';
+import { rayBox, rayCenter, rayLength, rayTick } from '../src/ui/stage/legacy-math/controls/ray-layout.ts';
 
 // 同一条 50° 起边，换侧后从另一端读刻度。顺时针画出的水平边恰好跨过 359°。
 for (const [clockwise, position, absolute] of [[false, 50, 100], [true, 130, 0]] as const) {

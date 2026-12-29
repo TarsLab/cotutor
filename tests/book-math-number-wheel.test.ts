@@ -1,8 +1,8 @@
 /** 六次逐位取数，藏起后仍能从记录还原级内和级间的零，读法跟书上示例分开。 */
 import assert from 'node:assert/strict';
-import { turnDigit, wheelGroups, wheelInk, wheelText } from '../src/schema/book-math-number-wheel.ts';
-import { placeValueTool, placeValueProblem } from '../src/schema/book-math-place-value-source.ts';
-import { readLarge } from '../src/schema/book-math-place-value.ts';
+import { turnDigit, wheelGroups, wheelInk, wheelText } from '../src/schema/legacy-math/number-wheel.ts';
+import { placeValueTool, placeValueProblem } from '../src/schema/legacy-math/place-value-source.ts';
+import { readLarge } from '../src/schema/legacy-math/place-value.ts';
 const task={kind:'placeValue',mode:'读数',n:380715,wheel:true} as const;
 const text='三十八万零七百一十五';
 assert.ok(placeValueTool.safeParse(task).success);

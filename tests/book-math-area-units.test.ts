@@ -1,7 +1,7 @@
 /** 换算验证一大单位的平铺和多单位的换算。泳池每行数与行数不同。 */
 import assert from 'node:assert/strict';
-import {tilePlan,type AreaUnits} from '../src/schema/book-math-area-units.ts';
-import {areaUnitsTool,areaUnitsProblem} from '../src/schema/book-math-area-units-source.ts';
+import {tilePlan,type AreaUnits} from '../src/schema/legacy-math/area-units.ts';
+import {areaUnitsTool,areaUnitsProblem} from '../src/schema/legacy-math/area-units-source.ts';
 for(const [from,count,to,expected,across,rows] of [
   ['公顷',1,'平方米','10000',100,100],['公顷',1,'小方块','100',10,10],['公顷',1,'泳池','8',2,4],
   ['平方千米',5,'公顷','500',10,10],['平方米',12000000,'平方千米','1200|12',10,10],

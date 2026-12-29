@@ -1,7 +1,7 @@
 /** 不同转法可以到达同一点。逐格验算钟面，核对钟摆、风车与各种旋转重合角。 */
 import assert from 'node:assert/strict';
-import {dialWork,dialStep,rotationalOrders,rotationOptions,type SpinDial} from '../src/schema/book-math-spin-dial.ts';
-import {spinDialTool,spinDialProblem} from '../src/schema/book-math-spin-dial-source.ts';
+import {dialWork,dialStep,rotationalOrders,rotationOptions,type SpinDial} from '../src/schema/legacy-math/spin-dial.ts';
+import {spinDialTool,spinDialProblem} from '../src/schema/legacy-math/spin-dial-source.ts';
 const dial=(task:SpinDial['task'])=>spinDialTool.parse({kind:'spinDial',task});
 for(let f=1;f<=12;f++)for(let d=30;d<360;d+=30){
   const to=(f+d/30)%12||12;

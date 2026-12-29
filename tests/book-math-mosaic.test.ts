@@ -1,8 +1,8 @@
 /** 拼板按外沿验收。覆盖、空洞和只碰角的反例能排除碰巧用了相同块数的拼法。 */
 import assert from 'node:assert/strict';
-import { mathDrawing,mathMark } from '../src/schema/book-math-lesson.ts';
-import { kits,mat,mosaicSteps,tileInk,tileContour,tileMark,tileRead,tileShape,type Mosaic,type MosaicField,type Stamp } from '../src/schema/book-math-mosaic.ts';
-import { mosaicProblem, mosaicTool } from '../src/schema/book-math-mosaic-source.ts';
+import { mathDrawing,mathMark } from '../src/schema/legacy-math/model.ts';
+import { kits,mat,mosaicSteps,tileInk,tileContour,tileMark,tileRead,tileShape,type Mosaic,type MosaicField,type Stamp } from '../src/schema/legacy-math/mosaic.ts';
+import { mosaicProblem, mosaicTool } from '../src/schema/legacy-math/mosaic-source.ts';
 const tools:Mosaic[]=[
   {kind:'mosaic',kit:'七巧板',sides:5},{kind:'mosaic',kit:'七巧板',sides:6},
   ...[0,1,2,3,4].map(pattern=>({kind:'mosaic' as const,kit:'小方块' as const,pattern})),

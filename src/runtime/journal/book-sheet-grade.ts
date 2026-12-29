@@ -12,7 +12,7 @@ import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookInk } from '../../schema/lesson.ts';
 import type { SquareRule } from './book-grade-rules.ts';
 import { sheetRecord } from '../../schema/book-sheet-record.ts';
-import { mathSlot } from './book-math-lesson-grade.ts';
+import { mathSlot } from './book-lesson-slot.ts';
 
 // 制稿工具在自己的临时家庭按请求绑定待审脚本。网页参数、题稿和安装包都没有打开此入口的能力。
 type Preview = { root: string; read(source: string, id: string, digest: string): string | undefined };

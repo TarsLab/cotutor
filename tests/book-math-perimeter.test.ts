@@ -1,10 +1,10 @@
 /** 逐边量、保持开度、换起点画线和同尺比较，各用题图的几何长度核对。 */
 import assert from 'node:assert/strict';
-import { edgeSizes,perimeterPlot,transport,loopLength,type Perimeter } from '../src/schema/book-math-perimeter.ts';
-import { perimeterProblem,perimeterTool } from '../src/schema/book-math-perimeter-source.ts';
-import { segmentInk } from '../src/schema/book-math-ruler.ts';
-import { mathDrawing,mathMark } from '../src/schema/book-math-lesson.ts';
-import { between } from '../src/schema/book-math-straight.ts';
+import { edgeSizes,perimeterPlot,transport,loopLength,type Perimeter } from '../src/schema/legacy-math/perimeter.ts';
+import { perimeterProblem,perimeterTool } from '../src/schema/legacy-math/perimeter-source.ts';
+import { segmentInk } from '../src/schema/legacy-math/ruler.ts';
+import { mathDrawing,mathMark } from '../src/schema/legacy-math/model.ts';
+import { between } from '../src/schema/legacy-math/straight.ts';
 import type { Point } from '../src/schema/book-lesson-story.ts';
 const rectangle:Point[]=[[0,0],[30,0],[30,20],[0,20]];
 const tool:Perimeter={kind:'perimeter',mode:'量边',limit:8,points:rectangle};

@@ -1,8 +1,8 @@
 /** 从生成的三个点反算图上每个角，覆盖横放、倒放、钝角伸到边外和等腰条件。 */
 import assert from 'node:assert/strict';
-import {angleWork,type TriangleAngles} from '../src/schema/book-math-triangle-angles.ts';
-import {triangleAnglesTool,triangleAnglesProblem} from '../src/schema/book-math-triangle-angles-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {angleWork,type TriangleAngles} from '../src/schema/legacy-math/triangle-angles.ts';
+import {triangleAnglesTool,triangleAnglesProblem} from '../src/schema/legacy-math/triangle-angles-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const test=(form:Omit<TriangleAngles,'kind'>,value?:number[])=>{
   const t=triangleAnglesTool.parse({kind:'triangleAngles',...form});
   const {ps,angles,demo,answers}=angleWork(t);

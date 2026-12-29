@@ -1,7 +1,7 @@
 /** 按分核账，交叉核对月末余额。覆盖按键的小数点、整数借位、重复等号、清空及从上次结果接算。 */
 import assert from 'node:assert/strict';
-import {cashPress,cashWork,cashSum,columns} from '../src/schema/book-math-cash-book.ts';
-import {cashBookProblem,cashBookTool} from '../src/schema/book-math-cash-book-source.ts';
+import {cashPress,cashWork,cashSum,columns} from '../src/schema/legacy-math/cash-book.ts';
+import {cashBookProblem,cashBookTool} from '../src/schema/legacy-math/cash-book-source.ts';
 
 const press=(s:string,keys:string)=>[...keys].reduce(cashPress,s);
 const entries=[88400,-7500,-520,-14580,-13670,-13280,-11530,-13200];

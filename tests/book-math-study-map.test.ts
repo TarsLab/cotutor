@@ -1,8 +1,8 @@
 /** 分支触点与示例一一对应，草稿笔迹和词卡在四边都能完整收笔。 */
 import assert from 'node:assert/strict';
-import { branchCenter,mapPoint,wordWidth,type StudyMap } from '../src/schema/book-math-study-map.ts';
-import { studyMapTool,studyMapProblem } from '../src/schema/book-math-study-map-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { branchCenter,mapPoint,wordWidth,type StudyMap } from '../src/schema/legacy-math/study-map.ts';
+import { studyMapTool,studyMapProblem } from '../src/schema/legacy-math/study-map-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 
 for(let n=2;n<=5;n++){
   const rows=Array.from({length:n},(_,i)=>({name:'分支'+i,example:'例子'+i}));

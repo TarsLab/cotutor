@@ -1,9 +1,9 @@
 /** 连续四百年逐月核对大小月、星期与日期，测试两端计入以及不同起算日的配套验算。 */
 import assert from 'node:assert/strict';
-import { calendarDate,daySerial,leapYear,monthCells } from '../src/schema/book-math-calendar.ts';
-import { spanSheets,type DateSpan } from '../src/schema/book-math-date-span.ts';
-import { dateSpanProblem,dateSpanTool } from '../src/schema/book-math-date-span-source.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { calendarDate,daySerial,leapYear,monthCells } from '../src/schema/legacy-math/calendar.ts';
+import { spanSheets,type DateSpan } from '../src/schema/legacy-math/date-span.ts';
+import { dateSpanProblem,dateSpanTool } from '../src/schema/legacy-math/date-span-source.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 let count=0,previous=daySerial([1799,12,31]);
 for(let y=1800;y<2200;y++)for(let m=1;m<=12;m++){
   const days=monthCells(y,m);

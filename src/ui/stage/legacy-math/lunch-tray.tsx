@@ -1,0 +1,46 @@
+/** 书上的菜按编号原序呈现。同一组数据可以读表或做搭配，独立操作只显示数量，让孩子自己与题设比较。 */
+import type {Point} from '../../../schema/book-lesson-story.ts';
+import {type LunchTray,mealAmounts,mealCode,readTray,trayInk} from '../../../schema/legacy-math/lunch-tray.ts';
+
+export const LunchTrayPicture = { mealAmounts };
+export function LunchTrayLab({tool,ink,id,onChange,disabled}:{
+  tool:LunchTray;ink:Point[][];id?:string;onChange(v:Point[][]):void;disabled:boolean
+}){
+  const free=tool.mode==='选菜';
+  const {saved,draft}=readTray(ink,free)??{saved:[],draft:''};
+  const {heat,fat,protein}=mealAmounts(tool,draft),code=mealCode(draft),repeat=saved.includes(code);
+  return <div data-paper-cell={id} style={{width:'100%',maxWidth:620}}>
+    <p data-paper-nav>{free?'点菜名选喜欢的菜，再点可以放回。':'按编号选三种菜，再点一次可以放回。记下搭配后，还可以继续选。'}</p>
+    <div className="bk-math-options" style={{gap:5}}>
+      {tool.dishes.map(([name,a,b,c],i)=>{
+        const s=String(i+1),on=draft.includes(s);
+        return <button key={i} type="button" aria-pressed={on} aria-label={s+'号'+name}
+          disabled={disabled||!free&&!on&&draft.length>=3}
+          style={{flex:'1 1 160px',padding:5,fontSize:'max(17px,.87em)',whiteSpace:'normal',lineHeight:1.45}}
+          onClick={()=>onChange(trayInk(saved,on?draft.replace(s,''):draft+s))}>
+          <strong>{s}　{name}</strong><br/>
+          <span style={{fontSize:16}}>热量{a}千焦<br/>脂肪{b}克　蛋白质{c}克</span>
+        </button>;
+      })}
+    </div>
+    {draft&&<p>{[...draft].join('、')}号　共{heat}千焦，脂肪{fat}克，蛋白质{protein}克</p>}
+    {!free&&<>
+      <p>题中要求　热量不低于{tool.minHeat}千焦，脂肪不超过{tool.maxFat}克</p>
+      <div className="bk-math-options" data-paper-nav>
+        <button type="button" disabled={disabled||draft.length!==3||repeat} onClick={()=>onChange(trayInk([...saved,code]))}>{repeat?'已记下':'记下搭配'}</button>
+        <button type="button" disabled={disabled||!draft} onClick={()=>onChange(trayInk(saved))}>放回这几种</button>
+      </div>
+      <p>记下了 {saved.length} 种搭配{saved.length?'。点编号可以取回这一组重新选。':''}</p>
+      <div className="bk-math-options">
+        {saved.map(s=>{
+          const totals=mealAmounts(tool,s);
+          return <button type="button" key={s} disabled={disabled||!!draft} aria-label={'取回搭配'+s}
+            style={{fontSize:'max(16px,.83em)',whiteSpace:'normal',padding:5}}
+            onClick={()=>onChange(trayInk(saved.filter(k=>k!==s),s))}>
+            {[...s].join('、')}号　{totals.heat}千焦<br/>脂肪{totals.fat}克　蛋白质{totals.protein}克
+          </button>;
+        })}
+      </div>
+    </>}
+  </div>;
+}

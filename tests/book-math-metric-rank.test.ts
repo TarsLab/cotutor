@@ -1,8 +1,8 @@
 /** 按实际量重排姓名，五张卡的每一种顺序均能保存重进。排除混用单位和同量不同写法造成的并列。 */
 import assert from 'node:assert/strict';
-import {rankCardsMark,rankInk,rankWork,type RankCards} from '../src/schema/book-math-metric-rank.ts';
-import {metricRankProblem,metricRankTool} from '../src/schema/book-math-metric-rank-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {rankCardsMark,rankInk,rankWork,type RankCards} from '../src/schema/legacy-math/metric-rank.ts';
+import {metricRankProblem,metricRankTool} from '../src/schema/legacy-math/metric-rank-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const names=['海豚','北极熊','企鹅','海豹','白鲸'];
 const items=['228','0.75','35','0.35','1.35'].map((value,i)=>({name:names[i],value,unit:value.includes('.')?'吨':'千克'}));
 const t=metricRankTool.parse({kind:'metricRank',items,to:'千克',ascending:false});

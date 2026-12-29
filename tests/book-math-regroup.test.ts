@@ -1,9 +1,9 @@
 /** 遍历每一种首步，核对合并后的算式值。减数和除数不能按原符号直接相减或相除。 */
 import assert from 'node:assert/strict';
-import {groupWork,regroupDemo} from '../src/schema/book-math-regroup.ts';
-import {regroupProblem,regroupTool} from '../src/schema/book-math-regroup-source.ts';
-import {reduceExpression} from '../src/schema/book-math-order.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {groupWork,regroupDemo} from '../src/schema/legacy-math/regroup.ts';
+import {regroupProblem,regroupTool} from '../src/schema/legacy-math/regroup-source.ts';
+import {reduceExpression} from '../src/schema/legacy-math/order.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 
 const group=['首步','中间值','总值'];

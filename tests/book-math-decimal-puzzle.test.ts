@@ -1,7 +1,7 @@
 /** 用原竖式和整分复算检验两个方向，检查看过的格子按数位揭晓，不会错标行首。 */
 import assert from 'node:assert/strict';
-import {decimalPuzzleWork,decimalPuzzleRevealed} from '../src/schema/book-math-decimal-puzzle.ts';
-import {decimalPuzzleTool,decimalPuzzleProblem} from '../src/schema/book-math-decimal-puzzle-source.ts';
+import {decimalPuzzleWork,decimalPuzzleRevealed} from '../src/schema/legacy-math/decimal-puzzle.ts';
+import {decimalPuzzleTool,decimalPuzzleProblem} from '../src/schema/legacy-math/decimal-puzzle-source.ts';
 const kind='decimalPuzzle';
 const add=['·8□65','·□2□□','□5643'],sub=['□6□71','·□3□□','·6714'];
 for(const [sign,rows,key,order] of [['＋',add,'37781','43125'],['−',sub,'10957','54231']] as const){

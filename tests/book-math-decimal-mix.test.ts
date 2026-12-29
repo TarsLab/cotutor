@@ -1,8 +1,8 @@
 /** 相同的数字与符号放进括号前后，减法可能改变方向。用独立的千分位整数验算，避免浮点误差。 */
 import assert from 'node:assert/strict';
-import {decimalTrace} from '../src/schema/book-math-decimal-mix.ts';
-import {decimalMixProblem,decimalMixTool} from '../src/schema/book-math-decimal-mix-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {decimalTrace} from '../src/schema/legacy-math/decimal-mix.ts';
+import {decimalMixProblem,decimalMixTool} from '../src/schema/legacy-math/decimal-mix-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const [expression,answers] of [
   ['0.38+0.26+2.6',['0.64','3.24']],['85.7−(15.3−4.8)',['10.5','75.2']],
   ['85.7−15.3−4.8',['70.4','65.6']],['50−(16.45+18.3)',['34.75','15.25']],
@@ -31,7 +31,7 @@ for(let i=0;i<18000;i++){
 for(const s of ['(0.1+2)3+4','1.1+(2+3))','1+(2.0)','1.0+2.0+3−4−5','1.1×2+3','1+2+3','−1.1+2+3','01.1+2+3','4.−3+2'])assert.equal(decimalTrace(s),undefined);
 console.log('小数加减的括号、符号、逐步验算及题稿核对通过');
 
-import {mixWork} from '../src/schema/book-math-decimal-mix.ts';
+import {mixWork} from '../src/schema/legacy-math/decimal-mix.ts';
 for(const [expression,route,pivot,after,results] of [
   ['0.25×4.78×4','配对',undefined,'4.78×(0.25×4)',['4.78','1','4.78']],
   ['0.65×202','分配',200,'0.65×200+0.65×2',['130','1.3','131.3']],

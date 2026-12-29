@@ -1,7 +1,7 @@
 /** 从不同角落折出的邻角关系相同。周角从两侧画都保留整周，和还未转动分开。 */
 import assert from 'node:assert/strict';
-import {arcDemo,constructionInk,paperArcMark,readConstruction} from '../src/schema/book-math-paper-angle.ts';
-import {paperAngleProblem} from '../src/schema/book-math-paper-angle-source.ts';
+import {arcDemo,constructionInk,paperArcMark,readConstruction} from '../src/schema/legacy-math/paper-angle.ts';
+import {paperAngleProblem} from '../src/schema/legacy-math/paper-angle-source.ts';
 for(let face=0;face<4;face++){
   const angles=Array.from({length:6},(_,i)=>paperArcMark('折角',constructionInk(face,i)));
   assert.deepEqual(angles,[undefined,undefined,'45°','135°','45°','45°']);

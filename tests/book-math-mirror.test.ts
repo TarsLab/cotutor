@@ -1,9 +1,9 @@
 /** 从顶点和折痕验证几何关系。形状相同、面积相等都不能替代实际重合。 */
 import assert from 'node:assert/strict';
 import type { Point } from '../src/schema/book-lesson-story.ts';
-import { foldAt, foldPieces, type Mirror } from '../src/schema/book-math-mirror.ts';
-import { mirrorProblem, mirrorTool, overlapsExactly } from '../src/schema/book-math-mirror-source.ts';
-import { mathDrawing, type MathBlank } from '../src/schema/book-math-lesson.ts';
+import { foldAt, foldPieces, type Mirror } from '../src/schema/legacy-math/mirror.ts';
+import { mirrorProblem, mirrorTool, overlapsExactly } from '../src/schema/legacy-math/mirror-source.ts';
+import { mathDrawing, type MathBlank } from '../src/schema/legacy-math/model.ts';
 
 const rect:Point[]=[[-100,-60],[100,-60],[100,60],[-100,60]];
 const square:Point[]=rect.map(([x,y])=>[x*.60,y]);

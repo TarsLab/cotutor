@@ -2,7 +2,7 @@
  * 制稿和批改从同一份原图教具取数量。公开索引只保存重画起手图需要的尺寸，
  * 题稿不用另抄一份组数，示范里写出的得数也不能拿来推算题面。
  */
-import { publicMathLesson } from './book-math-lesson-source.ts';
+import { publicMathLesson } from './book-lesson-material.ts';
 import { publicExplore } from './book-explore-source.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';

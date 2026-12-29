@@ -1,8 +1,8 @@
 /** 核对三种涂色占比、阶梯周长和四种移拼前后等积的图形。厘米尺与纸版火箭重排后的两条边相符。 */
 import assert from 'node:assert/strict';
-import {movePieceWork,slideShapes} from '../src/schema/book-math-move-piece.ts';
-import {movePieceProblem} from '../src/schema/book-math-move-piece-source.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {movePieceWork,slideShapes} from '../src/schema/legacy-math/move-piece.ts';
+import {movePieceProblem} from '../src/schema/legacy-math/move-piece-source.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 for(const [i,shape] of slideShapes.entries()){
   const t={kind:'movePiece' as const,shape};
   const {moves,demo,keys}=movePieceWork(t);

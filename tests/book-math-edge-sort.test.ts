@@ -1,7 +1,7 @@
 /** 线段分组允许调换次序、颜色，直角要落在两个线段上，长短线段和共线分段分开计数。 */
 import assert from 'node:assert/strict';
-import {edgeDemo,edgeAnswers,edgeCode,edgeInk,edgeRelations,edgeGroupsMark,chooseEdge,readEdges,type EdgeState} from '../src/schema/book-math-edge-sort.ts';
-import {edgeSortTool} from '../src/schema/book-math-edge-sort-source.ts';
+import {edgeDemo,edgeAnswers,edgeCode,edgeInk,edgeRelations,edgeGroupsMark,chooseEdge,readEdges,type EdgeState} from '../src/schema/legacy-math/edge-sort.ts';
+import {edgeSortTool} from '../src/schema/legacy-math/edge-sort-source.ts';
 const edges=[[[160,70],[640,70]],[[640,70],[640,270]],[[640,270],[160,270]],[[160,270],[160,70]]];
 const t=edgeSortTool.parse({kind:'edgeSort',mode:'涂平行',edges});
 assert.deepEqual(edgeRelations(t),[[0,2],[1,3]]);

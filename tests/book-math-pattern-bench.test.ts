@@ -1,8 +1,8 @@
 /** 拼方检查两片投影及面积，创作检查实际摆放。整体挪动或更换摆放次序不能影响作品。 */
 import assert from 'node:assert/strict';
 import {patternSample,patternSets,patternGoal,patternWork,patternTilesMark,patternRead,tileInk,piecePath,
-  describePattern,type Stamp,type PatternBench} from '../src/schema/book-math-pattern-bench.ts';
-import {patternBenchTool,patternBenchProblem} from '../src/schema/book-math-pattern-bench-source.ts';
+  describePattern,type Stamp,type PatternBench} from '../src/schema/legacy-math/pattern-bench.ts';
+import {patternBenchTool,patternBenchProblem} from '../src/schema/legacy-math/pattern-bench-source.ts';
 for(const kit of patternSets)for(const another of [undefined,true] as const){
   const t:PatternBench={kind:'patternBench',kit,another};
   if(another&&(kit==='七巧板'||kit==='花边')){assert.equal(patternBenchTool.safeParse(t).success,false);continue;}

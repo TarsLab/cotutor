@@ -17,37 +17,44 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
   return seen;
 }
 
-// 跟学、答卷和逐问画法各有按需入口。新旧卷共用答卷入口。旧题面识别、独立试做和作答控件分别按需加载。
+// 跟学、答卷和逐问画法各有按需入口。随书卷不带旧控件和样式，历史卷再按行选旧控件。
 export function checkLessonChunks(raw) {
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
   // 逐问布局推算只用于制稿、装包和家庭服务核对，按需分片也只读取绑定好的教具编排。
   for (const file of js) {
     for (const [input, info] of Object.entries(raw[file].inputs)) {
-      if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|math-lesson)\.ts$/.test(input))
+      if (info.bytesInOutput && /\/schema\/(?:book-lesson-steps|legacy-math\/(?:lesson|model))\.ts$/.test(input))
         throw Error(file + ' 包含教具推演规则 ' + input);
     }
   }
-  const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/book-math-lesson-picture', 'book-instrument-paper', 'book-math-scratch', 'book-lesson-picture'];
+  const panels = ['book-lesson-guide', 'book-lesson-paper', 'legacy-math/lesson-picture', 'book-instrument-paper', 'legacy-math/scratch',
+    'book-lesson-picture', 'book-sheet-row', 'legacy-math/paper'];
   function entryOf(name) {
     const entry = js.find(file => raw[file].entryPoint?.endsWith('/stage/' + name + '.tsx'));
     if (!entry) throw Error(name + ' 缺少按需入口');
     return entry;
   }
   const entries = panels.map(entryOf);
-  const [guide, , picture, paper] = entries;
+  const [guide, , picture, , scratch, , sheet, historicalPaper] = entries;
+  for (const [file, out] of Object.entries(raw)) {
+    if (!file.endsWith('/stage.css')) continue;
+    for (const [input, info] of Object.entries(out.inputs)) {
+      if (info.bytesInOutput && input.includes('/legacy-math/')) throw Error('全局样式提前加载了旧数学控件 ' + input);
+    }
+  }
   // 读题探究、猜算式和倍数总结没有随书脚本，仍应各自按需打开。
   for (const name of ['book-explore-guide', 'book-study-guide', 'book-multiples-picture']) entryOf(name);
-  const capability = input => input?.includes('/stage/math-paper/') && input.endsWith('.tsx');
+  const capability = input => input?.includes('/stage/legacy-math/controls/') && input.endsWith('.tsx');
   const extensions = js.filter(file => capability(raw[file].entryPoint));
   // 按输入文件检查静态依赖。连线题可以用积木投影，但不能经共享分片载入整个作图画板。
-  const drawing = entryOf('math-paper/drawing');
+  const drawing = entryOf('legacy-math/controls/drawing');
   const children = root => [...reachable(raw, root)].flatMap(file =>
     raw[file].imports.filter(im => !im.external && im.kind === 'dynamic-import').map(im => im.path));
   const boards = new Set(children(drawing).map(file => raw[file].entryPoint));
   if (!boards.size) throw Error('作图画板缺少按需入口');
-  const lazy = new Set([drawing, entryOf('math-paper/match'), entryOf('math-paper/links')]);
+  const lazy = new Set([drawing, entryOf('legacy-math/controls/match'), entryOf('legacy-math/controls/links')]);
   function checkControls(name, label, peers = []) {
-    const registry = entryOf('math-paper/' + name);
+    const registry = entryOf('legacy-math/controls/' + name);
     const controls = children(registry);
     if (!controls.length) throw Error(label + '缺少按需入口');
     const inputs = new Set(controls.map(file => raw[file].entryPoint));
@@ -80,17 +87,18 @@ export function checkLessonChunks(raw) {
   // 独立学号题不读入摆船等控件。验算器与长数字键盘也可以各自打开。
   checkControls('numbers', '分组记录控件', extensions);
   checkControls('calculator', '计算控件', extensions);
-  const treasure = entryOf('book-math-treasure-plan');
+  const treasure = entryOf('legacy-math/treasure-plan');
   for (const file of reachable(raw, treasure)) {
-    if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)
+    if (raw[file].inputs['src/ui/stage/legacy-math/campus-map.tsx']?.bytesInOutput)
       throw Error('藏宝图只需要北向标，不应提前加载校园选点');
   }
-  entryOf('math-paper/trials');
+  entryOf('legacy-math/controls/trials');
   const compatibility = js.find(file => raw[file].entryPoint?.endsWith('/stage/legacy-math/paper-mode.ts'));
   if (!compatibility) throw Error('旧题面识别缺少按需入口');
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
-  for (const root of [...roots, ...entries, compatibility, ...extensions]) {
-    const extension = extensions.includes(root);
+  const publicInk = js.filter(file => raw[file].entryPoint?.endsWith('/stage/book-option-ink.ts'));
+  for (const root of [...roots, ...entries, ...publicInk, compatibility, ...extensions]) {
+    const historical = [picture, scratch, historicalPaper, compatibility, ...extensions].includes(root);
     for (const file of reachable(raw, root)) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
@@ -99,17 +107,23 @@ export function checkLessonChunks(raw) {
             root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         if (root !== picture && (/\/math-drawing-(?:bindings|slots)\.json$/.test(input) ||
-            input.includes('/stage/legacy-math/') && !(root === compatibility && input === raw[root].entryPoint)))
+            /\/stage\/legacy-math\/(?:program|pen|lesson-picture|weigh-picture)\.tsx?$/.test(input)))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了数学画法 ' + input);
-        // 首屏只接收家庭服务已核对的题面。验稿、逐问教具、整行复核和原笔解码都不能随之加载。
-        if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|math-[\w-]+)\.ts$/.test(input))
+        if (input.endsWith('/stage/legacy-math/paper-mode.ts') && root !== compatibility)
+          throw Error(raw[root].entryPoint + ' 提前加载了旧题面识别');
+        // 首屏及随书讲解、作答、回显都不引旧题型。动态导入本身不算提前加载。
+        if (!historical && input.includes('/legacy-math/')) {
+          const kind = input.includes('/schema/') ? '题面规则' : '数学画法';
+          throw Error((raw[root].entryPoint ?? root) + ' 提前加载了' + kind + ' ' + input);
+        }
+        if (roots.includes(root) && /\/schema\/book-(?:activity-source|lesson-steps|row-check|lesson-material|lesson-fields|lesson-reveal)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了题面规则 ' + input);
         // QuickJS 和帧校验只在教具首次打开时加载。
-        if (/\/(?:book-tool-runtime|book-program-runtime|teaching-frame|teaching-tree)\.ts$/.test(input))
+        if (/\/(?:book-tool-runtime|teaching-frame|teaching-tree)\.ts$/.test(input) ||
+            root !== sheet && /\/(?:book-program-runtime|book-sheet-runtime|book-sheet-frame)\.ts$/.test(input))
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name + '.tsx'));
-        const math = /\/stage\/book-math-.*\.tsx$/.test(input);
-        if ((panel >= 0 && entries[panel] !== root) || (math && panel < 0 && !extension && (root === paper || !entries.slice(2).includes(root))))
+        if (panel >= 0 && entries[panel] !== root)
           throw Error((raw[root].entryPoint ?? root) + ' 提前加载了 ' + input);
       }
     }

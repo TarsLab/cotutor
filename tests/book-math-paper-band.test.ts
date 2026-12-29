@@ -1,8 +1,8 @@
 /** 用接缝两侧的实际空间位置验证纸环。绕一圈沿宽度反向，绕两圈复原，沿不同剪线的连通分量不同。 */
 import assert from 'node:assert/strict';
-import {bandGroups,bandSteps,bandView,bandDemo,bandAnswer,crossingSeam,straightBand,surface} from '../src/schema/book-math-paper-band.ts';
-import {paperBandProblem} from '../src/schema/book-math-paper-band-source.ts';
-import {between} from '../src/schema/book-math-straight.ts';
+import {bandGroups,bandSteps,bandView,bandDemo,bandAnswer,crossingSeam,straightBand,surface} from '../src/schema/legacy-math/paper-band.ts';
+import {paperBandProblem} from '../src/schema/legacy-math/paper-band-source.ts';
+import {between} from '../src/schema/legacy-math/straight.ts';
 for(const mode of bandSteps){
   const twist=!straightBand(mode);
   assert.equal(paperBandProblem({kind:'paperBand',mode},[{kind:'digits',label:'记录'}],bandDemo(mode),[[String(bandAnswer(mode))]]),undefined);

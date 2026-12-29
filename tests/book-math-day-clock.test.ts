@@ -1,9 +1,9 @@
 /** 钟面、计时法和营业时段。逐分钟核时针连续转动、分针回绕、正午与午夜、休息时间和时分进位。 */
 import assert from 'node:assert/strict';
-import { clockProgress,clockText,dayX,handPoints,timeLength,type DayClock } from '../src/schema/book-math-day-clock.ts';
-import { clockForms,dayClockProblem,dayClockTool } from '../src/schema/book-math-day-clock-source.ts';
+import { clockProgress,clockText,dayX,handPoints,timeLength,type DayClock } from '../src/schema/legacy-math/day-clock.ts';
+import { clockForms,dayClockProblem,dayClockTool } from '../src/schema/legacy-math/day-clock-source.ts';
 import { demoInk } from '../src/schema/book-formula-ink.ts';
-import { mathDrawing } from '../src/schema/book-math-lesson.ts';
+import { mathDrawing } from '../src/schema/legacy-math/model.ts';
 for(const [s,dots] of [['20:30',2],['20.30',1]] as const){
   const mark=demoInk(s)!;
   assert.equal(mark.ink.length,demoInk('2030')!.ink.length+dots);

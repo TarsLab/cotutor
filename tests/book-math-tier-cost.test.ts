@@ -1,7 +1,7 @@
 /** 枚举零头、分界和免费一小时的前后，用整段逐次累加独立核对。 */
 import assert from 'node:assert/strict';
-import { tierWork } from '../src/schema/book-math-tier-cost.ts';
-import { tierCostProblem,tierCostTool } from '../src/schema/book-math-tier-cost-source.ts';
+import { tierWork } from '../src/schema/legacy-math/tier-cost.ts';
+import { tierCostProblem,tierCostTool } from '../src/schema/legacy-math/tier-cost-source.ts';
 for(const scene of ['里程','停车','用水'] as const)for(const spent of scene==='停车'?[125,199,200,212]:[undefined]){
   for(let i=1;i<=(scene==='用水'?24:100);i++){
     const t=tierCostTool.parse({kind:'tierCost',scene,spent,amount:scene==='用水'?i*10:i});

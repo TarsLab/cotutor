@@ -2,8 +2,8 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
-import { mathGroupLimit, mathMaterial, mathLessonProblem } from './book-math-lesson-source.ts';
-import { mathMapping } from './book-math-part.ts';
+import { mathGroupLimit, mathMaterial, mathLessonProblem } from './book-lesson-material.ts';
+import { mathMapping } from './book-lesson-part.ts';
 import { exploreLayout, exploreMaterial, exploreProblem } from './book-explore-source.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
 import { shopMaterial } from './book-shop-source.ts';

@@ -1,8 +1,8 @@
 /** 数字卡允许重复与换序，猜拳允许整列换位，不能把甲乙两人的不同出法合并。 */
 import assert from 'node:assert/strict';
-import {chanceExample,chanceTableMismatch,plays,readTableCell,tableStroke,tableSymbols} from '../src/schema/book-math-chance-table.ts';
-import {chanceTableProblem} from '../src/schema/book-math-chance-table-source.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {chanceExample,chanceTableMismatch,plays,readTableCell,tableStroke,tableSymbols} from '../src/schema/legacy-math/chance-table.ts';
+import {chanceTableProblem} from '../src/schema/legacy-math/chance-table-source.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 for(const mode of plays){
   const t={kind:'chanceTable',mode} as const;

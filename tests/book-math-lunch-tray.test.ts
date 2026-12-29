@@ -1,7 +1,7 @@
 /** 独立枚举九道菜中的全部三元组合；三种不同、换序不重复、恰达上下限、未完成的选菜分别验证。 */
 import assert from 'node:assert/strict';
-import {fitsMeal,mealAmounts,mealList,readTray,trayInk,lunchCodesMark,traySummary,type LunchRules} from '../src/schema/book-math-lunch-tray.ts';
-import {lunchTrayTool,lunchTrayProblem} from '../src/schema/book-math-lunch-tray-source.ts';
+import {fitsMeal,mealAmounts,mealList,readTray,trayInk,lunchCodesMark,traySummary,type LunchRules} from '../src/schema/legacy-math/lunch-tray.ts';
+import {lunchTrayTool,lunchTrayProblem} from '../src/schema/legacy-math/lunch-tray-source.ts';
 const dishes:LunchRules["dishes"]=[['炸鸡排',1254,19,20],['西红柿炒鸡蛋',899,15,11],['香菇油菜',911,11,7],['糖醋鱼块',2112,18,14],['家常豆腐',1020,16,13],['香菜冬瓜',564,7,1],['宫保鸡丁',1033,18,7],['土豆炖牛肉',1095,23,16],['韭菜炒豆芽',497,12,3]];
 const rules={dishes,minHeat:2926,maxFat:50};
 const tray=lunchTrayTool.parse({kind:'lunchTray',mode:'配餐',...rules});

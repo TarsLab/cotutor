@@ -1,7 +1,7 @@
 /** 实物名称不固定，测量数据重算，底可交换，高不许为零。 */
 import assert from 'node:assert/strict';
-import {trapMismatch,trapExample} from '../src/schema/book-math-measure-trap.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+import {trapMismatch,trapExample} from '../src/schema/legacy-math/measure-trap.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 assert.deepEqual(trapMismatch(trapExample),[]);
 assert.deepEqual(trapMismatch(['灯罩','7.5','4.5','3.0','18.00']),[]);

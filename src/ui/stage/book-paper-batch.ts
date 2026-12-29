@@ -2,12 +2,12 @@
  * 自己写总是交同一道题。卷面包含全部位置，待批清单只列有新笔迹的答案。
  * 同一行能有多种合法搭配时带上关联的旧笔，防止混用不同次作答的凭据。
  */
-import { dependsOnRow } from '../../schema/book-row-check.ts';
+import { rowPolicy } from '../../schema/book-row-policy.ts';
 import { hasQuestionPair } from '../../schema/book-activity.ts';
 import type { GradeItem } from './book-square-grade.ts';
 
 export function collectAnswers(zone: string, groups: string[][], passed: string[], retry: string[],
-  answer: (id: string) => GradeItem['strokes']) {
+  answer: (id: string) => GradeItem['strokes'], legacy?: Parameters<typeof rowPolicy>[2]) {
   const reviewed = new Set([...passed, ...retry]);
   const missing: string[] = [], items: GradeItem[] = [];
   let waiting: string | undefined, nearby: string | undefined;
@@ -26,7 +26,7 @@ export function collectAnswers(zone: string, groups: string[][], passed: string[
     } else {
       // 老师说「第二幅还差加法」时，应定位同一幅的横线，即使第一幅还是空的。
       nearby ??= cells.find(id => missing.includes(id));
-      items.push(...(dependsOnRow(zone, cells[0]) ? written : fresh));
+      items.push(...(rowPolicy(zone, cells[0], legacy) ? written : fresh));
     }
   }
   return { items, missing, waiting, nearby };

@@ -7,12 +7,12 @@ import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { answerScopes } from '../src/runtime/journal/book-answer.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
-import { gradeMathRow } from '../src/runtime/journal/book-math-lesson-grade.ts';
+import { gradeMathRow } from '../src/runtime/journal/legacy-math/grade.ts';
 import { mathLessonPlan } from '../src/schema/book-activity.ts';
 import { AnswerCheckSchema, AnswerSchema, DRAWING_MIN_VERSION, packAnswerMinimum } from '../src/schema/book-answer.ts';
-import { cubePuzzles } from '../src/schema/book-math-cube-views.ts';
-import { drawingLayout } from '../src/schema/book-math-drawing.ts';
-import { mathPart } from '../src/schema/book-math-lesson-source.ts';
+import { cubePuzzles } from '../src/schema/legacy-math/cube-views.ts';
+import { drawingLayout } from '../src/schema/legacy-math/drawing.ts';
+import { mathPart } from '../src/schema/book-lesson-material.ts';
 import type { ZonePage } from '../src/schema/index.ts';
 import { compile, sha256, source, stage, zone } from './_book-teaching-tool.ts';
 

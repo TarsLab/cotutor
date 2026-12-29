@@ -7,7 +7,7 @@ import { isQuestionPlan, questionLocation } from '../../schema/book-practice-com
 import { entryForSlot, itemIndexes } from '../../schema/book-exercise-slots.ts';
 import { matchPosition } from '../../schema/book-practice-lines.ts';
 import { roomField } from '../../schema/book-practice-tables.ts';
-import { mathSlot } from './book-math-lesson-grade.ts';
+import { mathSlot } from './book-lesson-slot.ts';
 import { explorePlan, listOfDigits, mathLessonPlan, connectionPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { divisionPlan } from '../../schema/book-division.ts';

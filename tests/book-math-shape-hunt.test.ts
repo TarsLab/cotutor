@@ -1,7 +1,7 @@
 /** 边上经过字母可不停。闭合方向、起点和多个图形之间的顺序不影响识别，重复圈不能顶替漏掉的。 */
 import assert from 'node:assert/strict';
-import {shapeSolutions,huntDemo,sides,maps,shapeLoopsMark,traceInk,loopName,tracedLoops,type ShapeHunt,type ShapeLoops} from '../src/schema/book-math-shape-hunt.ts';
-import {shapeHuntTool,shapeHuntProblem} from '../src/schema/book-math-shape-hunt-source.ts';
+import {shapeSolutions,huntDemo,sides,maps,shapeLoopsMark,traceInk,loopName,tracedLoops,type ShapeHunt,type ShapeLoops} from '../src/schema/legacy-math/shape-hunt.ts';
+import {shapeHuntTool,shapeHuntProblem} from '../src/schema/legacy-math/shape-hunt-source.ts';
 const test=(map:ShapeHunt['map'],shape:ShapeHunt['shape'],words:string)=>{
   const t=shapeHuntTool.parse({kind:'shapeHunt',map,shape}),rows=words.split(' ');
   assert.deepEqual(shapeSolutions(t),rows);

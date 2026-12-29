@@ -1,7 +1,7 @@
 /** 试值板测隐式乘号、变化关系、带两侧的等式及分母为零。试算原笔不能当做答案。 */
 import assert from 'node:assert/strict';
-import {substitution,substitute,valueDemo,type TryValues} from '../src/schema/book-math-try-values.ts';
-import {tryValuesTool,tryValuesProblem} from '../src/schema/book-math-try-values-source.ts';
+import {substitution,substitute,valueDemo,type TryValues} from '../src/schema/legacy-math/try-values.ts';
+import {tryValuesTool,tryValuesProblem} from '../src/schema/legacy-math/try-values-source.ts';
 const t:TryValues={kind:'tryValues',name:'两人年龄',columns:[
   {letter:'a',name:'小红',samples:[1,2,3]},{letter:'b',name:'爸爸',samples:[26,27,28]}]};
 const b={kind:'letterKeys' as const,letters:'ab',mode:'等值' as const,label:'关系'};

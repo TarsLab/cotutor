@@ -4,7 +4,7 @@
  */
 import { useRef, useState } from 'react';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
-import type { MathPart } from '../../schema/book-math-part.ts';
+import type { MathPart } from '../../schema/book-lesson-part.ts';
 import { Demo, separateTitle } from './book-lesson-notes.tsx';
 import { moduleLoader } from './book-module.ts';
 import './book-lesson-scratch.css';

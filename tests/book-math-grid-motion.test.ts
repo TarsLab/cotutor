@@ -1,8 +1,8 @@
 /** 检查独立作图的等价画法。斜轴翻折后横纵坐标互换，先补再移的图形必须两处都画全。 */
 import assert from 'node:assert/strict';
-import {gridMotionProblem,gridMotionTool,type GridSpec} from '../src/schema/book-math-grid-motion-source.ts';
-import {latticeTraceMark,gridWork,gridAnswer,gridEdges} from '../src/schema/book-math-grid-motion.ts';
-import {mathDrawing} from '../src/schema/book-math-lesson.ts';
+import {gridMotionProblem,gridMotionTool,type GridSpec} from '../src/schema/legacy-math/grid-motion-source.ts';
+import {latticeTraceMark,gridWork,gridAnswer,gridEdges} from '../src/schema/legacy-math/grid-motion.ts';
+import {mathDrawing} from '../src/schema/legacy-math/model.ts';
 const half:GridSpec={width:10,height:10,paths:[[[1,1],[2,6],[5,9],[9,9]]],axis:'斜'};
 const flag:GridSpec={width:20,height:10,paths:[[[4,4],[4,1],[6,3],[4,3]]],moves:[[9,0],[0,5]],dotted:true};
 const house:GridSpec={width:19,height:7,paths:[[[4,1],[1,3],[4,3]],[[2,3],[2,6],[4,6]]],axis:4,moves:[[10,0]]};
@@ -60,7 +60,7 @@ for(const map of [{...kite,axis:2},{...kite,width:11},{...kite,turn:{...kite.tur
   {...three,separate:[[2,0]]},{...three,axis:2},{...slash,width:9}])
   assert.equal(gridMotionTool.safeParse({kind:'gridMotion',map}).success,false);
 
-import {fishPaths,sampleGridInk} from '../src/schema/book-math-grid-motion.ts';
+import {fishPaths,sampleGridInk} from '../src/schema/legacy-math/grid-motion.ts';
 {
   const map:GridSpec={width:14,height:8,paths:fishPaths,fish:true,moves:[[4,0]]};
   assert.ok(gridMotionTool.safeParse({kind:'gridMotion',map}).success);

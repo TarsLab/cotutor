@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import type {Point} from '../src/schema/book-lesson-story.ts';
 import {latticeCount,latticeInk,latticeOriginal,latticePathMark,latticeMismatch,latticeSample,
-  latticeWork,type LatticeSpec} from '../src/schema/book-math-lattice-area.ts';
-import {gradeMathRow} from '../src/runtime/journal/book-math-lesson-grade.ts';
+  latticeWork,type LatticeSpec} from '../src/schema/legacy-math/lattice-area.ts';
+import {gradeMathRow} from '../src/runtime/journal/legacy-math/grade.ts';
 import type {MathLessonPlan} from '../src/schema/book-activity.ts';
 const mark=(task:LatticeSpec['task'],ps:Point[])=>latticePathMark({task},latticeInk(ps));
 assert.deepEqual(latticeCount(latticeOriginal)?.answers,['12','7','14.5']);

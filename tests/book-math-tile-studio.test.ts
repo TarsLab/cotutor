@@ -1,10 +1,10 @@
 
 /** 所有剪口的面积不变。检查旋转四片和对边平移的实际边界，相邻剪口要逐点重合。 */
 import assert from 'node:assert/strict';
-import {outlineArea} from '../src/schema/book-math-area-parts.ts';
-import {pointPlace} from '../src/schema/book-math-lattice-area.ts';
+import {outlineArea} from '../src/schema/legacy-math/area-parts.ts';
+import {pointPlace} from '../src/schema/legacy-math/lattice-area.ts';
 import {firstSketch,repeatedTiles,sketchEdge,sketchParts,tileDraftInk,tileDraftMark,readDraft,
-  type TileSketch} from '../src/schema/book-math-tile-studio.ts';
+  type TileSketch} from '../src/schema/legacy-math/tile-studio.ts';
 for(const turn of [false,true])for(let style=0;style<3;style++)for(let depth=1;depth<=4;depth++)for(let bias=4;bias<=6;bias++){
   const s:TileSketch={turn,style,depth,bias,color:2,step:3};
   const ink=tileDraftInk(s),mode=turn?'旋转':'平移';

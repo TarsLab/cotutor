@@ -1,8 +1,8 @@
 /** 逐点画线和一次列举所得的无向线段相同。多边形首尾也相邻，三角形没有对角线。 */
 import assert from 'node:assert/strict';
-import {graphPairs,graphAnswer,pairKey,pairTasks,type PairGraph} from '../src/schema/book-math-pair-graph.ts';
-import {pairGraphProblem} from '../src/schema/book-math-pair-graph-source.ts';
-import {letterValue} from '../src/schema/book-math-letters.ts';
+import {graphPairs,graphAnswer,pairKey,pairTasks,type PairGraph} from '../src/schema/legacy-math/pair-graph.ts';
+import {pairGraphProblem} from '../src/schema/legacy-math/pair-graph-source.ts';
+import {letterValue} from '../src/schema/legacy-math/letters.ts';
 for(const task of pairTasks){
   const t:PairGraph={kind:'pairGraph',task};
   const {keys,demo}=graphAnswer(t);

@@ -9,9 +9,11 @@ import { join } from 'node:path';
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 import { BookExplanationSchema } from '../src/schema/book-explanation.ts';
-import { mathLessonProblem, publicMathLesson } from '../src/schema/book-math-lesson-source.ts';
+import { mathLessonProblem, publicMathLesson } from '../src/schema/book-lesson-material.ts';
 import { packAnswerMinimum } from '../src/schema/book-answer.ts';
 import { publicData, sheetPart } from '../src/schema/book-sheet.ts';
+import { pageOptions } from '../src/schema/book-lesson-ink.ts';
+import { pageMark, mathPrintedText } from '../src/ui/stage/book-option-ink.ts';
 import { sheetRecord } from '../src/schema/book-sheet-record.ts';
 import { validateSheetFrame, type SheetInput } from '../src/schema/book-sheet-frame.ts';
 import type { GuideRelease, Zone } from '../src/schema/index.ts';
@@ -114,6 +116,23 @@ for (const node of [{ tag: 'script' }, { tag: 'foreignObject' }, { tag: 'div', a
 for (const css of [['.abc', 'background:url(http://example.invalid)'], ['.abc', 'position:fixed'], ['*}body{', 'color:red'],
   ['[data-x="("]),body,:is(b', 'color:red'], ['.x','background:var(--other)'], ['.x','margin:calc(0']])
   assert.throws(() => validateSheetFrame({ ...frame, styles: [css] }, input));
+
+// 原页取印刷格的通用回显。首问是观察问，末格在附卷，二者都不占原页位置。
+const echoPart = structuredClone(visible.parts[1]);
+echoPart.blanks = [
+  { label: '词卡', kind: 'record', codec: { type: 'columns', values: [['红', '蓝'], ['花', '叶']] } },
+  { label: '数位', kind: 'record', codec: { type: 'keys', y: 6, symbols: ['一', '二'], limit: 4 }, append: '…' },
+  { label: '选项', kind: 'choice', choices: ['甲', '乙'], onPage: true },
+  { label: '图上', kind: 'record' },
+];
+const echo = pageOptions({ parts: [visible.parts[0], echoPart], fields: [[], [1, 0, 2, 3]],
+  groups: [['A', 'B', 'C', 'D']], printed: ['A', 'B', 'C'] });
+assert.deepEqual([...echo.keys()].sort(), ['A', 'B', 'C']);
+assert.equal(pageMark(echo.get('B')!, [[[1, 2]], [[2, 1]]]), '蓝花');
+assert.equal(pageMark(echo.get('B')!, [[[1, 3]], [[2, 1]]]), undefined);
+const digits = echo.get('A')!;
+assert.equal(mathPrintedText(digits, pageMark(digits, [[[2, 6]], [[1, 6]]])!), '二一…');
+assert.equal(pageMark(echo.get('C')!, [[[1, 0]]]), '甲');
 
 const record = { label: '点', kind: 'record', codec: { type: 'pairs', y: 4, count: 2 } } as const;
 assert.equal(sheetRecord(record, [[[1, 4], [3, 4]]])?.complete, false);

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { AnswerCheckSchema, type AnswerCheck } from './book-answer.ts';
-import { rayInk, rayMark } from './book-math-protractor.ts';
+import { onRayScale, rayBase, rayInk, rayMark } from './book-math-protractor.ts';
 import { mathMapping, type MathPart, type MathBlank } from './book-math-part.ts';
 import { mathText } from './book-math-order.ts';
 import { mathPrintedText } from './book-math-options.ts';
@@ -44,7 +44,7 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     }
     const slot = part.answer.slots[0], rule = check?.rules[0], blank = part.blanks[0];
     if (rule?.op !== 'rayDirection' || rule.bind[0] !== slot.name || blank.kind !== 'ray' ||
-        rule.direction === slot.start || rule.direction < 0 || rule.direction > 180) return;
+        rule.direction === slot.start || !onRayScale(rayBase(slot.start, part.answer.views[0].clockwise), rule.direction)) return;
     const value = rayMark(blank, rayInk(rule.direction, true));
     if (!value) return;
     columns.push([value]);

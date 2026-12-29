@@ -131,12 +131,12 @@ async function writeChanges(root: string, old: Paper, page: Paper, edit?: Answer
     if (!cells.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
     const save = async () => {
       const generation = cells.length && page.layout === 'math' ? await answerGeneration(root, book.source) : undefined;
-      const scopes = cells.length ? answerScopes(book.source, n, generation) : new Map<string, string>();
+      const scopes = cells.length ? answerScopes(book.source, n, generation) : undefined;
       return updateSheet(root, book.source, n, stored => {
         stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
         for (const key of cells) {
           const value = b.cells?.[key];
-          const scope = scopes.get(key), previous = stored.answerEdits?.[key];
+          const scope = scopes?.get(key), previous = stored.answerEdits?.[key];
           if (scope) bases[key] = editAnswer(stored, key, scope, value ?? [], edit);
           else if (edit || bases[key]) throw Error('答格已切换');
           // 依赖同一份笔迹的凭据一起撤回，独立的格子保留。

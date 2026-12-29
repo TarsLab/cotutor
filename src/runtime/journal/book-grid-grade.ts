@@ -3,7 +3,7 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { answerGeneration, answerScopes, withAnswerGeneration } from './book-answer.ts';
-import { readRay } from '../../schema/book-math-protractor.ts';
+import { onRayScale, readRay } from '../../schema/book-math-protractor.ts';
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { mathMark } from '../../schema/book-math-mark.ts';
 import { localMathBlank } from '../../schema/book-math-options.ts';
@@ -324,7 +324,10 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const validVersion = (sheet: StoredBookInk, cell: string) => {
     const scope = scopes?.get(cell), base = rule.submissionBases?.[cell];
     const edit = sheet.answerEdits?.[cell];
-    return !scope ? !base : base?.scope === scope && (edit?.revision ?? 0) === base.revision && edit?.nonce === base.parent;
+    if (!scope) return !base;
+    const line = readRay(sheet.cells[cell] ?? []);
+    return line?.joined && onRayScale(scope.base, line.direction) && base?.scope === scope.scope &&
+      (edit?.revision ?? 0) === base.revision && edit?.nonce === base.parent;
   };
   const requests = items.map(({ cell, strokes, help }) => {
     const ink = digest(strokes), proof = receipt(rule, cell, ink, rule.submissionBases?.[cell]?.revision || undefined);
@@ -332,7 +335,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   });
   const illustration = illustrationPlan(rule.zone);
   const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink &&
-    validVersion(sheet, r.cell) && (!scopes?.has(r.cell) || readRay(r.strokes)?.joined)) &&
+    validVersion(sheet, r.cell)) &&
     // 依赖同一解法的组，不能只挑相互矛盾的笔迹中的一部分来拿凭据。
     (!joint || groups?.every(group => group.every(id => submitted.has(id) || !sheet.cells[id]?.length))) &&
     (!work || digest(sheet.cells[illustrationInk(rule.zone).work]) === digest(work)) &&

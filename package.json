@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.18",
+  "version": "0.6.19",
   "releaseNotes": [
-    "数学画角题可以在量角器上标点、连边，收起后再打开还能接着画"
+    "画角题可以从同一条斜边向两侧作图，收起后还能接着画"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

@@ -883,7 +883,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           const guarded = submission.filter(s => scopes.has(s.cell));
           if (guarded.length || wrapped) {
             if (!guarded.length || !wrapped || guarded.length !== Object.keys(wrapped.bases).length ||
-                guarded.some(s => scopes.get(s.cell) !== wrapped.bases[s.cell]?.scope)) return invalid;
+                guarded.some(s => scopes.get(s.cell)?.scope !== wrapped.bases[s.cell]?.scope)) return invalid;
             rule.submissionBases = wrapped.bases;
           }
           work = 'work' in parsed.data ? parsed.data.work : undefined;

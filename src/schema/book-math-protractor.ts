@@ -13,6 +13,10 @@ type Ink = Point[][];
 export const degrees = (n:number) => ((n%360)+360)%360;
 export const bearing = (c:Point,p:Point) => degrees(Math.round(180*Math.atan2(c[1]-p[1],p[0]-c[0])/Math.PI));
 export const sense = (t:Protractor) => t.clockwise ? -1 : 1;
+// 尺面从内圈零刻度开始，逆时针数 180°。顺时针时起边对齐外圈零刻度。
+export const rayBase = (start:number,clockwise:boolean) => degrees(start-(clockwise?180:0));
+export const onRayScale = (base:number,direction:number) =>
+  Number.isInteger(direction) && direction>=0 && direction<360 && degrees(direction-base)<=180;
 export const baseline = (t:Protractor) => t.start-(t.clockwise?180:0);
 export const toward = (t:Protractor,n=t.opening) => degrees(t.start+sense(t)*n);
 export function rayInk(direction:number,joined:boolean):Ink {

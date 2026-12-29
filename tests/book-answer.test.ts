@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
-import { AnswerSchema, AnswerCheckSchema, ANSWER_MIN_VERSION, type AnswerEdit } from '../src/schema/book-answer.ts';
+import { AnswerSchema, AnswerCheckSchema, ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, packAnswerMinimum, type AnswerEdit } from '../src/schema/book-answer.ts';
 import { rayInk } from '../src/schema/book-math-protractor.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
@@ -23,10 +23,10 @@ const ray = (direction: number) => ({ version: 1, rules: [{ op: 'rayDirection', 
 for (const invalid of [
   { version: 2 }, { slots: [] }, { slots: [slot, slot] }, { views: [view, view] }, { solution: 45 },
   { views: [{ ...view, kind: 'link' }] }, { views: [{ ...view, bind: ['other'] }] },
-  { views: [{ ...view, clockwise: true }] }, { slots: [{ ...slot, codec: 'ray@2' }] },
+  { views: [{ ...view, clockwise: true }] }, { slots: [{ ...slot, codec: 'ray@3' }] },
   { slots: [{ ...slot, start: 90 }] }, { slots: [{ ...slot, direction: 45 }] },
 ]) assert.ok(!AnswerSchema.safeParse({ ...answer, ...invalid }).success);
-for (const n of [-1, 1.1, 181, 360, Infinity]) assert.ok(!AnswerCheckSchema.safeParse(ray(n)).success);
+for (const n of [-1, 1.1, 360, Infinity]) assert.ok(!AnswerCheckSchema.safeParse(ray(n)).success);
 assert.ok(!AnswerCheckSchema.safeParse({ ...ray(45), rules: [{ ...ray(45).rules[0], op: 'eval' }] }).success);
 
 function sample(first = 45) {
@@ -54,6 +54,7 @@ reject(({ checks }) => { checks.pop(); });
 reject(({ q }) => { Object.assign(q.activity.parts[1].tool.ref!.params, { answerChecks: ['45'] }); });
 reject(({ checks }) => { checks[0] = ray(90); });
 reject(({ checks }) => { checks[1] = ray(0); });
+reject(({ checks }) => { checks[1] = ray(181); });
 reject(({ checks }) => { checks[1]!.rules[0].bind = ['missing']; });
 reject(({ q }) => { Object.assign(q.activity.parts[1].blanks[0], { start: 180 }); });
 reject(({ q }) => { q.activity.parts[1].tool.ref!.modes.push('paper'); });
@@ -83,6 +84,32 @@ const { q, s } = sample();
 const pack = compile(q, s);
 assert.equal(checkGuideRelease(pack), ANSWER_MIN_VERSION);
 assert.throws(() => checkGuideRelease(pack, '0.6.17'), /低估/);
+// 两问共用起边，换读数方向后只有起边和反向延长线同时在两把尺上。
+function tilted(start: number, left: number, right: number) {
+  const data = sample();
+  for (const i of [1, 2]) {
+    const part = data.q.activity.parts[i];
+    Object.assign(part.blanks[0], { start });
+    Object.assign(part, { answer: { ...answer, slots: [{ ...slot, start, codec: 'ray@2' }],
+      views: [{ ...view, clockwise: i === 2 }] } });
+    data.checks[i] = ray(i === 1 ? left : right);
+  }
+  return compile(data.q, data.s);
+}
+const oblique = tilted(50, 100, 0);
+assert.equal(checkGuideRelease(oblique), ROTATED_RAY_MIN_VERSION);
+assert.throws(() => checkGuideRelease(oblique, ANSWER_MIN_VERSION), /低估/);
+for (const both of [[pack, oblique], [oblique, pack]]) assert.equal(packAnswerMinimum(both), ROTATED_RAY_MIN_VERSION);
+for (const start of [-1, 360, 50.5]) assert.throws(() => tilted(start, 100, 0));
+for (const [left, right] of [[50, 0], [100, 50], [49, 0], [100, 51], [231, 0], [100, 229]])
+  assert.throws(() => tilted(50, left, right));
+assert.equal(checkGuideRelease(tilted(50, 230, 230)), ROTATED_RAY_MIN_VERSION);
+assert.equal(checkGuideRelease(tilted(359, 0, 358)), ROTATED_RAY_MIN_VERSION);
+const rotatedPages = oblique.content.pages as ZonePage[];
+const rotated = practiceSummary(rotatedPages, sha256);
+assert.deepEqual(practiceSummary(tilted(50, 195, 359).content.pages as ZonePage[], sha256), rotated);
+assert.doesNotMatch(JSON.stringify(rotated), /"keys"|"answerChecks"|"direction"|"teacher"/);
+
 const pages = pack.content.pages as ZonePage[];
 const summary = practiceSummary(pages, sha256);
 assert.doesNotMatch(JSON.stringify(summary), /"keys"|"answerChecks"|"rules"|"direction"|"teacher"|"demo"|"speech"/);
@@ -113,7 +140,7 @@ try {
     });
     const write = (l: Lesson, id: string, strokes: BookInk['ink'], e = edit(l, id)) =>
       syncBookInk(root, l, lessonStep(l, { t: 'cell', id, strokes }), e);
-    const grade = async (l: Lesson, ids: string[], versions = bases(l)) => {
+    const grade = async (l: Lesson, ids: string[], versions = bases(l), gradingRule = rule) => {
       const page = lessonPage(l)!;
       assert.ok(page.kind === 'book');
       const items = ids.map(cell => ({ cell, strokes: page.kid.cells![cell] }));
@@ -122,7 +149,7 @@ try {
       assert.ok(VersionedGradeSchema.safeParse(body).success);
       assert.ok(!VersionedGradeSchema.safeParse({ ...body, verdict: 'correct' }).success);
       return gradeSquares(root, page, '本地', async () => { throw Error('结构化作图不能走识图'); },
-        items, { ...rule, submissionBases: subset }, undefined, undefined, testSheet(rule, items));
+        items, { ...gradingRule, submissionBases: subset }, undefined, undefined, testSheet(gradingRule, items));
     };
     const before = await open(), second = await open();
     const dot = rayInk(45, false), east = rayInk(45, true), west = rayInk(135, true);
@@ -178,6 +205,22 @@ try {
     const legacy = await open();
     assert.deepEqual(lessonPage(legacy)!.kid.cells, { [a]: east, [b]: west });
     assert.equal((await grade(legacy, [a, b])).medal, true);
+    // 旧版水平格的凭据不能套用在斜尺上。跨 0° 的原笔在重开和交卷时都用纸面方向。
+    const turned = tilted(50, 195, 359).content.pages as ZonePage[];
+    await withBookActivities(rotated.activities, async () => {
+      const nextRule = squareRule(turned[0], zone)!;
+      assert.deepEqual([...nextRule.answers.values()], ['["逆时针145°"]', '["顺时针51°"]']);
+      const paper = await open();
+      await assert.rejects(write(paper, a, rayInk(195, true), edit(again, a)));
+      for (const [id, outside] of [[a, 49], [b, 51], [a, 231], [b, 229]] as const)
+        await assert.rejects(write(paper, id, rayInk(outside, true)));
+      const first = await write(paper, a, rayInk(195, true));
+      const marked = await write(first, b, rayInk(359, false));
+      assert.equal((await grade(marked, [a, b], bases(marked), nextRule)).verdict, 'pending');
+      const complete = await write(await open(), b, rayInk(359, true));
+      assert.equal((await grade(complete, [a, b], bases(complete), nextRule)).medal, true);
+      assert.equal((await lessonGrades(root, turned))[zone].medal, true);
+    }, sha256);
   }, sha256);
 } finally {
   await rm(root, { recursive: true, force: true });

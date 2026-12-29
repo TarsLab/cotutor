@@ -24,14 +24,16 @@ export const Scale=memo(function Scale({x,y,r,base}:Placement){
     <circle r="7" fill="white" stroke={green} strokeWidth="3"/>
   </g>;
 });
-export const Numbers=memo(function Numbers({x,y,r,base,ring}:Placement){
+export const Numbers=memo(function Numbers({x,y,r,base,ring,dialRotation=0}:Placement & {dialRotation?:number}){
   return <g transform={'translate('+x+' '+y+') scale('+r/250+') rotate('+(-base)+')'} textAnchor="middle"
     stroke="#f0f9fc" strokeWidth="3.8" strokeLinejoin="round" paintOrder="stroke" pointerEvents="none">
     {(['外圈','内圈'] as Ring[]).map(side=><g key={side} fill={side==='内圈'?green:blue}
       opacity={!ring || ring===side?1:.22} fontSize={side==='内圈'?15:17} fontWeight="650">
       {tens.map(n=>{
         const [u,v]=polar(home,side==='内圈'?168:204,n);
-        return <text key={n} transform={'translate('+u+' '+v+') rotate('+(90-n)+')'} y="5"
+        // 答格的整把尺随起边转动。落在下半圆的数翻回来读，仍贴着原刻度。
+        const flip=(dialRotation+n)%360>180?180:0;
+        return <text key={n} transform={'translate('+u+' '+v+') rotate('+(90-n+flip)+')'} y="5"
           textLength={(side==='内圈'?n:180-n)>=100?24:undefined} lengthAdjust="spacingAndGlyphs">{side==='内圈'?n:180-n}</text>;
       })}
     </g>)}

@@ -57,7 +57,7 @@ try {
         const track = { audio: new URL(this.src).pathname.split('/').pop().replace('.mp3', '') };
         window.plays.push(track);
         this.addEventListener('pause', () => { track.paused = true; }, { once: true });
-        this.addEventListener('playing', () => { track.start = this.currentTime; }, { once: true });
+        this.addEventListener('playing', () => { track.start = this.currentTime; track.rate = this.playbackRate; }, { once: true });
         this.addEventListener('ended', () => {
           if (track === window.plays.at(-1)) track.end = this.currentTime;
         }, { once: true });
@@ -67,13 +67,16 @@ try {
   });
   // 三句都在窗中央。打开课本后只准备配音，不开播，也不提前合成整题。
   const warmed = page.waitForResponse(r => r.url().includes('/api/kid/textbook/read?') && requests.length === 3);
-  await page.goto(service.base);
-  await page.locator('#tabs .tab[data-tutor="english-tutor"]').tap();
-  await page.locator(`.pc.front[data-tutor="english-tutor"] .bt-tile[data-tile="${hasPdf ? 'englishTextbook' : 'textbook'}"]`).tap();
   const stage = page.frameLocator('#st-frame');
-  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
-  await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
-  assert.equal(await page.locator('#st-ttl').textContent(), title);
+  const openBook = async () => {
+    await page.goto(service.base);
+    await page.locator('#tabs .tab[data-tutor="english-tutor"]').tap();
+    await page.locator(`.pc.front[data-tutor="english-tutor"] .bt-tile[data-tile="${hasPdf ? 'englishTextbook' : 'textbook'}"]`).tap();
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
+    assert.equal(await page.locator('#st-ttl').textContent(), title);
+  };
+  await openBook();
   await warmed;
   assert.deepEqual(requests.slice().sort(), ['0', '1', '2']);
   assert.equal(await page.evaluate(() => window.plays.length), 0);
@@ -132,6 +135,7 @@ try {
   await played(2, 2);
   // 刚提示过，等整题配音时也要能取消。晚到的整题音频不能自动播放。
   await teacher.tap();
+  await reader.locator('[data-r="0.75"]').tap();
   const read = reader.getByRole('button', { name: '朗读' }), stop = page.locator('#reader-stop');
   const whole = page.waitForResponse(r => r.url().includes('/api/kid/textbook/read?'));
   await delayed('**/api/kid/textbook/read?*', async () => {
@@ -148,6 +152,7 @@ try {
   assert.equal(await page.evaluate(() => window.plays.length), 2);
   await read.tap();
   await played(3, null);
+  assert.equal(await page.evaluate(() => window.plays[2].rate), 0.75);
   const again = page.locator('#reader-again');
   await again.waitFor();
   await page.waitForTimeout(430);
@@ -170,6 +175,10 @@ try {
   await page.locator('#st-x').tap();
   await page.locator('#st-frame').waitFor({ state: 'hidden' });
   assert.deepEqual(requests.slice(3), [null], '重复点听复用已取到的配音');
+  await openBook();
+  await teacher.tap();
+  await reader.waitFor();
+  assert.equal(await reader.locator('[data-r][aria-pressed=true]').textContent(), '0.75×', '重新打开英语课本保留速度');
   assert.deepEqual(errors, []);
   console.log(engine, '英语课本提前准备、单句播完、等待提示和取消、整题朗读、重听与连续切句通过');
 } finally {

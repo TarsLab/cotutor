@@ -1,5 +1,5 @@
 /**
- * 英文单词听写(/dictation?lang=en):老师念一个单词(念两遍),孩子在四线三格里写整个单词;
+ * 英文单词听写(/dictation?lang=en):老师按孩子选的遍数念一个单词,孩子在四线三格里写整个单词;
  * 不会写点「给答案」,单词灰灰地打底,照着描一遍;全写完交卷,正确的单词淡淡叠在他写的上面,自己对——不逐字母比、不问「再写一遍?」,
  * 想再写自己点。从英语老师页打开「单词本」(?tutor=&lang=en)，从照片行挑词、接着写或拍新的一张。
  * 接口和汉字的一样(src/app/dictation/route.ts),会话带 lang = en、一个单词一格;笔迹的点记在 2048 × 512 的尺子上(en-box.ts)。
@@ -13,7 +13,8 @@ import { UNLOCK_JS } from './unlock.ts';
 import { REEL_MODE_JS } from './reel-mode.ts';
 import { cameraSvg, albumSvg } from '../kid/photo-ui.ts';
 import { faviconLinks } from '../shared/favicon.ts';
-import { BTN_CSS, BTN_JS, CHECK_FOOT_CSS, btn, checkFoot } from './ui.ts';
+import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
+import { BTN_CSS, BTN_JS, CHECK_FOOT_CSS, REPEAT_PICKER, btn, checkFoot, repeatPickerJs } from './ui.ts';
 
 export const DICTATION_EN_PAGE = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -89,7 +90,8 @@ ${CHECK_FOOT_CSS}
   .add input { flex:1; min-width:0; min-height:48px; padding:0 14px; border-radius:14px; border:1.5px solid var(--line); font-size:18px; -webkit-user-select:text; user-select:text; }
   .tool svg { width:22px; height:22px; flex:none; }
   #v-book { height:100vh; height:100dvh; max-width:none; gap:18px; padding:calc(env(safe-area-inset-top) + 14px) env(safe-area-inset-right) 0 env(safe-area-inset-left); background:#e9e5dc; }
-  #v-book h1 { margin:0 0 0 108px; align-self:flex-start; padding:0 20px; height:44px; line-height:44px; border-radius:24px; background:#fff; box-shadow:0 2px 10px #0001; font-size:17px; }
+  #v-book .bar { padding:0 16px 0 108px; }
+  #v-book h1 { margin:0; padding:0 20px; height:44px; line-height:44px; border-radius:24px; background:#fff; box-shadow:0 2px 10px #0001; font-size:17px; }
   .word-paper { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; width:min(100%,1000px); margin:auto; background:#fffdf8; box-shadow:0 6px 24px #3c2d1424; padding:26px 40px max(24px,env(safe-area-inset-bottom)); }
   .word-week { display:grid; place-items:center; min-height:34px; margin:0 0 14px; border-radius:6px; background:#f1ece2; color:#6b6455; font-size:15px; font-weight:600; }
   .word-row { display:flex; align-items:center; gap:20px; padding:14px 18px; margin-bottom:14px; border:1.5px solid #e6e0d4; border-radius:14px; background:white; cursor:pointer; }
@@ -124,6 +126,9 @@ ${CHECK_FOOT_CSS}
     .word-capture strong { width:100%; text-align:center; font-size:21px; }
     .word-button { min-height:44px; padding:0 14px; font-size:16px; }
   }
+  @media (max-width:360px) {
+    #v-book h1 { padding:0; background:none; box-shadow:none; white-space:nowrap; }
+  }
   /* 选词屏同语文页:照片在左(框画在照片上,点框同点词),要写的单词在右,按钮在右下;竖着照片在上 */
   #p-list { flex:1; min-height:0; display:flex; gap:20px; }
   .shotwrap { flex:1; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; padding-top:48px; }
@@ -154,7 +159,7 @@ ${CHECK_FOOT_CSS}
   <div class="center"><b id="s-title">单词听写</b><span id="s-sub">老师念,你来写</span>${btn('main', 'start', '开始', 'id="s-go"')}</div>
 </div>
 <div class="view" id="v-book">
-  <h1>单词本</h1>
+  <div class="bar"><h1>单词本</h1>${REPEAT_PICKER}</div>
   <div class="word-paper">
     <div id="word-rows"></div>
     <div class="word-capture">
@@ -168,7 +173,7 @@ ${CHECK_FOOT_CSS}
   <div id="p-list">
     <div class="shotwrap"><div class="shotin"><img id="p-img" alt="拍的照片"><div id="p-boxes"></div></div></div>
     <div class="pside">
-      <div><div class="ttl" id="p-lesson">认一认</div><div class="muted" id="p-status">正在看照片…</div></div>
+      <div><div class="bar"><div class="ttl" id="p-lesson">认一认</div>${REPEAT_PICKER}</div><div class="muted" id="p-status">正在看照片…</div></div>
       <div class="pscroll">
         <div class="chips" id="p-chips"></div>
         <div class="muted">照片上还有这些,点一下加进来:</div>
@@ -225,6 +230,8 @@ ${BTN_JS}
   var TUTOR = q.get('tutor');
   /** 家长看录像时,这一页开在录像外壳的 iframe 里:只照记录画,不发事件、不念、点不动 */
   var REEL_ID = q.get('reel');
+  ${KID_PREFERENCES_JS}
+  ${repeatPickerJs('enRepeat')}
   // 录像里只记出错,不报打开
   kidLog.start({ page: 'dictation-en', mode: REEL_ID ? 'reel' : 'kid', ctx: function () { return { tutor: TUTOR || null }; } });
   var S = { v: null, base: Date.now(), i: 0, strokes: [], undos: 0, gone: [], revealed: false, word: null, sawPen: false, mode: 'first', hide: false, tok: 0, timer: 0 };
@@ -339,7 +346,7 @@ ${BTN_JS}
     trace.replaceChildren(); drawInk(); $('#w-model').hidden = true;
     $('#w-who').textContent = (S.v.tutor || '老师') + '念第 ' + (i + 1) + ' 个';
     $('#w-reveal').disabled = false; $('#w-reveal').hidden = false; $('#w-done').disabled = false; $('#w-x').hidden = true;
-    $('#w-book').hidden = false; renderBook(i, mineOf); show('write'); event('show', i); sayWord(i, 2);
+    $('#w-book').hidden = false; renderBook(i, mineOf); show('write'); event('show', i); sayWord(i, repeatCount);
   };
   var nextWord = function () { for (var k = 0; k < S.v.written.length; k++) if (!S.v.written[k]) return openWord(k); stopSay(); show('submit'); };
   $('#w-done').addEventListener('click', function () {
@@ -575,7 +582,7 @@ ${BTN_JS}
       RL.inkO = { sig: '' };
     }
     reelPaths(RL.inkO, ink, view === 'rewrite' ? (f.rewrite && f.rewrite[0]) || [] : f.ink[wi][0]);
-    status(view === 'rewrite' ? '看着上面的单词写' : f.mode !== 'write' ? '照着灰色的单词写一遍' : f.say ? '正在念 · 第 ' + f.say.n + ' 遍' : f.said === 1 ? '再听一遍' : f.said > 1 ? '听完了就写' : '');
+    status(view === 'rewrite' ? '看着上面的单词写' : f.mode !== 'write' ? '照着灰色的单词写一遍' : f.say ? '正在念 · 第 ' + f.say.n + ' 遍' : f.willRepeat ? '再听一遍' : f.said ? '听完了就写' : '');
   };
 
   if (REEL_ID) reelBoot();

@@ -14,7 +14,7 @@ export const BUBBLE_ACTIONS = {
   上一组: ['M21 7.5v13L11 14z', 'M7 7.5v13'],
   下一组: ['M7 7.5v13L17 14z', 'M21 7.5v13'],
   看例题: ['', 'M7 4.5h14v19H7z M11 10h6 M11 14h6 M11 18h3'],
-  直接给答案: ['', 'M4 8h5l2-3h6l2 3h5v15H4z M18.5 15a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0'],
+  拍照: ['', 'M4 8h5l2-3h6l2 3h5v15H4z M18.5 15a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0'],
   听读音: ['M5 11.5v5h3.5l5 4.2V7.3l-5 4.2z', 'M17.5 11a4.5 4.5 0 0 1 0 6 M20.5 8a8.8 8.8 0 0 1 0 12'],
   看笔顺: ['', 'M6 22.5l1.3-5L18.8 6l3.7 3.7L11 21.2z M16 8.8l3.7 3.7'],
   学过的课文: ['', 'M14 8.5C11.5 6.5 8 6 4.5 6.5v14c3.5-.5 7 0 9.5 2 2.5-2 6-2.5 9.5-2v-14C20 6 16.5 6.5 14 8.5z M14 8.5v14'],
@@ -22,4 +22,4 @@ export const BUBBLE_ACTIONS = {
 
 export const READ_DONE = '读完啦！';
 export const EXAMPLE_OFFER = '课本里有一道像的。';
-export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), READ_DONE, EXAMPLE_OFFER, '一起认认这个字！', '段题栏块', '朗读中', '例题'];
+export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), READ_DONE, EXAMPLE_OFFER, '一起认认这个字！', '段题栏块', '朗读中', '例题', '直接给答案', '作业'];

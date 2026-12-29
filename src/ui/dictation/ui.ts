@@ -53,6 +53,29 @@ export type IconName = keyof typeof ICON;
 /** 写字那排(两页一样):再念、撤销、擦掉、不会写,给答案、写好了 */
 export const WRITE_TOOLS = ['再念', '撤销', '擦掉', '不会写,给答案', '写好了'] as const;
 
+/** 选课、拍照和选词共用。原生选择器让触屏和键盘都能直接选择遍数。 */
+export const REPEAT_PICKER = `<select class="dict-repeat" aria-label="每个词念几遍" hidden>
+  <option value="1">每词念 1 遍</option><option value="2">每词念 2 遍</option><option value="3">每词念 3 遍</option>
+</select>`;
+
+/** 在听写开始前改遍数，不打断正在念的词。录像和预览不读写孩子的选择。 */
+export const repeatPickerJs = (key: 'zhRepeat' | 'enRepeat'): string => `
+  var canChoose = !q.has('reel') && !q.has('preview') && window.top === window;
+  var repeatCount = canChoose ? kidPrefs.get('${key}') : 2;
+  if (canChoose) {
+    var pickers = document.querySelectorAll('.dict-repeat');
+    pickers.forEach(function (select) {
+      select.value = String(repeatCount);
+      select.hidden = false;
+      select.addEventListener('change', function () {
+        repeatCount = Number(select.value);
+        kidPrefs.set('${key}', repeatCount);
+        pickers.forEach(function (other) { other.value = select.value; });
+      });
+    });
+  }
+`;
+
 /**
  * 对一对的底栏(两页一样):钉在屏幕底下,左边一句提示、右边「对好了」,词再多也不用滑到底找它(2026-11-09 iPad 真机)。
  * 那页的 #v-check 要一屏高、只滚中间,并给出 --vx-l / --vx-r(.view 的左右内边距):底栏伸到屏幕两边
@@ -91,6 +114,10 @@ export const BTN_JS = `
 
 /** 两页同一份:次按钮白底、主按钮老师的颜色(--sc),图标 22 / 24 px;页面要有 --sc、--line、--tutor-line、--tutor-ink */
 export const BTN_CSS = `
+  #p-lesson { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* 保留系统菜单，收起时用与旁边按钮相同的触摸高度。 */
+  .dict-repeat { flex:none; appearance:none; -webkit-appearance:none; height:46px; padding:0 32px 0 14px; border:1px solid var(--tutor-line); border-radius:24px; color:var(--tutor-ink); font:inherit; font-size:16px; cursor:pointer;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%2366625b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 16px; }
   .tool { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:56px; padding:0 20px; border-radius:28px; border:1px solid var(--line); background:#fff; font-size:17px; }
   .tool.sm { min-height:48px; font-size:15px; padding:0 16px; }
   .tool:disabled { opacity:.4; }

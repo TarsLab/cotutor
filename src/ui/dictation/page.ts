@@ -17,8 +17,9 @@ import { UNLOCK_JS } from './unlock.ts';
 import { REEL_MODE_JS } from './reel-mode.ts';
 import { SNAP_CSS, snapHtml } from '../kid/photo-ui.ts';
 import { faviconLinks } from '../shared/favicon.ts';
+import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
 import { TIAN, TIAN_EDGE, TIAN_GLYPH } from '../../shared/tian.ts';
-import { BTN_CSS, BTN_JS, btn } from './ui.ts';
+import { BTN_CSS, BTN_JS, REPEAT_PICKER, btn, repeatPickerJs } from './ui.ts';
 
 export const DICTATION_PAGE = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -75,7 +76,10 @@ ${BTN_CSS}
   #b-volumes[hidden] { display:none; }
   #b-volumes button { flex:none; min-height:44px; padding:6px 14px; border:0; border-radius:12px; background:transparent; font:inherit; font-size:17px; white-space:nowrap; }
   #b-volumes button[aria-pressed="true"] { background:color-mix(in srgb,var(--sc) 12%,white); color:var(--tutor-ink); font-weight:650; }
-  #v-snap #b-volumes { margin-top:58px; }
+  #v-book .tb { padding-top:var(--back-top); padding-left:calc(var(--back-left) + 96px); }
+  #v-book .dict-repeat { margin-right:auto; }
+  .snap-toolbar { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding-left:92px; margin:0 -8px; flex-wrap:wrap; }
+  #v-snap .snap { padding-top:0; }
   #v-book.zi { --bk-bg:#fbf7ee; --bk-line:#e3c98f; --bk-ink:#9a6a16; }
   .bk-pg { position:relative; max-width:1000px; margin:22px auto 160px; padding:34px 56px 40px; background:var(--bk-bg); border:3px solid var(--bk-line); border-radius:4px; }
   .bk-pg h2 { margin:0 0 18px; text-align:center; font:400 38px/1.3 var(--kai); letter-spacing:18px; text-indent:18px; color:var(--bk-ink); }
@@ -186,10 +190,23 @@ ${BTN_CSS}
     .tb .tt { display:none; }
     .tb { padding-left:136px; gap:8px; }
     .seg2 button { padding:0 10px; font-size:14px; white-space:nowrap; }
-    #b-snap span, #b-resume span { display:none; }
-    #b-snap, #b-resume { padding:0 12px; }
     .bk-go { gap:12px; padding-left:18px; }
     .bk-go b { font-size:18px; }
+  }
+  @media (max-width:700px) {
+    #b-snap span, #b-resume span { display:none; }
+    #b-snap, #b-resume { padding:0 12px; }
+  }
+  @media (max-width:375px) {
+    #snap-book span { display:none; }
+    #snap-book { padding:0 12px; }
+  }
+  @media (max-width:555px) {
+    #v-book .tb { display:grid; grid-template-columns:1fr auto auto; padding-left:max(16px, env(safe-area-inset-left)); }
+    #b-resume { grid-area:1/2; }
+    #b-snap { grid-area:1/3; justify-self:end; }
+    #v-book .seg2 { grid-area:2/1/3/3; justify-self:start; }
+    #v-book .dict-repeat { grid-area:2/3; margin-right:0; }
   }
 
   /* 拍照开始:拍(拍照屏在 photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
@@ -228,14 +245,13 @@ ${SNAP_CSS}
   .seg.on { background:rgba(47,111,214,.18); box-shadow:inset 0 0 0 2px #2f6fd6; }
   .seg.no { cursor:default; color:var(--dim); padding:2px 1px; }
   @media (orientation: portrait) { #v-pick { flex-direction:column; } .side2 { width:auto; flex:0 0 42%; } }
-  #snap-book { position:fixed; z-index:6; top:calc(env(safe-area-inset-top) + 10px); right:max(16px, env(safe-area-inset-right)); }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 ${TUTOR_FACE_CSS}
 </style></head>
 <body>
 <div class="view bv" id="v-book">
   <div class="tb">
-    <span class="tt" id="b-title">词语表</span>
+    ${REPEAT_PICKER}
     ${btn('tool sm', 'start', '接着写', 'id="b-resume" hidden aria-label="接着写"')}
     <div class="seg2" role="group" aria-label="哪一张表"><button type="button" data-tab="zi" aria-pressed="false">写字表</button><button type="button" data-tab="ci" aria-pressed="true">词语表</button></div>
     ${btn('tool sm', 'camera', '拍一张', 'id="b-snap" aria-label="拍一张"')}
@@ -247,14 +263,14 @@ ${TUTOR_FACE_CSS}
 </div>
 
 <div class="view" id="v-snap">
+  <div class="snap-toolbar">${REPEAT_PICKER}${btn('tool sm', 'look', '翻课本', 'id="snap-book" hidden aria-label="翻课本"')}</div>
   ${snapHtml({ id: 'snap-hero', cam: 'snap-cam', lib: 'snap-lib' })}
-  ${btn('tool sm', 'look', '翻课本', 'id="snap-book" hidden')}
 </div>
 
 <div class="view" id="v-pick">
   <div class="shot" id="p-shot"></div>
   <div class="side2">
-    <div><div class="ttl" id="p-lesson">认一认</div><div class="st" id="p-status"></div></div>
+    <div><div class="bar"><div class="ttl" id="p-lesson">认一认</div>${REPEAT_PICKER}</div><div class="st" id="p-status"></div></div>
     <div class="hint" style="font-size:15px">点照片上的框:蓝的会念,虚线的不念。橙的没认准,改一下字。</div>
     <div class="wl">
       <div id="p-list" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -327,6 +343,8 @@ ${BTN_JS}
   var TUTOR = q.get('tutor');
   /** 家长看录像时,这一页开在录像外壳的 iframe 里:只照记录画,不发事件、不念、点不动 */
   var REEL_ID = q.get('reel');
+  ${KID_PREFERENCES_JS}
+  ${repeatPickerJs('zhRepeat')}
   // 录像里只记出错,不报打开
   kidLog.start({ page: 'dictation', mode: REEL_ID ? 'reel' : 'kid', ctx: function () { return { tutor: TUTOR || null }; } });
   var S = { v: null, base: Date.now(), i: 0, w: null, pads: [], stack: [], active: null, sawPen: false, sayTimer: 0, order: null, rw: null, mode: 'listen', redo: [], card: null };
@@ -472,9 +490,8 @@ ${BTN_JS}
   var renderBook = function () {
     var t = bkTable();
     $('#v-book').classList.toggle('zi', B.tab === 'zi');
-    $('#b-title').textContent = t ? t.title : '';
     var segs = document.querySelectorAll('#v-book [data-tab]'); for (var i = 0; i < segs.length; i++) { segs[i].setAttribute('aria-pressed', String(segs[i].getAttribute('data-tab') === B.tab)); segs[i].hidden = !B.data[segs[i].getAttribute('data-tab')]; }
-    var pg = $('#b-pg'); var out = [h('h2', { text: t ? t.title : '' })]; var sec = null;
+    var pg = $('#b-pg'); var out = [h('h2', { id: 'b-title', text: t ? t.title : '' })]; var sec = null;
     (t ? t.rows : []).forEach(function (r) {
       if (r.sec && r.sec !== sec) out.push(h('div', {}, h('span', { 'class': 'bk-sec', text: r.sec })));
       if (r.sec) sec = r.sec;
@@ -508,7 +525,14 @@ ${BTN_JS}
     el.addEventListener('click', function () { off(); B.pick = r.key; renderBook(); });
   };
   var segBtns = document.querySelectorAll('#v-book [data-tab]');
-  for (var sb = 0; sb < segBtns.length; sb++) segBtns[sb].addEventListener('click', function (e) { var tab = e.currentTarget.getAttribute('data-tab'); if (tab === B.tab) return; var keep = B.pick; B.tab = tab; B.pick = keep && bkTable().rows.some(function (r) { return r.key === keep; }) ? keep : null; renderBook(); bkScrollTo(B.pick); });
+  for (var sb = 0; sb < segBtns.length; sb++) segBtns[sb].addEventListener('click', function (e) {
+    var tab = e.currentTarget.getAttribute('data-tab');
+    if (tab === B.tab || !B.data || !B.data[tab]) return;
+    if (canChoose) kidPrefs.set('dictTable', tab);
+    var keep = B.pick; B.tab = tab;
+    B.pick = keep && bkTable().rows.some(function (r) { return r.key === keep; }) ? keep : null;
+    renderBook(); bkScrollTo(B.pick);
+  });
   /** 窗停在那一行(上次翻到的那一课);不画任何提示 */
   var bkScrollTo = function (key) { var scr = $('#b-scr'); var el = key ? scr.querySelector('[data-key="' + key + '"]') : null; scr.scrollTop = el ? Math.max(0, el.offsetTop - scr.clientHeight * 0.3) : 0; };
   var openBook = function () {
@@ -556,10 +580,12 @@ ${BTN_JS}
             on: { click: function () { if (!selected) bootTutor(c.file); else bookRequest++; } } }));
         });
       }
-      if (!available) { $('#v-snap').prepend(bar); openSnap(); }
+      if (!available) { $('#v-snap').insertBefore(bar, $('#snap-hero')); openSnap(); }
       else {
         $('#v-book').insertBefore(bar, $('#b-scr'));
-        B.tab = j.ci ? 'ci' : 'zi';
+        // 有些册只有一张表。临时翻到它，换回有两张表的册时仍用孩子上次选的。
+        var preferred = canChoose ? kidPrefs.get('dictTable') : 'ci';
+        B.tab = j[preferred] ? preferred : j.ci ? 'ci' : 'zi';
         openBook();
       }
       var active = bar.querySelector('[aria-pressed="true"]');
@@ -914,7 +940,7 @@ ${BTN_JS}
     show('page');
     event('show', k);
     openChar(0);
-    sayWord(k, 2);
+    sayWord(k, repeatCount);
   };
   $('#l-again').addEventListener('click', function () { event('again', S.i); sayWord(S.i, 1); });
   /** 写好了(这个字):下一个没写的字;这个词都写了就交这个词,念下一个 */
@@ -1125,7 +1151,7 @@ ${BTN_JS}
       var sk = f.mode + ':' + (d ? 1 : 0) + ':' + k;
       if (sk !== RL.std) { RL.std = sk; fillStd(RL.big, d, f.mode === 'trace' ? 'trace' : ''); if (d && f.mode === 'order') { paintOrder(RL.big, k, false); cardCount(S.card, strokeAt(k, d.strokes.length)); } }
       S.w.mode = f.mode; footFor();
-      $('#l-status').textContent = '第' + cn(f.word + 1) + '个词' + (f.mode !== 'write' ? '' : f.say ? ' · 正在念第 ' + f.say.n + ' 遍' : f.said === 1 ? ' · 再听一遍' : f.said > 1 ? ' · 听完了就写' : '');
+      $('#l-status').textContent = '第' + cn(f.word + 1) + '个词' + (f.mode !== 'write' ? '' : f.say ? ' · 正在念第 ' + f.say.n + ' 遍' : f.willRepeat ? ' · 再听一遍' : f.said ? ' · 听完了就写' : '');
     } else {
       S.cells.forEach(function (pads, wi) { pads.forEach(function (p, ci) { reelInk(p, f.ink[wi][ci] || []); }); });
       if (f.view === 'rewrite' && f.open && S.rcells[f.open.word]) S.rcells[f.open.word].free.forEach(function (p, ci) { reelInk(p, (f.rewrite && f.rewrite[ci]) || []); });

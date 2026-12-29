@@ -19,6 +19,7 @@
  * --third-autumn 验三上四篇，含同页古诗、翠鸟入水短声、草地开合和红头跨页返回。
  * --second-wave 验二下第二批八篇，包括古诗子题、跨页同句和暂停时回滑观察。
  * --second-term 验二下雷雨、画杨桃、小马过河、青蛙卖泥塘。用本册原书和讲稿，录音另传 --recordings。
+ * --second-term --preferences 用同一浏览器在雷雨和画杨桃之间往返，只验手动开关、环境声和下一次朗读。
  * --courtyard 验园地三闻鸡起舞，退回做手工、小儿垂钓。需备好故事和诗的图集。
  * --bloom 验拍手歌、称赞、八角楼上和难忘的泼水节。加 --garden 验十二月花名歌切回数九歌，两篇都需备好图集。
  * 经过分句重配的课文录音用 { words, reading } 指定原词表和重配词表的路径。
@@ -375,6 +376,58 @@ async function run() {
   browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
   const context = await browser.newContext({ viewport:tall, isMobile:true, hasTouch:true, serviceWorkers:'block' });
   await context.addInitScript(observeAudio);
+  if (process.argv.includes('--preferences')) {
+    assert.ok(process.argv.includes('--second-term'));
+    // 先在《雷雨》手动开画、关声，换新标签读《画杨桃》，再回《雷雨》核对手动关闭。
+    for (const [i, task] of [lessons[0], lessons[1], lessons[0]].entries()) {
+      const scene = pages.find(p => p.page === task.n).scene;
+      const { hold, play, animation, sound, pressed, loops, off, leaveBook } = await enterBook(context, ws, task.title, scene.entry);
+      const loaded = [];
+      page.on('request', r => { if (r.url().includes('play=landscape')) loaded.push(r.url()); });
+      await page.locator('#cv-hold[data-reader="朗读"]').tap();
+      await animation.waitFor();
+      await off();
+      assert.equal(loaded.length, 0);
+      assert.equal(await page.evaluate(() => !!window.bookReading), false);
+      const ready = page.locator('#landscape-bar[aria-busy="false"]');
+      if (!i) {
+        await animation.tap();
+        await ready.waitFor();
+        await loops(4);
+        await sound.tap();
+        await loops(0);
+      } else {
+        await play.tap();
+        await page.waitForFunction(() => !window.bookReading?.paused && window.bookReading?.currentTime > .5);
+        if (i === 1) {
+          await ready.waitFor();
+          await loops(0);
+          for (const size of [wide, tall]) {
+            await page.setViewportSize(size);
+            await page.waitForFunction(w => innerWidth === w, size.width);
+            await ready.waitFor();
+          }
+          await hold.tap();
+          await sound.waitFor();
+          await pressed(animation, true);
+          await pressed(sound, false);
+          await sound.tap();
+          await loops(2);
+          const at = await page.evaluate(() => window.bookReading.currentTime);
+          await animation.tap();
+          await off();
+          await page.waitForFunction(t => window.bookReading.currentTime > t + .3, at);
+          assert.equal(loaded.length, 1);
+        } else {
+          await off();
+          assert.equal(loaded.length, 0);
+        }
+      }
+      await leaveBook();
+    }
+    console.log(engine,'跨课朗读恢复动画和静音、开气泡不播放、手动关闭不重开通过');
+    return;
+  }
   // 字层须非空，且推拉前后取样点的透明度不变。画层另外取样，防止只有滑杆在动。
   const sample = c => {
     const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -496,7 +549,8 @@ async function run() {
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
     if (chapters) assert.equal(await page.locator('#landscape-middle').textContent(), scene.design.slider.middle ?? '');
     assert.equal(await sound.textContent(), scene.design.sound.label ?? '水声');
-    const quietStart = renderer === 'pyramid' || renderer === 'speed';
+    // 每一课都会手动开一次环境声。只有全新偏好才沿用这一课的静音设计。
+    const quietStart = (renderer === 'pyramid' || renderer === 'speed') && lessons[0].renderer === renderer;
     if (quietStart) {
       await pressed(sound, false);
       await loops(0);
@@ -557,10 +611,7 @@ async function run() {
     await pressed(animation, false);
     await animation.tap();
     await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
-    if (quietStart) {
-      await pressed(sound, false);
-      await sound.tap();
-    }
+    await pressed(sound, true);
     await loops(tracks);
     const timing = page.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
     await play.tap();
@@ -1374,17 +1425,16 @@ async function run() {
         }
         const previous = back && page.waitForResponse(r =>
           r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
+        const loading = back && page.waitForResponse(r => r.url().includes('play=landscape'));
         await prev.tap();
-        await off();
+        if (!back) await off();
         if (back) {
           const reply = await previous;
           assert.equal(new URL(reply.url()).searchParams.get('unit'), String(back.unit));
           if (expected.has(back.title)) assert.equal((await reply.json()).audio, expected.get(back.title));
           await animation.waitFor();
-          await pressed(animation,false);
-          const loading = page.waitForResponse(r => r.url().includes('play=landscape'));
-          await animation.tap();
           const current = await (await loading).json();
+          await pressed(animation,true);
           assert.equal(current.page, back.n);
           assert.equal(current.design.renderer, back.renderer);
           await loops(2);

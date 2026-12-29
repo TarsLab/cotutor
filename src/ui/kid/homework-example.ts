@@ -1,5 +1,5 @@
 /**
- * 内联进孩子页。作业本的老师签共用一个选择气泡，老师讲完只邀孩子看例题，孩子主动点老师才能选拍照给答案。
+ * 内联进孩子页。作业本的老师签共用一个选择气泡，老师讲完只邀孩子看例题。孩子点老师还可拍照、切换检查方式。
  * 孩子点开例题时优先用随题录音，旧题用点读的声音。
  * 单独的舞台只画一道题。作业本留在原来的 iframe，笔迹、缩放和给老师看的窗图都不动。
  */
@@ -7,6 +7,12 @@ import { EXAMPLE_OFFER } from './bubble-actions.ts';
 
 export const EXAMPLE_CSS = String.raw`
   #stage:has(#hw-offer:not([hidden])) #st-pick { visibility:hidden; }
+  #hw-answers { display:flex; justify-content:space-between; align-items:center; min-height:46px; padding:0 6px; gap:10px; font-size:var(--action-font); background:none; }
+  #hw-answers::after { content:""; width:52px; height:30px; border-radius:15px; flex:none;
+    background:radial-gradient(circle at 15px 50%,white 11px,transparent 12px) #b6b3ab; }
+  #hw-answers[aria-checked=true]::after {
+    background:radial-gradient(circle at 37px 50%,white 11px,transparent 12px) var(--bk,var(--accent)); }
+  #hw-answers[hidden] { display:none; }
   #hw-offer .pair { --action-font:20px; }
   @media (width < 600px) { #hw-offer .pair { flex-direction:column; } #hw-offer .pair .bubble-action { flex:none; } }
   #hw-example button { display:flex; align-items:center; justify-content:center; gap:6px; height:46px; padding:0 16px;
@@ -46,9 +52,10 @@ export const EXAMPLE_CSS = String.raw`
 export const EXAMPLE_HTML = `
   <div id="hw-offer" class="book-bubble action-bubble" role="group" aria-label="作业本" hidden>
     <div class="bubble-say" aria-live="polite">${EXAMPLE_OFFER}</div>
+    <button id="hw-answers" type="button" role="switch" aria-checked="true" hidden>直接给答案</button>
     <div class="bubble-row">
       <button class="bubble-action primary" id="hw-watch" type="button"></button>
-      <button class="bubble-action" id="hw-answers" type="button" hidden></button>
+      <button class="bubble-action" id="hw-camera" type="button" hidden></button>
       <button class="bubble-action" id="hw-read" type="button" hidden></button>
     </div>
   </div>
@@ -62,11 +69,11 @@ export const EXAMPLE_HTML = `
 
 export const EXAMPLE_JS = String.raw`
   let exampleCard = null, examplePlayer = null;
-  const canAnswerPhotos = () => canSend() && LV.on && S.thread && !S.lecture && LS.on && LS.l && lessonPage(LS.l)?.directAnswers === true;
+  const canAnswerPhotos = () => !PREVIEW && canSend() && LV.on && S.thread && !S.lecture && LS.on && LS.l && lessonPage(LS.l)?.directAnswers === true;
   const homeworkSign = () => {
     if (LV.model.open || LV.model.status !== 'quiet' || S.pending || !LV.ready || RD.menu) return '';
     if (exampleCard && LV.turnJob === exampleCard.job) return '例题';
-    return canAnswerPhotos() ? '答案' : '';
+    return canAnswerPhotos() ? (kidPrefs.get('directAnswers') ? '答案' : '作业') : '';
   };
   const homeworkBubble = (show, tapped = false) => {
     const offer = $('#hw-offer');
@@ -85,7 +92,9 @@ export const EXAMPLE_JS = String.raw`
       $('#hw-watch').hidden = !demo;
       $('#hw-read').hidden = !read;
       $('#hw-answers').hidden = !answers;
-      $('#hw-answers').classList.toggle('primary', !demo);
+      $('#hw-answers').setAttribute('aria-checked', String(kidPrefs.get('directAnswers')));
+      $('#hw-camera').hidden = !answers;
+      $('#hw-camera').classList.toggle('primary', !demo);
       clearVoiceHint();
     }
     offer.hidden = !show;
@@ -237,9 +246,16 @@ export const EXAMPLE_JS = String.raw`
   };
   bubbleButton($('#hw-watch'), '看例题');
   $('#hw-watch').onclick = () => { if (exampleCard) exampleOpen(exampleCard.job, exampleCard.act); };
-  bubbleButton($('#hw-answers'), '直接给答案');
-  $('#hw-answers').onclick = () => {
-    if (homeworkSign() && canAnswerPhotos()) bpPick(true, true);
+  $('#hw-answers').onclick = e => {
+    if (!homeworkSign() || !canAnswerPhotos()) return;
+    const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
+    kidPrefs.set('directAnswers', on);
+    e.currentTarget.setAttribute('aria-checked', String(on));
+    readerSign();
+  };
+  bubbleButton($('#hw-camera'), '拍照');
+  $('#hw-camera').onclick = () => {
+    if (homeworkSign() && canAnswerPhotos()) bpPick(true);
   };
   bubbleButton($('#hw-read'), '朗读');
   $('#hw-read').onclick = () => { homeworkBubble(false); readerOpen(); };

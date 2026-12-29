@@ -47,6 +47,7 @@ import { LANDSCAPE_CSS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
+import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
 import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
 import { KID_LOG_JS } from './kid-log.ts';
@@ -556,6 +557,7 @@ __BRAND_JS__
   /** 录像里孩子的屏幕(/reel):孩子端的样子,数据是 /reel 给的一个话题;只读、不记、点不动,由录像的时钟驱动 */
   const REEL = MODE.reel === true;
   const PREVIEW = MODE.preview === true;
+${KID_PREFERENCES_JS}
   /** 试用(sandbox):键盘直接打字、舞台上露「打字」;见文件头 */
   const TRIAL = MODE.trial === true;
   // 孩子端不往浏览器历史里加东西(kid-nav.ts):去听写的链接都是替换当前页;家长端、录像、预览照常
@@ -1126,12 +1128,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (t && th) bookBoardQueue.then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
   };
   /** 拍照 / 相册:一个现做的 file input(和选照片的单子同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
-  const bpPick = (camera, answers = false) => {
+  const bpPick = (camera) => {
     if (!S.tutor || S.pending || REEL) return;
     homeworkBubble(false);
     unlock();
     const f = h('input', camera ? { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' } : { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
-    wireFile(f, answers);
+    wireFile(f, tutorVisit);
     f.addEventListener('cancel', () => f.remove());
     f.addEventListener('change', () => setTimeout(() => f.remove(), 0));
     document.body.append(f);
@@ -1850,13 +1852,12 @@ __PHONICS_JS__
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
   /** 选照片的单子、册尾白纸都把完整的选择交给发照片屏。 */
-  const wireFile = (f, answers = false) => {
-    // 头像打开的相机只给本次选择预勾。系统相机取消时没有 change，不会影响下次拍照。
-    const visit = tutorVisit;
+  const wireFile = (f, visit) => {
+    // 老师页临时打开的选图器只给这次访问交图。常驻选图单没有绑定老师。
     f.addEventListener('change', () => {
       $('#sheet').classList.remove('on');
       const files = Array.from(f.files || []); f.value = '';
-      if (!answers || visit === tutorVisit) psOpen(files, null, answers);
+      if (visit === undefined || visit === tutorVisit) psOpen(files);
     });
   };
   const avListen = () => document.body.classList.toggle('listening', S.bar === 'holding' || (LV.on && LV.model.open && LV.model.hearing));
@@ -2917,8 +2918,11 @@ __REEL_DOCK_JS__
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
    *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块 */
   const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, clause: false, stopAt: null, resume: false, pausedAt: 0, done: false };
-  /** 倍速(rate):老师气泡里选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
-  const READ_RATES = [1.25, 1, 0.75, 0.5];
+  /** 各科朗读分开记。英语课本和拍照的英语书共用一档，其他照片册和数学点题不借用课文倍速。 */
+  const readingPreference = () => {
+    if (REEL || PREVIEW || !S.tutor || !LS.l) return null;
+    return kidPrefs.rateKey(lessonPage(LS.l), S.tutor.lang);
+  };
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
   const readRate = (r) => { try { audioEl.defaultPlaybackRate = r; audioEl.playbackRate = r; } catch {} };
   /** 点读一块(下面 hearTap)、长按一个字念它(pickSay):id / label = 在念哪一块(念字时 id 是空的);say = 念的那个字和读音;at = 它属于哪一页;
@@ -3252,6 +3256,8 @@ ${libSource('table-reading')}
     if ((englishBook() || wordTable(RD.k)) && RD.at && LV.model.status === 'reading') { readHalt(); liveDispatch({ type: 'readEnded' }); }
     landscapeClose(); tableReading.clear();
     clearEnglish();
+    const preference = readingPreference();
+    RD.rate = preference ? kidPrefs.get(preference) : 1;
     readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.revision = revision; RD.generation = generation; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
@@ -3404,7 +3410,9 @@ ${libSource('table-reading')}
   };
   // 气泡里选一档倍速:在读的立刻变快慢,接着读不重来(暂停着的,接着读时用上)
   const chooseRate = (r) => {
-    if (REEL || !READ_RATES.includes(r)) return;
+    if (REEL || !kidPrefs.rates.includes(r)) return;
+    const preference = readingPreference();
+    if (preference) kidPrefs.set(preference, r);
     RD.rate = r;
     if (LV.model.status === 'reading' && !zrOn()) {
       readRate(r);
@@ -4067,7 +4075,12 @@ ${CHOICES_JS}
     $('#ps-to').replaceChildren(avatarEl(S.tutor), h('span', {}, h('small', {}, '发给 '), h('b', {}, S.tutor.display)));
     $('#ps-go').textContent = '发给' + S.tutor.display; $('#ps-go').style.background = colorOf(S.tutor);
   };
-  const psOpen = async (files, owner = null, answers = false) => {
+  $('#ps-direct').onchange = e => {
+    if ($('#ps-answers').hidden || !canAnswerPhotos()) return;
+    kidPrefs.set('directAnswers', e.target.checked);
+    readerSign();
+  };
+  const psOpen = async (files, owner = null) => {
     if (!files.length || (!owner && (!S.tutor || !canSend() || S.pending))) return;
     const chooseAgain = (note) => { $('#sheet-note').textContent = note; $('#sheet-note').hidden = false; $('#sheet').classList.add('on'); };
     const limit = photoSlots();
@@ -4086,7 +4099,7 @@ ${CHOICES_JS}
     psReset(); PS.items = items;
     if (!owner && canAnswerPhotos()) {
       $('#ps-answers').hidden = false;
-      $('#ps-direct').checked = answers;
+      $('#ps-direct').checked = kidPrefs.get('directAnswers');
     }
     if (owner) {
       if (CW.owner !== owner.name) { psReset(); return; }

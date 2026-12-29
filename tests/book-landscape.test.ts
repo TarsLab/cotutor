@@ -3,6 +3,7 @@ import './_check.ts';
 import assert from 'node:assert/strict';
 import { LANDSCAPE_JS } from '../src/ui/kid/book-landscape.ts';
 import { landscapeTime, landscapeDepth } from '../src/ui/kid/landscape-clock.ts';
+import { KID_PREFERENCES_JS } from '../src/ui/shared/kid-preferences.ts';
 import { waterfallDesign } from './_landscape.ts';
 
 const read = Object.freeze({ menu: { filmTitle: 0, landscape: '/local' }, k: 1, mode: 'playing', nos: [0, 1], info: [{}, {}],
@@ -13,7 +14,12 @@ const frames: { session: number; time: number; distance: number; ink?: string; o
 const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDepth', 'landscapeTime', 'waterfallDesign', `
   const nodes = {}, $ = id => nodes[id] ??= { setAttribute() {}, toggleAttribute() {} }, readerTapOk = () => true;
   const document = { addEventListener() {} }, S = { stage:true }, LS = { on:true, l:{ at:'page' } };
-  const REEL = false, film = null, readKind = () => '', zrOn = () => false;
+  let REEL = false, PREVIEW = false, available = true;
+  const film = null, readKind = () => '', zrOn = () => false;
+  const lessonPage = () => ({ id:'page',kind:'book',layout:'prose',entry:'课文@45' }), bookQuery = () => 'p=45-45';
+  const api = async () => ({ canvas:available });
+  const prefs = new Map(), localStorage = {getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v),removeItem:k=>prefs.delete(k)};
+  ${KID_PREFERENCES_JS}
   const LV = { model:{ status:'reading' } };
   let tick, count = 0, now = 0;
   const performance = { now:() => now }, requestAnimationFrame = fn => { tick = fn; }, cancelAnimationFrame = () => {};
@@ -29,6 +35,11 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   })));
   ${LANDSCAPE_JS}
   return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
+    get:kidPrefs.get, read:(mode='normal') => {
+      REEL=mode==='reel'; PREVIEW=mode==='preview'; available=mode!=='absent';
+      RD=Object.freeze({...RD,one:mode==='single'});
+      return landscapeRead();
+    },
     sounds:(bird=false) => {
       const starts = [];
       const ctx = { ...landscape.ctx, createBufferSource:() => ({
@@ -90,6 +101,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, waterfallDesign) as {
   toggle(): void; close(): void; event(session: number, type: string): void;
+  get(name: string): boolean | null; read(mode?: string): Promise<void>;
   sounds(bird?: boolean | 'whisker' | 'pangu'): [number[][],number];
   preview(renderer:'counters' | 'festival' | 'concert' | 'geese' | 'reef' | 'avenue' |
     'deepsea' | 'lotuspond' | 'zhaozhou' | 'sunset' | 'swallows' | 'gust' | 'millpond' | 'soap' | 'wonders' |
@@ -112,6 +124,10 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
 };
 
 try {
+  await run.read();
+  assert.equal(requests.length, 0);
+  assert.equal(run.get('animation'), false);
+  assert.equal(run.get('sound'), null);
   run.toggle();
   run.toggle();
   run.toggle();
@@ -187,5 +203,33 @@ try {
   run.event(2, 'landscapeOff');
   assert.equal(run.frame(), 0);
   assert.equal(frames.at(-1)?.off, true);
+  assert.equal(run.get('animation'), true);
+  assert.equal(run.get('sound'), true);
+  // 自动收镜、后台和不带动景的课，不影响这台设备上下一次主动朗读。
+  for (const mode of ['reel','preview','single','absent']) await run.read(mode);
+  const interrupted = run.read();
+  run.close();
+  await interrupted;
+  assert.equal(requests.length, 2);
+  await run.read();
+  requests[2]();
+  await new Promise(resolve => setImmediate(resolve));
+  run.event(3, 'landscapeReady');
+  assert.equal(run.frame(), 1);
+  assert.equal(frames.at(-1)?.time, 11.52);
+  run.water();
+  run.close();
+  assert.equal(run.get('sound'), false);
+  await run.read();
+  requests[3]();
+  await new Promise(resolve => setImmediate(resolve));
+  run.event(4, 'landscapeReady');
+  assert.equal(run.frame(), 0);
+  assert.equal(frames.at(-1)?.time, 11.52);
+  run.toggle();
+  assert.equal(run.get('animation'), false);
+  await run.read();
+  assert.equal(requests.length, 4);
+  assert.equal(run.get('sound'), false);
   console.log('原页动景素材迟到、远近、水声、打断和退出通过');
 } finally { run.close(); }

@@ -149,6 +149,8 @@ try {
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'body > input[type=file]:not([capture])' });
     await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [file] });
     await until(`document.querySelector('#ps.on #ps-go') && !document.querySelector('#ps-go').disabled`);
+    // 检查作业这段要验老师按词框圈题，预览里先关掉直接给答案。
+    if (await evaluate("document.querySelector('#ps-direct').checked")) await tap('#ps-direct');
     await tap('#ps-go');
   };
   const paper = `${STAGE}?.querySelector('.bk-blank b')`;
@@ -235,6 +237,8 @@ try {
     document.querySelector('#reader-again')?.offsetWidth && !document.querySelector('#reader-speeds')?.offsetWidth`;
   ok('英语书从老师签打开朗读，顶栏不放播放控制', await until(`${noTop} && ${mode} === '朗读'`));
   await tap('#cv-hold');
+  await tap('#reader-speeds [data-r="1.25"]');
+  ok('拍照的英语书记在英语课本倍速里', await until("localStorage.getItem('cotutor.kid.preference.enRate') === '1.25'"));
   ok('朗读两边的箭头读作「上一块」「下一块」', await until(`!${reader}.hidden && document.querySelector('#reader-prev')?.getAttribute('aria-label') === '上一块' && document.querySelector('#reader-next')?.getAttribute('aria-label') === '下一块'`));
   await tap('#reader-play');
   ok('读「Let\'s talk」这一块，底色铺在读的那句上', await until(`${playing} && !!${STAGE}?.querySelector('.bk-say g:not(.bk-gone)')`) && tts.requests.at(-1)?.text === 'Hello! I am Mia.', JSON.stringify(tts.requests.at(-1)));

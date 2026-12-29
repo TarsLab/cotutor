@@ -10,7 +10,7 @@ import type { CharJudge, InkPoint } from '../../scenes/dictation/match.ts';
 /** 停多久算空白(压成 1.5 秒,「跳过空白」关掉就照真实时间) */
 export const DR_GAP_MS = 4000;
 export const DR_SQUEEZE_MS = 1500;
-/** 「再念」那一遍之后、第二遍之前孩子端停 1.8 秒(page.ts 的 sayWord) */
+/** 语文自动报词时两遍之间停 1.8 秒(page.ts 的 sayWord) */
 const DR_SAY_PAUSE_MS = 1800;
 
 export interface DrStroke { word: number; char: number; pts: InkPoint[]; gone?: number }
@@ -292,8 +292,10 @@ export interface DrFrame {
   /** 对一对那一屏每个词的笔(交了再写的换成再写的) */
   latest: InkPoint[][][][];
   say: { n: number; word: number; t: number } | null;
-  /** 念过了这个词的第几遍(状态那行:再听一遍 / 听完了就写) */
+  /** 这个词刚念完的遍数 */
   said: number;
+  /** 下一声仍是这个词的自动报词，点「再念」会从第 1 遍算起 */
+  willRepeat: boolean;
   writing: { word: number; char: number } | null;
   gap: DrGap | null;
   size: [number, number] | null;
@@ -320,13 +322,21 @@ export function drFrameAt(r: DrReel, t: number): DrFrame {
     if (rw.to <= t) latest[rw.word] = live;
     else if (rw.from <= t) { rewrite = live; for (const st of rw.strokes) if (st.pts[0][2] <= t && t <= st.pts[st.pts.length - 1][2] + 250) writing = { word: rw.word, char: st.char }; }
   }
-  let say: DrFrame['say'] = null, said = 0;
-  for (const x of r.says_) { if (x.t > t || x.word !== v.word) continue; if (t < x.t + x.d) say = { n: x.n, word: x.word, t: x.t }; else said = Math.max(said, x.n); }
+  let say: DrFrame['say'] = null, said = 0, willRepeat = false;
+  for (const x of r.says_) {
+    if (x.t > t) {
+      willRepeat = !say && said > 0 && x.word === v.word && x.n === said + 1;
+      break;
+    }
+    if (x.word !== v.word) continue;
+    if (t < x.t + x.d) say = { n: x.n, word: x.word, t: x.t };
+    else said = x.n;
+  }
   const gap = r.gaps.find((g) => t > g.from && t < g.to) ?? null;
   let size: [number, number] | null = null, pad: DrFrame['pad'] = 'l';
   for (const x of r.views) if (x.t <= t || !size) { size = [x.w, x.h]; pad = x.pad; }
   const allDone = r.chars.every((cs, w) => cs.every((_c, c) => v.done.has(w + ':' + c)));
-  return { view: v.view, word: v.word, char: v.char, mode: v.mode, orderAt: v.orderAt, open: v.open, allDone, ink, rewrite, latest, say, said, writing, gap, size, pad };
+  return { view: v.view, word: v.word, char: v.char, mode: v.mode, orderAt: v.orderAt, open: v.open, allDone, ink, rewrite, latest, say, said, willRepeat, writing, gap, size, pad };
 }
 
 /** 这一刻录像栏上那一行字 */

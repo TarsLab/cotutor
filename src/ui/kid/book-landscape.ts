@@ -120,7 +120,7 @@ export const LANDSCAPE_HTML = `
 export const LANDSCAPE_JS = String.raw`
   const landscapeBar = $('#landscape-bar'), landscapeRange = $('#landscape-distance');
   const followButton = $('#landscape-follow'), waterButton = $('#landscape-mute');
-  let landscape = null, landscapeSession = 0;
+  let landscape = null, landscapeSession = 0, landscapePending = null;
 
   const landscapeMenu = visible => {
     $('#reader-effects').hidden = !visible;
@@ -161,6 +161,7 @@ export const LANDSCAPE_JS = String.raw`
     }
   };
   const landscapeClose = (fade = false) => {
+    landscapePending = null;
     const p = landscape;
     if (!p) return;
     landscape = null;
@@ -247,6 +248,7 @@ export const LANDSCAPE_JS = String.raw`
     const p = landscape;
     if (!p) return;
     p.sound = !p.sound;
+    if (!REEL && !PREVIEW) kidPrefs.set('sound', p.sound);
     if (p.sound) p.ctx?.resume().catch(() => {});
     landscapeMix(p);
     landscapeControls();
@@ -321,8 +323,8 @@ export const LANDSCAPE_JS = String.raw`
         data.layers.renderer !== data.design.renderer || ![1,3].includes(data.layers.v)) throw new Error('layers');
     const design = p.design = data.design;
     const {slider, sound} = design;
-    // 比较高度、面积或同一段时间内的路程时先只听朗读。孩子仍可单独打开远近风声。
-    if (design.renderer === 'pyramid' || design.renderer === 'speed') p.sound = false;
+    // 没选过环境声时，比较高度、面积或同一段时间内的路程这两课先只听朗读。
+    p.sound = kidPrefs.get('sound') ?? (design.renderer !== 'pyramid' && design.renderer !== 'speed');
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
@@ -376,27 +378,57 @@ export const LANDSCAPE_JS = String.raw`
       landscapeControls();
     }
   };
-  const landscapeToggle = () => {
-    const menu = RD.menu;
-    if (landscape && landscape.title === menu?.filmTitle) { landscapeClose(true); return; }
-    if (!menu?.landscape || !readerTapOk() || film || REEL) return;
-    if (landscape) landscapeClose();
+  const landscapeOpen = (title, url) => {
+    landscapeClose();
     const ctx = liveCtxEnsure();
     ctx?.resume().catch(() => {});
-    const story = !!RD.info[menu.filmTitle]?.storyTitle;
-    const next = story ? menu.filmTitle + 1 : RD.nos.indexOf(0, menu.filmTitle + 1);
+    const story = !!RD.info[title]?.storyTitle;
+    const next = story ? title + 1 : RD.nos.indexOf(0, title + 1);
     const p = landscape = {
-      page:LS.l.at, session:++landscapeSession, title:menu.filmTitle, ctx, request:new AbortController(),
+      page:LS.l.at, session:++landscapeSession, title, ctx, request:new AbortController(),
       story, limit:next < 0 ? RD.nos.length : next,
-      prior:story && RD.k !== menu.filmTitle ? RD.k : null,
+      prior:story && RD.k !== title ? RD.k : null,
       time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
-      sound:true, water:[], buffers:null
+      sound:kidPrefs.get('sound') ?? true, water:[], buffers:null
     };
     waterButton.disabled = $('#reader-water').disabled = false;
     landscapeControls();
     p.timer = setTimeout(() => { if (p === landscape) landscapeClose(); }, 15000);
     p.frame = requestAnimationFrame(t => landscapeFrame(p,t));
-    landscapeLoad(p,menu.landscape).catch(() => { if (p === landscape) landscapeClose(); });
+    landscapeLoad(p,url).catch(() => { if (p === landscape) landscapeClose(); });
+  };
+  const landscapeToggle = () => {
+    const menu = RD.menu;
+    if (REEL || PREVIEW || !menu?.landscape || !readerTapOk() || film) return;
+    const enable = landscape?.title !== menu.filmTitle;
+    kidPrefs.set('animation', enable);
+    if (enable) landscapeOpen(menu.filmTitle, menu.landscape);
+    else landscapeClose(true);
+  };
+  const landscapeReadTitle = () => {
+    if (readKind(RD.k)) return RD.info[RD.k]?.storyTitle ? RD.k : -1;
+    return RD.nos.lastIndexOf(0, RD.k);
+  };
+  // 孩子按朗读、接着读或前后段，播放器真正开始时才尝试恢复。按录音所在的篇题查，不能借视窗里另一篇的画。
+  const landscapeRead = async () => {
+    if (REEL || PREVIEW || RD.one || RD.k < 0 || document.hidden || film || !kidPrefs.get('animation')) return;
+    const page = lessonPage(LS.l);
+    if (page?.kind !== 'book' || page.layout !== 'prose' || !page.entry) return;
+    const title = landscapeReadTitle();
+    // 合篇总题没有自己的画。开头读总题时，保留孩子手动打开的第一首。
+    if (title === 0 && RD.nos[1] === 0 && !readKind(1)) return;
+    if (landscape?.title === title) return;
+    landscapeClose();
+    if (title < 0) return;
+    const q = new URLSearchParams(bookQuery(page));
+    q.set('k', title);
+    if (RD.generation) q.set('generation', RD.generation);
+    const url = '/api/kid/textbook/film?' + q;
+    const req = RD.req, pending = landscapePending = {};
+    const info = await api('GET', url).catch(() => null);
+    if (landscapePending !== pending || RD.req !== req || RD.mode !== 'playing' || !readerTapOk() ||
+        document.hidden || LS.l?.at !== page.id || landscapeReadTitle() !== title || !info?.canvas || !kidPrefs.get('animation')) return;
+    landscapeOpen(title, url + '&play=landscape');
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) landscapeClose(); });
 `;

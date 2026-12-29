@@ -139,7 +139,7 @@ export const ActivitySchema = z.object({
   learned: z.string().optional(),
   /** 头上的 `read:`:照片册上能不能按 ▶ 朗读(见 ACTIVITY_READS);没写 = 不能 */
   read: z.string().optional(),
-  /** 照片册写 direct 时，孩子可为下一批照片选择「直接给答案」。省略时沿用原来的讲法。 */
+  /** 照片册写 direct 时，孩子可以开关「直接给答案」，浏览器记住选择。省略时沿用原来的讲法。 */
   answers: z.string().optional(),
   /** 「老师怎么带」那节的原文(没剥注释、没裁);没有这节就是 null(要改:activity 都起老师。听写不是 activity,读的也是这个形状,只用认字那节) */
   tutor: z.object({ text: z.string(), line: z.number().int() }).nullable(),

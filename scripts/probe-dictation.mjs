@@ -37,7 +37,7 @@ try {
   const ws = new WebSocket(wsUrl);
   await new Promise((r) => { ws.onopen = r; });
   let seq = 0; const pending = new Map();
-  const held = []; // 挡住的 /api/kid/home(Fetch.requestPaused)
+  const held = []; // 被 Fetch.requestPaused 拦下的首页或听写表请求
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Fetch.requestPaused') held.push(m.params.requestId); };
   const send = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
   const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails)); return r.result?.result?.value; };
@@ -92,7 +92,15 @@ try {
   // ---- 选一课 ----
   ok('进来是课本的词语表:一课一行,栏名(阅读、识字);没选时底下是老师的字幕', await waitFor(`!!document.querySelector('#v-book.on') && document.querySelectorAll('#b-pg .bk-row').length === 3`) && await evaluate(`[...document.querySelectorAll('#b-pg .bk-sec')].map((x) => x.textContent).join() === '阅读,识字' && !document.querySelector('#b-say').hidden && document.querySelector('#b-go').hidden && document.querySelector('#b-title').textContent === '词语表'`));
   ok('平时什么都不画(没有选中的、没有按下的)', await evaluate(`!document.querySelector('.bk-row.on, .bk-row.press')`));
+  const repeat = '#v-book .dict-repeat';
+  ok('报词默认两遍，选择器可点', await evaluate(`(() => {
+    const el = document.querySelector('${repeat}'), r = el.getBoundingClientRect();
+    return el.value === '2' && r.height >= 44 && document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === el;
+  })()`));
   await shot('01-book');
+  await evaluate(`document.querySelector('${repeat}').focus()`);
+  for (const text of '每词念 1') await send('Input.dispatchKeyEvent', { type:'char', text });
+  ok('选念一遍，拍照选词也跟着变', await waitFor(`[...document.querySelectorAll('.dict-repeat')].every(x => x.value === '1')`));
   await tap('#b-pg .bk-row[data-key="识字1"]');
   ok('点一行:那一行铺学科色,底下「1《场景歌》· 5 个词」和开始听写', await waitFor(`!!document.querySelector('.bk-row.on[data-key="识字1"]') && document.querySelector('#b-go-t').textContent === '1《场景歌》' && document.querySelector('#b-go-s').textContent === '5 个词'`));
   for (const k of [1, 2, 4]) await tap(`.bk-row.on .w:nth-child(${k + 1})`);
@@ -112,6 +120,9 @@ try {
   const tools = await evaluate(`[...document.querySelectorAll('#v-page button.tool, #v-page button.main')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim())`);
   ok('按钮:再念、撤销、擦掉、不会写,给答案、写好了', ['再念', '撤销', '擦掉', '不会写,给答案', '写好了'].every((t) => tools.includes(t)), tools.join(' '));
   await writeChar(CARD, '树');
+  ok('选一遍就不再自动重念', await waitFor(`document.querySelector('#l-status').textContent.includes('听完了就写')`));
+  await tap('#l-again');
+  ok('再念后可继续写', await waitFor(`document.querySelector('#l-status').textContent.includes('听完了就写')`));
   ok('写:卡上 9 笔,页上这一格跟着画', (await inkOf(CARD)) === 9 && (await inkOf('#n-nb .wd.cur .padbox.here')) === 9);
   await shot('04-listen');
   await next();
@@ -151,6 +162,7 @@ try {
   await tap('#tabs [data-tutor=chinese-tutor]');
   await tap('#deck .pc.front .bt-x-photo');
   await waitFor("!!document.querySelector('#v-book.on .bk-row')");
+  ok('从首页回来仍念一遍', await evaluate(`document.querySelector('${repeat}').value === '1'`));
   await tap('#b-pg .bk-row[data-key=阅读1]');
   await tap('#b-start');
   await waitFor("!!document.querySelector('#v-page.on .card')");
@@ -165,12 +177,31 @@ try {
   ok('拍一张:拍照屏,右上角「翻课本」回来', await waitFor(`!!document.querySelector('#v-snap.on') && !document.querySelector('#snap-book').hidden`));
   await tap('#snap-book');
   ok('翻课本:回到表上', await waitFor(`!!document.querySelector('#v-book.on')`));
+  await tap('[data-tab=zi]');
+  // 这次只给词语表，下一次恢复两张表。临时退回的表不能抹去原来的选择。
+  const one = await (await fetch(base + '/api/dictation/book?tutor=chinese-tutor')).json();
+  delete one.zi;
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/dictation/book*' }] });
+  await send('Page.reload');
+  for (let i = 0; i < 60 && !held.length; i++) await sleep(100);
+  if (!held.length) throw new Error('没收到选表请求');
+  await send('Fetch.fulfillRequest', { requestId: held.shift(), responseCode: 200, body: Buffer.from(JSON.stringify(one)).toString('base64') });
+  await send('Fetch.disable');
+  ok('本册缺写字表，临时用词语表', await waitFor(`document.querySelector('#b-title')?.textContent === '词语表' && document.querySelector('[data-tab=zi]').hidden`));
+  await send('Page.reload');
+  ok('再次有两张表时恢复上次选的写字表', await waitFor(`document.querySelector('#b-title')?.textContent === '写字表'`));
+  await tap('[data-tab=ci]');
+  await send('Page.navigate', { url: base + '/dictation?tutor=chinese-tutor&preview=1' });
+  await waitFor(`!!document.querySelector('#v-book.on .dict-repeat[hidden]')`);
+  await tap('[data-tab=zi]');
+  ok('预览中可翻页，但不能改报词遍数', await evaluate(`document.querySelector('#b-title').textContent === '写字表' && document.querySelector('${repeat}').hidden`));
 
   // ---- 手机 ----
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send('Page.navigate', { url: `${base}/dictation?tutor=chinese-tutor` });
   await waitFor(`!!document.querySelector('#v-book.on')`);
   await sleep(300);
+  ok('预览里翻到写字表不覆盖孩子选的词语表', await evaluate(`document.querySelector('#b-title').textContent === '词语表'`));
   ok('手机:表不横着出屏', await evaluate(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('#b-pg').scrollWidth <= document.querySelector('#b-pg').clientWidth + 1`));
   await shot('09-phone-book');
   await tap('#b-pg .bk-row[data-key="阅读1"]');
@@ -196,6 +227,10 @@ try {
   // ---- 家长看听写、看录像 ----
   // 树叶那一次(手机上开的那次一笔没写)
   const reelId = (await (await fetch(`${base}/api/dictation`)).json()).sessions.find((x) => x.words.join() === '树叶,叶子').id;
+  const recorded = (await (await fetch(base + '/api/dictation/' + reelId)).json()).events;
+  const counts = recorded.filter(e => e.word === 0 && e.kind === 'say').map(e => e.n);
+  ok('首词自动一遍、手动再念一遍，换到同一个词的第二个字不用重报', counts.join() === '1,1' &&
+    recorded.filter(e => e.word === 0 && e.kind === 'again').length === 1, counts.join());
   await send('Page.navigate', { url: `${base}/parent/dictation` });
   // 这一次最早,排在最后
   await waitFor(`document.querySelectorAll('.day').length > 0 || !!document.querySelector('#body')?.children.length`);
@@ -206,6 +241,7 @@ try {
   await send('Page.navigate', { url: `${base}/parent/dictation/reel?id=${reelId}` });
   const K = `document.querySelector('#rl-frame').contentDocument`;
   ok('录像:孩子的屏幕是听写本那一页,停在最后一帧', await waitFor(`!!${K}?.querySelector('#v-page.on') && ${K}.body.classList.contains('rlk')`, 10000));
+  ok('录像不能改报词遍数', await evaluate(`!${K}.querySelector('.dict-repeat:not([hidden])')`));
   await evaluate(`(() => { const r = document.querySelector('#rl-seek'); r.value = '0'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
   await tap('#rl-play');
   await sleep(2500);

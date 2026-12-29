@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * 检查作业。用临时试用家庭、假老师、假嘴和手绘题图，验头像入口、预览、单批发送、照片落字和白纸条。
- * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<有 node_modules/playwright-core 的目录> node scripts/probe-homework-answers.mjs [--browser webkit|chromium]
+ * 检查作业。用临时试用家庭、假老师、假嘴和手绘题图，验头像入口、预览、偏好保存、按批发送、照片落字和白纸条。
+ * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<有 node_modules/playwright-core 的目录> node scripts/probe-homework-answers.mjs [--browser webkit|chromium] [--out 截图目录]
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -21,6 +21,7 @@ import { startFakeTts } from '../tests/_fake-tts.ts';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS, PROBE_WAV } from './_quiet.mjs';
 
+const out = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : null;
 const engine = process.argv.includes('--browser') ? process.argv[process.argv.indexOf('--browser') + 1] : 'webkit';
 if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
@@ -76,6 +77,9 @@ try {
   const page = await browser.newPage({ viewport: landscape, isMobile: engine !== 'webkit', hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   page.setDefaultTimeout(12000);
   const errors = [];
+  const shot = async name => {
+    if (out) await page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' });
+  };
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => {
     if (window !== window.top) return;
@@ -84,6 +88,7 @@ try {
   });
   const stage = page.frameLocator('#st-frame'), sign = page.locator('#cv-hold');
   const idle = page.locator('#cv-hold[data-reader="答案"]');
+  const normal = page.locator('#cv-hold[data-reader="作业"]'), camera = page.locator('#hw-camera');
   const answers = page.locator('#hw-answers'), check = page.locator('#ps-direct'), go = page.locator('#ps-go');
   const album = stage.locator('.bk-blank [data-go="album"]');
   const overlay = stage.locator('text.bk-photo-answer'), labels = stage.locator('.bk-strip-text');
@@ -118,7 +123,7 @@ try {
   };
   const choose = async (button, files, direct) => {
     const [picker] = await Promise.all([page.waitForEvent('filechooser'), button.tap()]);
-    assert.equal(await picker.element().getAttribute('capture'), direct ? 'environment' : null);
+    assert.equal(await picker.element().getAttribute('capture'), button === camera ? 'environment' : null);
     await picker.setFiles(files);
     await go.waitFor();
     assert.equal(await check.isChecked(), direct);
@@ -141,13 +146,16 @@ try {
   await idle.tap();
   await answers.waitFor();
   assert.equal(await answers.textContent(), '直接给答案');
+  assert.equal(await answers.getAttribute('aria-checked'), 'true', '第一次检查默认直接给答案');
+  await shot('作业选项');
   await sign.tap();
   await answers.waitFor({ state: 'hidden' });
   await idle.tap();
   await stage.locator('.bk-view').tap({ position: { x: 860, y: 150 } });
   await answers.waitFor({ state: 'hidden' });
   await idle.tap();
-  await choose(answers, photo, true);
+  await choose(camera, photo, true);
+  await shot('发照片');
   for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
     await page.setViewportSize(size);
     const r = await page.locator('#ps-answers').boundingBox();
@@ -155,13 +163,16 @@ try {
     assert.ok(await check.isChecked());
   }
   await page.locator('#ps-cancel').tap();
-  await choose(album, [photo, photo], false);
+  await choose(album, [photo, photo], true);
   await check.tap();
-  assert.ok(await check.isChecked());
+  assert.ok(!await check.isChecked());
   await page.locator('#ps-cancel').tap();
   assert.deepEqual(seen, []);
-  await idle.tap();
-  await choose(answers, photo, true);
+  await normal.tap();
+  assert.equal(await answers.getAttribute('aria-checked'), 'false', '取消预览也保留手选的方式');
+  await answers.tap();
+  assert.equal(await answers.getAttribute('aria-checked'), 'true');
+  await choose(camera, photo, true);
   for (const tool of ['crop', 'pen']) {
     await page.locator('#ps-t-' + tool).tap();
     await page.locator('#ps-' + tool[0] + '-ok').tap();
@@ -176,6 +187,7 @@ try {
   await sent('math', 1, 'answers');
   await labels.filter({ hasText: '63' }).first().waitFor();
   await idle.waitFor();
+  await shot('照片和纸条');
   for (const size of [landscape, { width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
     await page.setViewportSize(size);
     await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, size.width);
@@ -188,16 +200,29 @@ try {
   await page.mouse.move(820, 380);
   await page.mouse.wheel(0, 2400);
   await page.waitForFunction(() => document.querySelector('#st-frame').contentDocument.querySelector('.bk-blank [data-go="album"]').getBoundingClientRect().bottom <= innerHeight);
-  await choose(album, photo, false);
+  await choose(album, photo, true);
+  await check.tap();
   await go.tap();
   await sent('math', 2);
   assert.deepEqual(seen, [true, false]);
-  await idle.tap();
-  await answers.waitFor();
+  await normal.tap();
+  assert.equal(await answers.getAttribute('aria-checked'), 'false');
   await leave();
+  await page.reload();
+  await page.locator('#mine-btn').tap();
+  await page.locator('#mine-to-prefs').tap();
+  const pref = page.locator('#mine-prefs [data-pref=directAnswers]');
+  await pref.waitFor();
+  assert.equal(await pref.getAttribute('aria-checked'), 'false', '使用习惯也显示预览里关掉的选择');
+  await page.locator('#mine-x').tap();
   await enter('chinese');
-  await idle.tap();
-  await answers.waitFor();
+  await normal.tap();
+  assert.equal(await answers.getAttribute('aria-checked'), 'false', '换科、刷新后仍是上次的选择');
+  await choose(camera, photo, false);
+  await page.locator('#ps-cancel').tap();
+  await normal.tap();
+  await answers.tap();
+  assert.equal(await answers.getAttribute('aria-checked'), 'true');
   await leave();
   await enter('english', '[data-tile="textbook"]');
   assert.notEqual(await sign.getAttribute('data-reader'), '答案');
@@ -213,15 +238,14 @@ try {
   await sign.tap();
   assert.ok(!await answers.isVisible());
   directReply = '两张的第三题分别是四十二和四十八。[[答 1 3 @440,400 42]][[答 2 3 @440,400 48]]';
-  await choose(album, [sheet(7), sheet(8)], false);
-  await check.tap();
+  await choose(album, [sheet(7), sheet(8)], true);
   await go.tap();
   await sent('english', 1, 'answers', 2);
   await checkOverlay(['42', '48']);
   assert.equal(await stage.locator('.bk-strip-bg').count(), 0, '两张照片都能写下就不另铺白纸条');
   assert.deepEqual(seen, [true, false, true]);
   assert.deepEqual(errors, []);
-  console.log(engine, '作业头像、相机、预览与取消、上传重试、照片原位落字与转屏、写不下退白纸条、按批给答案、切科、英语书与一直听全过');
+  console.log(engine, '作业头像、相机、预览与取消、上传重试、照片原位落字与转屏、写不下退白纸条、默认开启、切科与刷新沿用、英语书与一直听全过');
 } finally {
   await browser?.close();
   server.close();

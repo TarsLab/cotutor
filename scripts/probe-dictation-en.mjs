@@ -92,9 +92,18 @@ try {
   await createSession(root, { tutor: 'english-tutor', photo: initial.id, lang: 'en', words: [{ chars: 'red' }, { chars: 'yellow', say: 'yellow, a yellow bus' }, { chars: 'bus', emoji: '🚌' }] }, new Date());
   await tap('#deck .pc.front .wordbook-card');
   await waitFor("!!document.querySelector('.word-row')");
+  const repeat = '#v-book .dict-repeat';
+  ok('单词本默认每词念两遍', await evaluate(`document.querySelector('${repeat}').value === '2'`));
+  await evaluate(`document.querySelector('${repeat}').focus()`);
+  for (const text of '每词念 3') await send('Input.dispatchKeyEvent', { type:'char', text });
+  ok('选三遍，拍照选词也跟着变', await waitFor(`[...document.querySelectorAll('.dict-repeat')].every(x => x.value === '3')`));
   await tap('.word-row .word-button.alt');
   ok('写:第 1 个,四线三格(四条线、第三条基线),气泡里没有单词', await waitFor(`document.querySelector('.view.on')?.id === 'v-write' && document.querySelectorAll('#w-pad .enl line').length === 4 && document.querySelectorAll('#w-pad .enl line.base').length === 1 && !document.body.innerText.includes('red')`));
   ok('写字屏不出 emoji', await evaluate(`!document.body.innerText.includes('🚌')`));
+  ok('接着写的第一个词也自动念三遍', await waitFor(`document.querySelector('#w-status').textContent.includes('第 3 遍')`, 10000)
+    && await waitFor(`document.querySelector('#w-status').textContent === '听完了就写'`));
+  await tap('#w-again');
+  ok('手动再念一次就停', await waitFor(`document.querySelector('#w-status').textContent === '听完了就写'`));
   await writeWord('#w-pad');
   ok('写了三笔', (await evaluate(`document.querySelectorAll('#w-pad .eni path').length`)) === 3);
   ok('第一笔冒出最上面那条线,出格的那截照样画着', await evaluate(`(() => { const b = document.querySelector('#w-pad .eni path').getBBox(); return b.y < 40; })()`));
@@ -154,6 +163,10 @@ try {
   ok('对好了:回首页', await waitFor(`location.pathname === '/'`));
   const list = await (await fetch(`${base}/api/dictation`)).json();
   const s = list.sessions.find((x) => x.lang === 'en');
+  const recorded = (await (await fetch(base + '/api/dictation/' + s.id)).json()).events;
+  const counts = recorded.filter(e => e.word === 0 && e.kind === 'say').map(e => e.n);
+  ok('首词自动三遍，手动再念和再写各一遍', counts.join() === '1,2,3,1,1' &&
+    recorded.filter(e => e.word === 0 && e.kind === 'again').length === 1, counts.join());
   ok('存下的:lang en、三个单词、看了答案 1 个、对好了', s && s.words.join() === 'red,yellow,bus' && s.revealed === 1 && s.done, JSON.stringify(s));
   await send('Page.navigate', { url: `${base}/parent/dictation` });
   await waitFor(`document.querySelectorAll('#dates button').length > 0`);
@@ -163,6 +176,7 @@ try {
   await send('Page.navigate', { url: `${base}/parent/dictation/reel?id=${s?.id}` });
   const K = `document.querySelector('#rl-frame').contentDocument`;
   await waitFor(`!document.querySelector('#reel').hidden`, 10000);
+  ok('家长录像不出现报词遍数选择', await evaluate(`!${K}.querySelector('.dict-repeat:not([hidden])')`));
   await evaluate(`(() => { const r = document.querySelector('#rl-seek'); r.value = '0'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
   ok('录像:外壳里上半是英文页的录像模式(四线三格)、下半录像栏;一个单词一章(三章 + 对一对)', await waitFor(`!document.querySelector('#reel').hidden && (document.querySelector('#rl-frame').getAttribute('src') || '').includes('lang=en') && ${K}?.querySelector('.view.on')?.id === 'v-write' && ${K}.querySelectorAll('#w-pad .enl line').length === 4 && document.querySelectorAll('#rl-chaps i').length === 3`, 10000), await evaluate(`JSON.stringify({ src: document.querySelector('#rl-frame').getAttribute('src'), chaps: document.querySelectorAll('#rl-chaps i').length })`));
   await tap('#rl-marks i.rv');
@@ -205,6 +219,10 @@ try {
   for (const [width,height,tag] of [[1180,820,'landscape'],[820,1180,'portrait'],[390,844,'phone'],[1180,820,'returned']]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     ok('转屏保留划词与可点的按钮 ' + tag, await waitFor(`document.querySelector('.selected .skip')?.textContent === 'orange' && document.querySelector('.selected .word-button')?.textContent === '听写这 5 个' && document.documentElement.scrollWidth <= innerWidth`));
+    ok('重开和转屏保留三遍选项，选择器可点 ' + tag, await evaluate(`(() => {
+      const el = document.querySelector('${repeat}'), r = el.getBoundingClientRect();
+      return el.value === '3' && r.height >= 44 && document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === el;
+    })()`));
     await shot('wordbook-' + tag);
   }
   await tap(row(1) + ' .word-button');

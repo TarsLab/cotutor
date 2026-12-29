@@ -107,6 +107,10 @@ async function enter(title, base = service.base, openMic = false) {
   stage = page.frameLocator('#st-frame');
   teacher = page.locator('#cv-hold');
   reader = page.locator('#st-reader');
+  await openBook(title, base, openMic);
+}
+
+async function openBook(title, base, openMic = false) {
   await page.goto(base);
   await page.locator('#tabs .tab[data-tutor="chinese-tutor"]').tap();
   await page.locator('.pc.front[data-tutor="chinese-tutor"] .bt-tile[data-tile="textbook"]').tap();
@@ -380,6 +384,7 @@ async function list(title, first) {
     await again.waitFor();
     assert.deepEqual(await reader.locator('.bubble-action:visible').allTextContents(), ['再听一遍', '下一组']);
   }
+  if (first) await checkSavedRate(title, service.base);
   await leave();
   console.log(engine, title, table ? '气泡、整组朗读和自动换组通过' : '气泡、整组朗读和读完提示通过');
 }
@@ -610,6 +615,16 @@ function checkRetry(results, title) {
   else assert.match(record, /追问|再问|又问|换.{0,4}问法|重复|桌沿就是桌沿/u, '分清首次就答出和追问后自己说清');
 }
 
+// 同一浏览器重新进课，检查倍速选择还在。
+async function checkSavedRate(title, base) {
+  await page.locator('#st-x').tap();
+  await hidden(page.locator('#st-frame'));
+  await openBook(title, base);
+  await teacher.tap();
+  await reader.waitFor();
+  assert.equal(await reader.locator('[data-r][aria-pressed=true]').textContent(), '1.25×');
+}
+
 async function scienceBook(openMic) {
   const local = await pageService(probeDir('cotutor-science-bubble-'), { scienceTextbook: resolve(science), sandbox: true, openMic });
   try {
@@ -634,6 +649,7 @@ async function scienceBook(openMic) {
       await page.locator('#reader-again').waitFor({ timeout: 60000 });
       assert.deepEqual(await reader.locator('.bubble-action:visible').allTextContents(), ['再听一遍', '下一栏']);
       await shot('科学-读完');
+      await checkSavedRate('认识空气', local.base);
     }
     await leave();
     console.log(engine, openMic ? '科学一直听开关麦、顶栏没有朗读通过' : '科学朗读和读完接下一栏通过');

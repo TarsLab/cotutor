@@ -100,5 +100,17 @@ check('老数据(事件没 t、没记擦掉的笔):按服务端时刻排,照样�
 // 刚开始、一笔没写的
 const fresh = drBuild({ ...s, first: [null, null, null], events: [ev(0, 'show', 0), ev(300, 'say', 0, { n: 1 })], checkedAt: null, rewrites: [], doneAt: null } as unknown as Session);
 check('一笔没写的:轨道只有念,屏幕停在第一个词', fresh.first.length === 0 && drFrameAt(fresh, 100).word === 0 && fresh.end > 300);
+check('只报一遍，念完就可以写', drFrameAt(fresh, 3500).said === 1 && !drFrameAt(fresh, 3500).willRepeat);
+check('旧录像照两遍的间隔提示', drFrameAt(ro, 3000).willRepeat && !drFrameAt(ro, 7400).willRepeat);
+{
+  const three = drBuild({ ...s, events: [
+    ev(0, 'show', 0), ev(300, 'say', 0, { n: 1 }), ev(4300, 'say', 0, { n: 2 }), ev(8300, 'say', 0, { n: 3 }),
+    ev(12900, 'again', 0), ev(13000, 'say', 0, { n: 1 }),
+  ] } as unknown as Session);
+  const frame = (t: number) => drFrameAt(three, t);
+  check('报三遍时第二遍后还要再听，第三遍后可写', frame(7100).willRepeat && frame(8400).say?.n === 3 &&
+    frame(12000).said === 3 && !frame(12000).willRepeat);
+  check('点再念单独念一遍', frame(13200).say?.n === 1 && frame(16400).said === 1 && !frame(16400).willRepeat);
+}
 
 done();

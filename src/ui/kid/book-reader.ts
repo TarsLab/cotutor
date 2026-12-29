@@ -240,6 +240,7 @@ export const READER_JS = String.raw`
     if (m === 'loading') return;
     if (m === 'playing' && RD.intent) {
       RD.byButton = true;
+      landscapeRead();
       if (!RD.intent.stay) RD.menu = null;
     }
     RD.intent = null;
@@ -306,7 +307,7 @@ export const READER_JS = String.raw`
   bubbleButton($('#reader-film'), '画里读');
   bubbleButton($('#reader-stop'), '取消');
   bubbleButton($('#reader-again'), '再听一遍');
-  for (const r of [...READ_RATES].reverse()) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r }, r + '×'));
+  for (const r of kidPrefs.rates) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r }, r + '×'));
   $('#st-reader').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.disabled || !RD.menu || !readerPage() || !readReady() || performance.now() < e.currentTarget.blockedUntil) return;

@@ -1,7 +1,8 @@
 /**
- * 内联进 kid-page。首页右下角的「我的」:往上翻出一张小纸,换老师的样子、换老师站哪边。点了就换,没有保存。
+ * 内联进 kid-page。首页右下角的「我的」翻出一张小纸，换老师的样子、换老师站哪边。点了就换，没有保存。
  * 先照选的画,再按点的先后一个个存(PUT /api/kid/mine,src/app/http/kid-mine.ts);没存上就回到存好的那份,不出字。
  * 存的时候 5 秒一次的轮询可能带回换之前的首页,loadHome 照 MINE.jobs / MINE.turn 丢掉。
+ * 「使用习惯」翻到纸的第二面。只读写本机 kidPrefs，不随首页轮询重画，恢复默认也不动老师。
  * 入口不放在左上的名字上:那是招牌(2026-12-13 家长定)。小纸往上翻,页签露着,换了脸马上看得见。
  * 老师们没到、连不上电脑、录像和家长端的预览里,「我的」灰着(homeAccess → mineAccess)。
  */
@@ -12,7 +13,7 @@ export const MINE_CSS = `
   #mine-btn { position:absolute; right:0; top:-7px; z-index:6; isolation:isolate; width:90px; height:44px; display:flex; align-items:center; justify-content:center; gap:6px; color:#5f5646; font-size:16px; font-weight:650; line-height:1; letter-spacing:.08em; touch-action:manipulation; }
   #mine-btn::before { content:""; position:absolute; z-index:-1; inset:0 0 calc(0px - max(0px, env(safe-area-inset-bottom) - 8px)); border-radius:14px 14px 0 0; background:transparent; }
   #mine-btn[aria-expanded=true]::before { background:#fbf5e7; }
-  #mine-btn[hidden], #mine[hidden], #mine-scrim[hidden], #mine-build[hidden] { display:none; }
+  #mine-btn[hidden], #mine[hidden], #mine-scrim[hidden], #mine [hidden] { display:none; }
   #mine-btn:disabled { opacity:.4; filter:grayscale(1); }
   #mine-scrim { position:absolute; inset:0; z-index:4; background:#3c301e1c; }
   #mine { --w:188px; position:absolute; z-index:5; right:0; bottom:calc(100% + 15px); width:740px; max-width:100%; outline:0; border-radius:20px; background:#fffefa; box-shadow:0 0 0 1px #5242281f,0 14px 44px #46321447; transform-origin:calc(100% - 45px) 100%; animation:mine-up .18s ease-out; }
@@ -23,6 +24,10 @@ export const MINE_CSS = `
   .mine-in > section { min-width:0; }
   .mine-in > section:first-child { flex:1; display:flex; flex-direction:column; }
   .mine-in h2 { margin:0; height:44px; display:flex; align-items:center; color:#4b4438; font-size:17px; font-weight:650; letter-spacing:.06em; }
+  .mine-heading { display:flex; align-items:center; justify-content:space-between; }
+  #mine-to-prefs, #mine-back { display:flex; gap:6px; align-items:center; height:44px; color:#924728; font-size:16px; font-weight:650; }
+  #mine-to-prefs { position:relative; isolation:isolate; padding:0 9px 0 13px; }
+  #mine-to-prefs::before { content:""; position:absolute; inset:4px 0; border-radius:20px; background:#f9eedf; z-index:-1; }
   #mine-x { position:absolute; z-index:2; right:10px; top:10px; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; color:#857a67; }
   /* 上排是老师,选中的那位和下面那一盘脸连成一片 */
   #mine-who { display:flex; gap:6px; }
@@ -54,6 +59,7 @@ export const MINE_CSS = `
   #home[data-dev=portrait] #mine, #home[data-dev=phone] #mine { width:512px; }
   #home:not([data-dev=landscape]) .mine-in { flex-direction:column; gap:14px; }
   #home:not([data-dev=landscape]) .mine-in > section { flex:none; }
+  #home:not([data-dev=landscape]) .mine-heading { padding-right:44px; }
   #home:not([data-dev=landscape]) #mine-side { flex-direction:row; justify-content:center; }
   #home[data-dev=portrait] #mine { --w:196px; }
   #home[data-dev=phone] #mine { --w:min(142px,34vw); }
@@ -63,6 +69,35 @@ export const MINE_CSS = `
   #home[data-dev=phone] #mine .av { width:48px; height:48px; font-size:32px; }
   #home[data-dev=phone] #mine #mine-who .av { width:56px; height:56px; font-size:38px; }
   #home[data-dev=phone] #mine .side-face .av { width:100%; height:100%; font-size:inherit; }
+  /* 第二面的标题和返回始终留在上沿，窄屏只滚下面的选项。 */
+  #home #mine-prefs { flex-direction:column; gap:0; padding:0; color:#4b4438; overflow:hidden; }
+  #mine-prefs header { flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; height:64px; padding:0 18px; border-bottom:1px solid #ebe5d7; }
+  #mine-back { justify-self:start; padding-right:12px; }
+  #mine-back svg { transform:rotate(180deg); }
+  #mine-prefs h2 { font-size:19px; }
+  #mine-pref-scroll { overflow-y:auto; overscroll-behavior:contain; padding:18px 24px 10px; }
+  #mine-pref-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px 32px; }
+  #mine-pref-grid h3 { margin:0 0 10px; display:flex; align-items:center; gap:9px; font-size:17px; letter-spacing:.05em; font-weight:650; }
+  #mine-pref-grid h3 svg { color:#a44f31; }
+  .mine-row { display:flex; justify-content:space-between; gap:8px; align-items:center; min-height:48px; font-size:16px; font-weight:550; }
+  .mine-row + .mine-row { margin-top:6px; }
+  .mine-opts { display:flex; flex:1; max-width:78%; border-radius:14px; padding:3px; background:#f4f0e7; }
+  .mine-opts button { flex:1; min-width:44px; height:44px; border-radius:11px; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .mine-opts button[aria-pressed=true] { color:#8f4024; background:#fffefa; box-shadow:0 1px 4px #62441925,inset 0 0 0 1.5px #ba7256; }
+  #mine-prefs button[role=switch] { width:100%; }
+  .mine-switch { width:54px; padding:3px; border-radius:18px; background:#c6bfb3; }
+  .mine-switch::before { content:""; display:block; width:26px; height:26px; border-radius:50%; background:white; box-shadow:0 1px 3px #52422855; }
+  [aria-checked=true] .mine-switch { background:#a44f31; }
+  [aria-checked=true] .mine-switch::before { margin-left:auto; }
+  #mine-prefs p, #mine-prefs footer { color:#746956; font-size:15px; }
+  #mine-prefs p { margin:6px 0 0; line-height:1.6; }
+  #mine-prefs footer { display:flex; align-items:center; justify-content:space-between; margin-top:20px; border-top:1px solid #ebe5d7; padding-top:8px; }
+  #mine-prefs footer button { color:#924728; font-size:16px; font-weight:600; min-width:78px; height:44px; border-radius:14px; }
+  #mine-prefs footer #mine-reset-yes { background:#a44f31; color:white; }
+  #home:not([data-dev=landscape]) #mine-pref-grid { grid-template-columns:1fr; gap:20px; }
+  #home[data-dev=phone] #mine-pref-scroll { padding:14px 16px 10px; }
+  #home[data-dev=phone] #mine-prefs header { padding:0 14px; }
+  @media (max-width:360px) { .mine-opts button { font-size:14px; } #mine-to-prefs { gap:3px; padding:0 6px; } }
   @media (prefers-reduced-motion:reduce) { #mine { animation:none; } }
 `;
 
@@ -70,11 +105,28 @@ const BRICK = '<svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true
 const ME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4.2"></circle><path d="M4 20.5c1-4.4 4.2-6.2 8-6.2s7 1.8 8 6.2"></path></svg>';
 const CLOSE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
 
+const mineIcon = (d: string, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
+const ADJUST = mineIcon('M3 7h4m5 0h9M3 17h9m5 0h4M7 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M12 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0', 20);
+const ARROW = mineIcon('M9 5l7 7-7 7', 17);
+
 /** 放进首页最底下、翻页小点那一行 */
 export const MINE_HTML = `<button type="button" id="mine-btn" aria-expanded="false" aria-controls="mine" hidden>${ME}我的</button>
-    <div id="mine" role="dialog" aria-label="我的" tabindex="-1" hidden><div class="mine-in">
-      <section><h2>老师的样子</h2><div id="mine-who" role="group" aria-label="哪位老师"></div><div id="mine-tray"><div id="mine-faces" role="group" aria-label="挑一张脸"></div><a id="mine-build" hidden>${BRICK}自己搭一个</a></div></section>
+    <div id="mine" role="dialog" aria-label="我的" tabindex="-1" hidden><div class="mine-in" id="mine-main">
+      <section><div class="mine-heading"><h2>老师的样子</h2><button type="button" id="mine-to-prefs">${ADJUST}使用习惯${ARROW}</button></div><div id="mine-who" role="group" aria-label="哪位老师"></div><div id="mine-tray"><div id="mine-faces" role="group" aria-label="挑一张脸"></div><a id="mine-build" hidden>${BRICK}自己搭一个</a></div></section>
       <section><h2>老师站哪边</h2><div id="mine-side" role="group" aria-label="老师站哪边"></div></section>
+    </div>
+    <div class="mine-in" id="mine-prefs" hidden>
+      <header><button type="button" id="mine-back">${ARROW}返回</button><h2>使用习惯</h2></header>
+      <div id="mine-pref-scroll">
+        <div id="mine-pref-grid">
+          <section id="mine-homework"><h3>${mineIcon('M5 3h14v18H5zM9 8h6M9 12h6M9 16h3')}检查作业</h3></section>
+          <section id="mine-effects"><h3>${mineIcon('M2 5h20v14H2zM2 16l6-7 6 7 3-3 5 5M16 9h.1')}课文画面与声音</h3></section>
+          <section id="mine-rates"><h3>${mineIcon('M2 9h4l5-5v16l-5-5H2zM15 8q4 4 0 8M18 5q7 7 0 14')}朗读速度</h3></section>
+          <section id="mine-dict"><h3>${mineIcon('M4 15L16 3l4 4L8 19l-5 1 1-5zM13 6l4 4M13 20h8')}听写</h3></section>
+        </div>
+        <footer id="mine-defaults">只记在这个浏览器里<button type="button" id="mine-reset">恢复默认</button></footer>
+        <footer id="mine-confirm" role="group" aria-labelledby="mine-question" hidden><button type="button" id="mine-reset-yes">恢复</button><span id="mine-question">恢复默认习惯？</span><button type="button" id="mine-reset-no">取消</button></footer>
+      </div>
     </div><button type="button" id="mine-x" aria-label="收起">${CLOSE}</button></div>`;
 
 export const MINE_JS = `
@@ -137,6 +189,68 @@ export const MINE_JS = `
     fetch(url + 'api/health', { mode: 'no-cors', cache: 'no-store' }).then(() => { MINE.figshot = url; }, () => { MINE.figshot = ''; }).then(mineDraw);
   };
   $('#mine-build').addEventListener('click', () => { fetch('/api/kid/mine/build', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tutor: MINE.who }) }).catch(() => {}); });
+  const minePrefs = $('#mine-prefs'), mineConfirm = $('#mine-confirm');
+  // 第二次点同一个位置只会取消。换别的习惯、返回或收起，也会撤回这次确认。
+  const mineAskReset = (on, focus = false) => {
+    $('#mine-defaults').hidden = on;
+    mineConfirm.hidden = !on;
+    if (focus) $(on ? '#mine-reset-no' : '#mine-reset').focus({ preventScroll: true });
+  };
+  const mineReadPrefs = () => {
+    for (const row of minePrefs.querySelectorAll('[data-pref]')) {
+      const value = String(kidPrefs.get(row.dataset.pref));
+      if (row.matches('[role=switch]')) row.setAttribute('aria-checked', value);
+      else for (const b of row.children) b.setAttribute('aria-pressed', String(b.dataset.value === value));
+    }
+  };
+  const mineSetPref = (key, value) => {
+    mineAskReset(false);
+    kidPrefs.set(key, value);
+    mineReadPrefs();
+  };
+  const minePrefSwitch = (key, label) => h('button', {
+    type: 'button', class: 'mine-row', role: 'switch', 'data-pref': key,
+    on: { click: () => mineSetPref(key, !kidPrefs.get(key)) },
+  }, label, h('span', { class: 'mine-switch' }));
+  const minePrefChoices = (key, label, name, options) => h('div', { class: 'mine-row' }, label,
+    h('div', { class: 'mine-opts', role: 'group', 'data-pref': key, 'aria-label': name },
+      options.map(([value, text]) => h('button', {
+        type: 'button', 'data-value': String(value), on: { click: () => mineSetPref(key, value) },
+      }, text))));
+  const mineBuildPrefs = () => {
+    $('#mine-homework').append(minePrefSwitch('directAnswers', '直接给答案'), h('p', {}, '拍照或选图后，发送前还能改。'));
+    $('#mine-effects').append(minePrefSwitch('animation', '动画'),
+      minePrefChoices('sound', '环境声', '课文环境声', [[null, '跟课文'], [true, '开'], [false, '关']]));
+    const rates = kidPrefs.rates.map(n => [n, n + '×']);
+    for (const [key, subject] of [['zhRate', '语文'], ['enRate', '英语'], ['scienceRate', '科学']])
+      $('#mine-rates').append(minePrefChoices(key, subject, subject + '朗读速度', rates));
+    const repeat = [1, 2, 3].map(n => [n, n + ' 遍']);
+    $('#mine-dict').append(
+      minePrefChoices('dictTable', '课本', '语文听写选表', [['ci', '词语表'], ['zi', '写字表']]),
+      minePrefChoices('zhRepeat', '语文', '语文听写遍数', repeat),
+      minePrefChoices('enRepeat', '英语', '英语听写遍数', repeat));
+  };
+  const mineShowPrefs = (on) => {
+    mineAskReset(false);
+    $('#mine-main').hidden = on;
+    minePrefs.hidden = !on;
+    mineEl.setAttribute('aria-label', on ? '使用习惯' : '我的');
+    if (on) {
+      if (!$('[data-pref]', minePrefs)) mineBuildPrefs();
+      mineReadPrefs();
+      $('#mine-pref-scroll').scrollTop = 0;
+    }
+    if (!mineEl.hidden) $(on ? '#mine-back' : '#mine-to-prefs').focus({ preventScroll: true });
+  };
+  $('#mine-to-prefs').addEventListener('click', () => mineShowPrefs(true));
+  $('#mine-back').addEventListener('click', () => mineShowPrefs(false));
+  $('#mine-reset').addEventListener('click', () => mineAskReset(true, true));
+  $('#mine-reset-no').addEventListener('click', () => mineAskReset(false, true));
+  $('#mine-reset-yes').addEventListener('click', () => {
+    kidPrefs.reset();
+    mineReadPrefs();
+    mineAskReset(false, true);
+  });
   const mineToggle = (on) => {
     if (on === !mineEl.hidden) return;
     const inside = mineEl.contains(document.activeElement);
@@ -144,7 +258,10 @@ export const MINE_JS = `
     $('#home-head').inert = $('#deck').inert = on;
     mineBtn.setAttribute('aria-expanded', String(on));
     if (on) { MINE.who = K.front; mineDraw(); mineFigshot(); mineEl.focus({ preventScroll: true }); }
-    else if (inside) mineBtn.focus({ preventScroll: true });
+    else {
+      if (!minePrefs.hidden) mineShowPrefs(false);
+      if (inside) mineBtn.focus({ preventScroll: true });
+    }
   };
   const mineAccess = () => {
     mineBtn.hidden = !K.names.length;
@@ -154,5 +271,10 @@ export const MINE_JS = `
   mineBtn.addEventListener('click', () => mineToggle(mineEl.hidden));
   mineScrim.addEventListener('click', () => mineToggle(false));
   $('#mine-x').addEventListener('click', () => mineToggle(false));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !mineEl.hidden) mineToggle(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || mineEl.hidden) return;
+    if (!mineConfirm.hidden) mineAskReset(false, true);
+    else if (!minePrefs.hidden) mineShowPrefs(false);
+    else mineToggle(false);
+  });
 `;

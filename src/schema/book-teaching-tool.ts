@@ -4,6 +4,22 @@
  */
 import { z } from 'zod';
 
+// 同一次开卷、同一槽和用途可合并取相同的脚本。跟学和独立草稿仍只取正在看的那一问。
+export const TOOL_START_LIMIT = 32;
+export const sharedTool = (mode: string | null, slot: string | null) =>
+  mode === 'paper' || mode === 'answer' && slot === 'answer';
+
+export function toolStarts(q: URLSearchParams) {
+  const single = q.getAll('start'), group = q.getAll('starts');
+  if (single.length + group.length !== 1) return;
+  const values = single.length ? single : group[0].split(',', TOOL_START_LIMIT + 1);
+  if (group.length && (!sharedTool(q.get('mode'), q.get('slot')) || values.length < 2 || values.length > TOOL_START_LIMIT)) return;
+  const starts = values.map(Number);
+  if (new Set(starts).size !== values.length ||
+      starts.some((n, i) => !Number.isSafeInteger(n) || n < 0 || String(n) !== values[i])) return;
+  return starts;
+}
+
 export const TEACHING_TOOL_MIN_VERSION = '0.6.16';
 export const TEACHING_TOOL_V2_MIN_VERSION = '0.6.17';
 export const teachingToolApi = z.union([z.literal(1), z.literal(2)]);

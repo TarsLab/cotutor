@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { loadWorkspace } from '../src/app/workspace.ts';
+import { toolStarts } from '../src/schema/book-teaching-tool.ts';
 import { bookLesson } from '../src/board/lesson-fit.ts';
 import { bookCut, bookSheets } from '../src/chalk/index.ts';
 import { generationId, installedZonesDir } from '../src/memory/textbook-disk.ts';
@@ -163,7 +164,10 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     assert.equal(tools.length, 0, '课本首屏不能取教具源码');
     await number.tap();
     const part = await followTo(tab, stage, q, start, tools, shot);
-    const target = () => tools.filter(req => new URL(req.url()).searchParams.get('start') === String(start));
+    const target = () => tools.filter(req => {
+      const query = new URL(req.url()).searchParams;
+      return query.get('slot') === slot && toolStarts(query)?.includes(start);
+    });
     assert.equal(target().length, 1, '跟学只在进到目标小问时申请教具');
     const pencil = stage.locator('.bk-page-pencil' + zone);
     // 一题可能占整页。按当前课本的滚动方式把页边铅笔移回视口。
@@ -183,13 +187,17 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     const expected = activity.parts.flatMap(({ tool, instrument, blanks }, i) =>
       blanks.length && (instrument ?? tool.ref)?.modes.includes('paper') ? [starts[i]] : []);
     const requested = tools.map(req => new URL(req.url()).searchParams)
-      .filter(q => q.get('mode') === 'paper').map(q => Number(q.get('start')));
+      .filter(q => q.get('mode') === 'paper').flatMap(q => toolStarts(q));
     assert.deepEqual(requested.sort(), expected.sort(), '答卷只申请需要试做的问');
     let known;
     for (const [i, mode] of ['guide', 'paper'].entries()) {
       const req = target()[i], query = new URL(req.url()).searchParams;
-      assert.deepEqual(Object.fromEntries(query), { b, generation, page: String(page), id, start: String(start), slot, mode, ...(known && { known }) });
+      const at = toolStarts(query);
+      assert.ok(at.includes(start));
+      const { start: _start, starts: _starts, ...rest } = Object.fromEntries(query);
+      assert.deepEqual(rest, { b, generation, page: String(page), id, slot, mode, ...(known && { known }) });
       const file = await (await req.response()).json();
+      if (at.length > 1) assert.deepEqual(file.grants.map(g => g.start), at);
       if (!known) {
         assert.equal(Buffer.byteLength(file.source), file.bytes);
         known = createHash('sha256').update(file.source).digest('hex');

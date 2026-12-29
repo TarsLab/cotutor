@@ -149,7 +149,7 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
   await checkToolFiles(objects, tools);
 }
 
-export type ToolRequest = { page: number; zone: Zone; start: number; slot: string; mode: 'guide' | 'paper' | 'answer' };
+export type ToolRequest = { page: number; zone: Zone; start: number | number[]; slot: string; mode: 'guide' | 'paper' | 'answer' };
 export async function loadTeachingTool(objects: string, release: GuideRelease, request: ToolRequest) {
   if (!['guide', 'paper', 'answer'].includes(request.mode)) return;
   const lookup = await boundScripts(objects, release, request);
@@ -187,12 +187,18 @@ async function boundScripts(objects: string, release: GuideRelease, { page, zone
   if (!q || refs.some(r => r.q !== q) || zone.kind !== q.kind || !isDeepStrictEqual(zone.box, q.box) ||
       !isDeepStrictEqual(zone.teacher, q.teacher) || !isDeepStrictEqual(zone.explanation, q.explanation)) return;
   const scripts = new Map<string, string>();
-  return async (start: number, slot: string, mode: ToolRequest['mode'] | 'judge') => {
-    const entry = entries.find(e => e.page === page && e.zone === zone.id && e.start === start && e.slot === slot &&
-      e.modes.some(m => m === mode));
-    const ref = refs.find(s => s.start === start && s.ref.slot === slot)?.ref;
-    if (!entry || !ref || !ref.modes.some(m => m === mode) || ref.id !== entry.id) return;
-    const file = tools.scripts.find(s => s.id === entry.id && s.api === entry.api && s.sha256 === entry.script);
+  return async (requested: number | number[], slot: string, mode: ToolRequest['mode'] | 'judge') => {
+    // 同题整组只读一次原稿。每问必须同时命中签名绑定和原始声明，且整组指向同一份程序。
+    let file: GuideTools['scripts'][number] | undefined;
+    for (const start of Array.isArray(requested) ? requested : [requested]) {
+      const entry = entries.find(e => e.page === page && e.zone === zone.id && e.start === start && e.slot === slot &&
+        e.modes.some(m => m === mode));
+      const ref = refs.find(s => s.start === start && s.ref.slot === slot)?.ref;
+      if (!entry || !ref || !ref.modes.some(m => m === mode) || ref.id !== entry.id) return;
+      const script = tools.scripts.find(s => s.id === entry.id && s.api === entry.api && s.sha256 === entry.script);
+      if (!script || file && file !== script) return;
+      file = script;
+    }
     if (!file) return;
     let source = scripts.get(file.sha256);
     if (!source) {

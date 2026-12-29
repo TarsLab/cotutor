@@ -72,6 +72,8 @@ try {
   assert.equal((await loadTeachingTool(dir, release, request))!.source, script.toString());
   for (const bad of [{ page: 8 }, { slot: 'other' }, { start: 0 }, { start: 4 }, { zone: { ...zone, teacher: undefined } }])
     assert.equal(await loadTeachingTool(dir, release, { ...request, ...bad }), undefined);
+  for (const start of [[2, 4], [2, 99], [0, 2], []])
+    assert.equal(await loadTeachingTool(dir, release, { ...request, start }), undefined, '不能借同一脚本给未授权的试做放行');
   const wrong = Buffer.from(index.toString().replace('拉一拉', '推一推'));
   // 同长度的坏件或丢件都不能在点题时放行。重新安装时从原单元修复，无须签发索引短链。
   for (const damage of [

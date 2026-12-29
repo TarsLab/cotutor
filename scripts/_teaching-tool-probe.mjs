@@ -129,6 +129,23 @@ export async function check([, pdf, input, updated], keys) {
     assert.notEqual(c, a);
     const renewed = await tool(c, { known: original.sha256 });
     assert.equal(hash(renewed.source), script.sha256);
+    const paper = slots.filter((s, i) => s.page === main.page && s.id === main.id && s.slot === main.slot && bindings[i].modes.includes('paper'));
+    if (paper.length > 1) {
+      const starts = paper.slice(0, 2).map(s => s.start);
+      const get = (generation, extra) => request('kid/textbook/tool', {
+        b, generation, id: main.id, page: main.page, slot: main.slot, mode: 'paper', starts: starts.join(','), ...extra,
+      });
+      const pack = await get(c, { known: script.sha256 });
+      assert.equal(pack.source, undefined);
+      assert.deepEqual(pack.grants.map(g => g.start), starts);
+      assert.ok(pack.grants.every(g => g.programTicket));
+      assert.equal(new Set(pack.grants.map(g => g.programTicket)).size, starts.length);
+      const prior = await get(a);
+      assert.equal(prior.source, original.source);
+      assert.ok(prior.grants.every(g => !g.programTicket));
+      for (const bad of [{ starts: starts[0] + ',99999' }, { starts: starts[0] + ',' + starts[0] },
+        { start: starts[0] }, { mode: 'guide' }, { slot: 'judge' }]) await assert.rejects(get(c, bad), /tool 404/);
+    }
     const old = await tool(a);
     assert.ok(old.source === original.source && !old.programTicket);
     await visit();

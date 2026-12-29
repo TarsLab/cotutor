@@ -185,12 +185,15 @@ try {
     }
     if (url.pathname !== '/api/kid/textbook/tool') return route.abort();
     calls.push(Object.fromEntries(q));
-    const n = Number(q.get('start'));
+    const starts = q.get('starts')?.split(',').map(Number);
+    const n = starts?.[0] ?? Number(q.get('start'));
     if (n === 7) return route.fulfill({ status: 403 });
     const code = n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
       n >= 12 ? treeSource : n === 8 ? '()=>({state:{},shapes:[{kind:"html"}]})' : n === 9 ? '()=>{for(;;){}}' : source;
     const sha256 = createHash('sha256').update(code).digest('hex');
-    const json = { sha256, bytes: Buffer.byteLength(code), programTicket: 'ticket-' + n };
+    const json = { sha256, bytes: Buffer.byteLength(code), ...(starts
+      ? { grants: starts.map(start => ({ start, programTicket: 'ticket-' + start })) }
+      : { programTicket: 'ticket-' + n }) };
     if (sha256 !== q.get('known')) { sent++; json.source = code; }
     return route.fulfill({ json });
   });
@@ -322,7 +325,7 @@ try {
   await row(0).getByText('再试1').waitFor();
   assert.equal(await row(1).locator('[aria-pressed="true"]').count(), 2);
   assert.deepEqual(await page.evaluate(() => window.answers), { 1:[[[1,0]]], 2:[[[1,0]],[[2,0]]] });
-  assert.deepEqual(calls.filter(x => x.id === 'mixed').map(x => x.start).sort(), ['18','20','21']);
+  assert.deepEqual(calls.filter(x => x.id === 'mixed').map(x => x.starts), ['18,20,21']);
   assert.equal(await row(2).getByText('再试0').count(), 1);
   await row(3).locator('[data-paper-cell]').first().click();
   await row(3).getByRole('button', {name:'3',exact:true}).click();

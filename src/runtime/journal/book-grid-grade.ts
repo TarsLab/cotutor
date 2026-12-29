@@ -60,8 +60,10 @@ function receipt(rule: SquareRule, cell: string, ink: string, revision?: number)
 // 回退到旧稿时原笔仍可用，旧稿的交卷和回读都不带新控件版本。
 function receiptRevision(rule: SquareRule, cell: string, sheet: StoredBookInk) {
   const revision = sheet.answerEdits?.[cell]?.revision;
-  const plan = revision && mathLessonPlan(rule.zone);
-  return plan && mathSlot(plan, cell)?.part.answer ? revision : undefined;
+  if (!revision) return;
+  const plan = mathLessonPlan(rule.zone), field = plan && mathSlot(plan, cell);
+  const answer = field?.part.answer;
+  if (answer && (answer.views[0].kind !== 'place' || field.blank.kind === 'placeKeys')) return revision;
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {

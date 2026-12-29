@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.20",
+  "version": "0.6.21",
   "releaseNotes": [
-    "数学配对题可以点选或拖动连线，收起后再打开还能接着连"
+    "数学数位表支持按题加载，没写完的数可以收起后接着填"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

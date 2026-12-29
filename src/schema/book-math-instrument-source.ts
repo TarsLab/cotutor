@@ -48,5 +48,5 @@ export const instrumentPart = z.strictObject({
   const [slot] = answer.slots, [b] = blanks;
   if (ref.api !== 2 || coupled || blanks.length !== 1) return false;
   if (slot.codec === 'links@1') return matchesLinksBlank(answer, b);
-  return ref.modes.length === 1 && b.kind === 'ray' && b.start === slot.start && b.label === slot.label;
+  return slot.codec !== 'place@1' && ref.modes.length === 1 && b.kind === 'ray' && b.start === slot.start && b.label === slot.label;
 }, '普通小问有答格时须有试做模式，通用作答须由宿主独占答格且与声明一致');

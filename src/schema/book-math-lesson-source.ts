@@ -46,6 +46,12 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     }
     const slot = part.answer.slots[0], view = part.answer.views[0], rule = check?.rules[0], blank = part.blanks[0];
     if (!rule || rule.bind[0] !== slot.name) return;
+    if (slot.codec === 'place@1') {
+      if (view.kind !== 'place' || rule.op !== 'placeValue' || rule.bind.length !== part.blanks.length ||
+          rule.values.length !== rule.bind.length || rule.bind.some((name, j) => name !== view.bind[j])) return;
+      columns.push(...rule.values.map(value => [value]));
+      continue;
+    }
     if (slot.codec === 'links@1') {
       if (rule.op !== 'edgeSet' || view.kind !== 'links' || blank.kind !== 'links') return;
       // 教师表按原笔点号填写。用相同的解码器拦住自连、同组、重边、抢占和越界。
@@ -111,7 +117,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const values = columns[j], id = cells[fields[i][j]];
       if (!values?.length || !id) return '答格与核对依据不符';
       const onPage = printed.includes(id);
-      if (part.answer && onPage) return '通用作答须在独立答卷上完成';
+      if (part.answer && part.answer.views[0].kind !== 'place' && onPage) return '射线与配对须在独立答卷上完成';
       if (part.tool.kind !== 'instrument') {
         const issue = legacyBlankProblem(part, b, values, onPage);
         if (issue) return issue;

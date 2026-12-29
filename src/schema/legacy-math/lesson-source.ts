@@ -251,8 +251,16 @@ export const legacyPart = z.strictObject({
   tool.kind === 'longProduct' && (tool.paper === 'align' || tool.paper === 'digits'),
   '超过九格请用逐位竖式、格子乘法、整行数位表或可能性记录表')
   // 保留旧题图和独立试做，连线由宿主单独记录。旧问的判法和原格仍须通过原题校验。
-  .refine(p => !p.answer || !!p.instrument && !p.form && !p.calculator && !p.coupled &&
-    p.blanks.length === 1 && matchesLinksBlank(p.answer, p.blanks[0]), '通用配对必须与随书小问的原格一致')
+  .refine(({ answer, tool, instrument, form, calculator, coupled, blanks }) => {
+    if (!answer) return true;
+    if (!instrument || form || calculator || coupled) return false;
+    if (answer.views[0].kind !== 'place') return blanks.length === 1 && matchesLinksBlank(answer, blanks[0]);
+    return tool.kind === 'placeValue' && instrument.modes.length === 1 && blanks.length === answer.slots.length &&
+      answer.slots.every((s, i) => {
+        const b = blanks[i];
+        return s.codec === 'place@1' && s.label === b.label && s.entry === (b.kind === 'placeKeys' ? b.entry : b.kind);
+      });
+  }, '通用作答必须与随书小问的原格一致')
   .refine(p => p.blanks.length > 0 || !p.instrument?.modes.some(mode => mode === 'paper'), '观察问不能申请答卷试做');
 
 export function legacyProblem(parts: MathPart[], i: number, demo: string[], keys: string[][], speech: string) {

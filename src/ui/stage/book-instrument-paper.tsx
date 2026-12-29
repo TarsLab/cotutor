@@ -45,6 +45,7 @@ export function Formula({ text }: { text: string }) {
 const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   ray: () => import('./math-paper/ray.tsx'),
   links: () => import('./math-paper/match.tsx'),
+  place: () => import('./math-paper/place.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 
@@ -56,7 +57,7 @@ export function paperFields(plan: MathLessonPlan, groups: string[][]) {
   rows.forEach(({ answer }, group) => {
     if (!answer) return;
     const { complete } = views.loaded.get(answer.views[0].kind)!;
-    checks.set(groups[group][0], ink => complete(ink, answer.slots[0]));
+    answer.slots.forEach((slot, index) => checks.set(groups[group][index], ink => complete(ink, slot)));
   });
   return { actions, checks, draft: () => false, digit: () => false };
 }
@@ -97,11 +98,15 @@ export interface RowExtras {
   after?: ReactNode;
 }
 
-export function InstrumentRow({ input, part, group, count, typing, setTyping, extras }: Typing &
+export function InstrumentRow({ input, part, group, count, typing, setTyping, extras: legacy }: Typing &
   { input: Props; part: MathPart; group: number; count: number; extras?: RowExtras }) {
   const { plan, disabled, voice, groups, at, field, crop, sy, editAnswer } = input;
   const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
   const image = part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>;
+  const view = part.answer?.views[0], module = view && views.loaded.get(view.kind)!;
+  const row = { input, part, group, ids: groups[group] };
+  const extras: RowExtras | undefined = module && 'before' in module
+    ? { before: module.before(row), fields: module.fields(row) } : legacy;
   function control(id: string, index: number, blank: MathBlank) {
     const custom = extras?.control?.(id, blank);
     if (custom !== undefined) return custom;
@@ -112,9 +117,9 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
     return field(group, index);
   }
   function fields() {
-    if (part.answer) {
+    if (part.answer && module && 'Control' in module) {
       const { views: [view], slots: [slot] } = part.answer;
-      const { Control } = views.loaded.get(view.kind)!;
+      const { Control } = module;
       const id = groups[group][0];
       return <Control key={id} {...{ id, slot, view, disabled }} ink={at(id)}
         edit={editAnswer && (() => editAnswer(id))} change={ink => input.change(id, ink)}/>;
@@ -132,7 +137,7 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
       </div>;
     })}</div>;
   }
-  return <section data-group={group} className="bk-paper-row">
+  return <section data-group={group} data-answer-view={view?.kind} className="bk-paper-row">
     <div className="bk-math-prompt">
       {count > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>

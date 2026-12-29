@@ -5,6 +5,7 @@
 import type { MathPart } from '../../schema/book-math-part.ts';
 import type { Answer } from '../../schema/book-answer.ts';
 import type { BookInk } from '../../schema/index.ts';
+import type { Row } from './math-paper/types.ts';
 
 export const answerViews = (part: MathPart) => part.answer?.views.map(v => v.kind) ?? [];
 
@@ -24,10 +25,14 @@ export interface AnswerProps {
   edit?(): void;
   change(ink: BookInk['ink']): void;
 }
-export interface AnswerControl {
-  Control: (props: AnswerProps) => React.ReactNode;
+// 共用一张数位表的槽按整行显示，普通手写和选项可以继续交还给宿主。交卷仍逐格判断。
+export type AnswerRow = Pick<Row, 'input' | 'part' | 'group' | 'ids'>;
+export type AnswerControl = {
   complete: (ink: BookInk['ink'], slot: AnswerProps['slot']) => boolean;
-}
+} & ({ Control: (props: AnswerProps) => React.ReactNode } | {
+  before(row: AnswerRow): React.ReactNode;
+  fields(row: AnswerRow): React.ReactNode;
+});
 
 export function paperFeatures<K extends string, T>(modules: Record<K, () => Promise<T>>, names: (part: MathPart) => K[]) {
   const loaded = new Map<K, T>();

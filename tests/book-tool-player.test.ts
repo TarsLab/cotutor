@@ -185,13 +185,22 @@ assert.equal(paperMode([...mixed, ...matches]), 'legacy');
 assert.ok(instrumentPaper([...mixed, ...matches]));
 assert.deepEqual([...matches, ...withTable].flatMap(paperCapabilities), ['table']);
 assert.deepEqual([...matches, previous, ...rays].flatMap(answerViews), ['links', 'links', 'ray', 'ray']);
-let loads = 0, linkLoads = 0;
+const places: MathPart[] = [{
+  ...question('placeValue', ['placeKeys'], false), tool: { kind: 'placeValue', mode: '写数', reading: '十' },
+  blanks: [{ kind: 'placeKeys', entry: '写数', label: '写数' }],
+  answer: { version: 1, slots: [{ name: 'p1', codec: 'place@1', entry: '写数', label: '写数' }],
+    views: [{ kind: 'place', bind: ['p1'] }] },
+}];
+assert.deepEqual(places.flatMap(paperCapabilities), []);
+assert.equal(paperMode(places), 'basic');
+let loads = 0, linkLoads = 0, placeLoads = 0;
 const controls = paperFeatures({
   ray: async () => {
     if (++loads === 1) throw Error('中断');
     return '画射线';
   },
   links: async () => { linkLoads++; return '连线'; },
+  place: async () => { placeLoads++; return '数位表'; },
 }, answerViews);
 const existing = [...mixed, question('protractor', ['ray'], true)];
 await controls.preload(existing);
@@ -212,4 +221,8 @@ assert.ok(controls.ready([...matches, ...rays]));
 assert.equal(controls.loaded.get('links'), '连线');
 await controls.preload([...matches, ...withTable]);
 assert.equal(linkLoads, 1);
+assert.equal(placeLoads, 0);
+await controls.preload([...places, ...places, ...matches]);
+assert.equal(controls.loaded.get('place'), '数位表');
+assert.equal(placeLoads, 1);
 assert.equal(loads, 2);

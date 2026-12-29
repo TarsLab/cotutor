@@ -127,9 +127,8 @@ export function instrumentPaper(parts: readonly MathPart[]) {
 }
 
 // 这些旧版题面在图上完成整行，不能再添普通答格。
-export function embedded({ tool, blanks }: MathPart) {
+export function embedded({ tool }: MathPart) {
   switch (tool.kind) {
-    case 'placeValue': return blanks[0]?.kind === 'placeKeys' || tool.mode === '数位' || tool.mode === '单位';
     case 'cubeViews': return tool.mode === '出题';
     case 'spinDial': return tool.task.item === '花瓣' && tool.task.number === 1;
     case 'cashBook': case 'decimalPuzzle': case 'chanceTable': case 'numberWorkshop':

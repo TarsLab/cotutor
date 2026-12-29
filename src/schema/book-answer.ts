@@ -3,6 +3,8 @@
  * 一槽一格。ray@1 从正右或正左起，沿上半圆作图。ray@2 可旋转半圆尺，起边与读数方向共同确定尺面。
  * 两者原笔和 rayDirection 都是从正右逆时针数的绝对方向。声明不含目标角，核对表单独交给家庭服务。
  * links@1 是两组等长的一一配对。按 dots 从 1 编号，前 split 个点为第一组。edgeSet 不计方向和顺序。
+ * place@1 一问一至四格，按原格顺序连续绑定。共用数位表的公开题面，键盘格保留逐键原笔，
+ * 手写与选择仍按各自的方式输入。placeValue 每格给一个依据，由整题核对再验算。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
@@ -11,6 +13,7 @@ import type { PackedZone, ZonePack } from './zone-pack.ts';
 export const ANSWER_MIN_VERSION = '0.6.18';
 export const ROTATED_RAY_MIN_VERSION = '0.6.19';
 export const LINKS_MIN_VERSION = '0.6.20';
+export const PLACE_MIN_VERSION = '0.6.21';
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
 const direction = z.int().min(0).max(359);
@@ -32,12 +35,24 @@ const linksSlot = z.strictObject({ name, codec: z.literal('links@1'), ...graph }
     dots.every(({ x, y }, i) => dots.slice(0, i).every(p => Math.hypot(x - p.x, y - p.y) >= 60)),
     '配对图须有两组等长且可区分的点');
 const linksView = z.strictObject({ kind: z.literal('links'), bind });
-export const AnswerSchema = z.strictObject({
+const singleAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([z.union([raySlot, linksSlot])]), views: z.tuple([z.union([rayView, linksView])]),
 }).refine(({ slots: [s], views: [v] }) => v.bind[0] === s.name &&
   (s.codec === 'links@1' ? v.kind === 'links' : v.kind === 'ray' && (s.codec === 'ray@2' || s.start === (v.clockwise ? 180 : 0))),
   '控件须引用本问对应类型的格，水平尺须从对应的零刻度起读');
+const placeSlot = z.strictObject({
+  name, codec: z.literal('place@1'), label, entry: z.enum(['读数', '写数', '数数', '自选', 'digits', 'choice']),
+});
+const placeBind = z.array(name).min(1).max(4).refine(names => new Set(names).size === names.length);
+const placeView = z.strictObject({ kind: z.literal('place'), bind: placeBind });
+const placeAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([placeSlot]).rest(placeSlot), views: z.tuple([placeView]),
+}).refine(({ slots, views: [{ bind }] }) => slots.length === bind.length && slots.every((s, i) => s.name === bind[i]),
+  '数位表须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type PlaceSlot = z.infer<typeof placeSlot>;
+export type PlaceView = z.infer<typeof placeView>;
 export type RaySlot = z.infer<typeof raySlot>;
 export type RayView = z.infer<typeof rayView>;
 export type LinksSlot = z.infer<typeof linksSlot>;
@@ -49,13 +64,16 @@ export const AnswerCheckSchema = z.strictObject({
   rules: z.tuple([z.discriminatedUnion('op', [
     z.strictObject({ op: z.literal('rayDirection'), bind, direction }),
     z.strictObject({ op: z.literal('edgeSet'), bind, edges: z.array(z.tuple([point, point])).min(1).max(6) }),
+    z.strictObject({ op: z.literal('placeValue'), bind: placeBind,
+      values: z.array(z.string().trim().min(1).max(68).regex(/^[^\r\n]+$/)).min(1).max(4) })
+      .refine(r => r.values.length === r.bind.length, '数位表每格须有一个依据'),
   ])]),
 });
 export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 
 // 按能力首次可用的版本从低到高排列。单问和合册取同一张表，制稿入口不引入升级程序。
-const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION] as const;
-const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2 } as const;
+const versions = [ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION] as const;
+const level = { 'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];
 }

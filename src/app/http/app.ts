@@ -1265,10 +1265,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
         { page, zone: matches[0], start: starts, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
       if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book') || !await enabled()) return missing;
-      const ticket = (start: number) => programHealth.issue(ws, { active, revision: entry.revision,
-        book: { source, zone: JSON.stringify([page, id, start, slot, mode]) } });
-      const access = starts.length === 1 ? { programTicket: await ticket(starts[0]) } :
-        { grants: await Promise.all(starts.map(async start => ({ start, programTicket: await ticket(start) }))) };
+      const tickets = await programHealth.issueTools(ws, { active, revision: entry.revision, source },
+        starts.map(start => JSON.stringify([page, id, start, slot, mode])));
+      const access = starts.length === 1 ? { programTicket: tickets?.[0] } :
+        { grants: starts.map((start, i) => ({ start, programTicket: tickets?.[i] })) };
       return { status: 200, cacheControl: 'no-store', json: { sha256: entry.sha256, bytes: entry.bytes,
         ...(entry.sha256 !== q.get('known') && { source: entry.source }), ...access } };
     }

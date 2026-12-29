@@ -23,40 +23,56 @@ export function checkGuideFiles(ws: Workspace, source: string) {
 }
 
 type Verified = { active: string; revision: number; book?: { source: string; zone: string } };
-type Ticket = Verified & { root: string; expires: number; used: boolean };
+type Ticket = Verified & { root: string; expires: number };
+const position = (t: Ticket) => JSON.stringify([t.root, t.active, t.revision, t.book?.source, t.book?.zone]);
 
 export function programRecovery(now = Date.now, recover = recoverGuide) {
-  const tickets = new Map<string, Ticket>();
+  // 一次开卷就可能发出 46 张票据。首报只记位置和有效期，不能被重开时新发的票据挤掉。
+  const tickets = new Map<string, Ticket>(), failures = new Map<string, number>();
   function prune() {
     const at = now();
     for (const [key, item] of tickets) if (item.expires <= at) tickets.delete(key);
+    for (const [key, expires] of failures) if (expires <= at) failures.delete(key);
+  }
+  async function current(ws: Workspace, active: string, source: string) {
+    if (ws.sandbox) return false;
+    const dir = await activeZoneDir(installedZonesDir(ws.root, source)).catch(() => undefined);
+    return dir === active;
+  }
+  function issue(ws: Workspace, verified: Verified) {
+    if (tickets.size >= 64) tickets.delete(tickets.keys().next().value!);
+    const key = randomUUID();
+    tickets.set(key, { ...verified, root: ws.root, expires: now() + 10 * 60_000 });
+    return key;
   }
   return {
     async issue(ws: Workspace, verified: Verified) {
-      if (ws.sandbox) return;
-      const active = await activeZoneDir(installedZonesDir(ws.root, verified.book?.source ?? MATH_2B_SOURCE)).catch(() => undefined);
-      if (active !== verified.active) return;
+      if (!await current(ws, verified.active, verified.book?.source ?? MATH_2B_SOURCE)) return;
       prune();
-      if (tickets.size >= 64) tickets.delete(tickets.keys().next().value!);
-      const key = randomUUID();
-      tickets.set(key, { ...verified, root: ws.root, expires: now() + 10 * 60_000, used: false });
-      return key;
+      return issue(ws, verified);
+    },
+    async issueTools(ws: Workspace, { active, revision, source }: Pick<Verified, 'active' | 'revision'> & { source: string }, zones: string[]) {
+      if (!await current(ws, active, source)) return;
+      prune();
+      return zones.map(zone => issue(ws, { active, revision, book: { source, zone } }));
     },
     async report(ws: Workspace, key: string) {
       if (ws.sandbox) return;
       prune();
       const item = tickets.get(key);
-      if (!item || item.used || item.root !== ws.root) return;
-      const { active, revision } = item;
-      const same = (other: Ticket) => other.root === ws.root && other.active === active && other.revision === revision &&
-        other.book?.zone === item.book?.zone && other.book?.source === item.book?.source;
-      if (![...tickets.values()].some(other => other.used && same(other))) {
-        item.used = true;
+      if (!item || item.root !== ws.root) return;
+      tickets.delete(key);
+      const at = position(item);
+      if (!failures.delete(at)) {
+        if (failures.size >= 64) failures.delete(failures.keys().next().value!);
+        failures.set(at, item.expires);
         return;
       }
       // 先作废这一批票据，两个同时到达的请求不能让同一故障连续回退。
-      for (const [id, other] of tickets) if (same(other)) tickets.delete(id);
-      await recover(ws, item.book?.source ?? MATH_2B_SOURCE, { active, kind: item.book ? 'book' : 'program', revision });
+      for (const [id, other] of tickets) if (position(other) === at) tickets.delete(id);
+      await recover(ws, item.book?.source ?? MATH_2B_SOURCE, {
+        active: item.active, kind: item.book ? 'book' : 'program', revision: item.revision,
+      });
     },
   };
 }

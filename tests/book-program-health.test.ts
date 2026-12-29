@@ -70,6 +70,37 @@ try {
   assert.deepEqual(restored.at(-1), { ...current, kind: 'book' });
   assert.equal(restored.length, 2);
 
+  // 大卷连续打开两次，第二批未用票据会挤掉第一批中的早期票据。已经上报的首问故障应另行保留。
+  const positions = (kind: string, count: number) =>
+    Array.from({ length: count }, (_, start) => JSON.stringify([87, '87-1.3', start, kind, kind]));
+  const version = { ...current, source: record.source };
+  assert.equal(await health.issueTools(sandbox, version, positions('answer', 2)), undefined);
+  assert.equal(await health.issueTools(ws, { ...version, active: previous.active }, positions('answer', 2)), undefined);
+  const wide = async () => {
+    const keys = [...(await health.issueTools(ws, version, positions('answer', 26)))!,
+      ...(await health.issueTools(ws, version, positions('paper', 20)))!];
+    assert.equal(new Set(keys).size, 46);
+    return keys;
+  };
+  const opened = await wide();
+  await health.report(ws, opened[0]);
+  const reopened = await wide();
+  await health.report(ws, opened[0]);
+  await health.report(ws, reopened[1]);
+  await health.report(ws, reopened[26]);
+  assert.equal(restored.length, 2, '旧票据、相邻小问或同问的另一用途不能凑足两次');
+  await health.report(ws, reopened[0]);
+  assert.equal(restored.length, 3, '两次开卷的首问都报错应触发恢复');
+  await health.report(ws, reopened[0]);
+  assert.equal(restored.length, 3);
+
+  await health.report(ws, (await question('expired'))!);
+  clock += 10 * 60_000;
+  await health.report(ws, (await question('expired'))!);
+  for (let i = 0; i < 64; i++) await health.report(ws, (await question('different-' + i))!);
+  await health.report(ws, (await question('expired'))!);
+  assert.equal(restored.length, 3, '首报也要过期，且只保留最近 64 个独立位置');
+
   const pdf = process.env.COTUTOR_TEST_PROGRAM_PDF, folder = process.env.COTUTOR_TEST_PROGRAM_DIR;
   if (pdf || folder) {
     assert.ok(pdf && folder);

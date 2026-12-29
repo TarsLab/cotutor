@@ -104,7 +104,9 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     if (entering || !thread || button || lecture || body.practice !== undefined || text || !photos?.length)
       return reject(400, 'bad_request');
     const door = today.messages.find(m => m.job === thread);
-    if (!door?.enter || door.base !== 'homework' || !door.activity) return reject(400, 'bad_request');
+    // 直接带孩子第一句话进入的作业话题没有单独的 enter 记录，核对话题首轮和当前作业本。
+    if (door?.from !== 'kid' || door.thread !== thread || door.base !== 'homework' || !door.activity ||
+      door.lecture || door.eval || door.replayOf) return reject(400, 'bad_request');
     const act = await readActivity(ws, tutor, door.activity.name);
     if (act?.base !== 'homework' || act.answers !== 'direct' || !act.tutor) return reject(400, 'bad_request');
     const lesson = await readLesson(ws, tutor, date, thread);

@@ -1,5 +1,5 @@
 /**
- * 作业本「直接给答案」从拍照到下次正常检查。用假老师验证按本批张号落笔，故意在同一句里夹带请说和记忆，
+ * 作业本「直接给答案」从拍照到手动切回普通检查。用假老师验证按本批张号落笔，故意在同一句里夹带请说和记忆，
  * 确认不会让孩子被动跟读，也不把示范写成孩子的表现。认图和模型都不连外网。
  */
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -93,7 +93,7 @@ try {
     check('整页超过八项不丢，长答案在右列续行', slots.filter(x => x.column === 'label').length === 16 &&
       slots.filter(x => x.column === 'answer').length > 16 && slots[1].item.kind === 'write' && slots[1].item.text === '10');
     const normal = await send([await photo()], false);
-    check(tutor + ' 下次拍照恢复普通检查，误写的答不落笔', normal.section && sectionActs(normal.section).map(a => a.k).join() === '请' &&
+    check(tutor + ' 手动切回普通检查，误写的答不落笔', normal.section && sectionActs(normal.section).map(a => a.k).join() === '请' &&
       !lessonStrip(await readLesson(ws, tutor, date, thread)));
     directReply = '我写好了。[[答 1 1 @132,175 3]][[答 2 2 @402,175 4]][[答 2 3 @402,175 这里放不下这么长的句子。]]';
     const batch = [await photo(), await photo()];
@@ -126,6 +126,15 @@ try {
       check('老师忙时排队的照片不会被紧接着的追问合并掉', received.join() === '上一道,answers,这题怎么想');
     }
   }
+  // 有些话题进门就带了第一句，之后从首页续进同一本作业。
+  const tutor = 'chinese-tutor';
+  const start = await ctx.runner.send(tutor, { from: 'kid', text: '看一下作业', activity: { name: '检查作业', params: {} }, newThread: true, live: {} });
+  await start.done;
+  const r = await kidSend(ctx, tutor, { text: '', thread: start.thread, action: 'answers', photos: [await photo()] });
+  for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await delay(25);
+  await ctx.runner.flush();
+  const sent = (await readIndex(ws, tutor, date)).messages.find(m => m.job === r.json.job);
+  check('从孩子第一句话开始的检查作业也能续拍交答案', r.status === 202 && sent?.result === 'ok' && sent.action === 'answers' && sent.thread === start.thread, JSON.stringify(r));
 } finally {
   await teacher.close();
   rmSync(home, { recursive: true, force: true });

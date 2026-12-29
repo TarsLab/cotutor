@@ -69,6 +69,9 @@ export function checkLessonChunks(raw) {
   checkControls('actions', '操作控件', extensions);
   // 转向图、三角形举例和成绩排名只复用轮廓或排卡，不应同时加载叠图、分类和计量排序。
   checkControls('select', '选择控件', extensions);
+  // 小数预览共享数字图元。抄表与分组共享原格排法，不应经统计试做带入其他题的表头。
+  checkControls('mark', '标记控件', extensions);
+  checkControls('layout', '答格排版', extensions);
   const treasure = entryOf('book-math-treasure-plan');
   for (const file of reachable(raw, treasure)) {
     if (raw[file].inputs['src/ui/stage/book-math-campus-map.tsx']?.bytesInOutput)

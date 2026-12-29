@@ -11,7 +11,7 @@ import { actionLayouts } from '../../../schema/book-math-actions.ts';
 import { columnLayout } from '../../../schema/book-math-columns.ts';
 import { longPairs } from '../../../schema/book-math-network.ts';
 import { hasFractionPair } from '../book-paper-mode.ts';
-import { actionNames, controlSideRoom, previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
+import { actionNames, controlSideRoom, layoutNames, markNames, previewNames, selectNames, shapeNames, wideColumn, widePreview } from '../book-paper-features.ts';
 
 const native = {
   trials: [
@@ -66,22 +66,15 @@ function nativeInput(part: MathPart) {
 function layout(part: MathPart): PaperCapability | undefined {
   const t = part.tool;
   if (columnLayout(t)) return 'columns';
-  switch (t.kind) {
-    case 'statTable': if (t.from !== undefined) return 'layout'; break;
-    case 'frequency': if (t.ask === '分组' || t.ask === '合计') return 'layout'; break;
-    case 'operationLaw': if (!t.numbers && !t.decimal) return 'layout'; break;
-    case 'topicTree': case 'cageTable': return 'layout';
-    case 'fraction': if (hasFractionPair(part)) return 'pairs'; break;
-  }
+  if (layoutNames(part).length) return 'layout';
+  if (t.kind === 'fraction' && hasFractionPair(part)) return 'pairs';
 }
 
-function control(blank: MathBlank, tool: MathTool): PaperCapability | undefined {
+function control(blank: MathBlank): PaperCapability | undefined {
   switch (blank.kind) {
     case 'longDigits': return 'calculator';
     case 'links': return 'links';
     case 'members': case 'integers': case 'serial': case 'strides': case 'trip': case 'fleet': return 'numbers';
-    case 'rankCards': if (tool.kind === 'runningScores') return 'mark'; break;
-    case 'choice': if (tool.kind === 'regroup' || tool.kind === 'decimalProduct' && tool.mode === '点位') return 'mark'; break;
   }
 }
 
@@ -96,7 +89,8 @@ export function paperCapabilities(part: MathPart): PaperCapability[] {
   add(layout(part));
   if (part.calculator) add('calculator');
   if (shapeNames(part).length) add('shapes');
-  for (const blank of part.blanks) add(control(blank, part.tool));
+  if (markNames(part).length) add('mark');
+  for (const blank of part.blanks) add(control(blank));
   return [...modes];
 }
 

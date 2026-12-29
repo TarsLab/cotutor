@@ -1,5 +1,5 @@
 /** 学合并时把原表的数据逐项移进指定行或列。自己做时只给原始数据，读表可交叉标记行列。 */
-import { useState,type ReactNode } from 'react';
+import { useState } from 'react';
 import { statSheets,type StatTable } from '../../schema/book-math-stat-table.ts';
 import './book-math-stat-table.css';
 const ink='#1c4252',teal='#0d7267';
@@ -42,25 +42,6 @@ export function StatTablePicture({tool:t,step,fraction}:{tool:StatTable;step:num
       })}
     </>}
   </g>;
-}
-/** 小窗口重新排同一份题设，不把别组的数据或合并表的示范带到这一问。 */
-export function StatSource({tool:t,children}:{tool:StatTable;children:ReactNode}){
-  const row=t.rows[t.from!];
-  return <div className="bk-stat-source">
-    {children}
-    <div><div>{row.name}的原始数据</div>
-      {t.items.map((item,i)=><span key={i}>{item} {row.values[i]}</span>)}
-    </div>
-  </div>;
-}
-/** 以项目为一格，把项目名与笔迹框绑在一起。窄屏从整行切成小组，标签跟着格子换行。 */
-export function StatFields({title,items,field,vertical}:{
-  title:string;items:string[];field(i:number):ReactNode;vertical?:boolean;
-}){
-  return <div className="bk-stat-fields" data-orientation={vertical?'column':'row'}>
-    <div>{title}</div>
-    <div data-items={items.length}>{items.map((item,j)=><div key={j}><span>{item}</span>{field(j)}</div>)}</div>
-  </div>;
 }
 export function StatTableLab({tool:t}:{tool:StatTable}){
   const [group,selectGroup]=useState(-1),[item,selectItem]=useState(-1);

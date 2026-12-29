@@ -49,11 +49,20 @@ export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[
     if (!rule || rule.bind[0] !== slot.name) return;
     if (slot.codec === 'place@1' || slot.codec === 'columns@1' || slot.codec === 'drawing@1' ||
         slot.codec === 'shapes@1' || slot.codec === 'table@1' || slot.codec === 'preview@1' || slot.codec === 'actions@1' ||
-        slot.codec === 'select@1') {
+        slot.codec === 'select@1' || slot.codec === 'mark@1' || slot.codec === 'layout@1') {
       if (!('values' in rule)) return;
       if (rule.bind.length !== part.blanks.length || rule.values.length !== rule.bind.length ||
           rule.bind.some((name, j) => name !== view.bind[j] || name !== slots[j]?.name)) return;
-      if (rule.op === 'selectValues') {
+      if (rule.op === 'markValues' || rule.op === 'layoutValues') {
+        const kind = rule.op === 'markValues' ? 'mark' : 'layout';
+        if (!('layout' in view) || view.kind !== kind || view.layout !== part.tool.kind || slot.codec !== kind + '@1') return;
+        // 配对首步可以任选，但小计和总数必须出自同一次选择。总数相同也要逐组保留。
+        const paired = part.tool.kind === 'regroup';
+        if (!!part.coupled !== paired || paired && blank.kind !== 'choice') return;
+        const count = paired && blank.kind === 'choice' ? blank.choices.length : 1;
+        if (rule.values.some(v => v.length !== count)) return;
+        columns.push(...rule.values);
+      } else if (rule.op === 'selectValues') {
         if (slot.codec !== 'select@1' || view.kind !== 'select' || view.layout !== part.tool.kind) return;
         // 自选若干组线段的多解只在一个格里。转盘才允许方向和角度各有两项，并按相同下标核对。
         const alternatives = part.tool.kind === 'edgeSort' && part.tool.want !== undefined;

@@ -55,6 +55,8 @@ const views = paperFeatures<AnswerProps['view']['kind'], AnswerControl>({
   preview: () => import('./math-paper/preview.tsx'),
   actions: () => import('./math-paper/actions.tsx'),
   select: () => import('./math-paper/select.tsx'),
+  mark: () => import('./math-paper/mark.tsx'),
+  layout: () => import('./math-paper/layout.tsx'),
 }, answerViews);
 export const { ready, preload } = views;
 
@@ -126,6 +128,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
     write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
   const extras = extensions?.(row);
   const layout = module && !('Control' in module) ? module : undefined;
+  const wrapped = image && (layout?.crop ? layout.crop(row, image) : extras?.crop ? extras.crop(image) : image);
   function control(id: string, index: number, blank: MathBlank) {
     const custom = layout?.control ? layout.control(row, id, blank) : extras?.control?.(id, blank);
     if (custom !== undefined) return custom;
@@ -162,7 +165,7 @@ export function InstrumentRow({ input, rows, group, typing, setTyping, extension
       {rows.length > 1 && <span className="bk-math-index">{group + 1}</span>}
       <span><Formula text={part.prompt}/></span>
     </div>
-    {image && (extras?.crop ? extras.crop(image) : image)}
+    {wrapped}
     {extras?.before}
     {layout?.before?.(row)}
     {spec?.modes.some(m => m === 'paper') &&

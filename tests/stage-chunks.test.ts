@@ -11,6 +11,8 @@ import { tableLayouts } from '../src/schema/book-math-table.ts';
 import { previewLayouts } from '../src/schema/book-math-preview.ts';
 import { actionLayouts } from '../src/schema/book-math-actions.ts';
 import { selectLayouts } from '../src/schema/book-math-select.ts';
+import { markLayouts } from '../src/schema/book-math-marks.ts';
+import { fieldLayouts } from '../src/schema/book-math-layout.ts';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -61,7 +63,16 @@ const lessons = {
   'cage.js': entry('book-math-cage', 'legs.js'),
   'courier.js': entry('book-math-courier'),
   'legs.js': entry('leg-count'),
-  'layout.js': entry('math-paper/layout', 'legs.js'),
+  'layout.js': { ...entry('math-paper/layout'), imports: [
+    { path: 'tally.js', kind: 'dynamic-import' }, { path: 'source.js', kind: 'dynamic-import' },
+    { path: 'cage-table.js', kind: 'dynamic-import' },
+  ] },
+  'tally.js': entry('book-math-frequency-fields', 'stat.js'),
+  'source.js': entry('book-math-stat-source', 'stat.js'),
+  'stat.js': entry('book-math-stat-fields'),
+  'cage-table.js': entry('book-math-cage-table', 'legs.js'),
+  'trials.js': entry('math-paper/trials', 'read.js'),
+  'read.js': entry('book-math-stat-table'),
   'select.js': { ...entry('math-paper/select'), imports: [
     { path: 'overlay.js', kind: 'dynamic-import' }, { path: 'turn.js', kind: 'dynamic-import' },
     { path: 'rank.js', kind: 'dynamic-import' },
@@ -71,7 +82,10 @@ const lessons = {
   'spin.js': entry('book-math-spin-shape'),
   'rank.js': entry('book-math-metric-rank', 'list.js'),
   'list.js': entry('book-math-rank-list'),
-  'mark.js': entry('math-paper/mark', 'list.js'),
+  'mark.js': { ...entry('math-paper/mark'), imports: [
+    { path: 'list.js', kind: 'dynamic-import' }, { path: 'dot.js', kind: 'dynamic-import' },
+  ] },
+  'dot.js': entry('book-math-decimal-dot'),
   'columns.js': entry('math-paper/columns'),
   'ray.js': entry('math-paper/ray', 'scale.js'),
   'scale.js': entry('book-math-scale'),
@@ -129,9 +143,23 @@ for (const [file, target] of [['select.js', 'overlay.js'], ['turn.js', 'overlay.
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
     'via.js': entry('shared-control', target) }), /提前加载了选择控件/);
 }
+// 点位、排名及统计行只按当前答卷加载。旧统计试做也不能带入抄表的来源。
+assert.throws(() => checkLessonChunks({ ...lessons, 'mark.js': entry('math-paper/mark') }), /标记控件缺少按需入口/);
+assert.throws(() => checkLessonChunks({ ...lessons, 'layout.js': entry('math-paper/layout') }), /答格排版缺少按需入口/);
+for (const [file, target, error] of [
+  ['mark.js', 'dot.js', /提前加载了标记控件/], ['list.js', 'dot.js', /提前加载了标记控件/],
+  ['preview.js', 'dot.js', /提前加载了标记控件/], ['layout.js', 'source.js', /提前加载了答格排版/],
+  ['tally.js', 'source.js', /提前加载了答格排版/], ['trials.js', 'source.js', /提前加载了答格排版/],
+] as const) {
+  const feature = lessons[file];
+  const imports = [...feature.imports, { path: 'via.js', kind: 'import-statement' }];
+  assert.throws(() => checkLessonChunks({ ...lessons, [file]: { ...feature, imports },
+    'via.js': entry('shared-fields', target) }), error);
+}
 // 再检查真实入口。把其中一个动态导入改回静态，会令对应的子入口消失。
 for (const [name, layouts] of [['shapes', shapeLayouts], ['table', tableLayouts],
-  ['preview', previewLayouts], ['actions', actionLayouts], ['select', selectLayouts]] as const) {
+  ['preview', previewLayouts], ['actions', actionLayouts], ['select', selectLayouts],
+  ['mark', markLayouts], ['layout', fieldLayouts]] as const) {
   const module = 'src/ui/stage/math-paper/' + name + '.tsx';
   const built = buildSync({ entryPoints: [module], bundle: true, splitting: true, format: 'esm', outdir: 'out',
     write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });

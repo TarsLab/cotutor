@@ -7,12 +7,14 @@ import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teachi
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
 import type { SelectSlot, ActionSlot, PreviewSlot, ShapeSlot, TableSlot } from '../src/schema/book-answer.ts';
+import { markLayouts } from '../src/schema/book-math-marks.ts';
+import { fieldLayouts } from '../src/schema/book-math-layout.ts';
 import { selectLayouts, type SelectLayout } from '../src/schema/book-math-select.ts';
 import { actionLayouts, type ActionLayout } from '../src/schema/book-math-actions.ts';
 import { previewLayouts, type PreviewLayout } from '../src/schema/book-math-preview.ts';
 import { shapeEntries, shapeLayouts, type ShapeLayout } from '../src/schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../src/schema/book-math-table.ts';
-import { selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
+import { markNames, layoutNames, selectNames, actionNames, answerViews, controlSideRoom, drawingNames, paperFeatures, previewNames, shapeNames, tableNames } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, needsSideRoom, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -390,7 +392,7 @@ assert.deepEqual(actionMix.flatMap(actionNames), ['quantity', 'cage']);
 assert.deepEqual(actionMix.flatMap(paperCapabilities), ['layout', 'layout']);
 assert.equal(paperMode(actionMix), 'legacy');
 assert.ok(!instrumentPaper(actionMix));
-// 选择题的旧入口与声明共用布局。四上 110-3 的主题树继续走混排。
+// 选择题的旧入口与声明共用布局。四上 110-3 的旧主题树仍走混排。
 function selection(layout: SelectLayout, entries: SelectSlot['entry'][]): MathPart {
   const row = withTool(layout, {}, entries);
   const slots = entries.map((entry, i) => ({ name: 's' + (i + 1), codec: 'select@1', entry, label: row.blanks[i].label }));
@@ -419,6 +421,34 @@ assert.ok(instrumentPaper(selections));
 const selectMix = [question('topicTree', ['choice'], false), selection('edgeSort', ['edgeGroups'])];
 assert.deepEqual(selectMix.flatMap(paperCapabilities), ['layout']);
 assert.equal(paperMode(selectMix), 'legacy');
+// 两种声明同卷。原有试做不占统计格，带给定数的算式和小数验算不应取这些布局。
+const marks = [withTool('regroup', {}, ['choice', 'digits', 'digits']),
+  withTool('decimalProduct', { mode: '点位' }, ['choice']), withTool('runningScores', {}, ['rankCards'])];
+const layouts = [withTool('frequency', { ask: '分组' }, ['digits', 'digits'], true),
+  withTool('statTable', { from: 0 }, ['expression', 'digits']), withTool('operationLaw', {}, Array(4).fill('digits')),
+  withTool('topicTree', {}, ['choice', 'choice']), withTool('cageTable', {}, Array(6).fill('digits'))];
+assert.deepEqual(marks.flatMap(markNames), markLayouts);
+assert.deepEqual(layouts.flatMap(layoutNames), fieldLayouts);
+const others = [withTool('decimalProduct', { mode: '辨析' }, ['choice']), withTool('operationLaw', { numbers: [3,5] }, ['digits']),
+  withTool('operationLaw', { decimal: true }, ['decimalKeys']), withTool('frequency', { ask: '查等级' }, ['choice'], true),
+  withTool('statTable', {}, ['digits'], true), question('topicTree', [], false)];
+assert.deepEqual(others.flatMap(layoutNames), []);
+assert.deepEqual(others.flatMap(markNames), []);
+const combined = [...marks, ...layouts].map(old => {
+  const kind = markNames(old).length ? 'mark' : 'layout';
+  const slots = old.blanks.map(({kind: entry, label}, i) => ({name: 's' + i, codec: kind + '@1', entry, label}));
+  const views = [{kind, layout: old.tool.kind, bind: slots.map(s => s.name)}];
+  const now = {...old, answer: {version: 1, slots, views}} as MathPart;
+  assert.deepEqual(paperCapabilities(old), [kind]);
+  assert.deepEqual(paperCapabilities(now), []);
+  assert.equal(controlSideRoom(now), needsSideRoom(old));
+  assert.deepEqual(markNames(old), markNames(now));
+  assert.deepEqual(layoutNames(old), layoutNames(now));
+  return now;
+});
+assert.equal(paperMode([...combined, ...selections]), 'basic');
+assert.ok(instrumentPaper(combined));
+let markLoads = 0, layoutLoads = 0;
 let selectLoads = 0;
 let actionLoads = 0;
 let loads = 0, linkLoads = 0, placeLoads = 0, columnLoads = 0, drawingLoads = 0, shapeLoads = 0, tableLoads = 0, previewLoads = 0;
@@ -434,6 +464,8 @@ const controls = paperFeatures({
   shapes: async () => { shapeLoads++; return '填绘'; },
   table: async () => { tableLoads++; return '表格'; },
   preview: async () => { previewLoads++; return '联动预览'; },
+  mark: async () => { markLoads++; return '标记'; },
+  layout: async () => { layoutLoads++; return '版式'; },
   select: async () => { selectLoads++; return '选择'; },
   actions: async () => { actionLoads++; return '操作'; },
 }, answerViews);
@@ -504,6 +536,13 @@ await controls.preload(selectMix);
 await controls.preload(selections);
 assert.ok(controls.ready([...selectMix, ...selections]));
 assert.equal(selectLoads, 1);
+assert.deepEqual([markLoads, layoutLoads], [0, 0]);
+await controls.preload([combined[0]]);
+assert.ok(!controls.ready(combined));
+assert.deepEqual([markLoads, layoutLoads], [1, 0]);
+await controls.preload([...combined, ...selectMix]);
+assert.ok(controls.ready(combined));
+assert.deepEqual([markLoads, layoutLoads], [1, 1]);
 
 // 本卷加载过方格纸，下一卷仍须等三角尺备齐。一件加载失败可以重试，其他画板保持可用。
 const ruler = withTool('setSquare', {}, ['setLine']);

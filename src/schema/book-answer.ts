@@ -19,9 +19,13 @@
  * actionValues 每格一列。数量关系与算式可各有多种写法，自选路线按同一序号联判，拆分乘法按实切重算。
  * select@1 一至三格。图上单选、多选、线段分组和卡片排序均沿用原笔，后续选择和手写按原序绑定。
  * selectValues 每格一列。线段可有多种分组，旋转的方向与角度按同一序号配对，多选按题面顺序存成一个集合。
+ * mark@1 一至五格。首步配对、积的小数点、当轮与累计名次。markValues 每格一列，首步、小计、总数按相同下标配套。
+ * layout@1 二至九格。统计、运算律、主题树与列举表。layoutValues 每格一列一个值，自选数字举例时按实填验算。
  * 不按题号、程序名或讲解参数推导答案。增加编码、控件或运算要同时提高实际用到它的包的门槛。
  */
 import { z } from 'zod';
+import { MARK_LIMIT, markEntries, markLayouts } from './book-math-marks.ts';
+import { LAYOUT_LIMIT, layoutEntries, fieldLayouts } from './book-math-layout.ts';
 import { SELECT_LIMIT, selectEntries, selectLayouts } from './book-math-select.ts';
 import { ACTION_LIMIT, actionEntries, actionLayouts } from './book-math-actions.ts';
 import { PREVIEW_LIMIT, previewEntries, previewLayouts } from './book-math-preview.ts';
@@ -41,6 +45,7 @@ export const TABLE_MIN_VERSION = '0.6.25';
 export const PREVIEW_MIN_VERSION = '0.6.26';
 export const ACTIONS_MIN_VERSION = '0.6.27';
 export const SELECT_MIN_VERSION = '0.6.28';
+export const MARK_LAYOUT_MIN_VERSION = '0.6.29';
 export const COLUMN_LIMIT = 18;
 const name = z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,31}$/);
 const bind = z.tuple([name]);
@@ -71,7 +76,7 @@ const singleAnswer = z.strictObject({
 const placeSlot = z.strictObject({
   name, codec: z.literal('place@1'), label, entry: z.enum(['读数', '写数', '数数', '自选', 'digits', 'choice']),
 });
-const rowBind = (limit: number) => z.array(name).min(1).max(limit).refine(names => new Set(names).size === names.length);
+const rowBind = (limit: number, min = 1) => z.array(name).min(min).max(limit).refine(names => new Set(names).size === names.length);
 const placeBind = rowBind(4);
 function ordered({ slots, views }: { slots: { name: string }[]; views: { bind: string[] }[] }) {
   const { bind } = views[0];
@@ -143,8 +148,28 @@ const selectView = z.strictObject({ kind: z.literal('select'), layout: z.enum(se
 const selectAnswer = z.strictObject({
   version: z.literal(1), slots: z.tuple([selectSlot]).rest(selectSlot), views: z.tuple([selectView]),
 }).refine(ordered, '选择须按原格顺序逐一绑定');
-export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer]);
+const markSlot = z.strictObject({
+  name, codec: z.literal('mark@1'), label, entry: z.enum(markEntries),
+});
+const markBind = rowBind(MARK_LIMIT);
+const markView = z.strictObject({ kind: z.literal('mark'), layout: z.enum(markLayouts), bind: markBind });
+const markAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([markSlot]).rest(markSlot), views: z.tuple([markView]),
+}).refine(ordered, '标记须按原格顺序逐一绑定');
+const layoutSlot = z.strictObject({
+  name, codec: z.literal('layout@1'), label, entry: z.enum(layoutEntries),
+});
+const layoutBind = rowBind(LAYOUT_LIMIT, 2);
+const layoutView = z.strictObject({ kind: z.literal('layout'), layout: z.enum(fieldLayouts), bind: layoutBind });
+const layoutAnswer = z.strictObject({
+  version: z.literal(1), slots: z.tuple([layoutSlot]).rest(layoutSlot), views: z.tuple([layoutView]),
+}).refine(ordered, '版式须按原格顺序逐一绑定');
+export const AnswerSchema = z.union([singleAnswer, placeAnswer, columnAnswer, drawingAnswer, shapeAnswer, tableAnswer, previewAnswer, actionAnswer, selectAnswer, markAnswer, layoutAnswer]);
 export type Answer = z.infer<typeof AnswerSchema>;
+export type MarkSlot = z.infer<typeof markSlot>;
+export type MarkView = z.infer<typeof markView>;
+export type LayoutSlot = z.infer<typeof layoutSlot>;
+export type LayoutView = z.infer<typeof layoutView>;
 export type SelectSlot = z.infer<typeof selectSlot>;
 export type SelectView = z.infer<typeof selectView>;
 export type ActionSlot = z.infer<typeof actionSlot>;
@@ -186,6 +211,11 @@ export const AnswerCheckSchema = z.strictObject({
     z.strictObject({ op: z.literal('previewValues'), bind: previewBind, values: z.array(rowValues(32)).min(1).max(PREVIEW_LIMIT) })
       .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length),
         '预览每格须有一列依据，配套答案须等长'),
+    z.strictObject({ op: z.literal('markValues'), bind: markBind, values: z.array(rowValues(10)).min(1).max(MARK_LIMIT) })
+      .refine(r => r.values.length === r.bind.length && r.values.every(v => v.length === r.values[0].length && !v.includes('?')),
+        '标记每格一列，成套答案须等长且可辨认'),
+    z.strictObject({ op: z.literal('layoutValues'), bind: layoutBind, values: z.array(rowValues(1)).min(2).max(LAYOUT_LIMIT) })
+      .refine(r => r.values.length === r.bind.length && r.values.every(v => v[0] !== '?'), '每格须有一个可辨认的依据'),
     z.strictObject({ op: z.literal('selectValues'), bind: selectBind, values: z.array(rowValues(32)).min(1).max(SELECT_LIMIT) })
       .refine(r => r.values.length === r.bind.length, '选择题每格须有一列依据')
       .refine(r => r.values.every(column => !column.includes('?')), '问号表示无法辨认，不能单独作为选择题答案'),
@@ -201,10 +231,12 @@ export type AnswerCheck = z.infer<typeof AnswerCheckSchema>;
 const versions = [
   ANSWER_MIN_VERSION, ROTATED_RAY_MIN_VERSION, LINKS_MIN_VERSION, PLACE_MIN_VERSION, COLUMNS_MIN_VERSION,
   DRAWING_MIN_VERSION, SHAPES_MIN_VERSION, TABLE_MIN_VERSION, PREVIEW_MIN_VERSION, ACTIONS_MIN_VERSION, SELECT_MIN_VERSION,
+  MARK_LAYOUT_MIN_VERSION,
 ] as const;
 const level = {
   'ray@1': 0, 'ray@2': 1, 'links@1': 2, 'place@1': 3, 'columns@1': 4,
   'drawing@1': 5, 'shapes@1': 6, 'table@1': 7, 'preview@1': 8, 'actions@1': 9, 'select@1': 10,
+  'mark@1': 11, 'layout@1': 11,
 } as const;
 export function answerMinimum(answer: Answer) {
   return versions[level[answer.slots[0].codec]];

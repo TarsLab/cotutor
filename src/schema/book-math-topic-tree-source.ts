@@ -1,4 +1,5 @@
 /** 结构图每张卡片独立保存。按教师选定的整理角度逐支核对，演示中的例子和独立练习分开。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 
@@ -17,7 +18,7 @@ export function topicTreeProblem(t:TopicTree,blanks:MathBlank[],demo:string[],ke
   const all=new Set([t.root,...t.branches.flatMap(b=>[b.name,b.example])]);
   for(const [i,b] of blanks.entries()){
     if(b.kind!=='choice'||b.many||b.onPage||b.suffix||b.label.length>14||all.has(b.label)||
-       b.choices.join('|')!==names.join('|')||keys[i]?.length!==1||!names.includes(keys[i][0]))
+       !sameMathValues(b.choices,names)||keys[i]?.length!==1||!names.includes(keys[i][0]))
       return '每张新卡片单独选择一个分支，按图上顺序给出分支名';
     all.add(b.label);
   }

@@ -1,4 +1,5 @@
 /** 制作小数乘法题时校验每一步的倍数、部分积、点位、精度和回填。答卷不提供中间结果。 */
+import { sameMathValues } from './book-math-values.ts';
 import { z } from 'zod';
 import type { MathBlank } from './book-math-lesson.ts';
 import { decimalWork, multiplyDecimals, type DecimalProduct } from './book-math-decimal-product.ts';
@@ -30,7 +31,7 @@ export function decimalProductProblem(t: DecimalProduct, blanks: MathBlank[], de
   for (const [i, f] of w.fields.entries()) {
     const b = blanks[i];
     if (keys[i].length !== 1 || keys[i][0] !== f.value) return '请核对' + f.label;
-    const valid = f.type === '选择' ? b.kind === 'choice' && !b.many && b.choices.join() === f.choices?.join()
+    const valid = f.type === '选择' ? b.kind === 'choice' && !b.many && !!f.choices && sameMathValues(b.choices, f.choices)
       : f.type === '数字' ? b.kind === 'digits' : b.kind === 'decimalKeys' && b.mode === (f.type === '写法' ? '原样' : '等值');
     if (!valid) return '答格应与小数乘法的步骤相符';
   }

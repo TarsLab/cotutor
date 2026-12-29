@@ -1,4 +1,5 @@
 /** 三组同轮次、无并列的计分表。首轮只排一次，其后核对本轮、分组小计和累计名次。 */
+import { sameMathValues } from './book-math-values.ts';
 import {z} from 'zod';
 import type {MathBlank} from './book-math-lesson.ts';
 import {scoreWork,type RunningScores} from './book-math-running-scores.ts';
@@ -11,6 +12,6 @@ export const runningScoresTool=z.strictObject({kind:z.literal('runningScores'),
 export function runningScoresProblem(t:RunningScores,blanks:MathBlank[],demo:string[],keys:string[][]){
   const w=scoreWork(t);
   if(blanks.length!==w.keys.length||demo.join('|')!==w.demo.join('|')||blanks.some((b,i)=>
-    keys[i].join()!==w.keys[i]||(i===0||i===4?b.kind!=='rankCards'||b.names.join()!==t.names.join():
+    keys[i].length!==1||keys[i][0]!==w.keys[i]||(i===0||i===4?b.kind!=='rankCards'||!sameMathValues(b.names,t.names):
       b.kind!=='decimalKeys'||b.mode!=='等值')))return '核对本轮名次、每组累计和累计名次';
 }

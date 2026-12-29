@@ -6,6 +6,8 @@ import { drawingLayouts, type DrawingLayout } from '../../schema/book-math-drawi
 import { shapeLayout, type ShapeLayout } from '../../schema/book-math-shapes.ts';
 import { tableLayouts, type TableLayout } from '../../schema/book-math-table.ts';
 import { previewLayout, type PreviewLayout } from '../../schema/book-math-preview.ts';
+import { markTool, type MarkLayout } from '../../schema/book-math-marks.ts';
+import { layoutTool, type FieldLayout } from '../../schema/book-math-layout.ts';
 import { selectTool, type SelectLayout } from '../../schema/book-math-select.ts';
 import { actionTool, type ActionLayout } from '../../schema/book-math-actions.ts';
 import type { MathPart } from '../../schema/book-math-part.ts';
@@ -72,6 +74,23 @@ export function selectNames({ answer, blanks, tool }: MathPart): SelectLayout[] 
   return layout ? [layout] : [];
 }
 
+// 同一题面可以在其他问展示预览或独立试做。只有当前问的答格需要时才取标记或排版。
+export function markNames({ answer, blanks, tool }: MathPart): MarkLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'mark' ? [view.layout] : [];
+  const layout = markTool(tool, blanks);
+  return layout ? [layout] : [];
+}
+
+export function layoutNames({ answer, blanks, tool }: MathPart): FieldLayout[] {
+  if (!blanks.length) return [];
+  const view = answer?.views[0];
+  if (view) return view.kind === 'layout' ? [view.layout] : [];
+  const layout = layoutTool(tool, blanks);
+  return layout ? [layout] : [];
+}
+
 // 跟学教具可以没有试做。答卷上的独立控件、选项和键盘仍要避开页边的浮动按钮。
 export function controlSideRoom({ answer, tool, instrument, blanks }: MathPart) {
   // 竖式和图形填绘保持原卷宽度。宽竖式、点阵轮廓或带选项的行需要给工具按钮留边。
@@ -102,7 +121,7 @@ export interface AnswerProps {
 export type AnswerControl = Pick<Feature, 'digit' | 'draft'> & {
   complete?(ink: BookInk['ink'], slot: AnswerProps['slot']): boolean;
 } & ({ Control: (props: AnswerProps) => React.ReactNode } |
-  Pick<Feature, 'before' | 'after' | 'cell' | 'fields' | 'control'> &
+  Pick<Feature, 'crop' | 'before' | 'after' | 'cell' | 'fields' | 'control'> &
     (Required<Pick<Feature, 'fields'>> | Required<Pick<Feature, 'control'>> | Required<Pick<Feature, 'before' | 'cell'>>));
 
 // 作图入口还有按题面选择的画板。即使父模块已缓存，切卷也要检查本次所需的子模块。

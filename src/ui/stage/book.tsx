@@ -1677,7 +1677,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return () => player.dispose();
   }, [squareTutor, voicePath, geoKey, generation]);
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
-  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, generation);
+  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, generation, page?.kid);
   const groupEl = useRef<HTMLDivElement>(null);
   const [learning, setLearning] = useState<{ key: string; past?: number[] }>();
   const squares = currentSquares(questions, pad?.id, learning?.key);

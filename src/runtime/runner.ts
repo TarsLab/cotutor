@@ -62,6 +62,7 @@ import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { gardenNotes, oralPractice } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
+import { AnswerEditSchema, type AnswerEdit } from '../schema/book-answer.ts';
 import { isBookCellId, BookInkEditSchema, type BookProse, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
@@ -520,17 +521,26 @@ export class Runner {
   private async boardStep(ws: Workspace, tutor: string, date: string, thread: string, base: string, b: Record<string, unknown>): Promise<BoardDone | null> {
     const at = (this.opts.now ?? (() => new Date()))().toISOString();
     /** 落进这节课的状态,回落完的样子;那一页不是现在的就不落(回 null) */
-    const step = async (ev: LessonEvent, crop?: { id: string; jpeg: Buffer }): Promise<Lesson | null> => {
+    const step = async (ev: LessonEvent, crop?: { id: string; jpeg: Buffer }, edit?: AnswerEdit): Promise<Lesson | null> => {
+      let before: Lesson | undefined;
       let after = null as Lesson | null;
-      await updateLesson(ws, tutor, date, thread, (l) => {
+      const saved = await updateLesson(ws, tutor, date, thread, (l) => {
         if (l.at !== base) return l;
+        before = l;
         const p = lessonPage(l);
         if (ev.t === 'stroke' && ev.ring && (!p || (p.kind !== 'workbook' && !(p.kind === 'book' && p.layout !== 'prose' && p.title !== BOOK_TOC)) || p.open.some((o) => PEN_ASKS.includes(o)))) {
           after = lessonStep(l, { ...ev, ring: undefined });
         } else after = lessonStep(l, ev);
         if (ev.t === 'editInk' && after === l) { after = null; return l; }
         return after;
-      }, crop);
+      }, crop, edit);
+      if (ev.t === 'cell') {
+        if (!after || (after !== before && saved === before)) return null;
+        const kid = lessonPage(saved)?.kid;
+        const stamp = kid?.answerBases?.[ev.id];
+        if (edit && (stamp?.revision !== edit.revision + 1 || stamp.scope !== edit.scope || stamp.parent !== edit.nonce)) return null;
+        if (JSON.stringify(kid?.cells?.[ev.id] ?? []) !== JSON.stringify(ev.strokes)) return null;
+      }
       return after;
     };
     if (b.k === 'ringSecond') {
@@ -639,7 +649,9 @@ export class Runner {
         const role = await withWritingActivities(ws.root, current.notebook.source, Number(id.split('.')[0]), () => illustrationField(id)?.role);
         if (role !== 'keysWork' && role !== 'gridWork') return null;
       }
-      const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
+      const edit = AnswerEditSchema.safeParse(b.edit).data;
+      if (b.edit !== undefined && !edit) return null;
+      const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] }, undefined, edit);
       if (!after) return null;
       const model = typeof b.text === 'string' && b.text.length <= 4 && b.text.trim() ? b.text.trim() : undefined;
       await appendBoard(ws, tutor, date, thread, { at, k: 'cell', base, id: b.id, ...(model ? { text: model } : {}), ...(b.blank === true ? { blank: true as const } : {}), ...(strokes.length ? {} : { clear: true as const }) });

@@ -1381,7 +1381,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const count = lsInk();
     const ink = [...notes.ink, ...kid.ink];
     const ids = [...notes.ink.map(() => null), ...inkRingIds(kid)];
-    const merged = { ...kid, noted: true, ink, inkRingIds: ids, cells: { ...notes.cells, ...kid.cells } };
+    const merged = { ...kid, ...(notes.answerBases && { answerBases: notes.answerBases }), noted: true, ink, inkRingIds: ids, cells: { ...notes.cells, ...kid.cells } };
     LS.l = { ...LS.l, pages: LS.l.pages.map(x => x === cur ? { ...cur, kid: merged } : x) };
     LS.inkAt += lsInk() - count;
     lsShow();
@@ -1483,6 +1483,15 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const erasing = ev.t === 'editInk' && ev.op === 'erase';
     const unsubmitted = grading || erasing ? lsInk() - LS.inkAt : 0;
     LS.l = lessonStep(LS.l, ev);
+    const answer = ev.t === 'cell' && lessonPage(before)?.kid.answerBases?.[ev.id];
+    if (answer && report && LS.l !== before) {
+      // 预排同一格的下一笔。网络重试复用原编号，家庭服务只认实际写入的版本。
+      const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+      report = { ...report, edit: { version: 1, ...answer, nonce } };
+      const kid = lessonPage(LS.l).kid;
+      kid.answerBases = { ...kid.answerBases, [ev.id]: { ...answer, revision: answer.revision + 1, parent: nonce } };
+      kid.answerSaving = { ...kid.answerSaving, [ev.id]: true };
+    }
     if ((ev.t === 'cut' || ev.t === 'editInk') && LS.l === before) return;
     if (erasing && unsubmitted > 0) {
       // 擦掉旧笔时，后面刚写的几笔仍然可以交给老师。只把被擦掉的旧笔从基数里减去。
@@ -2748,19 +2757,47 @@ __REEL_DOCK_JS__
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
   let bookBoardQueue = Promise.resolve(), bookInkSave = null;
   // 写格子是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
+  // 只确认仍在这节课、这格的最后一笔。冲突时取回家庭原笔，答卷上的草稿留给孩子改画。
+  const confirmAnswer = (body, result) => {
+    if (!LS.on || REEL || S.thread !== body.thread || LS.l?.at !== body.base) return;
+    const page = lessonPage(LS.l), id = body.id, stamp = page?.kid.answerBases?.[id];
+    if (stamp?.parent !== body.edit.nonce) return;
+    const kid = { ...page.kid, answerSaving: { ...page.kid.answerSaving } };
+    if (!result.saved) {
+      if (result.current?.base.scope !== stamp.scope) return;
+      kid.answerBases = { ...kid.answerBases, [id]: result.current.base };
+      kid.cells = { ...kid.cells };
+      if (result.current.strokes.length) kid.cells[id] = result.current.strokes;
+      else delete kid.cells[id];
+    }
+    delete kid.answerSaving[id];
+    LS.l = { ...LS.l, pages: LS.l.pages.map(p => p === page ? { ...page, kid } : p) };
+    lsShow();
+  };
   const postBookBoard = async (url, body) => {
     for (const delay of body.k === 'cell' ? [0, 250, 750, 1500] : [0]) {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
       try {
-        await api('POST', url, body);
+        const result = await api('POST', url, body);
+        if (body.edit) confirmAnswer(body, result);
         return;
       } catch (e) {
-        if (e.status && e.status < 500 && e.status !== 408 && e.status !== 429) return;
+        if (e.status && e.status < 500 && e.status !== 408 && e.status !== 429) break;
       }
+    }
+    // 响应丢失时先回读，不能拿本地预测的版本接着交。断线期间保留原草稿。
+    if (body.edit && LS.l?.at === body.base && S.thread === body.thread) {
+      const page = lessonPage(LS.l);
+      if (!page?.notebook) return;
+      try {
+        const ink = await api('GET', '/api/kid/textbook/ink?' + bookQuery(page) + '&source=' + page.notebook.source);
+        const base = ink.answerBases?.[body.id];
+        if (base) confirmAnswer(body, { saved: false, current: { base, strokes: ink.cells[body.id] ?? [] } });
+      } catch { /* 再进课时恢复原笔。 */ }
     }
   };
   const lvSend = (o) => {
-    if ((S.gated || LV.ws?.readyState !== 1 || bookInkSave) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
+    if ((S.gated || LV.ws?.readyState !== 1 || bookInkSave || o.body?.edit) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
       bookBoardQueue = bookBoardQueue.then(() => postBookBoard(url, o.body));
       if (['stroke', 'editInk', 'cell', 'wipe'].includes(o.body.k)) {

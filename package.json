@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.17",
+  "version": "0.6.18",
   "releaseNotes": [
-    "数学教具按小问加载，跟学画面和试做操作可以随书独立更新"
+    "数学画角题可以在量角器上标点、连边，收起后再打开还能接着画"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

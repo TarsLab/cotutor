@@ -2,47 +2,17 @@
  * 量角器的两圈刻度、零线和射线共用纸面坐标。跟学逐步摆尺，独立答卷让孩子挪尺找刻度。
  * 局部放大条只跟随手选的刻度，不吸附到待量的边。画角时定点、连边分开保存。
  */
-import { memo, useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import type { Point } from '../../schema/book-lesson-story.ts';
 import { polar } from '../../schema/book-math-angle.ts';
 import { along } from '../../schema/book-math-straight.ts';
 import { bearing, degrees, meterLayout, rayInk, readRay, sense, toward, type Protractor } from '../../schema/book-math-protractor.ts';
 import { arc } from './book-math-angle.tsx';
-import './book-math-protractor.css';
+import { Numbers, Scale, type Ring } from './book-math-scale.tsx';
 
 const green='#087366',blue='#215887',ink='#163e51',amber='#bd4a19';
 const line=(a:Point,b:Point)=>'M'+a.join(' ')+'L'+b.join(' ');
 const clamp=(n:number,end=1)=>Math.max(0,Math.min(end,n));
-const fine=Array.from({length:181},(_,i)=>i), tens=fine.filter(n=>n%10===0);
-const home:Point=[0,0];
-const ticks=fine.map(n=>line(polar(home,250,n),polar(home,n%10===0?225:n%5===0?231:239,n))).join('');
-const guides=tens.map(n=>line(polar(home,56,n),polar(home,154,n))).join('');
-type Ring='内圈'|'外圈';
-type Placement={x:number;y:number;r:number;base:number;ring?:Ring};
-const Scale=memo(function Scale({x,y,r,base}:Placement){
-  return <g transform={'translate('+x+' '+y+') scale('+r/250+') rotate('+(-base)+')'} textAnchor="middle">
-    <path d="M-250 0A250 250 0 0 1 250 0V14H-250Z" fill="#d8f0fa" fillOpacity=".54" stroke="#628f9e" strokeWidth="1.8"/>
-    <path d="M-56 0A56 56 0 0 1 56 0" fill="#ffffff" stroke="#628f9e"/>
-    <path d={guides} fill="none" stroke="#7895a7" strokeWidth=".9"/>
-    <path d={ticks} fill="none" stroke={ink} strokeWidth="1.45"/>
-    <path d="M-250 0H250M0 -13V13" stroke={blue} strokeWidth="2.5"/>
-    <circle r="7" fill="white" stroke={green} strokeWidth="3"/>
-  </g>;
-});
-const Numbers=memo(function Numbers({x,y,r,base,ring}:Placement){
-  return <g transform={'translate('+x+' '+y+') scale('+r/250+') rotate('+(-base)+')'} textAnchor="middle"
-    stroke="#f0f9fc" strokeWidth="3.8" strokeLinejoin="round" paintOrder="stroke" pointerEvents="none">
-    {(['外圈','内圈'] as Ring[]).map(side=><g key={side} fill={side==='内圈'?green:blue}
-      opacity={!ring || ring===side?1:.22} fontSize={side==='内圈'?15:17} fontWeight="650">
-      {tens.map(n=>{
-        const [u,v]=polar(home,side==='内圈'?168:204,n);
-        return <text key={n} transform={'translate('+u+' '+v+') rotate('+(90-n)+')'} y="5"
-          textLength={(side==='内圈'?n:180-n)>=100?24:undefined} lengthAdjust="spacingAndGlyphs">{side==='内圈'?n:180-n}</text>;
-      })}
-    </g>)}
-  </g>;
-});
-
 function Arms({tool:t,c,r,opening,length=1,extension=0,point,spin=false}:{
   tool:Protractor;c:Point;r:number;opening:number;length?:number;extension?:number;point?:number;spin?:boolean;
 }){

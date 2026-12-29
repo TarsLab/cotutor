@@ -11,7 +11,7 @@ import { source } from './_book-teaching-tool.ts';
 
 const entry = 'src/schema/book-math-instrument-source.ts';
 const { metafile } = buildSync({ entryPoints: [entry], bundle: true, packages: 'external', write: false, metafile: true });
-assert.deepEqual(Object.keys(metafile.inputs).sort(), [entry, 'src/schema/book-teaching-tool.ts']);
+assert.deepEqual(Object.keys(metafile.inputs).sort(), ['src/schema/book-answer.ts', entry, 'src/schema/book-teaching-tool.ts']);
 
 const [legacy, question, watch] = source.activity.parts;
 assert.equal(instrumentPart.safeParse(legacy).success, false);

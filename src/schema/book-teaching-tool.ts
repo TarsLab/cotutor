@@ -10,7 +10,7 @@ export const teachingToolApi = z.union([z.literal(1), z.literal(2)]);
 export const teachingToolId = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const scalar = z.union([z.string().max(256), z.number().min(-1e6).max(1e6), z.boolean()]);
 const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/)
-  .refine(k => !['constructor', 'prototype', 'teacher', 'keys', 'answers', 'prep', 'solution'].includes(k));
+  .refine(k => !['constructor', 'prototype', 'teacher', 'keys', 'answers', 'answerChecks', 'prep', 'solution'].includes(k));
 export const TeachingToolRefSchema = z.strictObject({
   id: teachingToolId, api: teachingToolApi, slot: teachingToolId,
   modes: z.union([z.tuple([z.literal('guide')]), z.tuple([z.literal('guide'), z.literal('paper')])]),

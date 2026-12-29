@@ -13,6 +13,7 @@
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
+ * 含通用作答格时 POST 外层为 {version:1,bases,grade}。board 保存时同格带 edit:{version:1,scope,revision,parent?,nonce}。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
@@ -52,7 +53,8 @@ import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { paperFile, readPlays, savePlays, withPlayThread } from './play.ts';
 import { buildReel, reelHolds, reelMissRuns, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
-import { SquareGradeSchema, SquareHelpRequestSchema, canonicalSubject, DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
+import { answerGeneration, answerScopes } from '../../runtime/journal/book-answer.ts';
+import { VersionedGradeSchema, SquareGradeSchema, SquareHelpRequestSchema, canonicalSubject, DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
@@ -123,7 +125,7 @@ import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathP
 import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
 import { practiceSummary, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
-import { readBookInk } from '../../runtime/journal/book-ink.ts';
+import { readBookInk, resumeAnswerInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
@@ -867,9 +869,23 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         }
         let submission, work, oral, paper: AnswerSheet | undefined;
         if (method === 'POST') {
-          const parsed = SquareGradeSchema.safeParse(body);
+          const wrapped = isObj(body) && 'version' in body ? VersionedGradeSchema.safeParse(body).data : undefined;
+          const parsed = SquareGradeSchema.safeParse(wrapped?.grade ?? body);
           if (!parsed.success) return invalid;
           submission = 'submissions' in parsed.data ? parsed.data.submissions : [parsed.data];
+          const generation = generationId(book.index);
+          // 旧稿和新稿共用原格。旧代允许回看，不能从旧判法覆盖当前代的凭据。
+          if (generation) {
+            if (generation !== await answerGeneration(ws.root, source)) return changed;
+            rule.submissionGeneration = generation;
+          }
+          const scopes = answerScopes(source, n, generation);
+          const guarded = submission.filter(s => scopes.has(s.cell));
+          if (guarded.length || wrapped) {
+            if (!guarded.length || !wrapped || guarded.length !== Object.keys(wrapped.bases).length ||
+                guarded.some(s => scopes.get(s.cell) !== wrapped.bases[s.cell]?.scope)) return invalid;
+            rule.submissionBases = wrapped.bases;
+          }
           work = 'work' in parsed.data ? parsed.data.work : undefined;
           oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
           if (!squareInputs(rule, work, oral)) return invalid;
@@ -996,7 +1012,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         typeof body.thread !== 'string' || !/^\d{4}-\d+$/.test(body.thread)) return { status: 400, json: { error: 'bad_request' } };
       const page = lessonPage(await readLesson(ws, tutor, date, body.thread));
       if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
-      return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
+      const saved = Boolean(await ctx.runner.boardEvent(tutor, date, body));
+      if (!saved && body.k === 'cell' && isObj(body.edit) && typeof body.id === 'string' &&
+          page.kid.answerBases?.[body.id]?.scope === body.edit.scope) {
+        const ink = await readBookInk(ws.root, page);
+        const base = ink.answerBases?.[body.id];
+        if (base && base.scope === body.edit.scope)
+          return { status: 200, json: { saved, current: { base, strokes: ink.cells[body.id] ?? [] } } };
+      }
+      return { status: 200, json: { saved } };
     }
     if (p === '/api/kid/learned') return await learnedRoute(ws, method, url.searchParams, body, ctx.now());
     // 目录预览可取在学册，查学过的课文须绑定孩子打开的课本。
@@ -1157,11 +1181,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           const state = await courseLesson(ws, tutor, date, thread);
           return state ? { status: 200, json: { lesson: publicLesson(state.lesson), base: first.base, listen: first.listen } } : home;
         }
-        const lesson = first.base === 'homework'
+        let lesson = first.base === 'homework'
           ? await resumePhotoBook(ws, tutor, date, thread) : await readLesson(ws, tutor, date, thread);
         if (first.base === 'textbook') {
           const book = first.book ?? lessonTextbook(lesson);
           if (!book || !(await bookFile(ws.paths.textbooks, book))) return home;
+          lesson = await resumeAnswerInk(ws.root, lesson);
         }
         return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
       }

@@ -235,8 +235,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const row = groups[groupOf(id)];
     select(strokes.length && row.length > 1 ? row[1] : row[0]);
   };
-  const answer = (cell: string) => card ? oral ? encodeOral(oral.trim()) : at(cell)
-    : pose && decodeOral(at(cell)) && !decodeOral(at(cell)).trim() ? [] : at(cell);
+  const answer = (cell: string) => {
+    const strokes = at(cell);
+    // 标点等中间状态照常保存、回显，整题交卷只送已经画完的格。
+    if (rowFields?.checks.get(cell)?.(strokes) === false) return [];
+    if (card) return oral ? encodeOral(oral.trim()) : strokes;
+    const text = pose && decodeOral(strokes);
+    return text && !text.trim() ? [] : strokes;
+  };
   const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry, answer);
   if (cake && !oral.trim()) missing.unshift(oralId);
   const ready = !!(items.length || waiting || (cake && oral.trim() && !grade.medal && !retry.length));
@@ -410,6 +416,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           edit(); select(id); input.save(id, strokes);
         }}/>
         : math ? mathPaper && <mathPaper.MathLessonPaper zone={zone} voice={voice} plan={math} groups={groups} field={fieldAt} at={at} disabled={pending} {...image}
+          editAnswer={readOnly ? id => { if (!pending) { edit(); select(id); } } : undefined}
           draft={g => area(lessonExtras(zone, g)[1], '在这里列竖式或验算', 'marks', 1000, 800, true)}
           note={(id, strokes) => { if (!pending && !pen.current) { edit(); input.save(id, strokes); } }}
           change={(id, strokes) => {

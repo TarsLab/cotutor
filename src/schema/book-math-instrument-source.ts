@@ -1,8 +1,9 @@
 /**
  * 纯随书数学小问。制稿可单独校验这一段，脚本名称、图形和玩法只归资源包。
- * 观察问只跟学，有答格时可试做。参考答案和示范由整题另行核对，不传给程序。
+ * 观察问只跟学。普通答格可试做，声明式作答按宿主控件写原笔。参考答案和示范由整题另行核对，不传给程序。
  */
 import { z } from 'zod';
+import { AnswerSchema, rayBlank } from './book-answer.ts';
 import { TeachingToolRefSchema } from './book-teaching-tool.ts';
 
 export const mathLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
@@ -15,9 +16,10 @@ export const mathChoiceField = z.strictObject({
   many: z.literal(true).optional(), onPage: z.literal(true).optional(), unmarked: mathLine(22).optional(),
 });
 
-const allowed = '随书教具只用单选和手写数字，有答格时须同时支持跟学和答卷';
+const allowed = '普通随书答格只用单选和手写数字，其他格须声明支持的宿主控件';
 const blank = z.discriminatedUnion('kind', [
   z.strictObject({ ...mathField, kind: z.literal('digits') }),
+  rayBlank,
   mathChoiceField.refine(field => !field.many, allowed),
 ], { error: allowed });
 
@@ -26,7 +28,13 @@ export const instrumentPart = z.strictObject({
   coupled: z.literal(true).optional(), calculator: z.never().optional(),
   prompt: mathLine(160), crop: crop.optional(), form: z.never().optional(),
   tool: z.strictObject({ kind: z.literal('instrument'), ref: TeachingToolRefSchema }),
+  answer: AnswerSchema.optional(),
   lines: z.int().min(1).max(3), blanks: z.array(blank).max(9),
   // 混排题稿在内存中可保留空属性，写入任何值都属于重复绑定。
   instrument: z.never({ error: '同一小问只能引用一份随书教具' }).optional(),
-}).refine(p => p.tool.ref.modes.length === (p.blanks.length ? 2 : 1), allowed);
+}).refine(({ answer, tool: { ref }, blanks, coupled }) => {
+  if (!answer) return !blanks.some(b => b.kind === 'ray') && ref.modes.length === (blanks.length ? 2 : 1);
+  const [slot] = answer.slots, [b] = blanks;
+  return ref.api === 2 && ref.modes.length === 1 && !coupled && blanks.length === 1 &&
+    b.kind === 'ray' && b.start === slot.start && b.label === slot.label;
+}, '普通小问有答格时须有试做模式，通用作答须由宿主独占答格且与声明一致');

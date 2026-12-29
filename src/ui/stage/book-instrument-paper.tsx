@@ -1,11 +1,12 @@
 /**
- * 随书教具只配普通答格时走这个入口。混排时同样使用这里的行组件、键盘和选项控件。
+ * 随书教具配普通答格和声明式控件。混排时同样使用这里的行组件和宿主作答控件。
  * 答卷只给程序公开参数。起点取完整小问表中的位置，不能按去掉观察问的答卷行号取。
  */
 import { Fragment, useState, type ReactNode } from 'react';
 import { LetterKeys } from './book-letter-keys.tsx';
 import { DecimalKeys } from './book-decimal-keys.tsx';
 import type { BookInk } from '../../schema/index.ts';
+import { answerViews, paperFeatures } from './book-paper-features.ts';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { localMathBlank, mathRows, mathSelections, toggleChoice, type MathPart, type MathBlank } from '../../schema/book-math-options.ts';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -20,6 +21,7 @@ export interface Props extends PaperImage {
   field(group: number, index: number): React.ReactNode;
   draft(group: number): React.ReactNode;
   disabled: boolean;
+  editAnswer?(id: string): void;
   at(id: string): Ink;
   change(id: string, ink: Ink): void;
   note(id: string, ink: Ink): void;
@@ -39,10 +41,19 @@ export function Formula({ text }: { text: string }) {
   })}</>;
 }
 
+// 家庭服务已核对槽名、视图绑定和原格投影。只按声明取控件，讲解脚本不接触这个入口。
+const views = paperFeatures({ ray: () => import('./math-paper/ray.tsx') }, answerViews);
+export const { ready, preload } = views;
+
 export function paperFields(plan: MathLessonPlan, groups: string[][]) {
-  const actions = new Set(mathRows(plan.parts).flatMap((p, g) =>
+  const rows = mathRows(plan.parts);
+  const actions = new Set(rows.flatMap((p, g) =>
     p.blanks.flatMap((b, i) => localMathBlank(b) ? [groups[g][i]] : [])));
-  return { actions, draft: () => false, digit: () => false };
+  const checks = new Map<string, (ink: Ink) => boolean>();
+  rows.forEach(({ answer }, group) => {
+    if (answer) checks.set(groups[group][0], views.loaded.get(answer.views[0].kind)!.complete);
+  });
+  return { actions, checks, draft: () => false, digit: () => false };
 }
 
 export function Choice({ input, blank, id, selected }: {
@@ -83,7 +94,7 @@ export interface RowExtras {
 
 export function InstrumentRow({ input, part, group, count, typing, setTyping, extras }: Typing &
   { input: Props; part: MathPart; group: number; count: number; extras?: RowExtras }) {
-  const { plan, disabled, voice, groups, at, field, crop, sy } = input;
+  const { plan, disabled, voice, groups, at, field, crop, sy, editAnswer } = input;
   const spec = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
   const image = part.crop && <PaperCrop crop={crop} sy={sy} box={part.crop} label={part.prompt}/>;
   function control(id: string, index: number, blank: MathBlank) {
@@ -96,6 +107,13 @@ export function InstrumentRow({ input, part, group, count, typing, setTyping, ex
     return field(group, index);
   }
   function fields() {
+    if (part.answer) {
+      const { views: [view], slots: [slot] } = part.answer;
+      const { Control } = views.loaded.get(view.kind)!;
+      const id = groups[group][0];
+      return <Control key={id} {...{ id, slot, view, disabled }} ink={at(id)}
+        edit={editAnswer && (() => editAnswer(id))} change={ink => input.change(id, ink)}/>;
+    }
     if (extras?.fields !== undefined) return extras.fields;
     if (part.form) return <Working rows={part.form} field={i => field(group, i)}/>;
     return <div className="bk-math-fields">{part.blanks.map((blank, index) => {

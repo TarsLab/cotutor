@@ -6,7 +6,9 @@ import { Fragment, useState } from 'react';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { mathRows, type MathPart } from '../../schema/book-math-options.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { InstrumentRow, paperFields as basicFields, type Props, type RowExtras } from './book-instrument-paper.tsx';
+import { InstrumentRow, paperFields as basicFields, ready as basicReady, preload as preloadBasic,
+  type Props, type RowExtras } from './book-instrument-paper.tsx';
+import { paperFeatures } from './book-paper-features.ts';
 import { paperCapabilities, needsSideRoom, embedded, writtenByTool, type PaperCapability } from './legacy-math/paper-mode.ts';
 import type { Row, Feature } from './math-paper/types.ts';
 
@@ -31,24 +33,20 @@ const modules: Record<PaperCapability, () => Promise<Feature>> = {
   pairs: () => import('./math-paper/pairs.tsx'),
 };
 
-// 缓存只有模块，不存题面和原笔。失败不进缓存，关卷后重进可以再试。
-const loaded = new Map<PaperCapability, Feature>();
+const custom = paperFeatures(modules, paperCapabilities);
 export function ready(parts: MathPart[]) {
-  return parts.every(p => paperCapabilities(p).every(name => loaded.has(name)));
+  return basicReady(parts) && custom.ready(parts);
 }
 
 export async function preload(parts?: MathPart[]) {
-  const names = parts ? new Set(parts.flatMap(paperCapabilities)) : Object.keys(modules) as PaperCapability[];
-  await Promise.all([...names].filter(name => !loaded.has(name)).map(async name => {
-    loaded.set(name, await modules[name]());
-  }));
+  await Promise.all([preloadBasic(parts), custom.preload(parts)]);
 }
 
 export function paperFields(plan: MathLessonPlan, groups: string[][]) {
-  const { actions } = basicFields(plan, groups), rows = mathRows(plan.parts);
-  const columns = loaded.get('columns');
+  const { actions, checks } = basicFields(plan, groups), rows = mathRows(plan.parts);
+  const columns = custom.loaded.get('columns');
   return {
-    actions,
+    actions, checks,
     draft: (g: number) => !!rows[g] && !!columns?.draft?.(rows[g]),
     digit: (g: number, i: number) => !!rows[g] && !!columns?.digit?.(rows[g], i),
   };
@@ -60,7 +58,7 @@ function extensions(input: Props, rows: MathPart[], group: number): RowExtras | 
   const ids = input.groups[group], id = ids[0], scratch = lessonExtras(input.zone, group)[2];
   const row: Row = { input, part, rows, group, id, ids, scratch, field: i => input.field(group, i),
     write: ink => input.change(id, ink), saveNote: ink => input.note(scratch, ink) };
-  const features = names.map(name => loaded.get(name)!);
+  const features = names.map(name => custom.loaded.get(name)!);
   const layout = features.find(f => f.fields);
   const wrap = features.find(f => f.crop)?.crop;
   return {

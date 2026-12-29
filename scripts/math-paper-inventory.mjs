@@ -2,6 +2,7 @@
  * 数学迁移验收。node scripts/math-paper-inventory.mjs [--json] [制稿仓根目录]
  * 按册清单重建逐问数学题，直接调用舞台的分流与能力判断，不读原件、原笔或家庭配置。
  * 一张答卷可同时用多种能力。逐能力计数会重叠，按能力组合计数时每卷、每行各算一次。
+ * 通用答卷也可以使用声明式控件。单列视图覆盖，不把它们混入仍需旧专用卷的能力。
  */
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { mathRows } from '../src/schema/book-math-options.ts';
 import { GuideBookSchema } from '../src/schema/textbook-guides.ts';
 import { walkZones } from '../src/schema/zones.ts';
 import { ordinaryFields, paperMode } from '../src/ui/stage/book-paper-mode.ts';
+import { answerViews } from '../src/ui/stage/book-paper-features.ts';
 import { instrumentPaper, instrumentRow, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' } } });
@@ -30,16 +32,17 @@ function inspect(name, unit, { id, teacher }) {
     assert.equal(instrumentRow(part), !capabilities.length, name + id + ' 小问能力与入口不符');
     return {
       part: plan.parts.indexOf(part) + 1, tool: part.tool.kind, fields: part.blanks.map(b => b.kind),
-      ordinary: ordinaryFields(part), capabilities,
+      ordinary: ordinaryFields(part), capabilities, answerViews: answerViews(part),
       ...(ref?.modes.includes('paper') && { trial: ref.id, api: ref.api }),
     };
   });
   assert.equal(rows.length, plan.groups.length, name + id + ' 卷面行数与原格分组不符');
+  assert.deepEqual(rows.map(r => r.fields.length), plan.groups.map(g => g.length), name + id + ' 卷面格数与原格分组不符');
   const mode = paperMode(plan.parts);
   const generic = mode === 'basic' || mode === 'legacy' && instrumentPaper(plan.parts);
   const capabilities = unique(rows.flatMap(r => r.capabilities));
   assert.equal(generic, !capabilities.length, name + id + ' 整卷能力与入口不符');
-  return { book: name, unit, zone: id, mode, capabilities, rows };
+  return { book: name, unit, zone: id, mode, capabilities, answerViews: unique(rows.flatMap(r => r.answerViews)), rows };
 }
 
 const papers = [], volumes = [];
@@ -73,6 +76,9 @@ function summary(items) {
     legacy: items.filter(p => p.mode === 'legacy').length,
     custom: items.filter(p => p.mode === 'custom').length,
     rows: rows.length, genericRows: rows.filter(r => !r.capabilities.length).length,
+    fields: rows.reduce((sum, r) => sum + r.fields.length, 0),
+    answerPapers: items.filter(p => p.answerViews.length).length,
+    answerRows: rows.filter(r => r.answerViews.length).length,
     specialFields: rows.filter(r => !r.ordinary).length,
     trialRows: rows.filter(r => r.trial).length, trials: unique(rows.flatMap(r => r.trial ? [r.trial] : [])).length,
   };
@@ -91,15 +97,18 @@ function coverage(keys) {
 }
 const total = summary(papers);
 const capabilities = coverage(item => item.capabilities);
+const views = coverage(item => item.answerViews);
 const combinations = coverage(item => [item.capabilities.join('+') || '通用']);
 assert.equal(combinations.reduce((sum, x) => sum + x.papers, 0), total.papers);
 assert.equal(combinations.reduce((sum, x) => sum + x.rows, 0), total.rows);
 
-if (values.json) console.log(JSON.stringify({ total, volumes, capabilities, combinations, papers }, null, 2));
+if (values.json) console.log(JSON.stringify({ total, volumes, capabilities, views, combinations, papers }, null, 2));
 else {
   console.log('逐问数学答卷。混排计入专用，旧题面经兼容判断后也可以走通用答卷。');
   console.table([...volumes, { book: '合计', ...total }]);
-  console.log('逐能力覆盖，可重叠');
+  console.log('通用作答的声明式控件覆盖');
+  console.table(views);
+  console.log('旧专用卷逐能力覆盖，可重叠');
   console.table(capabilities);
   console.log('整卷和单行各自的完整能力组合');
   console.table(combinations);

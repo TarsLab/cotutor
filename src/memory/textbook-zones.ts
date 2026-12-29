@@ -4,7 +4,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, walkZones, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
 import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
 import { activeZoneDir, generationId, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
@@ -71,16 +71,29 @@ export async function installedZonePage(root: string, page: number) {
   return (await readPages(dir, files)).pages[page];
 }
 
+// 一次打开整课只读一次册记录，页文件和安装代出自同一目录。无声明的旧页无需展开讲稿。
+export async function installedAnswerPages(root: string, pages: number[]) {
+  const dir = await activeZoneDir(root);
+  if (dir === root) return;
+  const meta = await readZoneBook(dir);
+  const files = Object.entries(meta?.pages ?? {}).filter(([, p]) => pages.includes(p.pdf)).map(([name]) => zoneFile(name));
+  const rows = await readPages(dir, files, true);
+  return { generation: basename(dir), pages: Object.values(rows.pages) };
+}
+
 /** 一个目录里的分块:PDF 页号 → 那一页;bad = 读不过形状的文件名;old = 旧版的(没写协议版本,读进来就丢) */
 export async function readZoneDir(dir: string): Promise<{ pages: Record<number, ZonePage>; bad: string[]; old: string[] }> {
   return readPages(await activeZoneDir(dir));
 }
 
-async function readPages(dir: string, files?: readonly string[]) {
+async function readPages(dir: string, files?: readonly string[], answersOnly = false) {
   const pages: Record<number, ZonePage> = {};
   const bad: string[] = [], old: string[] = [];
   for (const f of files ?? await pageFiles(dir)) {
-    const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => undefined);
+    const text = await readFile(join(dir, f), 'utf8').catch(() => '');
+    if (answersOnly && !text.includes('"answerChecks"')) continue;
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { bad.push(f); continue; }
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }
     const r = ZoneFileSchema.safeParse(raw);
     if (r.success && zoneFile(r.data.name) === f) pages[r.data.page] = r.data;

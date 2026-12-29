@@ -4,6 +4,7 @@
  * 一节课的状态落在 conversations/<老师>/<date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts),旁边还是板的日志(board-log)。
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
+import { AnswerBasesSchema, AnswerEditSchema, type AnswerBases } from './book-answer.ts';
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
@@ -208,6 +209,9 @@ export type LessonPage = PageSource & {
     ink: [number, number][][]; inkRingIds?: (string | null)[]; rings?: KidRing[];
     stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]>;
     erased?: { target: string; strokes: [number, number][][] };
+    answerBases?: AnswerBases;
+    /** 仅孩子页预览，等待家庭确认后才可交卷。 */
+    answerSaving?: Record<string, boolean>;
     noted?: boolean;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
@@ -358,6 +362,7 @@ export type BookInkEdit = z.infer<typeof BookInkEditSchema>;
 /** 原页和写字格分别保存，老师的示范和指给老师的圈选状态不入册。 */
 export const BookInkSchema = z.object({
   ink: z.array(StrokeSchema),
+  answerBases: AnswerBasesSchema.optional(),
   cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
 });
 export type BookInk = z.infer<typeof BookInkSchema>;
@@ -392,9 +397,14 @@ export const SquareGradeSchema = z.union([
     submissions.length <= riverChoices && submissions.every(s => decodeMatch(s.strokes, riverChoices) >= 0) ||
     submissions.length <= sortingLayouts.buttons.groups[0] && submissions.every(s => decodeMatch(s.strokes, 4) >= 0)),
 ]);
-/** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。
+/* 声明式控件提交原笔时须附带所见的格版本，旧交卷结构保持不变。 */
+export const VersionedGradeSchema = z.strictObject({
+  version: z.literal(1), bases: AnswerBasesSchema, grade: SquareGradeSchema,
+});
+/** 批改凭据只留在原页文件中。下发的 BookInk 不带判题凭据、识别结果或参考答案。
  * 旧文件里还有孩子写在题下草稿纸上的笔迹，草稿纸已经没有了，这份笔迹原样留在盘上，不下发也不抹掉。 */
 export const StoredBookInkSchema = BookInkSchema.extend({
+  answerEdits: z.record(z.string(), AnswerEditSchema).optional(),
   // 当时的帮助和后来重听分开记。旧凭据没有记录，不能推断孩子是直接作答。
   squareHelp: z.record(z.string(), z.enum(SQUARE_HELP)).optional(),
   acceptedHelp: z.record(z.string(), z.enum(['direct', ...SQUARE_HELP])).optional(),
@@ -426,6 +436,7 @@ const Layers = {
     revealed: z.array(z.string()),
     picked: z.array(z.string()).max(LESSON_PICK_MAX),
     turns: z.record(z.string(), num),
+    answerBases: AnswerBasesSchema.optional(),
     cells: z.record(z.string(), z.array(z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS)).min(1).max(LESSON_CELL_STROKES)).optional(),
   }),
   open: z.array(AskSchema),

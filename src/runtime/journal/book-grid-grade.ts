@@ -2,6 +2,8 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
+import { answerGeneration, answerScopes, withAnswerGeneration } from './book-answer.ts';
+import { readRay } from '../../schema/book-math-protractor.ts';
 import { gradeMathBlank, gradeMathRow, mathSlot } from './book-math-lesson-grade.ts';
 import { mathMark } from '../../schema/book-math-mark.ts';
 import { localMathBlank } from '../../schema/book-math-options.ts';
@@ -52,16 +54,23 @@ type Result = { passed: string[]; medal: boolean; verdict?: Verdict; corrections
 const hash = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const digest = (ink?: Strokes) => ink?.length ? hash(ink) : '';
 const receiptKey = (rule: SquareRule) => rule.edition ? [rule.zone, rule.edition] : rule.zone;
-function receipt(rule: SquareRule, cell: string, ink: string) {
+function receipt(rule: SquareRule, cell: string, ink: string, revision?: number) {
   const value = rule.answers.get(cell);
-  return value && ink ? hash([receiptKey(rule), cell, value, ink]) : '';
+  return value && ink ? hash([receiptKey(rule), cell, value, ink, ...(revision === undefined ? [] : [revision])]) : '';
+}
+// 回退到旧稿时原笔仍可用，旧稿的交卷和回读都不带新控件版本。
+function receiptRevision(rule: SquareRule, cell: string, sheet: StoredBookInk) {
+  const revision = sheet.answerEdits?.[cell]?.revision;
+  const plan = revision && mathLessonPlan(rule.zone);
+  return plan && mathSlot(plan, cell)?.part.answer ? revision : undefined;
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
   const task = illustrationTask(rule.zone);
   const extra = task === 'keys' ? illustrationInk(rule.zone).work : task === 'cake' ? illustrationInk(rule.zone).question : undefined;
   if ((extra && !sheet.cells[extra]?.length) || !group.some(id => sheet.cells[id]?.length)) return '';
-  return hash([receiptKey(rule), group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id])]);
+  return hash([receiptKey(rule), group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id]),
+    ...group.flatMap(id => receiptRevision(rule, id, sheet) ?? [])]);
 }
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
@@ -70,7 +79,7 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
     const group = gradingRows(rule.zone).find(g => g.includes(cell))!;
     return saved === paperProof(rule, group, sheet);
   }
-  return saved === receipt(rule, cell, digest(sheet.cells[cell]));
+  return saved === receipt(rule, cell, digest(sheet.cells[cell]), receiptRevision(rule, cell, sheet));
 }
 
 /** 在整题图上按格抄写。跳过误触的小点，回填时保留它的位置，避免和下一格错位。 */
@@ -309,12 +318,21 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const groups = submittedGroups(rule, items, paper?.fields);
   const joint = dependsOnRow(rule.zone);
   const submitted = new Set(items.map(s => s.cell));
+  const controlled = mathLessonPlan(rule.zone)?.parts.some(p => p.answer);
+  const generation = rule.submissionGeneration ?? (controlled && items.length ? await answerGeneration(root, source) : undefined);
+  const scopes = controlled && items.length ? answerScopes(source, n, generation) : undefined;
+  const validVersion = (sheet: StoredBookInk, cell: string) => {
+    const scope = scopes?.get(cell), base = rule.submissionBases?.[cell];
+    const edit = sheet.answerEdits?.[cell];
+    return !scope ? !base : base?.scope === scope && (edit?.revision ?? 0) === base.revision && edit?.nonce === base.parent;
+  };
   const requests = items.map(({ cell, strokes, help }) => {
-    const ink = digest(strokes), proof = receipt(rule, cell, ink);
+    const ink = digest(strokes), proof = receipt(rule, cell, ink, rule.submissionBases?.[cell]?.revision || undefined);
     return { cell, strokes, help, ink, proof, key: JSON.stringify([root, source, proof]) };
   });
   const illustration = illustrationPlan(rule.zone);
-  const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink) &&
+  const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink &&
+    validVersion(sheet, r.cell) && (!scopes?.has(r.cell) || readRay(r.strokes)?.joined)) &&
     // 依赖同一解法的组，不能只挑相互矛盾的笔迹中的一部分来拿凭据。
     (!joint || groups?.every(group => group.every(id => submitted.has(id) || !sheet.cells[id]?.length))) &&
     (!work || digest(sheet.cells[illustrationInk(rule.zone).work]) === digest(work)) &&
@@ -326,6 +344,16 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   let result!: Result;
   const proofs = new Map<string[], string>();
+  const issue = async (change: (sheet: StoredBookInk) => boolean) => {
+    if (!scopes && !generation) return updateSheet(root, source, n, change);
+    await withAnswerGeneration(root, source, async () => {
+      if (await answerGeneration(root, source) !== generation) {
+        result = { passed: [], medal: false, verdict: 'pending' };
+        return;
+      }
+      await updateSheet(root, source, n, change);
+    });
+  };
   await updateSheet(root, source, n, sheet => {
     result = gradeStatus(rule, sheet);
     if (!submission) return false;
@@ -467,7 +495,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     try {
       const evaluated = await Promise.all(batches.map(({ key }) => papers.get(key)!));
       const verdicts = evaluated.map(row => row.verdict);
-      await updateSheet(root, source, n, sheet => {
+      await issue(sheet => {
         let save = false;
         for (const [i, { group, proof }] of batches.entries()) {
           if (verdicts[i] !== 'correct' || !proof || proof !== paperProof(rule, group, sheet)) continue;
@@ -556,17 +584,17 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const reading = checking.get(r.key)!;
       return { ...r, help: reading.help, verdict: check(r.cell, await reading.digits) };
     }));
-    await updateSheet(root, source, n, sheet => {
+    await issue(sheet => {
       let saved = false;
       for (const r of reads) {
-        if (r.verdict !== 'correct' || digest(sheet.cells[r.cell]) !== r.ink || accepted(sheet, rule, r.cell)) continue;
+        if (r.verdict !== 'correct' || !validVersion(sheet, r.cell) || digest(sheet.cells[r.cell]) !== r.ink || accepted(sheet, rule, r.cell)) continue;
         (sheet.accepted ??= {})[r.cell] = r.proof;
         (sheet.acceptedHelp ??= {})[r.cell] = r.help ?? 'direct';
         saved = true;
       }
       result = gradeStatus(rule, sheet);
       const missed = reads.filter(r => !result.passed.includes(r.cell));
-      const pending = requests.some(r => digest(sheet.cells[r.cell]) !== r.ink ||
+      const pending = requests.some(r => !validVersion(sheet, r.cell) || digest(sheet.cells[r.cell]) !== r.ink ||
         (!result.passed.includes(r.cell) && !missed.some(m => m.cell === r.cell)));
       result.verdict = pending ? 'pending'
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'

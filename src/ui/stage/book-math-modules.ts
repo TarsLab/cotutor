@@ -22,8 +22,9 @@ export function usePaperModule(plan?: MathLessonPlan) {
   const mode = plan && paperMode(plan.parts);
   const legacy = useLegacyMode(mode === 'legacy');
   const generic = mode === 'basic' || !!(legacy && plan && legacy.instrumentPaper(plan.parts));
-  const paper = useMathPaper(mode === 'custom' || !!legacy && !generic);
+  const custom = useMathPaper(mode === 'custom' || !!legacy && !generic);
   const basic = useInstrumentPaper(generic);
+  const paper = generic ? basic : custom;
   const parts = plan?.parts;
   const waiting = !!paper && !!parts && !paper.ready(parts);
   const [result, setResult] = useState<{ parts: MathLessonPlan['parts']; failed: boolean }>();
@@ -39,7 +40,7 @@ export function usePaperModule(plan?: MathLessonPlan) {
   }, [paper, parts, waiting]);
   if (legacy === null || waiting && result?.failed && result.parts === parts) return null;
   if (waiting) return;
-  return generic ? basic : paper;
+  return paper;
 }
 
 // 整册探针逐帧同步量取答卷，须在开始前备齐可能命中的入口。

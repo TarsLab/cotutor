@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildSync } from 'esbuild';
 
 const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
@@ -27,12 +28,21 @@ const lessons = {
   'track.js': entry('book-track-picture'),
   'links.js': entry('math-paper/links', 'drawing.js'),
   'columns.js': entry('math-paper/columns'),
+  'ray.js': entry('math-paper/ray', 'scale.js'),
+  'scale.js': entry('book-math-scale'),
   'drawing.js': entry('book-math-compass'),
   'basic.js': entry('book-instrument-paper'),
   'scratch.js': entry('book-math-scratch'),
   'illustration.js': entry('book-lesson-picture'),
 };
 checkLessonChunks(lessons);
+// 射线复用尺面和原笔。不应为了取刻度而附带旧量角器的实验、示范和整张专用卷。
+const ray = buildSync({ entryPoints: ['src/ui/stage/math-paper/ray.tsx'], bundle: true,
+  write: false, metafile: true, packages: 'external', loader: { '.css': 'empty' } });
+const rayInputs = Object.keys(ray.metafile.inputs);
+assert.ok(rayInputs.includes('src/ui/stage/book-math-scale.tsx'));
+assert.deepEqual(rayInputs.filter(path => path.includes('/legacy-math/') ||
+  /\/stage\/(?:book-math-(?:protractor|lesson-paper)|math-paper\/measure)\.tsx$/.test(path)), []);
 for (const [file, name, spec] of [
   ['shared.js', 'book', 'guide.js'],
   ['guide.js', 'book-lesson-guide', 'explore.js'],
@@ -49,6 +59,11 @@ for (const [file, name, spec] of [
   ['guide.js', 'book-lesson-guide', 'drawing.js'],
   ['paper.js', 'book-lesson-paper', 'basic.js'],
   ['basic.js', 'book-instrument-paper', 'drawing.js'],
+  ['basic.js', 'book-instrument-paper', 'ray.js'],
+  ['shared.js', 'book', 'ray.js'],
+  ['fields.js', 'book-math-lesson-paper', 'ray.js'],
+  ['ray.js', 'math-paper/ray', 'fields.js'],
+  ['ray.js', 'math-paper/ray', 'links.js'],
   ['picture.js', 'legacy-math/book-math-lesson-picture', 'fields.js'],
   ['fields.js', 'book-math-lesson-paper', 'picture.js'],
 ]) assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry(name, spec) }), /提前加载/);

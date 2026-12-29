@@ -2,6 +2,8 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import type { AnswerBases } from '../../schema/book-answer.ts';
+import { mathLessonKeys } from '../../schema/book-math-lesson-source.ts';
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { shopField } from '../../schema/book-shop.ts';
 import { animalIndex, isQuestionPlan, questionField } from '../../schema/book-practice-combinations.ts';
@@ -48,6 +50,8 @@ import { reasoningAnswers } from './book-reasoning-grade.ts';
 
 export type SquareRule = {
   zone: string; edition?: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback;
+  submissionBases?: AnswerBases;
+  submissionGeneration?: string;
   alternatives?: Map<string, string[][]>;
   divisionPairs?: Map<string, NonNullable<ExplorePart['divisionPair']>>;
   inkFloors?: ReadonlyMap<string, number>;
@@ -396,7 +400,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     return checked(divisionAnswers(config, q));
   }
   switch (config.layout) {
-    case 'mathLesson': return checked(normalized?.layout === 'mathLesson' ? normalized.keys?.map(values => JSON.stringify(values)) : undefined);
+    case 'mathLesson': return checked(normalized?.layout === 'mathLesson' ? mathLessonKeys(normalized)?.map(values => JSON.stringify(values)) : undefined);
     case 'explore': return normalized?.layout === 'explore' ? checked(normalized.keys?.flatMap(row => row[0]) ?? []) : undefined;
     case 'illustration': return checked(illustrationAnswers(config, q));
     case 'lengthLesson': return checked(distanceAnswers(config, writes(), normalized?.layout === 'lengthLesson' ? normalized.distanceKey : undefined));
@@ -453,8 +457,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
       ...(divisionPairs.size && { divisionPairs }), edition: jsonDigest([config, source.keys]), feedback };
   }
   // API 2 的引用只换画面。复用原题的批改凭据，保留原来的题面、格序、选项和解码条件。
-  const edition = jsonDigest(config.layout === 'mathLesson' && config.parts.some(p => p.instrument)
-    ? { ...config, parts: config.parts.map(({ instrument: _instrument, ...part }) => part) } : config);
+  const edition = jsonDigest(config.layout === 'mathLesson' && config.parts.some(p => p.instrument || p.answer)
+    ? { ...config, parts: config.parts.map(({ instrument: _instrument, ...part }) =>
+      part.answer ? { ...part, tool: undefined } : part) } : config);
   const inkFloors = config.layout === 'mathLesson' && mathInkFloors(q, ids);
   const rule = (answers: SquareRule['answers']): SquareRule => ({
     zone, answers, edition, ...(feedback && { feedback }),

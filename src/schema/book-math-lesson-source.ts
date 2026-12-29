@@ -4,6 +4,8 @@
  */
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
+import { AnswerCheckSchema, type AnswerCheck } from './book-answer.ts';
+import { rayInk, rayMark } from './book-math-protractor.ts';
 import { mathMapping, type MathPart, type MathBlank } from './book-math-part.ts';
 import { mathText } from './book-math-order.ts';
 import { mathPrintedText } from './book-math-options.ts';
@@ -17,10 +19,39 @@ export { mathGroupLimit } from './legacy-math/lesson-source.ts';
 export const mathPart: z.ZodType<MathPart> = z.union([legacyPart, instrumentPart]);
 export const mathMaterial = {
   parts: z.array(mathPart).min(1).max(64), printed: z.array(mathLine(41)).max(256),
+  answerChecks: z.array(AnswerCheckSchema.nullable()).min(1).max(64).optional(),
   keys: z.array(z.array(mathLine(68)).min(1).max(32)).max(256).optional(),
 };
 
-type Material = { parts: MathPart[]; groups: string[][]; printed: string[]; keys?: string[][] };
+type Material = { parts: MathPart[]; groups: string[][]; printed: string[]; keys?: string[][]; answerChecks?: (AnswerCheck | null)[] };
+
+/** 只在家庭服务把受限运算编成现有的逐格核对表。混排时旧格依次消费 keys，本问无声明则 checks 对应位置为 null。 */
+export function mathLessonKeys({ parts, keys, answerChecks }: Material): string[][] | undefined {
+  if (!parts.some(p => p.answer)) return answerChecks ? undefined : keys;
+  if (answerChecks?.length !== parts.length) return;
+  const columns: string[][] = [];
+  let old = 0;
+  for (const [i, part] of parts.entries()) {
+    const check = answerChecks[i];
+    if (!part.answer) {
+      if (check !== null) return;
+      for (const _ of part.blanks) {
+        const column = keys?.[old++];
+        if (!column) return;
+        columns.push(column);
+      }
+      continue;
+    }
+    const slot = part.answer.slots[0], rule = check?.rules[0], blank = part.blanks[0];
+    if (rule?.op !== 'rayDirection' || rule.bind[0] !== slot.name || blank.kind !== 'ray' ||
+        rule.direction === slot.start || rule.direction < 0 || rule.direction > 180) return;
+    const value = rayMark(blank, rayInk(rule.direction, true));
+    if (!value) return;
+    columns.push([value]);
+  }
+  if (old ? keys?.length !== old : keys !== undefined) return;
+  return columns;
+}
 
 function normalize(blank: MathBlank, value: string) {
   return blank.kind === 'letterKeys' ? value : mathText(value);
@@ -44,7 +75,7 @@ function answersProblem(b: MathBlank, values: string[], printed: boolean, couple
 }
 
 export function mathLessonProblem(a: Material, script: BookExplanation) {
-  const cells = a.groups.flat(), { keys, printed } = a;
+  const cells = a.groups.flat(), { printed } = a, keys = mathLessonKeys(a);
   if (!keys || keys.length !== cells.length) return '每个独立答格都要有核对依据';
   if (new Set(printed).size !== printed.length || printed.some(id => !cells.includes(id))) return '原格重复或未分配';
   const starts = script.methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
@@ -67,6 +98,7 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
       const values = columns[j], id = cells[fields[i][j]];
       if (!values?.length || !id) return '答格与核对依据不符';
       const onPage = printed.includes(id);
+      if (part.answer && onPage) return '射线须在独立答卷上完成';
       if (part.tool.kind !== 'instrument') {
         const issue = legacyBlankProblem(part, b, values, onPage);
         if (issue) return issue;
@@ -90,6 +122,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
 
 export function publicMathLesson<T extends Material>(a: T, script: BookExplanation) {
   if (mathLessonProblem(a, script)) return;
-  const { keys: _keys, ...publicPlan } = a;
-  return publicPlan;
+  // 保留题面原有的序列化次序，避免升级时改变既有凭据的摘要。新教师字段默认不下发。
+  const fields = new Set(['layout', 'groups', 'fields', 'anchor', 'pencil', 'extra', 'whole', 'heading',
+    'badge', 'sequence', 'parts', 'printed', 'notes']);
+  return Object.fromEntries(Object.entries(a).filter(([name]) => fields.has(name))) as Omit<T, 'keys' | 'answerChecks'>;
 }

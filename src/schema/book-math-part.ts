@@ -7,7 +7,7 @@ import type { Links } from './book-math-network.ts';
 export type InstrumentPart = z.infer<typeof instrumentPart>;
 type LegacyPart = z.infer<typeof legacyPart>;
 // 原有消费者要遍历混排的一组格，沿用统一的访问形状。源稿先按各自契约单独解析。
-export type MathPart = Omit<LegacyPart, 'tool'> & { tool: LegacyPart['tool'] | InstrumentPart['tool'] };
+export type MathPart = Omit<LegacyPart, 'tool'> & { tool: LegacyPart['tool'] | InstrumentPart['tool']; answer?: InstrumentPart['answer'] };
 export type MathTool = MathPart['tool'];
 export type MathBlank = MathPart['blanks'][number];
 export type MathPicture = { kind: 'mathLesson'; tool: MathTool; graph?: Links; piece?: Extract<MathBlank, { kind:'shade' }>['shape'];

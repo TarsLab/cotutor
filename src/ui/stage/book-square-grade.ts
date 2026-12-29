@@ -9,7 +9,8 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import type { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
 import { pageGroups, pageNumber, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
-import { useEffect, useMemo, useReducer } from 'react';
+import type { AnswerBases } from '../../schema/book-answer.ts';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
 
@@ -58,6 +59,7 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
 }
 
 type Strokes = [number, number][][];
+type AnswerState = { answerBases?: AnswerBases; answerSaving?: Record<string, boolean> };
 type Verdict = PaperVerdict | 'pending';
 export type GradeItem = { cell: string; strokes: Strokes };
 export type GradeResult = {
@@ -67,7 +69,7 @@ export type GradeResult = {
 const empty: GradeResult = { passed: [], medal: false };
 
 // 同一课可跨多页。保留各题的完成度和原笔对应的答句，讲评只归这次交卷的答卷。
-function gradeFor(zone: string, url: string, refresh: () => void) {
+function gradeFor(zone: string, url: string, refresh: () => void, versions?: () => AnswerState | undefined) {
   const gridRows = gridDiagram(zone)?.rows;
   let result = empty;
   const setResult = ({ passed, medal, openAnswers }: GradeResult) => { result = { passed, medal, openAnswers }; refresh(); };
@@ -116,7 +118,20 @@ function gradeFor(zone: string, url: string, refresh: () => void) {
     // 新笔已交，旧勋章不能在请求中断后继续显示。最终凭据由原页回读。
     invalidate(items.map(item => item.cell));
     const id = serial;
-    const body = JSON.stringify({ submissions, work, oral, paper });
+    const fields = paper?.fields ?? items;
+    const captured = versions?.()?.answerBases;
+    const saving = () => fields.some(({ cell }) => versions?.()?.answerSaving?.[cell]);
+    for (const ms of [40, 80, 160, 320, 640, 1280, 1600]) {
+      if (!saving() || id !== serial) break;
+      await new Promise(resolve => setTimeout(resolve, ms));
+    }
+    if (id !== serial || saving()) return { ...empty, verdict: 'unavailable' };
+    const current = versions?.()?.answerBases;
+    if (fields.some(({ cell }) => captured?.[cell]?.parent !== current?.[cell]?.parent ||
+        captured?.[cell]?.scope !== current?.[cell]?.scope)) return { ...empty, verdict: 'unavailable' };
+    const bases = Object.fromEntries(items.flatMap(({ cell }) => current?.[cell] ? [[cell, current[cell]]] : []));
+    const grade = { submissions, work, oral, paper };
+    const body = JSON.stringify(Object.keys(bases).length ? { version: 1, bases, grade } : grade);
     try {
       for (const delay of [100, 220, 500, 1000, 1600]) {
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -138,13 +153,13 @@ function gradeFor(zone: string, url: string, refresh: () => void) {
 }
 
 export type Grade = ReturnType<ReturnType<typeof gradeFor>['snapshot']>;
-export function pageGrades(url: string, questions: { zone: string }[], refresh: () => void) {
+export function pageGrades(url: string, questions: { zone: string }[], refresh: () => void, versions?: () => AnswerState | undefined) {
   const controllers = new Map<string, ReturnType<typeof gradeFor>>();
   let active = false;
   for (const { zone } of questions) {
     const enabled = bookPlan(zone)?.groups.length !== 0;
     if (enabled) active = true;
-    controllers.set(zone, gradeFor(zone, enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh));
+    controllers.set(zone, gradeFor(zone, enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh, versions));
   }
   const load = () => {
     if (!url || !active) return;
@@ -167,11 +182,13 @@ export function pageGrades(url: string, questions: { zone: string }[], refresh: 
 }
 
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
-  questions: { zone: string }[], generation?: string) {
+  questions: { zone: string }[], generation?: string, bases?: AnswerState) {
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision,
     ...(generation ? { generation } : {}) }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
-  const grades = useMemo(() => pageGrades(url, questions, refresh), [url, questions]);
+  const versions = useRef(bases);
+  versions.current = bases;
+  const grades = useMemo(() => pageGrades(url, questions, refresh, () => versions.current), [url, questions]);
   useEffect(grades.load, [grades]);
   return grades.snapshot();
 }

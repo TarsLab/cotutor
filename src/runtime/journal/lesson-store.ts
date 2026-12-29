@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { inkRingIds, lessonInit, lessonPage } from '../../board/lesson.ts';
 import { bookPageOf, oldMathPageCount, oldMathPrefix } from '../../board/lesson-fit.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
-import { readBookInk, syncBookInk } from './book-ink.ts';
+import type { AnswerEdit } from '../../schema/book-answer.ts';
+import { readBookInk, resumeAnswerInk, syncBookInk } from './book-ink.ts';
 import { LessonSchema, conversationFiles, type Lesson, type Workspace } from '../../schema/index.ts';
 
 const chains = new Map<string, Promise<unknown>>();
@@ -29,7 +30,8 @@ async function restoreBookTail(ws: Workspace, l: Lesson): Promise<Lesson> {
   const tail = await readBookInk(ws.root, { ...full, pages: full.pages.slice(n),
     notebook: { source: full.notebook.source, tops: full.notebook.tops.slice(n) } });
   const kid = { ...p.kid, ink: [...p.kid.ink, ...tail.ink], inkRingIds: [...inkRingIds(p.kid), ...tail.ink.map(() => null)],
-    cells: { ...p.kid.cells, ...tail.cells } };
+    cells: { ...p.kid.cells, ...tail.cells },
+    ...(tail.answerBases && { answerBases: { ...p.kid.answerBases, ...tail.answerBases } }) };
   return { ...l, pages: l.pages.map(x => x === p ? { ...p, pages: full.pages, notebook: full.notebook, kid } : x) };
 }
 
@@ -52,16 +54,19 @@ export async function readLesson(ws: Workspace, tutor: string, date: string, thr
 }
 
 /** 改一次:f 拿到现在的样子、回新的样子(一样就不写);回改完的样子。写不下不抛(丢一次改动不该挡住孩子),回改之前的 */
-export function updateLesson(ws: Workspace, tutor: string, date: string, thread: string, f: (l: Lesson) => Lesson, crop?: { id: string; jpeg: Buffer }): Promise<Lesson> {
+export function updateLesson(ws: Workspace, tutor: string, date: string, thread: string, f: (l: Lesson) => Lesson, crop?: { id: string; jpeg: Buffer }, edit?: AnswerEdit): Promise<Lesson> {
   const file = lessonFile(ws, tutor, date, thread);
   const next = (chains.get(file) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {
-      const cur = await load(ws, file);
+      let cur = await load(ws, file);
+      // GET 续课不改历史文件。首次从新版答卷收笔时，按当前安装代补齐同一组格。
+      if (edit && !Object.values(lessonPage(cur)?.kid.answerBases ?? {}).some(b => b.scope === edit.scope))
+        cur = await resumeAnswerInk(ws.root, cur);
       const changed = f(cur);
       if (changed === cur) return cur;
       try {
-        const out = await syncBookInk(ws.root, cur, changed);
+        const out = await syncBookInk(ws.root, cur, changed, edit);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(`${file}.tmp`, JSON.stringify(out));
         await rename(`${file}.tmp`, file);

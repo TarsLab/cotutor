@@ -2,6 +2,7 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { ANSWER_MIN_VERSION, usesAnswerProtocol } from '../../schema/book-answer.ts';
 import { DRAWING_MIN_VERSION } from '../../schema/math-drawing.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
 import { TEACHING_TOOL_MIN_VERSION, TEACHING_TOOL_V2_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
@@ -17,7 +18,8 @@ import { squareContext } from '../context/book-teaching.ts';
 import { squareRule, guideOnly } from './book-grade-rules.ts';
 
 // 播放器要同时认识题型和跟学帧。语文的跟学与自己做从 0.6.5 起才认识。嵌套小问也能提高整包门槛。
-export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: string) {
+export function checkGuideRelease(pack: ZonePack, declaredMinimum?: string) {
+  const { content } = pack;
   const math = interactiveMath(content);
   if (math) checkBookActivities(content);
   const hasProse = (q: PackedZone): boolean => !!(q.prose || q.children?.some(hasProse));
@@ -47,7 +49,7 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   }
   for (const page of content.pages) page.zones.forEach(check);
   const audio = guideAudioObjects(content);
-  const minimum = api === 2 ? TEACHING_TOOL_V2_MIN_VERSION : api === 1 ? TEACHING_TOOL_MIN_VERSION
+  const minimum = usesAnswerProtocol(pack) ? ANSWER_MIN_VERSION : api === 2 ? TEACHING_TOOL_V2_MIN_VERSION : api === 1 ? TEACHING_TOOL_MIN_VERSION
     : drawings ? DRAWING_MIN_VERSION : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6'
     : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : GUIDE_MIN_VERSION;

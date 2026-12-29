@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import type { MathPart } from '../src/schema/book-math-part.ts';
+import { answerViews, paperFeatures } from '../src/ui/stage/book-paper-features.ts';
 import { paperMode } from '../src/ui/stage/book-paper-mode.ts';
 import { instrumentPaper, paperCapabilities } from '../src/ui/stage/legacy-math/paper-mode.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
@@ -136,3 +137,36 @@ for (const [row, expected] of [
 }
 assert.ok(!instrumentPaper([draw, { ...read, instrument: undefined }]));
 assert.equal(paperMode([{ ...pure, blanks: question('protractor', ['ray'], true).blanks }]), 'custom');
+
+// 新声明按视图加载。换随书教具名、插入观察问和旧式小问都不会把这格改回旧量角器。
+const ray = (start: 0 | 180): MathPart => ({
+  ...pure, tool: { kind: 'instrument', ref: { ...spec, id: 'other', modes: ['guide'] } },
+  blanks: [{ kind: 'ray', start, label: '射线' }],
+  answer: { version: 1, slots: [{ name: 'edge', codec: 'ray@1', start, label: '射线' }],
+    views: [{ kind: 'ray', bind: ['edge'], clockwise: !!start }] },
+});
+const rays = [ray(0), ray(180)];
+assert.equal(paperMode(rays), 'basic');
+assert.equal(paperMode([...rays, pure]), 'basic');
+assert.equal(paperMode([...mixed, ...rays]), 'legacy');
+assert.ok(instrumentPaper([...mixed, ...rays]));
+assert.deepEqual(paperCapabilities(rays[0]), []);
+const withTable = [rays[0], question('barChart', ['barHeights'], false), rays[1]];
+assert.equal(paperMode(withTable), 'custom');
+assert.deepEqual(withTable.flatMap(paperCapabilities), ['table']);
+let loads = 0;
+const controls = paperFeatures({ ray: async () => {
+  if (++loads === 1) throw Error('中断');
+  return '画射线';
+} }, answerViews);
+const existing = [...mixed, question('protractor', ['ray'], true)];
+await controls.preload(existing);
+assert.ok(controls.ready(existing));
+assert.equal(loads, 0);
+await assert.rejects(controls.preload(rays), /中断/);
+assert.ok(!controls.ready(withTable));
+await controls.preload(withTable);
+assert.ok(controls.ready(rays));
+assert.equal(controls.loaded.get('ray'), '画射线');
+await controls.preload(rays);
+assert.equal(loads, 2);

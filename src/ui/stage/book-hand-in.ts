@@ -35,8 +35,16 @@ function vector(ctx: Context, svg: SVGSVGElement) {
       const style = getComputedStyle(el);
       ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
       ctx.textAlign = style.textAnchor === 'middle' ? 'center' : style.textAnchor === 'end' ? 'right' : 'left';
+      const text = el.textContent ?? '', x = Number(el.getAttribute('x')), y = Number(el.getAttribute('y'));
+      // 双圈刻度先描浅色边再填字，避免交卷图里的起边穿过 0° 和 180°。
+      if (style.paintOrder.startsWith('stroke') && style.stroke !== 'none') {
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = parseFloat(style.strokeWidth);
+        ctx.lineJoin = 'round';
+        ctx.strokeText(text, x, y);
+      }
       ctx.fillStyle = style.fill;
-      ctx.fillText(el.textContent ?? '', Number(el.getAttribute('x')), Number(el.getAttribute('y')));
+      ctx.fillText(text, x, y);
       ctx.restore();
       continue;
     }

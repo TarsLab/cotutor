@@ -11,6 +11,7 @@ export function paperMode(parts: readonly MathPart[]) {
   let legacy = false;
   for (const p of parts) {
     if (!p.blanks.length) continue;
+    if (p.answer) continue;
     if (!ordinaryFields(p)) return 'custom';
     if (p.tool.kind !== 'instrument') {
       if (!p.instrument) return 'custom';

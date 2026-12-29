@@ -8,7 +8,7 @@ import type { BookActivities, CompiledActivity } from '../schema/book-activity.t
 import { walkZones, type ZonePage } from '../schema/index.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { installedZonesDir } from './textbook-disk.ts';
-import { installedZonePage } from './textbook-zones.ts';
+import { installedAnswerPages, installedZonePage } from './textbook-zones.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 
 /** 安装时已对照底页检查过印刷页号。家庭手校可能导致单题失效，不能据此替换成另一版同号题。 */
@@ -36,4 +36,12 @@ export async function withWritingActivities<T>(root: string, source: string, pag
   const sheet = await installedZonePage(installedZonesDir(root, source), page);
   const plans = sheet ? lessonActivities([sheet], source) : {};
   return withBookActivities(plans, run, source);
+}
+
+/** 仅为当前数学课恢复声明式作答的公开格序。制稿测试已持有整课题面，家庭按本代已安装的原页取。 */
+export async function withAnswerActivities<T>(root: string, source: string, pages: number[], run: (generation?: string) => T) {
+  if (local.getStore()?.source === source) return run();
+  const installed = await installedAnswerPages(installedZonesDir(root, source), pages);
+  const plans = installed ? lessonActivities(installed.pages, source) : {};
+  return withBookActivities(plans, () => run(installed?.generation), source);
 }

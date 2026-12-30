@@ -2,6 +2,7 @@
  * 跨单元的逐项练习。题稿按讲解顺序列材料，groups 按答卷顺序放原笔，fields 把入口连到格子。
  * 观察和回看可以没有新格。给画面和家庭端共用同一份映射，不能假定材料第几项就写在第几格。
  */
+
 export const exerciseLimit = 48;
 export const rowLimit = 9;
 
@@ -13,24 +14,6 @@ export type ItemList = {
 };
 type Entries = { fields: number[][] };
 type Sheet = Entries & { groups: string[][] };
-
-export function itemCount(list: ItemList, material: unknown) {
-  const values = material && typeof material === 'object' && Object.hasOwn(material, list.key)
-    ? (material as Record<string, unknown>)[list.key] : undefined;
-  return Array.isArray(values) ? values.length : 0;
-}
-
-export function itemStarts(list: ItemList, n: number) {
-  return n + Number(!!list.intro) + Number(!!list.revisit);
-}
-
-export function itemLayout(list: ItemList, material: unknown, groups: string[][]) {
-  const n = material === undefined ? groups.flat().length : itemCount(list, material);
-  const fields = Array.from({ length: n }, (_, i) => [i]);
-  if (list.intro) fields.unshift([]);
-  if (list.revisit) fields.push([]);
-  return { groups: groups.map(row => row.length), fields, printed: list.extra ? 0 : n, list };
-}
 
 function permutation(slots: number[], n: number) {
   return slots.length === n && new Set(slots).size === n &&

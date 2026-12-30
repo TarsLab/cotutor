@@ -1,18 +1,11 @@
-/**
- * 表内乘法题稿的材料契约。每种答卷有固定的格序，材料可变，校验时既看单个数的范围，
- * 也看整题是否能按既定格序走完。单位填空的参考值只供家庭服务编译批改规则。
- */
+/** 表内乘法题面契约。按图示容量和数量范围接收材料，单位填空的参考值留在教师稿。 */
 import { shopMaterial } from './book-shop-source.ts';
 import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { uniqueOperator } from './book-arithmetic.ts';
-import type { GuideActivity } from './book-activity-source.ts';
-import type { BookExplanation } from './book-explanation.ts';
-import { checkDemos, picture } from './book-exercise-material.ts';
-import { multiplicationFact } from './book-lesson-story.ts';
+import { picture } from './book-exercise-material.ts';
 import { bySize, printedProduct, riverRoutes, timesExpression } from './book-times-material.ts';
-import { timesCounts, timesDemos } from './book-times-demos.ts';
-import { timesLayouts, type TimesTask } from './book-times-tasks.ts';
+import type { TimesTask } from './book-times-tasks.ts';
 
 const label = z.string().regex(/^\p{Script=Han}{1,8}$/u);
 const unit = label.max(3);
@@ -94,8 +87,7 @@ const schemas = {
   river: z.strictObject({ animals: z.array(label.max(3)).length(4), totals: z.array(amount).length(4),
     stones: z.array(z.string().min(3).max(6)).length(12) })
     .refine(m => distinct(m.animals) && distinct(m.totals) && distinct(m.stones) && riverRoutes(m).every(r => r.length === 3)),
-  triples: z.strictObject({ each: count.max(4), dots: z.int().min(10).max(21) })
-    .refine(m => m.each * timesLayouts.triples.rows.length <= m.dots),
+  triples: z.strictObject({ each: count.max(4), dots: z.int().min(10).max(21) }),
   shapes: z.strictObject({ addends: count.max(6), sum: amount, product: amount, squares: count.max(6), triangles: count.max(6) })
     .refine(m => m.sum % m.addends === 0 && m.sum / m.addends <= 9 && m.product % (m.sum / m.addends) === 0 && m.product / (m.sum / m.addends) <= 9),
   horses: z.strictObject(partial).refine(m => m.extra < m.each),
@@ -133,11 +125,7 @@ const schemas = {
   sticks: z.strictObject({ first: digit.min(4).max(7), last: digit, pictures: pictures(), units }).refine(m => m.first + 2 === m.last),
   review: z.strictObject({ ...grid, example: reversible }),
   rhymes: z.strictObject({ masks: z.array(z.array(z.string().max(3)).max(6)).length(6), example: small.min(2) })
-    .refine(m => m.masks.every((line, i) => line.length === i + 1 && line.every((s, j) => {
-      const fact = multiplicationFact(i + 1, j + 1);
-      const gaps = timesLayouts.rhymes.rows[i * (i + 1) / 2 + j]?.length;
-      return gaps === 2 ? s === '_' + fact[1] + '_' : s === fact.slice(0, 2) + '_' || s === '_';
-    }))),
+    .refine(m => m.masks.every((line, i) => line.length === i + 1)),
   chains: z.strictObject({ expressions: z.array(expression).min(1).max(exerciseLimit) }),
   cars: z.strictObject({ perSet: count, price: digit, sets: count, units }).refine(m => m.price * m.perSet * m.sets <= 99),
   batteries: z.strictObject({ packs: row, boards: count, units }),
@@ -147,42 +135,4 @@ const schemas = {
 
 export type TimesMaterial = { [K in TimesTask]: z.infer<typeof schemas[K]> };
 export type TimesData = { [K in TimesTask]: { task: K; material: TimesMaterial[K] } }[TimesTask];
-type Source = Extract<GuideActivity, { layout: 'timesLesson' }>;
 export const validTimesMaterial = (task: TimesTask, value: unknown) => schemas[task].safeParse(value).success;
-
-const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
-
-// 同一题可以在主讲里另开一张可操作的纸。原书石头按岸边位置排列，答卷按读序排列，核对内容时忽略顺序。
-function sameBoard({ task, material: m }: TimesData, steps: BookExplanation['methods'][number]['steps']) {
-  const labels = (xs: string[]) => xs.map(compact).sort().join('|');
-  return steps.every(({ tool, groups }) => {
-    if (task === 'triples' && groups && groups.each !== m.each) return false;
-    if (tool?.kind !== 'work') return true;
-    const b = tool.board;
-    if (task === 'triples' && b.mode === 'cards' && b.layout.kind === 'dots')
-      return b.layout.w === m.dots && b.layout.h >= timesLayouts.triples.rows.length;
-    if (task === 'houses' && b.mode === 'cards' && b.layout.kind === 'connect')
-      return labels(b.layout.left) === labels(m.cards) && labels(b.layout.right) === labels(m.labels.slice(0, -1));
-    if (task === 'river' && b.mode === 'route' && b.map.kind === 'walk' && b.map.view === 'river')
-      return labels(b.map.points.map(p => p[2])) === labels([...m.animals.map((name, i) => name + m.totals[i]), ...m.stones]);
-    return true;
-  });
-}
-
-export function publicTimes({ answerUnits, ...a }: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {
-  const needed = timesLayouts[a.task].rows.flat().filter(kind => kind === 'unit').length;
-  if ((answerUnits?.length ?? 0) !== needed || !validTimesMaterial(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & TimesData;
-  const steps = script.methods?.[0]?.steps;
-  if (steps && !sameBoard(p, steps)) return;
-  if (!script.follow) return p;
-  const demos = timesDemos(p, answerUnits ?? []);
-  if (!checkDemos(script, demos) || !timesCounts(p, script.follow)) return;
-  // 附卷中主讲的示范式也要和跟学相符。每问可能列出两种交换乘数的写法，取第一式。
-  const paper = steps?.flatMap(s => s.paper ?? []);
-  if (p.extra && paper?.length) {
-    const equations = demos.flatMap(row => row.filter((s): s is string => typeof s === 'string' && s.includes('=')).slice(0, 1));
-    if (paper.length !== equations.length || paper.some((s, i) => compact(s) !== compact(equations[i]))) return;
-  }
-  return p;
-}

@@ -2,7 +2,7 @@
  * 钟面和经过时间共用秒数。时针随分针连续前进，12 时和跨整点按同一套刻度读。
  * 跟学画面只接收出发时刻与拨动的长度，制稿另对照示范和原格的含义。
  */
-import type { ExploreTool, ExplorePart } from './book-explore-source.ts';
+import type { ExploreTool } from './book-explore-source.ts';
 import type { Point } from './book-lesson-story.ts';
 
 export type ClockTool = Extract<ExploreTool, { kind: 'clock' }>;
@@ -56,18 +56,4 @@ export function clockFacts(t: ClockTool) {
     : t.mode === 'second' ? '秒针一圈＝60秒＝1分'
     : timeLabel(start) + '→' + timeLabel(end) + '　经过' + (elapsed % 3600 ? elapsed / 60 + '分' : elapsed / 3600 + '小时');
   return { start, elapsed, end, demo };
-}
-export function clockValue(t: ClockTool, role: NonNullable<ExplorePart['slots'][number]['role']>) {
-  const { end, elapsed } = clockFacts(t);
-  const { hour, minute } = clockTime(end);
-  switch (role) {
-    case 'hour': return String(hour);
-    case 'minute': return String(minute);
-    case 'elapsedMinutes': return String(elapsed / 60);
-    case 'elapsedHours': return String(elapsed / 3600);
-    case 'elapsedSeconds': return String(elapsed);
-    case 'hourMarks': return '12';
-    case 'ticksPerMark': return '5';
-    case 'ticks': return '60';
-  }
 }

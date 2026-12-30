@@ -1,12 +1,6 @@
-/**
- * 分类题的题面契约。按画面能容纳的数目校验材料、列序和示范所指的物品。
- * 同一份稿件在制包、安装和单题重编时都要能独立重放。
- */
+/** 分类题的题面契约。按画面容量核对材料、列序和可选位置，供安装与打开课页共用。 */
 import { z } from 'zod';
-import type { GuideActivity } from './book-activity-source.ts';
-import type { BookExplanation } from './book-explanation.ts';
-import { checkDemos, picture } from './book-exercise-material.ts';
-import { sameSortingBoard, sortingDemos, sortingFrames } from './book-sorting-demos.ts';
+import { picture } from './book-exercise-material.ts';
 import { borrow, buttonBox, buttonName, counts, vegetableKind, winged } from './book-sorting-material.ts';
 import type { SortingTask } from './book-sorting-tasks.ts';
 
@@ -116,22 +110,4 @@ const schemas = {
 
 export type SortingMaterial = { [K in SortingTask]: z.infer<typeof schemas[K]> };
 export type SortingData = { [K in SortingTask]: { task: K; material: SortingMaterial[K] } }[SortingTask];
-type Source = Extract<GuideActivity, { layout: 'sorting' }>;
 export const validSortingMaterial = (task: SortingTask, value: unknown) => schemas[task].safeParse(value).success;
-
-// 只有配对题的单格示范随题稿变化。没有材料的旧题先校验单格形状，补齐后再核对下标。
-export function pairFields(a: Source) {
-  if (!a.material) return a.fields[2]?.slice(0, 1) ?? [];
-  return schemas.pairs.safeParse(a.material).data?.picks[2] ?? [];
-}
-
-export function publicSorting(a: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {
-  if (!validSortingMaterial(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & SortingData;
-  if (p.task === 'pairs' && p.fields[2]?.join() !== p.material.picks[2].join()) return;
-  const steps = script.methods?.[0]?.steps;
-  const demos = sortingDemos(p);
-  if (steps && !sameSortingBoard(p, steps, demos)) return;
-  if (script.follow && (!checkDemos(script, demos) || !sortingFrames(p, script.follow))) return;
-  return p;
-}

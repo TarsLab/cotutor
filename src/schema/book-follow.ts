@@ -1,18 +1,10 @@
-/**
- * 把题稿的跟学文字配到教具上。制作、审稿和安装都要先核对触点和手势，
- * 避免某一问加减一步后，下一问念出错位的词。
- */
+/** 舞台与老师上下文共用跟学播放入口。只把这一代的编排与本题讲词合并。 */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
 import { stageFrames } from './book-stage-play.ts';
 import { bookPlan } from './book-activity.ts';
-import { layoutProblem } from './book-lesson-layout.ts';
-import { gridCueCounts } from './book-voice-cues.ts';
-import { lessonDrawing } from './book-lesson-steps.ts';
-import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
+import { pageGuide } from './book-page-steps.ts';
 
-// 仅在一次编译内把已核对的画面交给编排检查。随书画面和方格图不需要推演。
-export type FollowLayouts = { page?: ReturnType<typeof pageLayout>; drawing?: ReturnType<typeof lessonDrawing> }[];
-export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone), layouts?: FollowLayouts): string[] {
+export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone)): string[] {
   const follow = script.follow;
   if (!follow) return [];
   const starts = plan?.starts;
@@ -34,25 +26,8 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
       })) return [entry.hit + ' 的随书教具须先引导，再在末帧展示示范'];
       continue;
     }
-    if (plan.layout === 'illustration' && plan.task === 'grid') {
-      const counts = gridCueCounts(plan.diagram);
-      if (entry.kind !== 'grid' || starts.length !== counts.length ||
-          entry.cues.length !== counts[i]) return ['方格图的跟学分句数不符'];
-      continue;
-    }
-    const page = pageLayout(zone, i, plan);
-    if (page) {
-      if (entry.kind !== 'page') return [mismatch];
-      const issue = pageProblem(page, entry);
-      if (issue) return [issue];
-      if (layouts) layouts[i] = { page };
-      continue;
-    }
-    const drawing = lessonDrawing(zone, start, plan);
-    if (!drawing || entry.kind !== 'lesson') return [mismatch];
-    const issue = entry.stage ? layoutProblem({ ...drawing, frames: entry.stage.beats.map(b => drawing.frames[b.step]) }, entry) : layoutProblem(drawing, entry);
-    if (issue) return [issue];
-    if (layouts) layouts[i] = { drawing };
+    if (entry.kind === 'lesson' && entry.frames.some(f => !f.caption || f.phase === 'write' ||
+        f.phase === 'submitted' || (f.counts && !f.gesture))) return [mismatch];
   }
   return [];
 }

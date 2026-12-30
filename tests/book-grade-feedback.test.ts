@@ -43,9 +43,15 @@ const p = pack.content.pages.find(p => p.page === 81)!;
 const { explanation, teacher, ...bare } = p.zones[0].children!.find(q => q.id === SQUARES_ZONE)!;
 const content = { ...pack.content, pages: [{ ...p, zones: [bare] }], lessons: [] };
 const base = JSON.stringify({ v: 4, sha256: jsonDigest(content), content });
-const source = { page: p.page, zone: bare.id, anchor: guideAnchor(p, bare), explanation, ...teacher };
+const { guidance, ...notes } = teacher!;
+const script = structuredClone(explanation!);
+const entries = script.follow!.entries.map(({ kind, hit, stage }) => ({ kind, hit, ...stage }));
+for (const entry of script.follow!.entries) delete entry.stage;
+const anchor = guideAnchor(p, bare);
+const source = { page: p.page, zone: bare.id, anchor, explanation: script, ...notes };
+const stage = JSON.stringify({ v: 1, source: content.source.sha256, questions: [{ zone: bare.id, anchor, guidance, entries }] });
 const compile = (change: object) => {
-  const built = compileGuideUnit(base, [{ name: '方格.json', text: JSON.stringify({ ...source, ...change }) }]);
+  const built = compileGuideUnit(base, [{ name: '方格.json', text: JSON.stringify({ ...source, ...change }) }], [], stage);
   return { page: p.page, zones: built.content.pages[0].zones.map(unpack) };
 };
 const feedback = { complete: '挪过的方格一个也没少！', retry: '试试按行数一数。' };

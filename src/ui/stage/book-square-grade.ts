@@ -6,7 +6,6 @@ import { gridDiagram, illustrationTask } from '../../schema/book-illustration.ts
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
-import type { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
 import { pageGroups, pageNumber, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import type { AnswerBases } from '../../schema/book-answer.ts';
@@ -14,8 +13,8 @@ import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
 
-// 逐问跟学的画法决定哪一帧揭晓哪些格。课页、答卷和原图口算无需为记进度载入整套画法。
-export type Reveal = typeof revealedAnswers;
+// 逐问编排记录每一帧揭晓的格。课页、答卷和原图口算无需为记进度载入整套画法。
+export type Reveal = (part: PagePart, step: number) => string[] | undefined;
 
 /** 同一段演示可能已讲出同一栏的两个空，或经过本行前面的空，分格记帮助。 */
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void,

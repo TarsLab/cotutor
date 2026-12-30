@@ -3,8 +3,10 @@
  * 在一个临时家庭合并并安装三代会员讲稿。只模拟清单、识图和配音，不访问会员服务。
  * 核对纯参数更新、同页另加题、跨代读写和新题交卷。退出时删除临时原件和作答。
  */
-import { addStage } from '../tests/_book-layout.ts';
-import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { validateActivity } from '../../cotutor-textbook-guides/tools/follow/validate.ts';
+import { guidanceFor } from '../src/schema/book-guidance.ts';
+import { drawEntries } from '../../cotutor-textbook-guides/tools/follow/draw.ts';
+import { GUIDANCE_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { runSigned } from './_book-signed-probe.mjs';
 import { guideProgramMessage } from '../src/schema/guide-programs.ts';
 import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
@@ -28,8 +30,8 @@ import { encodeSpan } from '../../cotutor-textbook-guides/instruments/math/sheet
 import { encodeMatch } from '../../cotutor-textbook-guides/instruments/math/sheets/upper/practice.js';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
-import { lessonLayout } from '../src/schema/book-activity-source.ts';
-import { shortenExercises } from '../tests/_book-short-exercises.ts';
+import { lessonLayout } from '../../cotutor-textbook-guides/tools/follow/book-activity-source.ts';
+import { shortenExercises } from '../../cotutor-textbook-guides/tools/follow/tests/_book-short-exercises.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
 
@@ -145,7 +147,7 @@ async function probe(pdf, file, home, fake, privateKey) {
       commit: digest(unit).sha256.slice(0, 40), minCotutor: minimum,
       units: [{ id: 'math', title: '整册', ...digest(unit), parts }],
     };
-    const tools = collectTools(draft, [pack], id => id === 'test-scene' ? Buffer.from('() => ({})') : read(id));
+    const tools = collectTools(draft, [pack], read);
     const release = GuideReleaseSchema.parse({ ...draft,
       programSignature: sign(null, guideProgramMessage(draft), privateKey).toString('base64') });
     await writeFile(join(dir, draft.units[0].sha256 + '.zones.json'), unit);
@@ -160,17 +162,21 @@ async function probe(pdf, file, home, fake, privateKey) {
   // 当前册缺失原题条件或编排时，上架校验必须定位到该题。
   const zones = content.pages.flatMap(p => p.zones).flatMap(q => [q, ...q.children ?? []]);
   for (const id of ['26-2', '45-4']) {
-    const a = zones.find(q => q.id === id).teacher.activity;
+    const question = zones.find(q => q.id === id);
+    const a = question.teacher.activity;
     const data = a.material ?? a.model, { questions } = data;
     delete data.questions;
-    assert.throws(() => checkGuideRelease({ content }), /价签、小问和作答方式/);
+    assert.throws(() => validateActivity(page, question, source), /价签、小问和作答方式/);
+    assert.throws(() => checkGuideRelease({ content }), /题面|编排|缺少/);
     data.questions = questions;
   }
   for (const task of ['sachets', 'compareLengths', 'poultry']) {
-    const { material } = zones.find(q => q.teacher?.activity?.layout === 'practice' && q.teacher.activity.task === task).teacher.activity;
+    const question = zones.find(q => q.teacher?.activity?.layout === 'practice' && q.teacher.activity.task === task);
+    const { material } = question.teacher.activity;
     const { questions } = material;
     delete material.questions;
-    assert.throws(() => checkGuideRelease({ content }), /小问和作答方式/);
+    assert.throws(() => validateActivity(page, question, source), /小问和作答方式/);
+    assert.throws(() => checkGuideRelease({ content }), /题面|编排|缺少/);
     material.questions = questions;
   }
   const entries = keys.explanation.follow.entries;
@@ -178,7 +184,7 @@ async function probe(pdf, file, home, fake, privateKey) {
   entries.forEach(e => { delete e.stage; });
   assert.throws(() => checkGuideRelease({ content }), /数学讲稿缺少部分教具编排/);
   entries.forEach((e, i) => { e.stage = stages[i]; });
-  const old = await install(INDEPENDENT_MIN_VERSION);
+  const old = await install(GUIDANCE_MIN_VERSION);
   const lesson = await update({ t: 'act', act: { k: '翻', page: {
     kind: 'book', id: base, src: b, title: '临时课', layout: 'math', pages: [page],
     cut: 0, pick: false, notebook: { source, tops: [0] },
@@ -188,9 +194,11 @@ async function probe(pdf, file, home, fake, privateKey) {
 
   content.revision++;
   keys.teacher.activity.heading = '分别数一数白键和黑键。';
-  await assert.rejects(install('0.6.34'), /低估了所需的播放器版本/);
+  await assert.rejects(install(GUIDANCE_MIN_VERSION), /教具编排/);
+  keys.teacher.guidance = guidanceFor(keys, keys.teacher.guidance.diagram);
+  await assert.rejects(install('0.6.35'), /低估了所需的播放器版本/);
   assert.equal((await lines()).generation, old.generation);
-  const edited = await install(INDEPENDENT_MIN_VERSION);
+  const edited = await install(GUIDANCE_MIN_VERSION);
   assert.deepEqual(edited.zones, old.zones);
   assert.notEqual(edited.revision, old.revision);
   assert.equal(edited.activities[keys.id].heading, keys.teacher.activity.heading);
@@ -216,15 +224,23 @@ async function probe(pdf, file, home, fake, privateKey) {
   content.revision++;
   const added = addExercises(content);
   group.children.push(copy);
-  // 副本改了题面、格名或小问顺序，要按新条件重做节拍。方格图沿用随书原图，原题保持原样。
+  // 改过题面、格名或小问顺序，用制稿仓的正式推演重排所有副本。原题保持原样。
   const changed = [{ page, copy }, ...added];
   function stageEdited() {
     for (const { page, copy: q } of changed) {
       q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
       q.teacher.grading = gradingForZone(page, q, read);
-      for (const entry of q.explanation.follow.entries) if (entry.kind !== 'grid') delete entry.stage;
+      const lines = q.explanation.follow.entries;
+      for (const line of lines) delete line.stage;
+      const plan = validateActivity(page, q, source);
+      const entries = drawEntries(q.id, plan, q.explanation, source);
+      entries.forEach(({ kind, hit, ...stage }, i) => {
+        assert.equal(kind, lines[i].kind);
+        assert.equal(hit, lines[i].hit);
+        lines[i].stage = stage;
+      });
+      q.teacher.guidance = guidanceFor(q, plan.diagram);
     }
-    addStage(content);
   }
   function checkEdited() {
     stageEdited();
@@ -567,7 +583,7 @@ async function probe(pdf, file, home, fake, privateKey) {
     }
   }
   stageEdited();
-  const fresh = await install(INDEPENDENT_MIN_VERSION);
+  const fresh = await install(GUIDANCE_MIN_VERSION);
   const pages = new Map();
   let resized = 0;
   for (const { page, copy, original, question, lengths } of added) {

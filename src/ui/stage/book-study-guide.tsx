@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { StudyMaterial } from '../../schema/book-study-source.ts';
 import { divisionCell, divisionPrinted } from '../../schema/book-study.ts';
-import { tableAt } from '../../schema/book-study-steps.ts';
+import { tableAt } from '../../schema/book-lesson-geometry.ts';
 import { quotient } from '../../schema/book-lesson-story.ts';
 import { Demo } from './book-lesson-notes.tsx';
 import './book-study-guide.css';

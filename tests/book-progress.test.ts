@@ -1,9 +1,8 @@
 /** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
-import './_book-current.ts';
+import { guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { gridDiagram } from '../src/schema/book-illustration.ts';
-import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageGroups, pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { SQUARES_ZONE } from './_book-page76.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
@@ -63,9 +62,14 @@ try {
   async function demo(zone: string, i: number) {
     const part = pageParts(zone)[i];
     const { remember } = pageGrades('/grade', [{ zone }], () => {}).snapshot()[zone];
-    const drawing = lessonDrawing(zone, part.start);
-    assert.ok(drawing, part.key);
-    for (const [step, { phase }] of drawing.frames.entries()) pageHelp(part, { phase, step }, remember, revealedAnswers);
+    const entry = guides[zone].entries[i];
+    assert.ok(entry.kind === 'lesson' && entry.stage, part.key);
+    const frames = lessonFrames(zone, part.start);
+    assert.equal(frames.length, entry.stage.beats.length);
+    for (const [index, { phase, step }] of frames.entries()) {
+      const beat = entry.stage.beats[index];
+      pageHelp(part, { phase, step }, remember, () => beat.revealed);
+    }
     await setImmediate();
     return sent.splice(0);
   }

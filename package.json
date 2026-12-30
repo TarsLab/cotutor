@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.35",
+  "version": "0.6.36",
   "releaseNotes": [
-    "数学答卷打开时再读取排版，二年级的书写格与交卷要求随课本更新，需更换新版二年级数学课本"
+    "数学跟学画面、示范和揭晓时机由课本提供，请同步更新数学课本"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

@@ -18,7 +18,7 @@ import { installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
 import { SQUARES_ZONE as changed } from '../tests/_book-page76.ts';
-import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { GUIDANCE_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { memberCompatible } from '../src/schema/member.ts';
 
 if (import.meta.main) await runSigned('probe-guide-book', process.argv.slice(2));
@@ -29,7 +29,7 @@ export async function check(args, keys) {
   });
   const [pdf, base, update] = positionals;
   assert.ok(pdf && base && update && positionals.length === 3, '需要原件、初版和新版三个路径');
-  assert.ok(memberCompatible(PACKAGE_VERSION, INDEPENDENT_MIN_VERSION), '请用支持独立答卷的本地构建');
+  assert.ok(memberCompatible(PACKAGE_VERSION, GUIDANCE_MIN_VERSION), '请用支持随书跟学编排的本地构建');
   const questions = release => release.units.flatMap(u => u.parts.questions);
   const file = basename(pdf);
   const home = probeDir('cotutor-member-probe-');
@@ -45,7 +45,7 @@ export async function check(args, keys) {
     cloud = await bookMember(home, base, keys);
     const { downloads, batches, checks } = cloud;
     const { first } = cloud;
-    assert.equal(first.minCotutor, INDEPENDENT_MIN_VERSION);
+    assert.equal(first.minCotutor, GUIDANCE_MIN_VERSION);
     service = await pageService(probeDir('cotutor-probe-guide-book-'), {
       mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,
     });

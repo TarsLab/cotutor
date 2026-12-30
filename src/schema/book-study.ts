@@ -3,6 +3,7 @@
  * 一个表格位置可含两段手写，书上预印的例子不占用交卷序号。
  */
 import type { StudyMaterial } from './book-study-source.ts';
+
 export const studyTasks = ['bands', 'symbols', 'history', 'recall', 'triangle', 'divisionTable', 'hideCell'] as const;
 export type StudyTask = typeof studyTasks[number];
 export type Cell = [row: number, col: number];
@@ -19,8 +20,6 @@ export function divisionPrinted({ printed }: { printed: Cell[] }, row: number, c
 export function neighbors([r, c]: Cell): Cell[] {
   return [[r, c - 1], [r, c + 1], [r - 1, c], [r + 1, c]];
 }
-// 两个起手动作后每个空占一问，接下来才到整表观察。
-export const overview = (m: StudyMaterial['divisionTable']) => 2 + 81 - m.printed.length;
 
 export function divisionCell(row: number, col: number) {
   return row * col + '÷' + col;

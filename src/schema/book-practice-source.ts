@@ -1,20 +1,13 @@
-/**
- * 整册练习材料的制稿契约。核对题目给出的原图、数量和跟学示范，
- * 未知材料、非整除的分组、不能唯一确定的符号都在装包前拦截。单位答案只留在服务端。
- */
-import { animalEntries, animalIndex } from './book-practice-combinations.ts';
-import { questionEquation } from './book-practice-equations.ts';
+/** 复习题的材料契约。按任务核对原图、印刷量和格序，单位答案只留在教师稿。 */
 import { exerciseLimit, inlineGroups } from './book-exercise-slots.ts';
 import { z } from 'zod';
 import { hasWords, words, type Described } from './book-exercise-words.ts';
-import type { GuideActivity } from './book-activity-source.ts';
-import type { BookExplanation } from './book-explanation.ts';
-import { box, picture, checkDemos, type Demonstration } from './book-exercise-material.ts';
+import { box, picture } from './book-exercise-material.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { factModels, parsePracticeFact, validFactModel } from './book-practice-lines.ts';
-import { multiplicationFact, product } from './book-lesson-story.ts';
-import { cardGroups, cardNumber, carTotals, homeRooms, residentName } from './book-practice-tables.ts';
-import { demoUnits, unitParts, comparisonLabel, practiceSymbol, type PracticeTask } from './book-practice.ts';
+import { multiplicationFact } from './book-lesson-story.ts';
+import { cardGroups, cardNumber, homeRooms, residentName } from './book-practice-tables.ts';
+import { practiceSymbol, type PracticeTask } from './book-practice.ts';
 
 const digit = z.int().min(2).max(9);
 const label = z.string().trim().min(1).max(12).regex(/^\p{Script=Han}+$/u);
@@ -132,82 +125,8 @@ export const practiceMaterial = z.union([schemas.factsLife, schemas.classify, sc
 export type PracticeSourceMaterial = z.infer<typeof practiceMaterial>;
 export type PracticeMaterial = { [K in PracticeTask]: Described<z.infer<typeof schemas[K]>> };
 export type PracticeData = { [K in PracticeTask]: { task: K; material: PracticeMaterial[K] } }[PracticeTask];
-type Source = Extract<GuideActivity, { layout: 'practice' }>;
 
-export function publicPractice({ measureUnits, ...a }: Source, script: Pick<BookExplanation, 'follow'>) {
-  if ((a.task === 'lengthUnits') !== !!measureUnits ||
-      !schemas[a.task].safeParse(a.material).success || !hasWords(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & PracticeData;
-  if (p.task === 'lengthUnits' && measureUnits?.length !== p.material.scenes.length) return;
-  if (!script.follow) return p;
-  const { task, material: m } = p;
-  let rows: (Demonstration | null)[];
-  const answer = (s: string) => s + '=' + parsePracticeFact(s)!.value;
-  switch (task) {
-    case 'factsLife': {
-      const [each, plates] = m.example, { unit, item, group } = m.words;
-      rows = [...m.expressions.map(s => [answer(s)]),
-        [{ numbers: [each, plates], terms: [item, unit, group] }, product(each, plates) + '（' + unit + '）',
-          { numbers: [each * plates], terms: [unit, item] }]];
-      break;
-    }
-    case 'classify': {
-      const { first, again } = cardGroups(m), { category, quantity, units } = m.words;
-      const labels = first.map(b => b.label);
-      rows = [[{ terms: labels, numbers: [] }], [category + labels.join('')],
-        [{ terms: [quantity], numbers: first.map(b => b.ids.length) }],
-        [{ terms: again.map(b => b.label + b.ids.length + units[0]), numbers: again.map(b => b.ids.length) }]];
-      break;
-    }
-    case 'sachets':
-    case 'compareLengths':
-    case 'poultry': {
-      const entries = p.task === 'poultry' ? animalEntries(p.material) :
-        p.material.questions.map(question => ({ question, observe: false }));
-      rows = entries.map<Demonstration>(({ question: q, observe }, i) => {
-        const { text, unit, left, right, result } = questionEquation(p, q);
-        if (observe) return [{ numbers: [left, right], terms: [unit] }];
-        const line = text + '（' + unit + '）', answer = { numbers: [result], terms: [unit] };
-        if (p.task === 'poultry') {
-          if (q.kind === 'pose') return [{ numbers: [], terms: p.material.words.animals }, line, answer];
-          if (q.kind === 'sum' || q.kind === 'product') answer.terms.push(p.material.words.animals[animalIndex(q.kind)]);
-        }
-        if (p.task === 'compareLengths') answer.terms.push(comparisonLabel(p.material, i));
-        if (p.task === 'sachets' && q.kind === 'each') answer.terms.push(p.material.words.group);
-        return [line, answer];
-      });
-      break;
-    }
-    case 'matchFacts': rows = m.expressions.map(s => [answer(s)]); break;
-    case 'symbols': rows = m.pairs.map(pair => [pair[0] + practiceSymbol(pair) + pair[1]]); break;
-    case 'mixed': rows = m.expressions.map(s => [answer(s)]); break;
-    case 'measure': rows = m.segments.map((n, i) => [{ numbers: [n], terms: [m.guides[i].label, '厘米'] }]); break;
-    case 'lengthUnits': {
-      const parts = unitParts(m.words);
-      rows = m.scenes.map(([, amount], i) => [{
-        numbers: parts[i].part ? [m.scenes[i - 1][1], amount] : [amount],
-        terms: parts[i].icon === 'child' || parts[i].size === 2 ? [m.student] : [],
-      }]);
-      if (script.follow.entries.some((entry, i) => entry.kind !== 'lesson' || !parts[i] ||
-          demoUnits(entry.frames.at(-1)?.demo).join() !== measureUnits!.slice(i - parts[i].part, i + 1).join())) return;
-      break;
-    }
-    case 'homes': {
-      const center = m.center + m.words.suffix;
-      rows = [[{ terms: [center], numbers: [] }], null, ...homeRooms(m).map(r =>
-        [{ terms: [r.name + m.words.suffix, center + '的' + r.direction], numbers: [] }])];
-      break;
-    }
-    case 'cars': {
-      const { counts, total, split } = carTotals(m), { unit, item } = m.words;
-      const amounts = split.map((n, i) => i === split.length - 1
-        ? [total + '-' + split.slice(0, -1).join('-') + '=' + n + '（' + unit + '）']
-        : [{ numbers: [n], terms: [m.headings[i + 1], unit] }]);
-      rows = [[{ terms: [unit, item], numbers: [] }], ...counts.map((n, i) =>
-        [{ terms: [m.kinds[i].label, n + unit], numbers: [n] }]),
-        [counts.join('+') + '=' + total], [m.headings.slice(1).join('')], ...m.headings.map(label => [label]), ...amounts];
-      break;
-    }
-  }
-  return checkDemos(script, rows) ? p : undefined;
+
+export function validPracticeMaterial(task: PracticeTask, value: unknown) {
+  return schemas[task].safeParse(value).success && hasWords(task, value);
 }

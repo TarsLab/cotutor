@@ -21,7 +21,7 @@ import { walkZones, zoneRegions } from './zone-traversal.ts';
 export { walkZones, zoneRegions, pageRegions } from './zone-traversal.ts';
 import { printedTick } from './book-reasoning.ts';
 import { exerciseRegions } from './book-regions.ts';
-import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
+import { activityProblems, GuideActivitySchema, GuidanceDiagramSchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
 import { BookSceneSchema } from './book-scene.ts';
@@ -139,10 +139,15 @@ export interface GuideMethod {
   speech: string;
   prep?: GuidePrep;
 }
+export const BookGuidanceSchema = z.strictObject({
+  v: z.literal(1), sha256: z.string().regex(/^[0-9a-f]{64}$/), diagram: GuidanceDiagramSchema.optional(),
+});
+
 const BookTeacherSchema = ZoneTeacherSchema.extend({
   prep: z.array(GuidePrepSchema).nonempty().optional(),
   cues: GuideCuesSchema.optional(),
   teaching: GuideTeachingSchema.optional(),
+  guidance: BookGuidanceSchema.optional(),
   activity: GuideActivitySchema.optional(), paper: IndependentPaperSchema.optional(), grading: IndependentGradingSchema.optional(),
   feedback: GuideFeedbackSchema.optional(),
 });
@@ -300,6 +305,8 @@ export function zonePageProblems(p: ZonePage): string[] {
       out.push(...proseProblems(z.prose, zoneRegions(z)).map(s => w + '：' + s));
     }
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
+    if (z.teacher?.guidance && (!z.teacher.activity || z.teacher.activity.layout === 'mathLesson'))
+      out.push(w + '：跟学编排凭据缺少对应的互动题');
     if (z.teacher?.paper && !z.teacher.activity) out.push(w + '：独立答卷缺少对应的互动题');
     const grading = independentGradingProblem(z.teacher?.paper, z.teacher?.grading);
     if (grading) out.push(w + '：' + grading);

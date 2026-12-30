@@ -1,8 +1,7 @@
 /** 跟学动作的命中区域。随书与内置画面共用，计算接管位置无需加载跳格画笔。 */
 import type { Action } from '../../schema/book-lesson-story.ts';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
-import { weekY } from '../../schema/book-lesson-geometry.ts';
-import { landing } from '../../schema/book-track-steps.ts';
+import { landing, weekY } from '../../schema/book-lesson-geometry.ts';
 
 export const trackRise = 34;
 

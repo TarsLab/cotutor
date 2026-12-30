@@ -1,10 +1,9 @@
 /**
  * 两种购物教具共用的题面。价签和小问决定观察入口、算式与答句的位置，页码不参与。
  */
-import type { AnswerKind, RelationPlan, TimesLessonPlan } from './book-activity.ts';
-import type { FixedPurchase, ShopQuestion, ShopSheet } from './book-shop-source.ts';
-import type { Demonstration } from './book-exercise-material.ts';
-import { mappedQuestions, questionEntries, questionShape, validQuestionFields } from './book-question-rows.ts';
+import type { TimesLessonPlan, RelationPlan, AnswerKind } from './book-activity.ts';
+import type { ShopSheet } from './book-shop-source.ts';
+import { questionShape, validQuestionFields, mappedQuestions } from './book-question-rows.ts';
 
 type TimesShop = 'stationery' | 'paint' | 'food';
 type Grid = { groups: string[][]; fields: number[][] };
@@ -29,61 +28,4 @@ export function shopLayout(m: ShopSheet, raw?: Grid) {
     }
   }
   return { rows, fields: p.fields, printed };
-}
-
-export function exchangeCost(m: ShopSheet) {
-  return m.questions.find((q): q is Extract<ShopQuestion, { kind: 'cost' }> => q.kind === 'cost' && !!q.equivalent);
-}
-
-function exampleWork(q: ShopQuestion): FixedPurchase {
-  if (q.kind !== 'pose') return q;
-  const ex = q.example;
-  return 'budget' in ex ? { kind: 'quantity', ...ex, form: 'equation' } : { kind: 'cost', ...ex, form: 'equation' };
-}
-
-type Step = { phase: 'intro' } | { phase: 'observe' | 'ask' | 'solve'; question: ShopQuestion };
-export function shopEntries(m: ShopSheet) {
-  const entries: Step[] = questionEntries(m.questions);
-  if (m.intro) entries.unshift({ phase: 'intro' });
-  return entries;
-}
-
-export function shopGroups(m: ShopSheet, question: ShopQuestion) {
-  const q = exampleWork(question);
-  const work = q.kind === 'equivalent' ? exchangeCost(m)! : q;
-  const selected = (work.kind === 'mix' ? work.items : [work.item]).map(i => m.items[i]);
-  const count = work.kind === 'cost' ? work.count : work.kind === 'quantity' ? work.budget / selected[0].price : 1;
-  return { work, selected, count };
-}
-
-export function shopDemoLines(step: Step, layout: 'timesLesson' | 'relations') {
-  if (step.phase !== 'solve') return 1;
-  const q = step.question;
-  if (q.kind === 'pose') return q.separate ? 1 : 2;
-  return layout === 'relations' && (q.kind === 'cost' || q.kind === 'equivalent') ? 2 : 1;
-}
-
-export function shopWork(m: ShopSheet, question: ShopQuestion) {
-  const { work, selected, count } = shopGroups(m, question);
-  const [{ price, units }] = selected;
-  const [left, op, right, value] = work.kind === 'mix' ? [price, '+', selected[1].price, price + selected[1].price] as const
-    : work.kind === 'quantity' ? [work.budget, '÷', price, count] as const : [price, '×', count, price * count] as const;
-  return { selected, count, left, op, right, value, expression: left + op + right + '=' + value,
-    units: work.kind === 'quantity' ? units : m.money };
-}
-
-/** 跟学只核对示范，开放题的可接受问法另按全部条件判定。 */
-export function shopDemos(m: ShopSheet, layout: 'timesLesson' | 'relations'): Demonstration[] {
-  return shopEntries(m).map(step => {
-    if (step.phase === 'intro') return [null];
-    const q = step.question, { selected, count, expression, value, units } = shopWork(m, q);
-    if (step.phase === 'observe') return [q.kind === 'equivalent' ? [count] : selected.map(t => t.price)];
-    const equation = expression + '（' + units[0] + '）';
-    if (q.kind === 'pose') {
-      const example = { numbers: ['budget' in q.example ? q.example.budget : count], terms: [selected[0].name] };
-      if (step.phase === 'ask') return [example];
-      return q.separate ? [equation] : [example, equation];
-    }
-    return shopDemoLines(step, layout) === 2 ? [equation, [value]] : [equation];
-  });
 }

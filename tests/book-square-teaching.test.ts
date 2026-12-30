@@ -1,5 +1,5 @@
 /** 用已编译的整页在开口瞬间核对操作证据和教师备课。只读教材，不能把演示当作一次交题。 */
-import { guides, PAGE_STARTS, sources, gradings } from './_book-current.ts';
+import { guides, PAGE_STARTS, sources, gradings, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -7,8 +7,7 @@ import { BookPracticePositionSchema, type BookPracticePosition, type ZonePage } 
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { cardInk, cutInk, operationFor } from '../src/schema/book-operations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
-import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { SQUARES_CELLS, SQUARES_ZONE } from './_book-page76.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
@@ -106,7 +105,7 @@ function guideSheet(id: string, withFollow = true): ZonePage {
 const lessons = Object.keys(PAGE_STARTS).map(id => guideSheet(id));
 function review(zone: string, index: number, reviewStart?: number, sheets = lessons) {
   const part = pageParts(zone)[index];
-  const frame = pageLayout(zone, index)?.frames[0] ?? lessonDrawing(zone, part.start)?.frames[0];
+  const frame = pageGuide(zone, part.start, guides[zone])?.frames[0] ?? lessonFrames(zone, part.start)[0];
   assert.ok(frame || zone === SQUARES_ZONE, part.key);
   const progress = frame ? { phase: frame.phase, step: 0 } : { phase: 'ready' };
   const square = { cell: part.cells[0] ?? part.key, ...progress, reviewStart };

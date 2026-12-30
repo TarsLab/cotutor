@@ -20,23 +20,8 @@ export function productPairs() {
   return pairs;
 }
 
-const gridSizes = [...Array<number>(9).fill(8), 2, 3];
-export const productRows = gridSizes.length; // 大表九行，另有两张缺角小表。
-export const printedProductCount = gridSizes.reduce((n, size) => n + size, 0);
-export const productGroupSizes = [...gridSizes, ...productPairs().map(([a, b]) => a === b ? 1 : 2)];
-const starts: Record<ConnectionTask, number> = {
-  network: 9, dots: 8, priceMap: 7, desks: 8, compass: 7, route: 6, buttons: 5, products: 16,
-};
-export function connectionFields(task: ConnectionTask) {
-  const indices = (at: number, n: number) => Array.from({ length: n }, (_, i) => at + i);
-  return Array.from({ length: starts[task] }, (_, i) => {
-    if (task !== 'products') return [];
-    const row = i <= 9 ? i - 1 : i === 12 || i === 13 ? i - 3 : -1;
-    if (row >= 0) return indices(gridSizes.slice(0, row).reduce((n, size) => n + size, 0), gridSizes[row]);
-    if (i === 15) return indices(printedProductCount, 81);
-    return [];
-  });
-}
+export const gridSizes = [...Array<number>(9).fill(8), 2, 3];
+export const productRows = gridSizes.length;
 
 // 题面只保存预印数。示范时按跟学稿选一种排法，交卷时保留能同时满足全部已知数的每种排法。
 export function productWindows(given: (number | null)[]) {
@@ -47,19 +32,4 @@ export function productWindows(given: (number | null)[]) {
       choices.push({ r, c, block, blanks: block.filter((_, i) => given[i] === null).map(String) });
   }
   return choices;
-}
-
-export function matchesWindow({ block }: ReturnType<typeof productWindows>[number], demo?: string[]) {
-  return demo?.length === 2 && demo.every((line, j) =>
-    line.trim().split(/\s+/).join(',') === block.slice(2 * j, 2 * j + 2).join(','));
-}
-
-// 单个预印角先横看，再竖看，最后填对角。左右翻转和上下翻转共用同一顺序。
-export function cornerOrder(given: Products['windows'][1]) {
-  const corner = given.findIndex(v => v !== null);
-  return [corner ^ 1, corner ^ 2, corner ^ 3];
-}
-export function buttonTotals({ lines }: ConnectionMaterial['buttons']): [number, number][] {
-  const [a, b, c, d] = lines.map(([x, y]) => x + y);
-  return [[a, b], [c, d], [a + b, c + d], [a + c, b + d]];
 }

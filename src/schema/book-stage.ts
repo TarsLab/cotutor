@@ -1,8 +1,9 @@
 /**
- * 随题编排。画法名和参数安装时逐项对照本代公开题面，手势只接受教具坐标。
+ * 随题编排。画面由制稿端生成，安装时核对随题凭据与公开字段，手势只接受教具坐标。
  * 一问只存一次图。beats 顺序是播放顺序，step 选择绘制进度，允许两个讲解节拍停在同一步。
  */
 import { z } from 'zod';
+import { figureMaterial } from './book-figure-material.ts';
 import { BookGridToolSchema } from './book-grid.ts';
 import { TeachingToolRefSchema } from './book-teaching-tool.ts';
 import { SQUARE_PHASES } from './book-squares.ts';
@@ -19,7 +20,7 @@ function action(p: ReturnType<typeof point>): z.ZodType<Action> {
     z.strictObject({ gesture: z.enum(['swipe', 'drag']), from: p, to: p }),
   ]).refine(a => a.gesture === 'tap' || Math.hypot(a.from[0] - a.to[0], a.from[1] - a.to[1]) >= 1);
 }
-// 图形有数百种联合类型。这里只限容器，compileActivity 在放行前与按原题生成的公开图精确比对。
+// 图形有数百种联合类型。这里只限容器，checkStage 再检查公开字段、大小和绑定摘要。
 const picture = z.record(z.string().min(1).max(120), z.json());
 export const LessonStageSchema = z.strictObject({
   picture,
@@ -32,8 +33,17 @@ export const LessonStageSchema = z.strictObject({
   })).min(1).max(64),
 }).refine(s => !!s.instrument === (s.picture.kind !== 'mathLesson'), '跟学图须绑定教具，逐问数学教具只绑定在小问题面上');
 
+// 原页播放器直接读取这些尺寸，按画面类型限界。具体数量、口诀和起跳位置由制稿复核。
+const size = z.int().min(1).max(9);
+const offset = z.literal([-1, 1]);
 export const PageStageSchema = z.strictObject({
-  picture,
+  picture: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('fact'), each: size, groups: size, rhyme: z.string().min(1).max(80) }),
+    z.strictObject({ kind: z.literal('keys'), octaves: size, keyboard: figureMaterial.keys }),
+    z.strictObject({ kind: z.literal('group'), adjust: z.int().min(-1).max(1), each: size, groups: size, first: offset }),
+    z.strictObject({ kind: z.literal('jump'), anchor: z.int().min(1).max(99), delta: z.int().min(-9).max(9).refine(n => n !== 0),
+      hops: z.int().min(1).max(10), length: z.int().min(1).max(10) }),
+  ]),
   beats: z.array(z.union([
     z.strictObject({ phase, step, direction: z.enum(['left', 'right']), cue: z.string().min(1).max(100) }),
     z.strictObject({ phase, step, demo: z.enum(['white', 'black', 'answer']).optional(), ms: ms.optional() }),

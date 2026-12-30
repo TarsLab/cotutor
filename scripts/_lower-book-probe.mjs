@@ -26,7 +26,7 @@ import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
 import { installedZonePage, readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE, MATH_2B_SOURCE as source } from '../src/schema/book-squares.ts';
-import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { GUIDANCE_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { verifyGuidePrograms } from '../src/schema/guide-programs.ts';
 import { zoneFile } from '../src/schema/zones.ts';
 
@@ -216,7 +216,7 @@ export async function check([pdf, base, script, line, basic], keys) {
     verifyGuidePrograms(first);
     assert.equal(first.source, fingerprint);
     assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
-    assert.equal(first.minCotutor, INDEPENDENT_MIN_VERSION);
+    assert.equal(first.minCotutor, GUIDANCE_MIN_VERSION);
     const forged = structuredClone(first);
     forged.tools.scripts[0].sha256 = '0'.repeat(64);
     assert.throws(() => verifyGuidePrograms(forged), /签名验证/);

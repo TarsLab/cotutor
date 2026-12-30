@@ -1,29 +1,42 @@
-/** 教具与手势共用的尺寸和落点。随书编排已有完整动作，显示图形时不再载入生成动作的规则。 */
+/**
+ * 逐问编排和舞台共用的坐标。猜数、数轴和跳格按这里的格位命中，
+ * 学过的图组在上方回看时仍沿用原来那一列。
+ */
+import type { BookExplanation } from './book-explanation.ts';
+import type { MultiplesPlan, TrackPlan } from './book-activity.ts';
 import type { Point } from './book-lesson-story.ts';
 
-// 教具坐标系为 800 × 340。动作的起点和终点也供舞台摆放图形，用同一条线算手势进度。
-export const lotusX = (i: number) => 88 + 156 * i;
-export const columnX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 74;
-export const columnY = (i: number, each: number) => 148 + (i - (each - 1) / 2) * 30;
+// 日历每一行的纵坐标。舞台按相邻行的中点划分命中范围。
 export const weekY = (i: number) => 90 + 51 * i;
-export function petalPoint(position: number, radius: number, count: number): Point {
-  const angle = (position - .5) * 2 * Math.PI / count;
-  return [400 + radius * Math.sin(angle), 164 - radius * Math.cos(angle)];
-}
-export const berryX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 120;
-export const objectX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 112;
-export const sourcePitch = (total: number) => Math.min(68, 700 / total);
-export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * sourcePitch(total);
-export const trayPitch = (each: number, groups: number) => Math.min(62, (720 / groups - 14) / each - 5);
-export const trayX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * (720 / groups);
+export const tableAt = (row: number, col: number): Point => [43 + 79 * col, 20 + 33 * row];
 
-export function arrayLayout(rows: number, cols: number) {
-  // 只有两列时，滑动只跨一个间距，尽量用足高度让起点和箭尖分开。
-  const pitch = Math.min(54, 346 / cols, (cols === 2 ? 280 : 266) / rows);
-  const x = (col: number) => 211 + (col - (cols - 1) / 2) * pitch;
-  const y = (row: number) => 151 + (row - (rows - 1) / 2) * pitch;
-  return { x, y, pitch };
+export type MultiplesPicture = {
+  kind: 'multiples'; motif: MultiplesPlan['motif']; factor: number; groups: number;
+  material?: MultiplesPlan['material']; pattern?: boolean;
+};
+
+// 数轴从 0 起跳。表格没有第 0 幅，第一列留给「拼图」「拼板」。
+export const multipleX = (factor: number, n: number, table: boolean) =>
+  table ? 106.5 + (n - .5) * 679 / factor : 38 + n * 704 / factor;
+export const multipleSlot = (factor: number, n: number, table: boolean): Point => [multipleX(factor, n, table), 59];
+export const jumpY = 167;
+
+export const landing = (row: number, n: number, finish: number): Point => [115 + 648 * n / finish, 68 + 112 * row];
+
+// 反查和逐片连线共用作答格，不能从答格确定是哪一朵花。只用主讲法中该花自己的触点。
+export function pondEntries(p: Extract<TrackPlan, { layout: 'lotus' }>, script: BookExplanation) {
+  const reverse = p.starts.slice(p.sequence.length);
+  return p.flowers.flatMap(n => {
+    const hit = n + '的莲花';
+    const start = reverse.find(at => script.methods[0].steps[at]?.hit === hit);
+    const box = script.targets?.[hit]?.[0];
+    return start !== undefined && box ? [{ hit, start, box }] : [];
+  });
 }
-export const arraySlot = (row: number, rows = 3): Point => [690, rows === 1 ? 201 : 167 + (row - (rows - 1) / 2) * 85];
-export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * Math.min(63, 352 / (groups - 1));
-export const triangle: [Point, Point, Point] = [[221, 72], [95, 249], [347, 249]];
+
+// 原书归一坐标。线停在花瓣边上，按荷叶位置微微错开，同一朵花能看清多条来线。
+export function pondLine(leaf: number, flower: number): [Point, Point] {
+  const top = leaf < 6, column = leaf % 6;
+  return [[228 + column * 120.5, top ? 131 : 318],
+    [357 + flower * 160 + (column - 2.5) * 8, top ? 213 : 252]];
+}

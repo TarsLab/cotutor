@@ -8,7 +8,6 @@ import { flushSync } from 'react-dom';
 import { pageGroups } from '../src/schema/book-squares.ts';
 import { PIANO_ZONE } from '../tests/_book-page76.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageLayout } from '../src/schema/book-page-steps.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { BookResources } from '../src/ui/stage/book-resources.tsx';
@@ -149,7 +148,7 @@ window.probe = {
     flushSync(() => root.render(createElement(PageGuide, {
       zone: PIANO_ZONE, start: 0, script: guides[PIANO_ZONE], voice, onReview: noop, onProgress: noop, onClose: noop,
     })));
-    return pageLayout(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
+    return guides[PIANO_ZONE].entries[0].stage.beats.filter(frame => 'direction' in frame).length;
   },
   async inspect(batch) {
     const selected = sample ? [...samples.values()] : lessons.filter(row => batchOf(row) === batch);

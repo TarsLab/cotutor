@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { BookGridTool } from '../src/schema/index.ts';
 import { SQUARES_ZONE } from './_book-page76.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
-import { gridModes, gridWidth, readGridSeries, seriesTool } from '../src/schema/book-grid-series.ts';
+import { gridModes, gridWidth, seriesTool } from '../src/schema/book-grid-series.ts';
 import { gridLines, pageCues } from '../src/schema/book-voice-cues.ts';
 import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridReview, gridSteps } from '../src/ui/stage/book-grid-steps.ts';
 import { guides } from './_book-current.ts';
@@ -256,7 +256,6 @@ check('随书路线能走到三图终点，缺稿时没有手势和回看', true
 // 独立验证不同尺寸的计数、平移和旋转。按键推进不依赖具体教材的坐标。
 for (const rows of [3, 4, 5]) for (const cols of [3, 6, 9]) for (const side of [3, 4, 5]) {
   const shape = { rows, cols, side }, tools = gridModes.map(mode => seriesTool(mode, shape));
-  assert.deepEqual(readGridSeries(tools), shape);
   const cues = [cols + 2 * rows + 1, 4, 5].map((n, i) => Array.from({ length: n }, (_, j) => i + '-' + j));
   const script: BookFollow = { v: 1, entries: cues.map((cues, i) => ({ kind: 'grid', hit: gridModes[i], cues })) };
   for (const [i, tool] of tools.entries()) {

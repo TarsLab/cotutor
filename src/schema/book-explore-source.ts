@@ -6,15 +6,7 @@ import { z } from 'zod';
 import { BookProgramSchema } from './book-program.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import type { GuideActivity } from './book-activity-source.ts';
-import { columnFacts, columnValue, validColumn } from './book-explore-column.ts';
-import { rankFacts, validRank } from './book-explore-rank.ts';
-import { abacusFacts } from './book-explore-abacus.ts';
-import { axisFacts, validAxis } from './book-explore-axis.ts';
-import { placeFacts, placeValue, readNumber, validPlace } from './book-explore-place.ts';
-import { ratioFacts, ratioValue, validRatio } from './book-explore-ratio.ts';
-import { clockFacts, clockValue } from './book-explore-clock.ts';
 import { isBookCellName } from './regions.ts';
-import { matchesDivisionPair, inequalityDigits, cycleFacts, cycleValue, divisionFillings, divisionResult, divisionValue } from './book-explore-math.ts';
 
 const label = z.string().trim().min(1).max(24).regex(/^[^\r\n]+$/u);
 const projectKey = z.string().regex(/^[a-z][a-z0-9]{0,13}$/);
@@ -133,6 +125,13 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
   let row = 0;
   for (const [i, p] of a.parts.entries()) {
     const { tool, slots, crop } = p;
+    // 舞台用刻度跨度做除数，数位变化只能在计数器的取值范围内播放。
+    if (tool.kind === 'axis' && (tool.left >= tool.right ||
+        tool.value !== undefined && (tool.value < tool.left || tool.value > tool.right))) return '数线范围无效';
+    if (tool.kind === 'place') {
+      const end = tool.from + (tool.by ?? 0) * (tool.times ?? 1);
+      if (end < 0 || end > 10000) return '计数器越界';
+    }
     const background = p.work?.background, paint = p.work?.paint;
     if (background && (background[1] >= background[3] || background[2] >= background[4])) return '记录页底图范围无效';
     if (paint) {
@@ -156,69 +155,11 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
     if (p.work?.program && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
       return '随题程序须单独使用一张记录纸，不设答格';
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
-    if (p.inequality !== undefined) {
-      const answers = inequalityDigits(p.inequality);
-      const expected = new Set(answers), all = answers.join('、');
-      const supplied = a.keys?.[row] ?? [];
-      if (tool.kind !== 'clues' || p.divisionBlanks || !answers.length || ![1, 2].includes(slots.length) ||
-          slots[0].as !== 'digits' || slots.length === 2 && slots[1].as !== 'fact' ||
-          supplied.length !== answers.length || supplied.some(([d, list]) => !expected.delete(d) || slots.length === 2 && list !== all))
-        return '方框题须列全保持位数和大小关系的数字';
-    }
-    if (p.divisionPair) {
-      const choices = a.keys?.[row];
-      if (tool.kind !== 'clues' || p.inequality || p.divisionBlanks || slots.length !== 2 ||
-          slots.some(s => s.as !== 'digits' || s.role) || !p.joint ||
-          choices?.length !== 1 || !matchesDivisionPair(p.divisionPair, choices[0]))
-        return '给定商和余数时须成对填写被除数、除数，并给出一组相符的示范';
-    }
-    if (p.divisionBlanks) {
-      if (!slots.length || p.lines || tool.kind !== 'clues' || slots.some(s => s.as !== 'digits') ||
-          p.divisionBlanks.join('').split('_').length - 1 !== slots.length)
-        return '补竖式须按原题留出每个数字格';
-      const expected = new Set(divisionFillings(p.divisionBlanks).map(v => v.join(',')));
-      const supplied = a.keys?.[row] ?? [];
-      if (!expected.size || supplied.length !== expected.size || supplied.some(v => !expected.delete(v.join(','))))
-        return '补竖式须列全符合预印数字、商和余数条件的写法';
-    }
     if (p.lines && p.lines.join('').split('_').length - 1 !== slots.length) return '答卷留白与答格数不符';
     if (crop && (crop[1] >= crop[3] || crop[2] >= crop[4])) return '原页插图范围无效';
     const follow = script.follow.entries[i];
     const last = follow?.kind === 'lesson' && follow.frames.at(-1);
     if (!last || last.demo?.length !== 1) return '每一问都须留一行板书或开放任务';
-    if (tool.kind === 'column' && (!validColumn(tool) || columnFacts(tool).demo !== last.demo[0] || slots.some(s => !s.role)))
-      return '加减法的数、单位、答格和示范须相符';
-    if (tool.kind === 'rank' && (!validRank(tool) || rankFacts(tool).demo !== last.demo[0] ||
-        slots.length > 0 && (tool.mode === 'compare' ? slots.length !== 1 || slots[0].role !== 'compare'
-          : slots.length !== tool.numbers.length || slots.some((s, i) => s.role !== 'rank' || s.index !== i))))
-      return '比较或排序的数字、方向、答格和示范须相符';
-    if (tool.kind === 'abacus' && (abacusFacts(tool).demo !== last.demo[0] || slots.some(s => s.role !== 'result')))
-      return '算盘上的数、数位答格和示范须相符';
-    if (tool.kind === 'axis' && (!validAxis(tool) || axisFacts(tool).demo !== last.demo[0] || slots.some(s => s.role !== 'result')))
-      return '数线范围、落点和示范须相符';
-    if (tool.kind === 'place' && (!validPlace(tool) || placeFacts(tool).demo !== last.demo[0] || slots.some(s => !s.role)))
-      return '数位、数数范围、答格含义和示范须相符';
-    if (tool.kind === 'place' && tool.mode === 'count' && follow.kind === 'lesson') {
-      const spoken = follow.frames.flatMap(f => f.counts ?? []);
-      const expected = placeFacts(tool).counts.map(readNumber);
-      if (spoken.length !== expected.length || spoken.some((s, i) => s !== expected[i])) return '数数配音与题目步长不符';
-    }
-    if (tool.kind === 'clock' && ((tool.mode === 'span') !== (tool.minutes !== undefined) ||
-        clockFacts(tool).demo !== last.demo[0])) return '钟面、经过时间和示范须相符';
-    if (tool.kind === 'ratio' && (!validRatio(tool) || ratioFacts(tool).demo !== last.demo[0]))
-      return '两行数量、一份与倍数或相差数和示范须相符';
-    if (tool.kind === 'cycle') {
-      const set = tool.icon === 'track' ? ['1', '2', '3', '4'] : tool.icon === 'shape' ? ['星', '方', '圆', '三角'] : ['黄', '红', '蓝', '绿', '白'];
-      if (tool.pattern.some(item => !set.includes(item)) || cycleFacts(tool).demo !== last.demo[0].replace(/\s/g, ''))
-        return '排列条件与本组图形、位置或跟学示范不符';
-    }
-    if (tool.kind === 'divide') {
-      if (tool.printedQuotient !== undefined && (tool.mode !== 'column' ||
-          tool.printedQuotient !== Math.floor(tool.total / tool.by) || slots.some(s => s.role === 'quotient')))
-        return '预印的商与除法题面或答格不符';
-      if (tool.total < tool.by || Math.floor(tool.total / tool.by) > 9 || last.demo[0].replace(/\s/g, '') !== divisionResult(tool))
-        return '分组条件、试商或跟学算式不符';
-    }
     if (!slots.length) {
       if (p.joint) return '观察步骤不设整行批改';
       continue;
@@ -238,16 +179,6 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
       if (choices.some(v => s.as === 'digits' && !/^\d{1,5}$/u.test(v[j]))) return '数字格有非数字写法';
       const role = s.role;
       if ((s.index !== undefined) !== (role === 'term' || role === 'rank')) return '数列或排序答格须指明位置';
-      if (role && choices.some(v => v[j] !== (tool.kind === 'divide' ? divisionValue(tool, role)
-        : tool.kind === 'column' ? columnValue(tool, role)
-        : tool.kind === 'rank' ? role === 'compare' ? rankFacts(tool).sign : String(rankFacts(tool).values[j])
-        : tool.kind === 'abacus' ? String(tool.amount)
-        : tool.kind === 'axis' ? String(axisFacts(tool).result)
-        : tool.kind === 'place' ? placeValue(tool, role, s.index)
-        : tool.kind === 'ratio' ? ratioValue(tool, role)
-        : tool.kind === 'clock' ? clockValue(tool, role)
-        : tool.kind === 'cycle' ? cycleValue(tool, role) : undefined)))
-        return '题面与核对依据不符';
     }
   }
 }

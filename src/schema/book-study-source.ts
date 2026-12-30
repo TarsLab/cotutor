@@ -3,11 +3,8 @@
  * 小表只存印好的角，示范选中的填法不进入课页索引。
  */
 import { z } from 'zod';
-import type { GuideActivity } from './book-activity-source.ts';
-import type { BookExplanation } from './book-explanation.ts';
-import { divisionPositions, divisionPrinted, neighbors, offset, overview, symbolValues, type StudyTask } from './book-study.ts';
+import { divisionPrinted, neighbors, offset, symbolValues, type StudyTask } from './book-study.ts';
 import { productWindows, type ConnectionTask } from './book-connections.ts';
-import { checkStudyScript } from './book-study-check.ts';
 
 const size = (min: number, max: number) => z.int().min(min).max(max);
 const word = (max: number) => z.string().min(1).max(max).regex(/^\S(?:[^\r\n]*\S)?$/u);
@@ -68,43 +65,3 @@ export type StudyData = WithMaterial<StudyMaterial>;
 export type ConnectionData = WithMaterial<ConnectionMaterial>;
 export const validStudy = (task: StudyTask, value: unknown) => studies[task].safeParse(value).success;
 export const validConnection = (task: ConnectionTask, value: unknown) => connections[task].safeParse(value).success;
-type Source<L> = Extract<GuideActivity, { layout: L }>;
-
-// 按行核对格序。除法表每格可单独求助，串讲只经过第一空，再观察整表和十字。
-export function studyMapping(a: Source<'study'>) {
-  function all(groups: number[], fields: number[][]) {
-    return { groups, fields, sequence: fields.map((_, i) => i) };
-  }
-  switch (a.task) {
-    case 'bands': {
-      const groups = [3, 3, 3, 3];
-      return all(groups, groups.flatMap((_, i) => [[3 * i, 3 * i + 1], [3 * i + 2]]));
-    }
-    case 'symbols': return all([2, 2], [[0], [1], [2], [3]]);
-    case 'triangle': return all([2, 1, 1, 1], [[], [0, 1], [2], [3], [4], [], [], [], []]);
-    case 'recall': case 'history': return all([], [[], [], [], []]);
-    case 'hideCell': return all([], [[], []]);
-    case 'divisionTable': {
-      // 第 48 版及以前在编译原题时补齐预印位置，再走同一份核对。
-      const result = studies.divisionTable.safeParse(a.material);
-      if (!result.success) return;
-      const m = result.data, table = divisionPositions(m), last = overview(m);
-      const groups = Array<number>(9).fill(0);
-      for (const [r] of table) groups[r - 1]++;
-      const [left, right, up, down] = neighbors(m.cross).map(rc => table.findIndex(cell => offset(cell) === offset(rc)));
-      const fields = [[], [], ...table.map((_, i) => [i]), [], [], [left, right], [up, down]];
-      return { groups, fields, sequence: [0, 1, 2, last, last + 1, last + 2, last + 3] };
-    }
-  }
-}
-
-export function publicStudy(a: Source<'study'>, script: BookExplanation) {
-  if (!validStudy(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & StudyData;
-  if (checkStudyScript(p, script)) return p;
-}
-export function publicConnection(a: Source<'connections'>, script: BookExplanation) {
-  if (!validConnection(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & ConnectionData;
-  if (checkStudyScript(p, script)) return p;
-}

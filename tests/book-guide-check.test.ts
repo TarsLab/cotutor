@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { guidanceFor } from '../src/schema/book-guidance.ts';
 import { checkedActivityIndex } from '../src/memory/textbook-activity-index.ts';
 import { combineGuideUnits } from '../src/memory/textbook-guide-pack.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
@@ -64,37 +65,40 @@ keys.id = originalId;
 const neighbor = illustrations.find(q => q.teacher?.activity?.layout === 'illustration' && q.teacher.activity.task === 'grid')!;
 const neighborId = neighbor.id;
 neighbor.id = keys.id.replace('.', '-');
+const prior = neighbor.teacher!.guidance!;
+neighbor.teacher!.guidance = guidanceFor(neighbor, prior.diagram);
 assert.throws(local, /同一个附卷格/);
 neighbor.id = neighborId;
+neighbor.teacher!.guidance = prior;
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 
 // 同一题号也只能使用本次随书交付的原图、用词和教学条件。每次只删一项，确保逐题报错。
-for (const [id, field, message] of [
-  ['73-4', 'picture', /题面参数/],
-  ['73-4', 'material', /图示口诀/],
-  ['76-1.2', 'material', /原图教具/],
-  ['79-1.3', 'slices', /原图教具/],
-  ['78-1.1', 'relay', /题面参数/],
-  ['78-1.2', 'material', /题面参数/],
-  ['78-2', 'fingers', /题面参数/],
-  ['80-1.2', 'poster', /题面参数/],
-  ['81-3.1', 'cols', /题面缺参数/],
-  ['81-3.3', 'equations', /题面缺参数/],
-  ['82-2.2', 'machines', /题面缺参数/],
-  ['82-3', 'examples', /题面缺参数/],
+for (const [id, field] of [
+  ['73-4', 'picture'],
+  ['73-4', 'material'],
+  ['76-1.2', 'material'],
+  ['79-1.3', 'slices'],
+  ['78-1.1', 'relay'],
+  ['78-1.2', 'material'],
+  ['78-2', 'fingers'],
+  ['80-1.2', 'poster'],
+  ['81-3.1', 'cols'],
+  ['81-3.3', 'equations'],
+  ['82-2.2', 'machines'],
+  ['82-3', 'examples'],
 ] as const) {
   const teacher = questions.find(q => q.id === id)!.teacher!;
   const saved = teacher.activity!;
   teacher.activity = structuredClone(saved);
   assert.ok(Reflect.deleteProperty(teacher.activity, field));
-  assert.throws(local, message, id + ' 缺 ' + field);
+  assert.throws(local, new RegExp(id + '.*(题面|参数|编排|原图|题型)'), id + ' 缺 ' + field);
   teacher.activity = saved;
 }
 const poster = questions.find(q => q.id === '80-1.2')!.teacher!.activity!;
 assert.ok(poster.layout === 'reasoning' && poster.poster);
 const words = poster.poster.words;
 delete poster.poster.words;
-assert.throws(local, /80-1.2.*用词/);
+assert.throws(local, /80-1.2.*(题面|编排)/);
 poster.poster.words = words;
 const original = keys.teacher!.activity!;
 const { groups, fields, anchor, whole, extra, pencil } = original;
@@ -129,6 +133,8 @@ assert.equal(local().rows.size, 34);
 
 assert.ok('heading' in activity);
 activity.heading = '换一种说法。';
+assert.throws(local, /73-4.*教具编排/);
+q.teacher!.guidance = guidanceFor(q);
 const modified = local().rows.get(q.id);
 assert.ok(modified && 'heading' in modified);
 assert.equal(modified.heading, activity.heading);

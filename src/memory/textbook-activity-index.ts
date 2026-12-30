@@ -4,8 +4,6 @@
  */
 import { createHash } from 'node:crypto';
 import { projectCell } from '../schema/book-explore-work.ts';
-import { isShopTask } from '../schema/book-shop.ts';
-import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
 import { checkIndependentPaper, independentGradingProblem } from '../schema/book-independent.ts';
 import { withBookActivities } from './textbook-activity-context.ts';
@@ -14,7 +12,7 @@ import { localMathBlank } from '../schema/book-lesson-ink.ts';
 import { logicalCells, type CompiledActivity } from '../schema/book-activity.ts';
 import { checkedActivity } from '../schema/book-illustration-source.ts';
 import { checkStage } from './textbook-stage.ts';
-import { followProblems, type FollowLayouts } from '../schema/book-follow.ts';
+import { followProblems } from '../schema/book-follow.ts';
 import { MATH_2B_SOURCE, paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
@@ -51,16 +49,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-  if (!source) throw new Error(q.id + (activity.layout === 'illustration'
-    ? '：原图教具与题型不符，请检查圈数、分组和方格形状'
-    : activity.layout === 'multiples' ? '：图示口诀与数轴、主讲、留空或跟学示范不符'
-    : activity.layout === 'relations' || activity.layout === 'word' ? '：数量关系、物品、单位与主讲或跟学示范不符'
-    : activity.layout === 'study' || activity.layout === 'connections' ? '：复习题面与选格、主讲或跟学示范不符'
-    : activity.layout === 'lengthLesson' ? '：长度题面与刻度、实物、主讲或跟学示范不符'
-    : activity.layout === 'campus' ? '：校园题面与方位、选项、主讲或跟学示范不符'
-    : activity.layout === 'sorting' ? '：分类题面与主讲物品、读数、示范或试配位置不符'
-    : activity.layout === 'reasoning' || activity.layout === 'practice' || activity.layout === 'review' ? '：题面参数、用词与主讲教具或跟学示范不符'
-    : '：题面缺参数或原图范围无效'));
+  if (!source) throw new Error(q.id + '：题面缺参数或原图范围无效');
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
   const paper = q.teacher.paper;
   checkIndependentPaper(q.id, paper, plan.layout === 'mathLesson' ? [] : plan.groups.map(g => logicalCells(plan, g)));
@@ -76,10 +65,9 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   }, sourceId);
   if (paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
-  const layouts: FollowLayouts = [];
-  const issues = followProblems(q.id, script, plan, layouts);
+  const issues = followProblems(q.id, script, plan);
   if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
-  checkStage(q.id, plan, script.follow, sourceId, layouts);
+  checkStage(q, plan, script.follow, sourceId);
   return plan;
 }
 
@@ -115,15 +103,6 @@ export function activityIndex(content: Content, whole = true) {
     }
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
     if (!q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
-    if (activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
-      throw new Error(q.id + '：须在题稿中给齐题面参数');
-    if ((
-      activity.layout === 'timesLesson' && isShopTask(activity.task) && !activity.material?.questions ||
-      activity.layout === 'relations' && activity.model.kind === 'shop' && !('questions' in activity.model)))
-      throw new Error(q.id + '：须在题稿中给齐价签、小问和作答方式');
-    if (activity.layout === 'practice' && isQuestionTask(activity.task) &&
-        (!activity.material || !('questions' in activity.material) || !activity.material.questions))
-      throw new Error(q.id + '：须在题稿中给齐小问和作答方式');
     rows.set(q.id, compileActivity(page.page, q, page.printed, content.source.sha256));
   }
   // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在发布前发现。

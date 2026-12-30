@@ -4,7 +4,13 @@ import type { PackedZone, ZonePack } from './zone-pack.ts';
 export const SHEET_MIN_VERSION = '0.6.32';
 export const INDEPENDENT_MIN_VERSION = '0.6.35';
 
+export const GUIDANCE_MIN_VERSION = '0.6.36';
+
 export function packAnswerMinimum(packs: readonly ZonePack[]) {
+  function hasGuidance(zone: PackedZone): boolean {
+    return !!zone.teacher?.guidance || !!zone.children?.some(hasGuidance);
+  }
+  if (packs.some(pack => pack.content.pages.some(page => page.zones.some(hasGuidance)))) return GUIDANCE_MIN_VERSION;
   function hasPaper(zone: PackedZone): boolean {
     return !!zone.teacher?.paper || !!zone.children?.some(hasPaper);
   }

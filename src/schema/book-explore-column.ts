@@ -2,11 +2,10 @@
  * 竖式先把个位对齐，进位和退位只在相邻两列间走一步。隔零时保留中间的十，
  * 使每次换单位都能单看。整十、整百、整千的口算另用等值筹码。
  */
-import type { ExplorePart, ExploreTool } from './book-explore-source.ts';
-import { digitAt, rodsAt } from './book-explore-place.ts';
+import type { ExploreTool } from './book-explore-source.ts';
+import { rodsAt } from './book-explore-place.ts';
 
 export type ColumnTool = Extract<ExploreTool, { kind: 'column' }>;
-type Role = NonNullable<ExplorePart['slots'][number]['role']>;
 type Change = { kind: 'borrow' | 'carry' | 'write'; place: number; left: number; right: number;
   extra: number; total: number; digit: number; top: number[]; written: string[]; carry: number[] };
 export const columnX = (i: number) => 477 - i * 85;
@@ -51,16 +50,6 @@ export function columnFacts(t: ColumnTool) {
   const demo = t.left + sign + t.right + '＝' + result;
   const exchanges = changes.filter(c => c.kind !== 'write').length;
   return { result, width, sign, demo, changes, exchanges };
-}
-
-export function columnValue(t: ColumnTool, role: Role) {
-  const { result, exchanges } = columnFacts(t);
-  if (role === 'result') return String(result);
-  if (role === 'stepCount' && !t.unit) return String(exchanges);
-  if (role === 'operator') return t.op === 'add' ? '+' : '-';
-  if (role === 'equation') return t.left + (t.op === 'add' ? '+' : '-') + t.right + '=' + result;
-  const pos = ['ones', 'tens', 'hundreds', 'thousands', 'tenThousands'].indexOf(role);
-  if (pos >= 0 && pos < String(result).length) return String(digitAt(result, pos));
 }
 
 export function columnChecks(t: ColumnTool): { name: string; tool: ColumnTool }[] {

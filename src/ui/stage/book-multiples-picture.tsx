@@ -1,5 +1,5 @@
 /** 口诀跟学的累计板书。只画讲完的整组与落点，拖动、数数和算式由随书教具处理。 */
-import { jumpY, multipleSlot, multipleX, type MultiplesPicture } from '../../schema/book-multiples-steps.ts';
+import { jumpY, multipleSlot, multipleX, type MultiplesPicture } from '../../schema/book-lesson-geometry.ts';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const place = (x: number, y: number, size = 1) => 'translate(' + x + ' ' + y + ') scale(' + size + ')';

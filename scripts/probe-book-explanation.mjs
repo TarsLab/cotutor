@@ -41,7 +41,7 @@ import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
 import { paperAnswers, probeLessonPage } from './_book-lesson-page.mjs';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
-import { lessonLayout } from '../src/schema/book-activity-source.ts';
+import { lessonLayout } from '../../cotutor-textbook-guides/tools/follow/book-activity-source.ts';
 import { pageAnswers, probePage76 } from './_book-page76.mjs';
 import { walkZones } from '../src/schema/zones.ts';
 import { pageService } from './_page-service.mjs';

@@ -4,12 +4,9 @@
  */
 import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
-import type { GuideActivity } from './book-activity-source.ts';
 import { parseArithmetic, uniqueOperator } from './book-arithmetic.ts';
-import type { BookExplanation } from './book-explanation.ts';
-import { checkDemos, picture } from './book-exercise-material.ts';
+import { picture } from './book-exercise-material.ts';
 import { coveredNumber, fruitExpressions, isEqualShare } from './book-sharing-material.ts';
-import { sameSharingBoard, sharingCounts, sharingDemos } from './book-sharing-demos.ts';
 import type { SharingTask } from './book-sharing-tasks.ts';
 
 const digit = z.int().min(1).max(9);
@@ -113,15 +110,4 @@ const schemas = {
 
 export type SharingMaterial = { [K in SharingTask]: z.infer<typeof schemas[K]> };
 export type SharingData = { [K in SharingTask]: { task: K; material: SharingMaterial[K] } }[SharingTask];
-type Source = Extract<GuideActivity, { layout: 'sharingLesson' }>;
 export const validSharingMaterial = (task: SharingTask, value: unknown) => schemas[task].safeParse(value).success;
-
-export function publicSharing(a: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {
-  if (!validSharingMaterial(a.task, a.material)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & SharingData;
-  const steps = script.methods?.[0]?.steps;
-  const demos = sharingDemos(p);
-  if (steps && !sameSharingBoard(p, steps, demos)) return;
-  if (script.follow && (!checkDemos(script, demos) || !sharingCounts(p, script.follow))) return;
-  return p;
-}

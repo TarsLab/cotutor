@@ -19,7 +19,7 @@ import { guideObjectsDir, installedZonesDir } from '../src/memory/textbook-disk.
 import { guideProgramReceipt } from '../src/memory/textbook-guide-programs.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
-import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { GUIDANCE_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { memberCompatible } from '../src/schema/member.ts';
 import { programPublicKey } from '../src/schema/guide-programs.ts';
 
@@ -120,14 +120,14 @@ async function offline(generation, release, dir) {
 }
 
 export async function check([pdf, base, script, line], { privateKey, publicKey }) {
-  assert.ok(memberCompatible(PACKAGE_VERSION, INDEPENDENT_MIN_VERSION));
+  assert.ok(memberCompatible(PACKAGE_VERSION, GUIDANCE_MIN_VERSION));
   assert.ok(publicKey.equals(programPublicKey), '须在装有对应临时公钥的副本中运行');
   file = basename(pdf);
   const home = probeDir('cotutor-member-probe-');
   try {
     cloud = await bookMember(home, base, { privateKey, publicKey });
     const { downloads, batches, checks, first } = cloud;
-    assert.equal(first.minCotutor, INDEPENDENT_MIN_VERSION);
+    assert.equal(first.minCotutor, GUIDANCE_MIN_VERSION);
     assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
     assert.deepEqual(first.programs.map(p => p.zone), [firstId, secondId]);
     service = await pageService(probeDir('cotutor-probe-mixed-book-'), {

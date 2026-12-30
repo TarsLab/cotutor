@@ -1,14 +1,8 @@
-/**
- * 校园小导游的逐题材料。制包和安装时核对地点、朝向、纸牌、选项与主讲和跟学是否相符。
- * 自然线索的判断依据不能从裁图自动读出，选项答案留在教师稿，不放进公开课页。
- */
+/** 校园题的公开地点、朝向和纸牌选项。自然线索的判断依据只保存在教师稿。 */
 import { z } from 'zod';
-import type { GuideActivity } from './book-activity-source.ts';
-import { campusBoards, campusDemos } from './book-campus-demos.ts';
-import { bearing, directions, floorLabels, siteAt } from './book-campus-material.ts';
+import { bearing, directions, siteAt } from './book-campus-material.ts';
 import type { CampusTask } from './book-campus-tasks.ts';
 import { picture } from './book-exercise-material.ts';
-import type { BookExplanation } from './book-explanation.ts';
 
 const unique = (values: unknown[]) => new Set(values).size === values.length;
 const text = (n: number) => z.string().min(1).max(n).regex(/^\S(?:[^\r\n]*\S)?$/u);
@@ -65,25 +59,5 @@ const schemas = {
 
 export type CampusMaterial = { [K in CampusTask]: z.infer<typeof schemas[K]> };
 export type CampusData = { [K in CampusTask]: { task: K; material: CampusMaterial[K] } }[CampusTask];
-type Source = Extract<GuideActivity, { layout: 'campus' }>;
 
-export function validCampusMaterial(task: CampusTask, value: unknown, clueAnswers?: string[]) {
-  if (!schemas[task].safeParse(value).success) return false;
-  if (task === 'clues') {
-    const { items } = value as CampusMaterial['clues'];
-    return clueAnswers?.length === items.length && items.every((q, i) => q.options.includes(clueAnswers[i]));
-  }
-  if (clueAnswers !== undefined) return false;
-  if (task !== 'floor') return true;
-  const floor = value as CampusMaterial['floor'];
-  return floorLabels(floor).every((s, i) => floor.items[i].options.includes(s));
-}
-
-export function publicCampus({ clueAnswers, ...a }: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {
-  if (!validCampusMaterial(a.task, a.material, clueAnswers)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & CampusData;
-  const steps = script.methods?.[0]?.steps;
-  if (steps && !campusBoards(p, steps)) return;
-  if (script.follow && !campusDemos(p, script.follow)) return;
-  return p;
-}
+export const validCampusMaterial = (task: CampusTask, value: unknown) => schemas[task].safeParse(value).success;

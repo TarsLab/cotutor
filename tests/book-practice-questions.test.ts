@@ -6,7 +6,7 @@ import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { activities } from './_book-current.ts';
 import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
-import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { PageStageSchema } from '../src/schema/book-stage.ts';
 import { lessonExtras, pageParts } from '../src/schema/book-squares.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
@@ -90,9 +90,10 @@ const single = illustrationPlan(fact.id)!;
 assert.ok(single.task === 'fact');
 single.facts[0] = [6, 1];
 const [entry] = fact.script.follow!.entries;
-assert.ok(entry.kind === 'page');
-const { frames, ...picture } = pageLayout(fact.id, 0)!;
-entry.stage = PageStageSchema.parse({ picture, beats: frames });
+assert.ok(entry.kind === 'page' && entry.stage);
+entry.stage = PageStageSchema.parse({
+  ...entry.stage, picture: { kind: 'fact', each: 6, groups: 1, rhyme: '一六得六' },
+});
 const lesson = pageGuide(fact.id, 0, fact.script.follow)!;
 const motion = pageGesture(lesson, lesson.frames[0])!.action;
 assert.ok(motion.to[0] > motion.from[0]);

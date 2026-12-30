@@ -4,7 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import type { GuideActivity } from '../src/schema/book-activity-source.ts';
-import type { BookExplanation } from '../src/schema/book-explanation.ts';
+import type { BookExplanation, BookFollow } from '../src/schema/book-explanation.ts';
+import { seriesTool } from '../src/schema/book-grid-series.ts';
+import type { Action } from '../src/schema/book-lesson-story.ts';
 
 export const diagramSamples = ['76-1.2', '76-1.3', '79-1.3'];
 
@@ -45,4 +47,27 @@ export function changeDiagram(activity: GuideActivity, script: BookExplanation) 
     if (grid.moves) grid.moves = strip.map(i => [i, 1, 0]);
   }
   return ['18', '18', '16'];
+}
+
+type GridEntry = Extract<BookFollow['entries'][number], { kind: 'grid' }>;
+type GridStage = NonNullable<GridEntry['stage']>;
+
+// 合成三图与换数题使用相同的 3 行 6 列和 4 阶阶梯，保留原稿各步的时长。
+export function gridSample(entry: GridEntry, mode: GridStage['tool']['mode']): GridStage {
+  const tool = seriesTool(mode, { rows: 3, cols: 6, side: 4 });
+  const move = (step: GridStage['motions'][number]['step'], row: number, lit: number, action: Action,
+    left: number, right: number, top: number, bottom: number) =>
+    ({ step, row, lit, action, areas: [{ left, right, top, bottom }] });
+  const motions = mode === 'rows' ? tool.rows.flatMap(([, cols], n) =>
+    Array.from({ length: cols }, (_, i) => move('swipe', n + 1, i,
+      { gesture: 'swipe', from: [i * 100 + 20, n * 100 + 50], to: [580, n * 100 + 50] }, 0, cols, n, n + 1))) : mode === 'slide'
+    ? [move('slide', 1, 0, { gesture: 'drag', from: [550, 150], to: [650, 150] }, 0, 7, 1, 2)]
+    : [move('turn', 1, 0, { gesture: 'tap', from: [150, 350] }, 0, 3, 3, 4),
+      move('move', 1, 0, { gesture: 'drag', from: [150, 250], to: [550, 150] }, 0, 3, 2, 3)];
+  const review = entry.stage!.review.filter(r => r.progress.row !== 4).map(({ progress, ms }, i) => ({
+    progress, ms, speech: entry.cues[i], expression: progress.row ? Array(progress.row).fill(6).join(' + ') :
+      mode === 'stair' ? '4 × 4 =' : '6 × 3 =',
+    ...(['result', 'fill'].includes(progress.phase) && { result: mode === 'stair' ? 16 : 18 }),
+  }));
+  return { tool, motions, review };
 }

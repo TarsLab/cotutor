@@ -2,12 +2,11 @@
  * 从原书题号走完整题。检查跳过的专讲确有整段示范替代，不能因为共用答格
  * 就漏掉课本例子、不同的解法或最后的规律观察。
  */
-import { PAGE_STARTS } from './_book-current.ts';
+import { PAGE_STARTS, guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
-import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
+import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
 function route(zone: string, start = 0) {
@@ -31,16 +30,16 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   const parts = pageParts(zone);
   assert.equal(starts.length, plan.fields.length, zone);
   if ('sequence' in plan) assert.deepEqual(order, plan.sequence.map(i => starts[i]), zone);
-  for (const [i, start] of starts.entries()) {
+  for (const start of starts) {
     if (pageTool(zone) === 'grid') continue;
-    const page = pageLayout(zone, i);
+    const page = pageGuide(zone, start, guides[zone]);
     if (page) assert.equal(page.frames.at(-1)?.phase, 'fill', zone);
-    else assert.ok(lessonDrawing(zone, start)?.frames.at(-1)?.demo, zone);
+    else assert.ok(lessonFrames(zone, start).at(-1)?.demo?.length, zone);
   }
   if (plan.layout === 'array' || plan.layout === 'dotFacts') {
     // 总讲的三行算式已经覆盖单独从每一空进入的内容。
     assert.deepEqual(order, [0], zone);
-    assert.equal(lessonDrawing(zone, 0)?.frames.at(-1)?.demo, 3, zone);
+    assert.equal(lessonFrames(zone, 0).at(-1)?.demo?.length, 3, zone);
   } else if (plan.layout === 'study' && plan.task === 'divisionTable') {
     assert.deepEqual(order, [0, 1, 2, 72, 73, 74, 75].map(i => starts[i]));
     assert.deepEqual(parts.slice(2, 72).map(p => p.cells), plan.groups.flat().map(id => [plan.page + '.' + id]));

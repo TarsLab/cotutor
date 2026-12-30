@@ -7,7 +7,7 @@ import { pageTool } from '../../schema/book-page-steps.ts';
 import { matchGroup, printedMatch } from '../../schema/book-practice-lines.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
-import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
+import { pondEntries, pondLine } from '../../schema/book-lesson-geometry.ts';
 import { explorePlan, usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { pageOptions, type MathBlank } from '../../schema/book-lesson-ink.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';

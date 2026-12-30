@@ -6,10 +6,6 @@ import type { ExploreTool } from './book-explore-source.ts';
 
 export type RankTool = Extract<ExploreTool, { kind: 'rank' }>;
 export const cardX = (count: number, i: number) => 400 + (i - (count - 1) / 2) * Math.min(248, 748 / count);
-export const digitX = (column: number) => 517 - 88 * column;
-export function validRank(t: RankTool) {
-  return t.mode === 'compare' ? t.numbers.length === 2 : new Set(t.numbers).size === t.numbers.length;
-}
 export function rankFacts(t: RankTool) {
   const [a, b] = t.numbers;
   const width = Math.max(String(a).length, String(b).length);

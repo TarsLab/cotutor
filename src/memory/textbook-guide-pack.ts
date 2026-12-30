@@ -38,7 +38,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
     if (zone.explanation || zone.prose || zone.teacher?.teaching || zone.teacher?.activity ||
-        zone.teacher?.paper || zone.teacher?.grading || zone.teacher?.feedback || anchors.has(zone.id))
+        zone.teacher?.guidance || zone.teacher?.paper || zone.teacher?.grading || zone.teacher?.feedback || anchors.has(zone.id))
       throw new Error('底页夹带讲稿或题区重复：' + zone.id);
     anchors.set(zone.id, { page, zone });
     for (const child of zone.children ?? []) visit(page, child);
@@ -83,7 +83,8 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
         if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };
         continue;
       }
-      if (staging) q.explanation.follow = staging.bind(q.zone, q.anchor, q.explanation.follow);
+      const bound = staging?.bind(q.zone, q.anchor, q.explanation.follow);
+      if (bound) q.explanation.follow = bound.follow;
       const errors = explanationProblems(q.explanation, q.activity?.layout === 'mathLesson' ? zoneRegions(target.zone) : exerciseRegions(target.zone, nested), target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
@@ -92,6 +93,7 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
       if ((q.paper || q.grading) && !q.activity) throw Error(q.zone + '：独立答卷缺少互动配置');
       if (q.prep || q.cues || q.teaching || q.activity || q.feedback) target.zone.teacher = { ...target.zone.teacher,
         ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
+        ...(bound?.guidance && { guidance: bound.guidance }),
         ...(q.activity && { activity: q.activity }), ...(q.paper && { paper: q.paper }),
         ...(q.grading && { grading: q.grading }), ...(q.feedback && { feedback: q.feedback }) };
       if (q.activity || q.explanation.follow) compileActivity(q.page, target.zone, target.page.printed, pack.content.source.sha256);

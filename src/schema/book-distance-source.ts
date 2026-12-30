@@ -2,16 +2,12 @@
  * 厘米和米、身体上的尺子的随书材料。按本题的版式检查图尺范围和动作是否可达。
  * 个人记录只有示范材料。无法从纸上图形推算的文字选项和单位，在编译课页时剥掉。
  */
-import { exerciseLimit, itemCount } from './book-exercise-slots.ts';
+import { exerciseLimit } from './book-exercise-slots.ts';
 import { z } from 'zod';
-import type { GuideActivity } from './book-activity-source.ts';
 import { unitNames } from './book-body-points.ts';
-import { distanceBoards, distanceDemos } from './book-distance-demos.ts';
-import { distanceValues } from './book-distance-values.ts';
-import { distanceLayouts, type DistanceTask } from './book-distance-tasks.ts';
+import type { DistanceTask } from './book-distance-tasks.ts';
 import { MarkerList, MetreStep as step } from './book-ruler.ts';
 import { picture } from './book-exercise-material.ts';
-import type { BookExplanation } from './book-explanation.ts';
 
 const unique = (row: unknown[]) => new Set(row).size === row.length;
 const word = (n: number) => z.string().min(1).max(n).regex(/^\S(?:[^\r\n]*\S)?$/u);
@@ -134,20 +130,5 @@ const schemas = {
 
 export type DistanceMaterial = { [K in DistanceTask]: z.infer<typeof schemas[K]> };
 export type DistanceData = { [K in DistanceTask]: { task: K; material: DistanceMaterial[K] } }[DistanceTask];
-type Source = Extract<GuideActivity, { layout: 'lengthLesson' }>;
 
-export function validDistanceMaterial(task: DistanceTask, value: unknown, key?: string[]) {
-  if (!schemas[task].safeParse(value).success) return false;
-  const p = { task, material: value } as DistanceData;
-  const values = distanceValues(p, key);
-  const { list, groups } = distanceLayouts[task];
-  return !!values && values.length === (list ? itemCount(list, value) : groups.reduce((n, a) => n + a, 0));
-}
-
-export function publicDistance({ distanceKey, ...a }: Source, script: Partial<Pick<BookExplanation, 'follow' | 'methods'>>) {
-  if (!validDistanceMaterial(a.task, a.material, distanceKey)) return;
-  const p = a as Omit<typeof a, 'task' | 'material'> & DistanceData;
-  if (script.methods && !distanceBoards(p, script.methods[0].steps, distanceKey)) return;
-  if (script.follow && !distanceDemos(p, script.follow, distanceKey)) return;
-  return p;
-}
+export const validDistanceMaterial = (task: DistanceTask, value: unknown) => schemas[task].safeParse(value).success;

@@ -3,7 +3,6 @@
  */
 import type { z } from 'zod';
 import type { words } from './book-exercise-words.ts';
-import type { PracticeMaterial } from './book-practice-source.ts';
 
 type Card = { number?: number; shape: string; color: string };
 type CardWords = z.infer<typeof words.classify>;
@@ -23,19 +22,6 @@ export function cardGroups({ cards, words }: { cards: Card[]; words: CardWords }
   return { first, again };
 }
 
-type Kinds = Pick<PracticeMaterial['cars'], 'kinds' | 'headings' | 'rows' | 'words'>;
-// 有图标的物品可以按标志分，文字图例用物品自身的属性名。
-export function carColumnOf({ kinds, headings, words }: Kinds, i: number) {
-  const { sign, tag } = kinds[i];
-  if (tag !== undefined) return headings.slice(1).indexOf(tag);
-  return sign ? words.marked! : 1 - words.marked!;
-}
-export function carTotals(m: Kinds) {
-  const all = m.rows.flat(), counts = m.kinds.map((_, i) => all.filter(k => k === i).length);
-  const split = m.headings.slice(1).map((_, i) => all.filter(k => carColumnOf(m, k) === i).length);
-  return { counts, total: all.length, split };
-}
-
 export function homeRooms<T extends { at: [number, number] }>({ rooms, origin = [50, 50] }: {
   rooms: T[]; origin?: [number, number];
 }) {
@@ -50,9 +36,4 @@ export function homeRooms<T extends { at: [number, number] }>({ rooms, origin = 
 export function residentName(name: string, { suffix, shortNames }: { suffix: string; shortNames: boolean }) {
   const bare = suffix && name.endsWith(suffix) && name.length > suffix.length ? name.slice(0, -suffix.length).replace(/的$/, '') : name;
   return shortNames ? bare.replace(/^小(?=.)/, '').replace(/(.)子$/, '$1') : bare;
-}
-
-export function carSteps({ kinds, headings }: Pick<PracticeMaterial['cars'], 'kinds' | 'headings'>) {
-  const total = kinds.length + 1, compare = total + 1, labels = compare + 1, amounts = labels + headings.length;
-  return { total, compare, labels, amounts };
 }

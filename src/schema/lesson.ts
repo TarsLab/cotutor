@@ -6,9 +6,9 @@
  */
 import { AnswerBasesSchema, AnswerEditSchema, type AnswerBases } from './book-answer-edit.ts';
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
-import { sortingLayouts } from './book-sorting-tasks.ts';
+import { sortingButtons } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
-import { timesLayouts } from './book-times-tasks.ts';
+import { riverChoices } from './book-times-tasks.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { z } from 'zod';
 import type { BookLayout } from './textbook.ts';
@@ -386,7 +386,6 @@ export const HandInPaperSchema = z.strictObject({
   })).max(MAX_PAPER_FIELDS),
 });
 export type HandInPaper = z.infer<typeof HandInPaperSchema>;
-const riverChoices = timesLayouts.river.rows.flat().length;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
     submissions: z.array(SquareSubmissionSchema).min(1).max(MAX_PAPER_FIELDS),
@@ -395,7 +394,7 @@ export const SquareGradeSchema = z.union([
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }).refine(({ paper, submissions }) => !!paper || submissions.length <= 9 ||
     submissions.length <= riverChoices && submissions.every(s => decodeMatch(s.strokes, riverChoices) >= 0) ||
-    submissions.length <= sortingLayouts.buttons.groups[0] && submissions.every(s => decodeMatch(s.strokes, 4) >= 0)),
+    submissions.length <= sortingButtons && submissions.every(s => decodeMatch(s.strokes, 4) >= 0)),
 ]);
 /* 声明式控件提交原笔时须附带所见的格版本，旧交卷结构保持不变。 */
 export const VersionedGradeSchema = z.strictObject({

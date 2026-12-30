@@ -3,7 +3,6 @@
  * 补念口诀和回看示范不多记一步。手势只需无障碍提示，朗读帧由当前题稿提供。
  */
 import type { BookFollow } from './book-explanation.ts';
-import { multiplicationFact } from './book-lesson-story.ts';
 import { bookPlan } from './book-activity.ts';
 import type { SquarePhase } from './book-squares.ts';
 
@@ -23,59 +22,9 @@ export function pageTool(zone: string, plan = bookPlan(zone)) {
   }
 }
 
-export function pageLayout(zone: string, index: number, plan = bookPlan(zone)) {
-  if (plan?.layout !== 'illustration' || index < 0 || index >= plan.fields.length) return;
-  const frames: (Move | Read)[] = [];
-  const kind = plan.task;
-  switch (kind) {
-    case 'fact': {
-      const [each, groups] = plan.facts[index];
-      frames.push(
-        { phase: 'fact', step: 0, direction: 'right', cue: '一列一列地数' },
-        { phase: 'multiply', step: 1 }, { phase: 'result', step: 1 }, { phase: 'fill', step: 1 },
-      );
-      return { kind, each, groups, rhyme: multiplicationFact(each, groups), frames } as const;
-    }
-    case 'keys': {
-      if (index !== 0) return;
-      frames.push(
-        { phase: 'keys', step: 0, direction: 'right', cue: '数一组里的白键' },
-        { phase: 'keys', step: 1 },
-        { phase: 'keys', step: 1, direction: 'right', cue: '再数黑键' },
-        { phase: 'keys', step: 2 },
-        { phase: 'keys', step: 2, direction: 'right', cue: '沿着红线，一组一组数' },
-        { phase: 'multiply', step: 3 }, { phase: 'result', step: 3 }, { phase: 'fill', step: 3 },
-      );
-      for (const demo of ['white', 'black', 'answer'] as const) frames.push({ phase: 'fill', step: 3, demo });
-      return { kind, octaves: plan.diagram.octaves, keyboard: plan.material, frames } as const;
-    }
-    case 'group': {
-      const [each, groups] = plan.pairs[index];
-      const adjust = plan.material.first[index], first = adjust || 1;
-      for (const [step, delta] of [first, -first].entries()) {
-        frames.push({ phase: 'group', step, direction: delta > 0 ? 'right' : 'left', cue: delta > 0 ? '添一组' : '减一组' });
-        frames.push({ phase: step === 0 ? 'group' : 'result', step: step + 1 });
-      }
-      frames.push({ phase: 'fill', step: 2 });
-      return { kind, adjust, each, groups, first, frames } as const;
-    }
-    case 'jump': {
-      const first = plan.groups[0].length, row = index < first ? 0 : 1;
-      const [anchor, delta] = plan.jumps[row], forward = delta > 0;
-      const hops = index + 1 - (row ? first : 0);
-      const cue = (forward ? '加 ' : '减 ') + Math.abs(delta) + (forward ? '，往前跳' : '，往回跳');
-      for (let step = 0; step < hops; step++) {
-        frames.push({ phase: 'jump', step, direction: forward ? 'right' : 'left', cue });
-        frames.push({ phase: step + 1 === hops ? 'result' : 'jump', step: step + 1 });
-      }
-      frames.push({ phase: 'fill', step: hops });
-      return { kind, anchor, delta, hops, length: plan.groups[row].length, frames } as const;
-    }
-  }
-}
+export type PageLayout = { frames: (Move | Read)[] } & NonNullable<PageEntry['stage']>['picture'];
 
-type PageLayout = NonNullable<ReturnType<typeof pageLayout>>;
-export function pageProblem(plan: PageLayout, entry: PageEntry) {
+export function pageProblem(plan: Pick<PageLayout, 'frames'>, entry: PageEntry) {
   const beats = plan.frames.filter(f => !('direction' in f));
   if (beats.length !== entry.frames.length) return entry.hit + ' 的跟学帧数不符';
   for (const [i, f] of entry.frames.entries()) {

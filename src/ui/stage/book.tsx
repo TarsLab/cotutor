@@ -59,7 +59,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   });
   const answers = useBookAnswers({ props, scene, contacts, desk, camera, practice, cells }, scheduleShot);
   const taps = useBookTaps({ props, scene, canvas, nav, contacts, desk, camera, practice, cells, reading, answers });
-  useBookSync({ props, scene, canvas, nav, contacts, camera, cells, layers, reading, answers, pages }, scheduleShot);
+  const markInk = useBookSync({ props, scene, canvas, nav, contacts, camera, cells, layers, reading, answers, pages }, scheduleShot);
   const capture = useBookCapture({ props, scene, canvas, contacts, desk, camera, practice, cells, layers, answers }, ref);
   const pointer = useBookPointer({
     props, scene, canvas, nav, contacts, desk, camera, practice, cells, layers, reading, answers, taps, capture,
@@ -165,7 +165,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               top: focusArea.top + focusArea.sy * focusArea.box[1] - 10, height: (focusArea.box[3] - focusArea.box[1]) * focusArea.sy + 18,
             }} />}
             {questions.length > 0 && <div hidden={!!focusArea}>
-              <PageMarks questions={questions} ink={page?.kid.cells} grades={grades}
+              <PageMarks questions={questions} ink={markInk} grades={grades}
                 mark={(id, strokes) => onCell?.(id, strokes, null, true, true)}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion} />
             </div>}

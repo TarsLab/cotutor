@@ -1,6 +1,6 @@
 /** 把一节课里变化的内容同步到已经铺好的纸上。处理老师新指的位置、孩子笔迹、朗读跟随、翻日和转屏。 */
 import { captureBottom, frameBox, hwGeo, type Box } from './book-geometry.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { BOOK_W } from '../../chalk/index.ts';
 import { paperBox, restorePhotoY } from '../../board/photo-strip.ts';
 import { READ_IDLE_MS, LOOK_TOP_PX, type Cam } from './book-stage-scene.ts';
@@ -97,7 +97,11 @@ export function useBookSync({
   // 回拖会在两份笔画数相同、位置不同的快照之间跳转。
   const inkNow = readonly ? JSON.stringify(page?.kid.ink) : page?.kid.ink.length;
   const stripNow = JSON.stringify([strip, readonly ? stripInk : stripInk?.length, page?.kid.turns, canTurn]);
-  const cellsNow = JSON.stringify(page?.kid.cells ?? {});
+  const cells = page?.kid.cells;
+  const cellsNow = JSON.stringify(cells ?? {});
+  // 首页只更新视窗时，跨窗消息也会复制整份原笔。原页入口复用内容相同的笔迹，
+  // 空表与尚未提供笔迹分开。写字、批改和交卷仍用当前状态。
+  const markInk = useMemo(() => cells, [page?.id, cellsNow, !!cells]);
   const cellsKey = useRef('');
   useEffect(() => {
     const g = geo.current;
@@ -280,4 +284,5 @@ export function useBookSync({
     return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(reportTimer.current); window.clearTimeout(lastTap.current?.timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readonly]);
+  return markInk;
 }

@@ -247,6 +247,18 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   await link.waitFor({ state: 'attached' });
   assert.equal(await pencil('85-1').getAttribute('data-written'), 'true');
   await checkEntries(true);
+  // 同一个格仍然只有一笔，改的是终点。复用原页时不能按格数或笔数判定笔迹相同。
+  const endpoint = () => link.evaluate(node => [node.getAttribute('x2'), node.getAttribute('y2')]);
+  const originalEnd = await endpoint();
+  await pencil('85-1').tap();
+  await pad.locator('[data-leaf="0"]').tap();
+  await pad.locator('[data-flower="1"]').tap();
+  await close();
+  await settle();
+  assert.equal(await link.count(), 1);
+  const changedEnd = await endpoint();
+  assert.notDeepEqual(changedEnd, originalEnd, '原页须显示改过的连线终点');
+  await checkEntries(true);
   await center(pencil('89-4'));
   await pencil('89-4').tap();
   const board = pad.locator('.bk-cut-boards svg').first();
@@ -330,6 +342,7 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   tools.length = 0;
   await enter();
   await link.waitFor({ state: 'attached' });
+  assert.deepEqual(await endpoint(), changedEnd, '重进课本须恢复新终点');
   await cut.waitFor({ state: 'attached' });
   assert.deepEqual(await printed.evaluateAll(ps => ps.map(p => p.getAttribute('d'))), saved);
   assert.deepEqual(tools, [], '重新铺页只靠标记和原笔回显');

@@ -258,14 +258,52 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   await checkEntries(true);
   console.log('85-1 连线与 89-4 分割线原页回显通过');
 
-  // 视口大于初次铺好的底图时会重画高清层。拼接完成要留下可见图，不能随临时画布一起清掉。
-  await page.setViewportSize({ width: 1536, height: 1050 });
+  // 放大、缩回、再次放大。看得见的高清层须有图文，隐藏后只留下原有的底图。
   const sharp = stage.locator('canvas.bk-sharp');
-  await sharp.waitFor({ state: 'visible' });
-  assert.ok(await sharp.evaluate(cv => {
-    const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
-    return data.some((v, i) => i % 4 === 3 && v && data[i - 1] < 200);
-  }), '高清层须保留原页图文');
+  const baseSizes = () => stage.locator('canvas.bk-page').evaluateAll(pages => pages.map(cv => [cv.width, cv.height]));
+  const base = await baseSizes();
+  // 双击放大再缩回。记录每次宽度写入，防止动画中间额外画两张又立刻丢掉。
+  await sharp.evaluate(cv => {
+    const widths = [];
+    const observer = new MutationObserver(records => {
+      for (const record of records) widths.push(Number(record.oldValue));
+    });
+    observer.observe(cv, { attributes: true, attributeFilter: ['width'], attributeOldValue: true });
+    window.finishZoom = () => { observer.disconnect(); delete window.finishZoom; return widths; };
+  });
+  const doubleTap = () => view.evaluate(v => {
+    for (let i = 0; i < 2; i++) for (const phase of ['down', 'up']) {
+      v.dispatchEvent(new PointerEvent('pointer' + phase, {
+        bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 5,
+        button: 0, buttons: phase === 'down' ? 1 : 0, clientX: innerWidth / 2, clientY: innerHeight / 2,
+      }));
+    }
+  });
+  await doubleTap();
+  await page.waitForFunction(() => {
+    const cv = document.querySelector('#st-frame').contentDocument.querySelector('canvas.bk-sharp');
+    return cv.width && cv.style.display === 'block' && Math.abs(parseFloat(cv.style.width) - 500) < .01;
+  });
+  await doubleTap();
+  await sharp.waitFor({ state: 'hidden' });
+  assert.equal(await sharp.evaluate(cv => cv.width * cv.height), 0);
+  assert.equal(await sharp.evaluate(() => window.finishZoom().filter(w => w > 0).length), 1);
+  const enlarge = async () => {
+    await page.setViewportSize({ width: 1536, height: 1050 });
+    await sharp.waitFor({ state: 'visible' });
+    assert.ok(await sharp.evaluate(cv => {
+      const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+      return data.some((v, i) => i % 4 === 3 && v && data[i - 1] < 200);
+    }), '高清层须保留原页图文');
+  };
+  await enlarge();
+  await page.setViewportSize(wide);
+  await sharp.waitFor({ state: 'hidden' });
+  assert.deepEqual(await sharp.evaluate(cv => [cv.width, cv.height]), [0, 0]);
+  assert.deepEqual(await baseSizes(), base);
+  await enlarge();
+  await checkEntries(true);
+  console.log('高清层缩回归零，二次放大可见，原页尺寸与入口不变');
   // 往返缓存保留原画布。真正移除舞台时既要清空画布，也要卸载 React。
   // 保存离场前的画布引用，避免卸载后查询不到节点导致像素检查误通过。
   assert.ok(await view.evaluate(() => {

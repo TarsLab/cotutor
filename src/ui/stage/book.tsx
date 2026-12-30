@@ -138,7 +138,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onLostPointerCapture={e => { if (pen.current?.pointer === e.pointerId) cancelPen(); }}
           onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
-            <canvas className="bk-sharp" ref={sharp} />
+            <canvas className="bk-sharp" ref={sharp} width={0} height={0} />
             {page && landscapeBook?.pdf && <BookLandscape key={page.id} ref={landscape} page={page.id} sheets={landscapeBook.sheets} pdf={landscapeBook.pdf} notify={onLandscape} />}
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>
               <g className="bk-hl" />

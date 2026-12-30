@@ -18,6 +18,8 @@ export interface Geo extends PageMaterial {
   key: string;
   /** 课本的 PDF(重画清楚的那一块要它);照片、白纸没有 */
   pdf: Pdfjs.PDFDocumentProxy | null;
+  /** 本课 PDF 底图统一的目标宽度。铺到一半时其余画布还只有浏览器的默认尺寸。 */
+  basePx: number;
   sheets: (BookSheet & { w: number; h: number })[];
   height: number;
   aspect: number;

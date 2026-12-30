@@ -22,6 +22,13 @@ const SHARP_MAX_PX = 6_000_000;
 /** 照片画进画布最宽多少像素 */
 const PHOTO_PX = 2000;
 
+/** 高清层不再显示时就归还像素，保留元素供下次放大。 */
+function releaseSharp(cv: HTMLCanvasElement | null) {
+  if (!cv || (!cv.width && !cv.height)) return;
+  cv.style.display = 'none';
+  cv.width = cv.height = 0;
+}
+
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => no(new Error(`照片打不开:${url}`)); img.src = url; });
 
 export function useBookPages({
@@ -52,8 +59,7 @@ export function useBookPages({
   const { scheduleShot, peek, tap } = events;
   const settle = useRef(0);
   const sharpTask = useRef<{ cancel(): void } | null>(null);
-  // 移除舞台 iframe 不一定会触发 React 卸载。只在真正离页时归还底图和高清层的像素，
-  // 普通切题、转屏和从浏览器往返缓存恢复都要继续使用原画布。
+  // 移除舞台 iframe 不一定会触发 React 卸载。真正离页时归还所有像素，往返缓存仍要用原画布。
   useEffect(() => {
     const stop = () => {
       window.clearTimeout(settle.current);
@@ -64,8 +70,7 @@ export function useBookPages({
       if (event.persisted) return;
       stop();
       for (const cv of geo.current?.base.values() ?? []) cv.width = cv.height = 0;
-      const cv = sharp.current;
-      if (cv) cv.width = cv.height = 0;
+      releaseSharp(sharp.current);
     };
     // main.tsx 在冒泡阶段卸载 React。先归还像素，此时画布 ref 还指向原页。
     window.addEventListener('pagehide', leave, true);
@@ -79,7 +84,9 @@ export function useBookPages({
   /** 停下来以后把窗里那一块照屏幕的像素重画一张盖上去(先画的那张放大了糊) */
   const scheduleSharp = (): void => {
     window.clearTimeout(settle.current);
-    settle.current = window.setTimeout(() => void drawSharp(), 250);
+    // 双击、惯性滑动都可能先收到松手通知。动画结束会再排一次，只画停稳的窗。
+    const at = cam.current;
+    settle.current = window.setTimeout(() => { if (cam.current === at) void drawSharp(); }, 250);
     scheduleShot();
   };
   const drawSharp = async (): Promise<void> => {
@@ -87,16 +94,12 @@ export function useBookPages({
     if (!g || !cv) return;
     sharpTask.current?.cancel();
     const c = cam.current;
-    const dpr = window.devicePixelRatio || 1;
+    const need = c.s * (window.devicePixelRatio || 1);
+    if (!g.pdf || need * BOOK_W <= g.basePx * 1.15) { releaseSharp(cv); return; }
     const [x0, y0, x1, y1] = viewBox(c);
-    // 先画的那张够清楚就不用
-    const need = c.s * dpr;
-    const have = Math.min(...g.sheets.map((sh) => (g.base.get(sh.n)?.width ?? 0) / BOOK_W));
-    if (need <= have * 1.15) { cv.style.display = 'none'; return; }
     let k = need;
     const w = (x1 - x0) * k, h = (y1 - y0) * k;
     if (w * h > SHARP_MAX_PX) k *= Math.sqrt(SHARP_MAX_PX / (w * h));
-    if (!g.pdf) { cv.style.display = 'none'; return; }
     const doc = g.pdf;
     // 各页露出的部分先画在同一张白底画布，再逐块贴到透明层上，页缝能透出下方的纸色。
     const tmp = document.createElement('canvas'), part = document.createElement('canvas');
@@ -112,14 +115,14 @@ export function useBookPages({
         const ix0 = Math.max(x0, 0), iy0 = Math.max(y0, sh.top), ix1 = Math.min(x1, BOOK_W), iy1 = Math.min(y1, sh.top + sh.height);
         if (ix1 <= ix0 || iy1 <= iy0) continue;
         const page = await doc.getPage(sh.n);
-        if (cancelled || geo.current !== g) return;
+        if (cancelled || geo.current !== g || cam.current !== c) return;
         part.width = Math.max(1, Math.round((ix1 - ix0) * k));
         part.height = Math.max(1, Math.round((iy1 - iy0) * k));
         const vp = page.getViewport({ scale: sh.s * k });
         task = page.render({ canvas: part, viewport: vp, transform: [1, 0, 0, 1, -ix0 * k, (sh.top - iy0) * k], background: '#ffffff', annotationMode: 0 });
         await task.promise;
         task = undefined;
-        if (cancelled || geo.current !== g) return;
+        if (cancelled || geo.current !== g || cam.current !== c) return;
         ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
       }
       cv.width = tmp.width; cv.height = tmp.height;
@@ -253,7 +256,7 @@ export function useBookPages({
         host.prepend(cv);
         base.set(sh.n, cv);
       }
-      const g: Geo = { key: geoKey, pdf: doc, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      const g: Geo = { key: geoKey, pdf: doc, basePx: px, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
       const sameBook = hw && geo.current?.hw?.today === hw.today;
       const preceding = hw && geo.current?.hw && hw.origin < geo.current.hw.origin;
       const samePage = !readonly && geo.current?.key === geoKey;
@@ -266,7 +269,8 @@ export function useBookPages({
         svg.current.setAttribute('viewBox', `0 ${top} ${BOOK_W} ${height - top}`);
         Object.assign(svg.current.style, { top: `${top}px`, width: `${BOOK_W}px`, height: `${height - top}px` });
       }
-      if (sharp.current) sharp.current.style.display = 'none';
+      sharpTask.current?.cancel();
+      releaseSharp(sharp.current);
       // 这一页上孩子画的、老师的记号照状态摆(换页再回来还在)
       ink.current = (lessonPage(latest.current)?.kid.ink ?? []).map((st) => st.slice());
       paintInk();
@@ -311,6 +315,7 @@ export function useBookPages({
       else showPaper();
       // 每页先画一张(从窗里看得见的那页起);照片只画窗附近的(drawNear,apply 里已经起了)
       const order = p.kind === 'photo' || p.kind === 'courseware' ? [] : [...sheets].sort((a, b) => Math.abs(a.top + a.height / 2 - cam.current.cy) - Math.abs(b.top + b.height / 2 - cam.current.cy));
+      const initialView = doc && viewBox();
       for (const sh of order) {
         const cv = base.get(sh.n)!;
         if (doc) {
@@ -323,6 +328,9 @@ export function useBookPages({
           const painted = await pg.render({ canvas: cv, viewport: vp, annotationMode: 0 }).promise.then(() => true, () => false);
           if (cancelled) return;
           if (!painted) continue;
+          // 窗外的页已有原图可供滚动、裁图和交卷。归还 PDF.js 的页级绘图指令和解码图，
+          // 留下首屏供立即放大。以后放大看过的页仍可复用，不在每次挪窗时清理。
+          if (initialView && (sh.top >= initialView[3] || sh.top + sh.height <= initialView[1])) pg.cleanup();
         } else if (p.kind === 'workbook') {
           const url = `/api/kid/workbook/image?w=${encodeURIComponent(p.src)}&p=${sh.n}`;
           const img = await loadImage(url).catch(() => null);

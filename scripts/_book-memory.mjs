@@ -41,7 +41,8 @@ export async function exercise({ zone, selector, scroll, open, stepMs }) {
   if (open) {
     pen.click();
     await until(() => doc.querySelector('.bk-lesson-paper[data-zone="' + zone + '"] ' + selector));
-    if (pen.getClientRects().length) throw Error('开卷后原页仍可见');
+    // 同时支持不占布局的旧入口与保留布局的隐藏入口，便于同探针对照。
+    if (pen.getClientRects().length && win.getComputedStyle(pen).visibility !== 'hidden') throw Error('开卷后原页入口仍可用');
     const paper = doc.querySelector('.bk-lesson-paper');
     papers.push(new WeakRef(paper));
     await sleep(180);
@@ -49,7 +50,7 @@ export async function exercise({ zone, selector, scroll, open, stepMs }) {
     await until(() => !doc.querySelector('.bk-lesson-paper'));
   } else if (doc.querySelector('.bk-lesson-paper')) throw Error('意外开卷 ' + zone);
   const current = [...doc.querySelectorAll('.bk-page-pencil,.bk-page-number')];
-  if (!pen.getClientRects().length || current.length !== entries.length ||
+  if (!pen.getClientRects().length || win.getComputedStyle(pen).visibility !== 'visible' || current.length !== entries.length ||
       current.some((el, i) => el !== entries[i].deref())) throw Error('原页入口改变 ' + zone);
   if (Math.abs(pen.getBoundingClientRect().y - rect.y) > 1) throw Error('收卷后位置改变 ' + zone);
   const elapsed = performance.now() - start;
@@ -68,7 +69,8 @@ function inspect() {
     pixels: pixels(canvases), basePixels: pixels(pages), pages: pages.length,
     sharp: sharp ? [sharp.width, sharp.height] : null,
     viewport: [innerWidth, innerHeight, devicePixelRatio],
-    moves: window.bookProbe.moves, live: window.bookProbe.papers.filter(r => r.deref()).length, tracked: window.bookProbe.papers.length,
+    counts: window.bookProbe.counts, moves: window.bookProbe.moves,
+    live: window.bookProbe.papers.filter(r => r.deref()).length, tracked: window.bookProbe.papers.length,
   };
 }
 
@@ -95,7 +97,7 @@ export async function measureBook({ playwright, page, enter, tools, scroll, open
   const log = (type, data = {}) => console.log(JSON.stringify({ ms: Math.round(performance.now() - start), type, ...data }));
   const check = async (type, index, actions) => {
     const state = await page.evaluate(inspect);
-    log(type, { index, workers, calls: tools.length, actions, ...state });
+    log(type, { index, workers, calls: tools.length, actions, ...state, requests });
     const steps = (type === 'round' ? index : 150) * questions.length;
     assert.equal(state.moves, scroll ? steps : 0);
     assert.equal(state.tracked, open ? steps : 0);
@@ -137,12 +139,26 @@ export async function measureBook({ playwright, page, enter, tools, scroll, open
   await session.send('Memory.startTracking');
   await enter();
   await wait(2500);
+  // 只数消息，不保留消息体。首页监听器不能闭包持有已经退出的子页。
+  const requests = { board: 0, preview: 0 };
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/kid/textbook/board' && request.method() === 'POST') requests.board++;
+    if (path.endsWith('/preview') && request.method() === 'PUT') requests.preview++;
+  });
   const count = await page.evaluate(() => {
     const doc = document.querySelector('#st-frame').contentDocument;
     const entries = [...doc.querySelectorAll('.bk-page-pencil,.bk-page-number')].map(el => new WeakRef(el));
-    window.bookProbe = { entries, moves: 0, papers: [], documentRef: new WeakRef(doc) };
+    window.bookProbe = { entries, moves: 0, papers: [], documentRef: new WeakRef(doc), counts: { view: 0, peek: 0, shot: 0, lesson: 0 } };
+    doc.defaultView.addEventListener('message', e => {
+      if (e.source === window && e.data?.source === 'cotutor-stage' && e.data.type === 'lesson') window.bookProbe.counts.lesson++;
+    });
     return entries.length;
   });
+  await page.evaluate(() => window.addEventListener('message', e => {
+    if (e.source !== document.querySelector('#st-frame')?.contentWindow || e.data?.source !== 'cotutor-stage') return;
+    if (['view', 'peek', 'shot'].includes(e.data.type)) window.bookProbe.counts[e.data.type]++;
+  }));
   assert.ok(count > 0);
   assert.deepEqual(tools, []);
   log('ready', { entries: count, ...await page.evaluate(inspect) });

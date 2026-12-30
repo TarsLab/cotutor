@@ -164,7 +164,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {focusArea && <div className="bk-square-matte" aria-hidden="true" style={{
               top: focusArea.top + focusArea.sy * focusArea.box[1] - 10, height: (focusArea.box[3] - focusArea.box[1]) * focusArea.sy + 18,
             }} />}
-            {questions.length > 0 && <div hidden={!!focusArea}>
+            {/* 保留原页入口的布局，避免开收卷反复排整课。隐藏的按钮不能响应触摸和键盘。 */}
+            {questions.length > 0 && <div style={focusArea ? { visibility: 'hidden' } : undefined}>
               <PageMarks questions={questions} ink={markInk} grades={grades}
                 mark={(id, strokes) => onCell?.(id, strokes, null, true, true)}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion} />

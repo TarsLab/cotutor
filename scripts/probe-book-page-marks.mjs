@@ -175,7 +175,15 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
     assert.equal(await entries.evaluateAll(nodes => nodes.filter(n => window.originalEntries.has(n)).length),
       entryCount, '开收卷、转屏和更新原笔都不应重建整课入口');
     assert.equal(await entries.count(), entryCount);
-    assert.equal(await pencil('76-1.2').isVisible(), visible);
+    assert.ok(await entries.evaluateAll((nodes, show) => nodes.every(pen => {
+      if (!pen.getClientRects().length) return false;
+      if (show) return getComputedStyle(pen).visibility === 'visible';
+      const rect = pen.getBoundingClientRect();
+      if (pen.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) return false;
+      pen.focus({ preventScroll: true });
+      if (document.activeElement === pen) return false;
+      return getComputedStyle(pen).visibility === 'hidden';
+    }), visible), '原书入口保留布局，开卷时不可见、不可点、不可聚焦');
   }
   const plan = plans['75-1'], names = plan.groups.flat();
   const line = plan.marks.merge[0].map(i => names[i]);

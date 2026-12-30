@@ -111,17 +111,14 @@ export function useBookCapture({
   }
 
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
-  const windowCanvas = useCallback((opts: ShotOptions = {}) => {
+  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts: ShotOptions = {}) => {
     const g = geo.current;
     if (!g) return;
     return captureWindow({
       g, view: viewBox(), scale: cam.current.s, page: lessonPage(latest.current), sharp: sharp.current,
       svg: svg.current, past: pastRef.current, ink: ink.current, strip: latestStrip.current, stripInk: sInk.current, drawCells,
-    }, opts);
+    }, type, opts);
   }, []);
-
-  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts?: ShotOptions) =>
-    windowCanvas(opts)?.toDataURL(type, 0.8), [windowCanvas]);
 
   /** 跟学、答卷里提问时附给老师的图:只截当前小问的印刷原图和打开的作答区，不受窗的位置、缩放和转屏影响。 */
   function practiceShot(base: string, key: string): string | undefined {

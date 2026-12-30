@@ -6,7 +6,7 @@ import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFra
 
 declare const __BOOK_WORKER__: string;
 // 内置解释器固定不变，同一舞台首次需要时才创建地址，离页时统一撤销。
-// Blob 不含题稿、程序输入和局面。每个调用者仍拿到独立 Worker，收起时照常终止。
+// Blob 不含题稿、程序输入和局面。独占 Worker 和答卷池各自负责终止执行器。
 let runner: string | undefined;
 export function programWorker() {
   if (runner) return new Worker(runner);

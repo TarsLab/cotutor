@@ -1,7 +1,8 @@
 /**
  * 答卷、示范草稿与试做按需借用至多两个 Worker。整卷的几十个小问同时打开时，
  * 各自建立 WASM 会互相抢占首帧预算。这里只共用执行器，每步仍由 Worker 新建独立上下文。
- * 同一行的输入次序由调用方管理。关闭最后一个入口时清队列并终止执行。
+ * 同一行的输入次序由调用方管理。收卷立即停止未完成的工作，空闲解释器短暂保留，
+ * 避免连续切题反复装载 WASM。队列、题稿、局面和回调都不随解释器保留。
  */
 import { programWorker } from './book-program-runtime.ts';
 
@@ -12,12 +13,25 @@ type Job = {
 type Lane = { worker: Worker; job?: Job; timer?: number; started?: boolean };
 const lanes = new Set<Lane>();
 let queue: Job[] = [], users = 0;
+let idleTimer: number | undefined;
+
+function cancelExpiry() {
+  if (idleTimer === undefined) return;
+  window.clearTimeout(idleTimer);
+  idleTimer = undefined;
+  window.removeEventListener('pagehide', expire);
+}
+function expire() {
+  cancelExpiry();
+  if (!users) for (const lane of lanes) retire(lane);
+}
 
 function retire(lane: Lane) {
   if (!lanes.delete(lane)) return;
   window.clearTimeout(lane.timer);
   lane.job = undefined;
   lane.worker.terminate();
+  if (!lanes.size) cancelExpiry();
 }
 function failed(lane: Lane) {
   const job = lane.job;
@@ -68,11 +82,15 @@ export function paperSession<Input extends object, Frame extends object>(
   source: string, signal: AbortSignal, parse: (raw: unknown, input: Input) => Frame, limit: number,
 ) {
   signal.throwIfAborted();
+  cancelExpiry();
   ++users;
   signal.addEventListener('abort', () => {
     queue = queue.filter(j => j.signal !== signal);
     if (--users) return;
-    for (const lane of lanes) retire(lane);
+    for (const lane of lanes) if (lane.job) retire(lane);
+    if (!lanes.size) return;
+    idleTimer = window.setTimeout(expire, 8000);
+    window.addEventListener('pagehide', expire);
   }, { once: true });
   return (input: Input, opening: boolean, done: (frame?: Frame, invalid?: boolean) => void) => {
     if (signal.aborted) return false;

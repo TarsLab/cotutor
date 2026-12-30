@@ -31,21 +31,27 @@ interface WindowState {
   drawCells(ctx: CanvasRenderingContext2D): void;
 }
 
-export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, strip, stripInk, drawCells }: WindowState,
+export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, strip, stripInk, drawCells }: WindowState, type: 'image/png' | 'image/jpeg',
   { crop, asSeen, rings = page?.kid.rings ?? [], side = SHOT_SIDE }: ShotOptions) {
+  let cv: HTMLCanvasElement | undefined;
   try {
     const window = view;
     const [x0, y0, x1, y1] = crop ? [Math.max(window[0], crop[0]), Math.max(window[1], crop[1]), Math.min(window[2], crop[2]), Math.min(window[3], crop[3])] : window;
     if (x0 >= x1 || y0 >= y1) return undefined;
     const k = crop ? scale * devicePixelRatio : side / Math.max(x1 - x0, y1 - y0);
-    const cv = document.createElement('canvas');
+    cv = document.createElement('canvas');
     cv.width = Math.round((x1 - x0) * k); cv.height = Math.round((y1 - y0) * k);
     const ctx = cv.getContext('2d');
     if (!ctx) return undefined;
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
-    for (const sh of g.sheets) { const b = g.base.get(sh.n); if (b && b.width) ctx.drawImage(b, 0, sh.top, BOOK_W, sh.height); }
+    // 不把窗外十几张大画布交给合成器再裁掉，跨页时保留与窗口相交的每一页。
+    for (const sh of g.sheets) {
+      if (sh.top >= y1 || sh.top + sh.height <= y0) continue;
+      const b = g.base.get(sh.n);
+      if (b?.width) ctx.drawImage(b, 0, sh.top, BOOK_W, sh.height);
+    }
     // 窗那一块重画过的清楚的那张(盖在上面,和屏幕上一样)
     const sc = sharp;
     if (sc && sc.style.display === 'block' && sc.width) ctx.drawImage(sc, parseFloat(sc.style.left), parseFloat(sc.style.top), parseFloat(sc.style.width), parseFloat(sc.style.height));
@@ -140,8 +146,10 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
       ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const st of stripInk) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
     }
-    return cv;
+    return cv.toDataURL(type, 0.8);
   } catch {
     return undefined;
+  } finally {
+    if (cv) cv.width = cv.height = 0;
   }
 }

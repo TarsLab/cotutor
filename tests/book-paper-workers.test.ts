@@ -119,6 +119,40 @@ window.dispatchEvent(new Event('pagehide'));
 assert.equal(resolveObjectURL(last.url), undefined);
 assert.equal(timers.size, 0);
 
+// 连续切题复用空闲解释器，终止尚未返回的任务。迟到帧、旧定时器和旧局面均不能进入下一题。
+const firstPaper = new AbortController();
+const firstRun = paperSession('left', firstPaper.signal, () => ({}), 10);
+firstRun({ id: 30 }, true, done);
+firstRun({ id: 31 }, true, done);
+const [idle, busy] = workers.slice(-2);
+idle.send('{}');
+firstPaper.abort();
+assert.ok(!idle.terminated && busy.terminated);
+assert.equal(timers.size, 1);
+const count = workers.length;
+const secondPaper = new AbortController();
+const secondRun = paperSession('right', secondPaper.signal, () => ({ id: 32 }), 10);
+assert.equal(timers.size, 0);
+secondRun({ id: 32 }, true, done);
+assert.equal(workers.length, count);
+assert.deepEqual(idle.log.at(-1), { source: 'right', input: { id: 32 } });
+busy.send('{}');
+idle.send('{}');
+assert.deepEqual(results.slice(3), [{}, { id: 32 }]);
+secondPaper.abort();
+timers.values().next().value!();
+assert.ok(idle.terminated);
+assert.equal(timers.size, 0);
+const leave = new AbortController();
+paperSession('page', leave.signal, () => ({}), 10)({}, true, done);
+const parked = workers.at(-1)!;
+parked.send('{}');
+leave.abort();
+assert.ok(!parked.terminated);
+window.dispatchEvent(new Event('pagehide'));
+assert.ok(parked.terminated);
+assert.equal(timers.size, 0);
+
 // 拖动未完成时连续播放只取最新输入，已恢复的局面和最后的交互结果均须保留。
 const seen: unknown[] = [];
 const view = toolRuntime('view', { params: {}, view: 'page' }, 'paper', frame => seen.push(frame.state),

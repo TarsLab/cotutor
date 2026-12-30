@@ -16,7 +16,7 @@ import { publicData, sheetPart } from '../src/schema/book-sheet.ts';
 import { pageOptions } from '../src/schema/book-lesson-ink.ts';
 import { pageMark, sheetPrintedText } from '../src/ui/stage/book-option-ink.ts';
 import { sheetRecord } from '../src/schema/book-sheet-record.ts';
-import { validateSheetFrame, type SheetInput } from '../src/schema/book-sheet-frame.ts';
+import { prepareSheetFrame, validateSheetFrame, type SheetInput } from '../src/schema/book-sheet-frame.ts';
 import type { GuideRelease, Zone } from '../src/schema/index.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
@@ -132,6 +132,13 @@ const frame = { v: 1, state: {}, tree: { tag: 'fragment', children: [
   { tag: 'button', events: { click: 'add' }, children: ['加一'] }, field,
 ] }, edits: [{ cell: 0, ink: [[[1, 0]]] }] };
 assert.equal(validateSheetFrame(frame, input), frame);
+const styled = { ...frame, styles: [['.label', 'color:red']] };
+const prepared = prepareSheetFrame(styled, input, 's-17');
+assert.equal(prepared.frame, styled);
+assert.equal(prepared.styles, '[data-sheet-root="s-17"] :is(.label){color:red}');
+assert.equal(prepareSheetFrame(styled, input, 's-18').styles, '[data-sheet-root="s-18"] :is(.label){color:red}');
+assert.throws(() => prepareSheetFrame(styled, input, 's-17"] body'));
+assert.throws(() => prepareSheetFrame({ ...styled, styles: [['.label', 'position:fixed']] }, input, 's-17'));
 for (const patch of [{ disabled: true }, { review: true }, { event: undefined }, { event: { type: 'tick' } },
   { event: { type: 'blur' } }, { event: { type: 'cancel' } }]) assert.throws(() => validateSheetFrame(frame, { ...input, ...patch }));
 for (const bad of [{ cell: 'note', ink: [] }, { cell: 1, ink: [] }, { cell: 2, ink: [] }, { cell: 0, ink: [[[3, 0]]] },

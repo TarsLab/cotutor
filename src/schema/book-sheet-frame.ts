@@ -125,6 +125,11 @@ function attr(name: string, value: unknown, tag: string, slots: number) {
 }
 
 export function validateSheetFrame(raw: unknown, input: SheetInput): SheetFrame {
+  return prepareSheetFrame(raw, input, 'check').frame;
+}
+
+/** 行的作用域只由宿主分配。验帧时直接生成本行的样式，原始帧仍可供制稿仓独立重放。 */
+export function prepareSheetFrame(raw: unknown, input: SheetInput, scope: string) {
   requireValid(object(raw) && raw.v === 1 && Object.hasOwn(raw, 'state') &&
     Object.keys(raw).every(k => ['v', 'state', 'tree', 'styles', 'edits', 'edit', 'tick', 'scroll'].includes(k)));
   const frame = raw as SheetFrame;
@@ -167,7 +172,6 @@ export function validateSheetFrame(raw: unknown, input: SheetInput): SheetFrame 
   }
   requireValid(open.has('trial') === input.trial && open.has('crop') === input.crop);
   requireValid((!open.has('draft') || input.draft) && (!open.has('listen') || input.listen));
-  if (frame.styles) sheetCSS(frame.styles, 'check');
   if (frame.tick !== undefined) requireValid(Number.isInteger(frame.tick) && frame.tick >= 100 && frame.tick <= 30000);
   if (frame.scroll !== undefined) requireValid(refs.has(frame.scroll));
   const active = input.event && ['click', 'pointerdown', 'pointerup', 'pointermove', 'change', 'keydown'].includes(input.event.type) && !input.disabled;
@@ -191,5 +195,5 @@ export function validateSheetFrame(raw: unknown, input: SheetInput): SheetFrame 
       }
     }
   }
-  return frame;
+  return { frame, styles: sheetCSS(frame.styles, scope) };
 }

@@ -5,7 +5,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
-import { sheetCSS, type SheetEvent, type SheetInput, type SheetFrame } from '../../schema/book-sheet-frame.ts';
+import type { SheetEvent, SheetInput, SheetFrame } from '../../schema/book-sheet-frame.ts';
 import type { MathPart } from '../../schema/book-lesson-part.ts';
 import type { IndependentRow } from '../../schema/book-independent.ts';
 import { InstrumentHost } from './book-instrument.tsx';
@@ -58,7 +58,7 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
   const slot = input ? 'answer' : 'scratch';
   const zone = input?.zone;
   const key = useMemo(() => ({ scope, part, start, group, zone, slot }), [scope, part, start, group, zone, slot]);
-  const [out, set] = useState<{ key: typeof key; frame?: SheetFrame }>();
+  const [out, set] = useState<{ key: typeof key; frame?: SheetFrame; styles?: string }>();
   const frame = out?.key === key ? out.frame : undefined;
   useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
   useLayoutEffect(() => {
@@ -70,7 +70,7 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
     const fail = () => { if (!signal.aborted) { set({ key }); abort.abort(); } };
     void loadTool(scope, { mode: 'answer', slot, id, start }, signal).then(file => {
       if (signal.aborted) return;
-      const run = sheetSession(file.source, signal);
+      const run = sheetSession(file.source, signal, prefix);
       const next = () => {
         if (busy || signal.aborted) return;
         const input = snapshot(current.current, part, group);
@@ -79,13 +79,14 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
         if (!event && latest === stamp) return;
         window.clearTimeout(timer);
         busy = true;
-        run({ ...input, event, state, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, (frame, invalid) => {
+        run({ ...input, event, state, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, (result, invalid) => {
           busy = false;
-          if (!frame) {
+          if (!result) {
             if (invalid && file.ticket) reportInvalidTool(file.ticket);
             fail();
             return;
           }
+          const { frame, styles } = result;
           const live = current.current;
           if (when !== epoch || version(snapshot(live, part, group)) !== stamp) {
             queue.length = 0; latest = ''; state = {};
@@ -102,7 +103,7 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
           }
           latest = version(input);
           state = frame.state;
-          set({ key, frame });
+          set({ key, frame, styles });
           if (frame.tick && !input.disabled && !input.review)
             timer = window.setTimeout(() => controller.current?.send({ type: 'tick' }), frame.tick);
           // 写笔后等父组件给回实际落盘的格。没有改笔时可以直接消费下一步。
@@ -132,12 +133,12 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
       controller.current = undefined;
       window.clearTimeout(timer);
     };
-  }, [key]);
+  }, [key, prefix]);
   useLayoutEffect(() => {
     if (frame?.scroll) refs.get(frame.scroll)?.scrollIntoView({ block: 'nearest' });
   }, [frame, refs]);
 
-  const styles = useMemo(() => sheetCSS(frame?.styles, prefix), [frame, prefix]);
+  const styles = out?.key === key ? out.styles : undefined;
   return { frame, styles, prefix, refs, emit: (e: SheetEvent) => controller.current?.send(e) };
 }
 

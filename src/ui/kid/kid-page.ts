@@ -2126,8 +2126,9 @@ __PHONICS_JS__
   const STAGE_SOURCE = 'cotutor-stage';
   let frame = null;
   const postStage = (m, transfer = []) => { try { frame?.contentWindow?.postMessage({ source: STAGE_SOURCE, ...m }, '*', transfer); } catch {} };
-  // 课本的窗移入另一张 PDF 原页就记页码，其他页画好后交图。按顺序写进各自的话题。
-  const PV = { timer: 0, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
+  // 首页预览只需要停稳后的 PDF 页码。老师的视窗、窗图与原笔走各自的上报，不等预览。
+  const PV = { timer: 0, bookmark: 0, pending: null, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
+  const PV_BOOK_MS = 750;
   const PV_HAND_MS = 1500;
   const previewSoon = (ms) => {
     if (REEL || PREVIEW || !S.stage) return;
@@ -2140,17 +2141,40 @@ __PHONICS_JS__
     if (!S.thread) { if (PV.tries++ < 6) PV.timer = setTimeout(previewTake, 2000); return; }
     postStage({ type: 'control', action: 'peek' });
   };
+  const previewSave = ({ tutor, thread, page, key, pdfPage, image }) => {
+    const value = pdfPage || image;
+    if (PV.threadKey === key && value === PV.last) return;
+    PV.threadKey = key; PV.last = value;
+    // 标签页离场时允许小书签继续发送。图片可能超过浏览器的 keepalive 配额。
+    const body = pdfPage ? { thread, page, pdfPage } : { thread, image };
+    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', body, { keepalive: !!pdfPage })).then(() => {
+      if (!S.tutor) loadHome();
+    }, () => { if (PV.threadKey === key && PV.last === value) PV.last = ''; });
+  };
+  const previewFlush = () => {
+    clearTimeout(PV.bookmark);
+    if (PV.pending) previewSave(PV.pending);
+    PV.pending = null;
+  };
   const previewGot = ({ page, image, pdfPage }) => {
     if ((!image && !pdfPage) || !S.tutor || REEL || PREVIEW) return;
     if (!S.thread) { previewSoon(); return; }
     const tutor = S.tutor.name, thread = S.thread, key = tutor + '/' + thread + '/' + page;
-    const value = pdfPage || image;
-    if (PV.threadKey === key && value === PV.last) return;
-    PV.threadKey = key; PV.last = value;
-    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', pdfPage ? { thread, page, pdfPage } : { thread, image })).then(() => {
-      if (!S.tutor) loadHome();
-    }, () => { if (PV.threadKey === key && PV.last === value) PV.last = ''; });
+    const next = { tutor, thread, page, key, pdfPage, image };
+    // 第一张、换课和照片直接保存。排队时固定原话题，不能等到退出才读当前老师。
+    if (!pdfPage || key !== PV.threadKey) {
+      previewFlush();
+      previewSave(next);
+      return;
+    }
+    if (PV.pending?.pdfPage === pdfPage) return;
+    clearTimeout(PV.bookmark);
+    // 开卷短暂跳到另一页又复原时，取消中途页。
+    PV.pending = pdfPage === PV.last ? null : next;
+    if (PV.pending) PV.bookmark = setTimeout(previewFlush, PV_BOOK_MS);
   };
+  window.addEventListener('pagehide', previewFlush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) previewFlush(); });
   /** 舞台包说话(只有一节课的页):lsStageMsg 管 */
   window.addEventListener('message', (e) => {
     const m = e.data;
@@ -2159,6 +2183,7 @@ __PHONICS_JS__
     lsStageMsg(m);
   });
   const closeStage = () => {
+    previewFlush();
     S.stage = null; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();

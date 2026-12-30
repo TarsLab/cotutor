@@ -25,8 +25,8 @@ export function pageDomJs(toastMs: number): string {
   let toastTimer = 0;
   const toast = (text) => { const t = $('#toast'); if (!t) return; t.textContent = text; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ${toastMs}); };
   let apiSeen = null;
-  const api = async (method, path, body) => {
-    const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const api = async (method, path, body, { keepalive = false } = {}) => {
+    const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', keepalive });
     if (apiSeen) apiSeen(r);
     const j = await r.json().catch(() => null);
     if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'HTTP ' + r.status); e.status = r.status; e.body = j; throw e; }

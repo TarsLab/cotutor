@@ -26,6 +26,7 @@ import { pageGroups, pageNumber } from '../../schema/book-squares.ts';
 import { enabledBookFiles } from '../textbook-shelf.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookFilm, readFilmCanvas } from './book-film.ts';
+import { proseOutline, type ProseOutline } from '../../schema/book-prose.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -1221,7 +1222,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       const generation = generationId(book.index);
       const followZones: string[] = [];
-      const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
+      // 先按完整公开题面计算 revision，再缩小本次响应。没有会员安装代的本地教材也按题取语文板书。
+      const brief = url.searchParams.get('summary') === '1';
+      const outlines: Record<string, ProseOutline> = {};
+      if (brief && book.index.layout === 'prose') for (const pg of material.zones) walkZones(pg.zones, z => {
+        if (!z.prose) return;
+        outlines[pg.page + '.' + z.id] = proseOutline(z.prose);
+        delete z.prose;
+      });
+      const summary = brief && generation && await questionIndex(book.index);
       if (summary) for (const pg of material.zones) walkZones(pg.zones, z => {
         const script = z.explanation;
         if (!script) return;
@@ -1238,6 +1247,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       });
       const practice = book.index.layout === 'math' && book.index.sha256 ? practiceSummary(book.zones, book.index.sha256) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
+        ...(Object.keys(outlines).length ? { outlines } : {}),
         ...(followZones.length ? { followZones } : {}) } };
     }
     if (p === '/api/kid/textbook/program-failure' && method === 'POST') {

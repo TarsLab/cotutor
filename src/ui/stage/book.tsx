@@ -46,34 +46,35 @@
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 互动数学题只点题号跟学，正文留给孩子圈画。没有跟学的题轻点只听题。数学原页用橡皮逐笔擦。
  */
+import { attachGuides, bookSummary, openDoc } from './book-material.ts';
+import { captureBottom, captureHeight, captureTop, dayLabel, frameBox, hwGeo, overlaps, paddedBox, readPreviewBoxes, sourceKey, tocAreas, type Box, type Geo, type HwGeo } from './book-geometry.ts';
+import { answerType, dotSpots, el, fitTeacherText, outlinePaths, pathD, ringPath, seedOf, skeletonEl, slotSkeletons, STRIP_EDGE, STRIP_FILL, stripType, SVG_NS, TEACHER_INK, underPath, type StagePast } from './book-annotations.ts';
+export type { StagePast } from './book-annotations.ts';
+import { captureWindow, type ShotOptions } from './book-snapshot.ts';
 import { BookResources } from './book-resources.tsx';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type * as Pdfjs from 'pdfjs-dist';
-import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
+import { PrintedCard } from './homework-card.tsx';
 import { BookLandscape, type LandscapeHandle } from './book-landscape.tsx';
-import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
-import { PHOTO_GAPS, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
+import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookPick, bookReadTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, tapSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, zoneBlocks, type SayZone, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps } from '../../board/lesson.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { guidePeek } from '../../schema/book-explanation.ts';
-import { pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
-import { stripLayout, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
-import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
+import { stripLayout } from '../../board/strip.ts';
+import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { illustrationInk } from '../../schema/book-illustration.ts';
-import { decodeOral, paperNotes, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { decodeOral, paperNotes, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp, type Reveal } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { explorePlan, bindBookActivities, type BookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
+import { explorePlan, bindBookActivities, connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from './book-practice-questions.ts';
 
 import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
-import type { BookProgram } from '../../schema/book-program.ts';
 import type { TryDraft } from './book-explore-material.tsx';
 import { LessonGuide, LessonPaper } from './book-lesson-entry.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
@@ -84,7 +85,7 @@ import { bookRub } from './book-pencil.ts';
 import { capturePencil, PencilButton, usePencil, usePencilCancel } from './pencil.tsx';
 import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
-import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseCell, type ProseOpen, type ProsePlace } from './book-prose.tsx';
+import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseOpen, type ProsePlace } from './book-prose.tsx';
 import { useProseStore, type ProseStore } from './book-prose-progress.ts';
 import type { EnglishTarget, GridSession, LandscapeEvent, LandscapeFrame, StageLearned, StagePreview, StageRead, StageRing } from './protocol.ts';
 import type { BookInkEdit } from '../../schema/index.ts';
@@ -184,38 +185,8 @@ export interface BookStageProps {
   onError(message: string): void;
 }
 
-type Box = [number, number, number, number];
-type ShotOptions = { crop?: Box; rings?: NonNullable<LessonPage['kid']['rings']>; side?: number; asSeen?: boolean };
-
-/** 孩子指的框、或圈里的淡底。舞台、窗图和局部图沿同一条边画。 */
-function outlinePaths(outline: RingOutline): string[] {
-  if ('poly' in outline) return [pathD(outline.poly) + 'Z'];
-  return outline.boxes.map(([l, t, r, b]) => {
-    const k = Math.min(6, (r - l) / 2, (b - t) / 2);
-    return `M${l+k},${t} H${r-k} Q${r},${t} ${r},${t+k} V${b-k} Q${r},${b} ${r-k},${b} H${l+k} Q${l},${b} ${l},${b-k} V${t+k} Q${l},${t} ${l+k},${t}Z`;
-  });
-}
-const paddedBox = ([l, t, r, b]: Box, pad: number): Box => [l - pad, t - pad, r + pad, b + pad];
-
-/** 整块预览按页分别合框，避开中间的页脚和页眉。 */
-function readPreviewBoxes(part: ReadPart | undefined, sheets: readonly BookSheet[]): Box[] {
-  if (!part) return [];
-  const pages = new Map<number, Box>();
-  for (const [l, t, r, b] of part.says.flat()) {
-    const n = bookPageAt(sheets, (t + b) / 2);
-    if (n === undefined) continue;
-    const box = pages.get(n);
-    pages.set(n, box ? [Math.min(l, box[0]), Math.min(t, box[1]), Math.max(r, box[2]), Math.max(b, box[3])] : [l, t, r, b]);
-  }
-  return [...pages.values()].map(box => paddedBox(box, 8));
-}
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** 老师的线:朱橙(红圈在孩子眼里是「错了」;数学的学科色和孩子的蓝笔同色,也不用) */
-const TEACHER_INK = '#e8590c';
 /** 收掉的记号淡出多久(同 stage.css 的 .bk-gone) */
 const MARK_GONE_MS = 450;
-const PAPER = '#f4f1ea';
 /** 点读读到窗外的一块:孩子这么久没动过手才把窗挪过去 */
 const READ_IDLE_MS = 4000;
 /** 正在读的那一句的框往外多铺一点(场景坐标) */
@@ -249,34 +220,15 @@ const LOOK_BOTTOM_PX = 86;
  *  字行等多久还没来就整块铺(ms);字行往外宽出多少(场景单位:左右、上下) */
 const LOOK_DELAY_MS = 250, LOOK_SWEEP_MS = 320, LOOK_STEP_MS = 140, LOOK_SPAN_MS = 1200, LOOK_HOLD_MS = 1900, LOOK_FADE_MS = 700, LOOK_WAIT_MS = 2000;
 const LOOK_PAD: [number, number] = [5, 3.5];
-/** 目录:手指按住多久才铺那一行(刚滚起来的不闪);松手后那一行停多久再翻过去;范围上下最多再撑开几成行高 */
-const TOC_PRESS_MS = 80, TOC_HOLD_MS = 250, TOC_GROW = 0.2;
+/** 目录:手指按住多久才铺那一行(刚滚起来的不闪);松手后那一行停多久再翻过去 */
+const TOC_PRESS_MS = 80, TOC_HOLD_MS = 250;
 /** 一课最后一页下面「下一课」那一行:离页多远、这一截多高(场景坐标;窗能多往下滚这么多) */
 const NEXT_GAP = 44, NEXT_H = 170;
-/** 交给老师的那张图的长边 */
-const SHOT_SIDE = 1024;
 /** 首页册的内页缩略图长边，按两倍屏画。 */
 const PREVIEW_SIDE = 480;
 /** 窗停下来多久交窗里的图(清楚的那一块多半已经重画好了) */
 const SHOT_MS = 1200;
 
-const docs = new Map<string, Promise<Pdfjs.PDFDocumentProxy>>();
-/** 一本 PDF 只开一次(老师换一课、换一张卡都还是它);分段取,只拉要画的那几页 */
-function openDoc(url: string): Promise<Pdfjs.PDFDocumentProxy> {
-  let d = docs.get(url);
-  if (!d) {
-    d = openPdf(url);
-    docs.set(url, d);
-    d.catch(() => docs.delete(url));
-  }
-  return d;
-}
-
-const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
-  const e = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-};
 const ease = (x: number): number => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const icon = (paths: string): JSX.Element => (
   <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths }} />
@@ -289,218 +241,12 @@ interface Cam { cx: number; cy: number; s: number }
 // 只有课本上存在待回显的选项原笔才需要解码器。缓存代码，不缓存孩子的记录。
 let optionInk: typeof import('./book-option-ink.ts') | undefined;
 
-/** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
-interface Geo {
-  loadingInk?: boolean;
-  revision?: string;
-  generation?: string;
-  followZones?: string[];
-
-  activities?: BookActivities;
-  practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
-  guides?: ReturnType<typeof pageGuides>;
-  loadGuide?(id: string): Promise<void>;
-  key: string;
-  /** 课本的 PDF(重画清楚的那一块要它);照片、白纸没有 */
-  pdf: Pdfjs.PDFDocumentProxy | null;
-  sheets: (BookSheet & { w: number; h: number })[];
-  height: number;
-  aspect: number;
-  base: Map<number, HTMLCanvasElement>;
-  /** 先画的那张已经画好的页(交窗里的图要等窗里的页都画好) */
-  drawn: Set<number>;
-  /** 这一页从头铺到尾了：页都画过，行和字也等到了。翻走时没铺完的，翻回来要重铺 */
-  laid?: boolean;
-  previewed?: boolean;
-  pdfPage?: number;
-  lines: BookPage[];
-  /** 课本这一课挑好的分块(孩子端那份;/api/kid/textbook/lines 一起给的):能写的格、点读的段照它 */
-  zones?: ZonePage[];
-  /** 题目已经出现在 PDF 上、点播数据还在路上时，记住孩子最后点的纸面位置。 */
-  pendingBookTap?: { x: number; y: number; hand: number };
-  /** 翻课的旧笔还没到，先记下点的格；空写字板一旦打开就不会再接收旧笔。 */
-  pendingPad?: { cell: SceneCell; hand: number; browse: boolean };
-  workbookSubject?: string;
-  /** 字行拉完了(课本拉到了、照片认完了;白纸本来就没有):这时还找不到字行的「看」整块铺底 */
-  linesDone: boolean;
-  /** 作业本:分割线、最后那张白纸 */
-  hw: HwGeo | null;
-  /** 照片页:每张认出的栏目(拍的英语书朗读一个栏目一块;认到了才有)、认完了的那几张(认完才切块,认的时候块不跟着变) */
-  parts?: (PhotoPart[] | undefined)[];
-  done?: Set<number>;
-}
-
-/** 首拍白纸的高度(场景坐标) */
-const HW_PAPER_H = 760;
-/** 照片册已经铺到的上边缘(origin)、末页白纸的位置(tail)、分割线与每天的起点。 */
-interface HwGeo {
-  paper: ReturnType<typeof homeworkPaper>;
-  space: PhotoSpace | null;
-  origin: number;
-  today: string;
-  tail: number;
-  /** 今天拍过了(白纸上的话不一样) */
-  shot: boolean;
-  /** 作业本续拍区从照片底边算起，照片间隙也算在里面。 */
-  more: boolean;
-  hasCards: boolean;
-  headers: ReturnType<typeof homeworkPaper>['headers'];
-  cards: ReturnType<typeof homeworkPaper>['cards'];
-  dividers: { top: number; h: number; day: string; week?: string }[];
-  days: { day: string; top: number }[];
-}
-const WEEKDAY = '日一二三四五六';
-const dateOf = (day: string): Date => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
-/** 分割线上的一行:今天、星期一 */
-const dayLabel = (day: string, today: string): string => (day === today ? '今天' : `星期${WEEKDAY[dateOf(day).getUTCDay()]}`);
-/** 周的宽条:「11月23日 – 29日」,跨月「11月30日 – 12月6日」 */
-function weekLabel(day: string): string {
-  const a = dateOf(weekOf(day)), b = new Date(a.getTime() + 6 * 86_400_000);
-  const m1 = a.getUTCMonth() + 1, m2 = b.getUTCMonth() + 1;
-  return `${m1}月${a.getUTCDate()}日 – ${m2 === m1 ? '' : `${m2}月`}${b.getUTCDate()}日`;
-}
-/** 日期、纸头、字卡和照片共用课状态里的纸面位置。 */
-function hwGeo(p: Extract<LessonPage, { kind: 'photo' }>, paper: ReturnType<typeof homeworkPaper>, space: PhotoSpace | null): HwGeo {
-  const today = p.day!;
-  const y = (v: number): number => v + paperOffset(space, v);
-  const dividers = paper.dividers.map(d => ({ ...d, top: y(d.top) }));
-  const headers = paper.headers.map(h => ({ ...h, top: y(h.top) }));
-  const cards = paper.cards.map(c => ({ ...c, box: paperBox(space, c.box), content: paperBox(space, c.content) }));
-  const shot = p.photos.some(ph => photoDay(ph, today) === today);
-  const hasCards = headers.some(header => header.day === today);
-  return {
-    today, origin: p.origin ?? 0, paper, space, tail: y(paper.tail), headers, cards,
-    shot, hasCards, more: p.title === HOMEWORK_TITLE && shot && !hasCards,
-    dividers: dividers.map(d => d.h === PHOTO_GAPS.week ? { ...d, week: weekLabel(d.day) } : d), days: dividers,
-  };
-}
-
-/** 画拍照区与限制滚动用同一段纸面。续拍区按屏幕像素排，首拍和字卡保留半屏，转回来时仍能停在原处。 */
-const captureTop = (hw: HwGeo): number => hw.more ? hw.tail - PHOTO_GAPS.same : hw.tail;
-function captureHeight(hw: HwGeo, vh: number, scale: number): number {
-  if (hw.more) return Math.min(240, vh / 2) / scale;
-  const half = vh / (2 * scale);
-  return hw.hasCards ? half : Math.max(HW_PAPER_H, half);
-}
-const captureBottom = (hw: HwGeo, vh: number, scale: number): number => captureTop(hw) + captureHeight(hw, vh, scale);
-
-/** 老师要看的那一块 → 窗里留出来的那一块(四周留边、太小放大;src/chalk/kit/book.ts 的 bookFrame) */
-const frameBox = (box: Box, sheets: readonly BookSheet[]): Box => { const f = bookFrame(box, sheets); return [f[0], f[1], f[0] + f[2], f[1] + f[3]]; };
-
 /** 白纸页多高(一张 A4 那么高;白纸条摆得多就跟着长) */
 const WHITE_H = BOOK_W * BOOK_ASPECT;
 /** 照片画进画布最宽多少像素 */
 const PHOTO_PX = 2000;
 
-/** 一页怎么铺:几张(各自的宽高,PDF 的点或照片的像素)、几号;白纸的高跟着白纸条 */
-function sourceKey(p: LessonPage | null, whiteH: number): string {
-  if (!p) return '';
-  if (p.kind === 'book') return JSON.stringify(['book', p.id, p.entry, p.pages, p.cut, p.startY]);
-  if (p.kind === 'courseware') return p.id;
-  if (p.kind === 'photo') return JSON.stringify(['photo', p.day, p.origin, p.photos.map(ph => ph.src), p.cardRuns?.map(r => [r.day, r.after, r.cards.map(c => [c.char, c.reading, c.word])])]);
-  if (p.kind === 'workbook') return `workbook|${p.src}|${p.sheets.length}`;
-  return `white|${Math.ceil(whiteH / 400)}`;
-}
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => no(new Error(`照片打不开:${url}`)); img.src = url; });
-
-/** 白纸条的底色(盖住下面的题;比纸色白一点,孩子看得出这是一条白纸) */
-const STRIP_FILL = '#ffffff';
-const STRIP_EDGE = '#d9c9a3';
-/** 相同的册内框用于舞台和窗图，两边各留出排字时预留的 4 个单位。 */
-function answerType(space: PhotoSpace | null, box: Box) {
-  const [l, t, r, b] = paperBox(space, box);
-  return { x: (l + r) / 2, y: (t + b) / 2, width: r - l - 8 };
-}
-/** 不同设备的字体宽度不同，插入实际的纸面后再量。 */
-function fitTeacherText(layer: Element) {
-  for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text[data-width]')) {
-    const width = Number(line.dataset.width);
-    if (line.getComputedTextLength() > width) {
-      line.setAttribute('textLength', String(width));
-      line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-    }
-  }
-}
-/** 普通板书居中。整页答案左列题号、右列老师的字，长句续行对齐右列。 */
-function stripType(slot: StripSlot) {
-  const [l, t, r, b] = slot.box;
-  return { x: slot.column ? l : (l + r) / 2, y: (t + b) / 2, align: slot.column ? 'start' as const : 'center' as const,
-    color: slot.column === 'label' ? '#736754' : slot.column ? TEACHER_INK : '#1e1e1e', width: slot.column ? r - l : STRIP_TEXT_W };
-}
-/** 白纸条里一样图形的骨架摆到页上(转过的照转到的样子) */
-const slotSkeletons = (slot: StripSlot, deg: number): ChalkSkeleton[] => (slot.scene ? (deg ? turnedSkeletons(slot.scene, { turn: Object.fromEntries(slot.scene.turns.map((t) => [t.id, deg])) }) : slot.scene.skeletons) : []);
-const numOf = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-/** 一样骨架画成 SVG(白纸条里的点阵、方向盘只用到圆、线、字、框;不逐笔画,一下子画好) */
-function skeletonEl(k: ChalkSkeleton): SVGElement | null {
-  const x = numOf(k.x), y = numOf(k.y), w = numOf(k.width), h = numOf(k.height);
-  const stroke = { stroke: String(k.strokeColor ?? '#1e1e1e'), 'stroke-width': String(numOf(k.strokeWidth, 2)), fill: typeof k.backgroundColor === 'string' && k.backgroundColor !== 'transparent' ? k.backgroundColor : 'none', 'stroke-linecap': 'round' };
-  if (k.type === 'ellipse') return el('ellipse', { cx: String(x + w / 2), cy: String(y + h / 2), rx: String(w / 2), ry: String(h / 2), ...stroke });
-  if (k.type === 'rectangle') return el('rect', { x: String(x), y: String(y), width: String(w), height: String(h), ...stroke });
-  if (k.type === 'line' || k.type === 'arrow') return el('path', { d: pathD((k.points as [number, number][] ?? []).map(([px, py]) => [x + px, y + py] as [number, number])), ...stroke, fill: 'none' });
-  if (k.type === 'text') { const t = el('text', { x: String(x + w / 2), y: String(y + h / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': String(numOf(k.fontSize, 20)), fill: String(k.strokeColor ?? '#1e1e1e'), class: 'bk-strip-text' }); t.textContent = String(k.text ?? ''); return t; }
-  return null;
-}
-/** 同一样骨架画在画布上(交给老师的那张图) */
-function skeletonDraw(ctx: CanvasRenderingContext2D, k: ChalkSkeleton): void {
-  const x = numOf(k.x), y = numOf(k.y), w = numOf(k.width), h = numOf(k.height);
-  ctx.strokeStyle = String(k.strokeColor ?? '#1e1e1e'); ctx.fillStyle = String(k.strokeColor ?? '#1e1e1e'); ctx.lineWidth = numOf(k.strokeWidth, 2);
-  if (k.type === 'ellipse') { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.stroke(); return; }
-  if (k.type === 'rectangle') { ctx.strokeRect(x, y, w, h); return; }
-  if (k.type === 'line' || k.type === 'arrow') { ctx.beginPath(); (k.points as [number, number][] ?? []).forEach(([px, py], i) => (i ? ctx.lineTo(x + px, y + py) : ctx.moveTo(x + px, y + py))); ctx.stroke(); return; }
-  if (k.type === 'text') { ctx.font = `${numOf(k.fontSize, 20)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(k.text ?? ''), x + w / 2, y + h / 2); }
-}
-
-const pathD = (pts: readonly [number, number][]): string => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-
-/** 同一处每次画得一样:照字算一个数 */
-const seedOf = (t: string): number => Array.from(t).reduce((a, c) => (a * 31 + (c.codePointAt(0) ?? 0)) % 997, 7);
-
-/** 手画的圈:贴着字块的超椭圆(方的字块也贴得住,不像椭圆那样切到邻行),起笔收笔错开一点、越画越松一点 */
-function ringPath(box: Box, seed: number): [number, number][] {
-  const [x1, y1, x2, y2] = box;
-  const h = y2 - y1, pad = Math.max(4, h * 0.16);
-  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, rx = (x2 - x1) / 2 + pad * 1.3, ry = h / 2 + pad;
-  const N = 56, n = 3.4, start = -2.3 + (seed % 5) * 0.21, sweep = Math.PI * 2 + 0.42;
-  const out: [number, number][] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = start + (sweep * i) / N, c = Math.cos(t), s = Math.sin(t);
-    const wob = 1 + 0.02 * Math.sin(t * 3 + seed) + (i / N) * 0.04;
-    out.push([cx + rx * Math.sign(c) * Math.abs(c) ** (2 / n) * wob, cy + ry * Math.sign(s) * Math.abs(s) ** (2 / n) * wob]);
-  }
-  return out;
-}
-
-/** 作业本一张照片上以前的记号(同 src/runtime/homework.ts 的 HomeworkPast) */
-export interface StagePast { marks: { k: string; text: string; box: Box; old?: boolean }[]; ink: [number, number][][] }
-
-/** 划:字下面一道,右头略低一点(手划的) */
-const underPath = (box: Box): [number, number][] => { const h = box[3] - box[1], y = box[3] + h * 0.14; return [[box[0], y], [box[2], y + h * 0.03]]; };
-/** 加点:每个字下面一个点(字按框等分;标点不算) */
-function dotSpots(box: Box, text: string): { cx: number; cy: number; r: number }[] {
-  const n = Math.max(1, Array.from(text).filter((c) => !/[\s,，。.!！?？、;；:：「」『』“”"']/.test(c)).length);
-  const h = box[3] - box[1], w = (box[2] - box[0]) / n;
-  return Array.from({ length: n }, (_, i) => ({ cx: box[0] + w * (i + 0.5), cy: box[3] + h * 0.24, r: Math.max(2, h * 0.065) }));
-}
-
-/** 目录上每一项能点的范围:那一行左右各宽一点,上下撑到和上下邻行(左右叠着的)之间的中线,最多再撑 TOC_GROW 行高 */
-function tocAreas(entries: readonly { title: string; box: Box }[]): { title: string; box: Box; hit: Box }[] {
-  return entries.map((e) => {
-    const [x1, y1, x2, y2] = e.box;
-    const h = y2 - y1, grow = h * TOC_GROW;
-    const side = entries.filter((o) => o !== e && o.box[0] < x2 && o.box[2] > x1);
-    const above = Math.max(-Infinity, ...side.filter((o) => o.box[3] <= y1).map((o) => o.box[3]));
-    const below = Math.min(Infinity, ...side.filter((o) => o.box[1] >= y2).map((o) => o.box[1]));
-    const top = Math.max(y1 - grow, Number.isFinite(above) ? (above + y1) / 2 : -Infinity);
-    const bottom = Math.min(y2 + grow, Number.isFinite(below) ? (y2 + below) / 2 : Infinity);
-    return { title: e.title, box: e.box, hit: [x1 - 12, top, x2 + 12, bottom] as Box };
-  });
-}
-
-/** 场景里的一格是不是跟学题的这一空 */
-const overlaps = ({ top, sy, box: [l, t, r, b] }: ProseCell, cell: Box) => {
-  const x = (cell[0] + cell[2]) / 2, y = (cell[1] + cell[3]) / 2;
-  return x >= l && x <= r && y >= top + sy * t && y <= top + sy * b;
-};
 
 export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, learned, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onDeskOpen, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onEditInk, onRead, onLandscape, onReader, onReadParts, onHear, onReadWindow, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
@@ -1370,12 +1116,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     setPhase('loading');
     (async () => {
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
-      const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
-      const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
-      const bookLines = bookQuery ? fetchLines()
-        .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
-        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; followZones?: string[]; activities?: BookActivities; practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
-        .catch(() => null) : null;
+      const bookLines = p.kind === 'book' ? bookSummary(p, () => cancelled) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
       const photoPages = p.kind === 'photo' ? p.photos.map((ph, i) => photoBookPage(i + 1, ph, null).page) : [];
@@ -1508,63 +1249,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (p.kind === 'book') {
         const j = await material;
         if (cancelled || geo.current !== g) return;
-        g.followZones = j?.followZones; g.generation = j?.generation;
+        g.outlines = j?.outlines; g.followZones = j?.followZones; g.generation = j?.generation;
         g.revision = j?.revision;
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation);
-        geo.current.guides = pageGuides(geo.current.zones ?? [], geo.current.sheets, geo.current.base, doc);
+        attachGuides(g, p.src, () => geo.current === g, () => setGeoRev(n => n + 1));
         geo.current.linesDone = true;
         // 位置与服务端合成时共用。
         const { lines, sheets, zones } = geo.current;
         const texts = p.title === BOOK_TOC ? [] : bookReadTexts(lines, zoneBlocks(lines, zones ?? [], p.layout), p.layout);
         readParts.current = readPartsOf(lines, sheets, texts);
-        if (j?.generation) {
-          const queries = new Map<string, Promise<void>>();
-          g.loadGuide = id => {
-            const pending = queries.get(id);
-            if (pending) return pending;
-            const entry = g.guides?.find(e => e.id === id);
-            if (!entry) return Promise.resolve();
-            const q = new URLSearchParams({ b: p.src, generation: j.generation!, page: String(entry.page), id });
-            const plan = g.activities?.[id];
-            const programs = plan?.layout === 'explore' ? plan.parts.flatMap(p => p.work?.program ?? []) : [];
-            if (programs.length) q.set('program', '1');
-            const task = fetch('/api/kid/textbook/guide?' + q).then(async res => {
-              if (!res.ok) throw new Error('讲稿读取失败');
-              const { programs: loaded, programTicket, ...script }: BookExplanation & {
-                programs?: BookProgram[]; programTicket?: string;
-              } = await res.json();
-              if (g !== geo.current) return;
-              if (loaded?.length) {
-                // 问题加载后即使断开家庭服务，也能开局、重玩和重听。
-                const runtime = await import('./book-program-runtime.ts').catch(() => undefined);
-                if (g !== geo.current) return;
-                // 两问可能复用同一段脚本，各问仍有自己的录音。引擎缺失时照常播放录音。
-                for (const [i, p] of programs.entries()) {
-                  const incoming = loaded[i];
-                  if (incoming?.id !== p.id) continue;
-                  p.bundle = incoming.bundle;
-                  if (programTicket && p.bundle) runtime?.onInvalidFrame(p.bundle, () => {
-                    void fetch('/api/kid/textbook/program-failure', {
-                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ ticket: programTicket }),
-                    }).catch(() => undefined);
-                  });
-                }
-              }
-              const zone = { id, kind: 'problem' as const, label: entry.label, box: entry.box, regions: entry.regions, explanation: script };
-              const [full] = pageGuides([{ page: entry.page, zones: [zone] }], g.sheets, g.base, doc);
-              if (full) {
-                // 只替换与讲稿有关的字段。原书画布是只读 getter，保留题区引用供答卷和跟学复用。
-                entry.script = full.script;
-                entry.images = full.images;
-                entry.detail = full.detail;
-                setGeoRev(n => n + 1);
-              }
-            }).catch(() => { queries.delete(id); });
-            queries.set(id, task);
-            return task;
-          };
-        }
         // 文字层晚于 PDF 铺好。分句到齐时再渲染一次，顶栏才能收到 readParts。
         setGeoRev((n) => n + 1);
         sayZones.current = p.title !== BOOK_TOC ? tapSayZones(bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []), readParts.current, p.layout) : [];
@@ -1655,7 +1348,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   const proseOn = !!gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'prose';
   const generation = geo.current?.generation;
-  const places = useMemo(() => proseOn ? prosePlaces(geo.current?.zones ?? [], geo.current?.sheets ?? []) : [], [proseOn, geoKey, geo.current?.revision]);
+  const places = useMemo(() => proseOn ? prosePlaces(geo.current?.zones ?? [], geo.current?.sheets ?? [], geo.current?.outlines) : [], [proseOn, geoKey, geo.current?.revision]);
   const { store: proseStore, query: proseQuery } = useProseStore(gridSession, page?.id, geo.current?.revision, places.length > 0, generation);
   proseWork.current = { places, store: proseStore };
   const [proseOpen, setProseOpen] = useState<ProseOpen>();
@@ -2697,11 +2390,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     scheduleShot();
   }, [readonly, paintInk, paintStrip, onWipe]);
 
-  function drawCovers(ctx: CanvasRenderingContext2D): void {
-    ctx.fillStyle = '#f1e6c8';
-    for (const e of svg.current?.querySelectorAll<SVGRectElement>('.bk-teacher .bk-cover') ?? []) ctx.fillRect(e.x.baseVal.value, e.y.baseVal.value, e.width.baseVal.value, e.height.baseVal.value);
-  }
-
   function drawStroke(ctx: CanvasRenderingContext2D, st: [number, number][]): void {
     ctx.beginPath();
     st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -2737,120 +2425,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
   const windowCanvas = useCallback((opts: ShotOptions = {}) => {
-    const { crop, asSeen, rings = lessonPage(latest.current)?.kid.rings ?? [], side = SHOT_SIDE } = opts;
     const g = geo.current;
-    if (!g) return undefined;
-    try {
-      const window = viewBox();
-      const [x0, y0, x1, y1] = crop ? [Math.max(window[0], crop[0]), Math.max(window[1], crop[1]), Math.min(window[2], crop[2]), Math.min(window[3], crop[3])] : window;
-      if (x0 >= x1 || y0 >= y1) return undefined;
-      const k = crop ? cam.current.s * devicePixelRatio : side / Math.max(x1 - x0, y1 - y0);
-      const cv = document.createElement('canvas');
-      cv.width = Math.round((x1 - x0) * k); cv.height = Math.round((y1 - y0) * k);
-      const ctx = cv.getContext('2d');
-      if (!ctx) return undefined;
-      ctx.fillStyle = PAPER;
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
-      for (const sh of g.sheets) { const b = g.base.get(sh.n); if (b && b.width) ctx.drawImage(b, 0, sh.top, BOOK_W, sh.height); }
-      // 窗那一块重画过的清楚的那张(盖在上面,和屏幕上一样)
-      const sc = sharp.current;
-      if (sc && sc.style.display === 'block' && sc.width) ctx.drawImage(sc, parseFloat(sc.style.left), parseFloat(sc.style.top), parseFloat(sc.style.width), parseFloat(sc.style.height));
-      for (const slot of g.hw?.cards ?? []) {
-        if (slot.box[1] < y1 && slot.box[3] > y0) drawHomeworkCard(ctx, slot.card, slot.content);
-      }
-      for (const header of g.hw?.headers ?? []) {
-        if (header.top + 56 < y0 || header.top > y1) continue;
-        ctx.fillStyle = '#302e29'; ctx.font = '22px "Kaiti SC",KaiTi,serif';
-        ctx.fillText('问过的字', 18, header.top + 36);
-      }
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      // 老师的圈、划、加点:只画新的(淡了的画进去,老师会以为还圈着)
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      if (asSeen) {
-        for (const rect of svg.current?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-read-preview rect, .bk-say rect') ?? []) {
-          ctx.globalAlpha = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
-          ctx.fillStyle = getComputedStyle(rect).fill;
-          ctx.fillRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value);
-        }
-      }
-      ctx.fillStyle = KID_INK; ctx.strokeStyle = KID_INK; ctx.lineWidth = 2 / cam.current.s;
-      for (const ring of rings) {
-        const fresh = ringFresh(ring);
-        if (!asSeen && !fresh) continue;
-        const opacity = fresh ? 1 : 0.35;
-        for (const d of outlinePaths(ring.outline)) {
-          const path = new Path2D(d);
-          ctx.globalAlpha = opacity * 0.08; ctx.fill(path); ctx.globalAlpha = opacity;
-          if ('boxes' in ring.outline) ctx.stroke(path);
-        }
-      }
-      ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
-      for (const mark of svg.current?.querySelectorAll<SVGElement>('.bk-teacher .bk-mark:not(.bk-gone)') ?? []) {
-        if (!asSeen && mark.classList.contains('bk-old')) continue;
-        ctx.globalAlpha = asSeen ? Number(getComputedStyle(mark).opacity) : 1;
-        if (mark instanceof SVGPathElement) ctx.stroke(new Path2D(mark.getAttribute('d') ?? ''));
-        else for (const dot of mark.querySelectorAll('circle')) { ctx.beginPath(); ctx.arc(dot.cx.baseVal.value, dot.cy.baseVal.value, dot.r.baseVal.value, 0, Math.PI * 2); ctx.fill(); }
-      }
-      ctx.globalAlpha = 1;
-      // 窗图留着孩子看到的淡记号；交给老师看的图只画新记号。
-      const pp = lessonPage(latest.current);
-      for (const answer of pp?.teacher.answers ?? []) {
-        const { x, y, width } = answerType(g.hw?.space ?? null, answer.box);
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${answer.font}px sans-serif`;
-        ctx.fillText(answer.text, x, y, width);
-      }
-      if (pp?.kind === 'photo' && pp.day) pp.photos.forEach((ph, i) => {
-        const got = pastRef.current?.[ph.src];
-        if (!got) return;
-        const top = g.sheets[i].top;
-        ctx.save();
-        ctx.translate(0, top);
-        ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
-        for (const m of got.marks) {
-          if (!asSeen && m.old) continue;
-          ctx.globalAlpha = asSeen ? (m.old ? 0.3 : 0.85) : 1;
-          if (m.k === '加点') { for (const d of dotSpots(m.box, m.text)) { ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.fill(); } continue; }
-          ctx.stroke(new Path2D(pathD(m.k === '圈' ? ringPath(m.box, seedOf(m.text)) : underPath(m.box))));
-        }
-        ctx.globalAlpha = 1; ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
-        for (const st of got.ink) { ctx.beginPath(); st.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
-        ctx.restore();
-      });
-      ctx.restore();
-      // 盖住的(遮、盖):孩子眼前就是盖着的
-      drawCovers(ctx);
-      // 孩子在田字格里写的字(铅笔色,线宽跟着格)
-      drawCells(ctx);
-      ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
-      for (const st of ink.current) {
-        const dy = paperOffset(g.hw?.space ?? null, st[0][1]);
-        ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy))); ctx.stroke();
-      }
-      // 白纸条:白纸、摆的图形、写的字、孩子在上面画的
-      const strip = latestStrip.current, p = lessonPage(latest.current);
-      if (strip && p) {
-        const [sx1, sy1, sx2, sy2] = strip.lay.rect;
-        ctx.fillStyle = STRIP_FILL; ctx.fillRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
-        for (const slot of strip.lay.slots) {
-          if (slot.item.kind === 'write') {
-            const type = stripType(slot);
-            ctx.fillStyle = type.color; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = type.align; ctx.textBaseline = 'middle';
-            ctx.fillText(slot.item.text, type.x, type.y, type.width); continue;
-          }
-          ctx.save();
-          ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
-          for (const sk of slotSkeletons(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0)) skeletonDraw(ctx, sk);
-          ctx.restore();
-        }
-        ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (const st of sInk.current) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
-      }
-      return cv;
-    } catch {
-      return undefined;
-    }
+    if (!g) return;
+    return captureWindow({
+      g, view: viewBox(), scale: cam.current.s, page: lessonPage(latest.current), sharp: sharp.current,
+      svg: svg.current, past: pastRef.current, ink: ink.current, strip: latestStrip.current, stripInk: sInk.current, drawCells,
+    }, opts);
   }, []);
 
   const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts?: ShotOptions) =>
@@ -3053,7 +2633,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
                 earned={zone => grades[zone].medal} />}
             {!focusArea && phase === 'ready' && places.length > 0 && <ProseMarks places={places} store={proseStore}
-              onLearn={p => openProse(proseEntry(p, proseStore.of(p.key)))} onWrite={p => openProse({ key: p.key, phase: 'do', from: 0 })}/>}
+              onLearn={p => openProse(proseEntry(p, proseStore.of(p.key)))} onWrite={p => openProse({ key: p.key, phase: 'do' })}/>}
             {/* 三图逐空交题，作答和接着跟学时保留本题的累计进度，不显示相邻题的勋章。 */}
             {questions.map(q => q.groups.length > 0 && (!focusArea || q.grid && q.area === focusArea) &&
               <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
@@ -3105,7 +2685,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {proseAt && proseOpen && page && <ProseSheet key={proseAt.key} place={proseAt} open={proseOpen} store={proseStore} query={proseQuery} voice={voice}
+        {proseAt && proseOpen && page && <ProseSheet key={proseQuery + '/' + proseAt.key} place={proseAt} open={proseOpen} store={proseStore} query={proseQuery} voice={voice}
           paused={!!squarePaused} onOpen={setProseOpen} onDesk={setPaperDesk} onClose={closeProse}
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}

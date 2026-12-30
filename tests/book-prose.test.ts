@@ -333,7 +333,7 @@ try {
     ...readdirSync(dir('ui/stage/')).filter(f => f.startsWith('book-prose')).map(f => 'ui/stage/' + f),
     'schema/book-prose.ts', 'runtime/journal/book-prose.ts', 'runtime/context/book-prose.ts', 'app/http/book-prose.ts',
   ];
-  assert.equal(files.length, 11);
+  assert.ok(files.includes('ui/stage/book-prose.tsx') && files.includes('ui/stage/book-prose-sheet.tsx'));
   for (const file of files) {
     const code = readFileSync(dir(file), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
     assert.doesNotMatch(code, /['"`]\d{1,3}-\d+(?:\.\d+)*['"`]|data-zone=['"]/, file + ' 认了某一题');

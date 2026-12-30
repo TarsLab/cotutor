@@ -77,6 +77,25 @@ try {
   const call = (method: string, params: object = {}, body?: unknown, voice = false) =>
     route(method, '/api/kid/textbook/prose' + (voice ? '-voice' : '') + '?' + new URLSearchParams({ ...base, ...params } as Record<string, string>), ctx, body);
   const w = { page: '6', zone: 'w' }, l = { page: '7', zone: 'l' }, o = { page: '8', zone: 'o' };
+  const brief = await route('GET', '/api/kid/textbook/lines?' + new URLSearchParams({
+    b: page.src, p: page.pages[0] + '-' + page.pages.at(-1), e: page.entry ?? '', summary: '1',
+  }), ctx);
+  const summary = brief.json as ReturnType<typeof kidBookLines> & { outlines: Record<string, import('../src/schema/book-prose.ts').ProseOutline> };
+  assert.equal(summary.revision, revision);
+  assert.doesNotMatch(JSON.stringify(summary), /"boards"|"answers"|"coach"|"hear"|"ask"|"prose":/);
+  assert.deepEqual(Object.keys(summary.outlines), ['6.w', '7.l', '8.o']);
+  for (const target of [w, l, o]) {
+    const response = await call('GET', target);
+    assert.equal(response.status, 200);
+    assert.equal(response.cacheControl, 'no-store');
+    const full = sent.find(sheet => sheet.page === Number(target.page))!.zones.find(z => z.id === target.zone)!.prose!;
+    assert.deepEqual(response.json, full);
+    const { proseOutline } = await import('../src/schema/book-prose.ts');
+    assert.deepEqual(summary.outlines[target.page + '.' + target.zone], proseOutline(full));
+    assert.equal((await call('GET', { ...target, revision: '0'.repeat(16) })).status, 409);
+  }
+  assert.equal((await call('GET', { ...w, page: '7' })).status, 404);
+  assert.equal((await call('GET', { page: '6' })).status, 404);
   const blank = { cells: {}, links: [], passed: [], done: false };
   const first = await call('GET');
   assert.equal(first.cacheControl, 'no-store');

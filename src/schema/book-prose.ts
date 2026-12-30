@@ -176,6 +176,17 @@ export function proseParts(f: BookProse): string[] {
   return t.columns.flatMap(c => c.left).filter(a => !printed.has(a));
 }
 
+/** 课页只需要入口、印章和原笔位置。逐项取公开字段，板书、任务内容和讲词点题后再取。 */
+export function proseOutline({ title, mark, entry, pencil, task }: BookProse) {
+  const head = { title, mark, entry, pencil };
+  if (task.kind === 'oral') return { ...head, task: { kind: task.kind, seal: task.seal } };
+  if (task.kind === 'write') return { ...head, task: { kind: task.kind,
+    blanks: task.blanks.map(({ id, page, region, as }) => ({ id, page, region, as })) } };
+  return { ...head, task: { kind: task.kind,
+    ends: Object.fromEntries(Object.entries(task.ends).map(([id, { on }]) => [id, { on }])) } };
+}
+export type ProseOutline = ReturnType<typeof proseOutline>;
+
 /** 下发给孩子端的一份。答案、讲评和备课留在家庭服务里。 */
 export function kidProse(f: BookProse): BookProse {
   const { coach: _coach, ...t } = f.task;

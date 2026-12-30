@@ -1,0 +1,18 @@
+/* 语文原页入口、笔迹和勋章，翻到课文页就能显示。 */
+.bk-prose-badge { display:block; flex:none; }
+.bk-roll-heading .bk-prose-badge { width:clamp(30px,5.4vh,44px); }
+.bk-prose-badge svg { display:block; width:100%; }
+
+/* 书上的标记和笔迹 */
+/* 铅笔总在老师对侧的页边，不压书上的字，也不被头像盖住 */
+.bk-prose-marks .bk-page-pencil { left:946px; }
+.kt-hand-left .bk-prose-marks .bk-page-pencil { left:54px; margin-top:0; }
+.bk-prose-marks { display:contents; }
+.bk-prose-written { position:absolute; z-index:2; pointer-events:none; overflow:visible; }
+.bk-page-number.bk-prose-entry[data-done] { border-radius:12px; }
+.bk-prose-entry .bk-prose-badge { width:clamp(34px,calc(34px * var(--inv,1)),50px); }
+.bk-page-number.bk-prose-entry .bk-prose-badge svg { position:static; width:100%; filter:drop-shadow(0 1px 2px #18476240); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .bk-prose-badge[data-fresh] { animation:bk-award .55s ease-out; }
+}

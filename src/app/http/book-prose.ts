@@ -1,6 +1,7 @@
 /**
  * 语文跟学的家庭接口。题目由课里正铺着的那一页和分块版本认定，孩子端只报题号、步骤和笔迹。
  *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision[&generation]  这一课几道题的进度，键为 <PDF 页>.<题>
+ *   GET  同上&page&zone                                                   只取本题公开板书和作答任务
  *   PUT  同上&page&zone  {step} | {cell,strokes} | {links}                记下讲到哪一步、写了什么、连了什么
  *   POST 同上&page&zone                                                   交给老师看，回应带配音编号
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
@@ -16,7 +17,7 @@ import { ProseChangeSchema, proseChangeOk, proseProgress, readProse, saveProse }
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import type { Runner } from '../../runtime/runner.ts';
-import { DATE_RE, canonicalSubject, cardVoice, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
+import { DATE_RE, canonicalSubject, cardVoice, kidProse, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
 import { approvedTrack } from '../grade-audio.ts';
 import type { RouteResult } from './app.ts';
 import { proseRequest } from './grade-reading.ts';
@@ -76,7 +77,7 @@ export async function bookProse(o: {
     ...(page.entry ? { e: page.entry } : { l: page.title }) }));
   if (!book || kidBookLines(book.index.sha, book.pages, book.zones).revision !== q.get('revision')) return changed;
   const source = book.index.sha256 ?? book.index.sha, all = prosesOf(book.zones);
-  if (!speaking && method === 'GET') {
+  if (!speaking && method === 'GET' && !q.has('page') && !q.has('zone')) {
     const json: Record<string, ProseProgress> = {};
     for (const n of new Set(all.map(f => f.page))) {
       const saved = await readProse(ws.root, source, n);
@@ -90,6 +91,7 @@ export async function bookProse(o: {
     const key = q.get('line') ?? '';
     return voice(ws, tutor, line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
   }
+  if (method === 'GET') return { status: 200, json: kidProse(f.prose), cacheControl: 'no-store' };
   if (method === 'PUT') {
     const change = ProseChangeSchema.safeParse(o.body);
     if (!change.success || !proseChangeOk(f.prose, change.data)) return invalid;

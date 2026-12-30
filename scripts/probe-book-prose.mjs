@@ -58,6 +58,12 @@ async function probe({ page: n, zone, prose, box, regions }) {
     page.setDefaultTimeout(15000);
     // 刷新会取消还在路上的请求，WebKit 报成跨域。页面和接口同源，没有真的跨域，不算错
     page.on('pageerror', e => { if (!/\/api\/kid\/\S+ due to access control checks/.test(e.message)) failures.push(e.message); });
+    const details = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (request.method() === 'GET' && url.pathname === '/api/kid/textbook/prose' && url.searchParams.has('zone'))
+        details.push([url.searchParams.get('page'), url.searchParams.get('zone')]);
+    });
     page.on('response', r => {
       const url = new URL(r.url());
       if (url.pathname.startsWith('/api/kid/textbook/prose')) asked.push([r.request().method(), url.pathname.split('/').at(-1), url.searchParams.get('line') ?? '', r.status()]);
@@ -134,8 +140,10 @@ async function probe({ page: n, zone, prose, box, regions }) {
     await page.waitForTimeout(450);
     if (await page.locator('#reader-play[data-action="停一下"]').isVisible()) await play.tap();
     await page.keyboard.press('Escape');
+    assert.deepEqual(details, [], '原页不取跟学正文');
     await tapIn(entry);
     await guide.waitFor();
+    assert.deepEqual(details, [[String(n), zone]], '点击仅取当前一题');
     assert.deepEqual(await page.locator('#stage .top button:visible').evaluateAll(all => all.map(b => b.id)), [], '跟学时顶栏还露着按钮');
     // 第一张板书可以只有画
     if (prose.boards[0].wide.art.some(s => s.k === 'text' && s.face !== 'sans' && !s.after)) await guide.locator('[data-hanzi]').first().waitFor({ state: 'attached' });

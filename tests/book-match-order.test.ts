@@ -3,7 +3,7 @@
  * 讲稿按题意组织每个入口，孩子的笔迹按当前版面保存端点序号。
  */
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
-import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { guides } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { distanceAnswers, distanceMark } from '../src/runtime/journal/book-distance-grade.ts';

@@ -10,7 +10,9 @@ import { gridCueCounts } from './book-voice-cues.ts';
 import { lessonDrawing } from './book-lesson-steps.ts';
 import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
 
-export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone)): string[] {
+// 仅在一次编译内把已核对的画面交给编排检查。随书画面和方格图不需要推演。
+export type FollowLayouts = { page?: ReturnType<typeof pageLayout>; drawing?: ReturnType<typeof lessonDrawing> }[];
+export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone), layouts?: FollowLayouts): string[] {
   const follow = script.follow;
   if (!follow) return [];
   const starts = plan?.starts;
@@ -43,12 +45,14 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
       if (entry.kind !== 'page') return [mismatch];
       const issue = pageProblem(page, entry);
       if (issue) return [issue];
+      if (layouts) layouts[i] = { page };
       continue;
     }
     const drawing = lessonDrawing(zone, start, plan);
     if (!drawing || entry.kind !== 'lesson') return [mismatch];
     const issue = entry.stage ? layoutProblem({ ...drawing, frames: entry.stage.beats.map(b => drawing.frames[b.step]) }, entry) : layoutProblem(drawing, entry);
     if (issue) return [issue];
+    if (layouts) layouts[i] = { drawing };
   }
   return [];
 }

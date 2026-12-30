@@ -6,7 +6,7 @@ import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { timesLessonPlan } from '../src/schema/book-activity.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { multiplicationFact, product } from '../src/schema/book-lesson-story.ts';
 import { printedProduct } from '../src/schema/book-times-material.ts';
 import { cellAt, rhymeAt } from '../src/schema/book-times-cards.ts';

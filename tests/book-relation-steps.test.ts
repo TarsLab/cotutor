@@ -9,7 +9,8 @@ import { relationPlan, type RelationPlan } from '../src/schema/book-activity.ts'
 import { followFrames } from '../src/schema/book-follow.ts';
 import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { layoutProblem, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { groupCenter, relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';

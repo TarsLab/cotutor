@@ -5,7 +5,8 @@
 import { lessonFrames, pageCues } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { sharingLessonPlan } from '../src/schema/book-activity.ts';
-import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { operatorCard } from '../src/schema/book-sharing-cards.ts';
 import { setCenter, sugarAt } from '../src/schema/book-sharing-lesson.ts';

@@ -9,8 +9,8 @@ import { z } from 'zod';
 import type { CompiledActivity } from '../schema/book-activity.ts';
 import { BookFollowSchema, type BookFollow } from '../schema/book-explanation.ts';
 import { gridModes, gridWidth, seriesTool } from '../schema/book-grid-series.ts';
-import { lessonDrawing, revealedAnswers } from '../schema/book-lesson-steps.ts';
-import { pageLayout } from '../schema/book-page-steps.ts';
+import { revealedAnswers } from '../schema/book-lesson-steps.ts';
+import type { FollowLayouts } from '../schema/book-follow.ts';
 import { pageParts } from '../schema/book-squares.ts';
 import { withBookActivities } from './textbook-activity-context.ts';
 
@@ -62,7 +62,7 @@ export function sheetSceneHash(data: unknown) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-export function checkStage(zone: string, plan: CompiledActivity, follow: BookFollow, source: string) {
+export function checkStage(zone: string, plan: CompiledActivity, follow: BookFollow, source: string, layouts: FollowLayouts) {
   // 原始制稿允许先核对题面再绑定编排。安装时要求所有小问都有完整编排。
   if (!follow.entries.some(e => e.stage)) return;
   const fail = () => { throw Error(zone + ' 教具编排与题面、动作或示范不符'); };
@@ -90,15 +90,15 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
           }
           return;
         }
-        const drawing = lessonDrawing(zone, plan.starts[i], plan);
+        const drawing = layouts[i]?.drawing;
         if (!drawing || !same(stage.picture, drawing.pictureFor?.(frames) ?? drawing.picture)) return fail();
         for (const [index, beat] of stage.beats.entries()) {
           const ref = drawing.frames[beat.step], line = frames[index];
           if (!ref || beat.note !== ref.note || beat.action?.gesture !== line.gesture) return fail();
-          if (!isDeepStrictEqual(beat.revealed, revealedAnswers(parts[i], beat.step))) fail();
+          if (!isDeepStrictEqual(beat.revealed, revealedAnswers(parts[i], beat.step, drawing))) fail();
         }
       } else if (entry.kind === 'page') {
-        const original = pageLayout(zone, i, plan);
+        const original = layouts[i]?.page;
         if (!entry.stage || !original) return fail();
         const { frames, ...picture } = original;
         // 方向、演示对象和揭晓顺序必须符合题意。提示文字和朗读停顿可以单独调。

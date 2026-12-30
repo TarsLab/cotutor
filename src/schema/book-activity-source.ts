@@ -197,7 +197,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
 // 格序在制包和孩子端都能读取。公开的随书题稿不包含教师核对列与判据。
 export type LayoutActivity = GuideActivity | Omit<Extract<GuideActivity, { layout: 'mathLesson' }>, 'keys' | 'judges'>;
-type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'> & { children?: Item[] };
+export type ActivityItem = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'> & { children?: ActivityItem[] };
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
 type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
@@ -234,16 +234,19 @@ export function lessonLayout(a?: LayoutActivity): LessonLayout | undefined {
   }
 }
 
-export function activityProblems(q: Item, programReference = false): string[] {
+export function materialProblem(a: GuideActivity, script: NonNullable<ActivityItem['explanation']>, programReference: boolean) {
+  if (a.layout === 'mathLesson') return mathLessonProblem(a, script);
+  if (a.layout === 'explore') return exploreProblem(a, script, programReference);
+}
+
+export function activityProblems(q: ActivityItem, programReference = false): string[] {
   const a = q.teacher?.activity;
   if (!a) return q.teacher?.feedback ? ['交卷讲评缺少互动题配置'] : [];
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];
-  if (a.layout === 'explore' && q.explanation) {
-    const issue = exploreProblem(a, q.explanation, programReference);
-    if (issue) errors.push(issue);
-  }
+  const issue = materialProblem(a, q.explanation!, programReference);
+  if (issue) errors.push(issue);
   if (a.layout === 'illustration') {
     const issue = illustrationProblem(a);
     if (issue) errors.push(issue);
@@ -401,11 +404,7 @@ export function activityProblems(q: Item, programReference = false): string[] {
       break;
     }
   }
-  if (a.layout === 'mathLesson') {
-    const issue = mathLessonProblem(a, q.explanation!);
-    if (issue) errors.push(issue);
-  }
-  function allRegions(node: Item): NonNullable<Item['regions']> {
+  function allRegions(node: ActivityItem): NonNullable<ActivityItem['regions']> {
     return [...node.regions ?? [], ...(node.children ?? []).flatMap(allRegions)];
   }
   const regions = nestedCells(a) ? allRegions(q) : exerciseRegions(q);

@@ -7,13 +7,12 @@ import { projectCell } from '../schema/book-explore-work.ts';
 import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
-import { activityProblems } from '../schema/book-activity-source.ts';
 import type { CompiledActivity } from '../schema/book-activity.ts';
-import { publicActivity } from '../schema/book-illustration-source.ts';
+import { checkedActivity } from '../schema/book-illustration-source.ts';
 import { divisionAnswers } from '../schema/book-division-check.ts';
 import { isDivision } from '../schema/book-division.ts';
 import { checkStage } from './textbook-stage.ts';
-import { followProblems } from '../schema/book-follow.ts';
+import { followProblems, type FollowLayouts } from '../schema/book-follow.ts';
 import { MATH_2B_SOURCE, paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
@@ -34,7 +33,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   if (!script?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
   if (sourceId === MATH_2B_SOURCE && activity?.groups.length && !q.teacher?.feedback) throw new Error(q.id + '：交卷题缺少讲评');
   if (activity?.layout === 'illustration' && printed !== undefined && printed !== activity.printed) throw new Error(q.id + '：原图题页码与底页不符');
-  const problems = activityProblems(q, printed === undefined);
+  const { problems, source } = checkedActivity(q, printed === undefined);
   if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
   if (!activity || !script || !main || !q.teacher?.teaching ||
       (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem' &&
@@ -50,7 +49,6 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-  const source = publicActivity(activity, script);
   if (!source) throw new Error(q.id + (activity.layout === 'illustration'
     ? '：原图教具与题型不符，请检查圈数、分组和方格形状'
     : activity.layout === 'multiples' ? '：图示口诀与数轴、主讲、留空或跟学示范不符'
@@ -65,9 +63,10 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   if (isDivision(plan) && !divisionAnswers(plan, q)) throw new Error(q.id + '：口诀题条件、作答格与示范不符');
   if (paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
-  const issues = followProblems(q.id, script, plan);
+  const layouts: FollowLayouts = [];
+  const issues = followProblems(q.id, script, plan, layouts);
   if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
-  checkStage(q.id, plan, script.follow, sourceId);
+  checkStage(q.id, plan, script.follow, sourceId, layouts);
   return plan;
 }
 

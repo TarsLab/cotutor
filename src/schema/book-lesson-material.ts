@@ -61,8 +61,8 @@ export function mathLessonProblem(a: Material, script: BookExplanation) {
   }
 }
 
-export function publicMathLesson<T extends Material>(a: T, script: BookExplanation) {
-  if (mathLessonProblem(a, script)) return;
+/** 只投影公开字段，题稿校验归 activityProblems。 */
+export function mathLessonView<T extends Material>(a: T) {
   // 保留题面原有的序列化次序，避免升级时改变既有凭据的摘要。新教师字段默认不下发。
   const fields = new Set(['layout', 'groups', 'fields', 'anchor', 'pencil', 'extra', 'whole', 'heading',
     'badge', 'sequence', 'parts', 'printed', 'notes']);

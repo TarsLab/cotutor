@@ -43,18 +43,3 @@ export function layoutProblem(plan: LessonLayout, entry: LessonEntry) {
       return entry.hit + ' 的跟学动作、计数或示范不符，第 ' + (i + 1) + ' 帧';
   }
 }
-
-export function renderLayout(plan: LessonLayout, entry: LessonEntry): LessonFrame[] {
-  if (layoutProblem(plan, entry)) return [];
-  const { title, frames: lines } = entry;
-  const { frames } = plan;
-  if (frames.length !== lines.length) return [];
-  const picture = plan.pictureFor?.(lines) ?? plan.picture;
-  return frames.map(({ phase, actionFor, action: gesture, note }, step) => {
-    const action = actionFor ? actionFor(lines.at(-1)?.demo ?? []) : gesture;
-    const line = lines[step], caption = line.caption!, demo = line.demo?.slice();
-    const summary = [title, caption, ...(demo ?? [])].join('，') + (note ?? '');
-    return { step, phase, title, picture, caption, speech: line.speech, summary, action, demo,
-      ms: line.ms ?? (action ? 0 : demo ? 1500 : 950), ...(line.counts && { counts: line.counts.slice() }) };
-  });
-}

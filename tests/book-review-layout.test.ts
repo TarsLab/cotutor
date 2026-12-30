@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { activities, guides } from './_book-current.ts';
 import { connectionLayoutSteps } from '../src/schema/book-connections-steps.ts';
-import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { stageFrames } from '../src/schema/book-stage-play.ts';
 import { practiceLayoutSteps } from '../src/schema/book-practice-steps.ts';
 import { reviewLayoutSteps } from '../src/schema/book-review-steps.ts';

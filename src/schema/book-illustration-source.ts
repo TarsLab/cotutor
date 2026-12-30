@@ -2,9 +2,9 @@
  * 制稿和批改从同一份原图教具取数量。公开索引只保存重画起手图需要的尺寸，
  * 题稿不用另抄一份组数，示范里写出的得数也不能拿来推算题面。
  */
-import { publicMathLesson } from './book-lesson-material.ts';
-import { publicExplore } from './book-explore-source.ts';
-import type { GuideActivity } from './book-activity-source.ts';
+import { mathLessonView } from './book-lesson-material.ts';
+import { exploreView } from './book-explore-source.ts';
+import { activityProblems, materialProblem, type ActivityItem, type GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
 import { publicStudy, publicConnection } from './book-study-source.ts';
@@ -24,9 +24,21 @@ import { publicMultiples } from './book-multiples-check.ts';
 import { product } from './book-lesson-story.ts';
 import { practiceTool } from './book-math.ts';
 
+// 安装、批改拿到的是整道题。校验和投影只用本次的题稿，不在题号或可变对象上缓存结果。
+export function checkedActivity(q: ActivityItem, programReference = false) {
+  const problems = activityProblems(q, programReference);
+  const a = q.teacher?.activity;
+  const source = !problems.length && a && q.explanation ? projectActivity(a, q.explanation) : undefined;
+  return { problems, source };
+}
+
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
-  if (a.layout === 'mathLesson') return publicMathLesson(a, script);
-  if (a.layout === 'explore') return publicExplore(a, script);
+  if (!materialProblem(a, script, true)) return projectActivity(a, script);
+}
+
+function projectActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'mathLesson') return mathLessonView(a);
+  if (a.layout === 'explore') return exploreView(a);
   if (a.layout === 'study') return publicStudy(a, script);
   if (a.layout === 'connections') return publicConnection(a, script);
   if (a.layout === 'lengthLesson') return publicDistance(a, script);

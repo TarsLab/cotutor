@@ -17,7 +17,7 @@ import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { publicDistance } from '../src/schema/book-distance-source.ts';
 import { distanceLayoutSteps, distanceReveal } from '../src/schema/book-distance-steps.ts';
 import { distanceOperation, distanceTasks, type DistanceTask } from '../src/schema/book-distance-tasks.ts';
-import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { checkInk } from '../src/schema/book-sharing-tasks.ts';

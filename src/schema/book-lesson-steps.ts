@@ -261,7 +261,7 @@ function dotFacts(rows: number, cols: number) {
 }
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
-export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+export function revealedAnswers(part: PagePart, step: number, layout?: LessonLayout): string[] | undefined {
   const relation = bookPlan(part.zone);
   // 随书小问由编排逐拍给出揭晓的格，缺少编排时不能自行推断。
   if (relation?.layout === 'mathLesson') return [];
@@ -272,7 +272,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
       return part.cells.filter((_, i) => step >= (slots[i].role === 'quotient' ? 2 :
         ['product', 'tens', 'ones'].includes(slots[i].role ?? '') ? 3 : 4));
     }
-    return step >= exploreSteps(tool).frames.length - 1 ? part.cells : [];
+    return step >= (layout ?? exploreSteps(tool)).frames.length - 1 ? part.cells : [];
   }
   if (relation?.layout === 'lengthLesson') return distanceReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'campus') return campusReveal(relation, relation.starts.indexOf(part.start), step);
@@ -282,7 +282,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     // 自选算式和购物问题只举例，孩子可以选另一组条件。
     if (relation.task === 'rides' && i === 3 || relation.task === 'split20' && i === 2 ||
         part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
-    const frame = lessonDrawing(part.zone, part.start)?.frames[step];
+    const frame = (layout ?? lessonDrawing(part.zone, part.start))?.frames[step];
     const shown = frame?.demo ? part.cells : [];
     // 第二问直接用了上一问的得数，只记提到的数，不能顺带把第一问的算式也记作看过。
     if (i === 1 && frame && relation.task === 'cars') return [...shown, relation.page + '.' + relation.groups[0][1]];
@@ -294,7 +294,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (relation?.layout === 'sharingLesson') {
     // 自选口诀和自由分点的示范只举一种可能，答卷仍由孩子自己决定。
     if (relation.task === 'stories' || relation.task === 'divideDots') return [];
-    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
+    if (!(layout ?? lessonDrawing(part.zone, part.start))?.frames[step]?.demo) return [];
     // 数凳子的总数、分气球的每人份都在前一个演示里给出，只算下一问的第一格。
     if (part.start === relation.starts[0] && (relation.task === 'stools' || relation.task === 'balloons'))
       return [relation.page + '.' + relation.groups[0][0]];
@@ -302,7 +302,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   }
   if (relation?.layout === 'relations') {
     const i = relation.starts.indexOf(part.start);
-    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
+    if (!(layout ?? lessonDrawing(part.zone, part.start))?.frames[step]?.demo) return [];
     const m = relation.model;
     if (m.kind === 'compare' && m.buy) {
       if (!i) return [];
@@ -318,7 +318,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (connection) return connectionReveal(connection, part, step);
   const practice = practicePlan(part.zone);
   if (practice) {
-    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
+    if (!(layout ?? lessonDrawing(part.zone, part.start))?.frames[step]?.demo) return [];
     // 自编题、分类标准和住户都可以另选。方向和第一张车型统计表才有固定答案。
     if (practice.task === 'classify' || part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
     if (practice.task === 'homes') return part.cells.slice(1);
@@ -330,10 +330,10 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     }
     return part.cells;
   }
-  if (reviewPlan(part.zone)) return lessonDrawing(part.zone, part.start)?.frames[step]?.demo ? part.cells : [];
+  if (reviewPlan(part.zone)) return (layout ?? lessonDrawing(part.zone, part.start))?.frames[step]?.demo ? part.cells : [];
   const study = studyPlan(part.zone);
   if (study) {
-    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
+    if (!(layout ?? lessonDrawing(part.zone, part.start))?.frames[step]?.demo) return [];
     // 观察整表时才补出其余算式，十字的四个邻格留给后面横看和竖看的两问。
     if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === overview(study.material)) {
       const later = new Set(study.fields.slice(overview(study.material) + 1).flat());
@@ -352,7 +352,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   const plan = activityPlan(part.zone);
   if (!plan || plan.layout === 'share') return;
   if (plan.layout === 'baskets') return part.cells.filter((_, i) => step >= basketReveal(part.cells.length > 1, i === 1));
-  const drawing = lessonDrawing(part.zone, part.start, plan);
+  const drawing = layout ?? lessonDrawing(part.zone, part.start, plan);
   const picture = drawing?.frames[step] && drawing.picture;
   if (picture?.kind !== 'array') return [];
   if (plan.layout === 'dotFacts') {

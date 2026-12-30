@@ -253,8 +253,8 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
   }
 }
 
-export function publicExplore(a: ExploreSource, script: BookExplanation) {
-  if (exploreProblem(a, script, true)) return;
+/** 不传教师依据和程序正文，题稿校验归 activityProblems。 */
+export function exploreView(a: ExploreSource) {
   const { keys: _private, ...published } = a;
   return { ...published, parts: published.parts.map((p): ExplorePart => {
     if (!p.work?.program) return p;

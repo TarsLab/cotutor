@@ -1,6 +1,7 @@
 /** 画面与文字的接合处。两份稿共用教具时，改一份的语速或示范不能污染另一份。 */
 import assert from 'node:assert/strict';
-import { layout, layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { layout, layoutProblem, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { swipe } from '../src/schema/book-lesson-story.ts';
 
 const plan = layout({ kind: 'columns', each: 2, groups: 2 });

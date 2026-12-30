@@ -139,6 +139,24 @@ assert.equal(prepared.styles, '[data-sheet-root="s-17"] :is(.label){color:red}')
 assert.equal(prepareSheetFrame(styled, input, 's-18').styles, '[data-sheet-root="s-18"] :is(.label){color:red}');
 assert.throws(() => prepareSheetFrame(styled, input, 's-17"] body'));
 assert.throws(() => prepareSheetFrame({ ...styled, styles: [['.label', 'position:fixed']] }, input, 's-17'));
+// 同一行下一帧仍重新验属性和选择器。相邻声明的括号不能抵消，变量只允许宿主提供的局部名。
+const styleFrame = { ...styled, styles: [[':is([data-tip="a"],.label)', 'width:calc(var(--col) + var(--pitch,1px))']] };
+for (let i = 0; i < 2; i++) {
+  assert.match(prepareSheetFrame(styleFrame, input, 's-17').styles, /var\(--pitch,1px\)/);
+  styleFrame.styles[0][1] = 'width:var(--col);height:var(--other)';
+  assert.throws(() => prepareSheetFrame(styleFrame, input, 's-17'));
+  styleFrame.styles[0][1] = 'width:calc(var(--col) + var(--pitch,1px))';
+}
+for (const css of [['.label', 'color:red)'], ['.a)', 'color:red'], [':is('.repeat(5) + '.a)))))', 'color:red'],
+  ['.a', 'width:calc(1px;height:1px)'], ['.a', 'width:calc(' + '('.repeat(8) + '1px' + ')'.repeat(9)],
+  ['.a', 'color:VAR(--evil)'], ['.a', 'width:var(--col,var(--evil))']])
+  assert.throws(() => prepareSheetFrame({ ...frame, styles: [css] }, input, 's-17'));
+const attrs = Object.fromEntries(Array.from({ length: 48 }, (_, i) => ['data-a' + i, i]));
+const full = { ...menu, tree: { tag: 'div', attrs } };
+assert.doesNotThrow(() => validateSheetFrame(full, loose));
+assert.throws(() => validateSheetFrame({ ...full, tree: { ...full.tree, other: 1 } }, loose));
+attrs['data-more'] = 1;
+assert.throws(() => validateSheetFrame(full, loose));
 for (const patch of [{ disabled: true }, { review: true }, { event: undefined }, { event: { type: 'tick' } },
   { event: { type: 'blur' } }, { event: { type: 'cancel' } }]) assert.throws(() => validateSheetFrame(frame, { ...input, ...patch }));
 for (const bad of [{ cell: 'note', ink: [] }, { cell: 1, ink: [] }, { cell: 2, ink: [] }, { cell: 0, ink: [[[3, 0]]] },

@@ -77,7 +77,8 @@ export function sheetView(tree: SheetNode, props: Props) {
       return <Fragment key={key}>{tag === 'field' ? props.field(node.index!) : tag === 'draft' ? props.draft() : props[tag]}</Fragment>;
     if (tag === 'fragment') return <Fragment key={key}>{node.children?.map(view)}</Fragment>;
     const values: Record<string, unknown> = { key };
-    for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (attrs) for (const k of Object.keys(attrs)) {
+      const v = attrs[k];
       if (k === 'data-paper-cell' || k === 'data-cell') values[k] = v === '$note' ? props.scratch : props.ids[+String(v).slice(1)];
       else if (k === 'id') values.id = prefix + '-' + v;
       else if (typeof v === 'string' && v.startsWith('url(#')) values[k] = 'url(#' + prefix + '-' + v.slice(5);
@@ -89,8 +90,10 @@ export function sheetView(tree: SheetNode, props: Props) {
     }
     if (tag === 'select') values.disabled = props.disabled || !!values.disabled;
     if (ref) values.ref = (el: Element | null) => { if (el) refs.set(ref, el); else refs.delete(ref); };
-    for (const [type, target] of Object.entries(events ?? {}))
-      values[handlers[type]] = (e: SyntheticEvent<Element>) => eventFor(e, target, type, props, !!(events?.pointermove || events?.pointerup));
+    if (events) for (const type of Object.keys(events)) {
+      const target = events[type];
+      values[handlers[type]] = (e: SyntheticEvent<Element>) => eventFor(e, target, type, props, !!(events.pointermove || events.pointerup));
+    }
     return createElement(tag, values, node.children?.map(view));
   }
   return view(tree, 0);

@@ -40,6 +40,8 @@ const attributes = new Set(('role title tabIndex disabled type value min max ste
   'strokeDasharray strokeDashoffset paintOrder pointerEvents fontSize fontStyle fontWeight fontFamily dominantBaseline ' +
   'clipPath vectorEffect stopColor offset overflow attributeName begin dur from to repeatCount id className').split(' '));
 const events = new Set(['click', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'change', 'keydown', 'blur']);
+const nodeKeys = new Set(['tag', 'attrs', 'events', 'key', 'ref', 'index', 'children']);
+const slotTags = new Set(['field', 'crop', 'trial', 'draft', 'listen']);
 const properties = new Set(('--col --ld --pitch -webkit-text-fill-color accent-color align-items align-self aspect-ratio background background-color ' +
   'border border-bottom border-bottom-color border-bottom-width border-collapse border-color border-left border-radius border-right border-style border-top ' +
   'border-width bottom box-shadow box-sizing color column-gap container-type content cursor display flex flex-basis flex-direction flex-grow flex-shrink ' +
@@ -54,20 +56,31 @@ function requireValid(ok: unknown): asserts ok { if (!ok) throw Error('随书答
 function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
 }
+// 同一帧可有数百条声明。只复用规则，每次仍逐条检查本帧自己的选择器、属性和值。
+const unsafeValue = /[{};\\<>@\u0000-\u001f]|\/\*|\*\//;
+const externalValue = /\b(?:url|image|image-set|element|expression|attr|paint|src|env|initial-letter)\b/i;
+const quotedValue = /["'\[\]]/;
+const localVar = /var\(--(?:col|gutter|ld|pitch)(?=[,)])/g;
+const anyVar = /\bvar\s*\(/i;
+function balanced(text: string, limit: number) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') requireValid(++depth <= limit);
+    if (text[i] === ')') requireValid(--depth >= 0);
+  }
+  requireValid(!depth);
+}
 function styleValue(key: string, value: unknown) {
   requireValid(properties.has(key) && (typeof value === 'string' || typeof value === 'number'));
   const v = String(value);
-  requireValid(v.length <= 512 && !/[{};\\<>@\u0000-\u001f]|\/\*|\*\//.test(v) &&
-    !/\b(?:url|image|image-set|element|expression|attr|paint|src|env|initial-letter)\b/i.test(v));
+  requireValid(v.length <= 512 && !unsafeValue.test(v) && !externalValue.test(v));
   // 除 content 外不需要引号。括号必须在本条声明内配平，禁止借自定义属性间接插入外部资源。
   if (key !== 'content') {
-    requireValid(!/["'\[\]]/.test(v));
-    let depth = 0;
-    for (const c of v) {
-      if (c === '(') requireValid(++depth <= 8);
-      if (c === ')') requireValid(--depth >= 0);
+    requireValid(!quotedValue.test(v));
+    if (v.includes('(') || v.includes(')')) {
+      balanced(v, 8);
+      requireValid(!anyVar.test(v.replace(localVar, 'local(')));
     }
-    requireValid(!depth && !/\bvar\s*\(/i.test(v.replace(/var\(--(?:col|gutter|ld|pitch)(?=[,)])/g, 'local(')));
   }
   if (key === 'position') requireValid(['static', 'relative', 'absolute'].includes(v));
   if (key === 'content') requireValid(/^(['"])[^'"]{0,20}\1$/.test(v));
@@ -80,14 +93,11 @@ export function sheetCSS(styles: SheetFrame['styles'], id: string) {
     requireValid(Array.isArray(rule) && rule.length >= 2 && rule.length <= 3);
     const [selector, body, when] = rule;
     requireValid(typeof selector === 'string' && selector.length <= 640 && /^[a-zA-Z0-9_.:()[\]="',* +~>-]+$/.test(selector));
-    const clean = selector.replace(/\[(?:(?:data|aria)-[a-z0-9-]+|role|type)(?:=(?:"[\w-]+"|'[\w-]+'|[\w-]+))?\]/g, '');
+    const clean = selector.includes('[')
+      ? selector.replace(/\[(?:(?:data|aria)-[a-z0-9-]+|role|type)(?:=(?:"[\w-]+"|'[\w-]+'|[\w-]+))?\]/g, '') : selector;
     requireValid(!/[\[\]"']/.test(clean));
-    let depth = 0;
-    for (const c of clean) {
-      if (c === '(') requireValid(++depth <= 4);
-      if (c === ')') requireValid(--depth >= 0);
-    }
-    requireValid(!depth && !/^[~+>]/.test(selector.trim()) && !/:(?:visited|host|root|target)\b/.test(selector));
+    balanced(clean, 4);
+    requireValid(!/^[~+>]/.test(selector.trim()) && !/:(?:visited|host|root|target)\b/.test(selector));
     requireValid(typeof body === 'string' && body.length <= 2048);
     for (const entry of body.split(';')) {
       const colon = entry.indexOf(':');
@@ -104,7 +114,7 @@ export function sheetCSS(styles: SheetFrame['styles'], id: string) {
 function attr(name: string, value: unknown, tag: string, slots: number) {
   if (name === 'style') {
     requireValid(object(value));
-    for (const [k, v] of Object.entries(value)) styleValue(k.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), v);
+    for (const k of Object.keys(value)) styleValue(k.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), value[k]);
     return;
   }
   requireValid(typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value) ||
@@ -138,23 +148,26 @@ export function prepareSheetFrame(raw: unknown, input: SheetInput, scope: string
   function walk(node: SheetNode | string, depth: number) {
     requireValid(++nodes <= 4096 && depth <= 40);
     if (typeof node === 'string') return requireValid(node.length <= 4096);
-    requireValid(object(node) && tags.has(node.tag) && Object.keys(node).every(k =>
-      ['tag', 'attrs', 'events', 'key', 'ref', 'index', 'children'].includes(k)));
+    requireValid(object(node) && tags.has(node.tag));
+    for (const k of Object.keys(node)) requireValid(nodeKeys.has(k));
     if (node.key !== undefined) requireValid(token(node.key));
     if (node.tag === 'input') requireValid(node.attrs?.type === 'range');
     if (node.ref !== undefined) { requireValid(token(node.ref) && !refs.has(node.ref)); refs.add(node.ref); }
     if (node.attrs) {
-      requireValid(object(node.attrs) && Object.keys(node.attrs).length <= 48);
-      for (const [k, v] of Object.entries(node.attrs)) {
+      requireValid(object(node.attrs));
+      const names = Object.keys(node.attrs);
+      requireValid(names.length <= 48);
+      for (const k of names) {
+        const v = node.attrs[k];
         attr(k, v, node.tag, input.blanks.length);
         if ((k === 'data-cell' || k === 'data-paper-cell') && v === '$note') requireValid(input.note);
       }
     }
     if (node.events) {
       requireValid(object(node.events));
-      for (const [k, v] of Object.entries(node.events)) requireValid(events.has(k) && token(v));
+      for (const k of Object.keys(node.events)) requireValid(events.has(k) && token(node.events[k]));
     }
-    if (['field', 'crop', 'trial', 'draft', 'listen'].includes(node.tag)) {
+    if (slotTags.has(node.tag)) {
       const index = node.tag === 'field' ? node.index : node.tag;
       requireValid(index !== undefined && !open.has(index) && !node.children && !node.events && !node.attrs);
       if (node.tag === 'field') requireValid(Number.isInteger(index) && !!input.blanks[node.index!]);

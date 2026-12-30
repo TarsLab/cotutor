@@ -57,11 +57,6 @@ export function tableEntries({ printed }: TimesMaterial['table']) {
     [0, ...sequence(6).filter(c => !printedProduct(printed, r, c))].map(c => [r, c] as Pair));
 }
 
-export function primerRows({ factor, factors, counts }: TimesMaterial['twos']) {
-  const start = counts.filter(n => n > 1).length;
-  return factors.map((n, i) => ({ n, g: start + i, square: n === factor }));
-}
-
 export function partCounts({ parts }: TimesMaterial['frogs'], n: number) {
   return parts.map(([, each]) => each * n);
 }

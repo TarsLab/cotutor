@@ -10,7 +10,6 @@
  *     最近点的 30 秒内点的最后一项(孩子说「这个」时指它)
  *     孩子在看 上一轮以后窗最后停下的地方(他自己挪的,或你让他看的那一块移完);附了那一块的图就注一句
  */
-import { illustrationField } from '../illustration-ink.ts';
 import { BOOK_TOC, zoneBlocks } from '../../chalk/index.ts';
 import { lessonPage, lessonStrip } from '../../board/lesson.ts';
 import { photoWindow } from '../../board/photo-strip.ts';
@@ -47,6 +46,7 @@ export interface SlateInput {
   teacher?: readonly string[];
   /** 课本格子(<页>.<作答区 id>)的名字:写了哪几格照名字说 */
   cellLabels?: Readonly<Record<string, string>>;
+  paperEvents?: ReadonlyMap<string, string>;
 }
 
 const ago = (ms: number): string => `${Math.max(1, Math.round(ms / 1000))} 秒前`;
@@ -124,20 +124,13 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   // 填的空有名字(分块的作答区)就说填在哪几格,四格以上只数
   const blanks = cells.filter(e => !e.clear && e.blank);
   const paper = new Map(blanks.flatMap(e => {
-    const field = illustrationField(e.id);
-    return field && e.id ? [[e.id, field.role] as const] : [];
+    const action = e.id && x.paperEvents?.get(e.id);
+    return action && e.id ? [[e.id, action] as const] : [];
   }));
-  const roles = new Set(paper.values());
-  if (roles.has('keysMark')) did.push('在琴键图上做了记号');
-  if (roles.has('keysWork')) did.push('在琴键题的答题纸上动过笔');
-  if (roles.has('gridMark')) did.push('在方格图上做了记号');
+  did.push(...new Set(paper.values()));
   const notes = blanks.flatMap(e => e.id && !paper.has(e.id) && /-(草稿|圈画|摆放)\d+$/.test(e.id) ? [e.id] : []);
   if (notes.some(id => id.includes('摆放'))) did.push('动手分了物品');
   if (notes.some(id => id.includes('圈画'))) did.push('在原图上圈画');
-  if (roles.has('links')) did.push('动手连过荷叶和莲花');
-  if (roles.has('question')) did.push('在蛋糕题里写下了自己的问题');
-  if (roles.has('formula')) did.push('在蛋糕题的答题纸上列式');
-  if (roles.has('cards')) did.push('在数学游戏中作答');
   const filledAt = now.flatMap((e, k) => e.clear || !e.blank || (e.id && (paper.has(e.id) || notes.includes(e.id))) ? [] : [e.id ?? `#${k}`]);
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);

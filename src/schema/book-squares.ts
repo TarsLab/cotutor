@@ -3,7 +3,7 @@
  * 作答顺序可能按行，也可能按栏，以配置的格组为准。
  */
 import { workCells } from './book-explore-work.ts';
-import { illustrationNotes } from './book-illustration.ts';
+import { illustrationInk, illustrationNotes } from './book-illustration.ts';
 import { bookActivities, bookPlan as question, logicalCells, type CompiledActivity } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
@@ -23,17 +23,6 @@ export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation'
 /** 开放题按每组最后一个答格索引。只回显孩子已写对的答数。 */
 export type OpenAnswers = Record<string, { unit: string; value?: string; handwrittenUnit?: boolean }>;
 
-/** 预印明确问到的量词。条件里的数量和单位不决定所求，多个不同量词留给整题批改。 */
-export function questionUnit(text: string, extra: string[] = []): string | undefined {
-  const units = new Set<string>();
-  for (const rest of text.replace(/\s/g, '').split(/多少|几/).slice(1)) {
-    let unit = /^(小块|块钱|[行排张幅件颗粒枚个块面元本支只种倍群组笼条顶])/.exec(rest)?.[0];
-    for (const candidate of extra) if (candidate.length > (unit?.length ?? 0) && rest.startsWith(candidate)) unit = candidate;
-    if (unit) units.add(unit);
-  }
-  if (units.size === 1) return [...units][0];
-}
-
 /** 只含本次可说的一句。voice 是向家庭服务临时取音的编号。 */
 export type PaperFeedback = { text: string; voice?: string };
 // 家庭服务只说本次可以做什么，舞台未取得讲评时也用同一句。分组与勋章只看凭据。
@@ -44,6 +33,14 @@ export const paperPrompt = {
 export { paperNote } from './paper-note.ts';
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(bookActivities()).filter(zone => pageNumber(zone) === page);
+
+/** 超出普通格的笔迹只允许写到本页声明的演算区。原题作答格、圈画和口述不借用此权限。 */
+export function paperWorkCell(id: string) {
+  return pageZones(Number(id.split('.')[0])).some(zone => {
+    const plan = question(zone);
+    return plan?.paper?.submit.extra === 'work' && illustrationInk(zone, plan).work === id;
+  });
+}
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 export const extraPaper = (zone: string) => !!question(zone)?.extra;
 export const pencilY = (zone: string) => question(zone)?.pencil;
@@ -88,11 +85,10 @@ export function lessonExtras(zone: string, group: number, page = pageNumber(zone
 /** 舞台判断是否已动笔、制稿核对同页冲突要用完全相同的格名。分物时每种分法各有一张摆放图。 */
 export function paperNotes(zone: string, plan: CompiledActivity | undefined = question(zone)) {
   if (!plan) return [];
-  const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) :
-    plan.layout === 'explore' ? plan.parts.flatMap((p, i) => p.work
+  const special = plan.layout === 'explore' ? plan.parts.flatMap((p, i) => p.work
       ? workCells(plan.page, zone, i, p.work).flatMap(c => c.timer ? [c.drawing, c.timer] : c.play ? [c.drawing, c.play] : [c.drawing]) : []) : [];
   const rows = plan.layout === 'share' ? plan.parts : plan.groups;
-  return special.concat(rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
+  return illustrationNotes(zone, plan).concat(special, rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。

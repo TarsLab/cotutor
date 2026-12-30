@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { activities } from './_book-current.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
-import { kidActivity, kidPracticeSummary } from '../src/runtime/journal/book-kid-summary.ts';
+import { kidActivity, kidOutline, kidPracticeSummary, paperDetail } from '../src/runtime/journal/book-kid-summary.ts';
+import { paperLoader } from '../src/ui/stage/book-paper-load.ts';
+import { dependsOnRow } from '../src/schema/book-row-check.ts';
 import { answerKind, hasQuestionPair, attachedCell, type BookActivities } from '../src/schema/book-activity.ts';
 import { pageCellNames } from '../src/schema/book-reasoning.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
@@ -23,7 +25,7 @@ function inspect(plans: BookActivities, zone: string) {
       fields: paperFieldIds(zone, groups), pair: hasQuestionPair(zone),
       cells: p.groups.flat().map(id => {
         const cell = p.page + '.' + id;
-        return [answerKind(zone, cell), attachedCell(zone, cell), hasQuestionPair(zone, cell), operationCell(zone, id)];
+        return [answerKind(zone, cell), attachedCell(zone, cell), hasQuestionPair(zone, cell), dependsOnRow(zone, cell), operationCell(zone, id)];
       }),
     };
   });
@@ -48,3 +50,38 @@ for (const id of ['98-1', '95-2', '7-1.1', '11-2']) {
 const cars = kid['98-2'];
 assert.ok(cars.layout === 'practice' && cars.task === 'cars');
 assert.ok(cars.material.headings.length && cars.material.headings.every(x => !x));
+
+
+// 真实课页只发索引。按题加载失败、过期和重开都不能改变原页的选格、笔迹与撤回规则。
+const cold = (): BookActivities => JSON.parse(JSON.stringify(
+  Object.fromEntries(Object.entries(activities).map(([id, plan]) => [id, kidOutline(plan)]))));
+const brief = cold();
+for (const [id, plan] of Object.entries(activities)) {
+  assert.deepEqual(inspect(brief, id), inspect(kid, id), id);
+  assert.equal(brief[id].paper, undefined);
+  assert.equal(!!brief[id].paperKey, !!plan.paper);
+}
+const fetch = globalThis.fetch;
+try {
+  const id = '76-1.2';
+  let count = 0;
+  globalThis.fetch = async input => {
+    const q = new URL(String(input), 'http://localhost').searchParams;
+    assert.equal(q.get('key'), brief[id].paperKey);
+    count++;
+    if (count === 1) return new Response(null, { status: 404 });
+    return Response.json(paperDetail(activities[count === 2 ? '76-1.3' : id]));
+  };
+  const load = paperLoader('本册', '本代', brief, () => true);
+  await assert.rejects(load(id, true), /未就绪/);
+  await assert.rejects(load(id, true), /摘要/);
+  assert.equal(brief[id].paper, undefined);
+  await Promise.all([load(id, true), load(id, true)]);
+  await load(id, true);
+  assert.equal(count, 3);
+  assert.deepEqual(brief[id].paper, kid[id].paper);
+  assert.equal(brief['76-1.3'].paper, undefined);
+  const old = cold();
+  await paperLoader('本册', '旧代', old, () => false)(id, true);
+  assert.equal(old[id].paper, undefined);
+} finally { globalThis.fetch = fetch; }

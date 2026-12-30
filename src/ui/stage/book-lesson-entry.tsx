@@ -2,8 +2,9 @@
  * 课页点题、点铅笔分别打开跟学和答卷。外层面板和本题画法并行加载，等两者齐备再挂载，
  * 避免空画面先播出第一句或在答格出现之前恢复书写位置。等待时可以随时回到原页。
  */
-import { forwardRef, type ComponentPropsWithoutRef } from 'react';
-import { mathLessonPlan } from '../../schema/book-activity.ts';
+import { forwardRef, useEffect, useState, type ComponentPropsWithoutRef } from 'react';
+import type { LoadPaper } from './book-paper-load.ts';
+import { bookPlan, mathLessonPlan, type CompiledActivity } from '../../schema/book-activity.ts';
 import { usePaperModule } from './book-lesson-modules.ts';
 import { useOpening, OpenTools } from './book-resources.tsx';
 import { Waiting } from './book-lesson-waiting.tsx';
@@ -12,22 +13,43 @@ import { moduleLoader } from './book-module.ts';
 const useGuide = moduleLoader(() => import('./book-lesson-guide.tsx'));
 const usePaper = moduleLoader(() => import('./book-lesson-paper.tsx'));
 
+// 逐问跟学用讲稿自带的图面，只有带独立草稿的示范才需答卷参数。
+function useDetails(load: LoadPaper | undefined, zone: string, start?: number) {
+  const plan = bookPlan(zone);
+  const lesson = plan?.layout === 'mathLesson' ? plan : undefined;
+  const paper = start === undefined;
+  const needed = paper ? plan?.paperKey || lesson?.parts.some(p => p.sheet.reads?.some(r => r.zone))
+    : plan?.paperKey && lesson?.parts[lesson.starts.indexOf(start)]?.sheet.scratch;
+  const [ready, set] = useState<{ plan: CompiledActivity; ok: boolean }>();
+  useEffect(() => {
+    if (!plan || !load || !needed) return;
+    let live = true;
+    load(zone, paper).then(() => { if (live) set({ plan, ok: true }); },
+      () => { if (live) set({ plan, ok: false }); });
+    return () => { live = false; };
+  }, [load, plan, zone, paper, needed]);
+  if (!needed || !plan) return true;
+  if (!load) return !plan.paperKey;
+  return ready?.plan === plan ? ready.ok : undefined;
+}
+
 type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>;
-export function LessonGuide({ pending, ...props }: GuideProps & { pending?: boolean }) {
+export function LessonGuide({ pending, loadPaper, ...props }: GuideProps & { pending?: boolean; loadPaper?: LoadPaper }) {
   const plan = mathLessonPlan(props.zone);
   const files = useOpening(plan, props.start);
-  const guide = useGuide();
-  if (pending || files === undefined || !guide)
-    return <Waiting failed={guide === null} onClose={props.onClose}/>;
+  const guide = useGuide(), ready = useDetails(loadPaper, props.zone, props.start);
+  if (!ready || pending || files === undefined || !guide)
+    return <Waiting failed={ready === false || guide === null} onClose={props.onClose}/>;
   return <OpenTools.Provider value={files}><guide.LessonGuide {...props}/></OpenTools.Provider>;
 }
 
 type PaperProps = ComponentPropsWithoutRef<typeof import('./book-lesson-paper.tsx').LessonPaper>;
-export const LessonPaper = forwardRef<HTMLDivElement, PaperProps>(function LessonPaper(props, ref) {
+export const LessonPaper = forwardRef<HTMLDivElement, PaperProps & { loadPaper?: LoadPaper }>(function LessonPaper({ loadPaper, ...props }, ref) {
   const files = useOpening(mathLessonPlan(props.zone));
   const paper = usePaper(), fields = usePaperModule();
-  if (files === undefined || !paper || !fields)
-    return <Waiting failed={paper === null || fields === null} onClose={props.onClose}/>;
+  const ready = useDetails(loadPaper, props.zone);
+  if (!ready || files === undefined || !paper || !fields)
+    return <Waiting failed={ready === false || paper === null || fields === null} onClose={props.onClose}/>;
   return <OpenTools.Provider value={files}>
     <paper.LessonPaper {...props} ref={ref}/>
   </OpenTools.Provider>;

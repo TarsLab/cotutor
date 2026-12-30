@@ -10,39 +10,25 @@ import { multiplicationFact, product, recallTerm } from './book-lesson-story.ts'
 
 type Source = Extract<GuideActivity, { layout: 'multiples' }>;
 
-function productRow(k: number, n: number, motif: Source['motif']) {
-  const left = String(k), right = String(n), total = String(n * k);
-  const fact = multiplicationFact(n, k), end = fact.slice(2);
-  switch (motif) {
-    case 'tangram': return [total, total, ...(n > 2 && n < k ? [right] : []), ...(n < k ? [total] : []), end];
-    case 'plum': return [...(n > 2 ? [total] : []), right, total, ...(n < k ? [right, total] : []), end];
-    case 'petals': return n === 2 ? [total, total, end] : [total, left, '×', right, total,
-      ...(n < k ? [right, '×', left, total] : []), fact];
-  }
-}
-
-export function multipleRows(a: Source) {
-  const { factor: k, motif } = a;
-  if (motif === 'recall') {
-    const terms = a.gaps?.map(g => recallTerm(k, g));
-    if (!terms || terms.some(t => !t)) return;
-    return [terms.map(t => t!.answer)];
-  }
-  return Array.from({ length: k - 1 }, (_, i) => productRow(k, i + 2, motif)!);
+// 按题材核对每行的实际格数。基准答案在制稿时从题面生成。
+function rowSize(k: number, n: number, motif: Source['motif']) {
+  if (motif === 'tangram') return 3 + Number(n > 2 && n < k) + Number(n < k);
+  if (motif === 'plum') return 3 + Number(n > 2) + (n < k ? 2 : 0);
+  return n === 2 ? 3 : n < k ? 10 : 6;
 }
 
 export function publicMultiples(a: Source, script: BookExplanation) {
   const { factor: k, motif, material: m, groups, lines = [] } = a;
-  const rows = multipleRows(a);
-  if (!rows || rows.length !== groups.length || rows.some((row, i) => row.length !== groups[i].length)) return;
   const demos: Demonstration[] = [];
   if (motif === 'recall') {
-    if (a.picture || m) return;
-    for (const [i, gap] of a.gaps!.entries()) {
-      const { n } = recallTerm(k, gap)!;
-      demos.push([gap.replace('_', '（' + rows[0][i] + '）'), product(n, k)]);
+    if (a.picture || m || !a.gaps || groups.length !== 1 || groups[0].length !== a.gaps.length) return;
+    for (const gap of a.gaps) {
+      const term = recallTerm(k, gap);
+      if (!term) return;
+      demos.push([gap.replace('_', '（' + term.answer + '）'), product(term.n, k)]);
     }
   } else {
+    if (groups.length !== k - 1 || groups.some((row, i) => row.length !== rowSize(k, i + 2, motif))) return;
     if (!m || !multipleMaterial.safeParse(m).success || !picture.safeParse(a.picture).success) return;
     if ((motif === 'tangram') !== !!m.table || m.puzzles && (!m.table || m.puzzles.length !== k ||
         m.puzzles.some(([, , , parts]) => parts.length !== k))) return;

@@ -16,26 +16,6 @@ export function shopping(plan?: TimesLessonPlan | RelationPlan) {
   if (plan && (plan.task === 'stationery' || plan.task === 'paint' || plan.task === 'food')) return plan.material;
 }
 
-// 等价商品与同价的一组物品属于原题同一问，单独留格，沿用前一问的编号。
-export function shopNumber(m: ShopSheet, index: number) {
-  return index + 1 - Number(m.questions.slice(0, index + 1).some(q => q.kind === 'equivalent'));
-}
-
-export function shopField(plan: TimesLessonPlan | RelationPlan | undefined, slot: number) {
-  const m = shopping(plan);
-  if (!plan || !m) return;
-  for (const { cells, index } of mappedQuestions(plan, m.questions)) {
-    const cell = cells.find(c => c.slot === slot);
-    if (cell) return { index: shopNumber(m, index) - 1, role: cell.role };
-  }
-}
-
-export function shopLocation(plan: TimesLessonPlan | RelationPlan | undefined, slot: number) {
-  const cell = shopField(plan, slot);
-  if (cell) return '第' + (cell.index + 1) + '问的' +
-    (cell.role === 'question' ? '问题' : cell.role === 'equation' ? '算式' : '答句中');
-}
-
 export function shopLayout(m: ShopSheet, raw?: Grid) {
   const shape = questionShape(m.questions, m.intro);
   const p = raw && validQuestionFields(raw, shape) ? raw :

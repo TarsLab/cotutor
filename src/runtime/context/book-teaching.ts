@@ -3,24 +3,12 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { guidePeek } from '../../schema/book-explanation.ts';
-import { shopping, shopLocation } from '../../schema/book-shop.ts';
-import { isQuestionPlan, questionLocation } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
-import { distanceMark, studyLocation, productLocation } from '../journal/book-paper-location.ts';
-import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
-import { campusOptions } from '../../schema/book-campus-tasks.ts';
-import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts';
-import { sharingBoard } from '../../schema/book-sharing-material.ts';
-import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { roomField } from '../../schema/book-practice-tables.ts';
-import { entryForSlot } from '../../schema/book-exercise-slots.ts';
-import { matchGroup } from '../../schema/book-practice-lines.ts';
-import { decodeMatch } from '../../schema/book-practice.ts';
-import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
-import { factStart } from '../../schema/book-reasoning.ts';
-import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import { paperLocation } from '../journal/book-paper-location.ts';
+import { usesFullPaper, attachedCell, bookPlan } from '../../schema/book-activity.ts';
+import { questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-voice-cues.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
@@ -29,9 +17,9 @@ import { mathChoice } from '../../schema/book-lesson-fields.ts';
 import { sheetRecord } from '../../schema/book-sheet-record.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
-import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
-import { gridDiagram, illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
-import { decodeOral, lessonExtras, pageGroups, pageNumber, pageParts } from '../../schema/book-squares.ts';
+import { count } from '../../schema/book-lesson-story.ts';
+import { gridDiagram, illustrationPlan } from '../../schema/book-illustration.ts';
+import { pageNumber, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
   const teaching = zone.teacher?.teaching;
@@ -53,13 +41,8 @@ const location = (zone: string) => '课本第' + (illustrationPlan(zone)?.printe
 const lineNote = (text?: string) => text ? '本步讲词「' + text + '」。' : '';
 
 // 课本例子、规律观察借用相邻行的答格。换卡、换数和自拟问题的独立作答也不能为演示作证。
-function historyCell(zone: string, start: number, cell: string) {
-  const p = bookPlan(zone);
-  if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
-  if (hasQuestionPair(zone, cell) || (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers'))) return;
-  if (p?.layout === 'tracks' && p.material.printedFirst && !start) return;
-  if (divisionExamples(zone, start) || p?.layout === 'game') return;
-  if (p?.layout === 'illustration' && (p.task === 'cards' || p.task === 'cake')) return;
+function historyCell(q: Zone, start: number, cell: string) {
+  if (q.teacher?.grading?.hints.skipHistory?.includes(start)) return;
   return cell;
 }
 
@@ -82,7 +65,7 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
   if (!old || !current) return;
   const hit = steps?.[old.start]?.hit, teacher = teachingNotes(q, hit);
   if (!hit || !teacher || (old.cells.length && !validCell(q, old.cells[0]))) return;
-  const cell = old.cells.length ? historyCell(q.id, old.start, old.cells[0]) : undefined;
+  const cell = old.cells.length ? historyCell(q, old.start, old.cells[0]) : undefined;
   let result: string;
   const tool = pageTool(q.id);
   if (tool === 'grid') {
@@ -195,44 +178,27 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
       ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
       : '跟着学，画面是「' + frame!.summary + '」。' + lineNote(q.explanation?.follow && frame!.speech)
         + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
-    const plan = divisionPlan(q.id);
-    const illustration = illustrationPlan(q.id);
-    const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card)
-      : writing && illustration?.task === 'cards' ? illustration.card.map(num).join('和') + '的卡片' : undefined;
-    const topic = card ?? hit ?? method.id;
-    const reasoning = reasoningPlan(q.id);
-    const spec = bookPlan(q.id);
-    const heading = card && plan?.layout === 'game' ? undefined : spec && 'sequence' in spec ? spec.heading
-      : plan?.heading ?? illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
-    const where = location(q.id) + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
+    const spec = bookPlan(q.id), hints = q.teacher?.grading?.hints;
+    const heading = spec && 'heading' in spec ? spec.heading : '';
+    const topic = (writing && hints?.topic) || (heading ?? '') + (hit ?? method.id);
+    const where = location(q.id) + '「' + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const teacher = ['教学重点（当前小问）', ...notes];
-    if (card) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
-    if (writing && reasoning?.task === 'relay') {
-      const { factor, rows, targets } = reasoning.relay;
-      teacher.push('独立接的是' + factStart(targets[reasoning.starts.indexOf(part.start)], factor) +
-        '，不要沿用示范的' + factStart(rows, factor) + '。');
-    }
-    if (writing && reasoning?.task === 'fingers') teacher.push('独立任务换成' + factStart(reasoning.fingers.target, 9) +
-      '。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
-    const paper = writing ? onPaper(q.id, s.cell, cells) : '';
-    return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
+    const focus = writing && spec && hints?.focus?.[spec.starts.indexOf(part.start)];
+    if (focus) teacher.push(focus);
+    const paper = writing ? onPaper(q, s.cell, cells) : '';
+    return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q, part.start, s.cell), where: where + paper, teacher };
   }
   const teacher = teachingNotes(q, hit), plan = followPage(q.id, part.start, q.explanation?.follow);
   if (!hit || !teacher || !plan) return;
   const writing = s.phase === 'write' || s.phase === 'submitted';
   const place = location(q.id) + '「' + hit + '」';
-  const field = !writing ? '' : plan.kind === 'keys' ? (s.cell === part.cells[0] ? '白键' : '黑键')
-    : plan.kind === 'group' ? (s.cell === part.cells.at(-1) ? '最下方算式' : plan.first === 1 ? '减法那一行' : '加法那一行') : '';
+  const hints = q.teacher?.grading?.hints;
+  const field = writing ? hints?.cells.find(c => c.cell === s.cell.replace(/^\d+\./, ''))?.field ?? '' : '';
   const where = '原图引导，' + place + field + '。' + (s.closed ? '收起前的进度：' : '提问时：');
   if (writing) {
     if (s.step !== undefined) return;
-    if (plan.kind === 'keys') {
-      const progress = s.phase === 'write' ? '在无提示的答卷上自行列式，答句的汉字和单位已印好。'
-        : '已提交整张手写答卷，是否通过只看批改凭据。';
-      return { cell: s.cell, where: where + progress + '结合琴键图、算式里的单位和答句看孩子的写法。', teacher };
-    }
     const progress = s.phase === 'write' ? '在无提示的写字格自行作答，当前关注这一空。' : '本组已交手写答案，当前关注这一空。通过情况只看批改凭据。';
-    return { cell: s.cell, where: where + progress, teacher };
+    return { cell: s.cell, where: where + (hints?.writing?.[s.phase === 'write' ? 'write' : 'submitted'] ?? progress), teacher };
   }
   const step = s.step;
   const matching = plan.frames.filter(f => f.phase === s.phase && f.step === step);
@@ -258,7 +224,8 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
 }
 
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
-function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
+function onPaper(q: Zone, cell: string, cells?: BookInk['cells']) {
+  const zone = q.id;
   const spec = bookPlan(zone);
   if (spec?.layout === 'mathLesson') {
     const slot = mathSlot(spec, cell);
@@ -274,223 +241,5 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const chosen = graph.kind === 'choice' && mathChoice(strokes, graph.choices, graph.many);
     return position + (chosen ? '孩子选的是「' + chosen + '」。' : '');
   }
-  if (spec?.layout === 'explore') {
-    const i = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);
-    const p = spec.parts[spec.fields.findIndex(row => row.includes(i))];
-    const slot = spec.parts.flatMap(part => part.slots)[i];
-    if (!p || !slot) return '';
-    return '本问题干「' + p.prompt + '」，正在写「' + slot.label + '」。';
-  }
-  if (spec?.layout === 'practice' && isQuestionPlan(spec) ||
-      (spec?.layout === 'timesLesson' || spec?.layout === 'relations') && shopping(spec)) {
-    const slot = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);
-    if (slot < 0) return '';
-    const location = spec.layout === 'practice' ? questionLocation(spec, slot) : shopLocation(spec, slot);
-    const position = '当前位置是' + location + '。';
-    if (!hasQuestionPair(zone, cell)) return position;
-    const text = decodeOral(cells?.[spec.page + '.' + spec.groups.at(-1)![0]]);
-    return text ? position + '孩子写下或听写的问题是' + JSON.stringify(text) + '。这是作答内容。' : position;
-  }
-  const operation = operationFor(zone);
-  if (spec?.layout === 'study' || spec?.layout === 'connections' && spec.task === 'products') {
-    const where = spec.layout === 'study' ? studyLocation(spec, cell) : productLocation(spec, cell);
-    return where ? '当前位置是' + where + '。' : '';
-  }
-  if (spec?.layout === 'lengthLesson') {
-    const ids = spec.groups.flat().map(id => spec.page + '.' + id);
-    const index = ids.indexOf(cell);
-    if (index < 0) return '';
-    const question = spec.task === 'fit' ? spec.material.sources[index] : 'questions' in spec.material ? spec.material.questions[index]?.ask
-      : 'examples' in spec.material && spec.task !== 'centimeter' ? spec.material.examples[index]?.label : undefined;
-    const where = question ? '正在看“' + question + '”。' : '第' + (index + 1) + '处。';
-    // 首次落笔前整页可能还没有 cells，但从答格仍能定位正在量的对象。
-    const mark = distanceMark(spec, index, cells?.[cell]);
-    if (mark) return where + '孩子' + (mark.detail ?? '选了“' + mark.value + '”') + '。';
-    if (spec.task === 'heads') return '正在数从左往右第' + (index + 1) + '个人物有几个头长。';
-    const kind = answerKind(zone, cell);
-    if (kind === 'unit') return where + '正在填长度单位。';
-    if (kind === 'character') return where + '正在比较两边的长度。';
-    return where;
-  }
-  if (!cells && spec?.layout !== 'illustration') return '';
-  cells ??= {};
-  if (spec?.layout === 'campus') {
-    const ids = spec.groups.flat().map(id => spec.page + '.' + id);
-    const index = ids.indexOf(cell);
-    if (index < 0) return '';
-    if (spec.task === 'record') return index < 3 ? '正在填面向' + spec.material.facing + '时的' + bodyLabels[index + 1] + '。'
-      : '正在填第' + (index < 5 ? '一' : '二') + '对相对的方向，两对都可以交换顺序。';
-    const options = campusOptions(spec, index);
-    const read = (id: string) => decodeMatch(cells[id], options.length);
-    if (spec.task === 'plan') {
-      const { places } = spec.material;
-      const [labels, ...routes] = spec.groups.map(row => row.map(id => read(spec.page + '.' + id)));
-      const notes = labels.flatMap((v, i) => v < 0 ? [] : [places[i] + '在' + campusPosition(v)]);
-      routes.forEach((route, i) => {
-        if (route.some(v => v >= 0)) notes.push('路线' + (i + 1) + '从' + places[0] + '依次点了' +
-          route.map(v => v < 0 ? '未点' : campusPosition(v) + '（' + (places[labels.indexOf(v)] ?? '空格') + '）').join('、'));
-      });
-      return notes.length ? '孩子的图上，' + notes.join('，') + '。' : '还没摆地点。';
-    }
-    const selected = options[read(cell)];
-    return '第' + (index + 1) + '处' + (selected ? '选了“' + selected + '”。' : '还没选择。');
-  }
-  if (spec?.layout === 'sorting') {
-    const ink = spec.groups.flat().map(id => cells[spec.page + '.' + id]);
-    if (spec.task === 'buttons') {
-      const { boxes } = spec.material;
-      const placed = ink.flatMap((v, i) => {
-        const box = boxes[decodeMatch(v, boxes.length)];
-        return box ? [i + 1 + '号放在' + box] : [];
-      });
-      return placed.length ? '按原图逐排读，' + placed.join('，') + '。' : '还没放纽扣。';
-    }
-    if (spec.task === 'pairs' || spec.task === 'vehicles') {
-      const cars = spec.task === 'vehicles';
-      const marked = ink.slice(cars ? 1 : 0).flatMap((v, i) => readCheck(v) ? [cars ? spec.material.items[i].name : '第' + (i + 1) + '格'] : []);
-      return marked.length ? '孩子选了' + marked.join('、') + '。' : '还没选择。';
-    }
-    if (spec.task === 'leaves') {
-      const { names, capacity } = spec.material;
-      const painted = names.map((name, i) => name + (decodeMatch(ink[2 * i + 1], capacity) + 1 || '未涂'));
-      return '从左到右各列涂圈数为' + painted.join('、') + '。';
-    }
-  }
-  if (spec?.layout === 'timesLesson') {
-    const read = (id: string, n: number) => decodeMatch(cells[spec.page + '.' + id], n);
-    if (spec.task === 'river') {
-      const { stones: riverStones, animals: riverAnimals } = spec.material;
-      const steps = spec.groups.map((row, i) => {
-        const route = row.map(id => riverStones[read(id, riverStones.length)]).filter(Boolean);
-        return riverAnimals[i] + (route.length ? '踩了' + route.join('、') : '还没出发');
-      });
-      return steps.join('，') + '。';
-    }
-    if (spec.task === 'triples') {
-      const rows = spec.groups.map(([id]) => read(id, spec.material.dots) + 1 || '空');
-      return '从上到下，孩子各行圈的点数是' + rows.join('、') + '。';
-    }
-  }
-  if (spec?.layout === 'sharingLesson' && sharingOperation(zone) || spec?.layout === 'timesLesson' && spec.task === 'houses') {
-    const ink = spec.groups.flat().map(id => cells[spec.page + '.' + id]);
-    if (sharingOperation(zone) === 'check') {
-      const marked = ink.flatMap((v, i) => readCheck(v) ? [i + 1] : []);
-      return marked.length ? '按原书读序，孩子勾了第' + marked.join('、') + '幅图。' : '还没选择图。';
-    }
-    if (spec.task !== 'houses' && spec.task !== 'fruit' && spec.task !== 'bones') return;
-    const { sources: from, targets: to } = spec.task === 'houses'
-      ? { sources: spec.material.cards, targets: spec.material.labels } : sharingBoard(spec.material);
-    const lines = ink.flatMap((v, i) => {
-      const j = decodeMatch(v, to.length);
-      return j < 0 ? [] : ['「' + from[i] + '」连到「' + to[j] + '」'];
-    });
-    return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
-  }
-  if (spec && operation?.kind === 'order') {
-    const placed = spec.groups.flat().map(id => operation.cards[readCard(cells[spec.page + '.' + id], operation.cards)] ?? '空');
-    return '从左到右，孩子摆的是' + placed.join('、') + '。';
-  }
-  if (spec && operation?.kind === 'partition') {
-    const cuts = readCuts(cells[cell], operation);
-    const description = cuts.map(([x, y, u, v]) => '(' + x + ',' + y + ')到(' + u + ',' + v + ')');
-    return cuts.length ? '以左上角为原点，向右、向下数格，孩子画了' + description.join('、') + '。' : '这里还没画分割线。';
-  }
-  if (spec?.layout === 'practice' && spec.task === 'matchFacts') {
-    const lines = spec.material.expressions.flatMap((expr, i) => {
-      const link = spec.groups[matchGroup(spec, i)][1];
-      const target = decodeMatch(cells[spec.page + '.' + link], spec.material.rhymes.length);
-      return target < 0 ? [] : [expr + '连到' + spec.material.rhymes[target]];
-    });
-    return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
-  }
-  if (spec?.layout === 'lotus' || (spec?.layout === 'illustration' && spec.task === 'links')) {
-    const lines = spec.groups.flat().flatMap((id, i) => {
-      const line = cells[spec.page + '.' + id]?.[0]?.[0];
-      if (!line || line[0] !== i || !Number.isInteger(line[1]) || !spec.flowers[line[1]]) return [];
-      const expression = spec.layout === 'lotus' ? spec.expressions[i] : spec.factor + '×' + spec.leaves[i];
-      return [expression + '连到' + spec.flowers[line[1]]];
-    });
-    return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
-  }
-  const illustration = spec?.layout === 'illustration' ? spec : undefined;
-  if (illustration?.task === 'cards' || illustration?.task === 'cake') {
-    const card = illustration.task === 'cards';
-    const text = decodeOral(cells[card ? cell : illustrationInk(zone).question]);
-    return text ? '孩子写下或听写的' + (card ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
-  }
-  const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
-  if (group < 0) return '';
-  const active = pageGroups(zone)[group].findIndex(id => pageNumber(zone) + '.' + id === cell);
-  const plan = activityPlan(zone), share = plan?.layout === 'share' ? plan : undefined;
-  const [, marks, layout] = lessonExtras(zone, share ? active : group);
-  let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
-  const task = reasoningPlan(zone)?.task;
-  if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations' || spec?.layout === 'sharingLesson' || spec?.layout === 'timesLesson' || spec?.layout === 'sorting') {
-    const kind = answerKind(zone, cell);
-    const homes = spec?.layout === 'practice' && spec.task === 'homes';
-    const label = homes ? roomField(spec, active + (group ? spec.material.rooms.length : 0)).side + '方' +
-      spec.material.words.place + '的' + (group ? '方向' : spec.material.words.resident + '名字') :
-      task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
-      kind === 'fact' ? (spec?.layout === 'timesLesson' ? '乘法口诀' : '分类表的名称') : kind === 'character' ? (spec?.layout === 'practice' && spec.task === 'symbols' ? '圆圈里的符号' : '运算符') :
-      kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';
-    note += '第' + (group + 1) + '组第' + (active + 1) + '处，当前是' + label + '。';
-    if (homes) {
-      const { words: w, center, rooms } = spec.material;
-      note += rooms.length + w.each + w.resident + '的位置由孩子自己选，不沿用示范。以' + center + w.suffix + '为中心看方向。';
-    }
-    if (spec?.layout === 'practice' && (spec.task === 'cars' && group || spec.task === 'classify'))
-      note += '孩子自己定分类标准，先看各列的名称，按他的分法查有没有重数或漏数。';
-    if (spec?.layout === 'practice' && spec.task === 'measure')
-      note += '当前量' + spec.material.guides[entryForSlot(spec, group)].label + '这条线段。孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
-    const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];
-    if (kind === 'question' || hasQuestionPair(zone, cell)) {
-      const text = decodeOral(ink);
-      if (text) note += '孩子写下或听写的问题是' + JSON.stringify(text) + '。这是作答内容。';
-    }
-    if (task === 'fingers' && ink?.length === 1 && ink[0].length === 1) {
-      const [n, y] = ink[0][0];
-      if (Number.isInteger(n) && n >= 1 && n <= 10 && !y) note += '孩子从左数弯下第' + n + '根手指。';
-    }
-  }
-  const multi = multiplesPlan(zone);
-  if (multi) {
-    const kind = answerKind(zone, cell);
-    const label = kind === 'product' ? '一整道乘法算式，包含乘号和等号' : kind === 'digits'
-      ? active === 0 && (group > 0 || multi.motif === 'tangram') ? multi.motif === 'tangram' ? '表里的' + multi.material!.table![1] : '数轴上的落点' : '算式中的空'
-      : '口诀括号里的内容';
-    note += '这行第' + (active + 1) + '空，正在填' + label + '。';
-  }
-  if (plan?.layout === 'quotient' || plan?.layout === 'dotFacts') {
-    const labels = { fact: '整句口诀', character: '口诀里的空', product: '乘法算式', division: '除法算式', digits: '商' };
-    const kind = answerKind(zone, cell);
-    if (kind in labels) note += '当前填写的是' + labels[kind as keyof typeof labels] + '。';
-  }
-  if (plan?.layout === 'baskets') note += active ? '求每屉几个。' : '求有几屉。';
-  if (illustration && 'statements' in illustration) {
-    const sentence = illustration.statements[group];
-    const position = active < sentence.length - 1 ? '答句第' + (active + 1) + '空' : '除法算式';
-    note += '正在填' + position + '，这问的答句是「' + sentence.join('（ ）') + '」。';
-  }
-  if (illustration?.task === 'objects') {
-    const { icon, each, unit } = illustration.material.sets[group];
-    const label = icon === 'fish' ? '条小鱼' : icon === 'wall' ? '组积木' : '组圆点';
-    note += '正在看' + illustration.counts[group] + label + '，每组' + each + unit + '。';
-  }
-  const bears = illustration?.task === 'apples' && group === 0;
-  const dots = illustration?.task === 'circles' && group === 1;
-  const total = share?.total ?? (bears ? illustration.total : dots ? illustration.dotTotal : undefined);
-  const parts = share?.parts[active] ?? (bears || dots ? illustration.material.parts : undefined);
-  const items = cells[layout]?.[0];
-  if (items && total !== undefined && parts !== undefined) {
-    const counts = Array<number>(parts).fill(0), seen = new Set<number>();
-    for (const [i, n] of items) {
-      if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';
-      counts[n]++; seen.add(i);
-    }
-    const label = share ? { yogurt: '酸奶', honey: '蜂蜜', banana: '代替香蕉的小棒' }[share.item] : count(parts) + (bears ? '只熊的苹果' : '个框里的圆片');
-    const unit = share ? { yogurt: '盒', honey: '罐', banana: '根' }[share.item] : '个';
-    note += label + '从左到右各有' + counts.join('、') + unit + '，未分' + (total - seen.size) + unit + '。';
-  }
-  if (cells[marks]?.length) note += '孩子在题图上做了记号。';
-  return note;
+  return paperLocation(zone, cell, q.teacher?.grading?.hints, cells);
 }

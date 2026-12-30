@@ -82,10 +82,3 @@ export function inequalityDigits(mask: string) {
     return sign === '>' ? +a > +b : +a < +b;
   });
 }
-
-// 只给「写出所有可能的数字」这一格用。重复写一个数字不能抵掉漏写的另一个。
-export function orderedDigits(text: string) {
-  const s = text.normalize('NFKC').replace(/\s/gu, '');
-  if (!/^\d(?:[、,和或]?\d){0,9}$/u.test(s)) return;
-  return [...s.replace(/\D/g, '')].sort().join('、');
-}

@@ -10,11 +10,6 @@ import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
 import type { TrackMaterial } from './book-exercise-material.ts';
-export const trackColors = ['#d43d72', '#157fb8', '#268245'];
-export function trackValues({ finish, runners, printedFirst, comparisons, measures }: TrackMaterial) {
-  const marks = runners.flatMap(({ stride }) => Array.from({ length: finish / stride }, (_, i) => stride * (i + 1)));
-  return [...marks.slice(Number(printedFirst)), ...[...comparisons, ...measures].map(({ row, end }) => end / runners[row].stride)];
-}
 export type TrackPicture =
   | { kind: 'tracks'; material: TrackMaterial; row: number; end: number; jump?: true; first?: number }
   | { kind: 'pond'; expressions: string[]; flowers: number[]; leaves: number[]; target: number; reverse: boolean };

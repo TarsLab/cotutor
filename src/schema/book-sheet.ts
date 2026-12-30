@@ -11,7 +11,7 @@ import { mathChoiceField, mathField, mathLine } from './book-lesson-field-source
 export const FIELD_LIMIT = 18;
 
 const privateFields = new Set(['__proto__', 'prototype', 'constructor', 'teacher', 'keys', 'answers', 'answer',
-  'answerChecks', 'prep', 'solution', 'solutions', 'grading', 'judge', 'judges', 'criteria', 'rules', 'checks', 'correct',
+  'answerChecks', 'prep', 'solution', 'solutions', 'grading', 'hints', 'judge', 'judges', 'criteria', 'rules', 'checks', 'correct',
   'methods', 'teaching', 'explanation', 'feedback', 'demo', 'speech', 'expected']);
 
 // 不递归解析未知结构。先限层数和总量，也防止过深对象使校验器本身栈溢出。

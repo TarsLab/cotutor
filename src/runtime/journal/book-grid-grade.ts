@@ -6,9 +6,9 @@ import { answerGeneration, answerInkState, answerScopes, withAnswerGeneration } 
 import { paperJudge, sheetGrader } from './book-sheet-grade.ts';
 import { mathSlot } from './book-lesson-slot.ts';
 import { mathChoice } from '../../schema/book-lesson-fields.ts';
-import { mathLessonPlan, answerKind } from '../../schema/book-activity.ts';
+import { mathLessonPlan, answerKind, bookPlan } from '../../schema/book-activity.ts';
 import { createHash } from 'node:crypto';
-import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
+import { illustrationInk } from '../../schema/book-illustration.ts';
 import { dependsOnRow } from '../../schema/book-row-check.ts';
 import { decodeOral, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, type SquareHelp } from '../../schema/book-squares.ts';
 import { activitySource } from '../../memory/textbook-activities.ts';
@@ -43,8 +43,8 @@ function receiptRevision(rule: SquareRule, cell: string, sheet: StoredBookInk) {
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
-  const task = illustrationTask(rule.zone);
-  const extra = task === 'keys' ? illustrationInk(rule.zone).work : task === 'cake' ? illustrationInk(rule.zone).question : undefined;
+  const input = bookPlan(rule.zone)?.paper?.submit.extra;
+  const extra = input === 'work' || input === 'question' ? illustrationInk(rule.zone)[input] : undefined;
   if ((extra && !sheet.cells[extra]?.length) || !group.some(id => sheet.cells[id]?.length)) return '';
   return hash([receiptKey(rule), group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id]),
     ...group.flatMap(id => receiptRevision(rule, id, sheet) ?? [])]);
@@ -170,14 +170,14 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const ink = digest(strokes), proof = receipt(rule, cell, ink, rule.submissionBases?.[cell]?.revision || undefined);
     return { cell, strokes, help, ink, proof, key: JSON.stringify([root, source, proof]) };
   });
-  const illustration = illustrationPlan(rule.zone);
+  const extra = bookPlan(rule.zone)?.paper?.submit.extra;
   const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink &&
     validVersion(sheet, r.cell)) &&
     // 依赖同一解法的组，不能只挑相互矛盾的笔迹中的一部分来拿凭据。
     (!joint || groups?.every(group => group.every(id => submitted.has(id) || !sheet.cells[id]?.length))) &&
     (!work || digest(sheet.cells[illustrationInk(rule.zone).work]) === digest(work)) &&
-    (illustration?.task !== 'cake' || decodeOral(sheet.cells[illustrationInk(rule.zone).question]) === oral) &&
-    (illustration?.task !== 'cards' || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
+    (extra !== 'question' || decodeOral(sheet.cells[illustrationInk(rule.zone).question]) === oral) &&
+    (extra !== 'spoken' || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   let result!: Result;
   const proofs = new Map<string[], string>();
   const issue = async (change: (sheet: StoredBookInk) => boolean) => {

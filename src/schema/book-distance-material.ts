@@ -22,9 +22,6 @@ export function sparsePair({ ticks, lengths }: DistanceMaterial['golomb'], i: nu
 
 type Ink = BookInk['ink'];
 const tick = (n: number) => Number.isInteger(n) && n >= 0 && n <= 12;
-export function encodeSpan(a: number, b: number): Ink {
-  return tick(a) && tick(b) && a !== b ? [[[a, 0], [b, 0]]] : [];
-}
 export function decodeSpan(ink?: Ink): [number, number] | undefined {
   if (ink?.length !== 1 || ink[0].length !== 2) return;
   const [[a, y], [b, z]] = ink[0];

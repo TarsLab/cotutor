@@ -56,7 +56,7 @@ const plan = broken.teacher!.activity!;
 assert.ok(plan.layout === 'multiples');
 plan.lines![0][3] = plan.groups[2][0];
 assert.ok(activityProblems(broken).length);
-const prompt = transcriptPrompt(id, ids.map((cell, i) => ({ cell, box: [i * 200, 200, i * 200 + 150, 300] })), ids);
+const prompt = transcriptPrompt(id, ids.map((cell, i) => ({ cell, box: [i * 200, 200, i * 200 + 150, 300] })), ids, rule.sheetZone!.teacher!.grading!.hints);
 assert.match(prompt, /整道乘法算式/);
 assert.doesNotMatch(prompt, /8×3|三八二十四/);
 const root = await mkdtemp(join(tmpdir(), 'cotutor-multiples-'));
@@ -116,7 +116,7 @@ try {
   const ends = fields.filter(f => groups[0].includes(f.cell) || groups.at(-1)!.includes(f.cell));
   assert.ok(answerSheet(large, sparse, paper), '只写首尾两处也能保留整题的八行和全部数轴空格');
   assert.ok(answerSheet(large, [all[44]], paper), '单独补写最后一格也保留整题图');
-  const tail = transcriptPrompt(plum, fields, [all[44].cell]);
+  const tail = transcriptPrompt(plum, fields, [all[44].cell], large.sheetZone!.teacher!.grading!.hints);
   assert.match(tail, /不计印刷示例行/);
   assert.match(tail, /下方算式区第8行口诀/);
   assert.match(tail, /共1行/);

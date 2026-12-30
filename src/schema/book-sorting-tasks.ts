@@ -2,7 +2,6 @@
  * 分类与整理的格序。原书表格、附卷操作与讲解共享编号，一步可以只观察。
  * 数树叶和圈交通工具时，原书只留了写数格，另存点涂或圈选的原笔。
  */
-import type { AnswerKind } from './book-activity.ts';
 
 const range = (n: number, first = 0) => Array.from({ length: n }, (_, i) => i + first);
 function layout(groups: number[], fields: number[][], printed = range(groups.reduce((a, b) => a + b, 0)), names: number[] = []) {
@@ -33,6 +32,3 @@ export const sortingTasks = Object.keys(sortingLayouts) as SortingTask[];
 export const sortingOperation = (task: SortingTask) => task === 'buttons' || task === 'pairs';
 export const sortingMark = (task: SortingTask, i: number) =>
   sortingOperation(task) || (task === 'leaves' && i % 2 === 1) || (task === 'vehicles' && i > 0);
-export function sortingKind(task: SortingTask, i: number): AnswerKind {
-  return sortingLayouts[task].names.includes(i) ? 'fact' : 'digits';
-}

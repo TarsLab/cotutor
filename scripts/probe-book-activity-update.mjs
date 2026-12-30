@@ -24,8 +24,8 @@ import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { cardInk, cutInk } from '../src/schema/book-operations.ts';
-import { encodeSpan } from '../src/schema/book-distance-material.ts';
-import { encodeMatch } from '../src/schema/book-practice.ts';
+import { encodeSpan } from '../../cotutor-textbook-guides/instruments/math/sheets/upper/distance-material.js';
+import { encodeMatch } from '../../cotutor-textbook-guides/instruments/math/sheets/upper/practice.js';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { lessonLayout } from '../src/schema/book-activity-source.ts';
@@ -188,7 +188,7 @@ async function probe(pdf, file, home, fake, privateKey) {
 
   content.revision++;
   keys.teacher.activity.heading = '分别数一数白键和黑键。';
-  await assert.rejects(install('0.6.33'), /低估了所需的播放器版本/);
+  await assert.rejects(install('0.6.34'), /低估了所需的播放器版本/);
   assert.equal((await lines()).generation, old.generation);
   const edited = await install(INDEPENDENT_MIN_VERSION);
   assert.deepEqual(edited.zones, old.zones);
@@ -583,8 +583,15 @@ async function probe(pdf, file, home, fake, privateKey) {
       assert.equal(activities[copy.id].starts.length, copy.teacher.activity.fields.length);
     }
     // 孩子端只收到公开答卷。改过的教师题材从新旧题稿比对，不能为了检查而下发整份材料。
-    assert.deepEqual(activities[copy.id].paper, copy.teacher.paper, copy.id);
-    assert.deepEqual(activities[original].paper, question.teacher.paper, original);
+    for (const [id, teacher] of [[copy.id, copy.teacher], [original, question.teacher]]) {
+      assert.equal(activities[id].paper, undefined, id);
+      const key = activities[id].paperKey;
+      if (!teacher.paper) { assert.equal(key, undefined); continue; }
+      assert.equal(key, jsonDigest({ paper: teacher.paper }), id);
+      const response = await get('paper', { b, generation: pages.get(page).generation, id, page, key });
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.json, { paper: teacher.paper }, id);
+    }
     if (renamed.has(copy)) {
       const words = a => (a.poster ?? a.material).words;
       assert.notDeepEqual(words(copy.teacher.activity), words(question.teacher.activity));

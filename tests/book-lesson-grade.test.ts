@@ -70,13 +70,13 @@ assert.equal(squareRule(otherEdition, example.id)?.answers.get('86.81-格18'), '
 check('改示范时不能拿积覆盖随书口诀', true);
 const ruleFor = (zone: string) => rules.find(r => r.zone === zone)!;
 assert.deepEqual(Object.fromEntries(rules.map(rule => [rule.zone, blankSizes(rule)])), {
-  '39-1': ['square', 'square'], '39-2': ['wide', 'square'], '39-3': ['wide', 'wide'],
+  '39-1': ['wide', 'wide'], '39-2': ['wide', 'wide'], '39-3': ['wide', 'wide'],
   '74-1.1': ['wide'], '74-1.2': ['wide', 'wide'], '74-1.3': [], '74-2': ['wide'],
-  '81-2': ['square'], '81-3.1': ['square'], '81-3.2': ['wide'], '81-3.3': ['square'],
-  '82-1': ['square'], '82-2.1': ['wide'], '82-2.2': ['square'], '82-3': ['long'],
-  '79-1.1': ['wide'], '79-1.2': ['wide', 'wide'], '79-1.3': [], '79-1.4': ['square'],
+  '81-2': ['square'], '81-3.1': ['wide'], '81-3.2': ['wide'], '81-3.3': ['wide'],
+  '82-1': ['square'], '82-2.1': ['wide'], '82-2.2': ['wide'], '82-3': ['long'],
+  '79-1.1': ['wide'], '79-1.2': ['wide', 'wide'], '79-1.3': [], '79-1.4': ['wide'],
 });
-check('从同组最长写法确定书写格，只提供组的尺寸。连线和自由列式不用放大格', true);
+check('按公开任务留足书写空间，同组不透露答案长度。连线和自由列式不用放大格', true);
 const ink = {
   [lessonExtras('39-1', 0)[2]]: [[[0, 1], [1, 0], [2, 0]] as [number, number][]],
   '79.74-荷叶0': [[[0, 1]] as [number, number][]],

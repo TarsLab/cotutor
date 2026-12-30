@@ -1,10 +1,9 @@
 /**
- * 综合练习的两次分类与方位图。图示、手势、答卷和家庭服务按同一批物品推导数量与位置。
- * fields 记录图上顺序到存档格的映射。分组内换格不改原笔的键，示范的分法和住法不约束独立作答。
+ * 综合练习的两次分类与方位图。核对题面和跟学示范中的数量与位置。
  */
 import type { z } from 'zod';
 import type { words } from './book-exercise-words.ts';
-import type { PracticeData, PracticeMaterial } from './book-practice-source.ts';
+import type { PracticeMaterial } from './book-practice-source.ts';
 
 type Card = { number?: number; shape: string; color: string };
 type CardWords = z.infer<typeof words.classify>;
@@ -51,24 +50,6 @@ export function homeRooms<T extends { at: [number, number] }>({ rooms, origin = 
 export function residentName(name: string, { suffix, shortNames }: { suffix: string; shortNames: boolean }) {
   const bare = suffix && name.endsWith(suffix) && name.length > suffix.length ? name.slice(0, -suffix.length).replace(/的$/, '') : name;
   return shortNames ? bare.replace(/^小(?=.)/, '').replace(/(.)子$/, '$1') : bare;
-}
-
-type Table = Extract<PracticeData, { task: 'classify' | 'homes' | 'cars' }> & { fields: number[][] };
-
-// 每个位置是 groups.flat() 中的下标。房间按姓名、方向分组，每次讲一对。
-export function practiceOrder(p: Table) {
-  if (p.task !== 'homes') return p.fields.flat();
-  const pairs = p.fields.slice(2);
-  return [...pairs.map(row => row[0]), ...pairs.map(row => row[1])];
-}
-export function roomField(p: Extract<Table, { task: 'homes' }>, index: number) {
-  const n = p.material.rooms.length;
-  return homeRooms(p.material)[practiceOrder(p).indexOf(index) % n];
-}
-export function tableHeaders(p: Exclude<Table, { task: 'homes' }>) {
-  if (p.task === 'classify') return [...p.fields[1], p.fields[2][0]];
-  const { labels, amounts } = carSteps(p.material);
-  return p.fields.slice(labels, amounts).flat();
 }
 
 export function carSteps({ kinds, headings }: Pick<PracticeMaterial['cars'], 'kinds' | 'headings'>) {

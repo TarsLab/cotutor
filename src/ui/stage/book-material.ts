@@ -9,6 +9,7 @@ import type { BlankSize } from '../../schema/book-squares.ts';
 import type { BookProgram } from '../../schema/book-program.ts';
 import type { ProseOutline } from '../../schema/book-prose.ts';
 import { openPdf } from './pdf.ts';
+import { paperLoader, type LoadPaper } from './book-paper-load.ts';
 import { pageGuides } from './book-page-guides.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 
@@ -33,10 +34,11 @@ export interface PageMaterial {
   activities?: BookActivities;
   practiceZones?: string[]; blankSizes?: Record<string, BlankSize[]>;
   guides?: ReturnType<typeof pageGuides>;
+  loadPaper?: LoadPaper;
   loadGuide?(id: string): Promise<void>;
 }
 
-type Summary = Omit<PageMaterial, 'guides' | 'loadGuide'> & { pages?: BookPage[]; zones?: ZonePage[] };
+type Summary = Omit<PageMaterial, 'guides' | 'loadGuide' | 'loadPaper'> & { pages?: BookPage[]; zones?: ZonePage[] };
 
 export async function bookSummary(p: Extract<LessonPage, { kind: 'book' }>, cancelled: () => boolean) {
   const query = new URLSearchParams({
@@ -60,6 +62,7 @@ export function attachGuides(g: GuidePage, source: string, current: () => boolea
   g.guides = pageGuides(g.zones ?? [], g.sheets, g.base, g.pdf);
   const generation = g.generation;
   if (!generation) return;
+  if (g.activities) g.loadPaper = paperLoader(source, generation, g.activities, current);
   const queries = new Map<string, Promise<void>>();
   g.loadGuide = id => {
     const pending = queries.get(id);

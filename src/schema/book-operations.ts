@@ -5,7 +5,7 @@
 import { timesOperation } from './book-times-tasks.ts';
 import { sortingOperation, sortingMark } from './book-sorting-tasks.ts';
 import { distanceOperation } from './book-distance-tasks.ts';
-import { bookPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
+import { paperInfo, bookPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
 import { reviewPlan, type ReviewQuestion } from './book-review.ts';
 
@@ -58,12 +58,11 @@ export function operationCell(zone: string, cell: string) {
 
 /** 交卷和收卷共用原笔定位。纯操作不取图，纯连线只取图而不标格，混合答卷只标需要转写的位置。 */
 export function paperFieldIds(zone: string, groups: string[][]) {
-  if (operationPaper(zone)) return;
-  if (linkPaper(zone)) return [];
-  const p = bookPlan(zone);
-  if (p?.layout === 'practice' && p.task === 'matchFacts') return groups.map(row => row[0]);
+  const submit = paperInfo(bookPlan(zone))?.submit;
+  if (submit?.image === 'none') return;
+  if (submit?.image === 'unmarked') return [];
   const ids = groups.flat();
-  return p?.layout === 'sorting' ? ids.filter(id => !isSortingMark(zone, id)) : ids;
+  return submit?.locate?.map(i => ids[i]) ?? ids;
 }
 
 type Grid = { cols: number; rows: number };

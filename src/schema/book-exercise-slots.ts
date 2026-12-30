@@ -51,31 +51,3 @@ export function validItemFields(p: Sheet, expected: number[][], withinRow = fals
 
 // 连在一起的空同读一个量，如 1 米 30 厘米。行内每一段对应一个图例和一组原笔。
 export const inlineGroups = (lines: string[]) => lines.flatMap(line => (line.match(/_+/g) ?? []).map(s => s.length));
-
-export const entryForSlot = (p: Entries, slot: number) => p.fields.findIndex(row => row.includes(slot));
-
-// 只对每个原笔恰好出现一次的题型调用。主讲的示范、判题条件各自按材料顺序生成。
-export function valuesBySlot<T>(p: Entries, values: T[]) {
-  return orderValues(p.fields.flat(), values);
-}
-
-export function orderValues<T>(slots: number[], values: T[]) {
-  if (!permutation(slots, values.length)) return [];
-  const ordered = Array<T>(slots.length);
-  slots.forEach((slot, i) => { ordered[slot] = values[i]; });
-  return ordered;
-}
-
-export function itemIndexes(p: Entries) {
-  const items: number[] = [];
-  p.fields.flat().forEach((slot, item) => { items[slot] = item; });
-  return items;
-}
-
-export function itemRows(p: Sheet) {
-  const items = itemIndexes(p);
-  let index = 0;
-  return p.groups.map((row, group) => row.map((cell, column) => ({
-    group, column, cell, item: items[index++],
-  })));
-}

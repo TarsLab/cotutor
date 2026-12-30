@@ -102,12 +102,6 @@ export function poultryCounts({ chickens: [a, b], duckKinds, each }: {
   return { chickens: a + b, ducks: duckKinds * each };
 }
 
-export function poultryStem({ owner, chickens: [a, b], duckKinds, each, words }: PracticeMaterial['poultry']) {
-  const { animals: [first, second], unit } = words;
-  return owner + '家养了两种不同的' + first + '，一种有 ' + a + ' ' + unit + '，另一种有 ' + b + ' ' + unit +
-    '。还养了 ' + duckKinds + ' 种不同的' + second + '，每种有 ' + each + ' ' + unit + '。';
-}
-
 export function comparisonLabel(m: PracticeMaterial['compareLengths'], i: number) {
   const [long, short] = m.words.items;
   return m.questions[i].kind === 'longer' ? long + '比' + short + '长' : short + '比' + long + '短';
@@ -120,10 +114,6 @@ export function matchBoard(rows: [string, string][], order: (number | string)[])
   if (targets.some(item => !item) || new Set(targets).size !== targets.length || rows.some(([, item]) => !targets.includes(item)))
     throw new Error('连线的备选项应完整且不重复');
   return { sources, targets, column: (row: number) => targets.indexOf(rows[row][1]) };
-}
-
-export function encodeMatch(index: number, choices: number): [number, number][][] {
-  return Number.isInteger(index) && index >= 0 && index < choices ? [[[998, index]]] : [];
 }
 export function decodeMatch(ink: [number, number][][] | undefined, choices: number): number {
   if (ink?.length !== 1 || ink[0].length !== 1 || ink[0][0][0] !== 998) return -1;

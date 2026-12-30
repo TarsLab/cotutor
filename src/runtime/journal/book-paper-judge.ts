@@ -5,6 +5,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import type { IndependentHints } from '../../schema/book-paper-hints.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
 import type { SquareSubmission } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -32,10 +33,10 @@ const result = z.strictObject({
 export type RowResult = Omit<z.infer<typeof result>, 'corrections'> & { corrections?: string[] };
 const unavailable = { verdict: 'unavailable' } as const;
 
-export async function transcript(zone: string, paper: AnswerSheet, ids: string[], model: string, look: Look) {
+export async function transcript(zone: string, paper: AnswerSheet, ids: string[], model: string, look: Look, hints?: IndependentHints) {
   if (largePaper(paper)) return readLargePaper(paper, ids, model, look);
   const reply = await look({ model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
-    image: paper.image, prompt: transcriptPrompt(zone, paper.fields, ids) });
+    image: paper.image, prompt: transcriptPrompt(zone, paper.fields, ids, hints) });
   if (!reply.ok) throw Error('读图不可用');
   return reply.text.trim().split(/\r?\n/).map(line => line.trim());
 }
@@ -61,11 +62,12 @@ export async function gradePaper(run: Judge, rule: SquareRule, groups: string[][
   const { zone, sheetZone } = rule, plan = bookPlan(zone), teacher = sheetZone?.teacher;
   const failed = groups.map(() => unavailable);
   if (!plan || !teacher?.grading || !plan.paper) return failed;
+  const { keys, hints } = teacher.grading;
   const ids = new Set(groups.flat());
   const cells = submitted.filter(s => ids.has(s.cell)).map(({ cell, strokes }) => ({ cell, strokes }));
   const present = new Set(cells.map(c => c.cell));
   const { paper: _paper, ...question } = plan;
-  const input = { v: 1, zone, plan: question, keys: teacher.grading.keys, rows: gradingRows(zone),
+  const input = { v: 1, zone, plan: question, keys, rows: gradingRows(zone),
     choices: teacher.activity?.layout === 'explore' ? teacher.activity.keys : undefined,
     joint, groups, cells, oral, work, paper: paper && { image: 'paper', fields: paper.fields } };
   let out = response.parse(run(input));
@@ -84,7 +86,7 @@ export async function gradePaper(run: Judge, rule: SquareRule, groups: string[][
     }
     const replies = await Promise.all(requests.map(async r => {
       if (r.kind === 'rows') {
-        const lines = await transcript(zone, paper!, r.ids, model, look).catch(() => undefined);
+        const lines = await transcript(zone, paper!, r.ids, model, look, hints).catch(() => undefined);
         // 漏行或多行时无法确定后面各行的归属，整批都不能凭猜测签收。
         r.ids.forEach((id, i) => {
           if (!lines || lines[i] === null) missing.add(id);

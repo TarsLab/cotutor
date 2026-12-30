@@ -8,7 +8,9 @@ import type { IndependentGrading } from '../src/schema/book-independent.ts';
 const { gradings, scripts } = JSON.parse(gunzipSync(readFileSync(new URL('fixtures/math-2a.json.gz', import.meta.url))).toString()) as {
   gradings: Record<string, IndependentGrading>; scripts: Record<string, string>;
 };
-export const sampleGrading = (keys: string[]) => ({ ...gradings['76-1.3'], keys });
+export const sampleGrading = (keys: string[], cells: string[]) => ({
+  ...gradings['76-1.3'], keys, hints: { cells: cells.map(cell => ({ cell, read: '照抄手写原文' })) },
+});
 export function gradeSquares(...args: Parameters<typeof grade>) {
   return withSheetPreview(args[0], (_source, _id, hash) => scripts[hash], () => grade(...args));
 }

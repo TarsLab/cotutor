@@ -11,6 +11,9 @@ import { createCanvas } from '@napi-rs/canvas';
 import { gradeSquares } from './_book-judge.ts';
 import { gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
+import { paperLocation } from '../src/runtime/journal/book-paper-location.ts';
+import { IndependentHintsSchema } from '../src/schema/book-paper-hints.ts';
+import { independentGradingProblem } from '../src/schema/book-independent.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { PIANO_ZONE } from './_book-page76.ts';
@@ -53,7 +56,28 @@ for (const box of [[0, 0, 1001, 10], [3, 1, 3, 4], [10, 2, 5, 1]]) {
 assert.equal(answerSheet(rule, submissions, { ...paper, image: 'data:image/jpeg;base64,AAAA' }), undefined);
 for (const fields of [paper.fields.slice(1), paper.fields.slice().reverse(), [...paper.fields.slice(0, 5), paper.fields[0]]])
   assert.equal(answerSheet(rule, submissions, { ...paper, fields }), undefined);
-assert.doesNotMatch(transcriptPrompt(zone, paper.fields, ids), /二六十二|二五一十|二四得八|12÷6/);
+assert.doesNotMatch(transcriptPrompt(zone, paper.fields, ids, gradings[zone].hints), /二六十二|二五一十|二四得八|12÷6/);
+{
+  // 同一批格换了稿，教师备注只用于提问。局部重交也不能抄到未指定格的定位文字。
+  const hints = structuredClone(gradings[zone].hints);
+  const [head, next] = hints.cells;
+  head.position = '新稿上排';
+  head.note = '教师专用备注';
+  next.position = '新稿下排';
+  const prompt = transcriptPrompt(zone, paper.fields, [ids[0]], hints);
+  assert.match(prompt, /新稿上排/);
+  assert.doesNotMatch(prompt, /教师专用备注|新稿下排/);
+  assert.equal(paperLocation(zone, ids[0], hints, {}), head.note);
+  assert.equal(paperLocation(zone, '其他页.' + head.cell, hints, {}), '');
+  assert.throws(() => transcriptPrompt(zone, paper.fields, [ids[0]]), /找不到本题转写位置/);
+  for (const bad of [{ read: '第一行\n下一行' }, { cell: next.cell }, { url: '任意地址' }, { extras: ids.length },
+    { from: ids.length, mark: { kind: 'oral', as: 'question' } }]) {
+    assert.ok(!IndependentHintsSchema.safeParse({ ...hints, cells: [{ ...head, ...bad }, ...hints.cells.slice(1)] }).success);
+  }
+  hints.cells.reverse();
+  assert.match(independentGradingProblem(activities[zone].paper, { ...gradings[zone], hints })!, /教师定位/);
+  assert.equal(paperLocation(zone, ids[0], hints, {}), '');
+}
 const root = await mkdtemp(join(tmpdir(), 'test-paper-'));
 try {
   let calls = 0;
@@ -62,7 +86,7 @@ try {
       calls++;
       assert.equal(o.image.mime, 'image/jpeg');
       assert.deepEqual(o.image.data, jpeg);
-      assert.equal(o.prompt, transcriptPrompt(zone, sheet.fields, cells));
+      assert.equal(o.prompt, transcriptPrompt(zone, sheet.fields, cells, gradings[zone].hints));
       for (const f of paper.fields) assert.equal(o.prompt.includes(JSON.stringify(f.box)), cells.includes(f.cell));
       return { ok: true, text, ms: 0 };
     }, items, rule, undefined, undefined, sheet);
@@ -119,7 +143,7 @@ try {
     return true;
   });
   const partial = (selected: SquareSubmission[], text: string) => gradeSquares(root, book, '模拟', async request => {
-    assert.equal(request.prompt, transcriptPrompt(boxes, fields, selected.map(s => s.cell)));
+    assert.equal(request.prompt, transcriptPrompt(boxes, fields, selected.map(s => s.cell), gradings[boxes].hints));
     return { ok: true, text, ms: 1 };
   }, selected, task, undefined, undefined, both);
   const oneBox = [items[0]];
@@ -180,7 +204,7 @@ try {
       return true;
     });
     return gradeSquares(root, grid, '模拟', async request => {
-      assert.equal(request.prompt, transcriptPrompt(game, area.fields, selection.map(s => s.cell)));
+      assert.equal(request.prompt, transcriptPrompt(game, area.fields, selection.map(s => s.cell), gradings[game].hints));
       return { ok: true, text: values.join('\n'), ms: 0 };
     }, selection, card, undefined, undefined, submission);
   };

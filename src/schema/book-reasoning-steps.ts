@@ -31,7 +31,6 @@ export function posterLayout(p: Poster, index: number) {
   const y = (i: number) => cy + (i - (rows - 1) / 2) * dy;
   return { rows, cols, total, x, y, cx, dy };
 }
-export const pairSlot = (i: number): Point => [109 + Math.floor(i / 2) * 194, 46 + i % 2 * 72];
 export const rodX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 78;
 export const treeX = (i: number, trees: number) => 58 + i * 684 / (trees - 1);
 export const cupX = treeX;

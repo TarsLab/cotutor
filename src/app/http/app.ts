@@ -8,6 +8,7 @@
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
  * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
+ * GET /api/kid/textbook/paper?b&generation&page&id&key 按本课公开摘要取一道题的卷面或逐问参数。
  * GET /api/kid/textbook/tool?b&generation&page&id&start&slot&mode[&known] 本代小问的跟学或答卷程序。命中摘要仍须授权。
  * 开卷时同题同槽同用途同脚本可用 starts 代替 start，逗号分隔。逐问授权，一份正文，grants 按原序给各问故障票据。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
@@ -126,7 +127,8 @@ import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
-import { kidPracticeSummary } from '../../runtime/journal/book-kid-summary.ts';
+import { jsonDigest } from '../../memory/textbook-pack.ts';
+import { kidPracticeSummary, paperDetail } from '../../runtime/journal/book-kid-summary.ts';
 import { gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk, resumeAnswerInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
@@ -1246,7 +1248,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      const practice = book.index.layout === 'math' && book.index.sha256 ? kidPracticeSummary(book.zones, book.index.sha256) : undefined;
+      const practice = book.index.layout === 'math' && book.index.sha256 ? kidPracticeSummary(book.zones, book.index.sha256, brief && !!generation) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
         ...(Object.keys(outlines).length ? { outlines } : {}),
         ...(followZones.length ? { followZones } : {}) } };
@@ -1255,6 +1257,24 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (isObj(body) && typeof body.ticket === 'string' && Object.keys(body).length === 1)
         await programHealth.report(ws, body.ticket).catch(() => undefined);
       return { status: 200, json: { ok: true } };
+    }
+    if (p === '/api/kid/textbook/paper' && method === 'GET') {
+      const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', id = q.get('id');
+      const page = Number(q.get('page')), key = q.get('key');
+      const missing = { status: 404, json: { error: 'not_found' } };
+      const enabled = async () => ws.sandbox || (await enabledBookFiles(ws, ctx.now())).has(b);
+      if (!generation || !id || !key || !/^[a-f0-9]{64}$/.test(key) ||
+          !Number.isSafeInteger(page) || page <= 0 || !await enabled()) return missing;
+      const cache = join(ws.root, '.cotutor', 'textbooks');
+      const index = await bookIndex(ws.paths.textbooks, cache, b, false, generation);
+      if (!index?.sha256 || index.layout !== 'math' || generationId(index) !== generation) return missing;
+      const zones = await bookZones(ws.paths.textbooks, cache, index, [page], true);
+      const sheet = zones.vault[page];
+      if (!sheet || sheet.page !== page) return missing;
+      const plan = lessonActivities([sheet], index.sha256)[id];
+      const detail = plan && paperDetail(plan);
+      if (!detail || jsonDigest(detail) !== key || !await enabled()) return missing;
+      return { status: 200, cacheControl: 'no-store', json: detail };
     }
     if (p === '/api/kid/textbook/tool' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', id = q.get('id');

@@ -76,7 +76,7 @@ for (const zone of zones) {
   const sheet = make(zone), q = sheet.zones[0];
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
-  assert.deepEqual(blankSizes(rule), [zone === '34-3' ? 'wide' : zone === '42-3' ? 'long' : 'square']);
+  assert.deepEqual(blankSizes(rule), [zone === '42-3' ? 'long' : 'wide']);
   assert.equal(zonesKidPage(sheet).zones[0].teacher, undefined);
   for (const part of pageParts(zone)) {
     const active = part.cells[0], frames = lessonFrames(zone, part.start);

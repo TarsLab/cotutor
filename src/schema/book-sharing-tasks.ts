@@ -1,9 +1,8 @@
 /**
- * 平均分和求商的作答安排。跟学、页面与批改共用这里的格序，题型不依赖页码。
+ * 平均分和求商的作答安排。跟学与原页共用这里的格序，题型不依赖页码。
  * 同一格能从多个讲解入口回看，原页留白和附卷的位置按孩子填写的顺序编号。
  */
 import type { ItemList } from './book-exercise-slots.ts';
-import type { AnswerKind } from './book-activity.ts';
 
 type Layout = {
   list?: ItemList;
@@ -38,13 +37,6 @@ export const sharingLayouts = {
 };
 export type SharingTask = keyof typeof sharingLayouts;
 export const sharingTasks = Object.keys(sharingLayouts) as SharingTask[];
-
-export function sharingKind(task: SharingTask, i: number): AnswerKind {
-  if (task === 'operators' || task === 'stools' && i === 1) return 'character';
-  if (task === 'divideDots' || task === 'carrots' || task === 'translate' || task === 'stories' ||
-      (task === 'rabbits' || task === 'flowers') && i % 2 === 0) return 'equation';
-  return 'digits';
-}
 
 // 勾选题用一整组选择作答。孩子选过后留下的空括号要能与尚未作答区分开来。
 // 画钩保留实际字形，空括号用单点占位，回显原书时不画该点。

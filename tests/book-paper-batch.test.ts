@@ -31,14 +31,16 @@ assert.equal(afterHandIn(partial.items, [], [], ['c']).next, 'c', '优先定位�
 const linked = pageGroups('39-3')[0].slice(0, 2);
 assert.deepEqual(collectAnswers('39-3', [linked], [], linked, () => ink).items, []);
 assert.deepEqual(collectAnswers('39-3', [linked], [], linked.slice(1), () => ink).items.map(s => s.cell), linked);
-const open = collectAnswers('80-1.2', groups, [], [], written('acd'));
-assert.deepEqual(open.items.map(s => s.cell), ['c', 'd']);
-assert.deepEqual(open.missing, ['b', 'e', 'f']);
+const openRows = pageGroups('80-1.2'), [question, answer] = openRows[0];
+const open = collectAnswers('80-1.2', openRows, [], [], id => id === answer ? [] : ink);
+assert.deepEqual(open.items.map(s => s.cell), openRows[1]);
+assert.deepEqual(open.missing, [answer]);
 assert.match(open.waiting!, /答数/);
-assert.match(collectAnswers('80-1.2', groups, [], [], written('b')).waiting!, /问题/);
+assert.match(collectAnswers('80-1.2', openRows, [], [], id => id === question ? [] : ink).waiting!, /问题/);
 
 // 换一道魔方问题必须连同答数重判。调换算式卡要保留其他位置，等分图之间则相互独立。
-const cube = collectAnswers('90-3', [['a', 'b']], [], [], written('a'));
+const cubeRow = pageGroups('90-3')[0];
+const cube = collectAnswers('90-3', [cubeRow], [], [], id => id === cubeRow[0] ? ink : []);
 assert.equal(cube.items.length, 0);
 assert.match(cube.waiting!, /答数/);
 for (const zone of ['89-2', '89-5', '90-3']) {

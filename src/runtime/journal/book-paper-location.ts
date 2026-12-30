@@ -1,88 +1,131 @@
-/** 给识图提示与老师上下文定位学生的笔迹。只描述填在何处和做了什么。 */
-import { printedProductCount, productCells, productPairs, productRows, type ConnectionPlan } from '../../schema/book-connections.ts';
-import type { StudyPlan } from '../../schema/book-activity.ts';
-import { divisionPositions } from '../../schema/book-study.ts';
-import { num } from '../../schema/book-lesson-story.ts';
-import type { LengthLessonPlan } from '../../schema/book-activity.ts';
-import { decodeSpan, sailEdges, sailOrder } from '../../schema/book-distance-material.ts';
-import { distanceLayouts } from '../../schema/book-distance-tasks.ts';
+/**
+ * 给老师描述独立答卷的当前格和已经落盘的操作。格名一律从本题已核对的卷面取，
+ * 位置表只能选择本题内的下标。不会为未落笔的操作选择一个默认值。
+ */
+import { walkZones, type ZonePage, type BookInk } from '../../schema/index.ts';
+import type { IndependentHints } from '../../schema/book-paper-hints.ts';
+import { bookPlan, type BookActivities } from '../../schema/book-activity.ts';
+import { readCard, readCuts } from '../../schema/book-operations.ts';
+import { decodeSpan } from '../../schema/book-distance-material.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import type { BookInk } from '../../schema/index.ts';
+import { illustrationInk } from '../../schema/book-illustration.ts';
+import { decodeOral, lessonExtras, pageGroups, paperNotes } from '../../schema/book-squares.ts';
 
-type ProductPlan = Extract<ConnectionPlan, { task: 'products' }>;
-const pairs = productPairs();
-export function productLocation(plan: ProductPlan, cell: string) {
-  const id = cell.slice(String(plan.page).length + 1);
-  const index = plan.groups.flat().indexOf(id);
-  if (index < 0) return '';
-  const positions = productCells(plan.material);
-  if (index < positions.length) {
-    const [r, c] = positions[index];
-    return '大表第' + r + '行第' + c + '列';
-  }
-  const group = plan.groups.findIndex(g => g.includes(id));
-  if (index < printedProductCount) {
-    const blank = plan.material.windows[group - 9].flatMap((v, i) => v === null ? [i] : []);
-    const corner = blank[plan.groups[group].indexOf(id)];
-    return (group === 9 ? '左' : '右') + '边小表的' + ['左上', '右上', '左下', '右下'][corner] + '格';
-  }
-  const [a, b] = pairs[group - productRows];
-  const row = plan.groups[group];
-  const which = row.length === 1 ? '' : row[0] === id ? '第一道' : '第二道';
-  return a + '乘' + b + '对应的' + which + '除法';
-}
-
-export function studyLocation(plan: StudyPlan, cell: string) {
-  const id = cell.slice(String(plan.page).length + 1);
-  const g = plan.groups.findIndex(group => group.includes(id));
-  if (g < 0) return '';
-  const index = plan.groups[g].indexOf(id);
-  switch (plan.task) {
-    case 'bands': return '第' + (g + 1) + '行' + ['乘号前', '乘号后', '除号后'][index];
-    case 'symbols': return '第' + (g + 1) + '组' + (index ? '方框' : '三角形') + '答题格';
-    case 'triangle': {
-      const [r, c] = plan.material.gaps[g];
-      return '口诀表第' + r + '行第' + c + '格' + (g === 0 ? num(r) + (index ? '后' : '前') : g === 2 ? num(c) + num(r) + '后' : '');
+type Hint = IndependentHints['cells'][number];
+type Ink = BookInk['ink'];
+function describe(mark: NonNullable<Hint['mark']>, ink: Ink | undefined, index: number) {
+  switch (mark.kind) {
+    case 'choice': return mark.options[decodeMatch(ink, mark.options.length)];
+    case 'pair': case 'point': {
+      if (ink?.length !== 1 || ink[0].length !== 1) return;
+      const [x, y] = ink[0][0];
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return;
+      if (mark.kind === 'pair') return x === index ? mark.options[y] : undefined;
+      return !y ? mark.options[x - 1] : undefined;
     }
-    case 'divisionTable': {
-      const [r, c] = divisionPositions(plan.material)[plan.groups.flat().indexOf(id)];
-      return '第' + num(r) + '行第' + num(c) + '列的算式';
+    case 'check': {
+      const value = readCheck(ink);
+      return value ? mark.yes : value === false ? mark.no : undefined;
     }
-    default: return '';
+    case 'span': {
+      const ends = decodeSpan(ink);
+      if (ends?.every(n => mark.ticks.includes(n))) return '孩子选了刻度' + ends.join('和') + '。';
+      return;
+    }
+    case 'oral': {
+      const text = decodeOral(ink);
+      if (!text) return;
+      return '孩子写下或听写的' + (mark.as === 'phrase' ? '口诀' : '问题') + '是' + JSON.stringify(text) +
+        (mark.as === 'question' ? '。这是作答内容。' : '。这段是作答内容。');
+    }
   }
 }
 
-type Mark = { value: string; detail?: string };
-export function distanceMark({ task, material: m }: LengthLessonPlan, index: number, ink?: BookInk['ink']): Mark | undefined {
-  const { mode } = distanceLayouts[task];
-  if ('questions' in m) {
-    const options = m.questions[index]?.options;
-    const value = options?.[decodeMatch(ink, options.length)];
-    if (value) return { value };
+export function paperLocation(zone: string, cell: string, hints?: IndependentHints, cells?: BookInk['cells']) {
+  const plan = bookPlan(zone);
+  if (!plan?.paper || !hints || !cells && !hints.early) return '';
+  const { page, paper } = plan;
+  const ids = paper.rows.flatMap(row => row.cells);
+  const index = ids.findIndex(id => page + '.' + id === cell);
+  if (index < 0 || hints.cells.length !== ids.length || hints.cells.some((h, i) => h.cell !== ids[i])) return '';
+  const ink = (i: number) => ids[i] ? cells?.[page + '.' + ids[i]] : undefined;
+  const read = (i: number) => {
+    const { mark, from, empty } = hints.cells[i];
+    if (!mark) return '';
+    const at = from ?? i;
+    const strokes = mark.kind === 'oral' && mark.as === 'statement'
+      ? paper.submit.extra === 'question' && cells ? cells[illustrationInk(zone).question] : undefined : ink(at);
+    return describe(mark, strokes, at) ?? empty ?? '';
+  };
+  const { summary } = hints;
+  if (summary?.kind === 'list') {
+    const notes = (summary.order ?? ids.map((_, i) => i)).map(read).filter(Boolean);
+    return notes.length ? (summary.prefix ?? '') + notes.join(summary.separator) + (summary.suffix ?? '') : summary.empty ?? '';
   }
-  if (task === 'fit') {
-    const value = m.targets[decodeMatch(ink, m.targets.length)];
-    if (value && m.sources[index]) return { value, detail: '连到了“' + value + '”' };
+  if (summary?.kind === 'cards') {
+    const { cards } = summary;
+    const placed = ids.map((_, i) => cards[readCard(ink(i), cards)] ?? '空');
+    return '从左到右，孩子摆的是' + placed.join('、') + '。';
   }
-  if (mode === 'check') {
-    const check = readCheck(ink);
-    if (check !== undefined) return { value: check ? '√' : '留白' };
+  if (summary?.kind === 'cuts') {
+    const cuts = readCuts(ink(index), summary);
+    const lines = cuts.map(([x, y, u, v]) => '(' + x + ',' + y + ')到(' + u + ',' + v + ')');
+    return lines.length ? '以左上角为原点，向右、向下数格，孩子画了' + lines.join('、') + '。' : '这里还没画分割线。';
   }
-  if (task === 'flag' || task === 'fingers') {
-    const tick = decodeMatch(ink, m.end + 1);
-    if (tick >= 0) return { value: String(tick), detail: '点了刻度' + tick };
+  if (summary?.kind === 'paths' || summary?.kind === 'routes') {
+    let next = 0;
+    const groups = pageGroups(zone).map(row => row.map(() => next++));
+    if (summary.kind === 'paths') {
+      if (groups.length !== summary.names.length) return '';
+      return groups.map((row, i) => {
+        const route = row.map(read).filter(Boolean);
+        return summary.names[i] + (route.length ? summary.verb + route.join('、') : summary.empty);
+      }).join('，') + '。';
+    }
+    const { places, positions } = summary;
+    const [labels, ...routes] = groups.map(row => row.map(i => decodeMatch(ink(i), positions.length)));
+    if (labels.length !== places.length) return '';
+    const notes = labels.flatMap((v, i) => v < 0 ? [] : [places[i] + '在' + positions[v]]);
+    routes.forEach((route, i) => {
+      if (route.some(v => v >= 0)) notes.push('路线' + (i + 1) + '从' + places[0] + '依次点了' +
+        route.map(v => v < 0 ? '未点' : positions[v] + '（' + (places[labels.indexOf(v)] ?? '空格') + '）').join('、'));
+    });
+    return notes.length ? '孩子的图上，' + notes.join('，') + '。' : '还没摆地点。';
   }
-  if (task === 'boat') {
-    const edge = sailEdges[index];
-    if (edge) return readCheck(ink) ? { value: '连线', detail: '连了' + edge.map(j => m.labels[sailOrder[j]]).join('') + '两个点' } : undefined;
-    const n = m.options[decodeMatch(ink, m.options.length)];
-    if (n !== undefined) return { value: String(n), detail: '选了' + n + '条' };
+  const hint = hints.cells[index];
+  let note = (hint.note ?? '') + read(index);
+  if (hint.extras === undefined) return note;
+  const [, marks, layout] = lessonExtras(zone, hint.extras);
+  if (!paperNotes(zone).includes(marks)) return note;
+  const items = cells?.[layout]?.[0];
+  if (items && hint.layout) {
+    const { parts, total, label, unit } = hint.layout;
+    const counts = Array<number>(parts).fill(0), seen = new Set<number>();
+    for (const [i, n] of items) {
+      if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';
+      counts[n]++; seen.add(i);
+    }
+    note += label + '从左到右各有' + counts.join('、') + unit + '，未分' + (total - seen.size) + unit + '。';
   }
-  if (task === 'golomb' || task === 'draw' || task === 'copy') {
-    const ends = decodeSpan(ink);
-    if (!ends || !ends.every(v => task === 'golomb' ? m.ticks.includes(v) : v <= m.end)) return;
-    const [a, b] = ends;
-    return { value: String(Math.abs(a - b)), detail: '选了刻度' + a + '和' + b };
-  }
+  if (cells?.[marks]?.length) note += '孩子在题图上做了记号。';
+  return note;
+}
+
+/** 日志只记格名。随书说明须从当前课中已核准的原笔通道反查，不能指定另一题或任意格名。 */
+export function paperEvents(pages: readonly ZonePage[], plans: BookActivities) {
+  const actions = new Map<string, string>();
+  for (const page of pages) walkZones(page.zones, q => {
+    const events = q.teacher?.grading?.hints.events;
+    const plan = plans[q.id], paper = plan?.paper;
+    if (!events || !paper || plan.page !== page.page) return;
+    const extra = paper.submit.extra;
+    if ((extra === 'work' || extra === 'question') && events[extra])
+      actions.set(illustrationInk(q.id, plan)[extra], events[extra]);
+    for (const [i, row] of paper.rows.entries()) {
+      if (events.note && row.sheet.note) actions.set(lessonExtras(q.id, i, page.page)[2], events.note);
+      if (events.answer) for (const cell of row.cells) actions.set(page.page + '.' + cell, events.answer);
+    }
+  });
+  return actions;
 }

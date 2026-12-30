@@ -47,8 +47,8 @@ import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
-import { illustrationField } from './illustration-ink.ts';
-import { paperPoint } from '../schema/book-squares.ts';
+import { paperEvents } from './journal/book-paper-location.ts';
+import { paperPoint, paperWorkCell } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
 import { proseContext, prosePlace, saidEnough, type ProsePlace } from './context/book-prose.ts';
 import type { AnswerSheet } from './journal/book-hand-in.ts';
@@ -646,8 +646,8 @@ export class Runner {
       if (strokes.some(st => st.some(([x, y]: number[]) => x < 0 || x > CELL_UNIT || y > CELL_UNIT))) {
         const current = lessonPage(await readLesson(ws, tutor, date, thread));
         if (current?.kind !== 'book' || current.id !== base || !current.notebook) return null;
-        const role = await withWritingActivities(ws.root, current.notebook.source, Number(id.split('.')[0]), () => illustrationField(id)?.role);
-        if (role !== 'keysWork') return null;
+        const allowed = await withWritingActivities(ws.root, current.notebook.source, Number(id.split('.')[0]), () => paperWorkCell(id));
+        if (!allowed) return null;
       }
       const edit = AnswerEditSchema.safeParse(b.edit).data;
       if (b.edit !== undefined && !edit) return null;
@@ -1064,7 +1064,12 @@ export class Runner {
         teacher.push(`最后一张附图是${q.label}的原照片局部。辨不清的数字请孩子读一遍。`);
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
-    const slate = withBookActivities(plans, () => slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) }), mathSource);
+    const slate = slateOf({
+      page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(),
+      ...(shot && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}),
+      ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}),
+      ...(mathSource && paper && { paperEvents: paperEvents(paper.zones, plans) }),
+    });
     return { slate, notes, told: notes.map((n) => n.id), boards, photoViewBox, ...(prose ? { prose } : {}) };
   }
 

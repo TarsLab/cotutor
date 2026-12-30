@@ -54,10 +54,6 @@ export function sort(set: Set, demo = 1) {
 export function voteSet({ items }: SortingMaterial['votes']): Set {
   return { item: 'dots', names: items.map(([name]) => name), ids: [], bins: items.map(([, n]) => range(n)) };
 }
-export function plotSpot(set: Set, i: number): Point {
-  const cols = set.ids.length > 12 ? 4 : 3, rows = Math.ceil(set.ids.length / cols);
-  return [30 + (i % cols + .5) * 320 / cols, 14 + (Math.floor(i / cols) + .5) * 308 / rows];
-}
 export function dotAt(p: Chart, col: number, row: number): Point {
   const size = p.set.ids.length ? 396 : 744;
   return [776 - size + (col + .5) * size / p.set.bins.length, 274 - row * (236 / (p.capacity - 1))];

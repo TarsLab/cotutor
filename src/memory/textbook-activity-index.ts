@@ -11,7 +11,7 @@ import { checkIndependentPaper, independentGradingProblem } from '../schema/book
 import { withBookActivities } from './textbook-activity-context.ts';
 import { operationCell } from '../schema/book-operations.ts';
 import { localMathBlank } from '../schema/book-lesson-ink.ts';
-import { answerKind, logicalCells, type CompiledActivity } from '../schema/book-activity.ts';
+import { logicalCells, type CompiledActivity } from '../schema/book-activity.ts';
 import { checkedActivity } from '../schema/book-illustration-source.ts';
 import { checkStage } from './textbook-stage.ts';
 import { followProblems, type FollowLayouts } from '../schema/book-follow.ts';
@@ -67,13 +67,10 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const grading = independentGradingProblem(paper, q.teacher.grading);
   if (grading) throw Error(q.id + '：' + grading);
   if (paper) withBookActivities({ [q.id]: plan }, () => {
-    const task = plan.layout === 'illustration' ? plan.task : undefined;
-    for (const { cells, blanks, work, oral } of paper.rows) {
+    // 操作格拥有写入权，必须与本代原题独立核对，不能只信随书脚本自己的声明。
+    for (const { cells, blanks } of paper.rows) {
       if (cells.some((id, i) => localMathBlank(blanks[i]) !== operationCell(q.id, id)))
         throw Error(q.id + '：独立答卷不能互换操作格和手写格');
-      if (work && task !== 'keys' || oral && (oral.cell === 'question' ? task !== 'cake'
-        : task !== 'cards' && answerKind(q.id, cells[oral.cell]) !== 'question'))
-        throw Error(q.id + '：独立答卷的列式或口述位置与原题不符');
     }
     plan.paper = paper;
   }, sourceId);

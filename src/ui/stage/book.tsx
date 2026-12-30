@@ -2666,7 +2666,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           paused={!!squarePaused} onOpen={setProseOpen} onDesk={setPaperDesk} onClose={closeProse}
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
-        {part && voice && !pad && lessonGuide ? <LessonGuide pending={!!pendingFollow} script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+        {part && voice && !pad && lessonGuide ? <LessonGuide loadPaper={geo.current?.loadPaper} pending={!!pendingFollow} script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           peek={area && guidePeek(area.script, part.start)} onWrite={writeHere} attempts={attempts}
           records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
             image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}
@@ -2697,7 +2697,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             </div> : null}
         </> : !canMark || !marks || phase !== 'ready' || readonly ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
-        {pad && writingZone && focusArea && paperCells ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
+        {pad && writingZone && focusArea && paperCells ? <LessonPaper loadPaper={geo.current?.loadPaper} key={writingZone} ref={groupEl} voice={voice}
           zone={writingZone} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           sizes={geo.current?.blankSizes?.[writingZone]} browse={browsePaper}
           start={pad.id} cells={paperCells} written={page?.kid.cells} grade={grades[writingZone]}

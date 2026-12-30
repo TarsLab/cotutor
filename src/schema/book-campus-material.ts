@@ -11,8 +11,6 @@ export const quarter = (n: number) => (n % 4 + 4) % 4;
 export const directionAt = (top: number, side: number) => directions[quarter(top + side)];
 export const sideOf = (top: number, direction: number) => quarter(direction - top);
 export const bodyOrder = [0, 2, 3, 1];
-export const bodyLabels = ['前面', '后面', '左面', '右面'];
-export const campusPosition = (i: number) => ['上', '中', '下'][Math.floor(i / 3)] + '排' + ['左', '中', '右'][i % 3] + '格';
 export const siteAt = (sites: CampusSite[], name: string) => sites.findIndex(site => site.name === name);
 
 // 仅认上下左右相邻格，不能把上一排末格和下一排首格当作相邻。

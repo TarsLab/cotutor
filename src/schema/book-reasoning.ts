@@ -3,7 +3,7 @@
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
 import { words, type Described } from './book-exercise-words.ts';
-import { checkDemos, withMaterial, type TaskMaterial } from './book-exercise-material.ts';
+import { checkDemos, withMaterial } from './book-exercise-material.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import type { ZoneRegion } from './zones.ts';
@@ -20,40 +20,6 @@ type Source = Extract<GuideActivity, { layout: 'reasoning' }>;
 export type Poster = Described<NonNullable<Source['poster']>>;
 export type Relay = NonNullable<Source['relay']>;
 export type Fingers = NonNullable<Source['fingers']>;
-
-// 两问共用同一批物品。第二问换排法，原题、教具和批改都由给出的行列换算。
-export function posterConditions({ rows, cols, newRows, words }: Poster) {
-  const { item, action, units: [unit], rows: [row] } = words;
-  return [
-    '要' + action + '一些' + item + '，如果每' + row + action + ' ' + cols + ' ' + unit + '，可以' + action + ' ' + rows + ' ' + row + '。',
-    '要' + action + ' ' + rows * cols + ' ' + unit + item + '，如果' + action + ' ' + newRows + ' ' + row + '，',
-  ];
-}
-// 两步题的卷首、答句和教具使用同一组名词。答卷只预印已知条件。
-export function reasoningWork(plan: TaskMaterial<'compare' | 'price' | 'transfer'>) {
-  if (plan.task === 'compare') {
-    const { students, each, more, words: { teams, item, unit, action } } = plan.material;
-    const [first, second] = teams, subject = unit + item;
-    return {
-      stem: first + '有 ' + students + ' 名同学，每人' + action + '了 ' + each + ' ' + subject + '，' +
-        first + action + '了多少' + subject + '？' + second + '比' + first + '多' + action + '了 ' + more + ' ' +
-        subject + '，' + second + action + '了多少' + subject + '？',
-      answers: teams.map(team => ({ label: team + action + '了', unit })),
-    };
-  }
-  if (plan.task === 'transfer') {
-    const { seats, cabins, perCar, words: { from, cabin, cabinUnit, to, vehicleUnit, passengers, unit } } = plan.material;
-    return {
-      stem: from + '每' + cabinUnit + cabin + '可坐 ' + seats + ' ' + unit + '，正好坐满 ' + cabins + ' ' + cabinUnit + cabin +
-        '。' + to + ' ' + perCar + ' ' + unit + '一' + vehicleUnit + '。这群' + passengers + '一共有多少' + unit +
-        '？要坐几' + vehicleUnit + to + '？',
-      answers: [{ label: '一共有', unit }, { label: '要坐', unit: vehicleUnit + to }],
-    };
-  }
-  return { stem: '', answers: [{ label: '一共需要', unit: plan.material.words.unit }] };
-}
-
-export const factStart = (a: number, b: number) => multiplicationFact(a, b).slice(0, 2);
 
 // 独立练习必须换题。跟学稿只核对示范板书，不从其中推测孩子要接的口诀或弯下的手指。
 export function publicReasoning(a: Source, script: BookExplanation) {

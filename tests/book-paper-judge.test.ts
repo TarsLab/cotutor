@@ -36,7 +36,7 @@ for (const requests of [[rows, image, image], [{ ...image, model: '自行选择'
   await assert.rejects(read(() => reply(requests), look));
 assert.equal(calls, 0);
 assert.deepEqual(await read(input => {
-  assert.doesNotMatch(JSON.stringify(input), /Buffer|image\/jpeg|家庭路径|测试/);
+  assert.doesNotMatch(JSON.stringify(input), /Buffer|image\/jpeg|家庭路径|测试|"hints"/);
   return reply(Object.hasOwn(input as object, 'replies') ? [image] : [rows]);
 }, look), [failed, failed]);
 assert.equal(calls, 1, '第二轮不能追加识图');

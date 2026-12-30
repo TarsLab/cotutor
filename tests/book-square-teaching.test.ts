@@ -1,5 +1,5 @@
 /** 用已编译的整页在开口瞬间核对操作证据和教师备课。只读教材，不能把演示当作一次交题。 */
-import { guides, PAGE_STARTS, sources } from './_book-current.ts';
+import { guides, PAGE_STARTS, sources, gradings } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -94,7 +94,7 @@ function guideSheet(id: string, withFollow = true): ZonePage {
   }));
   return { page, zones: [{
     id, kind, label: id, box: [0, 0, 800, 200],
-    teacher: { activity, teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
+    teacher: { activity, grading: gradings[id], teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
     regions: groups.flat().map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
     explanation: {
       methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },

@@ -5,7 +5,7 @@
 import type { IndependentPaper } from '../src/schema/book-independent.ts';
 
 export function handwritingPaper(groups: string[][]): IndependentPaper {
-  return { v: 1, rows: groups.map(cells => ({
+  return { v: 1, submit: { image: 'optional', widths: groups.map(() => 'wide'), roles: groups.flat().map(() => 'digits') }, rows: groups.map(cells => ({
     cells: cells.slice(), prompt: '在格里写一写。', lines: 1, blanks: cells.map(() => ({ label: '填写', kind: 'digits' })),
     sheet: { v: 1, id: 'sheet-test-handwriting', params: {} },
   })) };

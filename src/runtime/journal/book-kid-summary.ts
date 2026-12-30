@@ -3,6 +3,7 @@
  * 独立答卷已自带公开材料，这里只给原页留定位、选格、跟学入口和原笔分类，跟学画面另按触点取。
  */
 import type { CompiledActivity } from '../../schema/book-activity.ts';
+import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { shopping } from '../../schema/book-shop.ts';
 import type { ZonePage } from '../../schema/index.ts';
 import { practiceSummary } from './book-grade-rules.ts';
@@ -65,8 +66,28 @@ export function kidActivity(plan: CompiledActivity) {
   return { ...page, ...pageDetails(plan) };
 }
 
-export function kidPracticeSummary(pages: readonly ZonePage[], source?: string) {
+// 这里只投影编译后的公开对象。判据、识图提示和参考答案都不能影响孩子端答卷的摘要。
+export function paperDetail(plan: CompiledActivity) {
+  if (plan.paper) return { paper: plan.paper };
+  if (plan.layout === 'mathLesson' && plan.parts.some(p => Object.keys(p.sheet.params).length))
+    return { params: plan.parts.map(p => p.sheet.params) };
+}
+
+export function kidOutline(plan: CompiledActivity) {
+  const detail = paperDetail(plan);
+  if (!detail) return kidActivity(plan);
+  const paperKey = jsonDigest(detail);
+  if (plan.layout === 'mathLesson') {
+    return { ...plan, paperKey, parts: plan.parts.map(({ sheet, ...part }) => ({
+      ...part, sheet: { ...sheet, params: {} },
+    })) };
+  }
+  const { submit, jointGroups } = plan.paper!;
+  return { ...kidActivity(plan), paper: undefined, paperKey, paperIndex: { submit, jointGroups } };
+}
+
+export function kidPracticeSummary(pages: readonly ZonePage[], source?: string, deferPaper = false) {
   const summary = practiceSummary(pages, source);
-  const activities = Object.fromEntries(Object.entries(summary.activities).map(([id, plan]) => [id, kidActivity(plan)]));
+  const activities = Object.fromEntries(Object.entries(summary.activities).map(([id, plan]) => [id, deferPaper ? kidOutline(plan) : kidActivity(plan)]));
   return { ...summary, activities };
 }

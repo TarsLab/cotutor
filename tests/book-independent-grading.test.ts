@@ -32,12 +32,14 @@ const source = pack.content.source.sha256;
 const body = (id: string) => Buffer.from('() => "' + id + '"');
 const ref = (data: Buffer) => ({ bytes: data.length, sha256: hash(data) });
 const id = 'judge-private';
-const grading = IndependentGradingSchema.parse({ v: 1, id, ...ref(body(id)), keys: paper.rows.flatMap(r => r.cells.map(() => '教师专用')) });
+const grading = IndependentGradingSchema.parse({ v: 1, id, ...ref(body(id)), hints: q.teacher!.grading!.hints, keys: paper.rows.flatMap(r => r.cells.map(() => '教师专用')) });
 const teacher = q.teacher = ZoneFieldsSchema.shape.teacher.parse({ ...q.teacher, grading })!;
 for (const bad of [{ v: 2 }, { id: 'scene-week' }, { criteria: {} }, { bytes: 131073 }, { keys: [''] }])
   assert.ok(!IndependentGradingSchema.safeParse({ ...grading, ...bad }).success);
-assert.ok(!publicData({ surface: { grading: {} } }));
-assert.ok(!TeachingToolRefSchema.shape.params.safeParse({ grading: '教师专用' }).success);
+for (const name of ['grading', 'hints']) {
+  assert.ok(!publicData({ surface: { [name]: {} } }));
+  assert.ok(!TeachingToolRefSchema.shape.params.safeParse({ [name]: '教师专用' }).success);
+}
 const plan = () => compileActivity(page, q, sheet.printed, source);
 teacher.grading = undefined;
 assert.throws(plan, /缺少随书判据/);
@@ -70,7 +72,7 @@ const changed = scripts.map(s => s.id === id ? { ...s, bytes: s.bytes + 1 } : s)
 assert.throws(() => toolIndex(unit.id, pack, changed), /判据与脚本清单不符/);
 const tools = { scripts, indexes: [{ unit: unit.id, ...ref(index) }] };
 const release: GuideRelease = { v: 2, title: '合成', source, extractor: pack.content.extractor, revision: pack.content.revision,
-  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.34', tools };
+  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.35', tools };
 const dir = await mkdtemp(join(tmpdir(), 'cotutor-independent-'));
 try {
   await writeFile(join(dir, unit.sha256 + '.zones.json'), raw);

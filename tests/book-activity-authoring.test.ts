@@ -44,8 +44,8 @@ const source = {
   page: sheet.page, zone: id, anchor: guideAnchor(sheet, sheet.zones[0]),
   activity: { layout: 'arithmetic', expressions: [hit], groups: [[cell]], fields: [[0]], sequence: [0],
     heading: '算一算', badge: '6' },
-  grading: sampleGrading(['45']),
-  paper: { v: 1, rows: [{ cells: [cell], prompt: hit, lines: 1, blanks: [{ label: '得数', kind: 'digits' }],
+  grading: sampleGrading(['45'], [cell]),
+  paper: { v: 1, submit: { image: 'optional', widths: ['wide'], roles: ['digits'] }, rows: [{ cells: [cell], prompt: hit, lines: 1, blanks: [{ label: '得数', kind: 'digits' }],
     sheet: { v: 1, id: 'sheet-test-calc', params: {} } }] },
   feedback: { complete: '两步合起来算出来了。', retry: '再看看凑十后还要加几。' },
   prep: [{ method, goal: '凑十', when: '跨十困难', needs: '会分数', hint: '看个位', stop: '让孩子接着算' }],
@@ -122,12 +122,12 @@ for (const body of [
   { ...row, sheet: { ...row.sheet, judge: 'teacher-only' } },
   { ...row, crop: [1, 2, 3, 4], sheet: { ...row.sheet, draft: true } },
   { ...row, oral: { cell: 1, hint: '越界' } },
-]) assert.equal(IndependentPaperSchema.safeParse({ v: 1, rows: [body] }).success, false);
-const joined = IndependentPaperSchema.parse({ v: 1, whole: true, rows: [{ ...row,
+]) assert.equal(IndependentPaperSchema.safeParse({ ...paper, rows: [body] }).success, false);
+const joined = IndependentPaperSchema.parse({ v: 1, whole: true, submit: { image: 'full', widths: ['wide', 'wide'], roles: ['digits', 'digits'] }, rows: [{ ...row,
   cells: [cell, '另格'], blanks: [...row.blanks, ...row.blanks] }] });
 checkIndependentPaper(id, joined, [[cell], ['另格']]);
 assert.throws(() => checkIndependentPaper(id, joined, [['另格'], [cell]]), /格序/);
-assert.throws(() => checkIndependentPaper(id, { v: 1, rows: joined.rows }, [[cell], ['另格']]), /格序/);
+assert.throws(() => checkIndependentPaper(id, { ...joined, whole: undefined }, [[cell], ['另格']]), /格序/);
 const edit = structuredClone(zones);
 edit[0].zones[0].teacher!.teaching!.intent = '改过的备课';
 assert.equal(revision(zones), revision(edit));

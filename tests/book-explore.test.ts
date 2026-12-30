@@ -6,6 +6,7 @@ import { addStage } from './_book-layout.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ProgramFrameSchema } from '../src/schema/book-program.ts';
+import type { IndependentGrading } from '../src/schema/book-independent.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,7 @@ import { abacusAt, abacusFacts, abacusValue, beadCount, shiftBeads, type AbacusT
 import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/schema/book-explore-axis.ts';
 import { changeRod, countingStart, extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
-import { matchesDivisionPair, inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
+import { matchesDivisionPair, inequalityDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
@@ -79,11 +80,18 @@ function question(tool: ExploreTool) {
   };
 }
 function compile(q: ReturnType<typeof question>) {
-  const paper = q.activity.groups.length ? { v: 1, jointGroups: q.activity.parts.filter(p => p.slots.length).map(p => !!p.joint), rows: q.activity.groups.map(cells => ({
+  const paper = q.activity.groups.length ? { v: 1, submit: { image: 'full', widths: q.activity.groups.map(() => 'wide'),
+    roles: q.activity.groups.flat().map(() => 'digits') }, jointGroups: q.activity.parts.filter(p => p.slots.length).map(p => !!p.joint), rows: q.activity.groups.map(cells => ({
     cells, prompt: '装水果', lines: 1, blanks: cells.map(() => ({ label: '填写', kind: 'digits' })),
     sheet: { v: 1, id: 'sheet-collect', params: {} },
   })) } : undefined;
-  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify({ ...q, paper, grading: paper && sampleGrading(q.activity.keys.flatMap(r => r[0])) }) }]).content).pages as ZonePage[];
+  const grading: IndependentGrading | undefined = paper && sampleGrading(q.activity.keys.flatMap(r => r[0]), q.activity.groups.flat());
+  const slots = q.activity.parts.flatMap(p => p.slots);
+  if (grading) {
+    grading.hints.early = true;
+    grading.hints.cells.forEach((cell, i) => { cell.note = slots[i].label; });
+  }
+  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify({ ...q, paper, grading }) }]).content).pages as ZonePage[];
 }
 const changed = question({ ...column, total: 37 });
 assert.throws(() => compile(changed), /试商/);
@@ -156,11 +164,6 @@ assert.deepEqual(inequalityDigits('891>8_0'), [...'0123456789']);
 assert.deepEqual(inequalityDigits('_013<3010'), ['1', '2']);
 assert.deepEqual(inequalityDigits('_0>1_'), []);
 assert.deepEqual(inequalityDigits('409<40_'), []);
-assert.equal(orderedDigits('2、1，０'), '0、1、2');
-assert.equal(orderedDigits('2 0和1'), '0、1、2');
-assert.notEqual(orderedDigits('1、1、2'), '0、1、2');
-assert.notEqual(orderedDigits('0、2'), '0、1、2');
-assert.equal(orderedDigits('0+1+2'), undefined);
 const missing = question({ kind: 'clues', cards: ['积十五', '余二'] });
 const part = missing.activity.parts[0];
 Object.assign(part, { lines: undefined, divisionBlanks: ['_', '_', '17', '15', '2'] });

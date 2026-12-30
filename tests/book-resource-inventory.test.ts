@@ -32,11 +32,11 @@ try {
   const upper = 'books/小学/数学/示例/上册/first/units/u/questions/';
   const lower = 'books/小学/数学/示例/下册/second/units/u/questions/';
   const activity = { layout: 'multiples', groups: [['甲', '乙', '丙', '丁'], ['戊']], lines: [['甲', '乙', '丙', '丁']] };
-  const paper = { v: 1, whole: true, rows: [row('甲', '戊')] };
+  const paper = { v: 1, whole: true, submit: { image: 'full', widths: ['wide', 'wide'], roles: ['digits', 'digits'] }, rows: [row('甲', '戊')] };
   write(upper + 'table.json', { activity, paper });
   write(upper + 'watch.json', { activity: { layout: 'relations', groups: [] } });
   write(lower + 'cards.json', { activity: { layout: 'explore', groups: [['甲'], ['乙', '丙']] },
-    paper: { v: 1, rows: [row('甲'), row('乙', '丙')] } });
+    paper: { v: 1, submit: { image: 'full', widths: ['wide', 'wide'], roles: ['digits', 'digits', 'digits'] }, rows: [row('甲'), row('乙', '丙')] } });
   write(lower + 'lesson.json', { activity: { layout: 'mathLesson', groups: [['甲']], judges: [{ id: 'judge' }],
     parts: [{ tool: { ref: { id: 'guide' } }, sheet: { v: 1, id: 'paper-other' }, blanks: [{}] }] } });
   git('init', '-q');

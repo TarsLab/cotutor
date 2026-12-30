@@ -13,7 +13,9 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { pageGroups, pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { paperEvents } from '../src/runtime/journal/book-paper-location.ts';
+import { illustrationInk } from '../src/schema/book-illustration.ts';
+import { paperWorkCell, pageGroups, pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { PIANO_WORK, PIANO_MARKS, SQUARES_MARKS } from './_book-page76.ts';
 import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
 import { gradeSquares } from './_book-judge.ts';
@@ -63,6 +65,19 @@ assert.deepEqual(rules.map(r => [...r.answers.values()].join(' ')), [
   '14 35 42 40 28 49 24 64 21 42 40 32', '49 35', '32 32 25', '3 6 5 6 7', '28 35 42 49 56 48 40 32 24 16 8',
 ]);
 const [facts, keys, grids, groups, jumps] = rules;
+const actions = paperEvents([sheet], activities);
+assert.match(actions.get(PIANO_WORK)!, /答题纸/);
+assert.match(actions.get(SQUARES_MARKS)!, /方格图/);
+assert.ok(paperWorkCell(PIANO_WORK));
+for (const id of [PIANO_MARKS, SQUARES_MARKS, illustrationInk(grids.zone).work, ...keys.answers.keys()])
+  assert.equal(paperWorkCell(id), false, id);
+// 允许另一种卷面另附演算，不把原题的格名、描述或权限一并借出。
+const other = '新增演算';
+const copy = { ...activities[facts.zone], paper: activities[keys.zone].paper };
+withBookActivities({ [other]: copy }, () => {
+  assert.ok(paperWorkCell(illustrationInk(other).work));
+  assert.equal(paperWorkCell(PIANO_WORK), false);
+});
 
 function open(source = 'a', pages = [81]) {
   let lesson = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
@@ -286,6 +301,14 @@ async function run() {
   const changedSheet = structuredClone(sheet);
   changedSheet.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0].text = '15';
   assert.deepEqual(squareRule(changedSheet, facts.zone)?.answers, facts.answers);
+  const hints = changedSheet.zones[0].teacher!.grading!.hints;
+  hints.cells[0].note = '换个说法问孩子。';
+  hints.events = { answer: '补写了算式' };
+  assert.equal(squareRule(changedSheet, facts.zone)?.edition, facts.edition);
+  const before = hints.cells[0].read;
+  hints.cells[0].read = '按另一种格型转写';
+  assert.notEqual(squareRule(changedSheet, facts.zone)?.edition, facts.edition);
+  hints.cells[0].read = before;
   changedSheet.zones[0].teacher!.grading!.keys[0] = '15';
   const revised = squareRule(changedSheet, facts.zone)!;
   assert.deepEqual(await pilot.grade(revised), { passed: [], medal: false });

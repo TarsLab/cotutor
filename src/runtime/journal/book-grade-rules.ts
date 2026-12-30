@@ -3,21 +3,17 @@
  * 题面和私有判据共同确定凭据。这里不从示范反推答案，也不执行随书脚本。
  */
 import type { AnswerBases } from '../../schema/book-answer.ts';
-import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { productRows } from '../../schema/book-connections.ts';
-import { operationPaper, paperFieldIds, linkPaper } from '../../schema/book-operations.ts';
+import { paperFieldIds, linkPaper } from '../../schema/book-operations.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
-import { mathLessonPlan, usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, reasoningPlan, type CompiledActivity } from '../../schema/book-activity.ts';
+import { mathLessonPlan, hasQuestionPair, bookPlan, type CompiledActivity } from '../../schema/book-activity.ts';
+import { illustrationInk } from '../../schema/book-illustration.ts';
 import { count } from '../../schema/book-lesson-story.ts';
 import { dependsOnRow } from '../../schema/book-row-check.ts';
 import { pageGroups, pageNumber, pageZones, paperNote, paperPrompt, SQUARES_SOURCE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
-import { divisionPlan } from '../../schema/book-division.ts';
-import { illustrationTask } from '../../schema/book-illustration.ts';
 import { checkedActivity } from '../../schema/book-illustration-source.ts';
-import { illustrationField } from '../illustration-ink.ts';
 import { CELL_UNIT, teachingProblems, walkZones, zoneRegions, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
 export type SquareRule = {
@@ -86,37 +82,10 @@ export function gradingRows(zone: string) {
   return rows;
 }
 
-/** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
-export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
-  const current = bookPlan(zone);
-  if (current?.layout === 'explore' || current?.layout === 'mathLesson') return current.groups.map(() => 'wide');
-  const connection = connectionPlan(zone);
-  const practice = practicePlan(zone);
-  const relation = relationPlan(zone);
-  if (relation) return relation.groups.map(() => relation.model.kind === 'family' || relation.model.kind === 'split' ? 'square' : 'wide');
-  if (isQuestionPlan(practice)) return practice.groups.map(row => row.length === 2 ? 'long' : 'wide');
-  if (practice) return practice.groups.map((row, i) => practice.task === 'classify' ||
-    practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
-  if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
-  const illustration = illustrationTask(zone);
-  if (operationPaper(zone) || linkPaper(zone) || illustration === 'cake' || illustration === 'keys') return [];
-  const length = lengthLessonPlan(zone);
-  if (length) return length.groups.map(row => answerKind(zone, row[0]) === 'unit' ||
-    ['meter', 'cut', 'recall'].includes(length.task) ? 'wide' : 'square');
-  const campus = campusPlan(zone);
-  if (campus) return campus.groups.map(() => 'square');
-  const sorting = sortingPlan(zone);
-  if (sorting) return sorting.groups.map(group => dependsOnRow(zone, group[0]) ? 'long' : 'wide');
-  const times = timesLessonPlan(zone);
-  if (times) return times.groups.map(() => ['signs', 'trays', 'cats', 'peaches', 'apples', 'table'].includes(times.task) ? 'square' : 'wide');
-  const share = sharingLessonPlan(zone);
-  if (share) return share.groups.map(() => share.task === 'operators' || share.task === 'stools' ? 'square' : 'wide');
-  if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
-  const plan = divisionPlan(zone);
-  if (plan?.layout === 'game' || activityPlan(zone)?.layout === 'dotFacts') return ['long'];
-  // 口诀的整句横线单独放大，口诀里的括号与商都是小格。
-  if (plan?.layout === 'array') return ['square'];
-  return gradingRows(zone).map(group => group.every(id => answers.get(id)?.length === 1) ? 'square' : 'wide');
+// 格宽属于公开的书写要求。改变基准答案时，原页和放大格不能跟着改变。
+export function blankSizes({ zone }: SquareRule): BlankSize[] {
+  const plan = bookPlan(zone);
+  return plan?.paper?.submit.widths ?? plan?.groups.map(() => 'wide') ?? [];
 }
 
 /** 只下发本课通过核对的题面。纯跟学有入口但没有答格，答案、讲评和逐问备课均留在服务端。 */
@@ -139,9 +108,11 @@ export function questionAt(n: number, cell: string) {
 
 /** 修改附页算式、口述问题或行内任一空，撤回依赖它的全部凭据。演算草稿和圈画不参与。 */
 export function receiptCells(n: number, key: string) {
-  const field = illustrationField(key);
-  if (field && (field.role === 'keysWork' || field.role === 'question') && pageNumber(field.zone) === n)
-    return gradingRows(field.zone)[0];
+  for (const id of pageZones(n)) {
+    const extra = bookPlan(id)?.paper?.submit.extra;
+    if ((extra === 'work' || extra === 'question') && illustrationInk(id)[extra] === key)
+      return gradingRows(id)[0];
+  }
   const zone = questionAt(n, key);
   if (zone && dependsOnRow(zone)) return gradingRows(zone).find(g => g.includes(key))!;
   return [key];
@@ -186,7 +157,11 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const ids = gradingRows(zone).flat();
   if (ids.length !== expected.length) return;
   const { activity, grading, feedback } = q.teacher!;
-  const judges = activity?.layout === 'mathLesson' ? activity.judges : grading;
+  // 提问措辞与动作日志不影响核对。教师定位表只有实际送给转写的列参加凭据计算。
+  const judges = activity?.layout === 'mathLesson' ? activity.judges : grading && {
+    ...grading, hints: { direction: grading.hints.direction,
+      cells: grading.hints.cells.map(({ cell, read, position, suffix }) => ({ cell, read, position, suffix })) },
+  };
   if (!judges) return;
   // 公开题面、分组、私有判据和多解表一起决定凭据。换判据后保留笔迹，重新批改。
   const edition = jsonDigest(activity?.layout === 'explore' ? [config, judges, activity.keys] : [config, judges]);
@@ -205,18 +180,19 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const operation = !expected, full = expected ?? [];
   const complete = !!full.length && fields?.length === full.length;
   const plan = bookPlan(rule.zone);
-  if (operation ? !!fields : plan && usesFullPaper(plan.layout) && !complete) return;
+  const spec = plan?.paper?.submit;
+  if (operation ? !!fields : (plan?.layout === 'mathLesson' || spec?.image === 'full') && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;
   if (groups.some(g => hasQuestionPair(rule.zone, g[0]) && !g.every(id => cells.has(id)))) return;
   if ((fields || operation) && items.some((s, i) => s.cell !== selected[i])) return;
-  // 自拟问题要连同答数交，琴键题要看完整的算式和答句。
-  if (wholeGroup(rule.zone) && selected.length !== all.length &&
-      (!complete || illustrationTask(rule.zone) === 'keys')) return;
-  // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
-  if (linkPaper(rule.zone) && fields?.length) return;
-  if (fields && !linkPaper(rule.zone)) {
+  // 自拟问题要连同答数交，附卷列式要看完整的算式和答句。
+  if ((wholeGroup(rule.zone) || spec?.extra === 'work') && selected.length !== all.length &&
+      (!complete || spec?.extra === 'work')) return;
+  // 整图交卷不能缺图或伪造书写框。其余题面保留空格和已通过的原笔。
+  if (spec?.image === 'unmarked' && fields?.length !== 0) return;
+  if (fields && spec?.image !== 'unmarked') {
     if (!complete || fields.some((f, i) => f.cell !== full[i]) ||
         new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
   }
@@ -228,9 +204,9 @@ export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {
 }
 
 export function squareInputs({ zone }: SquareRule, work?: BookInk['ink'], oral?: string) {
-  const task = illustrationTask(zone);
-  if (task === 'keys') return !!work?.length && oral === undefined;
+  const extra = bookPlan(zone)?.paper?.submit.extra;
+  if (extra === 'work') return !!work?.length && oral === undefined;
   if (work) return false;
-  if (oral === undefined) return task !== 'cake';
-  return (task === 'cards' || task === 'cake') && oral.length <= 180 && !!oral.trim();
+  if (oral === undefined) return extra !== 'question';
+  return (extra === 'spoken' || extra === 'question') && oral.length <= 180 && !!oral.trim();
 }

@@ -2,7 +2,7 @@
 import type { PackedZone, ZonePack } from './zone-pack.ts';
 
 export const SHEET_MIN_VERSION = '0.6.32';
-export const INDEPENDENT_MIN_VERSION = '0.6.34';
+export const INDEPENDENT_MIN_VERSION = '0.6.35';
 
 export function packAnswerMinimum(packs: readonly ZonePack[]) {
   function hasPaper(zone: PackedZone): boolean {

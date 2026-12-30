@@ -1,6 +1,7 @@
 /**
  * 人教二年级整册只由家庭首页唤醒。独立临时家庭和回环服务，验证空册与纯分块两种首装路径，
- * 逐题核验独立项目的跟学教具绑定，再演练一次只改 JS、一次只改普通讲词、下载中断、离线冷启和运行异常恢复。
+ * 逐题核验独立项目的跟学教具和答卷绑定，再演练只改 JS、只改普通讲词、下载中断、离线冷启和运行异常恢复。
+ * 设 PLAYWRIGHT_CORE 时请先构建舞台并安装 WebKit，二下另用 CHROME_BIN 回放离线录音。
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -10,6 +11,7 @@ import { bookMember } from './_book-guide-member.mjs';
 import { offlineBook, guideSound } from './_book-guide-offline.mjs';
 import { probeDir } from './_guard.mjs';
 import { mixedApi, playPrograms } from './_mixed-book-probe.mjs';
+import { checkPaperStage } from './_lower-paper-stage.mjs';
 import { pageService } from './_page-service.mjs';
 import { memberCompatible } from '../src/schema/member.ts';
 import { PACKAGE_VERSION } from '../src/app/cli/skeleton.ts';
@@ -17,6 +19,7 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { activeZoneDir, installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { isGuideBlocked } from '../src/memory/textbook-guide-safety.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { withBookActivities, lessonActivities } from '../src/memory/textbook-activities.ts';
 import { gradeSquares, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
@@ -64,10 +67,27 @@ async function installedGrading({ root, ws }, release) {
 async function checkPapers(request, b, generation, release, dir) {
   let papers = 0, rows = 0, fields = 0;
   const seen = new Set();
+  const pages = new Map();
   for (const { zone: id, page, sha256 } of questions(release)) {
     const { teacher } = JSON.parse(readFileSync(join(dir, 'questions', sha256 + '.json')));
     if (!teacher.paper) continue;
     papers++;
+    if (!pages.has(page)) {
+      const summary = await request('kid/textbook/lines', { b, generation, p: page, summary: 1 });
+      assert.equal(summary.generation, generation);
+      for (const item of Object.values(summary.activities)) assert.equal(item.paper, undefined, '原页不带整卷');
+      pages.set(page, summary.activities);
+    }
+    const { paperKey: key } = pages.get(page)[id];
+    assert.match(key, /^[0-9a-f]{64}$/);
+    const detail = changes => request('kid/textbook/paper', { b, generation, page, id, key, ...changes });
+    const current = await detail();
+    assert.equal(jsonDigest(current), key, id + ' 按题读取的答卷摘要不符');
+    assert.deepEqual(current, { paper: teacher.paper }, id + ' 只下发签名卷面');
+    if (papers === 1) {
+      for (const changes of [{ key: '0'.repeat(64) }, { page: page + 1 }, { id: 'missing' }, { generation: 'missing' }])
+        await assert.rejects(detail(changes), /paper 404/);
+    }
     const ref = release.tools.scripts.find(s => s.id === teacher.grading.id);
     assert.equal(ref.sha256, teacher.grading.sha256);
     assert.equal(ref.bytes, teacher.grading.bytes);
@@ -99,7 +119,7 @@ async function checkPapers(request, b, generation, release, dir) {
   }
   const upper = release.source === SQUARES_SOURCE;
   assert.deepEqual([papers, rows, fields], upper ? [233, 289, 1604] : [207, 509, 817]);
-  console.log('断网逐题核对随书作答授权、缓存及越界拒绝通过', { papers, rows, fields });
+  console.log('断网逐题核对原页摘要、签名卷面、作答授权、缓存及越界拒绝通过', { pages: pages.size, papers, rows, fields });
 }
 
 async function checkClues(request, file, generation, release) {
@@ -214,6 +234,7 @@ export async function check([pdf, base, script, line, basic], keys) {
       await request('kid/home');
       await service.guideIdle();
       assert.equal(active(), generation);
+      if (process.env.PLAYWRIGHT_CORE) await checkPaperStage(current, first, generation);
       await checkPapers(request, file, generation, first, base);
       await installedGrading(current, first);
       assert.equal(service.offlineFetches, 0);
@@ -308,6 +329,7 @@ export async function check([pdf, base, script, line, basic], keys) {
     await service.guideIdle();
     assert.equal(active(), latest);
     await checkClues(request, file, latest, third);
+    if (process.env.PLAYWRIGHT_CORE) await checkPaperStage(current, third, latest);
     await checkPapers(request, file, latest, third, line);
     await installedGrading(current, third);
     const play = [];

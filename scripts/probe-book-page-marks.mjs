@@ -1,6 +1,7 @@
 /**
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-page-marks.mjs <数学二上.pdf> [数学三上.pdf]
  * 第二个参数改为 --memory [--no-scroll] 时，在同一课内连续跑 3 × 50 轮，输出逐行 JSON。
+ * 加 --paced 使每题至少 700 毫秒。--no-open 只滚动，配合 --no-scroll 测静置对照，均按同样节奏。
  * 在临时家庭走真实课页、补卷和笔迹接口。单元包不含脚本正文，按当前题稿和槽位在本机供件。
  * 直接从原书末格进入整式、切题、转屏、重进，核对回显。可另验三上逐行自评。只写模拟笔迹，不提交批改。
  */
@@ -83,7 +84,11 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
     if (memory) {
       const { measureBook } = await import('./_book-memory.mjs');
-      await measureBook({ playwright, page, enter, tools, scroll: !process.argv.includes('--no-scroll') });
+      const flags = process.argv.slice(4);
+      for (const arg of flags) assert.ok(['--no-scroll', '--no-open', '--paced'].includes(arg), '未知长测参数 ' + arg);
+      const open = !flags.includes('--no-open');
+      const stepMs = !open || flags.includes('--paced') ? 700 : 0;
+      await measureBook({ playwright, page, enter, tools, scroll: !flags.includes('--no-scroll'), open, stepMs });
       assert.deepEqual(errors, []);
       return;
     }

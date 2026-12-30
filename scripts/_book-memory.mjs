@@ -8,15 +8,17 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
-const questions = [['76-1.2', '.bk-page-field'], ['85-1', '[data-leaf="0"]'], ['89-4', '.bk-cut-boards svg']];
+export const questions = [['76-1.2', '.bk-page-field'], ['85-1', '[data-leaf="0"]'], ['89-4', '.bk-cut-boards svg']];
 const digest = async () => createHash('sha256').update(await readFile(new URL('../dist/stage/stage.js', import.meta.url))).digest('hex');
 
-async function exercise({ zone, selector, scroll }) {
+// 固定间隔时两台设备复用同一段操作。未开卷的一组也测入口位置、等待相同时间并检查原页。
+export async function exercise({ zone, selector, scroll, open, stepMs }) {
+  const start = performance.now();
   const win = document.querySelector('#st-frame').contentWindow, doc = win.document;
   const { entries, papers } = window.bookProbe;
   const pen = doc.querySelector('.bk-page-pencil[data-zone="' + zone + '"]');
+  const bounds = pen.getBoundingClientRect();
   if (scroll) {
-    const bounds = pen.getBoundingClientRect();
     doc.querySelector('.bk-view').dispatchEvent(new win.WheelEvent('wheel', {
       deltaY: bounds.y + bounds.height / 2 - win.innerHeight / 2, bubbles: true, cancelable: true,
     }));
@@ -32,17 +34,27 @@ async function exercise({ zone, selector, scroll }) {
   await sleep(320);
   const rect = pen.getBoundingClientRect();
   if (scroll && (rect.bottom <= 0 || rect.top >= win.innerHeight || !rect.height)) throw Error('题目不在视窗内 ' + zone);
-  pen.click();
-  await until(() => doc.querySelector('.bk-lesson-paper[data-zone="' + zone + '"] ' + selector));
-  if (pen.getClientRects().length) throw Error('开卷后原页仍可见');
-  const paper = doc.querySelector('.bk-lesson-paper');
-  papers.push(new WeakRef(paper));
-  await sleep(180);
-  paper.querySelector('.bk-page-close').click();
-  await until(() => !doc.querySelector('.bk-lesson-paper'));
+  if (scroll) {
+    if (Math.abs(bounds.y - rect.y) < 1) throw Error('题目没有移动 ' + zone);
+    window.bookProbe.moves++;
+  } else if (Math.abs(bounds.y - rect.y) > 1) throw Error('原位组出现移动 ' + zone);
+  if (open) {
+    pen.click();
+    await until(() => doc.querySelector('.bk-lesson-paper[data-zone="' + zone + '"] ' + selector));
+    if (pen.getClientRects().length) throw Error('开卷后原页仍可见');
+    const paper = doc.querySelector('.bk-lesson-paper');
+    papers.push(new WeakRef(paper));
+    await sleep(180);
+    paper.querySelector('.bk-page-close').click();
+    await until(() => !doc.querySelector('.bk-lesson-paper'));
+  } else if (doc.querySelector('.bk-lesson-paper')) throw Error('意外开卷 ' + zone);
   const current = [...doc.querySelectorAll('.bk-page-pencil,.bk-page-number')];
   if (!pen.getClientRects().length || current.length !== entries.length ||
       current.some((el, i) => el !== entries[i].deref())) throw Error('原页入口改变 ' + zone);
+  if (Math.abs(pen.getBoundingClientRect().y - rect.y) > 1) throw Error('收卷后位置改变 ' + zone);
+  const elapsed = performance.now() - start;
+  if (stepMs > elapsed) await sleep(stepMs - elapsed);
+  return Math.round(elapsed);
 }
 
 function inspect() {
@@ -56,7 +68,7 @@ function inspect() {
     pixels: pixels(canvases), basePixels: pixels(pages), pages: pages.length,
     sharp: sharp ? [sharp.width, sharp.height] : null,
     viewport: [innerWidth, innerHeight, devicePixelRatio],
-    live: window.bookProbe.papers.filter(r => r.deref()).length, tracked: window.bookProbe.papers.length,
+    moves: window.bookProbe.moves, live: window.bookProbe.papers.filter(r => r.deref()).length, tracked: window.bookProbe.papers.length,
   };
 }
 
@@ -72,7 +84,7 @@ function detached() {
   };
 }
 
-export async function measureBook({ playwright, page, enter, tools, scroll }) {
+export async function measureBook({ playwright, page, enter, tools, scroll, open, stepMs }) {
   // Playwright 没有公开的 WebKit 内存会话。仅此探针使用本机进程内接口。
   const session = playwright._toImpl?.(page)?._delegate?._session;
   if (!session) throw Error('需要可读取 WebKit 检查器的本地 playwright-core，已验证 1.47.2');
@@ -81,9 +93,12 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   let latest, peak = 0, gc = 0, high = 0;
   let previous, maxGapMs = 0, baseline;
   const log = (type, data = {}) => console.log(JSON.stringify({ ms: Math.round(performance.now() - start), type, ...data }));
-  const check = async (type, index) => {
+  const check = async (type, index, actions) => {
     const state = await page.evaluate(inspect);
-    log(type, { index, workers, calls: tools.length, ...state });
+    log(type, { index, workers, calls: tools.length, actions, ...state });
+    const steps = (type === 'round' ? index : 150) * questions.length;
+    assert.equal(state.moves, scroll ? steps : 0);
+    assert.equal(state.tracked, open ? steps : 0);
     assert.equal(pressure, 0, '收到内存压力事件，停止长测');
     assert.ok(high <= 1.3 * 1024 ** 3, '检查器总量超过 1.3 GiB，停止长测');
     assert.ok(previous !== undefined && performance.now() - previous < 3400 && maxGapMs < 3400, '内存采样中断');
@@ -115,7 +130,7 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
     if (collection.type === 'full') gc++;
     log('gc', { kind: collection.type });
   });
-  log('start', { sha256, scroll, webkit: page.context().browser().version() });
+  log('start', { sha256, scroll, open, stepMs, webkit: page.context().browser().version() });
   await session.send('Runtime.disable');
   await session.send('Heap.enable');
   await session.send('Memory.enable');
@@ -125,7 +140,7 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   const count = await page.evaluate(() => {
     const doc = document.querySelector('#st-frame').contentDocument;
     const entries = [...doc.querySelectorAll('.bk-page-pencil,.bk-page-number')].map(el => new WeakRef(el));
-    window.bookProbe = { entries, papers: [], documentRef: new WeakRef(doc) };
+    window.bookProbe = { entries, moves: 0, papers: [], documentRef: new WeakRef(doc) };
     return entries.length;
   });
   assert.ok(count > 0);
@@ -136,11 +151,12 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   previous = undefined;
   maxGapMs = 0;
   for (let i = 1; i <= 150; i++) {
-    for (const [zone, selector] of questions) await page.evaluate(exercise, { zone, selector, scroll });
+    const actions = [];
+    for (const [zone, selector] of questions) actions.push(await page.evaluate(exercise, { zone, selector, scroll, open, stepMs }));
     await wait(400);
-    assert.equal(tools.length, i * questions.length);
-    assert.deepEqual(tools.slice(-3), questions.map(q => q[0]));
-    await check('round', i);
+    assert.equal(tools.length, open ? i * questions.length : 0);
+    if (open) assert.deepEqual(tools.slice(-questions.length), questions.map(q => q[0]));
+    await check('round', i, actions);
     if (i % 50 === 0) {
       assert.ok(peak > 0, '本周期没有内存采样');
       log('cycle', { index: i / 50, peakBytes: peak, lastBytes: latest, fullCollections: gc });
@@ -163,7 +179,7 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   log('detached', released);
   assert.equal(released.frameCount + released.boards + released.children + released.canvas, 0, '退课未拆空舞台');
   assert.ok(samples > 0);
-  assert.equal(tools.length, 150 * questions.length);
+  assert.equal(tools.length, open ? 150 * questions.length : 0);
   assert.equal(workers, 0);
   assert.equal(pressure, 0);
   assert.equal(await digest(), sha256);

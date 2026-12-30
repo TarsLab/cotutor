@@ -128,4 +128,15 @@ else if (tool.get('homeworkExample') === '1') {
   void import('./homework-example.tsx').then(({ HomeworkExample }) => {
     createRoot(document.getElementById('root')!).render(<HomeworkExample />);
   }, () => window.parent.postMessage({ source: STAGE_SOURCE, type: 'exampleError' }, location.origin));
-} else createRoot(document.getElementById('root')!).render(<App />);
+} else {
+  const root = createRoot(document.getElementById('root')!);
+  // 移除 iframe 只会让页面离场，未必会卸载组件。真正离开时同步解绑监听、停配音和作答任务。
+  // 往返缓存还会把课页整体交还，不能拆掉；原书画布在捕获阶段先行释放。
+  function leave(event: PageTransitionEvent) {
+    if (event.persisted) return;
+    window.removeEventListener('pagehide', leave);
+    root.unmount();
+  }
+  window.addEventListener('pagehide', leave);
+  root.render(<App />);
+}

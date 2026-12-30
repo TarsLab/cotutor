@@ -19,7 +19,6 @@ function cancelExpiry() {
   if (idleTimer === undefined) return;
   window.clearTimeout(idleTimer);
   idleTimer = undefined;
-  window.removeEventListener('pagehide', expire);
 }
 function expire() {
   cancelExpiry();
@@ -31,7 +30,10 @@ function retire(lane: Lane) {
   window.clearTimeout(lane.timer);
   lane.job = undefined;
   lane.worker.terminate();
-  if (!lanes.size) cancelExpiry();
+  if (!lanes.size) {
+    cancelExpiry();
+    window.removeEventListener('pagehide', expire);
+  }
 }
 function failed(lane: Lane) {
   const job = lane.job;
@@ -42,6 +44,8 @@ function failed(lane: Lane) {
 function newLane() {
   const worker = programWorker();
   const lane: Lane = { worker };
+  // 退课时 React 在 pagehide 内收起最后一行。此时才开始监听会错过同一次离场。
+  if (!lanes.size) window.addEventListener('pagehide', expire);
   lanes.add(lane);
   worker.onmessage = ({ data }) => {
     const job = lane.job;
@@ -90,7 +94,6 @@ export function paperSession<Input extends object, Frame extends object>(
     for (const lane of lanes) if (lane.job) retire(lane);
     if (!lanes.size) return;
     idleTimer = window.setTimeout(expire, 8000);
-    window.addEventListener('pagehide', expire);
   }, { once: true });
   return (input: Input, opening: boolean, done: (frame?: Frame, invalid?: boolean) => void) => {
     if (signal.aborted) return false;

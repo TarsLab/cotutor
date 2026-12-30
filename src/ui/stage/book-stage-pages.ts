@@ -67,9 +67,10 @@ export function useBookPages({
       const cv = sharp.current;
       if (cv) cv.width = cv.height = 0;
     };
-    window.addEventListener('pagehide', leave);
+    // main.tsx 在冒泡阶段卸载 React。先归还像素，此时画布 ref 还指向原页。
+    window.addEventListener('pagehide', leave, true);
     return () => {
-      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pagehide', leave, true);
       stop();
     };
   }, [geo, sharp, readonly]);
@@ -240,7 +241,10 @@ export function useBookPages({
       const host = paper.current;
       if (!host) return;
       // 换了一页:旧的页拿掉(目录上按着的那一行也是)
-      for (const old of Array.from(host.querySelectorAll('.bk-page'))) old.remove();
+      for (const old of Array.from(host.querySelectorAll<HTMLCanvasElement>('canvas.bk-page'))) {
+        old.width = old.height = 0;
+        old.remove();
+      }
       tocShow(null, 'press');
       for (const sh of sheets) {
         const cv = document.createElement('canvas');

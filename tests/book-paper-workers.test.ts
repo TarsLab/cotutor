@@ -153,6 +153,17 @@ window.dispatchEvent(new Event('pagehide'));
 assert.ok(parked.terminated);
 assert.equal(timers.size, 0);
 
+// 退课时页面根先卸载仍开着的卷，最后一个空闲 Worker 不能再等八秒。
+const unmount = new AbortController();
+window.addEventListener('pagehide', () => unmount.abort(), { once: true });
+paperSession('open', unmount.signal, () => ({}), 10)({}, true, done);
+const active = workers.at(-1)!;
+active.send('{}');
+assert.ok(!active.terminated);
+window.dispatchEvent(new Event('pagehide'));
+assert.ok(active.terminated);
+assert.equal(timers.size, 0);
+
 // 拖动未完成时连续播放只取最新输入，已恢复的局面和最后的交互结果均须保留。
 const seen: unknown[] = [];
 const view = toolRuntime('view', { params: {}, view: 'page' }, 'paper', frame => seen.push(frame.state),

@@ -255,18 +255,23 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
     const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
     return data.some((v, i) => i % 4 === 3 && v && data[i - 1] < 200);
   }), '高清层须保留原页图文');
-  // 往返缓存保留原画布。真正移除舞台时检查像素已经释放，只把数值交给首页，避免持有旧文档。
+  // 往返缓存保留原画布。真正移除舞台时既要清空画布，也要卸载 React。
+  // 保存离场前的画布引用，避免卸载后查询不到节点导致像素检查误通过。
   assert.ok(await view.evaluate(() => {
     const pages = [...document.querySelectorAll('canvas.bk-page,canvas.bk-sharp')];
     const pixels = () => pages.reduce((n, cv) => n + cv.width * cv.height, 0);
+    const root = document.getElementById('root');
+    const board = root.querySelector('.bk-board');
     const before = pixels();
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-    window.addEventListener('pagehide', () => { parent.closedBookPixels = pixels(); }, { once: true });
-    return before > 0 && pixels() === before;
+    window.addEventListener('pagehide', () => {
+      parent.closedBook = { pixels: pixels(), children: root.childElementCount };
+    }, { once: true });
+    return before > 0 && pixels() === before && board && root.contains(board);
   }), '保留课页时不能清空原书');
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => window.closedBookPixels), 0, '退出舞台要释放底图和高清层画布');
+  assert.deepEqual(await page.evaluate(() => window.closedBook), { pixels: 0, children: 0 }, '退课要释放底图、高清层和组件');
   await page.setViewportSize(wide);
   tools.length = 0;
   await enter();

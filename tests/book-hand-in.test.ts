@@ -11,6 +11,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { gradeSquares } from './_book-judge.ts';
 import { gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
+import { transcript } from '../src/runtime/journal/book-paper-judge.ts';
 import { paperLocation } from '../src/runtime/journal/book-paper-location.ts';
 import { IndependentHintsSchema } from '../src/schema/book-paper-hints.ts';
 import { independentGradingProblem } from '../src/schema/book-independent.ts';
@@ -218,3 +219,28 @@ try {
     image: paper.image, fields: piano.map((cell, i) => ({ cell, box: paper.fields[i].box })),
   }), undefined, '琴键答卷必须同时写出两项答数');
 } finally { await rm(root, { recursive: true, force: true }); }
+
+
+// 一份卷分块后编号要重启，行列仍从整卷数。局部重交不得带出其他格的备注或定位。
+for (const zone of ['88-1', '94-2']) {
+  const cells = gradingRows(zone).flat();
+  const hints = structuredClone(gradings[zone].hints);
+  hints.direction = '按原题整行计数';
+  const fields = cells.map((cell, i) => {
+    const x = i % 10 * 90, y = Math.floor(i / 10) * 58;
+    const h = hints.cells.find(h => h.cell === cell.replace(/^\d+\./, ''))!;
+    h.position = '位置' + i + '号';
+    h.note = '教师专用备注';
+    return { cell, box: [x, y, x + 86, y + 53] as [number, number, number, number] };
+  });
+  const image = { data: createCanvas(1024, 1024).toBuffer('image/jpeg', 90), mime: 'image/jpeg' as const };
+  const selected = cells.slice(1, 50);
+  const lines = await transcript(zone, { fields, image }, selected, 'test', async ({ prompt }) => {
+    assert.match(prompt, /按原题整行计数/);
+    assert.doesNotMatch(prompt, /教师专用备注|位置0号|位置50号/);
+    const ids = [...prompt.matchAll(/^(\d+)\. 位置(\d+)号/gm)];
+    assert.ok(ids.length === 24 || ids.length === 25);
+    return { ok: true, ms: 0, text: ids.map(([, n, id]) => n + ':' + id).join('\n') };
+  }, hints);
+  assert.deepEqual(lines, selected.map((_, i) => String(i + 1)));
+}

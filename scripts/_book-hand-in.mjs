@@ -11,6 +11,7 @@ import { isSortingMark, operationFor, operationPaper } from '../src/schema/book-
 import { answerKind, bookPlan, practicePlan, sortingPlan } from '../src/schema/book-activity.ts';
 import { sortingLayouts } from '../src/schema/book-sorting-tasks.ts';
 import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
+import { gradings } from '../tests/_book-current.ts';
 import { largePaper, largePaperParts } from '../src/runtime/journal/book-large-paper.ts';
 
 export const played = paper => paper.evaluate(() => window.lessonStarts);
@@ -71,8 +72,8 @@ async function checkPaper(page, zone, request, grade) {
     const questions = open?.map(({ index, question }) => ({ index, question }));
     if (largePaper(paper)) {
       // 用临时家庭收到的整卷重建分区。真实送识图的字节和格位顺序都要逐份相符。
-      const parts = await largePaperParts({ fields: paper.fields, image: { data: jpeg, mime: 'image/jpeg' } },
-        transcript.map(s => s.cell));
+      const parts = await largePaperParts(zone, { fields: paper.fields, image: { data: jpeg, mime: 'image/jpeg' } },
+        transcript.map(s => s.cell), gradings[zone]?.hints);
       assert.deepEqual(parts.flatMap(p => p.cells), ids);
       for (const [i, { image, prompt, cells }] of parts.entries()) {
         run.expected.push({ digest: createHash('sha256').update(image.data).digest('hex'), boxes: boxes.splice(0, cells.length) });

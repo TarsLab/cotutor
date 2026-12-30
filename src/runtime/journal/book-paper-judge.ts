@@ -34,7 +34,7 @@ export type RowResult = Omit<z.infer<typeof result>, 'corrections'> & { correcti
 const unavailable = { verdict: 'unavailable' } as const;
 
 export async function transcript(zone: string, paper: AnswerSheet, ids: string[], model: string, look: Look, hints?: IndependentHints) {
-  if (largePaper(paper)) return readLargePaper(paper, ids, model, look);
+  if (largePaper(paper)) return readLargePaper(zone, paper, ids, model, look, hints);
   const reply = await look({ model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
     image: paper.image, prompt: transcriptPrompt(zone, paper.fields, ids, hints) });
   if (!reply.ok) throw Error('读图不可用');

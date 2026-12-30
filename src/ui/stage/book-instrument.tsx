@@ -71,7 +71,7 @@ export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, sta
     active.current?.display(target.current);
   }, [spec, lesson]);
   const send = useCallback((action: ToolAction) => active.current?.act(action), []);
-  return { frame, send, move, completed: !lesson || !spec || !!out?.position?.finished };
+  return { frame, position: frame ? out?.position : undefined, send, move, completed: !lesson || !spec || !!out?.position?.finished };
 }
 
 export function InstrumentArt({ frame }: { frame: ToolFrame }) {

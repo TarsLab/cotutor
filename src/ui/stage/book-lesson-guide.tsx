@@ -25,7 +25,8 @@ import type { TryDraft } from './book-explore-material.tsx';
 import type { WorkProps } from './book-explore-work.tsx';
 import { moduleLoader } from './book-module.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
-import { Blackboard, SideNotes, Demo, frameData, viewport } from './book-lesson-notes.tsx';
+import { useBoards, SideNotes, Demo, frameData, viewport } from './book-lesson-notes.tsx';
+import { matchesBoard, type GuideBoards } from './book-guide-boards.ts';
 import './book-paper.css';
 import './book-lesson-guide.css';
 import './book-study-guide.css';
@@ -38,6 +39,7 @@ type ExplorePanel = typeof import('./book-explore-guide.tsx');
 interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
   past?: number[];
+  history?: GuideBoards;
   records?: WorkProps;
   // 家庭端传入整题的临时尝试。制稿台已点过「跟着学」，直接走跟学步骤并使用台上的逐句字幕。
   attempts?: Map<number, TryDraft>;
@@ -116,7 +118,7 @@ export function LessonGuide(props: Props) {
     onPrompt={plan ? () => begin(undefined) : undefined}/>;
 }
 
-function Guided({ panel, zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, onReview, onPrompt, onWrite, from, bookmark }:
+function Guided({ panel, zone, start, voice, script, records, onProgress, onClose, onNext, onChoose, past, history, onReview, onPrompt, onWrite, from, bookmark }:
   Props & { panel?: ExplorePanel; from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const read = useMemo(() => (at: number) => {
     const entry = lessonEntry(zone, at, script);
@@ -126,7 +128,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const stage = lessonEntry(zone, start, script)?.stage;
   const boards = useMemo(() => (past ?? []).flatMap(at => {
     const frames = read(at), last = frames.at(-1);
-    return last ? [{ start: at, last, content: <Blackboard frame={last} start={at} beat={frames.length - 1}/> }] : [];
+    return last ? [{ start: at, last, beat: frames.length - 1 }] : [];
   }), [read, past]);
   const initial = frames[from]?.action ? from : 0;
   const [index, setIndex] = useState(initial);
@@ -143,7 +145,9 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   }, [voice, writing]);
   const frame = frames[index];
   const spec = frameTool(frame);
-  const { frame: art, move, completed } = useInstrument(spec, 'guide', start, index, frame?.step, frame?.picture, undefined, frame?.demo);
+  const { frame: art, position, move, completed } = useInstrument(spec, 'guide', start, index, frame?.step, frame?.picture, undefined, frame?.demo);
+  const saved = useMemo<GuideBoards>(() => history ?? new Map(), [history, read]);
+  const roll = useBoards(boards, saved, !!art);
   const waiting = !art;
   const failed = !spec || art === null;
   const callbacks = useRef({ onProgress, onClose, bookmark });
@@ -180,6 +184,10 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const ready = frame.demo && spoken === index;
   const next = nextGuideStart(zone, start);
+  const advance = next !== undefined && onNext ? () => {
+    if (art && index === frames.length - 1 && matchesBoard(frame, index, position)) saved.set(start, { main: art });
+    onNext(next);
+  } : undefined;
   const explore = explorePlan(zone);
   // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
   const part = explore?.starts.indexOf(start) ?? -1;
@@ -225,13 +233,14 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
       {onWrite && <button type="button" className="bk-try-write" disabled={paused} onClick={onWrite}>我来写</button>}
       {panel && work && records && <button type="button" className="bk-work-open" disabled={paused}
         onClick={() => setWriting(true)}>{panel.workLabel(work)}</button>}
-      {manual && ready && next !== undefined && onNext && <button type="button" className="bk-explore-next"
-        disabled={paused} onClick={() => onNext(next)}>下一问</button>}
+      {manual && ready && advance && <button type="button" className="bk-explore-next"
+        disabled={paused} onClick={advance}>下一问</button>}
     </div>
-    <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
+    {roll.replay}
+    <GuideRoll current={start} voice={voice} past={roll.past} onReview={onReview}
       overview={overview && frame.views?.overview && <BookView id={frame.views.overview} slot="overview"
         start={start} data={overview.picture} paused/>}
-      ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
+      ready={!!ready} onNext={manual ? undefined : advance}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
         <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>

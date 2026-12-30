@@ -13,17 +13,18 @@ type Props = {
   id: string; slot: keyof NonNullable<StageViews>; start: number; data: object;
   paused?: boolean; initialState?: ToolFrame['state']; onState?(state: ToolFrame['state']): void;
   samples?: Samples; onFailure?(): void;
+  onStatic?(frame: ToolFrame): void;
 };
 
-export function BookView({ id, slot, start, data, paused, initialState, onState, onFailure, samples }: Props) {
+export function BookView({ id, slot, start, data, paused, initialState, onState, onFailure, onStatic, samples }: Props) {
   const scope = useToolScope();
   const key = useMemo(() => ({ scope, id, slot, start }), [scope, id, slot, start]);
-  const callbacks = useRef({ onState, onFailure });
+  const callbacks = useRef({ onState, onFailure, onStatic });
   const active = useRef<ReturnType<typeof toolRuntime>>();
   const [result, set] = useState<{ key: typeof key; frame: ToolFrame }>();
   const text = JSON.stringify(data);
   const latest = useRef(data);
-  useLayoutEffect(() => { callbacks.current = { onState, onFailure }; });
+  useLayoutEffect(() => { callbacks.current = { onState, onFailure, onStatic }; });
   useLayoutEffect(() => {
     latest.current = data;
     active.current?.refresh(data);
@@ -42,6 +43,7 @@ export function BookView({ id, slot, start, data, paused, initialState, onState,
       if (signal.aborted) return;
       active.current = module.toolRuntime(file.source, { params: {}, view: slot }, 'paper', frame => {
         if (signal.aborted) return;
+        if (callbacks.current.onStatic) return callbacks.current.onStatic(frame);
         set({ key, frame });
         const next = JSON.stringify(frame.state);
         if (previous !== next) {

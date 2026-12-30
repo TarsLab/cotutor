@@ -49,6 +49,7 @@ const treeSource = `({api, mode, part, picture, state, event}) => {
     ['select',{value:String(x===50?50:0),onChange:'pick'},['option',{value:0},'甲'],['option',{value:50},'乙']]]};
 }`;
 const lessonSource = `({picture,event}) => {
+  if (event.type === 'open') return {state:{},tree:['span',{},'板书/'+picture.demo[0]]};
   if (event.type !== 'show') throw Error();
   const label = picture.kind ? [picture.kind,event.step,event.fraction,event.finished,(event.demo || []).join('')].join('/')
     : [picture.tool.kind,event.step,event.fraction].join('/');
@@ -91,23 +92,30 @@ const { outputFiles } = await build({
     const noop = () => {};
     const voice = { subscribe: () => noop, isPaused: () => false, prepare: noop, pause: noop, stop: noop, unlock: noop,
       after(ms,done){ done(); return noop; }, speak: async () => {} };
-    window.lesson = withTool => {
+    window.lesson = (withTool, route) => {
       const ref = {...treeSpec, id:'lesson-synthetic', modes:['guide']};
       const picture = {kind:'objects',item:'fish',groups:2,each:2,unit:'条'};
       const done = {caption:'结束', speech:'再看一遍', phase:'show', demo:['已完成']};
-      const start = 16;
-      const entry = action => ({
-        kind:'lesson', title:'合成试题', stage:{picture,...(withTool && {instrument:ref}),
+      const entry = (action, end = done, views) => ({
+        kind:'lesson', title:'合成试题', stage:{picture,views,...(withTool && {instrument:ref}),
           beats: action ? [{step:0, action:{gesture:'tap',from:[200,160]}},{step:1}] : [{step:1}]},
-        frames:action ? [{caption:'开始', speech:'请点这里', phase:'show'},done] : [done],
+        frames:action ? [{caption:'开始', speech:'请点这里', phase:'show'},end] : [end],
       });
-      const script = {entries:[entry(false),entry(true)]};
-      const plan = {layout:'objects',starts:[15,start],heading:'图示',groups:[]};
+      const starts = route ? [15,16,17] : [15,16];
+      const views = route === 'restore' ? [{notes:'notes'}, {board:'board'}] : [];
+      const script = {entries:route ? starts.map((n,i) =>
+        entry(n === 17, {...done,demo:['第'+n+'问']},views[i])) : [entry(false),entry(true)]};
+      const plan = {layout:'objects',starts,heading:'图示',groups:[]};
       bindBookActivities(()=>({trial:plan}));
-      root.render(<BookResources query="b=sample&generation=rev&page=8&id=trial">
-        <LessonGuide key={String(withTool)} voice={voice} zone="trial" start={start} past={[15]}
-          script={script} onClose={()=>{if (withTool) throw Error('意外收起'); window.missingGuideClosed = true;}} onReview={noop} onProgress={noop}/>
-      </BookResources>);
+      function Follow() {
+        const [start, set] = useState(!route ? 16 : route === 'chain' ? 15 : 17);
+        return <LessonGuide voice={voice} zone="trial" start={start} past={route === 'direct' ? [] : starts.filter(n=>n<start)}
+          script={script} onNext={set} onClose={()=>{if (withTool) throw Error('意外收起'); window.missingGuideClosed = true;}}
+          onReview={noop} onProgress={noop}/>;
+      }
+      window.showEdition = generation => root.render(
+        <BookResources query={'b=sample&generation='+generation+'&page=8&id=trial'}><Follow/></BookResources>);
+      window.showEdition('rev');
     };
     const choice = {kind:'choice',label:'选一项',choices:['左','右']};
     const rows = [false,true,false,true,true].map((trial,i)=>({
@@ -124,8 +132,15 @@ const { outputFiles } = await build({
     }
     window.mixed = () => root.render(<BookResources query="b=sample&generation=rev&page=9&id=mixed"><Mixed/></BookResources>);
     window.events = [];
+    const running = new Set(), terminate = Worker.prototype.terminate;
+    window.guideCount = () => running.size;
+    Worker.prototype.terminate = function () { running.delete(this); return terminate.call(this); };
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (data) { events.push(data.input.event?.type);
+      if (data.input.mode === 'guide' && data.input.picture?.kind === 'objects') {
+        running.add(this);
+        window.guidePeak = Math.max(window.guidePeak || 0, running.size);
+      }
       if (data.input.picture?.kind === 'objects' && data.input.event?.finished) window.finished = true;
       return send.call(this,data); };
     window.openTool = (mode, start = 3, fraction = 0, step = 2) => {
@@ -159,7 +174,7 @@ try {
     calls.push(Object.fromEntries(q));
     const starts = q.get('starts')?.split(',').map(Number);
     const n = starts?.[0] ?? Number(q.get('start'));
-    if (n === 7) return route.fulfill({ status: 403 });
+    if (n === 7 || (q.get('generation') === 'rev2' && q.get('slot') === 'notes')) return route.fulfill({ status: 403 });
     const code = q.get('mode') === 'answer' ? sheetSource : n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
       n >= 12 ? treeSource : n === 8 ? '()=>({state:{},shapes:[{kind:"html"}]})' : n === 9 ? '()=>{for(;;){}}' : source;
     const sha256 = createHash('sha256').update(code).digest('hex');
@@ -267,9 +282,42 @@ try {
   await page.getByRole('button', { name: '请点这里' }).press('Enter');
   await page.locator('.bk-roll-current').getByText('objects/1/-1/false/已完成').waitFor();
   assert.equal(await page.evaluate(() => window.finished), true);
+  // 连续三问的历史图来自先前已核验的末帧。单独点末问不借用上一轮，直接预览才逐张补画。
+  const follow = async route => {
+    const from = calls.length;
+    await page.evaluate(route => { window.guidePeak = 0; window.lesson(true, route); }, route);
+    await page.locator('.bk-roll-current[data-start="17"]').getByRole('button', { name: '请点这里' }).waitFor();
+    return () => calls.slice(from).map(r => [r.start, r.slot]);
+  };
+  const past = page.locator('.bk-roll-past');
+  const chain = await follow('chain');
+  assert.deepEqual(chain(), [['15','frame'],['16','frame'],['17','frame']]);
+  assert.equal(await page.evaluate(() => window.guidePeak), 1);
+  assert.deepEqual(await past.locator('[data-instrument-art]').allTextContents(),
+    ['objects/1/-1/false/第15问', 'objects/1/-1/false/第16问']);
+  const direct = await follow('direct');
+  assert.deepEqual(direct(), [['17','frame']]);
+  assert.equal(await past.count(), 0);
+  const restore = await follow('restore');
+  await past.getByText('板书/第16问').waitFor();
+  const restored = [['17','frame'],['15','frame'],['15','notes'],['16','board']];
+  assert.deepEqual(restore(), restored);
+  assert.deepEqual(await page.evaluate(() => [window.guidePeak, window.guideCount()]), [2, 1]);
+  await past.getByText('objects/1/1/true/第15问').waitFor();
+  await past.getByText('板书/第15问').waitFor();
+  // 同题换代再核验每份画面。侧注被撤权时既不能展示上一代的图，也不能堵住下一项。
+  const edition = calls.length;
+  await Promise.all([page.waitForRequest(r => new URL(r.url()).searchParams.get('generation') === 'rev2'),
+    page.evaluate(() => window.showEdition('rev2'))]);
+  await past.getByText('板书/第16问').waitFor();
+  assert.deepEqual(calls.slice(edition).map(r => [r.start, r.slot]), restored);
+  assert.equal(await past.getByText('板书/第15问').count(), 0);
+  await page.getByRole('button', { name: '请点这里' }).press('Enter');
+  await page.locator('.bk-roll-current').getByText('objects/1/-1/false/第17问').waitFor();
   await page.evaluate(() => window.mixed());
   await page.waitForFunction(() => document.querySelectorAll('[data-sheet-ready]').length === 4 &&
     document.querySelectorAll('[data-instrument-trial] button').length === 3);
+  assert.equal(await page.evaluate(() => window.guideCount()), 0);
   const row = i => page.locator('[data-group="'+i+'"]');
   await row(0).getByRole('button', {name:'左'}).click();
   await row(1).getByRole('button', {name:'右'}).click();

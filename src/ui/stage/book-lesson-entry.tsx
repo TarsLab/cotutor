@@ -2,11 +2,12 @@
  * 课页点题、点铅笔分别打开跟学和答卷。外层面板和本题画法并行加载，等两者齐备再挂载，
  * 避免空画面先播出第一句或在答格出现之前恢复书写位置。等待时可以随时回到原页。
  */
-import { forwardRef, useEffect, useState, type ComponentPropsWithoutRef } from 'react';
+import { forwardRef, useEffect, useMemo, useState, type ComponentPropsWithoutRef } from 'react';
 import type { LoadPaper } from './book-paper-load.ts';
 import { bookPlan, mathLessonPlan, type CompiledActivity } from '../../schema/book-activity.ts';
 import { usePaperModule } from './book-lesson-modules.ts';
-import { useOpening, OpenTools } from './book-resources.tsx';
+import { useOpening, OpenTools, useToolScope } from './book-resources.tsx';
+import type { GuideBoards } from './book-guide-boards.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
 import { moduleLoader } from './book-module.ts';
 
@@ -33,8 +34,15 @@ function useDetails(load: LoadPaper | undefined, zone: string, start?: number) {
   return ready?.plan === plan ? ready.ok : undefined;
 }
 
-type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>;
+type GuideProps = Omit<ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>, 'history'>;
 export function LessonGuide({ pending, loadPaper, ...props }: GuideProps & { pending?: boolean; loadPaper?: LoadPaper }) {
+  // 只在同一次接讲之间保留板书。切问仍重建取件、手势、草稿和声音，收起或换代释放全部静帧。
+  const scope = useToolScope();
+  const history = useMemo<GuideBoards>(() => new Map(), [props.zone, props.script, scope]);
+  return <GuidePart key={props.start} {...props} history={history} pending={pending} loadPaper={loadPaper}/>;
+}
+
+function GuidePart({ pending, loadPaper, ...props }: GuideProps & { history: GuideBoards; pending?: boolean; loadPaper?: LoadPaper }) {
   const plan = mathLessonPlan(props.zone);
   const files = useOpening(plan, props.start);
   const guide = useGuide(), ready = useDetails(loadPaper, props.zone, props.start);

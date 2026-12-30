@@ -226,7 +226,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           paused={!!squarePaused} onOpen={setProseOpen} onDesk={setPaperDesk} onClose={closeProse}
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
-        {part && voice && !pad && lessonGuide ? <LessonGuide loadPaper={geo.current?.loadPaper} pending={!!pendingFollow} script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+        {part && voice && !pad && lessonGuide ? <LessonGuide loadPaper={geo.current?.loadPaper} pending={!!pendingFollow} script={script} key={part.zone} zone={part.zone} start={part.start} voice={voice}
           peek={area && guidePeek(area.script, part.start)} onWrite={writeHere} attempts={attempts}
           records={{ ink: page?.kid.cells, save: (id, strokes) => onCell?.(id, strokes, null, true, true),
             image: area && { crop: geo.current?.base.get(area.page), sy: area.sy } }}

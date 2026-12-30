@@ -1,65 +1,13 @@
 /** 课本点题讲解的示范层。原图、答案格和触点共用 PDF 页坐标，回放任一步都从原图及已念到的字幕重建。 */
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { BookExplanation, Box, ZonePage } from '../../schema/index.ts';
+import type { PageGuide } from './book-page-guides.ts';
+import type { BookExplanation, Box } from '../../schema/index.ts';
 import { WorkDemo, workHeight } from './book-work.tsx';
 import { workAt, workEntry } from '../../schema/book-work.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
 import { arrayAt, arrayBands, groupsAt, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
-import type { BookSheet } from '../../chalk/index.ts';
-import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { drawRide, W as rideWidth, H as rideHeight } from './book-ride-draw.ts';
 
-interface PageGuide extends BookGuideArea {
-  paper?: HTMLCanvasElement;
-  pageRatio: number;
-  images: Record<string, string>;
-  detail(id: string): Promise<string | undefined>;
-}
-/** 作业例题只渲染一个题框。取方格纹理时按画布对应的原页千分比范围换回画布像素。 */
-export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number })[], canvases: Map<number, HTMLCanvasElement>, doc: PDFDocumentProxy | null, crop: Box = [0, 0, 1000, 1000]): PageGuide[] {
-  return zones.flatMap(p => {
-    const sh = sheets.find(s => s.n === p.page);
-    if (!sh) return [];
-    const sy = sh.h * sh.s / 1000;
-    return bookGuideAreas(p, sh.top, sy).map(g => {
-      const images: Record<string, string> = {};
-      const paper = canvases.get(p.page);
-      if (paper?.width) for (const [id, grid] of Object.entries(g.script.grids ?? {})) {
-        const [l, t, r, b] = grid.box, scale = paper.width / (crop[2] - crop[0]);
-        const thumb = document.createElement('canvas');
-        thumb.width = Math.max(1, Math.round((r - l) * scale));
-        thumb.height = Math.max(1, Math.round((b - t) * sy * scale));
-        const ctx = thumb.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(paper, (l - crop[0]) * scale, (t - crop[1]) * scale * sy, (r - l) * scale, (b - t) * scale * sy, 0, 0, thumb.width, thumb.height);
-          images[id] = thumb.toDataURL('image/png');
-        }
-      }
-      // 双击放大时只为正在讲的方格重画高清原件。每幅图整课共用一份，转到下一步不再开 PDF。
-      const grids = g.script.grids, details = new Map<string, Promise<string | undefined>>();
-      const detail = (id: string) => {
-        const cached = details.get(id);
-        if (cached) return cached;
-        const grid = grids?.[id];
-        if (!doc || !grid) return Promise.resolve(undefined);
-        const [l, t, r, b] = grid.box, w = r - l, h = (b - t) * sy;
-        const density = Math.min(3, 1400 / Math.max(w, h));
-        const task = doc.getPage(p.page).then(async pg => {
-          const crop = document.createElement('canvas');
-          crop.width = Math.max(1, Math.round(w * density)); crop.height = Math.max(1, Math.round(h * density));
-          const viewport = pg.getViewport({ scale: sh.s * density });
-          await pg.render({ canvas: crop, viewport, transform: [1, 0, 0, 1, -l * density, -t * sy * density], annotationMode: 0 }).promise;
-          return crop.toDataURL('image/png');
-        }).catch(() => undefined);
-        details.set(id, task);
-        return task;
-      };
-      return { ...g, images, detail, pageRatio: sy,
-        get paper() { return crop[0] || crop[1] || crop[2] !== 1000 || crop[3] !== 1000 ? undefined : canvases.get(p.page); } };
-    });
-  });
-}
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
 /** 讲解和孩子的换乘图共用画法。只在乘客真正换位时重画，保留图像供暂停和老师提问时定格。 */

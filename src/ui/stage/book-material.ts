@@ -9,7 +9,7 @@ import type { BlankSize } from '../../schema/book-squares.ts';
 import type { BookProgram } from '../../schema/book-program.ts';
 import type { ProseOutline } from '../../schema/book-prose.ts';
 import { openPdf } from './pdf.ts';
-import { pageGuides } from './book-explanation.tsx';
+import { pageGuides } from './book-page-guides.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 
 const docs = new Map<string, Promise<Pdfjs.PDFDocumentProxy>>();

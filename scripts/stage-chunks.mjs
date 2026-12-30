@@ -11,7 +11,7 @@ import { deepStrictEqual } from 'node:assert';
 // esbuild 的动态 JS 入口不会自动挂载 CSS，且默认会把所有分支样式合到 stage.css。
 // 仅将无外部资源的专用样式编进所属分片。ESM 保证同一份样式只安装一次，组件挂载时已经生效。
 const retired = /[/\\]book-(?:(?:activity|body|campus|distance|division|explore|measure|multiples|operation|practice|product|reasoning|relation|sharing|shop|sorting|study|times|track|unit)-paper|(?:sharing|sorting|times)-choice|lesson-picture|explore-play)\.(?:css|tsx)$/;
-const deferred = /[/\\]book-(?:explore-(?:clock|material|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide)|study-guide|prose|program)\.css$/;
+const deferred = /[/\\]book-(?:explore-(?:clock|material|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/;
 function panelStyles(target) {
   return {
     name: 'book-panel-styles',
@@ -62,9 +62,9 @@ export function checkLessonChunks(raw) {
   }
   const panels = ['book-lesson-guide.tsx', 'book-lesson-paper.tsx',
     'book-instrument-paper.tsx', 'book-sheet-row.tsx', 'book-option-ink.ts',
-    'book-prose-sheet.tsx'];
+    'book-prose-sheet.tsx', 'homework-example.tsx'];
   const entries = panels.map(entryOf);
-  const [guide, , paper, sheet, , prose] = entries;
+  const [guide, , paper, sheet, , prose, example] = entries;
   // 探究题、猜算式和倍数总结仍按需打开，跟学面板不预取这些辅助画面。
   for (const name of ['book-explore-guide.tsx', 'book-study-guide.tsx', 'book-multiples-picture.tsx', 'book-tool-runtime.ts'])
     entryOf(name);
@@ -75,6 +75,10 @@ export function checkLessonChunks(raw) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
         const label = raw[root].entryPoint ?? root;
+        // 原页仍需题框和裁图，主讲画面只由作业例题和独立审稿页使用。
+        if (root !== example && basename(root) !== 'guide-review.js' &&
+            /\/stage\/book-(?:explanation|work|sort|ruler|route|cards|ride-draw)\.tsx?$/.test(input))
+          throw Error(label + ' 提前加载了例题画面 ' + input);
         if (root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
             roots.includes(root) && deferred.test(input))
           throw Error(label + ' 提前加载了 ' + input);

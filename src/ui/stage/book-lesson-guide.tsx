@@ -239,7 +239,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overviewPanel && overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>
-          <overviewPanel.MultiplesIllustration picture={overview.picture} step={overview.step} fraction={1} overview/>
+          <overviewPanel.MultiplesOverview picture={overview.picture}/>
         </svg>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :

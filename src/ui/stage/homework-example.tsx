@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { bookSheets } from '../../chalk/kit/book.ts';
 import type { Box, ZonePage } from '../../schema/index.ts';
-import { BookExplanationLayer, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, guideFrame, guideNotes } from './book-explanation.tsx';
+import { pageGuides } from './book-page-guides.ts';
 import { openPdf } from './pdf.ts';
 import { STAGE_SOURCE, type FromExample, type ToExample } from './protocol.ts';
 

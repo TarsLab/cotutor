@@ -23,10 +23,6 @@ type WithoutArt<Props> = Props extends object ? Omit<Props, 'art'> : never;
 type ClockModule = typeof import('./book-explore-clock.tsx');
 type AbacusModule = typeof import('./book-explore-abacus.tsx');
 
-export function Clock(props: WithoutArt<Parameters<ClockModule['Clock']>[0]>) {
-  const { module, art } = useClock();
-  return module && art ? <module.Clock {...props} art={art}/> : null;
-}
 export function Dial(props: WithoutArt<Parameters<ClockModule['Dial']>[0]>) {
   const { module, art } = useClock();
   return module && art ? <module.Dial {...props} art={art}/> : null;
@@ -34,10 +30,6 @@ export function Dial(props: WithoutArt<Parameters<ClockModule['Dial']>[0]>) {
 export function ClockPlay(props: WithoutArt<Parameters<ClockModule['ClockPlay']>[0]>) {
   const { module, art } = useClock();
   return module && art ? <module.ClockPlay {...props} art={art}/> : null;
-}
-export function Abacus(props: WithoutArt<Parameters<AbacusModule['Abacus']>[0]>) {
-  const { module, art } = useAbacus();
-  return module && art ? <module.Abacus {...props} art={art}/> : null;
 }
 export function AbacusPlay(props: WithoutArt<Parameters<AbacusModule['AbacusPlay']>[0]>) {
   const { module, art } = useAbacus();

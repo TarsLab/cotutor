@@ -6,33 +6,21 @@ import type { AbacusArt } from '../../schema/book-instrument.ts';
 import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
 import {
-  abacusAt, abacusFacts, abacusValue, abacusX, beadCount, beadDigit, beadY, shiftBeads,
-  type AbacusTool, type BeadMove, type Column, type Half,
+  abacusAt, abacusValue, abacusX, beadCount, beadDigit, beadY, shiftBeads,
+  type AbacusTool, type Column, type Half,
 } from '../../schema/book-explore-abacus.ts';
 import { places, readNumber } from '../../schema/book-explore-place.ts';
-import { steps, mix, at } from './book-explore-shapes.ts';
+import { steps, at } from './book-explore-shapes.ts';
 
 const halves: Half[] = ['upper', 'lower'];
 type Draw = {
-  art: AbacusArt; cols: Column[]; offset: number; focus: number; shown: number; highest: number;
-  moving?: BeadMove; fraction?: number; secret?: boolean;
+  art: AbacusArt; cols: Column[]; offset: number; focus: number; highest: number;
+  secret?: boolean;
 };
-// 每步所有正在拨的珠子一起走，停点由题稿给出的拨珠次序决定。
-function travel(frames: AbacusArt['bead']['travel'], t: number) {
-  if (t <= 0) return 0;
-  for (let i = 1; i < frames.length; i++) {
-    const [end, to] = frames[i];
-    if (t > end) continue;
-    const [start, from] = frames[i - 1];
-    return mix(from, to, (t - start) / (end - start));
-  }
-  return 1;
-}
-function Frame({ art, cols, offset, focus, moving, fraction, shown, highest, secret }: Draw) {
+function Frame({ art, cols, offset, focus, highest, secret }: Draw) {
   const { bead, place: tag, number } = art;
   const { left, right, y: top, ...shine } = bead.shine;
   const path = 'M' + bead.outline.map(point => point.join(' ')).join('L') + 'Z';
-  const distance = travel(bead.travel, fraction ?? 0);
   return <>
     <rect {...art.frame}/>
     {steps(13).map(i => {
@@ -46,35 +34,18 @@ function Frame({ art, cols, offset, focus, moving, fraction, shown, highest, sec
         <path d="M0 47V302" {...art.rod}/>
         {halves.map(half => steps(half === 'upper' ? 2 : 5).map(j => {
           const index = j + 1, on = !!col && index <= col[half];
-          const amount = moving?.place === place && moving.half === half && index <= moving.count
-            ? distance : on ? 1 : 0;
-          const y = mix(beadY(half, index, false), beadY(half, index, true), amount);
-          return <g key={half + j} transform={at(0, y)}>
-            <path d={path} {...(amount > 0 ? bead[half] : col ? bead.rest : bead.inactive)} strokeWidth="1"/>
+          return <g key={half + j} transform={at(0, beadY(half, index, on))}>
+            <path d={path} {...(on ? bead[half] : col ? bead.rest : bead.inactive)} strokeWidth="1"/>
             <path d={'M' + left + ' ' + top + 'H' + right} {...shine} strokeLinecap="round"/>
           </g>;
         }))}
-        {col && !secret && place >= shown && place <= highest &&
+        {col && !secret && place <= highest &&
           <text y={number.y} fontSize={number.fontSize} fill={active ? number.active : number.ink}>{beadDigit(col)}</text>}
       </g>;
     })}
     <path d="M28 143H772" {...art.beam}/>
     <circle cx={abacusX(offset)} cy="143" {...art.mark}/>
   </>;
-}
-
-export function Abacus({ art, tool, step, fraction }: { art: AbacusArt; tool: AbacusTool; step: number; fraction: number }) {
-  const { rods, moves } = abacusFacts(tool);
-  const cols = tool.mode === 'read' ? rods : abacusAt(0);
-  const current = moves[step - 1], focus = current?.place ?? 0;
-  if (tool.mode !== 'read') {
-    for (const move of moves.slice(0, Math.max(0, step - 1 + Number(fraction === 1)))) {
-      if (move.half) cols[move.place][move.half] = move.count;
-    }
-  }
-  const complete = current && fraction === 1 && moves[step]?.place !== focus;
-  return <Frame art={art} cols={cols} offset={tool.offset} focus={focus} moving={current} fraction={fraction}
-    highest={String(tool.amount).length - 1} shown={!step ? 5 : step > moves.length ? 0 : complete ? focus : focus + 1}/>;
 }
 
 type Contact = { pointer: number; place: number; half: Half; index: number; y: number };
@@ -134,7 +105,7 @@ export function AbacusPlay({ art, tool, title, paused, demo, trial }: PlayMode &
         if (!paused) adjust(p.place, p.half, p.index, Math.abs(moved) < 6 ? undefined : moved > 0);
       }}
       onLostPointerCapture={e => { if (contact.current?.pointer === e.pointerId) contact.current = undefined; }}>
-      <Frame art={art} cols={cols} offset={offset} focus={focus} shown={0} highest={highest} secret={!!trial || secret || tenth}/>
+      <Frame art={art} cols={cols} offset={offset} focus={focus} highest={highest} secret={!!trial || secret || tenth}/>
     </svg>
     <div className="bk-clock-tools" role="group" aria-label={play.group}>
       <button type="button" disabled={paused} onClick={() => update({ focus: (focus + 1) % cols.length })}>{play.select.replace('{place}', places[focus])}</button>

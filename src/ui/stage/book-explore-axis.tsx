@@ -1,14 +1,11 @@
-/**
- * 数线示范只展开两个相邻大刻度间的十小格，手势经过的间隔逐个着色。
- * 自己拖时按一小格吸附，近似数的原点保留在格内，不提前取整。
- */
+/** 试做和示范后用的数线。拖动时按一小格吸附，近似数的原点保留在格内。 */
 import type { PlayMode } from './book-explore-material.tsx';
 import { useRef, useState } from 'react';
 import { axisFacts, axisTick, axisX, type AxisTool } from '../../schema/book-explore-axis.ts';
-import { sea, ink, clay, mist, sand, steps, mix, at, progress } from './book-explore-shapes.ts';
+import { sea, ink, clay, mist, steps, at } from './book-explore-shapes.ts';
 
-function Line({ tool, walked, pin, from }: {
-  tool: AxisTool; walked: number; pin?: number; from: number;
+function Line({ tool, pin, from }: {
+  tool: AxisTool; pin?: number; from: number;
 }) {
   const { size } = axisFacts(tool);
   const x = pin === undefined ? undefined : axisX(pin);
@@ -18,13 +15,6 @@ function Line({ tool, walked, pin, from }: {
       <path d={i % 5 === 0 ? 'M0 0V-48' : 'M0 0V-27'} stroke={ink} strokeWidth={i % 5 === 0 ? 4 : 3}/>
       {(i === 0 || i === 10) && <text y="49" fontSize="36" fill={i === from ? sea : ink}>{i ? tool.right : tool.left}</text>}
     </g>)}
-    {steps(walked).map(i => <g key={i} transform={at(axisX(from ? 9.5 - i : i + .5), 224)}>
-      <rect x="-29" y="7" width="58" height="44" rx="8" fill={i % 2 ? mist : sand}/>
-      <text y="39" fontSize="27" fill={ink}>{i + 1}</text>
-    </g>)}
-    {walked > 0 && <text x="400" y="321" fontSize="32" fill={ink}>
-      {walked < 10 ? '数小格' : '一小格表示 ' + size}
-    </text>}
     {x !== undefined && pin !== undefined && <>
       <path d={'M' + axisX(from) + ' 169H' + x} stroke={clay} strokeWidth="8" strokeLinecap="round"/>
       <g transform={at(x, 169)}>
@@ -35,13 +25,6 @@ function Line({ tool, walked, pin, from }: {
       </g>
     </>}
   </>;
-}
-
-export function Axis({ tool, step, fraction }: { tool: AxisTool; step: number; fraction: number }) {
-  const { start, tick } = axisFacts(tool);
-  const walked = step === 1 ? Math.round(Math.max(0, fraction) * 10) : 0;
-  const pin = step >= 2 && tool.mode !== 'unit' ? mix(start, tick, progress(step, fraction, 2)) : undefined;
-  return <Line tool={tool} from={start} walked={walked} pin={pin}/>;
 }
 
 export function AxisPlay({ tool, title, paused, demo, trial }: PlayMode & { tool: AxisTool; paused: boolean }) {
@@ -68,7 +51,7 @@ export function AxisPlay({ tool, title, paused, demo, trial }: PlayMode & { tool
       onPointerMove={move}
       onPointerUp={e => { move(e); if (finger.current === e.pointerId) finger.current = undefined; }}
       onLostPointerCapture={e => { if (finger.current === e.pointerId) finger.current = undefined; }}>
-      <Line tool={tool} walked={0} pin={trial ? undefined : pin} from={trial ? -1 : pin > 5 ? 10 : 0}/>
+      <Line tool={tool} pin={trial ? undefined : pin} from={trial ? -1 : pin > 5 ? 10 : 0}/>
       {trial ? <>
         {trial.draft.pin !== undefined && <g transform={at(axisX(pin), 169)}>
           <path d="M0-92V0" stroke={sea} strokeWidth="5"/><circle r="12" fill={clay}/>

@@ -4,6 +4,7 @@
  * 语文答卷和书上写字的白板也用这一块，格线和笔画由 children 画，aside 是旁边的范字。
  */
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import './book-blank.css';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { BlankSize } from '../../schema/book-squares.ts';

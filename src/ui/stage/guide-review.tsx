@@ -30,7 +30,8 @@ import {
   type GuideStep,
 } from '../../chalk/kit/guide-script.ts';
 import { guidePracticeRows, walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
-import { BookExplanationLayer, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes } from './book-explanation.tsx';
+import { pageGuides } from './book-page-guides.ts';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
 import { ClipButtons, CoachingPanel, InteractionPanel, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
 import { openPdf } from './pdf.ts';

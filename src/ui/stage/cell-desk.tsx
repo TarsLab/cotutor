@@ -12,7 +12,6 @@ import { BlankZoom } from './book-blank.tsx';
 import { HanziInCell, useGlyphs } from './hanzi.tsx';
 import { usePaperPen } from './paper-pen.ts';
 import { HanziLook, KidInk, TianCross } from './tian.tsx';
-import './book-lesson-paper.css';
 import './cell-desk.css';
 
 type Ink = BookInk['ink'];

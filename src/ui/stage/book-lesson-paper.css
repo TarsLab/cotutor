@@ -33,7 +33,6 @@
 .bk-lesson-picture {
   position:relative; margin:var(--gap) auto 0; touch-action:none; -webkit-touch-callout:none;
 }
-.bk-lesson-crop { display:block; pointer-events:none; width:100%; height:100%; mix-blend-mode:multiply; }
 .bk-lesson-picture .bk-lesson-crop,.bk-lesson-marks {
   position:absolute; inset:0; width:100%; height:100%;
 }
@@ -41,62 +40,9 @@
 .bk-lesson-paper :is(.bk-lesson-work,.bk-lesson-marks,.bk-page-field) path { pointer-events:none; }
 .bk-lesson-paper[data-erasing=true] svg[data-cell] { cursor:cell; }
 .bk-lesson-paper[data-readonly=true] svg[data-cell] { cursor:default; }
-.bk-blank-target {
-  display:inline-block; flex:none; width:calc(var(--blank) * 1.42); height:var(--blank); padding:0; box-sizing:border-box;
-  border:0; border-radius:6px 6px 0 0; background:transparent; box-shadow:inset 0 -2px #7b9094;
-  touch-action:manipulation; cursor:pointer; -webkit-tap-highlight-color:transparent;
-}
-.bk-lesson-paper .bk-blank-target .bk-page-field { display:block; width:100%; height:100%; cursor:pointer; touch-action:manipulation; }
-.bk-lesson-paper .bk-blank-target[aria-pressed=true] {
-  position:relative; box-shadow:inset 0 -3px #087b7a; background:#e0f5f0;
-}
-/* 只标出白板正在写的那一空。箭头跟着原格走，不接触摸，也不进入交卷图。 */
-[data-zoom=true][data-readonly=false]:is(.bk-lesson-paper,.bk-prose-paper) .bk-blank-target[aria-pressed=true]:enabled::after {
-  content:""; position:absolute; z-index:1; left:50%; bottom:calc(100% - 5px);
-  width:clamp(25px,3.2vw,36px); aspect-ratio:1; margin-left:clamp(-18px,-1.6vw,-12.5px);
-  pointer-events:none; filter:drop-shadow(0 1px 2px #76370738);
-  background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%23ef781f' stroke='white' stroke-width='2.5' stroke-linejoin='round' d='M13 3h10v12h10L18 33 3 15h10Z'/%3E%3C/svg%3E");
-  animation:bk-point-blank 1.35s ease-in-out both;
-}
-@keyframes bk-point-blank {
-  0%,100% { opacity:0; transform:translateY(-5px); }
-  16%,54%,82% { opacity:1; transform:translateY(0); }
-  36%,68% { opacity:1; transform:translateY(-6px); }
-}
-@media (prefers-reduced-motion:reduce) {
-  [data-zoom=true][data-readonly=false]:is(.bk-lesson-paper,.bk-prose-paper) .bk-blank-target[aria-pressed=true]:enabled::after {
-    animation:bk-still-blank 1.35s both;
-  }
-  @keyframes bk-still-blank { 0%,82% { opacity:1; } 100% { opacity:0; } }
-}
 /* 原书上可用笔做记号的图片允许手指浏览，桌面拖动物品和选择端点仍由各自教具接管。 */
 .bk-lesson-paper[data-erasing=false] :is(.bk-lesson-picture,svg.bk-lesson-marks) { touch-action:pan-y; }
 .bk-lesson-paper[data-zoom=true] .bk-lesson-question { scroll-behavior:auto; }
-.bk-blank-desk {
-  --clear-space:86px;
-  position:absolute; z-index:1; inset:auto 0 0; height:min(44vh,57vw); box-sizing:border-box;
-  display:flex; align-items:center; container-type:size; box-shadow:0 -6px 22px #16363b10;
-  padding:2vh var(--edge) var(--desk-bottom) var(--gutter);
-  background:linear-gradient(#fffefa,#f3f8f8);
-}
-.kt-hand-left .bk-blank-desk { padding-inline:var(--edge) var(--gutter); }
-.bk-blank-desk::before,.bk-blank-desk::after { content:""; flex:1; }
-.bk-blank-desk::before { min-width:var(--clear-space); }
-.kt-hand-left .bk-blank-desk::before { min-width:0; }
-.kt-hand-left .bk-blank-desk::after { min-width:var(--clear-space); }
-.bk-blank-frame {
-  position:relative; flex:none; aspect-ratio:var(--ratio);
-  width:min(100% - var(--clear-space),var(--ratio) * var(--zoom-h));
-  width:min(100% - var(--clear-space),var(--ratio) * min(100cqh,var(--zoom-h)));
-}
-.bk-blank-clear {
-  position:absolute; right:calc(100% + 14px); top:0; width:72px; height:48px; padding:0;
-  border-radius:24px; cursor:pointer;
-  color:#45636a; background:white; border:1px solid #d8e5e9; font:500 17px/1 -apple-system,sans-serif;
-  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
-}
-.kt-hand-left .bk-blank-clear { left:calc(100% + 14px); right:auto; }
-.bk-blank-clear:active { background:#e0f5f0; }
 /* 问句的移动键不占纸面。横屏平板放在擦掉上方，窄屏放在纸下。 */
 .bk-blank-scroll {
   position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%);
@@ -148,19 +94,6 @@
   .bk-blank-scroll { width:124px; display:grid; grid-template-columns:46px 46px; gap:6px; }
   .bk-blank-scroll label { grid-column:1 / -1; grid-row:1; margin:0; }
 }
-@media (max-width:900px) {
-  .bk-blank-desk { --clear-space:54px; }
-  .bk-blank-clear { right:calc(100% + 10px); width:44px; height:44px; font-size:15px; }
-  .kt-hand-left .bk-blank-clear { left:calc(100% + 10px); }
-}
-.bk-blank-window {
-  position:relative; height:100%; max-width:100%; border-radius:clamp(15px,2.4vw,29px); background:white;
-  touch-action:none; cursor:crosshair; -webkit-touch-callout:none;
-  box-shadow:0 8px 26px #183c4b15,0 2px 5px #183c4b12; outline:2px solid #16827f;
-}
-.bk-blank-zoom { position:absolute; inset:0; width:100%; height:100%; border-radius:inherit; pointer-events:none; }
-.bk-blank-window[aria-disabled=true] { cursor:default; }
-.bk-blank-pencil { position:absolute; right:5%; bottom:6%; width:clamp(23px,3.5vw,40px); pointer-events:none; }
 .bk-lesson-work { display:block; width:100%; aspect-ratio:1000 / 360; background:white; }
 .bk-oral-entry { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.35em; }
 .bk-blank-target.bk-oral-placeholder { visibility:hidden; }
@@ -198,7 +131,6 @@
 
 @media (max-height:465px) {
   .bk-page-pad.bk-answer-paper.bk-lesson-paper { --zoom-h:38vh; --desk-bottom:3vh; --blank:40px; }
-  .bk-blank-desk { height:46vh; }
   .bk-lesson-paper[data-zoom=true] .bk-lesson-stem { padding-block:3px; }
   .bk-lesson-paper[data-zoom=true] .bk-lesson-heading .bk-paper-number { width:30px; height:30px; }
   .bk-lesson-paper .bk-lesson-picture { --picture-size:17vh; }
@@ -216,9 +148,4 @@
   .kt-hand-left .bk-page-pad.bk-lesson-paper[data-zoom=true] .bk-blank-desk {
     padding-inline:var(--desk-edge) var(--desk-side);
   }
-  .bk-blank-desk::before,.bk-blank-desk::after { display:none; }
-  .bk-blank-frame { aspect-ratio:auto; width:100%; height:100%; }
-  .bk-blank-clear { top:auto; bottom:0; }
-  .bk-blank-pencil { right:3%; width:clamp(24px,2.8vw,36px); }
-  .kt-hand-left .bk-blank-pencil { left:3%; right:auto; transform:scaleX(-1); }
 }

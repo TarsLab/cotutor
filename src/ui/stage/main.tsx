@@ -10,7 +10,6 @@ import type { ReadPartInfo } from '../../chalk/index.ts';
 import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
-import { HomeworkExample } from './homework-example.tsx';
 import type { BookInkEdit, Box, Lesson, PhotoSpace } from '../../schema/index.ts';
 import { STAGE_SOURCE, type FromStage, type StagePreview, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
@@ -124,4 +123,9 @@ function App(): JSX.Element {
 // 做课包(cotutor chalk bake / snap):?chalk=bake|snap 不装舞台,只烤画面或停在某一步给 CDP 截图(./chalk/tool.ts,按需装)
 const tool = new URLSearchParams(location.search);
 if (tool.get('chalk')) void import('./chalk/tool.ts').then((m) => m.runTool(tool));
-else createRoot(document.getElementById('root')!).render(tool.get('homeworkExample') === '1' ? <HomeworkExample /> : <App />);
+else if (tool.get('homeworkExample') === '1') {
+  // 例题在独立的 iframe 中播放。加载失败时由作业页收窗，保留原页笔迹。
+  void import('./homework-example.tsx').then(({ HomeworkExample }) => {
+    createRoot(document.getElementById('root')!).render(<HomeworkExample />);
+  }, () => window.parent.postMessage({ source: STAGE_SOURCE, type: 'exampleError' }, location.origin));
+} else createRoot(document.getElementById('root')!).render(<App />);

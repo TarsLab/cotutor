@@ -33,8 +33,8 @@ export async function check([, pdf, input, updated], keys) {
   assert.ok(script && !rest.length);
   assert.deepEqual(changes, [script]);
   assert.notDeepEqual(next.tools.indexes, first.tools.indexes);
-  const bindings = first.tools.indexes.flatMap(ref => read(join(input, 'tools', ref.sha256 + '.json')).bindings)
-    .filter(row => row.id === script.id).sort((a, b) => a.start - b.start);
+  const all = first.tools.indexes.flatMap(ref => read(join(input, 'tools', ref.sha256 + '.json')).bindings);
+  const bindings = all.filter(row => row.id === script.id).sort((a, b) => a.start - b.start);
   const slots = bindings.map(({ page, zone: id, start, slot }) => ({ b, page, id, start, slot }));
   const [main] = slots;
   assert.ok(main && bindings.every(r => r.modes.includes('guide')));
@@ -81,6 +81,20 @@ export async function check([, pdf, input, updated], keys) {
     await visit();
     files('整册首次安装', objects(first));
     const a = active();
+    // 自评等题的教具只在跟学编排里声明，没有逐问答卷。用同一个取件接口检查许可边界。
+    const staged = new Set();
+    for (const { page, zone: id, start, slot, modes, script, questionSha256 } of all) {
+      if (!modes.includes('guide') || staged.has(questionSha256)) continue;
+      const q = read(join(input, 'questions', questionSha256 + '.json'));
+      if (!q.explanation.follow?.entries.some(e => e.stage?.instrument)) continue;
+      staged.add(questionSha256);
+      const address = { page, id, start, slot };
+      const file = await tool(a, address);
+      assert.equal(hash(file.source), script);
+      assert.ok(file.programTicket);
+      for (const mode of ['paper', 'answer', 'judge']) await refused(a, { ...address, mode, known: script });
+    }
+    if (staged.size) console.log('独立跟学教具逐题取件、拒绝其他用途', staged.size);
     const original = await tool(a);
     assert.equal(hash(original.source), bindings[0].script);
     assert.ok(original.programTicket);

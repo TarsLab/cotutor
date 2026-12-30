@@ -1261,7 +1261,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const zones = await bookZones(ws.paths.textbooks, cache, index, [page], true);
       const matches: Zone[] = [];
       walkZones(zones.vault[page]?.zones ?? [], zone => { if (zone.id === id) matches.push(zone); });
-      if (matches.length !== 1 || matches[0].teacher?.activity?.layout !== 'mathLesson') return missing;
+      // 自评等题把教具绑在跟学编排上，没有逐问答卷。按签名原稿复核本问、槽和用途。
+      if (matches.length !== 1 || (mode !== 'guide' && matches[0].teacher?.activity?.layout !== 'mathLesson')) return missing;
       const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
         { page, zone: matches[0], start: starts, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
       if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book') || !await enabled()) return missing;

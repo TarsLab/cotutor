@@ -5,9 +5,12 @@
 import { createElement, useEffect, useId, useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { treeNodes } from '../../schema/teaching-nodes.ts';
 import type { TeachingNode, TeachingTreeFrame, TeachingTreeEvent } from '../../schema/teaching-tree.ts';
+import { TouchCue } from './book-touch-cue.tsx';
 import { watchGesture } from './book-guide-gesture.ts';
 
+export type Samples = { texture?: string; page?: string };
 interface Props {
+  samples?: Samples;
   frame: TeachingTreeFrame;
   disabled?: boolean;
   send?(event: TeachingTreeEvent): void;
@@ -29,7 +32,7 @@ function point(e: MouseEvent<Element>) {
   return { x: e.clientX - box.left, y: e.clientY - box.top, width: box.width, height: box.height };
 }
 
-export function TeachingTree({ frame, disabled, send }: Props) {
+export function TeachingTree({ frame, disabled, send, samples }: Props) {
   const prefix = 'instrument' + useId().replace(/[^a-z0-9]/gi, '') + '-';
   const contact = useRef<Contact>();
   const cancel = () => {
@@ -45,6 +48,24 @@ export function TeachingTree({ frame, disabled, send }: Props) {
   function draw(node: TeachingNode, key: number): ReactNode {
     if (!Array.isArray(node)) return node;
     const [tag, source, ...children] = node;
+    // 只有例题层能引用宿主当前已裁好的图，程序只见尺寸，不能构造地址。
+    if (samples && tag === 'g' && source['data-sample']) {
+      const width = Number(source['data-width']), height = Number(source['data-height']);
+      if (!(width > 0 && width <= 16384 && height > 0 && height <= 16384)) return null;
+      if (source['data-sample'] === 'page' && samples.page)
+        return <image key={key} href={samples.page} width={width} height={height} preserveAspectRatio="none"/>;
+      if (source['data-sample'] === 'texture' && samples.texture)
+        return <defs key={key}><pattern id={prefix + 'tiles'} width={width} height={height} patternUnits="userSpaceOnUse">
+          <image href={samples.texture} width={width} height={height} preserveAspectRatio="none"/>
+        </pattern></defs>;
+      return null;
+    }
+    if (tag === 'g' && source['data-gesture']) {
+      const pair = (key: string) => String(source[key]).split(',').map(Number) as [number, number];
+      const from = pair('data-from'), gesture = source['data-gesture'];
+      return gesture === 'tap' ? <TouchCue key={key} from={from} gesture="tap"/>
+        : <TouchCue key={key} from={from} gesture={gesture as 'swipe' | 'drag'} to={pair('data-to')} rise={Number(source['data-rise'] ?? 0)}/>;
+    }
     const props: Record<string, unknown> = { key };
     const blocked = disabled || source.disabled === true;
     const action = (event: TeachingTreeEvent) => { if (!blocked) send?.(event); };
@@ -96,5 +117,12 @@ export function TeachingTree({ frame, disabled, send }: Props) {
     if (blocked && ['input', 'select', 'button'].includes(tag)) props.disabled = true;
     return createElement(tag, props, ...children.map(draw));
   }
-  return <>{treeNodes(frame.tree).map(draw)}</>;
+  const nodes = treeNodes(frame.tree);
+  if (samples) {
+    const root = nodes[0];
+    if (nodes.length !== 1 || !Array.isArray(root) || root[0] !== 'svg') return null;
+    const [, , ...children] = root;
+    return <>{children.map(draw)}</>;
+  }
+  return <>{nodes.map(draw)}</>;
 }

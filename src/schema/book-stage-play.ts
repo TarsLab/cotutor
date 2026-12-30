@@ -11,6 +11,7 @@ export function stageFrames({ stage, title, frames }: LessonEntry): LessonFrame[
     const line = frames[index], caption = line.caption!, demo = line.demo?.slice();
     const summary = [title, caption, ...(demo ?? [])].join('，') + (note ?? '');
     return { step, phase: line.phase, title, picture,
+      ...(stage.views && { views: stage.views }), ...(stage.presentation && { presentation: stage.presentation }),
       ...(stage.instrument && { instrument: stage.instrument }), caption, speech: line.speech, summary,
       action, demo, ms: ms ?? line.ms, ...(line.counts && { counts: line.counts.slice() }) };
   });

@@ -228,10 +228,11 @@ async function probe(pdf, file, home, fake, privateKey) {
   const changed = [{ page, copy }, ...added];
   function stageEdited() {
     for (const { page, copy: q } of changed) {
-      q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
-      q.teacher.grading = gradingForZone(page, q, read);
+      // 重排小问后，旧首问的原页标记不能参与新题的答卷和判据复算。
       const lines = q.explanation.follow.entries;
       for (const line of lines) delete line.stage;
+      q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
+      q.teacher.grading = gradingForZone(page, q, read);
       const plan = validateActivity(page, q, source);
       const entries = drawEntries(q.id, plan, q.explanation, source);
       entries.forEach(({ kind, hit, ...stage }, i) => {

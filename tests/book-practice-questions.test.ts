@@ -9,7 +9,6 @@ import { isBookCellId } from '../src/schema/regions.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { PageStageSchema } from '../src/schema/book-stage.ts';
 import { lessonExtras, pageParts } from '../src/schema/book-squares.ts';
-import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
 import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
@@ -95,9 +94,9 @@ entry.stage = PageStageSchema.parse({
   ...entry.stage, picture: { kind: 'fact', each: 6, groups: 1, rhyme: '一六得六' },
 });
 const lesson = pageGuide(fact.id, 0, fact.script.follow)!;
-const motion = pageGesture(lesson, lesson.frames[0])!.action;
-assert.ok(motion.to[0] > motion.from[0]);
-check('数列取当前行裁图，只有一组圆点也可滑动', true);
+assert.equal(lesson.picture.groups, 1);
+assert.equal(lesson.frames[0].phase, 'fact');
+check('数列取当前行裁图，单列原图按本次题稿取值', true);
 const reflection = activities['54-2'];
 const nested = bookGuideAreas({ page: reflection.page, zones: [{
   id: '54-2', label: '成长小档案', kind: 'problem', box: [10, 380, 900, 900],

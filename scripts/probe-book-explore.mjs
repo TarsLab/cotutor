@@ -17,12 +17,12 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
-import { columnChecks, columnFacts } from '../src/schema/book-explore-column.ts';
-import { rankFacts } from '../src/schema/book-explore-rank.ts';
-import { abacusX, beadY } from '../src/schema/book-explore-abacus.ts';
-import { axisFacts, axisX } from '../src/schema/book-explore-axis.ts';
-import { placeFacts } from '../src/schema/book-explore-place.ts';
-import { clockDuration, clockFacts, clockTrack, timeLabel } from '../src/schema/book-explore-clock.ts';
+import { columnChecks, columnFacts } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-column.js';
+import { rankFacts } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-rank.js';
+import { abacusX, beadY } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-abacus.js';
+import { axisFacts, axisX } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-axis.js';
+import { placeFacts } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-place.js';
+import { clockDuration, clockFacts, clockTrack, timeLabel } from '../../cotutor-textbook-guides/instruments/math/geometry/book-explore-clock.js';
 import { followCues } from '../src/schema/book-voice-cues.ts';
 import { guidePeek } from '../src/schema/book-explanation.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
@@ -535,7 +535,7 @@ async function run() {
   }
   if (tool.kind === 'clock') {
     const { end } = clockFacts(tool);
-    const buttons = guide.locator('.bk-clock-tools');
+    const buttons = guide.locator('.bk-trial-tools');
     const face = guide.locator('svg[data-clock-play]');
     const read = async t => assert.ok((await face.locator('[data-clock]').getAttribute('data-clock')).startsWith(timeLabel(t)));
     await buttons.getByRole('button', { name: '分针', exact: true }).tap();

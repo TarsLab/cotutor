@@ -1,9 +1,9 @@
 /**
- * 四类随书教具共用的示范回放，以及卡片、表格、棋盘的动作。只用合成题面。
+ * 四类随书教具共用的示范校验，以及卡片、表格、棋盘的动作。只用合成题面。
  */
 import assert from 'node:assert/strict';
 import { BookMathToolSchema } from '../src/schema/index.ts';
-import { workAt, workProblem } from '../src/schema/book-work.ts';
+import { workProblem } from '../src/schema/book-work.ts';
 import { workMove, workStart } from '../src/schema/book-work-moves.ts';
 import type { CardsTool } from '../src/schema/book-cards.ts';
 import { check, done } from './_check.ts';
@@ -50,12 +50,7 @@ const steps = [
   {say:'下一问。',hit:'下一问'},
 ];
 assert.equal(workProblem(connect,steps),undefined);
-assert.deepEqual(workAt(steps,0,0,1)?.values,workStart(connect));
-assert.deepEqual(workAt(steps,0,1,.5)?.values,[-1,-1,3,-1]);
-assert.deepEqual(workAt(steps,0,1,1)?.values,[0,-1,3,-1]);
-assert.equal(workAt(steps,0,2,1),undefined);
-assert.equal(workAt(steps,2,2,1),undefined);
 assert.match(workProblem(connect,steps.slice(0,1))!,/提示之后/);
 assert.match(workProblem(connect,[steps[0],{say:'连。',workMoves:[[0,0,2]]}])!,/越界/);
-check('提示、半句、示范最后一帧和另一问分别取图',true);
+check('示范须在提示后安排动作，拒绝越界连线',true);
 done();

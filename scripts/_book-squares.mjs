@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { walkZones } from '../src/schema/zones.ts';
-import { demoInk } from '../src/ui/stage/piano-demo.ts';
+import { demoInk } from '../src/schema/book-formula-ink.ts';
 import { handIn, keepWritingBox, played, sendPaper } from './_book-hand-in.mjs';
 import { tapBlank } from './_book-paper-scroll.mjs';
 import { sortingInk } from './_book-sorting-ink.mjs';
@@ -435,9 +435,10 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible, #cv-type:visible').count(), 0);
     await shot(name + '独立填空');
   };
+  let leftBox;
   const ask = async (name, progress, focus, exclude) => {
     if (!speak) return;
-    const { run } = await speak(name);
+    const { run } = await speak(name, leftBox);
     assert.ok(run.prompt.includes('课本第76页第3题「' + name + '」') && run.prompt.includes(progress), run.prompt.slice(-1900));
     assert.ok(run.prompt.includes(focus) && !run.prompt.includes(exclude), run.prompt.slice(-1900));
     assert.equal(run.boards?.length, 1, run.prompt.slice(-1200));
@@ -471,6 +472,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
       } finally { await page.unroute(pattern, fail); }
     }
     const response = await handIn(page, paper, shape);
+    if (i === 0 && verdict === 'unclear') leftBox = response.request().postDataJSON().paper.fields[0].box;
     assert.deepEqual(response.request().postDataJSON().submissions.map(row => row.cell), ['81.' + shape.regions[i].id],
       '三幅图始终同屏，只批新交的这一空');
     const grade = await response.json();

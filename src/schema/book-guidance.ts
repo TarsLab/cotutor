@@ -28,7 +28,8 @@ export function guidanceFor(q: Pick<PackedZone, 'id' | 'teacher' | 'explanation'
   });
   const material = activity?.layout === 'explore' ? { ...activity, parts: activity.parts.map(part =>
     part.work?.program ? { ...part, work: { ...part.work, program: undefined } } : part) } : activity;
-  const sha256 = sheetSceneHash([q.id, material, diagram, entries]);
+  const views = q.explanation?.follow?.entries.map(e => [e.stage?.marks, e.stage?.views, e.stage?.panels, e.kind === 'lesson' && e.stage?.presentation]);
+  const sha256 = sheetSceneHash([q.id, material, diagram, entries, views]);
   return { v: 1, sha256, ...(diagram && { diagram }) };
 }
 

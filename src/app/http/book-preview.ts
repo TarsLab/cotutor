@@ -9,7 +9,7 @@ import { bookGuideAreas, guideHit } from '../../chalk/kit/book-guide.ts';
 import { basename } from 'node:path';
 import { bookCellsOf, bookPick, bookReadParts, bookRegions, bookSayZones, tapSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
-import { indexGeneration } from '../../memory/textbook-disk.ts';
+import { generationId, indexGeneration } from '../../memory/textbook-disk.ts';
 import { readZoneBook } from '../../memory/textbook-zones.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { bookSlateParts, clipNote } from '../../runtime/context/board-pack.ts';
@@ -236,7 +236,7 @@ export async function guidePreview(ws: Workspace, file: string, lesson: string |
   const { book, title, pages, picked } = got;
   const generation = indexGeneration.get(book.index);
   const meta = generation && await readZoneBook(generation);
-  return ok({ title, family: true, file, lesson, version: got.version, source: book.index.sha256, pdf: '/api/kid/textbook/pdf?' + new URLSearchParams({ b: file }),
+  return ok({ title, family: true, file, lesson, generation: generationId(book.index), version: got.version, source: book.index.sha256, pdf: '/api/kid/textbook/pdf?' + new URLSearchParams({ b: file }),
     revision: meta ? meta.pack?.revision : undefined, commit: meta ? meta.pack?.commit : undefined,
     pages: pages.map(p => ({ ...zonesKidPage(picked.pages.find(z => z.page === p.n) ?? { page: p.n, zones: [] }), printed: p.printed })),
   });

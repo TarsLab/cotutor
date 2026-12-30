@@ -35,8 +35,6 @@ const lessons = {
   'ink.js': entry('book-option-ink.ts'),
   'tool.js': entry('book-tool-runtime.ts'),
   'explore.js': entry('book-explore-guide.tsx'),
-  'study.js': entry('book-study-guide.tsx'),
-  'multiples.js': entry('book-multiples-picture.tsx'),
   'homework.js': entry('homework-example.tsx', 'demo.js'),
   'guide-review.js': entry('guide-review.tsx', 'demo.js'),
   'demo.js': entry('book-explanation.tsx'),
@@ -46,13 +44,13 @@ for (const name of ['book-times-choice', 'book-explore-work', 'book-lesson-paper
   const css = { inputs: { ['src/ui/stage/' + name + '.css']: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'out/stage.css': css }), /专用样式/);
 }
-for (const name of ['lesson-picture', 'explore-play', 'unit-paper', 'distance-paper', 'explore-paper', 'sharing-choice']) {
+for (const name of ['lesson-picture', 'explore-play', 'explore-place', 'work', 'ruler', 'ride-draw', 'piano', 'multiples-picture', 'study-guide', 'unit-paper', 'distance-paper', 'explore-paper', 'sharing-choice']) {
   assert.throws(() => checkLessonChunks({ ...lessons, 'extra.js': entry('book-' + name + '.tsx') }), /已移交随书/);
 }
 for (const [file, dependency] of [
   ['shared.js', 'guide.js'], ['shared.js', 'paper.js'], ['shared.js', 'ink.js'],
   ['shared.js', 'homework.js'], ['shared.js', 'demo.js'], ['paper.js', 'demo.js'],
-  ['guide.js', 'explore.js'], ['guide.js', 'study.js'], ['guide.js', 'multiples.js'],
+  ['guide.js', 'explore.js'],
   ['guide.js', 'paper.js'], ['shared.js', 'picture.js'], ['shared.js', 'prose.js'],
   ['guide.js', 'row.js'], ['paper.js', 'math.js'], ['math.js', 'guide.js'], ['row.js', 'math.js'],
   ['ink.js', 'row.js'], ['ink.js', 'workers.js'], ['math.js', 'tool.js'],
@@ -61,7 +59,7 @@ for (const [file, dependency] of [
   const via = { ...source, imports: [...source.imports, { path: 'via.js', kind: 'import-statement' }] };
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: via, 'via.js': entry('helper.ts', dependency) }), /提前加载/);
 }
-for (const file of ['guide.js', 'paper.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'study.js', 'homework.js'])
+for (const file of ['guide.js', 'paper.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'homework.js'])
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry('other.tsx') }), /缺少按需入口/);
 function chunk(input: string) {
   return { inputs: { [input]: { bytesInOutput: 1 } }, imports: [] };

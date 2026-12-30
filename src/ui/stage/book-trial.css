@@ -1,3 +1,29 @@
+/* 随书操作区。小屏允许控制键分行，拖动手势不滚动跟学纸。 */
+.bk-page-art.bk-trial-play > :is(svg,.bk-trial-tools) { pointer-events:auto; }
+.bk-trial-play > svg { touch-action:none; user-select:none; }
+.bk-trial-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+.bk-trial-tools button,.bk-roll-heading .bk-explore-next {
+  background:#eff7f6; color:#165563; border:1px solid #97c5c9; border-radius:13px;
+  min-height:44px; min-width:46px; font:600 clamp(16px,2vw,24px)/1.3 -apple-system,sans-serif;
+  padding:.32em .61em; touch-action:manipulation;
+}
+.bk-trial-tools button[aria-pressed=true],.bk-roll-heading .bk-explore-next { color:#fff; background:#08786e; }
+.bk-roll-heading .bk-explore-next { margin-inline-start:8px; white-space:nowrap; }
+@media (max-width:640px) {
+  .bk-roll-heading:has(.bk-explore-next) { flex-wrap:wrap; gap:4px; }
+  .bk-trial-tools button { padding:4px 7px; }
+  .bk-roll-heading .bk-explore-next { padding:3px 7px; margin-inline-start:0; }
+}
+
+/* 双排面板的按钮禁用时仍保留位置，避免误触。 */
+.bk-trial-panel .bk-trial-tools { display:grid; grid-template-columns:1.45fr repeat(4,1fr); width:min(100%,36em); max-width:760px; }
+.bk-trial-panel .bk-trial-tools button { font-size:clamp(16px,1.85vw,23px); padding:4px 6px; }
+.bk-trial-panel .bk-trial-tools button:disabled { opacity:.55; }
+@media (max-width:680px) {
+  .bk-trial-panel .bk-trial-tools { gap:4px; }
+  .bk-trial-panel .bk-trial-tools button { white-space:normal; padding:3px; font-size:14px; }
+}
+
 /* 独立尝试用原教具的物件。位置按可用宽度换行，避免从预留的框数倒猜答案。 */
 .bk-try-lines {
   display:flex; flex-direction:column; color:#225d66; line-height:1.5;
@@ -51,14 +77,14 @@
 }
 .bk-try-play > svg { display:block; width:min(100%,760px); height:clamp(160px,32vh,344px); }
 .bk-try-play > svg[data-clock-play] { width:min(100%,34vh); }
-.bk-try-play .bk-clock-tools { max-width:100%; }
-.bk-try-play .bk-clock-tools button { padding:7px 10px; font-size:inherit; min-height:44px; }
-.bk-try-play .bk-clock-tools button[aria-pressed=true] { color:white; background:#08776c; }
-.bk-try-play.bk-abacus-play .bk-clock-tools button:first-child { grid-row:span 2; }
+.bk-try-play .bk-trial-tools { max-width:100%; }
+.bk-try-play .bk-trial-tools button { padding:7px 10px; font-size:inherit; min-height:44px; }
+.bk-try-play .bk-trial-tools button[aria-pressed=true] { color:white; background:#08776c; }
+.bk-try-play.bk-trial-panel .bk-trial-tools button:first-child { grid-row:span 2; }
 .bk-try-content:has(.bk-try-play,.bk-try-divide) { padding-block:14px; gap:clamp(10px,2.4vh,22px); }
 @media (max-width:680px) {
-  .bk-try-play.bk-abacus-play .bk-clock-tools button { padding:4px; font-size:14px; min-width:0; }
-  .bk-try-play .bk-clock-tools button { padding-inline:7px; }
+  .bk-try-play.bk-trial-panel .bk-trial-tools button { padding:4px; font-size:14px; min-width:0; }
+  .bk-try-play .bk-trial-tools button { padding-inline:7px; }
 }
 
 .bk-try-play.bk-try-counter { width:min(100%,63vh,580px); gap:3px; container-type:inline-size; }
@@ -74,4 +100,4 @@
   .bk-try-rods { display:flex; justify-content:center; }
   .bk-try-counter .bk-try-rods button { position:static; transform:none; flex:0 0 44px; }
 }
-.bk-try-counter .bk-clock-tools { align-items:center; margin-top:6px; gap:12px; }
+.bk-try-counter .bk-trial-tools { align-items:center; margin-top:6px; gap:12px; }

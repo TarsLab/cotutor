@@ -19,24 +19,22 @@ import type { GridVoice } from './book-grid-voice.ts';
 import type { ToolFrame } from './book-tool-runtime.ts';
 import { frameTool, InstrumentArt, useInstrument } from './book-instrument.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
-import { lessonArea, trackRise } from './book-lesson-area.ts';
+import { BookView } from './book-view.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import type { TryDraft } from './book-explore-material.tsx';
 import type { WorkProps } from './book-explore-work.tsx';
 import { moduleLoader } from './book-module.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
-import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
+import { Blackboard, SideNotes, Demo, frameData, viewport } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
+import './book-study-guide.css';
 
 const useExploreGuide = moduleLoader(() => import('./book-explore-guide.tsx'));
-const useSummary = moduleLoader(() => import('./book-multiples-picture.tsx'));
-const useStudy = moduleLoader(() => import('./book-study-guide.tsx'));
 // 整册排版探针同步挂载探究课，先等候与舞台相同的读题控件。
 export const preloadExploreGuide = useExploreGuide.preload;
 type ExplorePanel = typeof import('./book-explore-guide.tsx');
-type StudyPanel = typeof import('./book-study-guide.tsx');
 
 interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;
@@ -53,13 +51,14 @@ interface Props {
   onClose(): void;
 }
 
-function Picture({ frame, zone, start, paused, finished, count, complete, art, move, panel, study }: {
-  zone: string; start: number; panel?: ExplorePanel; study?: StudyPanel;
+function Picture({ frame, zone, start, paused, finished, count, complete, art, move, beat, onFailure }: {
+  zone: string; start: number; beat: number; onFailure(): void;
   art: ToolFrame; move(fraction: number, finished: boolean): void;
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const action = !paused && !finished ? frame.action : undefined;
-  const area = useMemo(() => lessonArea(frame), [frame]);
+  const cue = frame.presentation?.gestures?.[beat];
+  const area = cue?.area;
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   const plan = mathLessonPlan(zone);
   const part = plan?.parts[plan.starts.indexOf(start)];
@@ -68,26 +67,23 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
     : undefined;
   const done = finished || !!trial;
   useLayoutEffect(() => { move(done ? 1 : preview ?? -1, done); }, [done, move, preview]);
-  const demo = panel?.exploreDemo(frame, paused);
-  if (demo) return demo;
-  if (study && frame.picture.kind === 'study' && frame.picture.task === 'hideCell') {
-    return <study.GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
-  }
+  if (frame.demo && frame.views?.demo) return <BookView id={frame.views.demo} slot="demo" start={start}
+    data={frameData(frame)} paused={paused} onFailure={onFailure}/>;
   const layer = <InstrumentArt frame={art}/>;
   if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
-  const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
-  return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
+  const notes = frame.views?.notes;
+  return <button type="button" className={'bk-page-art' + (notes ? ' bk-side' : '') + (action ? ' bk-page-action' : '')}
     disabled={!action} aria-label={frame.speech}
     onClick={e => { if (e.detail === 0 && action) complete(); }}
     {...handlers}>
-    {separateTitle(frame) && <span className="bk-lesson-title">{frame.title}</span>}
-    <svg viewBox={chess ? '28 0 368 340' : '0 0 800 340'} aria-hidden="true" textAnchor="middle">
+    {!frame.presentation?.hideTitle && <span className="bk-lesson-title">{frame.title}</span>}
+    <svg viewBox={viewport(frame)} aria-hidden="true" textAnchor="middle">
       {layer}
-      {action && preview === null && <TouchCue {...(frame.phase === 'jump' && action.gesture !== 'tap'
-        ? { ...action, rise: trackRise } : action)}/>}
+      {action && preview === null && <TouchCue {...(cue?.rise && action.gesture !== 'tap'
+        ? { ...action, rise: cue.rise } : action)}/>}
     </svg>
     {action && action.gesture !== 'tap' && <span ref={surface} className="bk-roll-origin" data-area={!!area || undefined}/>}
-    {chess ? <ChessNotes frame={frame}/> : <>
+    {notes ? <SideNotes frame={frame} start={start}/> : <>
       <span className="bk-lesson-caption">{frame.caption}</span>
       <span className="bk-lesson-answer" aria-label={frame.demo ? '老师示范' : undefined}>
         {frame.demo && <Demo lines={frame.demo}/>}
@@ -108,7 +104,11 @@ export function LessonGuide(props: Props) {
   const panel = useExploreGuide(!!explore);
   if (explore && !panel) return <Waiting failed={panel === null} onClose={props.onClose}/>;
   const plan = props.attempts && explore;
-  if (plan && panel && from === undefined) return <panel.ExploreStart {...props} plan={plan} draft={draft} change={change} onGuide={begin}/>;
+  if (plan && panel && from === undefined) {
+    const stage = lessonEntry(props.zone, props.start, props.script)?.stage;
+    return <panel.ExploreStart {...props} plan={plan} draft={draft} change={change}
+      trial={stage?.views?.trial} promptRows={stage?.presentation?.promptRows} onGuide={begin}/>;
+  }
   // 只记画面位置，不记手指划了一半的动作。看过示范后再进，从本问起点重做。
   function bookmark(resume: number) {
     if ((draft.resume ?? 0) !== resume) change({ ...draft, resume });
@@ -145,12 +145,8 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const frame = frames[index];
   const spec = frameTool(frame);
   const { frame: art, move, completed } = useInstrument(spec, 'guide', start, index, frame?.step, frame?.picture, undefined, frame?.demo);
-  const p = frame?.picture;
-  const guess = !!frame?.demo && p?.kind === 'study' && p.task === 'hideCell' && p.index === 1;
-  const summary = p?.kind === 'multiples' && p.motif !== 'recall' && !!boards.length;
-  const study = useStudy(guess), overviewPanel = useSummary(summary);
-  const waiting = !art || guess && !study || summary && !overviewPanel;
-  const failed = !spec || art === null || study === null || overviewPanel === null;
+  const waiting = !art;
+  const failed = !spec || art === null;
   const callbacks = useRef({ onProgress, onClose, bookmark });
   callbacks.current = { onProgress, onClose, bookmark };
   useEffect(() => {
@@ -186,19 +182,15 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const ready = frame.demo && spoken === index;
   const next = nextGuideStart(zone, start);
   const explore = explorePlan(zone);
-  // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
-  const { picture } = frame;
   // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
   const manual = !!explore;
-  const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
-    : picture.kind === 'baskets' ? 3 : undefined;
-  const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
+  const cumulative = !!frame.views?.overview;
   // 窄屏教具最窄约 224px。800 格中的最后 60 格已接近滚动条，同一问的图须从头到尾保持同一比例。
-  const nearScroll = picture.kind === 'mathLesson' && !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
+  const nearScroll = !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
   const last = boards.at(-1)?.last;
-  const overview = cumulative && last && (frame.demo && !picture.pattern ? frame : last);
+  const overview = last && (frame.demo && !frame.presentation?.keepOverview ? frame : last);
   // 快划要补齐中间几个数。划回去再划过来不重复念，松手后等最后一个数念完才换图。
   function count(fraction: number) {
     const ticks = frame.counts;
@@ -211,22 +203,23 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
     }
   }
   // 线索只供观察和讨论。也可以用按钮翻卡，和手势共用同一次停顿，不抢掉正在说的那句。
-  const cards = picture.kind === 'explore' && picture.tool.kind === 'clues';
+  const stepButton = frame.presentation?.stepButton;
   function complete() {
     if (voice.isPaused()) return;
     count(1);
     setActed(index);
   }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
-    data-near-scroll={nearScroll || undefined} data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
-    data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
-    data-task={'task' in picture ? picture.task : picture.kind === 'timesLesson' ? picture.display : undefined}
+    data-near-scroll={nearScroll || undefined} data-green-line={frame.presentation?.accentLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
+    data-demo-lines={frames.at(-1)?.demo?.length}
+    data-answer-layout={frame.presentation?.answerLayout ?? (frame.instrument ? undefined : 'stack')}
+    data-roll-layout={frame.presentation?.rollLayout} data-cover-previous={frame.presentation?.coverPrevious}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <div className="bk-roll-heading">
       {explore ? <span className="bk-guide-method">{lessonHeading(zone)}</span>
-        : picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}
+        : frame.presentation?.titleInHeading ? frame.title : lessonHeading(zone)}
       {panel && explore && onChoose && explore.starts.length > 1 &&
         <panel.ExploreChoice plan={explore} start={start} paused={paused} choose={onChoose}/>}
       {onPrompt && <button type="button" className="bk-try-back" disabled={paused} onClick={onPrompt}>看题目</button>}
@@ -237,18 +230,16 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
         disabled={paused} onClick={() => onNext(next)}>下一问</button>}
     </div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
-      overview={overviewPanel && overview && overview.picture.kind === 'multiples' &&
-        <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>
-          <overviewPanel.MultiplesOverview picture={overview.picture}/>
-        </svg>}
+      overview={overview && frame.views?.overview && <BookView id={frame.views.overview} slot="overview"
+        start={start} data={overview.picture} paused/>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
-        <Picture zone={zone} start={start} panel={panel} study={study ?? undefined} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
+        <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
-    {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
+    {onPrompt && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>
-      {cards && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}
+      {stepButton && frame.action && <button type="button" key={'step' + index} disabled={paused || acted === index}
         onClick={complete}>{frames[index + 1]?.demo ? '看示范' : '下一步'}</button>}
     </div>}
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>

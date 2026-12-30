@@ -28,6 +28,9 @@ export async function previewLessonTools(tab, pages, plans) {
     const plan = plans[q.id];
     if (!plan || plan.page !== page.page) return;
     q.explanation?.follow?.entries.forEach((entry, i) => {
+      for (const [slot, id] of Object.entries(entry.stage?.views ?? {}))
+        if (/^(?:trial-|page-|example-)/.test(id))
+          bindings.set(key(page.page, q.id, 'paper', slot, plan.starts[i]), id);
       const ref = entry.stage?.instrument;
       if (entry.kind === 'lesson' && ref?.api === 2 && ref.modes[0] === 'guide' && ref.id.startsWith('scene-'))
         bindings.set(key(page.page, q.id, 'guide', ref.slot, plan.starts[i]), ref.id);

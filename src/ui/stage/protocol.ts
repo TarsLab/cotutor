@@ -14,7 +14,7 @@ export const STAGE_SOURCE = 'cotutor-stage';
 
 /** 作业本里的课本例题单独挂一个同源舞台。父页只发这一题和要演的步骤，声音、字幕和时钟都留在父页。 */
 export type ToExample =
-  | { source: typeof STAGE_SOURCE; type: 'exampleLoad'; file: string; zonePage: ZonePage }
+  | { source: typeof STAGE_SOURCE; type: 'exampleLoad'; view?: import('./book-explanation.tsx').ExampleView & { generation: string }; file: string; zonePage: ZonePage }
   | { source: typeof STAGE_SOURCE; type: 'exampleFrame'; step: number; fraction: number };
 export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 

@@ -69,5 +69,5 @@ export function gridSample(entry: GridEntry, mode: GridStage['tool']['mode']): G
       mode === 'stair' ? '4 × 4 =' : '6 × 3 =',
     ...(['result', 'fill'].includes(progress.phase) && { result: mode === 'stair' ? 16 : 18 }),
   }));
-  return { tool, motions, review };
+  return { tool, motions, review, views: entry.stage!.views, panels: entry.stage!.panels };
 }

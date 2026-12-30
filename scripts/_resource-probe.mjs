@@ -56,8 +56,8 @@ export async function check([mode, pdf, input, other], keys) {
   const previous = mode === '--expand-scenes' ? other : undefined;
   const home = probeDir('cotutor-member-probe-'), base = resolve(input), b = basename(pdf);
   const report = read(join(base, 'report.json')), { source } = report;
-  assert.ok(report.resources?.length && report.mode === 'draft');
-  const math = !!report.audio;
+  assert.ok((mode === '--math-stage' || report.resources?.length) && report.mode === 'draft');
+  const math = mode === '--math-stage';
   let cloud, service;
   try {
     cloud = await bookMember(home, previous || base, keys, source);
@@ -90,36 +90,27 @@ export async function check([mode, pdf, input, other], keys) {
       for (const key of ['ink', 'far', 'near']) assert.equal(digest(Buffer.from(data[key].split(',')[1], 'base64')), r.assets[key].sha256);
     }
     async function open(r, generation, old = false) {
-      const { page, zone: id, entry } = r.targets[0];
-      const params = { b, generation, id, page, kind: r.kind };
-      if (!entry) {
-        const response = await fetch(service.base + '/api/kid/textbook/instrument?' + new URLSearchParams({ ...params, id: 'wrong' }));
-        assert.equal(response.status, 404);
-        const json = await request('kid/textbook/instrument', params);
-        assert.equal(json.kind, r.kind);
-        assert.equal(digest(JSON.stringify(json)), r.sha256);
-      } else {
-        if (!locations.has(r.kind)) {
-          const { lessons } = read(join(base, 'units', r.targets[0].unit + '.zones.json')).content;
-          const lesson = lessons.find(l => bookLessonKey(l) === entry);
-          assert.ok(lesson, entry);
-          const at = l => locate(request, b, generation, l, lesson.title, r.targets[0]);
-          locations.set(r.kind, await at(lesson));
-          if (lesson.part) {
-            const parent = lessons.find(l => l.title === lesson.parent && l.pages[0] <= page && page <= l.pages[1]);
-            assert.ok(parent, entry + ' 缺少合篇目录');
-            const { e, p, k } = await at(parent);
-            await play(r, { b, generation, e, p, k });
-          }
+      const { page, entry } = r.targets[0];
+      if (!locations.has(r.kind)) {
+        const { lessons } = read(join(base, 'units', r.targets[0].unit + '.zones.json')).content;
+        const lesson = lessons.find(l => bookLessonKey(l) === entry);
+        assert.ok(lesson, entry);
+        const at = l => locate(request, b, generation, l, lesson.title, r.targets[0]);
+        locations.set(r.kind, await at(lesson));
+        if (lesson.part) {
+          const parent = lessons.find(l => l.title === lesson.parent && l.pages[0] <= page && page <= l.pages[1]);
+          assert.ok(parent, entry + ' 缺少合篇目录');
+          const { e, p, k } = await at(parent);
+          await play(r, { b, generation, e, p, k });
         }
-        const { e, p, k, wrong } = locations.get(r.kind);
-        const q = { b, generation, e, p, k };
-        await play(r, q);
-        if (old) {
-          // 同一旧课仍能打开正确题名。改成正文块或错页时不得借用旧课、新课或相邻篇的文件。
-          for (const mismatch of [{ k: wrong }, { p: String(page + 1) }])
-            await assert.rejects(request('kid/textbook/film', { ...q, ...mismatch, play: 'landscape' }), /film 404/);
-        }
+      }
+      const { e, p, k, wrong } = locations.get(r.kind);
+      const q = { b, generation, e, p, k };
+      await play(r, q);
+      if (old) {
+        // 同一旧课仍能打开正确题名。改成正文块或错页时不得借用旧课、新课或相邻篇的文件。
+        for (const mismatch of [{ k: wrong }, { p: String(page + 1) }])
+          await assert.rejects(request('kid/textbook/film', { ...q, ...mismatch, play: 'landscape' }), /film 404/);
       }
     }
     const path = join(loadWorkspace(service.workspace).paths.textbooks, b);
@@ -131,12 +122,12 @@ export async function check([mode, pdf, input, other], keys) {
     await visit([], '已下载但未启用');
     assert.deepEqual(cloud.checks, []);
     await service.setTextbookEnabled(true);
-    const refs = [...resourceFiles(report.resources).values()];
+    const refs = [...resourceFiles(report.resources ?? []).values()];
     if (mode === '--math-stage') {
       const next = read(join(other, 'report.json'));
       assert.equal(next.source, source);
       for (const key of ['audio', 'resources']) assert.deepEqual(next[key], report[key]);
-      const programs = book => book.programs.map(({ questionSha256, ...p }) => p);
+      const programs = book => (book.programs ?? []).map(({ questionSha256, ...p }) => p);
       assert.deepEqual(programs(next), programs(report));
       assert.ok(report.revision < next.revision);
       const questions = r => r.units.flatMap(u => u.parts.questions);
@@ -147,7 +138,7 @@ export async function check([mode, pdf, input, other], keys) {
       const [{ page, zone }] = delta;
       const follow = async generation =>
         (await request('kid/textbook/guide', { b, generation, page, id: zone })).follow;
-      await visit([...report.units, ...report.audio, ...report.programs, ...refs], report.title);
+      await visit([...report.units, ...report.audio, ...report.programs ?? [], ...report.tools?.scripts ?? [], ...report.tools?.indexes ?? [], ...refs], report.title);
       const first = active(), before = await follow(first);
       assert.ok(before.entries.every(e => e.stage));
       await cloud.publish(other);

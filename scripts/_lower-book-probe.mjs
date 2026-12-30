@@ -67,9 +67,30 @@ async function installedGrading({ root, ws }, release) {
 async function checkPapers(request, b, generation, release, dir) {
   let papers = 0, rows = 0, fields = 0;
   const seen = new Set();
-  const pages = new Map();
+  const pages = new Map(), slots = new Map(), approved = new Set();
   for (const { zone: id, page, sha256 } of questions(release)) {
-    const { teacher } = JSON.parse(readFileSync(join(dir, 'questions', sha256 + '.json')));
+    const { teacher, explanation } = JSON.parse(readFileSync(join(dir, 'questions', sha256 + '.json')));
+    const starts = explanation.methods[0].steps.flatMap((step, i) => !i || step.hit ? [i] : []);
+    for (const [index, entry] of (explanation.follow?.entries ?? []).entries()) {
+      for (const [slot, name] of Object.entries(entry.stage?.views ?? {})) {
+        const script = release.tools.scripts.find(s => s.id === name);
+        const address = { b, generation, page, id, start: starts[index], mode: 'paper', slot };
+        const get = more => request('kid/textbook/tool', { ...address, ...more });
+        const cached = approved.has(name), result = await get(cached ? { known: script.sha256 } : {});
+        assert.equal(result.sha256, script.sha256);
+        assert.equal(result.bytes, script.bytes);
+        if (cached) assert.equal(result.source, undefined);
+        else {
+          assert.equal(createHash('sha256').update(result.source).digest('hex'), script.sha256);
+          approved.add(name);
+          for (const change of [{ mode: 'guide' }, { mode: 'answer' }, { slot: 'judge' },
+            { generation: 'missing' }, { start: 99999 }, { id: 'missing' }]) {
+            await assert.rejects(get({ ...change, known: script.sha256 }), /tool 404/);
+          }
+        }
+        slots.set(slot, (slots.get(slot) ?? 0) + 1);
+      }
+    }
     if (!teacher.paper) continue;
     papers++;
     if (!pages.has(page)) {
@@ -118,6 +139,9 @@ async function checkPapers(request, b, generation, release, dir) {
     }
   }
   const upper = release.source === SQUARES_SOURCE;
+  assert.ok(upper ? slots.get('page') === 30 && slots.has('example') && slots.has('overview')
+    : slots.has('trial') && slots.has('demo'));
+  console.log('附加画面逐问取件、摘要复用和越界拒绝通过', Object.fromEntries(slots));
   assert.deepEqual([papers, rows, fields], upper ? [233, 289, 1604] : [207, 509, 817]);
   console.log('断网逐题核对原页摘要、签名卷面、作答授权、缓存及越界拒绝通过', { pages: pages.size, papers, rows, fields });
 }

@@ -11,7 +11,7 @@ import type { IndependentRow } from '../../schema/book-independent.ts';
 import { InstrumentHost } from './book-instrument.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import { useToolScope } from './book-resources.tsx';
-import { loadTool } from './book-tool-source.ts';
+import { loadTool, reportInvalidTool } from './book-tool-source.ts';
 import { sheetView, SheetListen } from './book-sheet-view.tsx';
 import { sheetSession } from './book-sheet-runtime.ts';
 import { watchGesture } from './book-guide-gesture.ts';
@@ -82,9 +82,7 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
         run({ ...input, event, state, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, (frame, invalid) => {
           busy = false;
           if (!frame) {
-            if (invalid && file.ticket) void fetch('/api/kid/textbook/program-failure', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: file.ticket }),
-            }).catch(() => undefined);
+            if (invalid && file.ticket) reportInvalidTool(file.ticket);
             fail();
             return;
           }

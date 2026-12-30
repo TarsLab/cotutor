@@ -29,6 +29,7 @@
  * Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { previewLessonTools } from './_book-lesson-preview.mjs';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -98,6 +99,8 @@ checkImages?.(service.squareImages);
 async function reviewGuide() {
   // 同一份原页模拟只有前两步的上版，核对两版并排、待复核和退出对照后停的步。
   const review = await browser.newPage();
+  // 单文件测试包只含脚本引用，审稿对照与孩子页按同一本书的绑定供件。
+  if (squares) await previewLessonTools(review, material, activities);
   const interactive = squares && !mathPage && questions[2].explanation.follow;
   let reviewRewrite = false;
   await review.route('**/api/parent/books/guides?*', async route => {
@@ -226,7 +229,8 @@ async function probe() {
     mkdirSync(out, { recursive: true });
     await page.screenshot({ path: join(out, engine + '-' + label + '.png') });
   }
-  async function speak(label) {
+  let diagramHeight;
+  async function speak(label, leftBox) {
     const count = await page.evaluate(() => window.guideTurns.length);
     const button = await page.locator('#cv-hold').boundingBox();
     await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
@@ -250,25 +254,28 @@ async function probe() {
     if (squares && run.boards?.length) {
       const image = join(root, run.boards[0]);
       if (out) copyFileSync(image, join(out, engine + '-' + label + '提问.jpg'));
+      // 累计停顿只附左图，答卷出现后的附图在其下拼接整卷，高度随排版变化。
+      if (label === '累计停顿') diagramHeight = (await loadImage(readFileSync(image))).height;
       if (label === '左图') {
-        // 纸面裁过页脚，按裁后高度换算会丢掉末排。核对四排格心和下方尚未交的原笔。
-        const ok = await page.evaluate(async data => {
-          const img = new Image();
-          img.src = 'data:image/jpeg;base64,' + data;
-          await img.decode();
-          const c = document.createElement('canvas');
-          c.width = img.width; c.height = img.height;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0);
-          const h = c.height - 200;
-          const rows = [0,1,2,3].every(i => {
-            const [r, g, b] = ctx.getImageData(280, Math.round(20 + (h - 40) * (i + .5) / 4), 1, 1).data;
-            return b > 190 && g > 165 && b - r > 25;
-          });
-          const ink = ctx.getImageData(0, h, c.width, 200).data.some((v, i) => !(i % 4) && v < 80);
-          return rows && ink;
-        }, readFileSync(image).toString('base64'));
-        assert.ok(ok, '追问附图须包含完整四排和当前写字格的原笔');
+        const img = await loadImage(readFileSync(image));
+        assert.ok(diagramHeight && img.height > diagramHeight, '追问附图须在原图下方附上作答区');
+        const ctx = createCanvas(img.width, img.height).getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const width = img.width - 40, height = img.height - diagramHeight;
+        for (let row = 0; row < 4; row++) for (let col = 0; col < 8; col++) {
+          const x = 20 + width * (col + .5) / 8, y = 20 + (diagramHeight - 40) * (row + .5) / 4;
+          const [r, g, b] = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+          assert.ok(b > 190 && g > 165 && b - r > 25, `追问附图缺少第${row + 1}排第${col + 1}格`);
+        }
+        // 刚交过同一空，沿用整卷千分比格位。避开印刷括号、底线，在格内分别找“3”和“1”的原笔。
+        const [l, t, r, b] = leftBox;
+        const w = (r - l) * width / 1000, h = (b - t) * height / 1000;
+        const y = diagramHeight - 12 + t * height / 1000;
+        for (const start of [.08, .55]) {
+          const x = 20 + l * width / 1000 + start * w;
+          const pixels = ctx.getImageData(Math.round(x), Math.round(y + h * .1), Math.floor(w * .38), Math.floor(h * .8)).data;
+          assert.ok(pixels.some((v, i) => !(i % 4) && v < 80), '追问附图须包含当前写字格两位数的原笔');
+        }
       }
     }
     return { run, root };

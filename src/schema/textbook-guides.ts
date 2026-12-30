@@ -80,7 +80,7 @@ export const GuideProgramSchema = z.strictObject({
 });
 export type GuideProgram = z.infer<typeof GuideProgramSchema>;
 
-// 同册同一种教具只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
+// 同册同一种动景只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
 export const RESOURCE_MIN_VERSION = '0.6.10';
 export const ANIMATION_MIN_VERSION = '0.6.12';
 export function resourceMinimum(resources:{kind:string;animation?:3}[]) {
@@ -88,16 +88,12 @@ export function resourceMinimum(resources:{kind:string;animation?:3}[]) {
 }
 const asset = z.strictObject({ sha256: hash, bytes: positive.max(4 * 1024 * 1024) });
 export const GuideResourceSchema = z.strictObject({
-  kind: z.enum(['clock', 'abacus', 'budtip', 'waterfall', 'tower', ...(Object.keys(animationRenderers) as (keyof typeof animationRenderers)[])]),
+  kind: z.enum(['budtip', 'waterfall', 'tower', ...(Object.keys(animationRenderers) as (keyof typeof animationRenderers)[])]),
   sha256: hash, bytes: positive.max(256 * 1024),
   animation: z.literal(3).optional(),
-  targets: z.array(z.strictObject({ unit: MemberId, ...slot, anchor: hash, entry: title.optional() })).min(1).max(512),
-  assets: z.strictObject({ ink: asset, far: asset, near: asset }).optional(),
-}).refine(r => {
-  const scene = r.kind !== 'clock' && r.kind !== 'abacus';
-  return (r.animation === 3) === Object.hasOwn(animationRenderers, r.kind) && !!r.assets === scene && (!scene || r.targets.length === 1) && r.targets.every(t => !!t.entry === scene)
-    && new Set(r.targets.map(t => t.zone)).size === r.targets.length;
-}, '动景须绑定唯一目录项、原图和远近声，教具须绑定互不重复的题区');
+  targets: z.array(z.strictObject({ unit: MemberId, ...slot, anchor: hash, entry: title })).length(1),
+  assets: z.strictObject({ ink: asset, far: asset, near: asset }),
+}).refine(r => (r.animation === 3) === Object.hasOwn(animationRenderers, r.kind), '动景版本与画法不符');
 export type GuideResource = z.infer<typeof GuideResourceSchema>;
 
 // v2 把教具正文与逐单元绑定表分开签入清单。两者只能经本册的批量授权取件。
@@ -157,7 +153,7 @@ export const GuideReleaseSchema = z
           new Set(b.resources.map(x => x.kind)).size !== b.resources.length) return false;
       const ids = new Set(b.units.map(u => u.id));
       for (const r of b.resources) {
-        if (!valid(r) || !r.targets.every(t => ids.has(t.unit)) || r.assets && !Object.values(r.assets).every(valid)) return false;
+        if (!valid(r) || !r.targets.every(t => ids.has(t.unit)) || !Object.values(r.assets).every(valid)) return false;
       }
     }
     if (b.programs) {

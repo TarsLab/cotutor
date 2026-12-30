@@ -1,115 +1,23 @@
 /**
- * 方格三图跟学。点括号后老师从摆法讲到得数，拼成的图和示范留在纸上供回看。
- * 演示和填空分两次挂载，不把示范笔迹或数字交给孩子的写字格。
+ * 按本次进入的小问建立回看范围，答卷直接求助时只保留亲手做过的板书。
+ * 原书勋章按完成空数绘制，与本次示范的临时进度相互独立。
  */
-import { gridWidth } from '../../schema/book-grid-series.ts';
+import { useMemo, useState, type ComponentProps } from 'react';
 import { questionName } from '../../schema/book-division.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { BookGridTool } from '../../schema/index.ts';
+import { questionAnchor } from '../../schema/book-squares.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { questionAnchor, type SquareProgress } from '../../schema/book-squares.ts';
-import type { BookFollow } from '../../schema/book-explanation.ts';
-import { GridGuide, GridPicture } from './book-grid-guide.tsx';
-import { gridReview, gridStage } from './book-grid-steps.ts';
-import type { GridVoice } from './book-grid-voice.ts';
-import { GuideRoll } from './book-guide-roll.tsx';
-import { TouchCue } from './book-touch-cue.tsx';
-import './book-page-guide.css';
+import { PageGuide } from './book-page-guide.tsx';
 import './book-paper.css';
 import './book-square-lesson.css';
 
-const names = { rows: '左图', slide: '中图', stair: '右图' };
-
-interface Props {
-  zone: string; start: number; tool: BookGridTool; voice: GridVoice; script?: BookFollow;
-  index: number; tools: BookGridTool[];
-  onNext(index: number): void;
-  onReview(index?: number): void;
-  onProgress(progress: SquareProgress): void;
-  onClose(): void;
-}
-
-function Formula({ frame }: { frame: ReturnType<typeof gridReview>[number] }) {
-  return <div className="bk-square-review" data-phase={frame.progress.phase}>
-    {frame.progress.phase === 'count' ? <span>{frame.expression}</span> :
-      <strong>{frame.expression}{frame.result !== undefined && <> <span>{frame.result}</span></>}</strong>}
-    {frame.progress.phase === 'fill' && <div className="bk-square-demo">
-      <span>（</span><span className="bk-square-filled">{frame.result}</span><span>）个</span>
-    </div>}
-  </div>;
-}
-
-function Figure({ tool, live, children }: {
-  tool: BookGridTool; live?: React.ReactNode; children: React.ReactNode;
-}) {
-  const cols = gridWidth(tool), ratio = cols / tool.rows.length;
-  return <div className="bk-square-focus">
-    <div className="bk-square-name">{names[tool.mode]}</div>
-    <div className="bk-square-figure" data-mode={tool.mode}
-      style={{ aspectRatio: ratio, '--grid-ratio': ratio, '--grid-cols': cols } as React.CSSProperties}>
-      {live ?? <GridPicture tool={tool}/>}
-    </div>
-    <div className="bk-square-expression" aria-live={live ? 'polite' : undefined}>{children}</div>
-  </div>;
-}
-
-export function SquareLesson({ zone, start, tool: initial, voice, script, index, tools, onNext, onReview, onProgress, onClose }: Props) {
-  const tool = gridStage(initial, script)?.tool ?? initial;
-  // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
+export function SquareLesson({ index, onNext, onReview, ...props }: ComponentProps<typeof PageGuide> & { index: number }) {
   const [first] = useState(index);
-  const past = tools.slice(first, index).flatMap((item, i) => {
-    const stage = gridStage(item, script), frame = stage?.review.at(-1);
-    return stage && frame ? [{
-      start: first + i, content: <Figure tool={stage.tool}><Formula frame={frame}/></Figure>,
-    }] : [];
-  });
-  const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
-  const steps = useMemo(() => gridReview(tool, script), [tool, script]);
-  // -1 指拼好后等待点括号。翻到下一幅时只换教具，保留滚动位置和本次跟学的起点。
-  const [review, setReview] = useState<{ index: number; at: number }>();
-  const at = review?.index === index ? review.at : undefined;
-  const finished = at === steps.length;
-  const current = at === undefined ? undefined : steps[Math.min(at, steps.length - 1)];
-  const step = current ? 'sum' : at === -1 ? 'blank' : 'move';
-  useEffect(() => {
-    voice.prepare(zone, start, 0, script);
-    return () => voice.stop();
-  }, [zone, start, tool, voice, script]);
-
-  useLayoutEffect(() => { if (current) onProgress(current.progress); }, [current, onProgress]);
-  useEffect(() => {
-    if (!current || at === undefined || finished) return;
-    let stopped = false, cancelHold: () => void;
-    const hold = new Promise<void>(resolve => { cancelHold = voice.after(current.ms, resolve); });
-    void Promise.all([voice.speak(current.speech), hold]).then(() => {
-      if (!stopped) setReview({ index, at: at + 1 });
-    });
-    return () => { stopped = true; cancelHold(); };
-  }, [current, voice, finished, index, at, script]);
-
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <section className="bk-square-lesson bk-page-guide bk-answer-paper" aria-label={names[tool.mode] + '，跟老师做'} data-zone={zone} data-illustration="grid" data-step={step}
-    data-phase={current?.progress.phase} data-row={current?.progress.row} data-paused={paused} data-ready={finished}
-    onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
-    onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <button type="button" className="bk-square-exit bk-page-close" onClick={onClose}>收起</button>
-    <GuideRoll voice={voice} current={index} past={past} onReview={onReview} ready={finished}
-      onNext={index + 1 < tools.length ? () => onNext(index + 1) : undefined}>
-      <Figure key={index} tool={tool} live={<GridGuide tool={tool}
-        onReady={() => setReview({ index, at: -1 })} script={script} speak={text => voice.speak(text)}
-        onProgress={onProgress} counted={current?.progress.row} paused={paused} />}>
-        {current ? <Formula frame={current}/> :
-          <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={at !== -1 || paused}
-            onClick={() => { voice.unlock(); setReview({ index, at: 0 }); }}>
-            {step === 'blank' && !paused && <svg className="bk-square-point" viewBox="0 0 64 64" aria-hidden="true">
-              <TouchCue gesture="tap" from={[32, 32]} />
-            </svg>}
-            <span>（</span><span>）个</span>
-          </button>}
-      </Figure>
-    </GuideRoll>
-  </section>;
+  const starts = bookPlan(props.zone)?.starts;
+  const past = useMemo(() => starts?.slice(first, index), [first, index, starts]);
+  if (!starts) return null;
+  return <PageGuide {...props} past={past} onNext={at => onNext?.(starts.indexOf(at))}
+    onReview={at => onReview(at === undefined ? undefined : starts.indexOf(at))}/>;
 }
 
 /** 金色弧线逐空增加，题号一直可读。完成后仍在原位置，不挡下一题。 */

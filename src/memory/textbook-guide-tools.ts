@@ -16,7 +16,8 @@ import { guideAnchor, parseZonePack } from './textbook-pack.ts';
 
 type Purpose = 'answer' | 'judge';
 type SheetRef = { api: 2; slot: Purpose | 'scratch'; modes: [Purpose]; stateVersion: 1; id: string; sha256?: string; bytes?: number };
-type Slot = { sheet: PackedPage; q: PackedZone; start: number; ref: TeachingToolRef | SheetRef };
+type ViewRef = { api: 2; slot: string; modes: ['paper']; stateVersion: 1; id: string };
+type Slot = { sheet: PackedPage; q: PackedZone; start: number; ref: TeachingToolRef | SheetRef | ViewRef };
 function slots(pack: ZonePack) {
   const result: Slot[] = [];
   for (const sheet of pack.content.pages) {
@@ -38,13 +39,17 @@ function slots(pack: ZonePack) {
       const refs = activity?.layout === 'mathLesson'
         ? activity.parts.map(part => part.tool.ref)
         : q.explanation?.follow?.entries.map(entry => entry.kind === 'lesson' ? entry.stage?.instrument : undefined);
-      if (refs?.some(Boolean)) {
+      const entries = q.explanation?.follow?.entries;
+      if (refs && (refs.some(Boolean) || entries?.some(e => e.stage?.views))) {
         const steps = q.explanation?.methods[0].steps;
         const starts = steps?.flatMap((step, i) => !i || step.hit ? [i] : []);
         if (sheet.fallback || !starts || starts.length !== refs.length || pack.content.layout !== 'math')
           throw Error(q.id + ' 的随书教具缺少正式题稿或小问入口');
         for (const [i, ref] of refs.entries()) {
           if (ref) result.push({ sheet, q, start: starts[i], ref });
+          for (const [slot, id] of Object.entries(entries?.[i]?.stage?.views ?? {})) {
+            if (id) result.push({ sheet, q, start: starts[i], ref: { id, slot, api: 2, modes: ['paper'], stateVersion: 1 } });
+          }
           if (activity?.layout !== 'mathLesson') continue;
           const { id, scratch } = activity.parts[i].sheet, judge = activity.judges?.[i];
           if (scratch) {

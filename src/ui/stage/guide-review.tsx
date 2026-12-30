@@ -30,6 +30,7 @@ import {
   type GuideStep,
 } from '../../chalk/kit/guide-script.ts';
 import { guidePracticeRows, walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
+import { BookResources } from './book-resources.tsx';
 import { BookExplanationLayer, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes } from './book-explanation.tsx';
 import { pageGuides } from './book-page-guides.ts';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
@@ -55,6 +56,7 @@ interface Review {
   units?: { id: string; title: string }[];
   family?: boolean;
   version?: string;
+  generation?: string;
   file?: string;
   lesson?: string;
 }
@@ -267,7 +269,7 @@ function PageView(props: {
             guide={guide}
             step={step}
             play={{ id: guide.id, method: method.id, from: Math.min(spot.from, step), fraction: spot.fraction, clip: spot.clip?.kind }}
-            notes={guideNotes(method.steps, Math.min(spot.from, step), step, guide.box[0])}
+            notes={guideNotes(guide, method, Math.min(spot.from, step), step)}
           />
         )}
       </svg>
@@ -288,7 +290,7 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   if (!guide || !method) return { k, x0: 0, y0: 0 };
   const step = Math.min(spot.step, method.steps.length - 1),
     cue = method.steps[step];
-  const notes = guideNotes(method.steps, Math.min(spot.from, step), step, guide.box[0]);
+  const notes = guideNotes(guide, method, Math.min(spot.from, step), step);
   const grid = cue?.grid && guide.script.grids?.[cue.grid.id];
   let frame: Box;
   const fit = guideFit(guide, method);
@@ -304,7 +306,7 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
     frame = [grid.box[0], guide.top + grid.box[1] * guide.sy, grid.box[2], guide.top + grid.box[3] * guide.sy + 42];
   } else {
     const whole = guideFrame(guide, notes.height);
-    frame = whole[3] - whole[1] > d.h / k - (2 * LOOK_TOP) / k ? guideFocus(guide, cue, notes.height) : whole;
+    frame = whole[3] - whole[1] > d.h / k - (2 * LOOK_TOP) / k ? guideFocus(guide, cue, notes) : whole;
   }
   const vw = d.w / k,
     vh = d.h / k;
@@ -1268,7 +1270,9 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
       <div className="layout">
         {rail}
         <section className="center" ref={centerRef}>
-          {center}
+          <BookResources query={model.file && model.generation && zone && new URLSearchParams({
+            b: model.file, page: String(pageNo), generation: model.generation, id: zone.id,
+          }).toString()}>{center}</BookResources>
           {player_bar}
           <p className="status" role="status">
             {status}

@@ -4,11 +4,12 @@
  */
 import type { IndependentPaper } from './book-independent.ts';
 import type { GuideActivity } from './book-activity-source.ts';
+import type { ActivityEntry } from './book-presentation.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
 import { printedCells, type ResponseKind } from './book-reasoning.ts';
 
-export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
+export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & ActivityEntry & {
   paper?: IndependentPaper;
   // 已安装课本的孩子端只在打开答卷时补齐行数据。原页仍需判定口述、合看和附页位置。
   paperIndex?: Pick<IndependentPaper, 'submit' | 'jointGroups'>;

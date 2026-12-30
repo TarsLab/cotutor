@@ -4,6 +4,16 @@
  */
 import { sharedTool, TOOL_START_LIMIT } from '../../schema/book-teaching-tool.ts';
 
+// 制稿审稿页只使用内存快照，构建时去掉家庭取件和故障上报。
+declare const __BOOK_PREVIEW_ONLY__: boolean;
+
+
+export function reportInvalidTool(ticket: string) {
+  if ((typeof __BOOK_PREVIEW_ONLY__ === 'undefined' || !__BOOK_PREVIEW_ONLY__)) void fetch('/api/kid/textbook/program-failure', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }),
+  }).catch(() => undefined);
+}
+
 export type ToolRequest = { id: string; slot: string; mode: 'guide' | 'paper' | 'answer'; start: number };
 type Grant = { start: number; programTicket?: string };
 export type ToolFile = { bytes: number; sha256: string; source?: string; programTicket?: string; grants?: Grant[] };
@@ -20,7 +30,7 @@ async function request(scope: ToolScope, item: ToolRequest, signal: AbortSignal,
   // 即使其他题在等待期间挤掉了缓存，这次授权请求仍可对照请求时持有的字节。
   const saved = known && files.get(known);
   let file: ToolFile;
-  if (scope.query) {
+  if ((typeof __BOOK_PREVIEW_ONLY__ === 'undefined' || !__BOOK_PREVIEW_ONLY__) && scope.query) {
     const q = new URLSearchParams(scope.query);
     if (starts.length > 1) q.set('starts', starts.join(','));
     else q.set('start', String(item.start));

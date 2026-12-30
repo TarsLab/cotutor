@@ -4,7 +4,7 @@ import type { PackedZone, ZonePack } from './zone-pack.ts';
 export const SHEET_MIN_VERSION = '0.6.32';
 export const INDEPENDENT_MIN_VERSION = '0.6.35';
 
-export const GUIDANCE_MIN_VERSION = '0.6.36';
+export const GUIDANCE_MIN_VERSION = '0.6.37';
 
 export function packAnswerMinimum(packs: readonly ZonePack[]) {
   function hasGuidance(zone: PackedZone): boolean {

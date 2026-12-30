@@ -4,7 +4,8 @@
  */
 import { useEffect, useState } from 'react';
 import { bookSheets } from '../../chalk/kit/book.ts';
-import type { Box, ZonePage } from '../../schema/index.ts';
+import type { Box } from '../../schema/index.ts';
+import { BookResources } from './book-resources.tsx';
 import { BookExplanationLayer, guideFrame, guideNotes } from './book-explanation.tsx';
 import { pageGuides } from './book-page-guides.ts';
 import { openPdf } from './pdf.ts';
@@ -14,7 +15,7 @@ function notify(type: FromExample['type']) {
   window.parent.postMessage({ source: STAGE_SOURCE, type }, location.origin);
 }
 
-async function loadExample(file: string, zonePage: ZonePage) {
+async function loadExample({ file, zonePage, view }: Extract<ToExample, { type: 'exampleLoad' }>) {
   const zone = zonePage.zones[0];
   if (!file || zonePage.zones.length !== 1 || zone?.explanation?.methods.length !== 1) throw new Error('缺少例题');
   const [l, t, r, b] = zone.box;
@@ -57,14 +58,21 @@ async function loadExample(file: string, zonePage: ZonePage) {
     guide.box = crop;
     const method = guide.script.methods[0];
     // 各步共用一幅取景。白纸、圆点和运动图按整张书的宽排，提前留出最高一步的位置。
-    const notes = method.steps.map((_, i) => guideNotes(method.steps, 0, i, l));
+    const notes = method.steps.map((_, i) => guideNotes(guide, method, 0, i, view));
     const paper = Math.max(...notes.map(note => note.height));
     const [x, y, right, end] = guideFrame(guide, paper);
     const pad = 14;
     const jumpTops = method.steps.flatMap(s => s.jump ? [s.jump.from, s.jump.to].map(k => targets![k][0][1]) : []);
     const top = Math.max(pad, 110 - (Math.min(...jumpTops) - t) * guide.sy);
     const viewBox = [(paper ? 0 : x) - pad, y - top, (paper ? 1000 : right - x) + 2 * pad, end - y + top + pad].join(' ');
-    return { guide, method, notes, viewBox, image: canvas.toDataURL('image/png'), x, y, width, height };
+    const query = view && new URLSearchParams({ b: file, page: String(zonePage.page), generation: view.generation, id: zone.id }).toString();
+    let drawn = !view, loaded = false, sent = false;
+    const ready = (part: 'image' | 'drawing') => {
+      if (part === 'image') loaded = true;
+      else drawn = true;
+      if (loaded && drawn && !sent) { sent = true; notify('exampleLoaded'); }
+    };
+    return { guide, method, notes, query, ready, viewBox, image: canvas.toDataURL('image/png'), x, y, width, height };
   } finally { void doc.loadingTask.destroy().catch(() => {}); }
 }
 
@@ -81,7 +89,7 @@ export function HomeworkExample() {
         const key = ++version;
         setScene(undefined);
         setFrame({ step: 0, fraction: 0 });
-        void loadExample(m.file, m.zonePage).then(
+        void loadExample(m).then(
           next => { if (key === version) setScene(next); },
           () => { if (key === version) notify('exampleError'); },
         );
@@ -98,9 +106,11 @@ export function HomeworkExample() {
   return <svg width="100%" height="100%" viewBox={scene?.viewBox} style={{ background: '#fff', minHeight: 0 }}>
     {scene && <>
       <image href={scene.image} x={scene.x} y={scene.y} width={scene.width} height={scene.height}
-        preserveAspectRatio="none" onLoad={() => notify('exampleLoaded')} onError={() => notify('exampleError')} />
-      <BookExplanationLayer example guide={scene.guide} step={step} notes={scene.notes[step]}
+        preserveAspectRatio="none" onLoad={() => scene.ready('image')} onError={() => notify('exampleError')} />
+      <BookResources query={scene.query}>
+      <BookExplanationLayer example ready={() => scene.ready('drawing')} fail={() => notify('exampleError')} guide={scene.guide} step={step} notes={scene.notes[step]}
         play={{ id: scene.guide.id, method: scene.method.id, from: 0, fraction: frame.fraction }} />
+      </BookResources>
     </>}
   </svg>;
 }

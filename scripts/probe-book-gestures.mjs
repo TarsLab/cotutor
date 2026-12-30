@@ -26,10 +26,11 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const activities = Object.fromEntries(Object.entries(sourcePlans).map(([id, plan]) => [id, kidActivity(plan)]));
 const read = toolReader(), scripts = {};
 for (const guide of Object.values(guides)) for (const { stage } of guide.entries) {
-  const id = stage?.instrument?.id;
-  if (!id || scripts[id]) continue;
-  const data = read(id);
-  scripts[id] = { source: data.toString('utf8'), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  for (const id of [stage?.instrument?.id, ...Object.values(stage?.views ?? {})]) {
+    if (!id || scripts[id]) continue;
+    const data = read(id);
+    scripts[id] = { source: data.toString('utf8'), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  }
 }
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('./_book-gesture-page.mjs', import.meta.url))],
@@ -215,10 +216,31 @@ try {
       await page.locator('.bk-page-guide[data-step="' + (move[2] + 1) + '"]').waitFor();
     }
   }
+  // 原图使用随书手势和命中区。真实拖动、转动三图并听完累计，琴键末步还要检查左右手留白。
+  await page.setViewportSize(landscape);
+  for (const [zone, index] of [['76-1.1', 0], ['76-1.4', 2], ['76-1.5', 4],
+    ['76-1.3', 0], ['76-1.3', 1], ['76-1.3', 2], ['76-1.2', 0]]) {
+    const actions = await page.evaluate(item => window.probe.original(item), [zone, index]);
+    for (const action of actions) {
+      const [from, to] = await page.locator(action + ' .bk-touch-cue').evaluate(group => {
+        const route = group.querySelector('.bk-touch-route'), dot = group.querySelector('.bk-touch-origin');
+        const at = t => {
+          const p = route ? route.getPointAtLength(t * route.getTotalLength()) : new DOMPoint(dot.cx.baseVal.value, dot.cy.baseVal.value);
+          const { x, y } = p.matrixTransform((route ?? dot).getScreenCTM());
+          const hit = document.elementFromPoint(x, y);
+          if (!hit?.closest('.bk-roll-origin,.bk-grid-area')) throw Error('原图手势不在命中区');
+          return { x, y };
+        };
+        return [at(.5), route && at(1)];
+      });
+      if (to) await drag(from, to);
+      else await page.touchscreen.tap(from.x, from.y);
+    }
+    if (zone === '76-1.3') await page.locator('.bk-square-blank:enabled').tap();
+    await page.locator('.bk-guide-roll[data-finished]').waitFor();
+  }
+  console.log(engine, '原图点阵、添减整组、数列、三幅方格和琴键通过');
   // 琴键示范沿用全宽纸，两侧都要给头像和对白留下位置。
-  const actions = await page.evaluate(() => window.probe.piano());
-  for (let i = 0; i < actions; i++) await page.locator('.bk-page-action').evaluate(el => el.click());
-  await page.locator('.bk-guide-roll[data-finished]').waitFor();
   for (const size of [{ width: 1024, height: 768 }, portrait, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await page.waitForFunction(w => innerWidth === w, size.width);

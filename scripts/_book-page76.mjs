@@ -214,7 +214,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await checkBodyTap(page, stage, zone(n));
     const [x, y] = questionAnchor(zone(n), questions[n - 1].box);
     await tapBox([x, y, x, y]);
-    await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"]').waitFor({ timeout: 9000 });
+    // 原图绑定按需取件，等第一帧通过校验后再读取题干和可操作区域。
+    await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"][data-illustration]').waitFor({ timeout: 9000 });
     assert.equal(await stage.locator('.bk-guide, .bk-page-pad').count(), 0);
     // 舞台先画出题目，外层收到跨帧消息后才收起课本导航。
     await page.locator('#stage.book-squares').waitFor({ state: 'attached', timeout: 1500 });
@@ -288,7 +289,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       assert.equal(await pad.locator('[data-paper-ink]').count(), 0, '填空时不附演算纸');
       const zoom = pad.locator('svg.bk-blank-zoom');
       assert.equal(await zoom.getAttribute('data-cell'), row[active]);
-      assert.equal(await zoom.getAttribute('data-size'), n === 4 ? 'square' : 'wide', '同一组用相同的尺寸');
+      assert.equal(await zoom.getAttribute('data-size'), bookPlan(zone(n)).paper.submit.widths[group], '放大格使用本册该组指定的尺寸');
     }
     const { width, height } = page.viewportSize();
     const areas = n === 2 ? [marks, paper] : [];

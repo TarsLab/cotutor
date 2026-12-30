@@ -60,7 +60,16 @@ assert.deepEqual(play(), original);
 
 const entry = staged.entries[0];
 assert.ok(entry.kind === 'lesson' && entry.stage);
-const { instrument } = entry.stage;
+const { instrument, views, panels } = entry.stage;
+entry.stage.views = { ...views, trial: 'another-view' };
+assert.throws(() => compileActivity(page, q), /教具编排/);
+entry.stage.views = { ...views, example: 'another-view' };
+entry.stage.panels = [];
+assert.throws(() => compileActivity(page, q), /教具编排/);
+if (panels) entry.stage.panels = panels;
+else delete entry.stage.panels;
+if (views) entry.stage.views = views;
+else delete entry.stage.views;
 assert.equal(instrument?.api, 2);
 delete entry.stage.instrument;
 assert.equal(BookFollowSchema.safeParse(staged).success, false);

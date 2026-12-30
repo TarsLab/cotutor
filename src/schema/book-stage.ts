@@ -3,9 +3,10 @@
  * 一问只存一次图。beats 顺序是播放顺序，step 选择绘制进度，允许两个讲解节拍停在同一步。
  */
 import { z } from 'zod';
-import { figureMaterial } from './book-figure-material.ts';
 import { BookGridToolSchema } from './book-grid.ts';
-import { TeachingToolRefSchema } from './book-teaching-tool.ts';
+import { PageMarksSchema } from './book-page-marks.ts';
+import { PresentationSchema } from './book-presentation.ts';
+import { teachingToolId, TeachingToolRefSchema } from './book-teaching-tool.ts';
 import { SQUARE_PHASES } from './book-squares.ts';
 import type { Action } from './book-lesson-story.ts';
 
@@ -22,7 +23,21 @@ function action(p: ReturnType<typeof point>): z.ZodType<Action> {
 }
 // 图形有数百种联合类型。这里只限容器，checkStage 再检查公开字段、大小和绑定摘要。
 const picture = z.record(z.string().min(1).max(120), z.json());
+// 每个额外位置独立授权。只传脚本标识，源码随当前代资源按需取。
+const views = z.strictObject({
+  page: teachingToolId.optional(), trial: teachingToolId.optional(), demo: teachingToolId.optional(),
+  board: teachingToolId.optional(), overview: teachingToolId.optional(), notes: teachingToolId.optional(),
+  example: teachingToolId.optional(),
+}).optional();
+// 主讲例题的留白和镜头范围在出书时确定，打开原图前即可计算窗口大小。
+const panels = z.array(z.array(z.strictObject({
+  height: z.int().min(0).max(2400),
+  focus: z.array(z.string().min(1).max(80)).max(64).optional(),
+}).nullable()).max(160)).max(32).optional();
+export type StagePanels = z.infer<typeof panels>;
+export type StageViews = z.infer<typeof views>;
 export const LessonStageSchema = z.strictObject({
+  marks: PageMarksSchema.optional(), views, panels, presentation: PresentationSchema.optional(),
   picture,
   // 其他数学布局只更换跟学画面，不接管原有活动和试做入口。
   instrument: TeachingToolRefSchema.extend({ api: z.literal(2), modes: z.tuple([z.literal('guide')]) }).optional(),
@@ -33,20 +48,13 @@ export const LessonStageSchema = z.strictObject({
   })).min(1).max(64),
 }).refine(s => !!s.instrument === (s.picture.kind !== 'mathLesson'), '跟学图须绑定教具，逐问数学教具只绑定在小问题面上');
 
-// 原页播放器直接读取这些尺寸，按画面类型限界。具体数量、口诀和起跳位置由制稿复核。
-const size = z.int().min(1).max(9);
-const offset = z.literal([-1, 1]);
+// 原图的布局参数只给随书程序。显示顺序由题稿决定，提问时使用同一拍的公开进度描述。
+const beat = { phase, step, summary: z.string().min(1).max(240) };
 export const PageStageSchema = z.strictObject({
-  picture: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('fact'), each: size, groups: size, rhyme: z.string().min(1).max(80) }),
-    z.strictObject({ kind: z.literal('keys'), octaves: size, keyboard: figureMaterial.keys }),
-    z.strictObject({ kind: z.literal('group'), adjust: z.int().min(-1).max(1), each: size, groups: size, first: offset }),
-    z.strictObject({ kind: z.literal('jump'), anchor: z.int().min(1).max(99), delta: z.int().min(-9).max(9).refine(n => n !== 0),
-      hops: z.int().min(1).max(10), length: z.int().min(1).max(10) }),
-  ]),
+  marks: PageMarksSchema.optional(), views, panels, picture,
   beats: z.array(z.union([
-    z.strictObject({ phase, step, direction: z.enum(['left', 'right']), cue: z.string().min(1).max(100) }),
-    z.strictObject({ phase, step, demo: z.enum(['white', 'black', 'answer']).optional(), ms: ms.optional() }),
+    z.strictObject({ ...beat, direction: z.enum(['left', 'right']), cue: z.string().min(1).max(100) }),
+    z.strictObject({ ...beat, demo: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(), ms: ms.optional() }),
   ])).min(1).max(160),
 });
 
@@ -55,6 +63,7 @@ const area = z.strictObject({ left: edge, right: edge, top: edge, bottom: edge }
   .refine(a => a.left < a.right && a.top < a.bottom);
 const measure = z.int().min(0).max(32);
 export const GridStageSchema = z.strictObject({
+  marks: PageMarksSchema.optional(), views, panels,
   tool: BookGridToolSchema,
   motions: z.array(z.strictObject({
     step: z.enum(['swipe', 'turn', 'move', 'slide']), row: measure, lit: measure,

@@ -74,3 +74,15 @@ assert.throws(() => validateTeachingTree({ state: {}, tree: ['g', { onClick: 'te
 validateTeachingTree({ state: {}, tree: ['g', { style: { transition: 'transform .6s ease-in-out' } }] }, 'guide');
 for (const transition of ['all 1s ease-in-out', 'transform 10s ease-in-out', 'transform .6s ease-in-out, top .3s'])
   assert.throws(() => validateTeachingTree({ state: {}, tree: ['g', { style: { transition } }] }, 'guide'));
+
+const sample = { state: {}, tree: ['svg', {}, ['g', { 'data-sample': 'page', 'data-width': 100, 'data-height': 120 }]] };
+validateTeachingTree(sample, 'paper', 'example');
+assert.throws(() => validateTeachingTree(sample, 'paper', 'trial'), /图样/);
+assert.throws(() => validateTeachingTree({ state: {}, tree: ['div', {}] }, 'paper', 'example'), /例题/);
+assert.throws(() => validateTeachingTree({ state: {}, tree: [] }, 'paper', 'page'), /附加画面/);
+for (const props of [
+  { 'data-gesture': 'tap', 'data-from': 'NaN,0' }, { 'data-gesture': 'drag', 'data-from': '4,8' },
+  { 'data-sample': 'other', 'data-width': 1, 'data-height': 1 },
+  { 'data-sample': 'page', 'data-width': -1, 'data-height': 1 },
+  { style: { animationDelay: 'url(file)' } }, { style: { '--grid-cols': 999 } },
+]) assert.throws(() => validateTeachingTree({ state: {}, tree: ['svg', {}, ['g', props]] }, 'paper', 'example'));

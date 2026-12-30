@@ -1,11 +1,9 @@
-/** 教具上屏才取公开画面。同题的跟学、示范、试做共用一次请求，换题或换安装代即清空。 */
+/** 本题的跟学、示范与试做共用取件范围。每个位置仍须分别核对用途和许可。 */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MathLessonPlan } from '../../schema/book-activity.ts';
 import { loadTool, type ToolScope, type ToolPreview } from './book-tool-source.ts';
 
-type Kind = 'clock' | 'abacus';
-type Scope = ToolScope & { pending: Map<Kind, Promise<unknown>> };
-const Resources = createContext<Scope | undefined>(undefined);
+const Resources = createContext<ToolScope | undefined>(undefined);
 
 export function useToolScope() { return useContext(Resources); }
 
@@ -39,24 +37,6 @@ export function useOpening(plan?: MathLessonPlan, start?: number) {
 }
 
 export function BookResources({ query, preview, children }: { query?: string; preview?: ToolPreview; children: ReactNode }) {
-  const scope = useMemo(() => query || preview ? { query, preview, pending: new Map() } : undefined, [query, preview]);
+  const scope = useMemo(() => query || preview ? { query, preview } : undefined, [query, preview]);
   return <Resources.Provider value={scope}>{children}</Resources.Provider>;
-}
-
-export function useBookResource<T>(kind: Kind): T | null | undefined {
-  const scope = useContext(Resources);
-  const [result, set] = useState<{ scope: Scope; kind: Kind; value: T | null }>();
-  useEffect(() => {
-    if (!scope?.query) return;
-    let current = true;
-    let request = scope.pending.get(kind);
-    if (!request) {
-      request = fetch('/api/kid/textbook/instrument?' + scope.query + '&kind=' + kind)
-        .then(r => r.ok ? r.json() : null).catch(() => { scope.pending.delete(kind); return null; });
-      scope.pending.set(kind, request);
-    }
-    request.then(value => { if (current) set({ scope, kind, value: value as T | null }); });
-    return () => { current = false; };
-  }, [scope, kind]);
-  return !scope?.query ? null : result?.scope === scope && result.kind === kind ? result.value : undefined;
 }

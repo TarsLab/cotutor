@@ -7,7 +7,6 @@
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
- * GET /api/kid/textbook/instrument?b&generation&page&id&kind 只取签名清单中当前题区的教具。
  * GET /api/kid/textbook/paper?b&generation&page&id&key 按本课公开摘要取一道题的卷面或逐问参数。
  * GET /api/kid/textbook/tool?b&generation&page&id&start&slot&mode[&known] 本代小问的跟学或答卷程序。命中摘要仍须授权。
  * 开卷时同题同槽同用途同脚本可用 starts 代替 start，逗号分隔。逐问授权，一份正文，grants 按原序给各问故障票据。
@@ -117,7 +116,7 @@ import { toolStarts } from '../../schema/book-teaching-tool.ts';
 import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
-import { readInstrument, readSceneResources } from '../../memory/textbook-guide-resources.ts';
+import { readSceneResources } from '../../memory/textbook-guide-resources.ts';
 import { installedResourceRefs, readGuideProgram, readTeachingTool } from '../../memory/textbook-guide-programs.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
@@ -1291,11 +1290,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const zones = await bookZones(ws.paths.textbooks, cache, index, [page], true);
       const matches: Zone[] = [];
       walkZones(zones.vault[page]?.zones ?? [], zone => { if (zone.id === id) matches.push(zone); });
-      // 自评只允许跟学。独立答卷的行号不等于讲解步号，只授权 answer 槽。
+      // 附加画面只按签名表授权，独立答卷的行号不等于讲解步号。
       if (matches.length !== 1) return missing;
       const teacher = matches[0].teacher;
-      if (mode !== 'guide' && teacher?.activity?.layout !== 'mathLesson' &&
-          !(mode === 'answer' && slot === 'answer' && teacher?.paper)) return missing;
+      if (mode === 'answer' && teacher?.activity?.layout !== 'mathLesson' &&
+          !(slot === 'answer' && teacher?.paper)) return missing;
       const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
         { page, zone: matches[0], start: starts, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
       if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision) || !await enabled()) return missing;
@@ -1305,20 +1304,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         { grants: starts.map((start, i) => ({ start, programTicket: tickets?.[i] })) };
       return { status: 200, cacheControl: 'no-store', json: { sha256: entry.sha256, bytes: entry.bytes,
         ...(entry.sha256 !== q.get('known') && { source: entry.source }), ...access } };
-    }
-    if (p === '/api/kid/textbook/instrument' && method === 'GET') {
-      const q = url.searchParams, generation = q.get('generation'), b = q.get('b') ?? '', kind = q.get('kind');
-      const missing = { status: 404, json: { error: 'not_found' } };
-      if (!generation || kind !== 'clock' && kind !== 'abacus' ||
-          !ws.sandbox && !(await enabledBookFiles(ws, ctx.now())).has(b)) return missing;
-      const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, false, generation);
-      if (!index?.sha256 || generationId(index) !== generation) return missing;
-      const source = index.sha256;
-      const ref = (await bookResources(ws, index, [Number(q.get('page'))]))?.find(r => r.kind === kind && r.targets.some(t =>
-        t.page === Number(q.get('page')) && t.zone === q.get('id')));
-      if (!ref) return missing;
-      const json = await readInstrument(guideObjectsDir(ws.root, source), ref).catch(() => { void checkGuideFiles(ws, source); });
-      return json ? { status: 200, cacheControl: 'no-store', json } : missing;
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');

@@ -1,11 +1,11 @@
-/** 装包到课本摘要、讲稿预览和逐步播放共用的动手题约定，尤其不把示范的结果当作起手图。 */
+/** 装包、课本摘要和讲稿预览共用的动手题约定，尤其不把示范的结果当作起手图。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, groupsAt, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, type BookExplanation,
+  BookExplanationSchema, BookMathToolSchema, explanationProblems, practiceTool, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -36,22 +36,12 @@ assert.equal(practiceTool(groups, 5), undefined);
 check('只在指定入口出现教具，切拼照旧，分物不泄露份数或每份的答案', true);
 
 const demo = cups.methods[1], s = demo.steps;
-assert.deepEqual(shareAt(s, 0, 0), [0, 0]);
-assert.deepEqual(shareAt(s, 0, 1), [1, 1]);
-assert.deepEqual(shareAt(s, 1, .5), [3, 3]);
-assert.deepEqual(shareAt(s, 1, 1), [5, 5]);
-assert.deepEqual(shareAt(s, 2, 0), [5, 5]);
-const rows = coins.methods[0].steps;
-assert.deepEqual(shareAt(rows, 3, 0), [8]);
-assert.deepEqual(shareAt(rows, 3, .5), [8, 8, 5]);
-assert.deepEqual(shareAt(rows, 4, 0), [0]);
-assert.deepEqual(shareAt(rows, 5, 1), Array(8).fill(4));
 assert.match(stepWords(s[0]).join(''), /分 10 个杯子，各盘 1、1 个/);
 const hint = homeworkDemo(cups, demo.id, demo.name)!.methods[0].steps;
 assert.equal(hint.length, 1);
 assert.deepEqual(hint[0].share?.piles, [1, 1]);
 assert.doesNotMatch(JSON.stringify(hint), /五个|45|九十/);
-check('分杯子轮流放，分圆片逐盘放。换问从空盘重来，作业只借到提示为止', true);
+check('作业只借到分杯子提示为止', true);
 
 function reject(id: string, start: number, edit: (e: BookExplanation) => void, why: RegExp) {
   const e = script(id);
@@ -67,10 +57,6 @@ function gradual(e: BookExplanation, from = 1, to = 5) {
 const growing = script('76-1.4');
 gradual(growing);
 assert.deepEqual(practiceTool(growing, 0), { mode: 'groups', each: 6, from: 1 });
-const build = growing.methods[0].steps[1].groups!;
-assert.deepEqual([0, .22, .44, .66, .88, 1].map(f => groupsAt(build, f)), [1, 2, 3, 4, 5, 5]);
-assert.equal(groupsAt({ each: 2, from: 5, to: 1 }, .44), 3);
-assert.equal(groupsAt({ each: 2, from: 2, to: 3 }, 0), 3);
 reject('76-1.4', 0, e => gradual(e, 2), /前一步/);
 reject('76-1.4', 0, e => gradual(e, 1, 1), /提示后/);
 reject('76-1.4', 0, e => gradual(e, 1, 13), /12组/);
@@ -79,7 +65,7 @@ assert.ok(cakes?.mode === 'mark' && cakes.subject === 'sets' && cakes.items.leng
 assert.deepEqual(practiceTool(script('73-4'), 12), { mode: 'groups', each: 7, from: 6 });
 assert.equal(practiceTool(script('73-4'), 0), undefined);
 assert.equal(practiceTool(script('80-1.3'), 2), undefined);
-check('原图横排可圈整组，点阵从一组逐次添到目标，起手不带答案', true);
+check('原图横排可圈整组，点阵添组须接续前一步，起手不带答案', true);
 
 reject('76-1.4', 0, e => { e.methods[0].steps[1].groups!.each++; }, /整组/);
 reject('76-1.4', 0, e => { e.methods[0].steps[0].partSteps = 3; }, /跨到另一问/);
@@ -123,17 +109,9 @@ reject('79-1.2', 0, e => { e.methods[0].steps[1].light!.push('小鱼六'); }, /�
 reject('80-1.1', 0, e => { e.practiceBottom = 100; }, /露出范围/);
 check('七个圈数入口只给原图位置和日历排长，拒绝漏组、乱序、越界和把月末两天数成一周', true);
 
-const pair = pictures.methods[0], path = road.methods[0], weeks = calendar.methods[0];
-assert.deepEqual(markedLightAt(weeks, 0, 1, 0), ['第一']);
-assert.deepEqual(markedLightAt(weeks, 3, 3, .44), ['第一']);
-assert.deepEqual(markedLightAt(pair, 0, 1, .3), ['小鱼一', '小鱼二', '小鱼三']);
-assert.deepEqual(markedLightAt(pair, 2, 3, .3), ['积木一', '积木二', '积木三', '积木四']);
-assert.deepEqual(markedLightAt(pair, 2, 3, .6), pair.steps[3].light);
-assert.deepEqual(markedLightAt(path, 0, 2, .44), ['第一', '第二', '第三', '第四']);
-assert.equal(markedLightAt(piano.methods[0], 0, 11, .4), undefined);
-for (const step of pair.steps) delete step.tool;
+for (const step of pictures.methods[0].steps) delete step.tool;
 assert.equal(practiceTool(pictures, 2), undefined);
-check('从本问已圈处接着添，鱼和积木在填式前圈完，原来逐句数的琴键不再拆帧，旧包仍按句播放', true);
+check('讲稿未标教具时，不从亮框推断圈数入口', true);
 
 const pond = script('74-1.3'), links = practiceTool(pond, 0);
 assert.ok(links?.mode === 'links');
@@ -162,15 +140,11 @@ for (const s of leaves) for (const pair of s.links ?? []) pair[1] = byValueCue.f
 assert.equal(practiceTool(byValue, 0), undefined);
 check('只有明确声明共用莲花的讲稿允许多对一示范，起手图没有示范线', true);
 
-const plum = script('77-1'), [paint, tens] = plum.methods, petals = practiceTool(plum, 11);
+const plum = script('77-1'), petals = practiceTool(plum, 11);
 assert.ok(petals?.mode === 'petals' && petals.printed === 1);
 assert.deepEqual(petals.starts, [0, 1, 3, 5, 7, 9, 11, 13, 15]);
 for (const start of petals.starts) assert.deepEqual(practiceTool(plum, start), petals);
 assert.equal(practiceTool(plum, 17), undefined);
-assert.deepEqual(petalsAt(plum, paint, 0, 0, 0)?.paint, [511, 0, 0, 0, 0, 0, 0, 0, 0]);
-assert.deepEqual(petalsAt(plum, paint, 11, 11, .44)?.paint, [511, 511, 511, 511, 511, 511, 15, 0, 0]);
-assert.deepEqual(petalsAt(plum, paint, 11, 12, 0)?.paint, [511, 511, 511, 511, 511, 511, 511, 0, 0]);
-assert.equal(petalsAt(plum, tens, 0, 0, 1), undefined);
 assert.equal(BookMathToolSchema.safeParse({ ...petals, starts: [...petals.starts.slice(1), 17] }).success, false);
 reject('77-1', 1, e => { e.targets!['第二朵的九瓣'].pop(); }, /相同数量的独立花瓣框/);
 reject('77-1', 0, e => { e.methods[0].steps[3].tint!.shift(); }, /多染一朵/);
@@ -180,21 +154,13 @@ for (const [id, key] of [['74-1.3', '21的莲花'], ['77-1', '第二朵的九瓣
   e.targets![key][0][0] = 0;
   assert.match(explanationProblems(e, zone.regions ?? [], zone.box).join(''), /题区内/);
 }
-check('从七个九点入只逐瓣染第七朵，换凑十、看积的规律不带入梅花', true);
+check('梅花多问共用花瓣框，拒绝缺瓣、错序和越界', true);
 
-const wheel = script('83-1'), [together, separate] = wheel.methods;
+const wheel = script('83-1'), [together] = wheel.methods;
 assert.deepEqual(practiceTool(wheel, 0), { mode: 'ride', cabins: 3, each: 4, seats: 2 });
 assert.equal(practiceTool(wheel, 3), undefined);
 assert.match(stepWords(together.steps[0]).join(''), /教具「换一换」3 舱，每舱 4 人，每车 2 人/);
-for (const method of wheel.methods) {
-  assert.deepEqual(rideAt(wheel, method, 0, 1)?.pose, { gathered: false, cars: [[]] });
-  assert.deepEqual(rideAt(wheel, method, method.steps.length - 1, 1)?.pose.cars,
-    [[0, 0], [0, 0], [1, 1], [1, 1], [2, 2], [2, 2]]);
-}
-assert.deepEqual(rideAt(wheel, together, 4, .5)?.pose, { gathered: true, cars: [[0, 0], [0, 0]] });
-assert.deepEqual(rideAt(wheel, separate, 2, 0)?.pose, { gathered: false, cars: [[0, 0], [0, 0]] });
-assert.equal(rideAt(wheel, separate, 2, .3)?.pose.cars.at(-1)?.length, 1);
-check('换乘只给出原题条件，示范从整题开始。两种讲法的起点和终点相同，候车顺序不同', true);
+check('换乘只给出原题条件，示范从整题开始', true);
 
 reject('83-1', 0, e => { e.targets!.换乘演示[0][3] = 520; }, /露出范围/);
 reject('83-1', 0, e => { e.methods[0].steps[0].tool = { kind: 'ride', cabins: 3, each: 4, seats: 2, at: 'constructor' }; }, /图框/);
@@ -209,7 +175,7 @@ assert.match(explanationProblems(wheel, []).join(''), /须有整题的换乘教�
 check('换乘示范不越过遮挡线，不丢人、不重坐，提示不能提前摆完车', true);
 
 const a = script('81-2'), b = script('82-1');
-const [direct, inverse] = a.methods, [sixNine] = b.methods;
+const [direct] = a.methods, [sixNine] = b.methods;
 const original = { mode: 'array', height: 8, width: 7 };
 assert.deepEqual(practiceTool(a, 0), original);
 assert.deepEqual(practiceTool(a, 2), { ...original, each: 8 });
@@ -218,18 +184,12 @@ assert.equal(practiceTool(a, 3), undefined);
 for (const start of [0, 1, 3])
   assert.deepEqual(practiceTool(b, start), { mode: 'array', height: 6, width: 9, each: start === 3 ? 6 : 9 });
 assert.ok(stepWords(direct.steps[4]).includes('教具「圈一圈」每 7 格一组'));
-assert.deepEqual(arrayAt(a, direct, 2, 2, 1), { axis: 'column', bands: [0] });
-assert.deepEqual(arrayAt(a, direct, 2, 3, .44), { axis: 'column', bands: [0, 1, 2, 3] });
-assert.deepEqual(arrayAt(a, direct, 4, 5, 1), { axis: 'row', bands: [0, 1, 2, 3, 4, 5, 6, 7] });
-assert.equal(arrayAt(a, inverse, 2, 3, 1), undefined);
-assert.deepEqual(arrayAt(b, sixNine, 0, 1, 1), { axis: 'row', bands: [0] });
-assert.deepEqual(arrayAt(b, sixNine, 3, 4, 0), { axis: 'column', bands: [0] });
 assert.equal(homeworkDemo(a, direct.id, direct.name), null);
 const borrowed = homeworkDemo(b, sixNine.id, sixNine.name)!;
 assert.equal(borrowed.array, undefined);
 assert.equal(borrowed.methods[0].steps[0].tool, undefined);
 assert.deepEqual(Object.keys(borrowed.targets!), ['原图第一行', '五十四除以九']);
-check('两幅图的六个入口只带图形和题设。圈数随讲词推进，想乘法和作业借图不带整图的圈法', true);
+check('两幅图的六个入口只带图形和题设。作业借图不带整图的圈法', true);
 
 for (const bad of [{ each: 5 }, { width: 1 }, { height: 11 }, { axis: 'column' }, { bands: [1] }])
   assert.equal(BookMathToolSchema.safeParse({ ...original, ...bad }).success, false);

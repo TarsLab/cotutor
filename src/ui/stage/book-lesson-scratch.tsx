@@ -5,7 +5,7 @@
 import { useRef, useState } from 'react';
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { MathPart } from '../../schema/book-lesson-part.ts';
-import { Demo, separateTitle } from './book-lesson-notes.tsx';
+import { Demo } from './book-lesson-notes.tsx';
 import { moduleLoader } from './book-module.ts';
 import './book-lesson-scratch.css';
 
@@ -23,7 +23,7 @@ export function ScratchDemo({frame,paused,task,art}:{
   return <>
     <button type="button" className="bk-page-art bk-scratch-open" aria-label={frame.speech} aria-haspopup="dialog"
       disabled={paused} onClick={() => { open(true); ref.current?.showModal(); }}>
-      {separateTitle(frame)&&<span className="bk-lesson-title">{frame.title}</span>}
+      {!frame.presentation?.hideTitle&&<span className="bk-lesson-title">{frame.title}</span>}
       <svg viewBox="0 0 800 340" aria-hidden="true" textAnchor="middle">
         {art}
       </svg>

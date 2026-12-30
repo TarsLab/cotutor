@@ -8,7 +8,6 @@ import type { BookExplanation } from './book-explanation.ts';
 import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
 import { BookMarkToolSchema, MarkCueSchema, compileMark } from './book-mark.ts';
 import { PermilleBoxSchema } from './regions.ts';
-export { markedLightAt } from './book-mark.ts';
 
 const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = z.int().min(0).max(100);
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
@@ -108,20 +107,6 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
   return { mode: 'links', leaves: endpoints(cue.leaves), flowers: endpoints(cue.flowers), starts };
 }
 
-/** 从中间一问开始听也保留前面的整朵，只有新添的花瓣跟着这句配音逐一染红。 */
-export function petalsAt(script: BookExplanation, method: BookExplanation['methods'][number], from: number, step: number, fraction: number) {
-  const cue = script.methods[0].steps[0].tool, frame = method.steps[step];
-  if (cue?.kind !== 'petals' || method.id !== script.methods[0].id || !frame?.tint || step < from) return;
-  const size = script.targets?.[cue.flowers[0]]?.length;
-  if (!size) return;
-  const mask = (count: number) => (1 << count) - 1, full = mask(size);
-  const n = Math.floor(size * Math.max(0, Math.min(1, fraction / .88)));
-  const count = frame.tint.length;
-  const paint = cue.flowers.map((_, i) => i < cue.printed ? full : i >= count ? 0 :
-    frame.hit && i === count - 1 ? mask(n) : full);
-  return { printed: cue.printed, paint, size };
-}
-
 /** 从原页亮框辨认这步圈了哪些行或列。算式、答题格等其它框仍照常描亮。 */
 export function arrayBands(script: BookExplanation, cue: Steps[number]) {
   if (!script.array || !cue.light) return;
@@ -130,16 +115,6 @@ export function arrayBands(script: BookExplanation, cue: Steps[number]) {
   const horizontal = indices(rows), vertical = indices(columns);
   if (!!horizontal.length === !!vertical.length) return;
   return horizontal.length ? { axis: 'row' as const, bands: horizontal } : { axis: 'column' as const, bands: vertical };
-}
-
-/** 只保留本段已经圈过的组。按句中进度添圈，提问定格和画面用同一份编号。 */
-export function arrayAt(script: BookExplanation, method: BookExplanation['methods'][number], from: number, step: number, fraction: number) {
-  const cue = method.steps[step], end = cue && arrayBands(script, cue);
-  if (!end || step <= from || cue.tool || fraction >= 1) return end;
-  const before = arrayBands(script, method.steps[step - 1]);
-  const keep = before?.axis === end.axis ? before.bands.length : 0;
-  const added = Math.floor((end.bands.length - keep) * Math.min(1, Math.max(0, fraction / .88)));
-  return { axis: end.axis, bands: end.bands.slice(0, keep + added) };
 }
 
 /** 行框、列框来自同一张图，不能用互不相干的两排格子拼出一个除法题。坐标允许保留一位小数。 */
@@ -182,22 +157,6 @@ function compileArray(e: BookExplanation, part: Steps): BookMathTool | string {
   return { mode: 'array', height, width, ...(each !== undefined && { each }) };
 }
 
-/** 按配音进度还原当时的车。新车随第一位乘客出现，提示时不会出现整排空车。 */
-export function rideAt(script: BookExplanation, method: BookExplanation['methods'][number], step: number, fraction: number) {
-  const source = script.methods[0].steps[0].tool, end = method.steps[step]?.ride;
-  if (source?.kind !== 'ride' || !end) return;
-  const { cabins, each, seats, at } = source;
-  const before = method.steps[step - 1]?.ride?.boarded ?? 0;
-  const n = before + Math.floor((end.boarded - before) * Math.min(1, Math.max(0, fraction / .88)));
-  const cars: number[][] = [[]];
-  for (let i = 0; i < n; i++) {
-    if (cars.at(-1)!.length === seats) cars.push([]);
-    cars.at(-1)!.push(Math.floor(i / each));
-  }
-  const tool = { mode: 'ride' as const, cabins, each, seats };
-  return { tool, pose: { gathered: end.gathered, cars }, at };
-}
-
 /** 整题演示可以含分问触点。两种讲法都要从同一批乘客开始，最后全部坐好。 */
 function compileRide(e: BookExplanation, start: number, cue: Extract<NonNullable<Steps[number]['tool']>, { kind: 'ride' }>) {
   const { cabins, each, seats, at } = cue;
@@ -222,35 +181,6 @@ function compileRide(e: BookExplanation, start: number, cue: Extract<NonNullable
     }
   }
   return parsed.data;
-}
-
-/** 讲稿写每步结束的盘面。已有盘轮流添，新盘按顺序装，每一步可独立倒回、定格或交给老师。 */
-export function shareAt(steps: Steps, index: number, fraction: number): number[] {
-  const s = steps[index], end = s?.share;
-  if (!end) return [];
-  const before = !s.hit && steps[index - 1]?.share;
-  const start = before && before.total === end.total && before.item === end.item ? before.piles : [];
-  const piles = end.piles.map((n, i) => Math.min(n, start[i] ?? 0));
-  const count = end.piles.reduce((sum, n, i) => sum + n - piles[i], 0);
-  let remaining = Math.floor(count * Math.max(0, Math.min(1, fraction / .88)));
-  // 提示已摆好一整盘，下一步依样逐盘分。两盘等分的提示则从一开始就摆好两只盘子。
-  const batch = start.length && start.length < piles.length;
-  while (remaining > 0) {
-    for (let i = 0; i < piles.length && remaining; i++) {
-      if (piles[i] >= end.piles[i]) continue;
-      piles[i]++; remaining--;
-      if (batch) break;
-    }
-  }
-  if (batch) while (piles.length > start.length && !piles.at(-1)) piles.pop();
-  return piles;
-}
-
-/** 一句话摆好几组时，孩子端和提问定格按同一时刻数已经摆好的组。单次添减仍整组显示。 */
-export function groupsAt(g: NonNullable<Steps[number]['groups']>, fraction: number): number {
-  const diff = g.to - g.from;
-  if (Math.abs(diff) < 2) return g.to;
-  return g.from + Math.sign(diff) * Math.floor(Math.abs(diff) * Math.max(0, Math.min(1, fraction / .88)));
 }
 
 function compile(e: BookExplanation, start: number): BookMathTool | string | undefined {

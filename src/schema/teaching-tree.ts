@@ -4,6 +4,7 @@
  */
 import { treeNodes } from './teaching-nodes.ts';
 export { treeNodes } from './teaching-nodes.ts';
+import type { StageViews } from './book-stage.ts';
 import type { TeachingToolRef } from './book-teaching-tool.ts';
 import type { LessonPicture } from './book-lesson-steps.ts';
 import type { MathPart, MathPicture } from './book-lesson-part.ts';
@@ -42,6 +43,8 @@ function check(ok: unknown, reason: string): asserts ok {
 
 function safeStyle(v: unknown) {
   return object(v) && Object.entries(v).every(([name, value]) => {
+    if (name === '--grid-ratio' || name === '--grid-cols') return n(value) && value > 0 && value <= 64;
+    if (name === 'animationDelay') return typeof value === 'string' && /^\d{1,4}(?:\.\d+)?ms$/.test(value);
     if (name === 'transition') return typeof value === 'string' && /^transform (?:0?\.\d{1,3}|1)s ease-in-out$/.test(value);
     if (!css.has(name)) return false;
     if (name === 'position') return value === 'relative' || value === 'absolute' || value === 'static';
@@ -84,7 +87,7 @@ function safeProp(tag: string, k: string, v: unknown, graphic: boolean, guide: b
   }
 }
 
-export function validateTeachingTree(value: unknown, mode: TeachingTreeInput['mode']): asserts value is TeachingTreeFrame {
+export function validateTeachingTree(value: unknown, mode: TeachingTreeInput['mode'], view?: keyof NonNullable<StageViews>): asserts value is TeachingTreeFrame {
   check(object(value) && Object.keys(value).every(k => k === 'tree' || k === 'state') && object(value.state), '结构');
   const guide = mode === 'guide';
   let count = 0;
@@ -95,6 +98,20 @@ export function validateTeachingTree(value: unknown, mode: TeachingTreeInput['mo
     const [tag, props] = node;
     const drawing = graphic || tag === 'svg';
     check((drawing ? svg : html).has(tag), '不支持的节点 ' + tag.slice(0, 48));
+    if (props['data-sample'] !== undefined) {
+      const size = (v: unknown) => typeof v === 'number' && v > 0 && v <= 16384;
+      check(view === 'example' && tag === 'g' && node.length === 2 &&
+        (props['data-sample'] === 'page' || props['data-sample'] === 'texture') &&
+        size(props['data-width']) && size(props['data-height']), '例题图样');
+    }
+    if (props['data-gesture'] !== undefined) {
+      const xy = (s: unknown) => typeof s === 'string' && /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(s)
+        && s.split(',').every(v => Math.abs(Number(v)) <= 10000);
+      const gesture = props['data-gesture'];
+      check(tag === 'g' && node.length === 2 && xy(props['data-from']) && (gesture === 'tap' ||
+        (gesture === 'drag' || gesture === 'swipe') && xy(props['data-to'])) &&
+        (props['data-rise'] === undefined || n(props['data-rise']) && Math.abs(props['data-rise']) <= 10000), '手势坐标');
+    }
     check(tag !== 'input' || Object.hasOwn(props, 'type'), '输入类型');
     check(!['input', 'br', 'wbr'].includes(tag) || node.length === 2, '空节点');
     for (const [key, v] of Object.entries(props)) {
@@ -102,7 +119,10 @@ export function validateTeachingTree(value: unknown, mode: TeachingTreeInput['mo
     }
     for (let i = 2; i < node.length; i++) walk(node[i], drawing, depth + 1);
   }
-  for (const item of treeNodes(value.tree as TeachingTreeFrame['tree'])) walk(item, guide, 1);
+  const roots = treeNodes(value.tree as TeachingTreeFrame['tree']);
+  if (view) check(!guide && roots.length > 0, '缺少附加画面');
+  if (view === 'example') check(roots.length === 1 && Array.isArray(roots[0]) && roots[0][0] === 'svg', '例题须交付一张图');
+  for (const item of roots) walk(item, guide, 1);
   check(new TextEncoder().encode(JSON.stringify(value.state)).length <= 16384, '局面过大');
   check(JSON.stringify(value).length <= 524288, '画面过大');
 }

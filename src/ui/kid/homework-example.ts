@@ -220,7 +220,7 @@ export const EXAMPLE_JS = String.raw`
   window.addEventListener('message', async ev => {
     const p = examplePlayer, m = ev.data;
     if (!p || ev.origin !== location.origin || ev.source !== p.frame.contentWindow || m?.source !== STAGE_SOURCE) return;
-    if (m.type === 'exampleReady' && p.clip) examplePost(p, { type:'exampleLoad', file:p.clip.file, zonePage:p.clip.zonePage });
+    if (m.type === 'exampleReady' && p.clip) examplePost(p, { type:'exampleLoad', file:p.clip.file, view:p.clip.view, zonePage:p.clip.zonePage });
     if (m.type === 'exampleError') { exampleClear(); return; }
     if (m.type !== 'exampleLoaded' || p.loaded) return;
     p.loaded = true;

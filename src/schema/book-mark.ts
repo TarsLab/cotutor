@@ -14,8 +14,7 @@ export const MarkCueSchema = z.strictObject({
   kind: z.literal('mark'), subject, at: name, items: z.array(name).min(2).max(12), trees: name.optional(), days,
 });
 type MarkCue = z.infer<typeof MarkCueSchema>;
-type Method = BookExplanation['methods'][number];
-type Steps = Method['steps'];
+type Steps = BookExplanation['methods'][number]['steps'];
 
 function ordered(boxes: PermilleBox[], vertical: boolean) {
   const axis = vertical ? 1 : 0, across = 1 - axis;
@@ -70,27 +69,4 @@ export function compileMark(e: BookExplanation, cue: MarkCue, part: Steps): z.in
   }
   if (!most || (cue.subject !== 'week' && most !== cue.items.length)) return '圈数示范须数到本问最后一组';
   return parsed.data;
-}
-
-/** 从同一问已经指过的框接着数。一次只添一组的句子（如琴键）仍在开口时点亮。 */
-function series(steps: Steps, i: number, from: number) {
-  const light = steps[i]?.light;
-  if (!light || light.length < 2) return;
-  let start = i;
-  while (start >= 0 && !steps[start].tool) start--;
-  const tool = steps[start]?.tool;
-  if (tool?.kind !== 'mark' || i >= start + (steps[start].partSteps ?? steps.length)) return;
-  const items = light.filter(k => tool.items.includes(k));
-  if (items.length < 2) return;
-  const keep = from === i ? 0 : (steps[i - 1]?.light ?? []).filter(k => items.includes(k)).length;
-  return items.length - keep > 1 || start === i ? { light, items, keep } : undefined;
-}
-
-export function markedLightAt(method: Method, from: number, step: number, fraction: number): string[] | undefined {
-  const frame = series(method.steps, step, from);
-  if (!frame || step < from) return;
-  const { light, items, keep } = frame;
-  const duration = method.steps[step].write?.length ? .6 : .88;
-  const added = Math.floor((items.length - keep) * Math.max(0, Math.min(1, fraction / duration)));
-  return light.filter(k => items.indexOf(k) < keep + added);
 }

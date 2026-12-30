@@ -22,6 +22,8 @@ export type LessonPicture =
       | 'share' | 'berries' | 'columns' | 'week' | 'lotus' | 'cards' | 'petals' | 'objects' };
 
 export interface LessonFrame {
+  views?: import('./book-stage.ts').StageViews;
+  presentation?: import('./book-presentation.ts').Presentation;
   instrument?: import('./book-teaching-tool.ts').TeachingToolRef;
   step: number;
   phase: SquarePhase;

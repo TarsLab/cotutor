@@ -2,6 +2,7 @@
  * 单元编排只在制作时拆分。会员从指定提交重建相同题稿，安装端再次核对画面与题面，
  * 不让交互数据把教师材料或别题的揭晓记录带进课页。坐标和节奏由编排决定。
  */
+import { marksProblem } from '../schema/book-page-marks.ts';
 import { guidanceFor, sheetSceneHash } from '../schema/book-guidance.ts';
 import { BookGuidanceSchema } from '../schema/zones.ts';
 import type { PackedZone } from '../schema/zone-pack.ts';
@@ -10,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { CompiledActivity } from '../schema/book-activity.ts';
 import { BookFollowSchema, type BookFollow } from '../schema/book-explanation.ts';
-import { pageProblem, pageTool } from '../schema/book-page-steps.ts';
+import { pageProblem } from '../schema/book-page-steps.ts';
 import { gridWidth } from '../schema/book-grid-series.ts';
 import { pageParts } from '../schema/book-squares.ts';
 import { withBookActivities } from './textbook-activity-context.ts';
@@ -87,19 +88,26 @@ export function checkStage(q: PackedZone, plan: CompiledActivity, follow: BookFo
   if (!follow.entries.some(e => e.stage)) return;
   const fail = () => { throw Error(zone + ' 教具编排与题面、动作或示范不符'); };
   if (follow.entries.some(e => !e.stage)) return fail();
+  const marks = follow.entries[0]?.stage?.marks;
+  if (marks && (marksProblem(marks, plan.groups, plan.starts) ||
+    marks.paints?.some(item => plan.layout !== 'explore' || !plan.notes?.[item.index]))) return fail();
   if (plan.layout === 'mathLesson' ? !!guidance : !guidance ||
       guidance.sha256 !== guidanceFor(q, guidance.diagram).sha256) return fail();
   withBookActivities({ [zone]: plan }, () => {
-    const parts = pageParts(zone), pageKind = pageTool(zone, plan);
+    const parts = pageParts(zone);
     // 某些步骤会用到本题另一问的得数。允许范围取原题所有小问的格，具体时机由编排凭据固定。
     const owned = new Set(parts.flatMap(part => part.cells));
     follow.entries.forEach((entry, i) => {
+      const panels = entry.stage?.panels;
+      if (!!entry.stage?.views?.example !== !!panels || panels && (i !== 0 ||
+        panels.length !== q.explanation!.methods.length ||
+        panels.some((list, m) => list.length !== q.explanation!.methods[m].steps.length))) return fail();
       if (entry.kind === 'lesson') {
         const { stage, frames } = entry;
         if (!stage || stage.beats.length !== frames.length) return fail();
         const part = plan.layout === 'mathLesson' && plan.parts[i];
         if (part) {
-          if (stage.instrument) return fail();
+          if (stage.marks || stage.instrument || stage.presentation || stage.views || stage.panels) return fail();
           // 画面由脚本生成。宿主核对公开参数、动作和各步可以揭晓的格。
           if (part.sheet.scene) {
             const picture = stage.picture;
@@ -115,7 +123,7 @@ export function checkStage(q: PackedZone, plan: CompiledActivity, follow: BookFo
           }
           return;
         }
-        if (pageKind || !stage.instrument || typeof stage.picture.kind !== 'string' || !publicPicture(stage.picture)) return fail();
+        if (plan.player || !stage.instrument || typeof stage.picture.kind !== 'string' || !publicPicture(stage.picture)) return fail();
         let previous: string[] = [];
         for (const [index, beat] of stage.beats.entries()) {
           const shown = beat.revealed ?? [];
@@ -125,18 +133,18 @@ export function checkStage(q: PackedZone, plan: CompiledActivity, follow: BookFo
           previous = shown;
         }
       } else if (entry.kind === 'page') {
-        if (!entry.stage || entry.stage.picture.kind !== pageKind ||
+        if (!entry.stage?.views?.page || plan.player !== entry.kind || plan.layout !== 'illustration' ||
+            entry.stage.picture.kind !== plan.task || !publicData(entry.stage.picture) ||
             pageProblem({ frames: entry.stage.beats }, entry)) return fail();
       } else {
-        if (!entry.stage || plan.layout !== 'illustration' || plan.task !== 'grid') return fail();
+        if (!entry.stage?.views?.page || plan.player !== entry.kind || plan.layout !== 'illustration') return fail();
         const { motions, review, tool } = entry.stage;
         const width = gridWidth(tool), height = tool.rows.length;
         for (const { action, areas } of motions) {
           const [x, y] = action.from.map(n => n / 100);
           if (areas.some(a => a.right > width || a.bottom > height) ||
             !areas.some(a => x >= a.left && x <= a.right && y >= a.top && y <= a.bottom)) fail();
-          if (action.gesture !== 'tap' && (action.to[0] > width * 100 || action.to[1] > height * 100 ||
-            action.to[0] <= action.from[0])) fail();
+          if (action.gesture !== 'tap' && (action.to[0] > width * 100 || action.to[1] > height * 100)) fail();
         }
         if (review.some(r => !entry.cues.includes(r.speech))) fail();
       }

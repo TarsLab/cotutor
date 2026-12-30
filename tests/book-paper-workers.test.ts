@@ -10,7 +10,7 @@ import { toolRuntime } from '../src/ui/stage/book-tool-runtime.ts';
 
 const workers: FakeWorker[] = [], timers = new Map<number, () => void>();
 let serial = 0;
-type Message = { source: string; input: { api?: number; state?: object; id?: number } };
+type Message = { source: string; input: { api?: number; state?: object; picture?: object; id?: number } };
 class FakeWorker {
   url: string;
   log: Message[] = [];
@@ -118,3 +118,23 @@ back.abort();
 window.dispatchEvent(new Event('pagehide'));
 assert.equal(resolveObjectURL(last.url), undefined);
 assert.equal(timers.size, 0);
+
+// 拖动未完成时连续播放只取最新输入，已恢复的局面和最后的交互结果均须保留。
+const seen: unknown[] = [];
+const view = toolRuntime('view', { params: {}, view: 'page' }, 'paper', frame => seen.push(frame.state),
+  () => assert.fail('合法画面'), { step: 0 }, undefined, { x: 4 });
+const lane = workers.find(w => w.log.at(-1)?.source === 'view')!;
+assert.deepEqual(lane.log.at(-1)?.input.state, { x: 4 });
+lane.send(JSON.stringify({ state: { x: 4 }, tree: ['button', { onClick: 'move' }] }));
+assert.ok(view.act({ type: 'click', target: 'move' }));
+view.refresh({ step: 1 });
+view.refresh({ step: 2 });
+lane.send(JSON.stringify({ state: { x: 5 }, tree: ['div', {}] }));
+assert.equal(lane.log.length, 3);
+assert.deepEqual(lane.log.at(-1)?.input.picture, { step: 2 });
+assert.deepEqual(lane.log.at(-1)?.input.state, { x: 5 });
+view.close();
+lane.send(JSON.stringify({ state: { x: 6 }, tree: ['div', {}] }));
+assert.deepEqual(seen, [{ x: 4 }, { x: 5 }]);
+assert.equal(timers.size, 0);
+window.dispatchEvent(new Event('pagehide'));

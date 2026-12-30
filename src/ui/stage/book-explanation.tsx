@@ -1,82 +1,24 @@
-/** 课本点题讲解的示范层。原图、答案格和触点共用 PDF 页坐标，回放任一步都从原图及已念到的字幕重建。 */
-import { useEffect, useId, useMemo, useState } from 'react';
+/** 原页回放的通用取景、描框、连线和板书。随题图层只接收当前方法已讲到的部分。 */
+import { useEffect, useMemo, useState } from 'react';
+import { exampleInput, type ViewPlay as Play } from '../../schema/book-view-input.ts';
+import { BookView } from './book-view.tsx';
+import type { StagePanels } from '../../schema/book-stage.ts';
 import type { PageGuide } from './book-page-guides.ts';
 import type { BookExplanation, Box } from '../../schema/index.ts';
-import { WorkDemo, workHeight } from './book-work.tsx';
-import { workAt, workEntry } from '../../schema/book-work.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { arrayAt, arrayBands, groupsAt, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
-import { drawRide, W as rideWidth, H as rideHeight } from './book-ride-draw.ts';
-
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
-/** 讲解和孩子的换乘图共用画法。只在乘客真正换位时重画，保留图像供暂停和老师提问时定格。 */
-function RideDemo({ guide, frame }: { guide: PageGuide; frame: NonNullable<ReturnType<typeof rideAt>> }) {
-  const { tool, pose, at } = frame;
-  const boarded = pose.cars.reduce((n, car) => n + car.length, 0);
-  const src = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = rideWidth; canvas.height = rideHeight;
-    drawRide(canvas.getContext('2d')!, tool, pose, 0, 0, canvas.width);
-    return canvas.toDataURL('image/png');
-  }, [tool.cabins, tool.each, tool.seats, pose.gathered, boarded]);
-  const box = guide.script.targets?.[at]?.[0];
-  if (!box) return null;
-  const [l, t, r, b] = box, w = r - l, h = (b - t) * guide.sy;
-  const scale = Math.min(w / rideWidth, h / rideHeight);
-  const width = rideWidth * scale, height = rideHeight * scale;
-  return <>
-    <rect x={l} y={t * guide.sy} width={w} height={h} fill="white" />
-    <image className="bk-guide-ride" href={src} data-boarded={boarded} data-gathered={pose.gathered}
-      x={l + (w - width) / 2} y={t * guide.sy + (h - height) / 2} width={width} height={height} />
-  </>;
+
+type Method = BookExplanation['methods'][number];
+export type ExampleView = { id: string; panels: NonNullable<StagePanels> };
+function overlay(g: PageGuide) {
+  const stage = g.script.follow?.entries[0]?.stage;
+  return stage?.views?.example && stage.panels ? { id: stage.views.example, panels: stage.panels } : undefined;
 }
 
-/** 白纸铺满书宽。先排一张卡里的圆点，再把卡换行，绘图和窗口共用同一份尺寸。 */
-function groupLayout(g: NonNullable<Cue['groups']>, left: number) {
-  const dots = g.each <= 8 ? Math.min(4, g.each) : Math.ceil(Math.sqrt(g.each));
-  const pitch = 13, gap = 9, inset = 10;
-  const width = 2 * inset + (dots - 1) * pitch, height = 2 * inset + (Math.ceil(g.each / dots) - 1) * pitch;
-  const count = Math.max(g.from, g.to);
-  const columns = Math.min(count, Math.floor((1000 - 48 + gap) / (width + gap)));
-  const start = Math.min(left + 30, 1000 - 24 - (columns * (width + gap) - gap));
-  const rows = Math.ceil(count / columns);
-  return { dots, pitch, inset, width, height, columns, start, gap, paperHeight: rows * (height + gap) };
-}
-const shareHeight = 128;
-/** 上面是还没分的实物，下面是盘子。按本步结束的盘宽排，盘子里一件件添，避免每添一个就挪动实物。 */
-function ShareDemo({ frame, piles, top }: { frame: NonNullable<Cue['share']>; piles: number[]; top: number }) {
-  const rest = frame.total - piles.reduce((a, b) => a + b, 0);
-  const cup = frame.item === 'cup', n = frame.piles.length;
-  const most = Math.max(1, ...frame.piles), cols = most > 5 ? Math.ceil(most / 2) : most;
-  const pitch = Math.min(31, (920 / n - 22) / cols);
-  const width = Math.min(920 / n, Math.max(90, cols * pitch + 22));
-  function object(x: number, y: number, size: number, key: number) {
-    return <g key={key} transform={`translate(${x} ${y}) scale(${size / 28})`}>
-      {cup ? <g stroke="#31799b" strokeWidth={1.6} strokeLinejoin="round">
-        <path d="M-10,-9 L-7,10 Q0,13 7,10 L10,-9 Z" fill="#baebfb" />
-        <path d="M-6,-5 L-4,7" stroke="#fff" strokeWidth={2.5} />
-        <ellipse cy={-9} rx={10} ry={2.5} fill="#f1fbff" />
-      </g> : <circle r={10} fill="#ffbc45" stroke="#c1741a" strokeWidth={1.5} />}
-    </g>;
-  }
-  const unit = Math.min(29, 890 / frame.total);
-  return <g className="bk-guide-share" data-piles={piles.join()} data-rest={rest} transform={`translate(0 ${top})`}>
-    <rect width={1000} height={shareHeight} fill="white" />
-    <rect x={485 - frame.total * unit / 2} y={5} width={30 + frame.total * unit} height={38} rx={13} fill="#e5f4fc" />
-    {Array.from({ length: rest }, (_, i) => object(500 + (i - (frame.total - 1) / 2) * unit, 24, unit, i))}
-    {piles.map((count, i) => {
-      const x = 500 + (i - (n - 1) / 2) * width;
-      return <g key={i}>
-        <rect x={x - width / 2 + 5} y={51} width={width - 10} height={70} rx={15} fill="#f8fcfd" stroke="#93b8c6" strokeWidth={2} />
-        {Array.from({ length: count }, (_, j) => object(x + (j % cols - (cols - 1) / 2) * pitch,
-          86 + (Math.floor(j / cols) - (most > 5 ? .5 : 0)) * pitch, pitch, j))}
-      </g>;
-    })}
-  </g>;
-}
 const paperWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 12 : 23), 0);
-export function guideNotes(steps: Cue[], from: number, end: number, left: number) {
+export function guideNotes(g: PageGuide, method: Method, from: number, end: number, view = overlay(g)) {
+  const panel = view?.panels[g.script.methods.indexOf(method)]?.[end], { steps } = method;
   const rows: string[][] = [];
   for (const s of steps.slice(from, end + 1)) {
     if (!s.paper) continue;
@@ -84,11 +26,9 @@ export function guideNotes(steps: Cue[], from: number, end: number, left: number
     if (last?.length === 1 && paperWidth(last[0]) < 390 && paperWidth(s.paper) < 390) last.push(s.paper);
     else rows.push([s.paper]);
   }
-  const g = steps[end]?.groups, groups = g && groupLayout(g, left);
   const paperHeight = rows.length ? rows.length * lineHeight + 1 : 0;
-  const work = !!workEntry(steps, from, end);
-  const demoHeight = work ? workHeight : steps[end]?.share ? shareHeight : 0;
-  return { rows, groups, work, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
+  const demoHeight = panel?.height ?? 0;
+  return { view, rows, paperHeight, demoHeight, focus: panel?.focus, height: demoHeight + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
   return [g.box[0], g.top + g.box[1] * g.sy, g.box[2], g.top + g.box[3] * g.sy + paperHeight + 1];
@@ -110,31 +50,25 @@ export function guideFitBottom(frame: Box, viewHeight: number) {
 }
 
 /** 一整道例题比窗口高时，跟到本句正在写的空、接上的白纸或指着的图。 */
-export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: number): Box {
-  const whole = guideFrame(g, paperHeight);
+export function guideFocus(g: PageGuide, cue: Cue | undefined, notes: ReturnType<typeof guideNotes>): Box {
+  const whole = guideFrame(g, notes.height);
   if (!cue) return whole;
-  if (cue.share || cue.workMoves || cue.tool?.kind === 'work') return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
+  if (notes.demoHeight) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
-  if (cue.groups) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
   const boxes = g.regions.filter(r => written.has(r.id)).map(r => r.box);
   if (!boxes.length) {
     const names = [...(cue.light ?? []), ...(cue.outline ? [cue.outline] : []), ...(cue.jump ? [cue.jump.to] : []), ...(cue.tint ?? [])];
     boxes.push(...names.flatMap(k => g.script.targets?.[k] ?? []));
   }
-  // 看线段时同屏展示乘客。讲到印在下方的验算，仍跟着验算走。
-  const tool = cue.ride && g.script.methods[0].steps[0].tool;
-  const scene = tool?.kind === 'ride' && g.script.targets?.[tool.at]?.[0];
-  if (scene && boxes.every(b => b[1] < scene[3])) boxes.push(scene);
-  // 圈到哪一行都看整幅方格，避免窗口跟着第一行或第一列移动。
-  if (g.script.array && arrayBands(g.script, cue))
-    boxes.push(...g.script.array.rows.flatMap(name => g.script.targets?.[name] ?? []));
+  for (const key of notes.focus ?? []) {
+    const scene = g.script.targets?.[key]?.[0];
+    if (scene && boxes.every(b => b[1] < scene[3])) boxes.push(scene);
+  }
   if (!boxes.length) return whole;
   return [Math.min(...boxes.map(b => b[0])), g.top + Math.min(...boxes.map(b => b[1])) * g.sy,
     Math.max(...boxes.map(b => b[2])), g.top + Math.max(...boxes.map(b => b[3])) * g.sy];
 }
-
-type GridCue = NonNullable<BookExplanation['methods'][number]['steps'][number]['grid']>;
 
 function ease(fraction: number) {
   const t = Math.min(1, Math.max(0, fraction));
@@ -149,108 +83,40 @@ function reveal<T>(items: T[], previous: T[], fraction?: number) {
   return (item: T) => old.has(item) ? 1 : ease(progress - added.indexOf(item));
 }
 
-function ExampleJump({ x, to, y, label, fraction, beside }: { x: number; to: number; y: number; label: string; fraction: number; beside: boolean }) {
-  const t = ease((fraction - .14) / .72);
-  const mid = (x + to) / 2, base = y - 16, rise = 32;
-  const cx = x + (to - x) * t, cy = base - 4 * rise * t * (1 - t);
-  const width = Math.max(52, [...label].length * 17 + 14);
-  // 梅花紧挨数轴时，标在落点旁，留出第二朵的全部花瓣。
-  const labelX = beside ? to + Math.sign(to - x) * (width / 2 + 14) : mid;
-  return <g className="bk-guide-jump">
-    <path d={`M${x},${base} Q${mid},${base - 2 * rise} ${to},${base}`} fill="none" stroke="#dc681a" strokeWidth={3} strokeDasharray="4 4" />
-    <path d={`M${x},${base} Q${(x + cx) / 2},${base - 2 * rise * t} ${cx},${cy}`} fill="none" stroke="#e96710" strokeLinecap="round" strokeWidth={4} />
-    <circle cx={cx} cy={cy} r={11} fill="#f9750b" stroke="#fff" strokeWidth={2.5} />
-    <g transform={`translate(${labelX} ${base - rise - (beside ? 0 : 31)})`}>
-      <rect x={-width / 2} y={-17} width={width} height={34} rx={12} fill="#fff" stroke="#e96710" strokeWidth={2} />
-      <text y={9} fontSize={25} fontWeight={700} fill="#a4400a" textAnchor="middle">{label}</text>
-    </g>
-  </g>;
-}
-
-function Grid({ guide, pose, previous, fraction, example }: { guide: PageGuide; pose: GridCue; previous?: GridCue; fraction: number; example: boolean }) {
-  const texture = 'bk-square-' + useId().replace(/:/g, '');
-  const grid = guide.script.grids?.[pose.id];
-  const [detail, setDetail] = useState<string>();
-  useEffect(() => {
-    let on = true;
-    guide.detail(pose.id).then(src => { if (on && src) setDetail(src); });
-    return () => { on = false; };
-  }, [guide, pose.id]);
-  if (!grid) return null;
-  const b = grid.box, rows = grid.rows.length, cols = Math.max(...grid.rows.map(([x, n]) => x + n));
-  const tiles = grid.rows.flatMap(([start, n], row) => Array.from({ length: n }, (_, col) => [start + col, row]));
-  const before = new Map((previous?.id === pose.id ? previous.moves ?? [] : []).map(([i, x, y]) => [i, [x, y]]));
-  const after = new Map((pose.moves ?? []).map(([i, x, y]) => [i, [x, y]]));
-  const t = fraction * fraction * (3 - 2 * fraction), image = detail ?? guide.images[pose.id];
-  const lit = reveal(pose.lit ?? [], previous?.id === pose.id ? previous.lit ?? [] : [], example ? fraction : undefined);
-  const draw = (i: number) => {
-    const [x, y] = tiles[i], [ax, ay] = before.get(i) ?? [0, 0], [bx, by] = after.get(i) ?? [0, 0];
-    return <g key={i} data-tile={i} transform={`translate(${ax + (bx - ax) * t} ${ay + (by - ay) * t})`}>
-      <rect x={x} y={y} width={1} height={1} fill={image ? `url(#${texture})` : '#b6e7ed'} stroke="#41616b" strokeOpacity={image ? .6 : 1} strokeWidth={image ? .035 : .045} />
-      {pose.lit?.includes(i) && <rect x={x} y={y} width={1} height={1} fill="#ffc04d" opacity={.45 * lit(i)} />}
-    </g>;
-  };
-  const cut = pose.cut ? grid.cut : undefined;
-  const moving = new Set(cut?.cells ?? []);
-  const travel = pose.cut === 'joined' ? 1 : pose.cut === 'move' ? t : 0;
-  return <svg className="bk-guide-grid" data-grid={pose.id} x={b[0]} y={b[1] * guide.sy} width={b[2] - b[0]} height={(b[3] - b[1]) * guide.sy}
-    viewBox={`0 0 ${cols} ${rows}`} preserveAspectRatio="none" overflow="visible">
-    {image && <defs><pattern id={texture} x={0} y={0} width={cols} height={rows} patternUnits="userSpaceOnUse">
-      <image href={image} width={cols} height={rows} preserveAspectRatio="none" />
-    </pattern></defs>}
-    <rect x={-.13} y={-.13} width={cols + .26} height={rows + .26} fill="white" />
-    {tiles.map((_, i) => !moving.has(i) && draw(i))}
-    {cut && <g data-cut-piece={cut.cells.length} transform={`translate(${cut.pivot[0] + (cut.to[0] - cut.pivot[0]) * travel} ${cut.pivot[1] + (cut.to[1] - cut.pivot[1]) * travel - Math.sin(Math.PI * travel) * .7}) rotate(${cut.quarters * 90 * travel}) translate(${-cut.pivot[0]} ${-cut.pivot[1]})`}>
-      {cut.cells.map(draw)}
-    </g>}
-    {pose.cut === 'line' && cut && <line className="bk-guide-cut" x1={cut.line[0][0]} y1={cut.line[0][1]} x2={cut.line[1][0]} y2={cut.line[1][1]} stroke="#b55520" strokeWidth=".12" strokeDasharray=".25 .13" />}
-  </svg>;
-}
-
 /** 放到哪种讲法的哪一步。时间由例题、审稿页的声音或无声字幕钟给出，fraction 是本步的进度。 */
-interface Play { id: string; method: string; from: number; fraction: number; clip?: 'peek' | 'hint' | 'part' }
-export function BookExplanationLayer({ guide, play, step, notes, example = false }: {
+function Drawing({ guide, play, step, example, id, ready, fail }: {
+  guide: PageGuide; play: Play; step: number; example: boolean; id: string; ready?(): void; fail?(): void;
+}) {
+  const { methods } = guide.script;
+  const method = methods.find(m => m.id === play.method)!;
+  const textureId = method.steps[step]?.grid?.id;
+  const [detail, setDetail] = useState<{ key: string; image: string }>();
+  useEffect(() => {
+    if (!textureId) return;
+    let live = true;
+    void guide.detail(textureId).then(image => { if (live && image) setDetail({ key: textureId, image }); });
+    return () => { live = false; };
+  }, [guide, textureId]);
+  const paper = guide.paper;
+  const page = useMemo(() => paper?.toDataURL(), [paper]);
+  const texture = textureId && (detail?.key === textureId ? detail.image : guide.images[textureId]);
+  return <BookView id={id} slot="example" start={0} samples={{ page, texture }} onState={ready} onFailure={fail}
+    data={exampleInput(guide, play, step, example, !!texture)}/>;
+}
+
+export function BookExplanationLayer({ guide, play, step, notes, example = false, ready, fail }: {
   guide: PageGuide; play: Play; step: number; notes: ReturnType<typeof guideNotes>;
-  example?: boolean;
+  example?: boolean; ready?(): void; fail?(): void;
 }) {
   const method = guide.script.methods.find(m => m.id === play.method);
   const cue = method?.steps[step];
   if (!method || !cue) return null;
   const shown = method.steps.slice(play.from, step + 1), writes = new Map<string, string>();
-  const marked = markedLightAt(method, play.from, step, play.fraction);
-  // 一句话里先沿原图数完，再把这一问的式子写到书上。之前写过的格子始终保留。
-  const count = cue.groups && groupsAt(cue.groups, play.fraction);
-  const work = notes.work && workAt(method.steps, play.from, step, play.fraction);
-  const counting = (work && work.moving) || count !== cue.groups?.to || (marked && marked.length < (cue.light?.length ?? 0));
-  for (const s of shown) {
-    if (s === cue && counting) continue;
-    for (const w of s.write ?? []) writes.set(w.at, w.text);
-  }
-  const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
-  const paperTop = bottom + (groups?.paperHeight ?? 0) + notes.demoHeight;
-  const previous = shown.at(-2), fraction = example ? play.fraction : undefined;
-  const ride = cue.ride && rideAt(guide.script, method, step, play.fraction);
-  const array = guide.script.array, circles = array && arrayAt(guide.script, method, play.from, step, play.fraction);
-  const names = circles && array && (circles.axis === 'row' ? array.rows : array.columns);
+  for (const s of shown) for (const w of s.write ?? []) writes.set(w.at, w.text);
+  const paperTop = guide.box[3] * guide.sy + 1 + notes.demoHeight;
   const boxes = (keys?: string[]) => keys?.flatMap(k => guide.script.targets?.[k] ?? []) ?? [];
-  const ordinary = (keys?: string[]) => boxes(names ? keys?.filter(k => !names.includes(k)) : keys);
-  const petals = petalsAt(guide.script, method, play.from, step, play.fraction);
-  const tints = petals ? (cue.tint ?? []).flatMap((key, f) => f < petals.printed ? [] :
-    boxes([key]).filter((_, i) => (petals.paint[f] & (1 << i)) !== 0))
-    : boxes(cue.tint);
-  const lights = ordinary(marked ?? cue.light);
-  const tint = reveal(tints, boxes(previous?.tint), petals ? undefined : fraction), light = reveal(lights, ordinary(previous?.light), marked ? undefined : fraction);
+  const lights = boxes(cue.light), light = reveal(lights, boxes(shown.at(-2)?.light), example ? play.fraction : undefined);
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
-    {petals && cue.tint && cue.tint.length <= petals.printed && cue.tint.map(key => {
-      const flower = boxes([key]);
-      const l = Math.min(...flower.map(b => b[0])), r = Math.max(...flower.map(b => b[2]));
-      const t = Math.min(...flower.map(b => b[1])), b = Math.max(...flower.map(b => b[3]));
-      return <ellipse key={key} className="bk-guide-printed" cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
-        rx={(r - l) / 2 + 5} ry={(b - t) / 2 * guide.sy + 5} fill="none" stroke="#c56a22" strokeWidth="2" />;
-    })}
-    {tints.map(([l, t, r, b], i) =>
-      <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
-        rx={(r - l) / 2} ry={(b - t) / 2 * guide.sy} fill="#c82d40" fillOpacity={.68 * tint(tints[i])} />)}
     {guideLinks(method.steps, play.from, step, play.clip)?.map(([from, to]) => {
       const a = guide.script.targets![from][0], b = guide.script.targets![to][0];
       const start = [(a[0] + a[2]) / 2, (a[1] + a[3]) / 2], end = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
@@ -261,14 +127,7 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
       return <line className="bk-guide-link" key={from + '.' + to} x1={start[0] + dx * sa} y1={(start[1] + dy * sa) * guide.sy}
         x2={end[0] - dx * sb} y2={(end[1] - dy * sb) * guide.sy} stroke="#a44a23" strokeWidth="2.8" strokeLinecap="round" />;
     })}
-    {circles && names && <g className="bk-guide-array" data-axis={circles.axis} data-bands={circles.bands.join(',')}>
-      {circles.bands.map(i => {
-        const [l, t, r, b] = guide.script.targets![names[i]][0];
-        const w = r - l, h = (b - t) * guide.sy, pad = Math.min(2.4, w / 10, h / 10);
-        return <rect key={i} x={l + pad} y={t * guide.sy + pad} width={w - 2 * pad} height={h - 2 * pad}
-          rx={Math.min(w, h) * .36} fill="#ffbd47" fillOpacity={.26} stroke="#b5521a" strokeWidth={pad} />;
-      })}
-    </g>}
+    {notes.view ? <Drawing guide={guide} play={play} step={step} example={example} id={notes.view.id} ready={ready} fail={fail}/> : <>
     {lights.map((b, i) => {
       const width = b[2] - b[0], height = (b[3] - b[1]) * guide.sy, length = 2 * (width + height), t = light(b);
       return <rect className="bk-guide-light" key={i} x={b[0]} y={b[1] * guide.sy} width={width} height={height}
@@ -278,36 +137,6 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
     {cue.outline && guide.script.targets?.[cue.outline]?.map(([l, t, r, b], i) =>
       <rect className="bk-guide-outline" key={i} x={l - 3} y={t * guide.sy - 3} width={r - l + 6} height={(b - t) * guide.sy + 6}
         fill="none" stroke="#c56a22" strokeWidth="4" rx="4" />)}
-    {work && <WorkDemo tool={work.tool} values={work.values} paper={guide.paper} pageRatio={guide.pageRatio} top={bottom} />}
-    {ride && <RideDemo guide={guide} frame={ride} />}
-    {cue.share && <ShareDemo frame={cue.share} piles={shareAt(method.steps, step, play.fraction)} top={bottom} />}
-    {cue.jump && (() => {
-      const a = guide.script.targets![cue.jump.from][0], b = guide.script.targets![cue.jump.to][0];
-      const x = (a[0] + a[2]) / 2, to = (b[0] + b[2]) / 2, y = Math.min(a[1], b[1]) * guide.sy - 1;
-      if (example) {
-        const beside = [...lights, ...tints].some(b => b[3] * guide.sy > y - 100 && b[0] < Math.max(x, to) && b[2] > Math.min(x, to));
-        return <ExampleJump x={x} to={to} y={y} label={cue.jump.label} fraction={play.fraction} beside={beside} />;
-      }
-      return <g className="bk-guide-jump" fill="#a44a23">
-        <path d={`M${x},${y} Q${(x + to) / 2},${y - 22} ${to},${y} l-5,-1 m5,1 l-2,-5`} fill="none" stroke="#a44a23" strokeWidth={2} />
-        <text x={(x + to) / 2} y={y - 12} fontSize={15} textAnchor="middle">{cue.jump.label}</text>
-      </g>;
-    })()}
-    {groups && cue.groups && count !== undefined && <g className="bk-guide-groups" data-groups={count}>
-      <rect x={0} y={bottom} width={1000} height={groups.paperHeight} fill="white" />
-      {Array.from({ length: Math.max(cue.groups.from, count) }, (_, i) => {
-        const g = cue.groups!, removed = i >= count, added = i >= g.from;
-        const x = groups.start + (i % groups.columns) * (groups.width + groups.gap);
-        const y = bottom + 4 + Math.floor(i / groups.columns) * (groups.height + groups.gap);
-        return <g key={i} opacity={removed ? .46 : 1}>
-          <rect x={x} y={y} width={groups.width} height={groups.height} rx={6} stroke={added || removed ? '#b85822' : '#8b9a9f'} fill={added ? '#ffe6ab' : '#f5f8f8'} />
-          {Array.from({ length: g.each }, (_, j) => <circle key={j} cx={x + groups.inset + j % groups.dots * groups.pitch}
-            cy={y + groups.inset + Math.floor(j / groups.dots) * groups.pitch} r={4} fill="#436570" />)}
-          {removed && <line x1={x + 4} y1={y + groups.height - 4} x2={x + groups.width - 4} y2={y + 4} stroke="#a44a23" strokeWidth={3} />}
-        </g>;
-      })}
-    </g>}
-    {cue.grid && <Grid key={guide.id + '.' + cue.grid.id} guide={guide} pose={cue.grid} previous={previous?.grid} fraction={play.fraction} example={example} />}
     {[...writes].map(([at, text]) => {
       const region = guide.regions.find(r => r.id === at);
       if (!region) return null;
@@ -316,6 +145,7 @@ export function BookExplanationLayer({ guide, play, step, notes, example = false
       return <text key={at} data-region={at} x={(b[0] + b[2]) / 2} y={b[1] * guide.sy + h * .78}
         fill="#a44a23" fontSize={size} textAnchor="middle">{text}</text>;
     })}
+    </>}
     {notes.rows.length > 0 && <g className="bk-guide-paper">
       <rect x={0} y={paperTop} width={1000} height={notes.paperHeight} fill="white" />
       {notes.rows.flatMap((row, i) => row.map((text, j) => <text key={i + '-' + j} x={Math.max(24, Math.min(guide.box[0] + 32, 976 - (row.length - 1) * 405 - paperWidth(row.at(-1)!))) + j * 405} y={paperTop + 22 + i * lineHeight}

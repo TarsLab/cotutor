@@ -204,23 +204,10 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   const matching = plan.frames.filter(f => f.phase === s.phase && f.step === step);
   if (step === undefined || !matching.length) return;
   // 语音展示和手势等待可能共用一步。只说孩子已经完成的动作，不推断他听完了哪句话。
-  const progress = () => {
-    switch (plan.kind) {
-      case 'fact': return step ? '已划过点阵，按列看' + plan.groups + '个' + plan.each + '。' : '正准备按列数点，每列' + plan.each + '个。';
-      case 'keys': return ['正在看一组里的白键。', '已数过一组里的白键。', '已数过一组里的白键和黑键。', '已数过' + count(plan.octaves) + '组。'][step]
-        + (s.phase === 'result' ? '白键总数已显示，黑键总数尚未显示。' : '')
-        + (s.phase === 'fill' ? '两种键的得数都已显示，最后示范怎样列式、写单位和答句。' : '');
-      case 'group': {
-        const order = plan.first === 1 ? '先添后减' : '先减后添';
-        return '每组' + plan.each + '个，' + order + '。' + ['还没移动整组。', '已完成第一种凑法。', '已做完两次整组变化。'][step];
-      }
-      case 'jump': return '从' + plan.anchor + '出发，每次' + (plan.delta > 0 ? '加' : '减') + Math.abs(plan.delta) + '，已跳' + step + '步，'
-        + '当前位置' + (plan.anchor + plan.delta * step) + '，本问共跳' + plan.hops + '步。';
-    }
-  };
-  if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, progress());
+  const progress = matching[0].summary;
+  if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, progress);
   const line = q.explanation?.follow && matching.length === 1 && 'speech' in matching[0] ? matching[0].speech : undefined;
-  return { cell: s.cell, where: where + progress() + lineNote(line) + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
+  return { cell: s.cell, where: where + progress + lineNote(line) + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }
 
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。

@@ -505,7 +505,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       assert.equal(await past.locator('.bk-lesson-answer').count(), history.length, '上一组留有算式或口诀');
       const facts = ['73-4', '75-1', '77-1'].includes(zone);
       assert.equal(await past.locator('.bk-roll-fact').count(), facts ? history.length : 0);
-      assert.equal(await past.locator('.bk-chess > svg').count(), zone === '80-1.5' ? history.length : 0);
+      assert.equal(await past.locator('.bk-side > svg').count(), zone === '80-1.5' ? history.length : 0);
       if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-roll-current .bk-lesson-title').innerText(), /28\s*÷\s*4/);
       await shot(label + '-跟学');
       for (const frame of frames.filter(f => f.action)) {

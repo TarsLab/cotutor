@@ -113,7 +113,8 @@ export async function attachHomeworkMethods(ws: Workspace, pack: ContextPack, op
 
 /** 只接受本轮保存的出处。作业本可能留到换书或换包之后，不能用旧的授权去读新版同号题。 */
 export async function homeworkExample(ws: Workspace, tutor: string, now: Date, source: Source):
-  Promise<{ file: string; printed: number; name: string; zonePage: ZonePage;
+  Promise<{ view?: { id: string; generation: string; panels: NonNullable<import('../../schema/book-stage.ts').StagePanels> };
+    file: string; printed: number; name: string; zonePage: ZonePage;
     recording?: { source: string; audio: NonNullable<BookExplanation['audio']> } } | null> {
   const { file, generation, printed, page, zone, method, name, demoSteps } = source;
   if (!demoSteps || !generation || canonicalSubject(ws.config.tutors[tutor]?.subject) !== '数学') return null;
@@ -135,7 +136,11 @@ export async function homeworkExample(ws: Workspace, tutor: string, now: Date, s
     const explanation = homeworkDemo(q.explanation, method, name);
     if (!explanation || explanation.methods[0].steps.length !== demoSteps) return null;
     const audio = q.explanation.audio;
-    return { file, printed, name, ...(audio && { recording: { source: index.sha256, audio } }),
+    const stage = q.explanation.follow?.entries[0]?.stage;
+    const at = q.explanation.methods.findIndex(m => m.id === method);
+    const view = stage?.views?.example && stage.panels ? { id: stage.views.example, generation,
+      panels: [stage.panels[at].slice(0, demoSteps).map(panel => panel && { height: panel.height })] } : undefined;
+    return { file, printed, name, ...(view && { view }), ...(audio && { recording: { source: index.sha256, audio } }),
       zonePage: { page, zones: [{ id: q.id, kind: q.kind, label: q.label, box: q.box, explanation }] } };
   } catch { return null; }
 }

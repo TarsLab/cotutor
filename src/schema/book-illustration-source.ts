@@ -9,6 +9,7 @@ import {
   type ActivityItem, type GuideActivity, type GuidanceDiagram,
 } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
+import { activityEntry } from './book-presentation.ts';
 import type { StudyData, ConnectionData } from './book-study-source.ts';
 import type { DistanceData } from './book-distance-source.ts';
 import type { CampusData } from './book-campus-source.ts';
@@ -22,8 +23,11 @@ import { figureMaterial } from './book-figure-material.ts';
 export function checkedActivity(q: ActivityItem, programReference = false) {
   const problems = activityProblems(q, programReference);
   const a = q.teacher?.activity;
-  const source = !problems.length && a && q.explanation ? projectActivity(a, q.teacher?.guidance?.diagram) : undefined;
-  return { problems, source };
+  const page = !problems.length && a && q.explanation ? projectActivity(a, q.teacher?.guidance?.diagram) : undefined;
+  if (!page || !q.explanation?.follow) return { problems, source: page };
+  const entry = activityEntry(q.explanation.follow, page);
+  if (typeof entry === 'string') return { problems: [...problems, entry], source: undefined };
+  return { problems, source: { ...page, ...entry } };
 }
 
 export function publicActivity(a: GuideActivity, script: BookExplanation, diagram?: GuidanceDiagram) {

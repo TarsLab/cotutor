@@ -10,7 +10,7 @@ import { practiceSummary } from './book-grade-rules.ts';
 
 const pageKeys = new Set([
   'layout', 'task', 'page', 'kind', 'method', 'badge', 'heading', 'anchor', 'pencil', 'extra', 'whole',
-  'starts', 'sequence', 'groups', 'fields', 'notes', 'paper', 'picture', 'pictures', 'diagram',
+  'starts', 'sequence', 'groups', 'fields', 'notes', 'paper', 'paperEntry', 'player', 'picture', 'pictures', 'diagram',
   'lines', 'motif', 'long', 'withResult',
 ]);
 const slots = (items: readonly unknown[]) => items.map(() => '');

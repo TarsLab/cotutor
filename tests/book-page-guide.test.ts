@@ -9,7 +9,6 @@ import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
 import { SQUARES_ZONE } from './_book-page76.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
-import { pianoDemo as drawKeyboard } from '../src/ui/stage/piano-demo.ts';
 import { guides, PAGE_STARTS } from './_book-current.ts';
 
 // 新增同页题号不能误进方格、琴键或数列。专用教具只服务原来五道题。
@@ -37,7 +36,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   for (const [index, start] of starts.entries()) {
     const plan = pageGuide(zone, start, guides[zone]);
     assert.ok(plan);
-    assert.equal(plan.kind, tool);
+    assert.equal(plan.picture.kind, tool);
     parts++;
     let step = 0;
     const directions: string[] = [], speech: string[] = [];
@@ -57,13 +56,13 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     const lesson = plan.frames.filter(frame => !('demo' in frame));
     assert.equal(lesson.at(-2)?.phase, 'result');
     assert.equal(lesson.at(-1)?.phase, 'fill');
-    if (plan.kind !== 'keys') assert.equal(lesson.length, plan.frames.length);
-    switch (plan.kind) {
+    if (plan.picture.kind !== 'keys') assert.equal(lesson.length, plan.frames.length);
+    switch (plan.picture.kind) {
       case 'fact': {
         assert.deepEqual(directions, ['right']);
         const expected = ['二七十四', '五七三十五', '六七四十二', '五八四十', '四七二十八', '七七四十九',
           '三八二十四', '八八六十四', '三七二十一', '六七四十二', '五八四十', '四八三十二'][index];
-        assert.equal(plan.rhyme, expected);
+        assert.equal(plan.picture.rhyme, expected);
         assert.equal(speech[1], expected + '。');
         if (index === 0) assert.equal(speech[0], '两个七，写成七乘二。横着看，也是七个二。');
         if (index === 9) assert.equal(speech[0], '六个七，写成七乘六。横着看，也是七个六。');
@@ -82,14 +81,14 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
         assert.match(speech[7], /答，有四十九个白键，三十五个黑键/);
         break;
       case 'group':
-        assert.equal(plan.each * plan.groups, [18, 35, 56][index]);
+        assert.equal(Number(plan.picture.each) * Number(plan.picture.groups), [18, 35, 56][index]);
         assert.deepEqual(directions, index === 2 ? ['left', 'right'] : ['right', 'left']);
         assert.ok(speech[1].endsWith(['四组。', '六组。', '六组。'][index]));
         assert.ok(speech[2].endsWith(['十八个。', '三十五个。', '五十六个。'][index]));
         break;
       case 'jump': {
-        assert.equal(plan.anchor + plan.delta * step, [28, 35, 42, 49, 56, 48, 40, 32, 24, 16, 8][index]);
-        assert.deepEqual(directions, Array(plan.hops).fill(index < 4 ? 'right' : 'left'));
+        assert.equal(Number(plan.picture.anchor) + Number(plan.picture.delta) * step, [28, 35, 42, 49, 56, 48, 40, 32, 24, 16, 8][index]);
+        assert.deepEqual(directions, Array(Number(plan.picture.hops)).fill(index < 4 ? 'right' : 'left'));
         assert.ok(speech.at(-1)?.startsWith(index < 4 ? '每次多七' : '每次少八'));
         break;
       }
@@ -98,28 +97,3 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   assert.deepEqual(cues, [...distinct]);
 }
 assert.equal(parts, 27);
-
-// 换行不清除前面的字。答句里先填白键再填黑键，已写好的数字不动。
-const keys = { white: 7, black: [1, 2, 4, 5, 6] };
-const pianoDemo = drawKeyboard(7, keys);
-assert.notDeepEqual(drawKeyboard(4, keys)('answer', 1).answers, pianoDemo('answer', 1).answers);
-const first = pianoDemo('white', 1), both = pianoDemo('black', 1), full = pianoDemo('answer', 1);
-assert.deepEqual(pianoDemo('white', 0), { work: [], answers: [[], []] });
-assert.deepEqual(first, pianoDemo('black', 0));
-assert.deepEqual(both, pianoDemo('answer', 0));
-assert.deepEqual(both.answers, [[], []]);
-assert.deepEqual(pianoDemo('answer', .5), { work: both.work, answers: [full.answers[0], []] });
-assert.deepEqual(full.work, both.work);
-for (const [row, start, end] of [
-  ['white', 0, first.work.length], ['black', first.work.length, both.work.length],
-] as const) {
-  const half = pianoDemo(row, .5).work;
-  assert.ok(start < half.length && half.length < end);
-  for (const [x, y] of both.work.slice(start, end).flat()) {
-    assert.ok(30 <= x && x <= 970 && (row === 'white' ? 15 <= y && y < 180 : 180 < y && y <= 345));
-  }
-}
-for (const answer of full.answers) {
-  assert.ok(answer.length >= 2);
-  for (const [x, y] of answer.flat()) assert.ok(140 <= x && x <= 860 && y > 0 && y < 480);
-}

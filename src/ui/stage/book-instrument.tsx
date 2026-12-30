@@ -10,7 +10,7 @@ import type { MathPart } from '../../schema/book-lesson-part.ts';
 import { TeachingTree } from './book-teaching-tree.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import type { Display, ToolAction, ToolFrame, toolRuntime } from './book-tool-runtime.ts';
-import { loadTool } from './book-tool-source.ts';
+import { loadTool, reportInvalidTool } from './book-tool-source.ts';
 import { OpenTools, useToolScope } from './book-resources.tsx';
 
 type Mode = 'guide' | 'paper';
@@ -50,9 +50,7 @@ export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, sta
       active.current = module.toolRuntime(file.source, spec, mode, (frame, position) => {
         if (!signal.aborted) set({ key, frame, position });
       }, invalid => {
-        if (invalid && !signal.aborted && file.ticket) void fetch('/api/kid/textbook/program-failure', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: file.ticket }),
-        }).catch(() => undefined);
+        if (invalid && !signal.aborted && file.ticket) reportInvalidTool(file.ticket);
         fail();
       }, view, part);
       active.current.display(target.current);

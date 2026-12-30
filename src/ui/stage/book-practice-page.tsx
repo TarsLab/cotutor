@@ -1,17 +1,11 @@
 /**
  * 互动数学课本的题号、原图和页边铅笔。印刷答格直接落笔，附卷才另设铅笔。
  */
-import { illustrationTask, illustrationPlan } from '../../schema/book-illustration.ts';
 import type { Question } from './book-practice-questions.ts';
-import { pageTool } from '../../schema/book-page-steps.ts';
-import { matchGroup, printedMatch } from '../../schema/book-practice-lines.ts';
-import { decodeMatch } from '../../schema/book-practice.ts';
-import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
-import { pondEntries, pondLine } from '../../schema/book-lesson-geometry.ts';
-import { explorePlan, usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { readCuts } from '../../schema/book-operations.ts';
+import { bookPlan, answerKind, type AnswerKind } from '../../schema/book-activity.ts';
 import { pageOptions, type MathBlank } from '../../schema/book-lesson-ink.ts';
-import { printedCells } from '../../schema/book-reasoning.ts';
-import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import { questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
 import { pencilY, questionAnchor } from '../../schema/book-squares.ts';
@@ -23,24 +17,31 @@ export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind; 
   option?: MathBlank };
 export function joinEquations(cells: SceneCell[], zones: string[] = []): WritingCell[] {
   const lines = zones.flatMap(zone => {
-    const plan = multiplesPlan(zone);
-    return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
+    const plan = bookPlan(zone);
+    if (!plan?.marks?.merge) return [];
+    const ids = plan.groups.flat();
+    return plan.marks.merge.map(line => line.map(i => plan.page + '.' + ids[i]));
   });
   const blanks = zones.flatMap(zone => {
     const plan = bookPlan(zone);
-    if (!plan || !usesFullPaper(plan.layout) && plan.layout !== 'reasoning') return [];
-    const options = plan.layout === 'mathLesson' ? pageOptions(plan) : undefined;
-    return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id), option: options?.get(id),
-      checkbox: sharingOperation(zone) === 'check' || distanceMove(zone) === 'check',
-      lengthUnit: plan.layout === 'lengthLesson' ? answerKind(zone, id) === 'unit' : plan.layout === 'practice' && plan.task === 'lengthUnits' }));
+    if (!plan) return [];
+    // 通用答卷已有公开的原格与选项。原页只给本题声明的格子挂上触控和笔迹。
+    if (plan.layout === 'mathLesson') {
+      const options = pageOptions(plan);
+      return plan.printed.map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
+        option: options.get(id), resized: false, checkbox: false }));
+    }
+    const ids = plan.groups.flat(), marks = plan.marks;
+    return marks?.cells?.map(i => ({ id: plan.page + '.' + ids[i], response: answerKind(zone, ids[i]),
+      option: undefined, resized: !!marks.resized?.includes(i), checkbox: !!marks.checkbox })) ?? [];
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
-  for (const { id, response, lengthUnit, checkbox, option } of blanks) {
+  for (const { id, response, resized, checkbox, option } of blanks) {
     const cell = byId.get(id);
     if (!cell) continue;
     // 印刷括号的文字框可能只覆盖半行，按原中心给两个字留出同样的位置。
-    if (lengthUnit) {
+    if (resized) {
       const [l, t, r, b] = cell.box, x = (l + r) / 2, y = (t + b) / 2;
       byId.set(id, { ...cell, response, box: [x - 22.5, y - 15.5, x + 22.5, y + 15.5] });
     } else byId.set(id, { ...cell, response, ...(option && { option }), ...(checkbox && { checkbox }) });
@@ -85,13 +86,18 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
   // 单行题的题号下方放不下铅笔。同一张纸上的铅笔一起借右页边，避免遮住题号或题干。
   const rightMargin = new Set(areas.filter(area => {
     const y = pencilY(area.id);
-    return connectionPlan(area.id)?.task === 'products' || y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
+    return bookPlan(area.id)?.marks?.rightMargin || y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
   }).map(area => area.page));
   return <>
-    {questions.map(({ zone, area }) => explorePlan(zone)?.parts.map(p => p.work?.paint &&
-      <PrintedColors key={p.work.paint.cell} area={area} paint={p.work.paint} ink={ink}/>))}
+    {questions.map(({ zone, area }) => {
+      const plan = bookPlan(zone);
+      return plan?.marks?.paints?.map(({ index, count, centers }) => {
+        const cell = 'notes' in plan && plan.notes?.[index];
+        return cell && <PrintedColors key={cell} area={area} paint={{ cell, count, centers }} ink={ink}/>;
+      });
+    })}
     {mark && questions.map(({ zone, area }) => {
-      if (!explorePlan(zone)?.flowers) return null;
+      if (!bookPlan(zone)?.marks?.stamp) return null;
       return (area.ownRegions ?? area.regions).map(r => {
         const id = area.page + '.' + r.id;
         const [l, t, right, bottom] = r.box;
@@ -112,8 +118,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
       const [x, y] = questionAnchor(area.id, area.box);
       return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
-        data-column={bookPlan(area.id)?.kind === 'column' && !earned(area.id) &&
-          studyPlan(area.id)?.task !== 'history' || undefined}
+        data-column={column(area.id) && !earned(area.id) || undefined}
         aria-label={title(area.id) + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
         style={{ left: x, top: area.top + area.sy * y }}
         onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>
@@ -121,31 +126,26 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
       </button>;
     })}
     {questions.map(({ area, zone }) => {
-      const plan = bookPlan(zone);
-      if (plan?.layout !== 'lotus') return null;
-      return pondEntries(plan, area.script).map(({ hit, start, box: [l, t, r, b] }) =>
+      return bookPlan(zone)?.marks?.targets?.map(({ label, start, box: [l, t, r, b] }) =>
         <button key={zone + '/' + start} type="button" className="bk-pond-flower"
-          aria-label={hit + '，找荷叶'} onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(zone, start)}
+          aria-label={label} onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(zone, start)}
           style={{ left: l, top: area.top + t * area.sy, width: r - l, height: (b - t) * area.sy }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
         </button>);
     })}
-    {questions.map(({ area, zone, parts }) => {
-      const model = relationPlan(zone)?.model;
-      if (model?.kind !== 'reflection') return null;
-      // 在页边选行，不挡原书右侧涂花和下方自由书写。题号与各行都可单独收起。
-      return model.rows.map(({ label, y }, i) =>
+    {questions.map(({ area, zone }) => {
+      return bookPlan(zone)?.marks?.rows?.map(({ label, y, start }, i) =>
         <button key={zone + '/' + i} type="button" className="bk-reflection-row" data-row={i}
           style={{ top: area.top + area.sy * y }}
-          aria-label={label + '，想一想'} onPointerDown={e => e.stopPropagation()}
-          onClick={() => onLearn(zone, parts[i + 1].start)}>
+          aria-label={label} onPointerDown={e => e.stopPropagation()}
+          onClick={() => onLearn(zone, start)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/>
             <path d="M9 6.5 17 12 9 17.5Z" fill="#167699"/></svg>
         </button>);
     })}
     {questions.map(({ area, zone }) => {
       const row = (area.ownRegions ?? area.regions)[0]?.box;
-      const y = pageTool(zone) === 'keys' && row ? (row[1] + row[3]) / 2 : pencilY(zone);
+      const y = bookPlan(zone)?.marks?.centerFirst && row ? (row[1] + row[3]) / 2 : pencilY(zone);
       if (y === undefined) return null;
       const used = written(zone);
       return <button key={zone} type="button" className="bk-page-pencil" data-zone={zone} data-written={used}
@@ -163,94 +163,65 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
       </svg>
       </button>;
     })}
-    {questions.map(q => (illustrationTask(q.zone) === 'links' || bookPlan(q.zone)?.layout === 'lotus' ||
-      practicePlan(q.zone)?.task === 'matchFacts') && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
-    {ink && questions.map(q => operationFor(q.zone)?.kind === 'partition' &&
-      <BookPartitions key={q.zone} q={q} ink={ink}/>)}
+    {ink && questions.map(q => <PageLines key={q.zone} q={q} ink={ink}/>)}
     <PageBlanks questions={questions} />
   </>;
 }
 
-// 贴合教材上三个蓝框的内边缘，坐标是原页千分比。线层不拦截课本圈画。
-function BookPartitions({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
+// 回显格内笔迹。分割线按网格坐标投影，连线只从该格的候选终点取坐标。
+function PageLines({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const { top, sy } = q.area;
-  const grid = operationFor(q.zone);
-  if (grid?.kind !== 'partition') return null;
+  const { grid, links } = bookPlan(q.zone)?.marks ?? {};
+  if (!grid && !links) return null;
+  const ids = q.groups.flat();
   return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
     preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
-    {q.groups.flat().map((id, i) => {
-      const [left, upper, right, bottom] = grid.boxes[i];
+    {grid?.boxes.map(([left, upper, right, bottom], i) => {
+      const id = ids[i];
       const x = (col: number) => left + (right - left) * col / grid.cols;
       const y = (row: number) => upper + (bottom - upper) * row / grid.rows;
       return readCuts(ink[id], grid).map(([a,b,c,d], j) => <line key={id + '/' + j} data-cut={id}
         x1={x(a)} y1={y(b)} x2={x(c)} y2={y(d)} stroke="#165975" strokeWidth="2.5" strokeLinecap="round"
         vectorEffect="non-scaling-stroke"/>);
     })}
+    {links?.map(({ index, source, from, to, width }) => {
+      const id = ids[index], strokes = ink[id], end = strokes?.[0]?.[0];
+      if (!end || end[0] !== source || !Number.isInteger(end[1]) || !to[end[1]]) return null;
+      if (source === 998 && (strokes.length !== 1 || strokes[0].length !== 1)) return null;
+      const [x, y] = to[end[1]];
+      return <line key={id} data-link={id} x1={from[0]} y1={from[1]} x2={x} y2={y}
+        stroke="#165975" strokeWidth={width} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
+    })}
   </svg>;
 }
 
-/** 折起答卷仍能沿着自己的线看两端，线只画在两排之间，避开花里的数字。 */
-function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
-  const { top, sy } = q.area;
-  const p = bookPlan(q.zone);
-  // 算式在两侧，口诀在中间。同一句有多个端点时略微错开，线不盖住括号和口诀。
-  if (p?.layout === 'practice' && p.task === 'matchFacts') {
-    return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
-      preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
-      {p.material.expressions.map((_, i) => {
-        const id = q.groups[matchGroup(p, i)][1];
-        const target = decodeMatch(ink[id], p.material.rhymes.length);
-        if (target < 0) return null;
-        return <line key={id} data-link={id} {...printedMatch(p.material, i, target)}
-          stroke="#165975" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
-      })}
-    </svg>;
-  }
-  if (p?.layout === 'lotus') return <svg aria-hidden="true" width="1000" height={1000 * sy}
-    viewBox="0 0 1000 1000" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
-    {q.groups.flat().map((id, i) => {
-      const end = ink[id]?.[0]?.[0];
-      if (!end || end[0] !== i || !Number.isInteger(end[1]) || end[1] < 0 || end[1] >= p.flowers.length) return null;
-      const [[x, y], [u, v]] = pondLine(i, end[1]);
-      return <line key={id} data-link={id} x1={x} y1={y} x2={u} y2={v}
-        stroke="#165975" strokeWidth="2.6" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
-    })}
-  </svg>;
-  if (p?.layout !== 'illustration' || p.task !== 'links') return null;
-  const [, l, t, r, b] = p.pictures![0]!;
-  const x = (i: number) => l + i * (r - l) / (p.leaves.length - 1);
-  return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000" preserveAspectRatio="none"
-    style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
-    {q.groups[0].map((id, i) => {
-      const end = ink[id]?.[0]?.[0];
-      if (!end || end[0] !== i || !Number.isInteger(end[1]) || end[1] < 0 || end[1] >= q.groups[0].length) return null;
-      return <line key={id} data-link={id} x1={x(i)} y1={b} x2={x(end[1])} y2={t}
-        stroke="#165975" strokeWidth="2.6" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
-    })}
-  </svg>;
+function column(zone: string) {
+  const plan = bookPlan(zone);
+  return plan?.layout === 'mathLesson' ? plan.kind === 'column' : plan?.marks?.column;
 }
 
 function title(zone: string) {
-  const plan = illustrationPlan(zone);
-  return plan?.task === 'cards' ? '数学游戏，' : plan ? '第 ' + plan.badge + ' 题，' : questionName(zone) + '，';
+  return (bookPlan(zone)?.marks?.title ?? questionName(zone)) + '，';
 }
 
 function PageBlanks({ questions }: { questions: Question[] }) {
   return <div aria-hidden="true" style={{ pointerEvents: 'none', color: '#287085' }}>
     {questions.map(({ area, zone, groups }) => {
       const { top, sy } = area;
-      const tool = pageTool(zone);
-      if (tool !== 'fact' && tool !== 'keys' && illustrationTask(zone) !== 'products' && divisionPlan(zone)?.layout !== 'family'
-        && bookPlan(zone)?.layout !== 'arithmetic' && reasoningPlan(zone)?.task !== 'pairs') return null;
+      const marks = bookPlan(zone)?.marks;
+      if (!marks?.underline) return null;
+      const ids = groups.flat();
       return <div key={zone}>
-        {(area.ownRegions ?? area.regions).map(({ id, box: [l, t, r, b] }) =>
-          <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{
+        {(area.ownRegions ?? area.regions).map(({ id, box: [l, t, r, b] }) => {
+          const label = marks.labels?.[ids.indexOf(area.page + '.' + id)];
+          return <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{
             position: 'absolute', left: l, top: top + t * sy, width: r - l, height: (b - t) * sy,
             borderBottom: '1.5px solid #84b7c6', lineHeight: (b - t) * sy + 'px', fontSize: 21,
           }}>
-            {tool === 'keys' && <><span style={{ position: 'absolute', right: '108%', whiteSpace: 'nowrap' }}>{groups[0][0] === area.page + '.' + id ? '白键' : '黑键'}</span>
-              <span style={{ position: 'absolute', left: '108%' }}>个</span></>}
-          </div>)}
+            {label && <><span style={{ position: 'absolute', right: '108%', whiteSpace: 'nowrap' }}>{label.before}</span>
+              <span style={{ position: 'absolute', left: '108%' }}>{label.after}</span></>}
+          </div>;
+        })}
       </div>;
     })}
   </div>;

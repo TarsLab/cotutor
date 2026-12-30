@@ -31,7 +31,7 @@ for (const page of content.pages) walkZones(page.zones, q => {
   if (q.teacher?.activity?.layout !== 'explore') return;
   const plan = plans[q.id];
   assert.equal(plan?.layout, 'explore', q.id);
-  items.push({ zone: q.id, plan, script: values.follow ? q.explanation.follow : undefined, hints: plan.starts.map(at => guidePeek(q.explanation, at)) });
+  items.push({ zone: q.id, plan, script: q.explanation.follow, hints: plan.starts.map(at => guidePeek(q.explanation, at)) });
 });
 const total = items.reduce((n, { plan }) => n + plan.starts.length, 0);
 assert.ok(total > 0, '没有探究题');
@@ -57,10 +57,11 @@ window.mount = async items => {
   window.items = items;
   bindBookActivities(() => Object.fromEntries(items.map(x => [x.zone, x.plan])));
 };
-window.show = ({ zone, plan, hints }, start, i, resume) => flushSync(() => root.render(
-  <ExploreStart zone={zone} key={zone+'/'+i} plan={plan} start={start} peek={hints[i]} records={records}
+window.show = ({ zone, plan, hints, script }, start, i, resume) => flushSync(() => root.render(
+  <BookResources query={new URLSearchParams({ id: zone, page: plan.page }).toString()}>
+  <ExploreStart trial={script.entries[i].stage.views?.trial} zone={zone} key={zone+'/'+i} plan={plan} start={start} peek={hints[i]} records={records}
     voice={voice} draft={{resume}} change={noop} onChoose={noop} onProgress={noop} onGuide={noop}
-    onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/>));
+    onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/></BookResources>));
 window.peek = b => flushSync(() => b.click());
 window.trial = ({ zone, plan, script }) => flushSync(() => root.render(
   <BookResources query={new URLSearchParams({ id: zone, page: plan.page }).toString()}>
@@ -79,7 +80,7 @@ const result = await build({
     'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
 });
 
-function check() {
+async function check() {
   let count = 0, scroll = 0, paper = 0, zoom = 0;
   for (const item of window.items) for (const [i, start] of item.plan.starts.entries()) {
     const { plan, zone, hints } = item, part = plan.parts[i];
@@ -87,6 +88,16 @@ function check() {
     window.show(item, start, i);
     const main = document.querySelector('.bk-explore-start');
     const body = main.querySelector('.bk-try-body');
+    if (item.script.entries[i].stage.views?.trial) await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error(zone + '/' + (i + 1) + ' 试做未挂载')), 5000);
+      const watch = new MutationObserver(() => {
+        if (!main.querySelector('.bk-try-play,.bk-try-dial,.bk-try-divide')) return;
+        watch.disconnect();
+        clearTimeout(timer);
+        resolve();
+      });
+      watch.observe(main, { childList: true, subtree: true });
+    });
     require(main.querySelector('.bk-try-prompt')?.textContent === part.prompt &&
       !main.querySelector('.bk-try-hint,.bk-roll-past,.bk-lesson-answer,.bk-page-action,.bk-explore-speech'), '题面或停点');
     require(!!part.crop === !!main.querySelector('canvas[data-ready]') &&
@@ -167,7 +178,8 @@ async function follow() {
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Error(id + ' 未显示本步讲词')), 4000);
         const watch = new MutationObserver(() => {
-          if (!root.querySelector('[data-instrument-art]')) return;
+          const interactive = frame.demo && script.entries[i].stage.views?.demo;
+          if (!root.querySelector(interactive ? '.bk-page-art .bk-trial-tools' : '[data-instrument-art]')) return;
           if (root.querySelector('.bk-explore-speech small')?.textContent !== (j + 1) + ' / ' + frames.length) return;
           if (frame.demo && !root.querySelector('[data-demo=ready]')) return;
           watch.disconnect();
@@ -211,7 +223,7 @@ async function follow() {
         gestures++;
       } else if (frame.demo) {
         check(j === frames.length - 1, '示范过早');
-        for (const el of board.querySelectorAll('.bk-clock-tools button,.bk-lesson-answer')) {
+        for (const el of board.querySelectorAll('.bk-trial-tools button,.bk-lesson-answer')) {
           el.scrollIntoView({ block: 'nearest' });
           const r = el.getBoundingClientRect();
           check(r.x >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1,
@@ -233,7 +245,7 @@ const browser = await pw[engine].launch(engine === 'chromium'
 try {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   await page.route(/^https?:/, route => route.abort());
-  if (values.follow) await previewLessonTools(page, content.pages, plans);
+  await previewLessonTools(page, content.pages, plans);
   await page.route('https://layout.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root" class="bk-board"></div></html>' }));
   await page.goto('https://layout.test/');
   if (values.left) await page.evaluate(() => document.body.classList.add('kt-hand-left'));

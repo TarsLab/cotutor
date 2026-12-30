@@ -6,7 +6,6 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { pageGroups } from '../src/schema/book-squares.ts';
-import { PIANO_ZONE } from '../tests/_book-page76.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
@@ -43,22 +42,27 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   for (const start of starts) lessons.push({ zone, start, script, past: order.slice(0, Math.max(0, order.indexOf(start))) });
 }
 
+function preview(zone) {
+  return async ({ id, mode, slot, start, known }) => {
+    const stage = guides[zone].entries[PAGE_STARTS[zone].indexOf(start)]?.stage;
+    const ref = stage?.instrument;
+    if (!(mode === 'guide' && ref?.id === id && ref.slot === slot) &&
+        !(mode === 'paper' && stage?.views?.[slot] === id)) throw Error('未授权的跟学教具 ' + id);
+    const file = scripts[id];
+    return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
+  };
+}
+
 async function render(lesson, visit) {
   const { zone, start, script } = lesson;
   const entry = script.entries[PAGE_STARTS[zone].indexOf(start)];
   const { picture, beats: frames } = entry.stage;
   const expected = entry.frames.at(-1).demo;
   let closed = false;
-  const preview = async ({ id, mode, slot, start, known }) => {
-    const ref = script.entries[PAGE_STARTS[zone].indexOf(start)]?.stage?.instrument;
-    if (!ref || id !== ref.id || slot !== ref.slot || mode !== 'guide') throw Error('未授权的跟学教具 ' + id);
-    const file = scripts[id];
-    return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
-  };
   const view = createElement(LessonGuide, {
     ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
   });
-  flushSync(() => root.render(createElement(BookResources, { key: ++key, preview }, view)));
+  flushSync(() => root.render(createElement(BookResources, { key: ++key, preview: preview(zone) }, view)));
   const guide = document.querySelector('.bk-lesson-guide');
   const where = zone + '/' + start;
   function checkButtons() {
@@ -108,7 +112,9 @@ async function render(lesson, visit) {
   const exit = checkButtons();
   const finished = !!guide.querySelector('.bk-guide-roll[data-finished]');
   if (finished !== (nextGuideStart(zone, start) === undefined)) throw Error(where + ' 只有末组讲完才通知老师签');
-  const demo = guide.querySelector('.bk-roll-current [aria-label="老师示范"]');
+  const shown = '.bk-roll-current [aria-label="老师示范"]';
+  await wait(() => guide.querySelector(shown), ' 末步示范未就绪');
+  const demo = guide.querySelector(shown);
   if (!demo || !demo.getClientRects().length || demo.textContent !== expected.join('') ||
     guide.querySelector('.bk-page-action, .bk-touch-cue')) throw Error(where + ' 末步应保留完整示范');
   if (picture.kind === 'timesLesson' && picture.display === 'frogs') {
@@ -144,11 +150,17 @@ window.probe = {
     const dash = parseFloat(getComputedStyle(ring).strokeDasharray);
     return { earned: mark.dataset.earned === 'true', fraction: dash / ring.pathLength.baseVal };
   },
-  piano() {
-    flushSync(() => root.render(createElement(PageGuide, {
-      zone: PIANO_ZONE, start: 0, script: guides[PIANO_ZONE], voice, onReview: noop, onProgress: noop, onClose: noop,
-    })));
-    return guides[PIANO_ZONE].entries[0].stage.beats.filter(frame => 'direction' in frame).length;
+  original([zone, index]) {
+    const script = guides[zone], start = PAGE_STARTS[zone][index];
+    const view = createElement(PageGuide, {
+      zone, start, script, voice, onReview: noop, onProgress: noop, onClose: noop,
+    });
+    flushSync(() => root.render(createElement(BookResources, { key: ++key, preview: preview(zone) }, view)));
+    const { stage, kind } = script.entries[index];
+    return kind === 'page' ? stage.beats.filter(frame => 'direction' in frame).map(({ step }) =>
+      '.bk-page-guide[data-step="' + step + '"] .bk-page-action')
+      : stage.motions.filter(m => !m.lit).map(({ step, row }) =>
+        '.bk-grid-guide[data-step="' + step + '"][data-row="' + row + '"]');
   },
   async inspect(batch) {
     const selected = sample ? [...samples.values()] : lessons.filter(row => batchOf(row) === batch);

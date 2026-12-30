@@ -1,6 +1,6 @@
 /** 用二上全册验证孩子端首屏。逐格核对序号、原笔分类、口述配对和跟学入口，题材里的批改列不能随原页下发。 */
 import assert from 'node:assert/strict';
-import { activities } from './_book-current.ts';
+import { activities, guides } from './_book-current.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { kidActivity, kidOutline, kidPracticeSummary, paperDetail } from '../src/runtime/journal/book-kid-summary.ts';
 import { paperLoader } from '../src/ui/stage/book-paper-load.ts';
@@ -11,6 +11,7 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { pageGroups, pageParts, paperNotes } from '../src/schema/book-squares.ts';
 import { operationCell, paperFieldIds } from '../src/schema/book-operations.ts';
+import { activityEntry, PresentationSchema } from '../src/schema/book-presentation.ts';
 
 assert.deepEqual(kidPracticeSummary([]).activities, {});
 const sent = Object.fromEntries(Object.entries(activities).map(([zone, plan]) => [zone, kidActivity(plan)]));
@@ -21,6 +22,7 @@ function inspect(plans: BookActivities, zone: string) {
     const p = plans[zone], groups = pageGroups(zone);
     return {
       name: questionName(zone), printed: pageCellNames(p), notes: paperNotes(zone),
+      player: p.player, paperEntry: p.paperEntry,
       starts: p.starts.map(start => nextGuideStart(zone, start)), parts: pageParts(zone), groups,
       fields: paperFieldIds(zone, groups), pair: hasQuestionPair(zone),
       cells: p.groups.flat().map(id => {
@@ -56,7 +58,30 @@ assert.ok(cars.material.headings.length && cars.material.headings.every(x => !x)
 const cold = (): BookActivities => JSON.parse(JSON.stringify(
   Object.fromEntries(Object.entries(activities).map(([id, plan]) => [id, kidOutline(plan)]))));
 const brief = cold();
+// 还没请求单题时就能选播放器、判断从哪个作答组进入。借用末行的复盘不挤占该行的求助入口。
+assert.equal(brief['76-1.2'].player, 'page');
+assert.equal(brief['76-1.3'].player, 'grid');
+assert.deepEqual(brief['77-1'].paperEntry, { skipHelp: 9 });
+assert.deepEqual(brief['88-1'].paperEntry, { singleHelp: true });
+assert.deepEqual(brief['94-2'].paperEntry, { pencilFrom: 11, singleHelp: true });
+assert.equal(PresentationSchema.safeParse({ paperEntry: { singleHelp: true, answers: [1] } }).success, false);
+assert.equal(PresentationSchema.safeParse({ paperEntry: { pencilFrom: -1 } }).success, false);
+{
+  const follow = structuredClone(guides['77-1']);
+  const [first, second] = follow.entries;
+  assert.ok(first.kind === 'lesson' && first.stage && second.kind === 'lesson' && second.stage);
+  first.stage.presentation = { paperEntry: { skipHelp: 2 } };
+  assert.match(String(activityEntry(follow, brief['77-1'])), /另有答格/);
+  first.stage.presentation = { paperEntry: { pencilFrom: 2 } };
+  assert.match(String(activityEntry(follow, brief['77-1'])), /作答组/);
+  second.stage.presentation = first.stage.presentation;
+  assert.match(String(activityEntry(follow, brief['77-1'])), /首问/);
+}
 for (const [id, plan] of Object.entries(activities)) {
+  const entry = activityEntry(guides[id], plan);
+  assert.ok(typeof entry !== 'string', id);
+  assert.equal(entry.player, brief[id].player, id);
+  assert.deepEqual(entry.paperEntry, brief[id].paperEntry, id);
   assert.deepEqual(inspect(brief, id), inspect(kid, id), id);
   assert.equal(brief[id].paper, undefined);
   assert.equal(!!brief[id].paperKey, !!plan.paper);

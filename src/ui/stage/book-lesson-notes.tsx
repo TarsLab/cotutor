@@ -1,10 +1,11 @@
 /**
  * 跟学时的示范和留在上方的板书。只从已讲完的末帧还原图、算式和答句，
- * 不挂载旧组的手势、配音或计时器。棋图保留添法，口诀表的各行共用同一幅图。
+ * 不挂载旧组的手势、配音或计时器。随书讲义重绘时不重放手势。
  */
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import { frameTool, InstrumentHost } from './book-instrument.tsx';
-import { demoInk } from './piano-demo.ts';
+import { BookView } from './book-view.tsx';
+import { demoInk } from '../../schema/book-formula-ink.ts';
 
 // 数字和算式按笔顺写在印好的答句中，收起即消失。各行共用同一个落笔时钟。
 export function Demo({ lines }: { lines: string[] }) {
@@ -22,61 +23,41 @@ export function Demo({ lines }: { lines: string[] }) {
   </span>)}</>;
 }
 
-export function ChessNotes({ frame }: { frame: LessonFrame }) {
-  const { picture, step, demo } = frame;
-  if (picture.kind !== 'reasoning') return null;
-  const n = picture.index + 2;
-  return <span className="bk-chess-notes">
-    <span className="bk-lesson-title">第 {n - 1} 幅</span>
-    {step < 2 && <strong>原有 {(n - 1) ** 2} 颗</strong>}
-    {!step ? <span className="bk-column">先添右边一列</span> : <>
-      <span><span className="bk-column">右边添 {n} 颗</span>{step >= 2 && <span className="bk-row">，下面添 {n - 1} 颗</span>}</span>
-      {step === 1 && <span>拐角已经数过了</span>}
-      {step === 2 && <span>添了 {n} + {n - 1} = {2 * n - 1} 颗</span>}
-    </>}
-    {demo && <span className="bk-lesson-answer" aria-label="老师示范"><Demo lines={demo}/></span>}
-    {demo && n === 8 && <span className="bk-row">每次添的都多 2 颗</span>}
-  </span>;
+export function frameData({ picture, title, caption, demo, step }: LessonFrame) {
+  return { ...picture, title, caption, demo, step };
 }
 
-// 题干固定在上方，条件随小问变的题目另在图上方显示当前题意。
-export function separateTitle(frame: LessonFrame) {
-  const p = frame.picture;
-  if (p.kind === 'multiples') return p.motif === 'recall' || p.pattern;
-  if (p.kind === 'reasoning') return p.task === 'relay' || p.task === 'pose';
-  return !['lotus', 'objects', 'petals', 'cards', 'machine', 'formula'].includes(p.kind);
+export function viewport({ presentation }: LessonFrame) {
+  const box = presentation?.viewport;
+  return box ? [box.left, box.top, box.right - box.left, box.bottom - box.top].join(' ') : '0 0 800 340';
+}
+
+export function SideNotes({ frame, start }: { frame: LessonFrame; start: number }) {
+  return frame.views?.notes && <BookView id={frame.views.notes} slot="notes" start={start} data={frameData(frame)} paused/>;
 }
 
 export function Blackboard({ frame, start, beat }: { frame: LessonFrame; start: number; beat: number }) {
-  const { picture, demo } = frame;
+  const { picture, demo, views } = frame;
   if (!demo) return null;
-  if (picture.kind === 'multiples' && picture.motif !== 'recall') {
-    const name = picture.material!.unit + picture.material!.item;
-    return <div className="bk-roll-fact">
-      <span>{picture.groups} {name}</span><span>{frame.caption}</span>
-      <span className="bk-lesson-answer"><Demo lines={demo}/></span>
-    </div>;
-  }
-  const chess = picture.kind === 'reasoning' && picture.task === 'patterns';
+  if (views?.board) return <BookView id={views.board} slot="board" start={start} data={frameData(frame)} paused/>;
   const spec = frameTool(frame);
   if (!spec) return null;
   const layer = <InstrumentHost spec={spec} picture={picture} mode="guide"
-    start={start} beat={beat} step={frame.step} demo={frame.demo} finished={chess}/>;
-  if (chess) {
-    return <div className="bk-page-art bk-chess">
-      <svg viewBox="28 0 368 340" aria-hidden="true" textAnchor="middle">
+    start={start} beat={beat} step={frame.step} demo={frame.demo} finished={!!views?.notes}/>;
+  if (views?.notes) {
+    return <div className="bk-page-art bk-side">
+      <svg viewBox={viewport(frame)} aria-hidden="true" textAnchor="middle">
         {layer}
       </svg>
-      <ChessNotes frame={frame}/>
+      <SideNotes frame={frame} start={start}/>
     </div>;
   }
-  const recall = picture.kind === 'multiples';
   return <div className="bk-roll-row">
     <svg viewBox="0 0 800 340" aria-hidden="true" textAnchor="middle">
       {layer}
     </svg>
     <div className="bk-roll-notes">
-      {!recall && <span>{frame.caption}</span>}
+      {!frame.presentation?.hideBoardCaption && <span>{frame.caption}</span>}
       <span className="bk-lesson-answer"><Demo lines={demo}/></span>
     </div>
   </div>;

@@ -103,12 +103,19 @@ for (const file of files) {
   }
 }
 // 编排记录实际引用。公开题面名可能由多个脚本共用，普通讲解也可以单独绑定脚本。
-const scripted = new Map();
+const scripted = new Map(), extra = new Map();
 for (const file of files.filter(f => f.includes('/数学/') && f.endsWith('/stage.json'))) {
   const { source, questions } = read(file);
   const book = books.get(source);
   if (!book) throw Error('教具编排缺少同原件的题稿 ' + file);
-  for (const { zone, entries } of questions) for (const { kind, picture, instrument } of entries) {
+  for (const { zone, entries } of questions) for (const { kind, picture, instrument, views } of entries) {
+    for (const [slot, id] of Object.entries(views ?? {})) {
+      if (!extra.has(id)) extra.set(id, { count: 0, slots: new Set(), uses: new Map() });
+      const view = extra.get(id);
+      view.count++;
+      view.slots.add(slot);
+      if (!view.uses.has(book)) view.uses.set(book, zone);
+    }
     if (kind !== 'lesson') continue;
     const ref = instrument ?? picture.instrument ?? (picture.tool?.kind === 'instrument' && picture.tool.ref);
     if (!ref) continue;
@@ -151,6 +158,9 @@ table('独立答卷', ['课本', '答卷', '其中整卷合排', '原作答组',
 const all = [...sheets.values(), ...independent.values()];
 console.log('\n逐问与独立答卷合计 ' + total(all, 'papers') + ' 份，' + total(all, 'rows') + ' 行，' +
   total(all, 'cells') + ' 个答格，按编号去重共 ' + unique(all, 'answers') + ' 个作答程序。');
+table('附加画面（主编排）', ['程序', '用途', '引用数', '各册示例题号'],
+  [...extra].sort(([a], [b]) => a.localeCompare(b)).map(([id, v]) => [id, [...v.slots].join('、'), v.count,
+    [...v.uses].map(([book, zone]) => book.label + ' ' + zone).join('、')]));
 table('其他数学讲解布局', ['课本', '布局', '题数'],
   [...books.values()].flatMap(b => [...b.layouts].map(([layout, count]) => [label(b), layout, count])));
 console.log('\n按各题主编排共引用 ' + scripted.size + ' 个独立教具，' +

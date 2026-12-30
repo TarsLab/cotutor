@@ -3,6 +3,7 @@
  * 放在明确选择跟学之后。个人作品可直接打开，不用先拖完示范里的卡片。
  */
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Presentation } from '../../schema/book-presentation.ts';
 import type { ExplorePlan } from '../../schema/book-activity.ts';
 import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
@@ -11,7 +12,9 @@ import { workCells } from '../../schema/book-explore-work.ts';
 import { ProgramPicture } from './book-program-player.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { ExploreWork, type WorkProps } from './book-explore-work.tsx';
-import { TryMaterial, type TryProps } from './book-explore-material.tsx';
+import type { TryDraft } from './book-explore-material.tsx';
+import { BookView } from './book-view.tsx';
+import './book-trial.css';
 import { LargerPicture, ScratchSheet } from './book-explore-scratch.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-explore-start.css';
@@ -31,21 +34,17 @@ export function ExploreChoice({ plan, start, paused, choose }: {
   </select>;
 }
 
-interface Props extends Omit<TryProps, 'paused'> {
+interface Props {
+  promptRows?: Presentation['promptRows']; trial?: string; draft: TryDraft; change(next: TryDraft): void;
   zone: string; start: number; voice: GridVoice; records?: WorkProps; plan: ExplorePlan; peek?: string;
   onProgress(progress: SquareProgress): void;
   onClose(): void; onGuide(from: number): void; onWrite?(): void; onChoose?(start: number): void;
 }
 
-export function ExploreStart({ zone, start, voice, plan, records, peek, onProgress, onChoose, onWrite, onClose, onGuide, draft, change }: Props) {
+export function ExploreStart({ zone, start, trial, promptRows, voice, plan, records, peek, onProgress, onChoose, onWrite, onClose, onGuide, draft, change }: Props) {
   const part = plan.starts.indexOf(start);
   const item = plan.parts[part];
   const { prompt, crop, work, lines } = item;
-  // 只呈现题面本有的缺数算式或数列。解应用题时不能从答卷补一条解法到题面。
-  const blanks = lines && lines.every(s => /^[\d\s_＋＝－、×÷＜＞…-]+$/u.test(s)) && lines.some(s => /\d/.test(s));
-  const vertical = lines?.length === 3 && lines[2].startsWith('＝');
-  // 教材里已经有补格竖式时，不再把同一道竖式叠印第二遍。形状各异的空格也不能全换成方框。
-  const showLines = blanks && !(crop && records?.image?.crop && (vertical || prompt.includes('□')));
   const next = nextGuideStart(zone, start);
   const [sheet, open] = useState<'work' | 'picture' | 'scratch'>();
   const scratch = !plan.flowers && !work;
@@ -69,12 +68,13 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
   const play = !picture && work?.program?.bundle && records && workCells(plan.page, zone, part, work)[0]?.play;
   const question = <>
     <p className="bk-try-prompt">{prompt}</p>
-    {showLines && <div className="bk-try-lines" data-vertical={vertical || undefined}>
-      {lines.map((line, i) => <span key={i}>{(vertical && i === 2 ? line.slice(1) : line).replaceAll('_', '□')}</span>)}
-    </div>}
+    {promptRows && !(picture && promptRows.fallback) &&
+      <div className="bk-try-lines" data-vertical={promptRows.stacked}>
+        {promptRows.lines.map((line, i) => <span key={i}>{line}</span>)}
+      </div>}
   </>;
   return <section className="bk-page-guide bk-lesson-guide bk-answer-paper bk-explore-start" data-roll
-    aria-label="自己试一试" data-zone={zone} data-start={start} data-model="explore" data-phase={hint ? 'peek' : 'prompt'}
+    aria-label="自己试一试" data-zone={zone} data-start={start} data-roll-layout="interactive" data-phase={hint ? 'peek' : 'prompt'}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <div className="bk-roll-heading">
@@ -97,8 +97,9 @@ export function ExploreStart({ zone, start, voice, plan, records, peek, onProgre
             saved={decodeOral(records?.ink?.[play])} label={work.program.label} paused={paused} open={() => open('work')}/>}
           {question}
         </div>
-        <TryMaterial part={item} draft={draft} change={next => change({ ...next, scratch: draft.scratch, resume: draft.resume })}
-          paused={paused || !!sheet}/>
+        {trial && <BookView id={trial} slot="trial" start={start} paused={paused || !!sheet} onFailure={onClose}
+          data={{ tool: item.tool, prompt, lines, crop: !!crop }}
+          initialState={draft.model} onState={model => change({ ...draft, model })}/>}
       </div>
     </div>
     <div className="bk-try-bottom">

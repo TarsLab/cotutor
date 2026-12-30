@@ -10,8 +10,9 @@ import { deepStrictEqual } from 'node:assert';
 
 // esbuild 的动态 JS 入口不会自动挂载 CSS，且默认会把所有分支样式合到 stage.css。
 // 仅将无外部资源的专用样式编进所属分片。ESM 保证同一份样式只安装一次，组件挂载时已经生效。
+const moved = /[/\\]stage[/\\]book-(?:study-guide|multiples-picture|explore-(?:axis|abacus|clock|column|place|rank|instrument|picture|shapes)|work|sort|ruler|route|cards|ride-draw|piano)\.tsx?$/;
 const retired = /[/\\]book-(?:(?:activity|body|campus|distance|division|explore|measure|multiples|operation|practice|product|reasoning|relation|sharing|shop|sorting|study|times|track|unit)-paper|(?:sharing|sorting|times)-choice|lesson-picture|explore-play)\.(?:css|tsx)$/;
-const deferred = /[/\\]book-(?:explore-(?:clock|material|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/;
+const deferred = /[/\\]book-(?:trial|explore-(?:scratch|start|work)|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/;
 function panelStyles(target) {
   return {
     name: 'book-panel-styles',
@@ -49,7 +50,7 @@ export function checkLessonChunks(raw) {
   // 题稿推演、装订、判据校验只在制稿和家庭服务执行，按需分片也不能附带。
   for (const file of js) {
     for (const [input, info] of Object.entries(raw[file].inputs)) {
-      if (info.bytesInOutput && retired.test(input))
+      if (info.bytesInOutput && (retired.test(input) || moved.test(input)))
         throw Error(file + ' 包含已移交随书程序的画面 ' + input);
       if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|lesson-material|activity-source|sheet|independent)\.ts$/.test(input))
         throw Error(file + ' 包含题稿校验规则 ' + input);
@@ -65,8 +66,8 @@ export function checkLessonChunks(raw) {
     'book-prose-sheet.tsx', 'homework-example.tsx'];
   const entries = panels.map(entryOf);
   const [guide, , paper, sheet, , prose, example] = entries;
-  // 探究题、猜算式和倍数总结仍按需打开，跟学面板不预取这些辅助画面。
-  for (const name of ['book-explore-guide.tsx', 'book-study-guide.tsx', 'book-multiples-picture.tsx', 'book-tool-runtime.ts'])
+  // 探究题和解释器按需打开，跟学面板不预取这些辅助画面。
+  for (const name of ['book-explore-guide.tsx', 'book-tool-runtime.ts'])
     entryOf(name);
   const roots = js.filter(file => ['stage.js', 'guide-review.js', 'cover.js'].includes(basename(file)));
   for (const root of [...roots, ...entries]) {
@@ -77,12 +78,12 @@ export function checkLessonChunks(raw) {
         const label = raw[root].entryPoint ?? root;
         // 原页仍需题框和裁图，主讲画面只由作业例题和独立审稿页使用。
         if (root !== example && basename(root) !== 'guide-review.js' &&
-            /\/stage\/book-(?:explanation|work|sort|ruler|route|cards|ride-draw)\.tsx?$/.test(input))
+            /\/stage\/book-explanation\.tsx?$/.test(input))
           throw Error(label + ' 提前加载了例题画面 ' + input);
         if (root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
             roots.includes(root) && deferred.test(input))
           throw Error(label + ' 提前加载了 ' + input);
-        if (root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture)\.tsx$/.test(input))
+        if (root === guide && /\/stage\/book-explore-[^/]+\.tsx$/.test(input))
           throw Error(label + ' 提前加载了 ' + input);
         if (roots.includes(root) && /\/schema\/book-(?:row-check|lesson-fields|sheet-record)\.ts$/.test(input))
           throw Error(label + ' 提前加载了题面规则 ' + input);

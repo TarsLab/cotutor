@@ -2,7 +2,7 @@
  * 随书量长教具。题稿只给纸上看得见的刻度、物体轮廓和摆法。
  * 物体位置按教具宽度的千分比记录，不能拿屏幕距离当作实测厘米。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { flagMarkers } from './book-ruler-moves.ts';
 
 export const MarkerList = z.array(z.enum(flagMarkers)).length(3).refine(v => new Set(v).size === 3);

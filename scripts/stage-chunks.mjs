@@ -12,13 +12,15 @@ import { deepStrictEqual } from 'node:assert';
 // 仅将无外部资源的专用样式编进所属分片。ESM 保证同一份样式只安装一次，组件挂载时已经生效。
 const moved = /[/\\]stage[/\\]book-(?:study-guide|multiples-picture|explore-(?:axis|abacus|clock|column|place|rank|instrument|picture|shapes)|work|sort|ruler|route|cards|ride-draw|piano)\.tsx?$/;
 const retired = /[/\\]book-(?:(?:activity|body|campus|distance|division|explore|measure|multiples|operation|practice|product|reasoning|relation|sharing|shop|sorting|study|times|track|unit)-paper|(?:sharing|sorting|times)-choice|lesson-picture|explore-play)\.(?:css|tsx)$/;
-const deferred = /[/\\]book-(?:trial|explore-(?:scratch|start|work)|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/;
+const pageStyles = /[/\\]book-(?:page-guide|grid-guide|piano|square-lesson)\.css$/;
+const deferred = path => pageStyles.test(path) ||
+  /[/\\]book-(?:trial|explore-(?:scratch|start|work)|guide-roll|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/.test(path);
 function panelStyles(target) {
   return {
     name: 'book-panel-styles',
     setup(ctx) {
       ctx.onLoad({ filter: /book-[^/\\]+\.css$/ }, async ({ path }) => {
-        if (!deferred.test(path)) return;
+        if (!deferred(path)) return;
         const source = await readFile(path, 'utf8');
         if (/@import|url\s*\(/i.test(source)) throw Error('按需样式不能依赖其他文件 ' + path);
         const { code } = await transform(source, { loader: 'css', minify: true, target });
@@ -43,7 +45,7 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
 // 逐问答卷、示范草稿和原页回显只在对应入口加载。跟学不能提前携带整张答卷或其他课型的插图。
 export function checkLessonChunks(raw) {
   for (const [file, output] of Object.entries(raw)) if (file.endsWith('/stage.css')) {
-    for (const path of Object.keys(output.inputs)) if (retired.test(path) || deferred.test(path))
+    for (const path of Object.keys(output.inputs)) if (retired.test(path) || deferred(path))
       throw Error('首屏包含专用样式 ' + path);
   }
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
@@ -63,9 +65,9 @@ export function checkLessonChunks(raw) {
   }
   const panels = ['book-lesson-guide.tsx', 'book-lesson-paper.tsx',
     'book-instrument-paper.tsx', 'book-sheet-row.tsx', 'book-option-ink.ts',
-    'book-prose-sheet.tsx', 'homework-example.tsx'];
+    'book-prose-sheet.tsx', 'homework-example.tsx', 'book-page-guide.tsx'];
   const entries = panels.map(entryOf);
-  const [guide, , paper, sheet, , prose, example] = entries;
+  const [guide, , paper, sheet, , prose, example, page] = entries;
   // 探究题和解释器按需打开，跟学面板不预取这些辅助画面。
   for (const name of ['book-explore-guide.tsx', 'book-tool-runtime.ts'])
     entryOf(name);
@@ -81,7 +83,8 @@ export function checkLessonChunks(raw) {
             /\/stage\/book-explanation\.tsx?$/.test(input))
           throw Error(label + ' 提前加载了例题画面 ' + input);
         if (root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
-            roots.includes(root) && deferred.test(input))
+            roots.includes(root) && deferred(input) ||
+            root !== page && pageStyles.test(input))
           throw Error(label + ' 提前加载了 ' + input);
         if (root === guide && /\/stage\/book-explore-[^/]+\.tsx$/.test(input))
           throw Error(label + ' 提前加载了 ' + input);
@@ -97,6 +100,16 @@ export function checkLessonChunks(raw) {
       }
     }
   }
+}
+
+// 与 index.html 实际请求保持一致。合并后的静态 JS 和单份 stage.css 以压缩源码字节计，不含网络压缩。
+// 2026-12-30 首屏低于 640 KiB。保留小幅增长余量，防止一次引入整套语言包或按需面板。
+export function checkStageBudget({ linked, eager }) {
+  const initial = new Set(eager);
+  for (const file of Object.keys(linked)) if (basename(file) === 'stage.css') initial.add(file);
+  const bytes = [...initial].reduce((n, file) => n + linked[file].bytes, 0);
+  if (bytes > 700 * 1024) throw Error('舞台首屏 JS 与 CSS 超过 700 KiB，实为 ' + bytes + ' 字节，请核对静态依赖');
+  return initial;
 }
 
 export async function bundleStage(options) {

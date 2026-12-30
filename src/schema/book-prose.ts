@@ -9,7 +9,7 @@
  *
  * 图上的坐标是本幅图自己的画布。entry、pencil、on 是整张 PDF 页的千分比，用来把标记和孩子的连线放回书上。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { CELL_UNIT } from './lesson.ts';
 import { paperNote } from './paper-note.ts';
 

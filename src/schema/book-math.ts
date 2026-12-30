@@ -3,7 +3,7 @@
  * 给孩子的起手图只含题设，添减后的组数、跳到哪里、最后摆几盘都留在讲解里。
  */
 import { WorkToolSchema, workProblem } from './book-work.ts';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
 import { BookMarkToolSchema, MarkCueSchema, compileMark } from './book-mark.ts';

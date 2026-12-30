@@ -12,9 +12,11 @@ import { useGuideGesture } from './book-guide-gesture.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import { BookView } from './book-view.tsx';
 import { pagePanel, type PagePanel } from './book-page-panel.ts';
+import './book-paper.css';
 import './book-page-guide.css';
 import './book-piano.css';
 import './book-grid-guide.css';
+import './book-square-lesson.css';
 
 interface Props {
   zone: string; start: number; voice: GridVoice; script?: BookFollow;

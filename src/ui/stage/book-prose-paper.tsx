@@ -19,7 +19,6 @@ import { usePaperPen } from './paper-pen.ts';
 import { usePencil } from './pencil.tsx';
 import { TIAN } from '../../shared/tian.ts';
 import { KidInk, TianCross } from './tian.tsx';
-import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
 import './book-lesson-paper.css';

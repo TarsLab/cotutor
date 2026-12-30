@@ -4,10 +4,6 @@
   padding:0 8px env(safe-area-inset-bottom) 116px;
 }
 .kt-hand-left .bk-page-guide.bk-square-lesson { padding-inline:8px 116px; }
-.bk-square-exit {
-  position:absolute; right:16px; top:5px; border:0; border-radius:50%; width:44px; height:44px;
-  display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;
-}
 .bk-square-lesson :is(.bk-roll-current,.bk-roll-past) { container-type:size; }
 .bk-square-focus { display:grid; justify-items:center; gap:clamp(6px, 3cqh, 22px); }
 .bk-square-name { font:500 clamp(17px,min(3.2cqw,6cqh),26px)/1.25 'Kaiti SC',STKaiti,serif; }
@@ -47,7 +43,6 @@
   transform:translate(-50%, -50%); overflow:visible; pointer-events:none;
 }
 .bk-square-blank:active .bk-square-point { visibility:hidden; }
-.bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) {
   .bk-roll-current .bk-square-filled { animation:bk-square-drop .6s ease-in-out; }
   @keyframes bk-square-drop {
@@ -72,4 +67,3 @@
   .bk-page-guide.bk-square-lesson { padding-left:88px; }
   .kt-hand-left .bk-page-guide.bk-square-lesson { padding-inline:8px 88px; }
 }
-.bk-square-matte { position:absolute; left:0; width:1000px; box-shadow:0 0 0 200vmax white; pointer-events:none; z-index:2; }

@@ -2,7 +2,7 @@
  * 随题小程序的公开资源和单步画面。编稿器、独立预览与舞台共用。
  * 只传有限图形和本题的录音编号，不能传网页、地址、任意属性或笔迹格名。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/);
 const short = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);

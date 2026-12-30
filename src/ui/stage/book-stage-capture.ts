@@ -1,7 +1,7 @@
 /** 给老师的窗图、题图、圈选和首页预览。合成共用当前纸面，交付分别遵守页码、题号和请求标识。 */
 import { paddedBox, sourceKey, type Box, type Geo } from './book-geometry.ts';
 import { captureWindow, type ShotOptions } from './book-snapshot.ts';
-import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { bookRingAt, bookPageAt } from '../../chalk/index.ts';
 import { lessonPage, lessonStep } from '../../board/lesson.ts';
 import type { RingOutline } from '../../schema/index.ts';
@@ -10,8 +10,11 @@ import { lessonPaperShot } from './book-hand-in.ts';
 import { drawProseInk } from './book-prose.tsx';
 import type { StageRing } from './protocol.ts';
 import { GLIDE_MS, READ_IDLE_MS, type BookStageHandle } from './book-stage-scene.ts';
-import type { BookSurface } from './book.tsx';
-import type { BookAnswers } from './book-stage-answers.ts';
+import type { BookCanvas, BookContacts, BookDesk, BookScene, BookStageProps } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookAnswers, BookPractice } from './book-stage-answers.ts';
+import type { BookCells } from './book-stage-cells.ts';
+import type { BookLayers } from './book-stage-layers.ts';
 
 /** 首页册的内页缩略图长边，按两倍屏画。 */
 const PREVIEW_SIDE = 480;
@@ -20,18 +23,34 @@ const SHOT_MS = 1200;
 
 export const visibleDrawn = (g: Geo, b: Box): boolean => g.sheets.every((sh) => sh.top >= b[3] || sh.top + sh.height <= b[1] || g.drawn.has(sh.n));
 
-export function useBookCapture(surface: BookSurface, answers: BookAnswers, ref: React.ForwardedRef<BookStageHandle>) {
-  const { scene, camera, practice, cells, layers } = surface;
-  const { onShot, readonly, onPreview, lesson, paper: requestPaper, onPaper, onLandscape, onSubmit } = scene.props;
-  const {
-    shotTimer, latest, ink, sInk, geo, touchId, pen, proseWork, cam, sharp, svg, latestStrip, page,
-    geoKey, whiteH, setPaperN, setVisibleSheets, phase, landscape, gesture, lastHand
-  } = scene;
-  const { viewBox, landscapeCam, moveTo, unpickHere } = camera;
-  const { squares } = practice;
-  const { cellsRev, cellsHere, inProse, cellInk, oralLine, cellPaths } = cells;
-  const { teacherKey, stripKeyRef, pastRef } = layers;
-  const { part, selected, squareKey, viewed, squareIndexNow, groupEl } = answers;
+export function useBookCapture({
+  props: { onShot, readonly, onPreview, lesson, paper: requestPaper, onPaper, onLandscape, onSubmit },
+  scene: { latest, geo, latestStrip, page, geoKey, whiteH, phase },
+  canvas: { sharp, svg, landscape },
+  contacts: { touchId, pen, gesture, lastHand },
+  desk: { proseWork },
+  camera: { cam, viewBox, landscapeCam, moveTo, unpickHere },
+  practice: { squares },
+  cells: { cellsRev, cellsHere, inProse, cellInk, oralLine, cellPaths },
+  layers: { ink, sInk, teacherKey, stripKeyRef, pastRef },
+  answers: { part, selected, squareKey, viewed, squareIndexNow, groupEl },
+}: {
+  props: Pick<BookStageProps, 'onShot' | 'readonly' | 'onPreview' | 'lesson' | 'paper' | 'onPaper'
+    | 'onLandscape' | 'onSubmit'>;
+  scene: Pick<BookScene, 'latest' | 'geo' | 'latestStrip' | 'page' | 'geoKey' | 'whiteH' | 'phase'>;
+  canvas: Pick<BookCanvas, 'sharp' | 'svg' | 'landscape'>;
+  contacts: Pick<BookContacts, 'touchId' | 'pen' | 'gesture' | 'lastHand'>;
+  desk: Pick<BookDesk, 'proseWork'>;
+  camera: Pick<BookCamera, 'cam' | 'viewBox' | 'landscapeCam' | 'moveTo' | 'unpickHere'>;
+  practice: Pick<BookPractice, 'squares'>;
+  cells: Pick<BookCells, 'cellsRev' | 'cellsHere' | 'inProse' | 'cellInk' | 'oralLine' | 'cellPaths'>;
+  layers: Pick<BookLayers, 'ink' | 'sInk' | 'teacherKey' | 'stripKeyRef' | 'pastRef'>;
+  answers: Pick<BookAnswers, 'part' | 'selected' | 'squareKey' | 'viewed' | 'squareIndexNow' | 'groupEl'>;
+}, ref: React.ForwardedRef<BookStageHandle>) {
+  const [paperN, setPaperN] = useState(0);
+  const [visibleSheets, setVisibleSheets] = useState<number[]>([]);
+  const shotTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(shotTimer.current), [readonly]);
 
   const shotKey = useRef('');
   const shotTries = useRef(0);
@@ -217,7 +236,7 @@ export function useBookCapture(surface: BookSurface, answers: BookAnswers, ref: 
     unpick() { unpickHere(false); },
   }));
 
-  return { peek, scheduleShot, recognize };
+  return { paperN, visibleSheets, peek, scheduleShot, recognize };
 }
 
 export type BookCapture = ReturnType<typeof useBookCapture>;

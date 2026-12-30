@@ -8,7 +8,6 @@ import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import { ProseBoard, ProseMap } from './book-prose-picture.tsx';
 import type { HanziMap } from './hanzi.tsx';
-import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
 

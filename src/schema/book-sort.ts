@@ -2,7 +2,7 @@
  * 随书分类盘的原件卡片和可选的记录方式。题包只给实物、列名及布局，去向由每一步动作决定。
  * 图卡从原页裁取，文字同时供无图时、键盘操作和老师辨认同一件实物。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
 
 const name = z.string().trim().min(1).max(8);

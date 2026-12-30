@@ -2,7 +2,7 @@
  * 逐问跟学的版式提示。坐标均在 800 × 340 主画幅内，手势按播放节拍索引，
  * 不从题型、示范句或显示顺序猜测。未指定的位置沿箭头使用通用触区。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import type { PageMarks } from './book-page-marks.ts';
 import type { BookFollow } from './book-explanation.ts';
 

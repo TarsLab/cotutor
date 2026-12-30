@@ -5,7 +5,8 @@ import { useRef } from 'react';
 import { BOOK_W, bookRows, bookPageAt } from '../../chalk/index.ts';
 import { lessonPage } from '../../board/lesson.ts';
 import { restorePhotoY } from '../../board/photo-strip.ts';
-import { type Cam, NEXT_H, LOOK_TOP_PX, GLIDE_MS, type BookScene } from './book-stage-scene.ts';
+import { type Cam, NEXT_H, LOOK_TOP_PX, GLIDE_MS } from './book-stage-scene.ts';
+import type { BookCanvas, BookContacts, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
 
 /** 停下来多久才算挪完(报给老师、重画清楚的那一块) */
 const SETTLE_MS = 700;
@@ -21,16 +22,31 @@ const LOOK_PAD: [number, number] = [5, 3.5];
 
 const ease = (x: number): number => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
-export function useBookCamera(
-  scene: BookScene,
-  events: { drawNear(): void; scheduleSharp(): void; peek(onlyChanged?: boolean): void; checkDesk(): void },
-) {
+export function useBookCamera({
+  props: { readonly, avatar, onDay, onPickAt, onHanziAt, onReadWindow, onView },
+  scene: { geo, latest, latestStrip, page, geoKey },
+  canvas: { view, landscape, paper, svg },
+  nav: { nextNow, readNow },
+  contacts: { picked },
+}: {
+  props: Pick<BookStageProps, 'readonly' | 'avatar' | 'onDay' | 'onPickAt' | 'onHanziAt' | 'onReadWindow'
+    | 'onView'>;
+  scene: Pick<BookScene, 'geo' | 'latest' | 'latestStrip' | 'page' | 'geoKey'>;
+  canvas: Pick<BookCanvas, 'view' | 'landscape' | 'paper' | 'svg'>;
+  nav: Pick<BookNavigation, 'nextNow' | 'readNow'>;
+  contacts: Pick<BookContacts, 'picked'>;
+}, events: { drawNear(): void; scheduleSharp(): void; peek(onlyChanged?: boolean): void; checkDesk(): void }) {
   const { drawNear, scheduleSharp, peek, checkDesk } = events;
-  const { readonly, avatar, onDay, onPickAt, onHanziAt, onReadWindow, onView } = scene.props;
-  const {
-    view, zoom, geo, squareFocus, nextNow, cam, landscape, paper, picked, latest, svg, moved,
-    latestStrip, glide, pendingFrame, readNow, page, geoKey
-  } = scene;
+  const cam = useRef<Cam>({ cx: BOOK_W / 2, cy: 400, s: 1 });
+  const glide = useRef(0);
+  const moved = useRef(false);
+  const squareFocus = useRef<number>();
+  /** 窗的大小:页宽铺满(1)、两倍(2) */
+  const zoom = useRef<1 | 2>(1);
+  /** 孩子手上动着的时候记着老师最后指的地方，手停了再去。 */
+  const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean }; kind?: 'marks' | 'strip' } | null>(null);
+  /** 移过窗的那一次「看」(look.n):同一次不再移 */
+  const lookedN = useRef(-1);
 
   // ---- 窗 ----
   /** 窗的大小(CSS 像素) */
@@ -311,6 +327,7 @@ export function useBookCamera(
   const reportTimer = useRef(0);
 
   return {
+    cam, zoom, moved, glide, squareFocus, pendingFrame, lookedN,
     deskHeight, vsize, camTo, clamp, moveTo, screenOf, unpickHere, viewBox, settled, reportTimer, dayTold,
     camFor, focusCam, lookAt, hwStart, pageTop, apply, flashLook, paintLook, goStrip, goMarks, goCard, goLook,
     hanziTell, viewScale, landscapeCam, toScene

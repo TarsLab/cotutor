@@ -10,8 +10,7 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { BookResources } from '../src/ui/stage/book-resources.tsx';
-import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
-import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
+import { PageGuide, SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
 
 const root = createRoot(document.getElementById('book'));
 const noop = () => {};

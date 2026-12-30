@@ -4,28 +4,47 @@ import { useEffect, useRef } from 'react';
 import { BOOK_W } from '../../chalk/index.ts';
 import { paperBox, restorePhotoY } from '../../board/photo-strip.ts';
 import { READ_IDLE_MS, LOOK_TOP_PX, type Cam } from './book-stage-scene.ts';
-import type { BookSurface } from './book.tsx';
+import type { BookCanvas, BookContacts, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookCells } from './book-stage-cells.ts';
+import type { BookLayers } from './book-stage-layers.ts';
+import type { BookReading } from './book-stage-reading.ts';
 import type { BookAnswers } from './book-stage-answers.ts';
 import type { BookPages } from './book-stage-pages.ts';
 
-export function useBookSync(surface: BookSurface, answers: BookAnswers, pages: BookPages, scheduleShot: () => void) {
-  const { scene, camera, cells, layers, reading } = surface;
-  const { read, readonly, lesson, past, go } = scene.props;
-  const {
-    geo, geoKey, readOn, hearOn, phase, readNow, readPrevK, lastHand, zoom, landscape, cam, page,
-    revealedKey, strip, stripInk, canTurn, photoSpace, svg, setGeoRev, ink, sInk, lookedN, touchId, pen,
-    pendingFrame, moved, squareFocus, latest, gesture, glide, view, settle, shotTimer, lastTap,
-    sharpTask
-  } = scene;
-  const {
-    viewBox, moveTo, clamp, vsize, apply, goStrip, goMarks, goCard, goLook, camFor, hanziTell,
-    deskHeight, settled, pageTop, viewScale, landscapeCam, focusCam, reportTimer
-  } = camera;
-  const { cellsRev, paintCells, deskCam, closePad } = cells;
-  const { paintTeacher, paintPast, paintInk, teacherKey, stripKeyRef, paintStrip } = layers;
-  const { paintRead, speakingBoxes } = reading;
-  const { scheduleSharp } = pages;
-  const { pendingFollow, closeLesson, focusArea } = answers;
+export function useBookSync({
+  props: { read, readonly, lesson, past, go },
+  scene: { geo, geoKey, phase, page, strip, stripInk, photoSpace, setGeoRev, latest },
+  canvas: { landscape, svg, view },
+  nav: { readOn, hearOn, readNow, canTurn },
+  contacts: { lastHand, touchId, pen, gesture, lastTap },
+  camera: { zoom, cam, lookedN, pendingFrame, moved, squareFocus, glide, viewBox, moveTo, clamp, vsize, apply,
+    goStrip, goMarks, goCard, goLook, camFor, hanziTell, deskHeight, settled, pageTop, viewScale, landscapeCam,
+    focusCam, reportTimer },
+  cells: { cellsRev, paintCells, deskCam, closePad },
+  layers: { ink, sInk, paintTeacher, paintPast, paintInk, teacherKey, stripKeyRef, paintStrip },
+  reading: { readPrevK, paintRead, speakingBoxes },
+  answers: { pendingFollow, closeLesson, focusArea },
+  pages: { scheduleSharp },
+}: {
+  props: Pick<BookStageProps, 'read' | 'readonly' | 'lesson' | 'past' | 'go'>;
+  scene: Pick<BookScene, 'geo' | 'geoKey' | 'phase' | 'page' | 'strip' | 'stripInk' | 'photoSpace' | 'setGeoRev'
+    | 'latest'>;
+  canvas: Pick<BookCanvas, 'landscape' | 'svg' | 'view'>;
+  nav: Pick<BookNavigation, 'readOn' | 'hearOn' | 'readNow' | 'canTurn'>;
+  contacts: Pick<BookContacts, 'lastHand' | 'touchId' | 'pen' | 'gesture' | 'lastTap'>;
+  camera: Pick<BookCamera, 'zoom' | 'cam' | 'lookedN' | 'pendingFrame' | 'moved' | 'squareFocus' | 'glide'
+    | 'viewBox' | 'moveTo' | 'clamp' | 'vsize' | 'apply' | 'goStrip' | 'goMarks' | 'goCard' | 'goLook'
+    | 'camFor' | 'hanziTell' | 'deskHeight' | 'settled' | 'pageTop' | 'viewScale' | 'landscapeCam'
+    | 'focusCam' | 'reportTimer'>;
+  cells: Pick<BookCells, 'cellsRev' | 'paintCells' | 'deskCam' | 'closePad'>;
+  layers: Pick<BookLayers, 'ink' | 'sInk' | 'paintTeacher' | 'paintPast' | 'paintInk' | 'teacherKey'
+    | 'stripKeyRef' | 'paintStrip'>;
+  reading: Pick<BookReading, 'readPrevK' | 'paintRead' | 'speakingBoxes'>;
+  answers: Pick<BookAnswers, 'pendingFollow' | 'closeLesson' | 'focusArea'>;
+  pages: Pick<BookPages, 'scheduleSharp'>;
+}, scheduleShot: () => void) {
+  const revealedKey = (page?.kid.revealed ?? []).join('\n');
 
   // 摘要没有跟学分句。只取点中的题，迟到的讲稿不能让上一题重新开口。
   useEffect(() => {
@@ -258,7 +277,7 @@ export function useBookSync(surface: BookSurface, answers: BookAnswers, pages: B
       previous = size;
     });
     if (view.current) ro.observe(view.current);
-    return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(reportTimer.current); window.clearTimeout(settle.current); window.clearTimeout(shotTimer.current); window.clearTimeout(lastTap.current?.timer); sharpTask.current?.cancel(); };
+    return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(reportTimer.current); window.clearTimeout(lastTap.current?.timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readonly]);
 }

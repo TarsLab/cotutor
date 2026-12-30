@@ -2,7 +2,7 @@
  * 原页铺开时一次取得本题的印刷标记。位置按原书千分比，格序从本题各组展开后自零起算。
  * 只描述几何、标签和笔迹呈现方式，不携带解答、可执行脚本或别题的笔迹键。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 
 const position = z.number().min(0).max(1000);
 const point = z.tuple([position, position]);

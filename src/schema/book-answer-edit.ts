@@ -2,7 +2,7 @@
  * 课状态、作答请求和保存队列共享编辑版本。审稿和孩子端首屏只读这组字段，
  * 无需加载完整的制稿校验、控件布局或教师核对表。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 
 // scope 由家庭服务按原件、安装代和格义生成。相同 nonce 只可重试同一次编辑。
 const nonce = z.string().regex(/^[0-9a-f]{32}$/);

@@ -7,8 +7,12 @@ import { homeworkPaper, lessonPage, photoDay, photoGaps } from '../../board/less
 import { paperBox } from '../../board/photo-strip.ts';
 import { walkZones, type BookPage, type LessonPage, type ZonePage } from '../../schema/index.ts';
 import type { EnglishTarget } from './protocol.ts';
-import type { BookSurface } from './book.tsx';
 import { visibleDrawn } from './book-stage-capture.ts';
+import type { BookCanvas, BookContacts, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookCells } from './book-stage-cells.ts';
+import type { BookLayers } from './book-stage-layers.ts';
+import type { BookReading } from './book-stage-reading.ts';
 
 /** 每页先画的那一张最宽多少像素(iPad 上几页加起来的画布内存要收着) */
 const BASE_PX = 1600;
@@ -19,25 +23,38 @@ const PHOTO_PX = 2000;
 
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => no(new Error(`照片打不开:${url}`)); img.src = url; });
 
-export function useBookPages(
-  surface: BookSurface,
-  events: { scheduleShot(): void; peek(): void; tap(x: number, y: number): void },
-) {
-  const { scene, camera, cells, layers, reading } = surface;
+export function useBookPages({
+  props: { readonly, onMaterial, onError, onReadParts },
+  scene: { geo, setGeoRev, latest, geoKey, setPhase, whiteH, photoSpace, latestStrip, partsReady, page },
+  canvas: { sharp, paper, svg },
+  nav: { readOn, taskOn },
+  contacts: { lastHand },
+  camera: { cam, moved, pendingFrame, lookedN, zoom, viewBox, vsize, settled, reportTimer, dayTold, camFor,
+    focusCam, clamp, lookAt, hwStart, pageTop, apply, flashLook, paintLook, screenOf },
+  cells: { paintCells },
+  layers: { ink, paintInk, paintTeacher, stripKeyRef },
+  reading: { readParts, sayZones, readPress, readPrevK, paintRead, tocShow },
+}: {
+  props: Pick<BookStageProps, 'readonly' | 'onMaterial' | 'onError' | 'onReadParts'>;
+  scene: Pick<BookScene, 'geo' | 'setGeoRev' | 'latest' | 'geoKey' | 'setPhase' | 'whiteH' | 'photoSpace'
+    | 'latestStrip' | 'partsReady' | 'page'>;
+  canvas: Pick<BookCanvas, 'sharp' | 'paper' | 'svg'>;
+  nav: Pick<BookNavigation, 'readOn' | 'taskOn'>;
+  contacts: Pick<BookContacts, 'lastHand'>;
+  camera: Pick<BookCamera, 'cam' | 'moved' | 'pendingFrame' | 'lookedN' | 'zoom' | 'viewBox' | 'vsize'
+    | 'settled' | 'reportTimer' | 'dayTold' | 'camFor' | 'focusCam' | 'clamp' | 'lookAt' | 'hwStart'
+    | 'pageTop' | 'apply' | 'flashLook' | 'paintLook' | 'screenOf'>;
+  cells: Pick<BookCells, 'paintCells'>;
+  layers: Pick<BookLayers, 'ink' | 'paintInk' | 'paintTeacher' | 'stripKeyRef'>;
+  reading: Pick<BookReading, 'readParts' | 'sayZones' | 'readPress' | 'readPrevK' | 'paintRead' | 'tocShow'>;
+}, events: { scheduleShot(): void; peek(): void; tap(x: number, y: number): void }) {
   const { scheduleShot, peek, tap } = events;
-  const { readonly, onMaterial, onError, onReadParts } = scene.props;
-  const {
-    settle, geo, sharp, sharpTask, cam, readParts, setGeoRev, latest, geoKey, setPhase, moved,
-    pendingFrame, whiteH, photoSpace, paper, sayZones, readPress, readPrevK, svg, ink, lookedN, zoom,
-    latestStrip, partsReady, readOn, taskOn, page, lastHand
-  } = scene;
-  const {
-    viewBox, vsize, settled, reportTimer, dayTold, camFor, focusCam, clamp, lookAt, hwStart, pageTop,
-    apply, flashLook, paintLook, screenOf
-  } = camera;
-  const { paintCells } = cells;
-  const { paintInk, paintTeacher, stripKeyRef } = layers;
-  const { paintRead, tocShow } = reading;
+  const settle = useRef(0);
+  const sharpTask = useRef<{ cancel(): void } | null>(null);
+  useEffect(() => () => {
+    window.clearTimeout(settle.current);
+    sharpTask.current?.cancel();
+  }, [readonly]);
 
   // ---- 画面 ----
   /** 停下来以后把窗里那一块照屏幕的像素重画一张盖上去(先画的那张放大了糊) */

@@ -26,7 +26,6 @@ import type { WorkProps } from './book-explore-work.tsx';
 import { moduleLoader } from './book-module.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
 import { Blackboard, SideNotes, Demo, frameData, viewport } from './book-lesson-notes.tsx';
-import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
 import './book-study-guide.css';

@@ -1,7 +1,7 @@
 /**
  * 随书分类、测量、路线和卡片的讲稿约定。逐步校验示范动作，按小问限制操作范围。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { sameWork, workMove, workStart, workValid } from './book-work-moves.ts';
 import { SortToolSchema } from './book-sort.ts';

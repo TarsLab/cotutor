@@ -1,9 +1,9 @@
-/** 课本舞台的公开接口与每次挂载的共享状态。铺页、动画和手势跨越多次渲染，异步回调从 ref 读当前画面。 */
+/** 课本舞台的公开接口与每次挂载的课页、节点、导航、输入与答格。铺页、动画和手势跨越多次渲染，异步回调从 ref 读当前画面。 */
 import { sourceKey, tocAreas, type Box, type Geo } from './book-geometry.ts';
 import type { StagePast } from './book-annotations.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { LandscapeHandle } from './book-landscape.tsx';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, type SayZone, type ReadPart, type ReadPartInfo, type SceneCell } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, type ReadPartInfo, type SceneCell } from '../../chalk/index.ts';
 import { type homeworkPaper, lessonPage, lessonStrip } from '../../board/lesson.ts';
 import { photoStripSpace } from '../../board/photo-strip.ts';
 import { stripLayout } from '../../board/strip.ts';
@@ -134,56 +134,53 @@ export interface Cam { cx: number; cy: number; s: number }
 /** 白纸页多高(一张 A4 那么高;白纸条摆得多就跟着长) */
 const WHITE_H = BOOK_W * BOOK_ASPECT;
 
-export function useBookScene(props: BookStageProps) {
-  const { lesson, toc, next, read, readonly } = props;
+/** 纸张来源和本课分块随课页切换。异步铺页与交图都从同一份最新课状态取材。 */
+export function useBookScene(lesson: Lesson) {
+  const geo = useRef<Geo | null>(null);
+  // 一个舞台窗口同时只铺一课。题面跟着已接收的课页切换，迟到的网络响应不会另改题库。
+  useEffect(() => bindBookActivities(() => geo.current?.activities), []);
+  const [phase, setPhase] = useState<'loading' | 'ready'>('loading');
+  /** 铺过几回页:分割线、白纸照 geo 画,换了一份(照片多了一张也算)要重画;照片页铺得快,loading 和 ready 同一下,phase 不变 */
+  const [, setGeoRev] = useState(0);
+  const page = lessonPage(lesson);
+  /** 最新的状态(铺页是异步的,铺好时照最新的摆) */
+  const latest = useRef(lesson);
+  latest.current = lesson;
+  /** 开着的白纸条:排好的样子;孩子在上面画的、转的 */
+  const strip = lessonStrip(lesson);
+  const stripLay = strip ? stripLayout(strip) : null;
+  /** 白纸页的高:白纸条摆得比一张纸长就跟着长 */
+  const whiteH = Math.max(WHITE_H, (stripLay?.rect[3] ?? 0) + 40);
+  const geoKey = sourceKey(page, whiteH);
+  const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
+  latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
+  const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
+    const open = lessonStrip(latest.current), layout = latestStrip.current;
+    return open && layout ? photoStripSpace(paper.boxes, open.box, layout.lay.rect[3]) : null;
+  };
+  // 翻课后新画布尚未装好，上一课也可能仍是 ready。不要给旧分块贴上新课名。
+  const partsReady = phase === 'ready' && geo.current?.key === geoKey && geo.current?.linesDone;
+  const stripInk = strip ? page?.kid.stripInk[strip.key] : undefined;
+  return { page, latest, phase, setPhase, geo, geoKey, setGeoRev, partsReady, whiteH, photoSpace, strip, stripInk, latestStrip };
+}
+export type BookScene = ReturnType<typeof useBookScene>;
 
+/** DOM 节点由渲染层挂载，分别交给铺纸、批注、取景和交图。 */
+export function useBookCanvas() {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const sharp = useRef<HTMLCanvasElement>(null);
   const landscape = useRef<LandscapeHandle>(null);
-  const geo = useRef<Geo | null>(null);
-  // 一个舞台窗口同时只铺一课。题面跟着已接收的课页切换，迟到的网络响应不会另改题库。
-  useEffect(() => bindBookActivities(() => geo.current?.activities), []);
-  const cam = useRef<Cam>({ cx: BOOK_W / 2, cy: 400, s: 1 });
-  /** 孩子的笔画(这一页的;页面发来的状态为准,落笔时先在这里画上) */
-  const ink = useRef<[number, number][][]>([]);
-  /** 开着的白纸条上孩子的笔画 */
-  const sInk = useRef<[number, number][][]>([]);
-  const glide = useRef(0);
-  const settle = useRef(0);
-  const sharpTask = useRef<{ cancel(): void } | null>(null);
-  /** 跟踪第一根手指，用按下的位置区分轻点与拖动 */
-  const touchId = useRef<number | null>(null);
-  const gesture = useRef<{ kind: 'tap' | 'pan' | 'landscape'; dismiss: boolean; x0: number; y0: number; cam0: Cam; slide?: (dx: number) => void } | null>(null);
-  const moved = useRef(false);
-  const squareFocus = useRef<number>();
-  const proseWork = useRef<{ places: ProsePlace[]; store: ProseStore }>();
-  /** 窗的大小:页宽铺满(1)、两倍(2) */
-  const zoom = useRef<1 | 2>(1);
-  /** 拖的最后几个点(松手算惯性) */
-  const trail = useRef<{ t: number; x: number; y: number }[]>([]);
-  /** 手指轻点了一下,等着看是不是双击 */
-  const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
-  /** 笔:正在画的一笔 */
-  const pen = useRef<({ pointer: number; surface: Element } & (
-    { rub: ReturnType<typeof bookRub> } |
-    { pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean;
-      ringPage: string | null; temporary?: SVGGElement | null }
-  )) | null>(null);
-  /** 孩子手上动着的时候记着老师最后指的地方，手停了再去。 */
-  const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean }; kind?: 'marks' | 'strip' } | null>(null);
-  /** 移过窗的那一次「看」(look.n):同一次不再移 */
-  const lookedN = useRef(-1);
-  const [phase, setPhase] = useState<'loading' | 'ready'>('loading');
-  /** 铺过几回页:分割线、白纸照 geo 画,换了一份(照片多了一张也算)要重画;照片页铺得快,loading 和 ready 同一下,phase 不变 */
-  const [, setGeoRev] = useState(0);
-  const [marks, setMarks] = useState(0);
+  return { view, paper, svg, sharp, landscape };
+}
+export type BookCanvas = ReturnType<typeof useBookCanvas>;
 
-  const page = lessonPage(lesson);
-  /** 最新的状态(铺页是异步的,铺好时照最新的摆) */
-  const latest = useRef(lesson);
-  latest.current = lesson;
+/** 同一套目录、手写和点读开关供按钮与手势判定。 */
+export function useBookNavigation(
+  page: BookScene['page'],
+  { toc, next, read, readonly }: Pick<BookStageProps, 'toc' | 'next' | 'read' | 'readonly'>,
+) {
   const open = page?.open ?? [];
   /** 课本的目录:只能滚和点一项翻过去 */
   const tocOn = page?.kind === 'book' && page.title === BOOK_TOC && Boolean(toc?.entries.length);
@@ -202,22 +199,6 @@ export function useBookScene(props: BookStageProps) {
   /** 轻点一个字就点中它:只在老师请着点([[请 点]])时;平时要长按(canLong:目录、小课堂以外都行,数学、科学、练习册、照片也是) */
   const canPick = !tocOn && open.includes('点');
   const canLong = !tocOn && Boolean(page) && page?.kind !== 'lecture';
-  const revealedKey = (page?.kid.revealed ?? []).join('\n');
-  /** 开着的白纸条:排好的样子;孩子在上面画的、转的 */
-  const strip = lessonStrip(lesson);
-  const stripLay = strip ? stripLayout(strip) : null;
-  /** 白纸页的高:白纸条摆得比一张纸长就跟着长 */
-  const whiteH = Math.max(WHITE_H, (stripLay?.rect[3] ?? 0) + 40);
-  const geoKey = sourceKey(page, whiteH);
-  const [paperN, setPaperN] = useState(0);
-  const [visibleSheets, setVisibleSheets] = useState<number[]>([]);
-  const [writing, setDrawing] = useState(false);
-  const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
-  latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
-  const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
-    const open = lessonStrip(latest.current), layout = latestStrip.current;
-    return open && layout ? photoStripSpace(paper.boxes, open.box, layout.lay.rect[3]) : null;
-  };
   const canTurn = open.includes('转');
   /** 点读:页面给了 read.clauses(这位老师有点读的声音)、课本的一课(不是目录)或能朗读的照片页(拍的英语书) */
   const readOn = Boolean(read?.clauses) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || (page?.kind === 'photo' && page.read === true));
@@ -227,44 +208,39 @@ export function useBookScene(props: BookStageProps) {
   /** 点读一块:页面给了 read、课本的一课(不是目录;数学、科学也有)或练习册,分块里写了念法的块能点 */
   const hearOn = Boolean(read) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
   readNow.current = { on: readOn, read: read ?? null, hear: hearOn };
-  /** 这一课写了念法的块(场景坐标;分块拉下来才有) */
-  const sayZones = useRef<SayZone[]>([]);
-  /** 这一课点读的几块(场景坐标;文字层拉下来才有);手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
-  const readParts = useRef<ReadPart[]>([]);
-  // 语文正文、园地题和三张字词表只亮正在念的一截。汉语拼音仍保留整块预览。
-  const focusClause = (part: ReadPart) => page?.kind === 'book' && page.layout === 'prose' && part.info.list !== '汉语拼音';
-  const readPress = useRef<{ k: number; s: number } | null>(null);
-  const readPressTimer = useRef(0);
-  /** 上回窗跟到的那一句(k.s);换了句才考虑挪窗 */
-  const readPrevK = useRef('');
-  const lastHand = useRef(0);
+  return { tocNow, nextNow, nextOn, nextEl, open, canMark, canPick, canLong, canTurn, taskOn, readOn, hearOn, readNow };
+}
+export type BookNavigation = ReturnType<typeof useBookNavigation>;
 
+/** 指针、延迟轻点和惯性滚动共用同一组触点，防止点读和落笔重复响应。 */
+export function useBookContacts() {
+  /** 跟踪第一根手指，用按下的位置区分轻点与拖动 */
+  const touchId = useRef<number | null>(null);
+  const gesture = useRef<{ kind: 'tap' | 'pan' | 'landscape'; dismiss: boolean; x0: number; y0: number; cam0: Cam; slide?: (dx: number) => void } | null>(null);
+  /** 拖的最后几个点(松手算惯性) */
+  const trail = useRef<{ t: number; x: number; y: number }[]>([]);
+  /** 手指轻点了一下,等着看是不是双击 */
+  const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
+  /** 笔:正在画的一笔 */
+  const pen = useRef<({ pointer: number; surface: Element } & (
+    { rub: ReturnType<typeof bookRub> } |
+    { pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean;
+      ringPage: string | null; temporary?: SVGGElement | null }
+  )) | null>(null);
+  const lastHand = useRef(0);
+  /** 点中的那个字(场景坐标):卡开着时跟着它 */
+  const picked = useRef<Box | null>(null);
+  return { touchId, gesture, trail, pen, lastTap, lastHand, picked };
+}
+export type BookContacts = ReturnType<typeof useBookContacts>;
+
+/** 打开的格和答卷位置由题目入口、白板与交图共用。 */
+export function useBookDesk() {
   /** 正在写的那一格(state 画白板或答卷;ref 给轻点、挪窗用) */
   const [pad, setPad] = useState<SceneCell | null>(null);
   const [paperPlace, setPaperPlace] = useState<PaperPlace>();
-  const [browsePaper, setBrowsePaper] = useState(false);
   const padCell = useRef<SceneCell | null>(null);
-  /** 语文答卷的白板开着没有 */
-  const [paperDesk, setPaperDesk] = useState(false);
-  /** 点中的那个字(场景坐标):卡开着时跟着它 */
-  const picked = useRef<Box | null>(null);
-  // 翻课后新画布尚未装好，上一课也可能仍是 ready。不要给旧分块贴上新课名。
-  const partsReady = phase === 'ready' && geo.current?.key === geoKey && geo.current?.linesDone;
-  const stripInk = strip ? page?.kid.stripInk[strip.key] : undefined;
-  const shotTimer = useRef(0);
-
-  return {
-    props, page, latest, phase, setPhase, geo, geoKey, setGeoRev, partsReady,
-    view, paper, svg, sharp, landscape, whiteH, photoSpace, sharpTask,
-    cam, zoom, moved, glide, settle, shotTimer, pendingFrame, lookedN, squareFocus,
-    paperN, setPaperN, visibleSheets, setVisibleSheets, tocNow, nextNow, nextOn, nextEl,
-    ink, sInk, strip, stripInk, latestStrip, marks, setMarks, revealedKey,
-    touchId, gesture, trail, pen, writing, setDrawing, lastTap, lastHand, picked,
-    open, canMark, canPick, canLong, canTurn, taskOn, readOn, hearOn, readNow,
-    readParts, sayZones, focusClause, readPress, readPressTimer, readPrevK,
-    pad, setPad, padCell, paperPlace, setPaperPlace, browsePaper, setBrowsePaper,
-    proseWork, paperDesk, setPaperDesk,
-  };
+  const proseWork = useRef<{ places: ProsePlace[]; store: ProseStore }>();
+  return { pad, setPad, padCell, paperPlace, setPaperPlace, proseWork };
 }
-
-export type BookScene = ReturnType<typeof useBookScene>;
+export type BookDesk = ReturnType<typeof useBookDesk>;

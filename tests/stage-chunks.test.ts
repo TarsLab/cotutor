@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
-const { bundleStage, checkLessonChunks } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
+const { bundleStage, checkLessonChunks, checkStageBudget } = await import(new URL('../scripts/stage-chunks.mjs', import.meta.url).href);
 
 // 以真实舞台入口验证动态分片。外部依赖不参与本次题面边界检查。
 const built = buildSync({
@@ -15,6 +15,16 @@ const built = buildSync({
   packages: 'external', loader: { '.css': 'empty' }, define: { __COTUTOR_STAGE__: 'true' },
 });
 checkLessonChunks(built.metafile.outputs);
+
+// 首屏只计一次共享 JS 和页面引入的 stage.css。按需资源和审稿页不在这个预算内。
+const budget = {
+  linked: { 'stage.js': { bytes: 550 * 1024 }, 'shared.js': { bytes: 100 * 1024 },
+    'out/stage.css': { bytes: 50 * 1024 }, 'late.js': { bytes: 1024 }, 'guide-review.css': { bytes: 1024 } },
+  eager: new Set(['stage.js', 'shared.js']),
+};
+assert.deepEqual(checkStageBudget(budget), new Set(['stage.js', 'shared.js', 'out/stage.css']));
+budget.linked['out/stage.css'].bytes++;
+assert.throws(() => checkStageBudget(budget), /首屏.*700 KiB/);
 
 // 用共享分片模拟静态依赖，漏判任意一条路径都会让孩子没点题就下载题面或解释器。
 function entry(name: string, ...imports: string[]) {
@@ -27,6 +37,7 @@ const lessons = {
   'shared.js': entry('book.tsx'),
   'guide.js': { ...entry('book-lesson-guide.tsx'), imports: [{ path: 'row.js', kind: 'dynamic-import' }] },
   'paper.js': entry('book-lesson-paper.tsx'),
+  'page.js': entry('book-page-guide.tsx'),
   'prose.js': entry('book-prose-sheet.tsx', 'picture.js'),
   'picture.js': entry('book-prose-picture.tsx'),
   'math.js': entry('book-instrument-paper.tsx', 'row.js'),
@@ -40,7 +51,8 @@ const lessons = {
   'demo.js': entry('book-explanation.tsx'),
 };
 checkLessonChunks(lessons);
-for (const name of ['book-times-choice', 'book-explore-work', 'book-lesson-paper', 'book-page-pad']) {
+const pageStyles = ['book-page-guide', 'book-grid-guide', 'book-piano', 'book-square-lesson'];
+for (const name of ['book-times-choice', 'book-explore-work', 'book-lesson-paper', 'book-page-pad', 'book-guide-roll', ...pageStyles]) {
   const css = { inputs: { ['src/ui/stage/' + name + '.css']: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'out/stage.css': css }), /专用样式/);
 }
@@ -50,7 +62,7 @@ for (const name of ['lesson-picture', 'explore-play', 'explore-place', 'work', '
 for (const [file, dependency] of [
   ['shared.js', 'guide.js'], ['shared.js', 'paper.js'], ['shared.js', 'ink.js'],
   ['shared.js', 'homework.js'], ['shared.js', 'demo.js'], ['paper.js', 'demo.js'],
-  ['guide.js', 'explore.js'],
+  ['guide.js', 'explore.js'], ['shared.js', 'page.js'], ['guide.js', 'page.js'], ['page.js', 'paper.js'],
   ['guide.js', 'paper.js'], ['shared.js', 'picture.js'], ['shared.js', 'prose.js'],
   ['guide.js', 'row.js'], ['paper.js', 'math.js'], ['math.js', 'guide.js'], ['row.js', 'math.js'],
   ['ink.js', 'row.js'], ['ink.js', 'workers.js'], ['math.js', 'tool.js'],
@@ -59,10 +71,17 @@ for (const [file, dependency] of [
   const via = { ...source, imports: [...source.imports, { path: 'via.js', kind: 'import-statement' }] };
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: via, 'via.js': entry('helper.ts', dependency) }), /提前加载/);
 }
-for (const file of ['guide.js', 'paper.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'homework.js'])
+for (const file of ['guide.js', 'page.js', 'paper.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'homework.js'])
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry('other.tsx') }), /缺少按需入口/);
 function chunk(input: string) {
   return { inputs: { [input]: { bytesInOutput: 1 } }, imports: [] };
+}
+// 专用 CSS 即使编进 JS，也只能随原页播放器加载。普通跟学和答卷不可提前加载。
+for (const name of pageStyles) {
+  const style = chunk('src/ui/stage/' + name + '.css');
+  checkLessonChunks({ ...lessons, 'page.js': entry('book-page-guide.tsx', 'style.js'), 'style.js': style });
+  assert.throws(() => checkLessonChunks({ ...lessons, 'guide.js': entry('book-lesson-guide.tsx', 'style.js'),
+    'style.js': style }), /提前加载/);
 }
 for (const name of ['book-tool-runtime', 'book-program-runtime', 'book-paper-workers', 'book-sheet-runtime',
   'book-sheet-frame', 'teaching-tree']) {

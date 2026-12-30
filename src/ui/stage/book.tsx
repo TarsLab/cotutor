@@ -13,14 +13,14 @@ import { BookLandscape } from './book-landscape.tsx';
 import { BOOK_TOC, BOOK_W, KID_INK } from '../../chalk/index.ts';
 import { ringFresh } from '../../board/lesson.ts';
 import { guidePeek } from '../../schema/book-explanation.ts';
-import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
+import { PageGuide, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import { PageMarks } from './book-practice-page.tsx';
 import { LessonGuide, LessonPaper } from './book-lesson-entry.tsx';
-import { PageGuide } from './book-page-guide.tsx';
 import { PencilButton } from './pencil.tsx';
 import { ProseMarks, ProseSheet, proseEntry } from './book-prose.tsx';
 import { CellDesk } from './cell-desk.tsx';
-import { NEXT_GAP, SAY_PAD, useBookScene, type BookStageHandle, type BookStageProps } from './book-stage-scene.ts';
+import { NEXT_GAP, SAY_PAD, useBookScene, useBookCanvas, useBookContacts, useBookDesk, useBookNavigation,
+  type BookStageHandle, type BookStageProps } from './book-stage-scene.ts';
 export type { BookStageHandle, BookStageProps, StagePast } from './book-stage-scene.ts';
 import { useBookPractice, useBookAnswers } from './book-stage-answers.ts';
 import { useBookCamera } from './book-stage-camera.ts';
@@ -38,62 +38,57 @@ const icon = (paths: string): JSX.Element => (
 );
 const WIPE = '<path d="M4 15l8-8 6 6-6 6H8z"></path><path d="M12 21h8"></path>';
 
-/** 同一页的坐标和绘制入口。各回调只在铺页、用户输入或动效时调用，届时本轮的窗口和交图方法已就绪。 */
-function useBookSurface(props: BookStageProps, on: {
-  drawNear(): void;
-  scheduleSharp(): void;
-  scheduleShot(): void;
-  peek(onlyChanged?: boolean): void;
-}) {
-  const scene = useBookScene(props);
-  const practice = useBookPractice(scene);
-  const camera = useBookCamera(scene, { ...on, checkDesk: () => cells.checkDesk() });
-  const cells = useBookCells(scene, camera, practice, on.scheduleShot);
-  const layers = useBookLayers(scene);
-  const reading = useBookReading(scene, camera, practice, cells);
-  return { scene, camera, practice, cells, layers, reading };
-}
-
-export type BookSurface = ReturnType<typeof useBookSurface>;
-
 export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage(props, ref) {
-  // 挪窗、铺页和交图相互触发。只传回调，避免异步任务取到另一页的控制器。
-  const scheduleShot = () => capture.scheduleShot();
-  const peek = (onlyChanged?: boolean) => capture.peek(onlyChanged);
-  const surface = useBookSurface(props, {
-    drawNear: () => pages.drawNear(), scheduleSharp: () => pages.scheduleSharp(), scheduleShot, peek,
+  const scene = useBookScene(props.lesson);
+  const canvas = useBookCanvas();
+  const nav = useBookNavigation(scene.page, props);
+  const contacts = useBookContacts();
+  const desk = useBookDesk();
+  // 只在事件和动效中调用这些回调，此时本次渲染的控制器都已就绪。
+  const scheduleShot = (): void => capture.scheduleShot();
+  const peek = (onlyChanged?: boolean): void => capture.peek(onlyChanged);
+  const practice = useBookPractice({ props, scene, desk });
+  const camera = useBookCamera({ props, scene, canvas, nav, contacts }, {
+    drawNear: () => pages.drawNear(), scheduleSharp: () => pages.scheduleSharp(), checkDesk: () => cells.checkDesk(), peek,
   });
-  const pages = useBookPages(surface, { scheduleShot, peek, tap: (x, y) => taps.tap(x, y) });
-  const answers = useBookAnswers(surface, scheduleShot);
-  const taps = useBookTaps(surface, answers);
-  useBookSync(surface, answers, pages, scheduleShot);
-  const capture = useBookCapture(surface, answers, ref);
-  const pointer = useBookPointer(surface, answers, taps, capture);
-
-  const { scene, camera, practice, cells, reading } = surface;
+  const cells = useBookCells({ props, scene, canvas, contacts, desk, camera, practice }, scheduleShot);
+  const layers = useBookLayers({ props, scene, canvas, nav });
+  const reading = useBookReading({ props, scene, canvas, nav, contacts, camera, practice, cells });
+  const pages = useBookPages({ props, scene, canvas, nav, contacts, camera, cells, layers, reading }, {
+    scheduleShot, peek, tap: (x, y) => taps.tap(x, y),
+  });
+  const answers = useBookAnswers({ props, scene, contacts, desk, camera, practice, cells }, scheduleShot);
+  const taps = useBookTaps({ props, scene, canvas, nav, contacts, desk, camera, practice, cells, reading, answers });
+  useBookSync({ props, scene, canvas, nav, contacts, camera, cells, layers, reading, answers, pages }, scheduleShot);
+  const capture = useBookCapture({ props, scene, canvas, contacts, desk, camera, practice, cells, layers, answers }, ref);
+  const pointer = useBookPointer({
+    props, scene, canvas, nav, contacts, desk, camera, practice, cells, layers, reading, answers, taps, capture,
+  });
 
   const {
     readonly, learned, read, onEditInk, hand, onLandscape, color, onCell, onCapture, lesson, next,
     squarePaused, onProseProgress
   } = props;
-  const {
-    page, phase, geo, geoKey, readOn, readParts, focusClause, marks, view, pen, paper, sharp, landscape,
-    svg, nextOn, nextEl, setPaperDesk, pad, paperPlace, stripInk, writing, paperN, canMark, browsePaper,
-    lastHand
-  } = scene;
+  const { page, phase, geo, geoKey, stripInk } = scene;
+  const { view, paper, sharp, landscape, svg } = canvas;
+  const { readOn, nextOn, nextEl, canMark } = nav;
+  const { pen, lastHand } = contacts;
+  const { pad, paperPlace } = desk;
   const { deskHeight } = camera;
   const { questions, learning, setLearning } = practice;
-  const { closePad, openPad, revealCell } = cells;
-  const { speakingBoxes } = reading;
+  const { browsePaper, closePad, openPad, revealCell } = cells;
+  const { marks } = layers;
+  const { readParts, focusClause, speakingBoxes } = reading;
   const {
-    generation, area, focusArea, written, learnNumber, openQuestion, grades, places, proseStore,
-    openProse, proseAt, proseOpen, proseQuery, voice, setProseOpen, closeProse, part, lessonGuide,
-    pendingFollow, script, writeHere, attempts, reviewSquare, nextPageGuide, squareProgress,
+    setPaperDesk, generation, area, focusArea, written, learnNumber, openQuestion, grades, places,
+    proseStore, openProse, proseAt, proseOpen, proseQuery, voice, setProseOpen, closeProse, part,
+    lessonGuide, pendingFollow, script, writeHere, attempts, reviewSquare, nextPageGuide, squareProgress,
     closeLesson, follow, squareAt, writingZone, paperCells, groupEl, selected, groupIds, writeInGroup,
     padPinyin, following
   } = answers;
+  const { paperN } = capture;
   const {
-    notebook, rubClick, pencil, isPen, down, move, up, cancelPen, leave, wheel, original, hasInk,
+    writing, notebook, rubClick, pencil, isPen, down, move, up, cancelPen, leave, wheel, original, hasInk,
     originalRestore, wipe, sheetInk
   } = pointer;
 

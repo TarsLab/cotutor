@@ -2,7 +2,7 @@
  * 随题编排。画面由制稿端生成，安装时核对随题凭据与公开字段，手势只接受教具坐标。
  * 一问只存一次图。beats 顺序是播放顺序，step 选择绘制进度，允许两个讲解节拍停在同一步。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { BookGridToolSchema } from './book-grid.ts';
 import { PageMarksSchema } from './book-page-marks.ts';
 import { PresentationSchema } from './book-presentation.ts';

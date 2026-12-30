@@ -2,7 +2,7 @@
  * 随书方向、路线和几何点线题的起手图。地点按示意图空间标注，不能把示范路径或分割结果交给孩子。
  * 画布宽 1100、高 700。坐标描述位置，编号按题图排，经过顺序、连哪两个点、房间归谁由实际操作决定。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 
 const label = z.string().trim().min(1).max(8);
 const labels = z.array(label).min(2).max(9).refine(ls => new Set(ls).size === ls.length);

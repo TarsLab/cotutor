@@ -1,3 +1,18 @@
+/* 首屏的勋章、题干遮罩及等待纸面。播放器分片尚未到达时也能点收起。 */
+.bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
+.bk-square-matte { position:absolute; left:0; width:1000px; box-shadow:0 0 0 200vmax white; pointer-events:none; z-index:2; }
+.bk-page-guide {
+  position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  padding-bottom:calc(10px + env(safe-area-inset-bottom));
+}
+.bk-page-exit, .bk-square-exit {
+  position:absolute; right:16px; top:5px; width:44px; height:44px; border:none; border-radius:50%;
+  display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;
+}
+@media (max-height:550px) {
+  .bk-page-guide { padding:0; }
+}
 /* 数学答卷共用的返回、题号和交卷按钮。返回固定在左上角，老师签和工具随写字手换边。 */
 .bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close {
   position:fixed; inset:calc(env(safe-area-inset-top) + 12px) auto auto calc(env(safe-area-inset-left) + 12px);

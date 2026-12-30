@@ -6,8 +6,11 @@ import { bookPick, readTitleAt } from '../../chalk/index.ts';
 import { lessonPage, photoDay } from '../../board/lesson.ts';
 import { proseBlank } from './book-prose.tsx';
 import { TAP_PX } from './book-stage-scene.ts';
-import type { BookSurface } from './book.tsx';
-import type { BookAnswers } from './book-stage-answers.ts';
+import type { BookCanvas, BookContacts, BookDesk, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookAnswers, BookPractice } from './book-stage-answers.ts';
+import type { BookCells } from './book-stage-cells.ts';
+import type { BookReading } from './book-stage-reading.ts';
 
 /** 两下轻点隔多久以内算双击 */
 const DOUBLE_MS = 280;
@@ -15,20 +18,36 @@ const DOUBLE_MS = 280;
 const FLING_MIN = 0.25;
 const FLING_KEEP = 0.95;
 
-export function useBookTaps(surface: BookSurface, answers: BookAnswers) {
-  const { scene, camera, practice, cells, reading } = surface;
-  const { onCapture, next, onOpen, onPick, readonly, onTurn, onReveal, onReader } = scene.props;
-  const {
-    geo, latest, paper, tocNow, page, nextNow, nextEl, svg, picked, canLong, readPressTimer, padCell,
-    cam, partsReady, taskOn, readNow, lastHand, canPick, readParts, lastTap, zoom, view, moved, trail,
-    glide
-  } = scene;
-  const { screenOf, toScene, unpickHere, viewScale, moveTo, clamp, settled, camTo, apply } = camera;
-  const { questions, onExercise } = practice;
-  const { cellAt, cellHinted, cellHint, closePad, cellsHere, openPad } = cells;
-  const { readPressShow, zoneHinted, zoneHint, clauseAt, readTap, zoneAt, zoneTap } = reading;
-  const { focusArea, cancelBookTap, places, openProse } = answers;
-
+export function useBookTaps({
+  props: { onCapture, next, onOpen, onPick, readonly, onTurn, onReveal, onReader },
+  scene: { geo, latest, page, partsReady },
+  canvas: { paper, svg, view },
+  nav: { tocNow, nextNow, nextEl, canLong, taskOn, readNow, canPick },
+  contacts: { picked, lastHand, lastTap, trail },
+  desk: { padCell },
+  camera: { cam, zoom, moved, glide, screenOf, toScene, unpickHere, viewScale, moveTo, clamp, settled, camTo,
+    apply },
+  practice: { questions, onExercise },
+  cells: { cellAt, cellHinted, cellHint, closePad, cellsHere, openPad },
+  reading: { readPressTimer, readParts, readPressShow, zoneHinted, zoneHint, clauseAt, readTap, zoneAt,
+    zoneTap },
+  answers: { focusArea, cancelBookTap, places, openProse },
+}: {
+  props: Pick<BookStageProps, 'onCapture' | 'next' | 'onOpen' | 'onPick' | 'readonly' | 'onTurn' | 'onReveal'
+    | 'onReader'>;
+  scene: Pick<BookScene, 'geo' | 'latest' | 'page' | 'partsReady'>;
+  canvas: Pick<BookCanvas, 'paper' | 'svg' | 'view'>;
+  nav: Pick<BookNavigation, 'tocNow' | 'nextNow' | 'nextEl' | 'canLong' | 'taskOn' | 'readNow' | 'canPick'>;
+  contacts: Pick<BookContacts, 'picked' | 'lastHand' | 'lastTap' | 'trail'>;
+  desk: Pick<BookDesk, 'padCell'>;
+  camera: Pick<BookCamera, 'cam' | 'zoom' | 'moved' | 'glide' | 'screenOf' | 'toScene' | 'unpickHere'
+    | 'viewScale' | 'moveTo' | 'clamp' | 'settled' | 'camTo' | 'apply'>;
+  practice: Pick<BookPractice, 'questions' | 'onExercise'>;
+  cells: Pick<BookCells, 'cellAt' | 'cellHinted' | 'cellHint' | 'closePad' | 'cellsHere' | 'openPad'>;
+  reading: Pick<BookReading, 'readPressTimer' | 'readParts' | 'readPressShow' | 'zoneHinted' | 'zoneHint'
+    | 'clauseAt' | 'readTap' | 'zoneAt' | 'zoneTap'>;
+  answers: Pick<BookAnswers, 'focusArea' | 'cancelBookTap' | 'places' | 'openProse'>;
+}) {
   /** 作业本上这一处(场景 y)能不能落笔:今天拍的照片上能;以前那天的(只看)、分割线、白纸上不能。别的页都能 */
   const inkHere = (y: number): boolean => {
     const g = geo.current, p = lessonPage(latest.current);

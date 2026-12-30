@@ -5,7 +5,7 @@
  * 这样运行时不要 excalidraw、react、react-dom 这几个包(它们只在打包时用,在 devDependencies):装 cotutor 从 275 个包变 15 个、346 MB 变 123 MB,
  * Windows 上第一次装从 3 分钟变 1 分钟;画板、小课堂、做课包在两种装法下逐项一样(实测过)。
  * react / react-dom / excalidraw 强制解析到本包的 node_modules(不钉住的话,link 进来的包会打进两份 React)。
- * src/chalk 的模块没有副作用(package.json 的 sideEffects 只认 css):舞台只用 assembleBundle,zod 与场景契约整个摇掉,首屏不带。
+ * 舞台要用 Zod 核对公开输入。首屏涉及的契约用命名空间导入，方便 esbuild 剔除未用语言包。
  *
  * **splitting: true**(2026-09-11):整包 8 MB,但其中 mermaid / cytoscape / katex 这些是 excalidraw
  * 自己用 `import()` 懒加载的,不拆就被 esbuild 全部内联进一个文件,开个场景卡也得先下 8 MB。
@@ -17,7 +17,7 @@
  *
  * 跑法:pnpm run build:stage(prepublishOnly 也跑);开发时缺了 doctor 点名。
  */
-import { bundleStage, checkLessonChunks } from './stage-chunks.mjs';
+import { bundleStage, checkLessonChunks, checkStageBudget } from './stage-chunks.mjs';
 import { programDefine } from './book-program-build.mjs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,6 +48,7 @@ const r = await bundleStage({
   metafile: true,
 });
 checkLessonChunks(r.raw);
+const eager = checkStageBudget(r);
 for (const file of r.files) await writeFile(file.path, file.contents);
 await writeFile(
   join(out, 'index.html'),
@@ -82,9 +83,6 @@ for (const f of ['jbig2.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg.wasm', 'ope
   'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG']) await cp(join(pkgDir('pdfjs-dist'), 'wasm', f), join(pdfOut, 'wasm', f));
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
 const outs = r.linked;
-const eager = r.eager;
-// index.html 只引用 stage.css。审稿和动态入口另出的 CSS 不会被浏览器自动请求。
-for (const f of Object.keys(outs)) if (f.endsWith('/stage.css')) eager.add(f);
 const kb = (b) => `${(b / 1024).toFixed(0)}K`;
 const sum = (files) => files.reduce((n, f) => n + outs[f].bytes, 0);
 const js = Object.keys(outs).filter((f) => f.endsWith('.js'));

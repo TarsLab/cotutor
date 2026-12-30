@@ -1,3 +1,21 @@
+/* 逐问、原图和语文在同一纸面按拍绘制，随跟学面板装入。 */
+.bk-page-art {
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  width:min(76vw, 760px); max-width:100%; height:100%; padding:0; gap:clamp(12px,3vh,28px);
+  background:none; color:#183e48; border:0; opacity:1; white-space:nowrap; touch-action:none;
+  font:600 clamp(22px, 4.2vw, 36px)/1.35 -apple-system, sans-serif; font-variant-numeric:tabular-nums;
+  -webkit-tap-highlight-color:transparent;
+}
+.bk-page-art:disabled { opacity:1; -webkit-text-fill-color:currentColor; }
+.bk-page-art > * { pointer-events:none; }
+.bk-page-art > svg { overflow:visible; }
+.bk-page-guide[data-paused=true] * { animation-play-state:paused !important; }
+@media (max-width:540px) {
+  .bk-page-art { width:90vw; }
+}
+@media (max-height:550px) {
+  .bk-page-art { gap:5px; font-size:clamp(18px,5vh,26px); }
+}
 /* 滚动只发生在讲解纸上。页边的老师签和收起按钮留在纸外。 */
 .bk-guide-roll {
   position:relative; width:100%; height:100%; min-width:0; min-height:0;

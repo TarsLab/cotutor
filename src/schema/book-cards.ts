@@ -2,7 +2,7 @@
  * 算式卡、数表和点图的起手题面。只收书上已有的卡片和预印格，不下发配对、排序或空格答案。
  * 乘法表缺角和整表共用格号，卡片的放置、改数、遮盖和揭开分别保留。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
 
 const label = z.string().trim().min(1).max(16);

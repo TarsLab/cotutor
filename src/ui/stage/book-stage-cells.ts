@@ -1,7 +1,7 @@
 /** 课页上能写的格和底部白板。纸面和给老师的窗图共用笔迹变换，收白板时保留孩子自己滚到的位置。 */
 import { overlaps, type Box } from './book-geometry.ts';
 import { el, pathD, TEACHER_INK } from './book-annotations.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bookCellsOf, bookPick, type SceneCell } from '../../chalk/index.ts';
 import { lessonPage } from '../../board/lesson.ts';
 import { CELL_UNIT } from '../../schema/index.ts';
@@ -11,21 +11,33 @@ import { joinEquations, type WritingCell } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { WRITE_INK, WRITE_WIDTH } from './paper-pen.ts';
 import { TIAN } from '../../shared/tian.ts';
-import { type Cam, LOOK_TOP_PX, type BookScene } from './book-stage-scene.ts';
+import { type Cam, LOOK_TOP_PX } from './book-stage-scene.ts';
+import type { BookCanvas, BookContacts, BookDesk, BookScene, BookStageProps } from './book-stage-scene.ts';
 import type { BookCamera } from './book-stage-camera.ts';
 import type { BookPractice } from './book-stage-answers.ts';
 
 // 只有课本上存在待回显的选项原笔才需要解码器。缓存代码，不缓存孩子的记录。
 let optionInk: typeof import('./book-option-ink.ts') | undefined;
 
-export function useBookCells(scene: BookScene, camera: BookCamera, practice: BookPractice, scheduleShot: () => void) {
-  const { readonly, color } = scene.props;
-  const {
-    padCell, view, cam, geo, latest, proseWork, svg, lastHand, setBrowsePaper, setPad, page, geoKey,
-    setPaperPlace
-  } = scene;
-  const { deskHeight, vsize, camTo, clamp, moveTo, screenOf, unpickHere } = camera;
-  const { squares, questions, setWritingCell } = practice;
+export function useBookCells({
+  props: { readonly, color },
+  scene: { geo, latest, page, geoKey },
+  canvas: { view, svg },
+  contacts: { lastHand },
+  desk: { padCell, proseWork, setPad, setPaperPlace },
+  camera: { cam, deskHeight, vsize, camTo, clamp, moveTo, screenOf, unpickHere },
+  practice: { squares, questions, setWritingCell },
+}: {
+  props: Pick<BookStageProps, 'readonly' | 'color'>;
+  scene: Pick<BookScene, 'geo' | 'latest' | 'page' | 'geoKey'>;
+  canvas: Pick<BookCanvas, 'view' | 'svg'>;
+  contacts: Pick<BookContacts, 'lastHand'>;
+  desk: Pick<BookDesk, 'padCell' | 'proseWork' | 'setPad' | 'setPaperPlace'>;
+  camera: Pick<BookCamera, 'cam' | 'deskHeight' | 'vsize' | 'camTo' | 'clamp' | 'moveTo' | 'screenOf'
+    | 'unpickHere'>;
+  practice: Pick<BookPractice, 'squares' | 'questions' | 'setWritingCell'>;
+}, scheduleShot: () => void) {
+  const [browsePaper, setBrowsePaper] = useState(false);
 
   /** 开白板前书停在哪、为露出这一格挪到了哪。收起时书还在挪到的地方就挪回去,孩子自己滚过就不动它 */
   const deskCam = useRef<{ from: Cam; to: Cam }>();
@@ -220,6 +232,7 @@ export function useBookCells(scene: BookScene, camera: BookCamera, practice: Boo
   const cellsRev = useRef(0);
 
   return {
+    browsePaper,
     checkDesk, cellsRev, paintCells, cellsHere, openPad, closePad, nextCell, cellPinyin, leaveDesk, deskCam,
     cellAt, cellHinted, cellHint, cellPressTimer, inProse, cellInk, oralLine, cellPaths, revealCell
   };

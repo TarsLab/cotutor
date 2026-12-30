@@ -1,16 +1,30 @@
 /** 把老师的记号、旧记号、原页笔迹和白纸条按层画在书上。保留没变的节点，避免一句话重复播放落笔动画。 */
 import type { Box } from './book-geometry.ts';
 import { answerType, dotSpots, el, fitTeacherText, pathD, ringPath, seedOf, skeletonEl, slotSkeletons, STRIP_EDGE, STRIP_FILL, stripType, TEACHER_INK, underPath } from './book-annotations.ts';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BOOK_W, KID_INK, KID_INK_WIDTH } from '../../chalk/index.ts';
 import { lessonPage, markFresh } from '../../board/lesson.ts';
 import { paperBox, paperOffset } from '../../board/photo-strip.ts';
 import type { Lesson } from '../../schema/index.ts';
-import { MARK_GONE_MS, type BookScene } from './book-stage-scene.ts';
+import { MARK_GONE_MS } from './book-stage-scene.ts';
+import type { BookCanvas, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
 
-export function useBookLayers(scene: BookScene) {
-  const { past } = scene.props;
-  const { svg, geo, latest, ink, setMarks, sInk, latestStrip, canTurn } = scene;
+export function useBookLayers({
+  props: { past },
+  scene: { geo, latest, latestStrip },
+  canvas: { svg },
+  nav: { canTurn },
+}: {
+  props: Pick<BookStageProps, 'past'>;
+  scene: Pick<BookScene, 'geo' | 'latest' | 'latestStrip'>;
+  canvas: Pick<BookCanvas, 'svg'>;
+  nav: Pick<BookNavigation, 'canTurn'>;
+}) {
+  /** 孩子的笔画(这一页的;页面发来的状态为准,落笔时先在这里画上) */
+  const ink = useRef<[number, number][][]>([]);
+  /** 开着的白纸条上孩子的笔画 */
+  const sInk = useRef<[number, number][][]>([]);
+  const [marks, setMarks] = useState(0);
 
   /** 老师那一层的样子(记号变了,窗里的图要重交) */
   const teacherKey = useRef('');
@@ -154,7 +168,7 @@ export function useBookLayers(scene: BookScene) {
   const canTurnRef = useRef(canTurn);
   canTurnRef.current = canTurn;
 
-  return { teacherKey, stripKeyRef, paintInk, paintTeacher, paintPast, paintStrip, pastRef };
+  return { ink, sInk, marks, teacherKey, stripKeyRef, paintInk, paintTeacher, paintPast, paintStrip, pastRef };
 }
 
 export type BookLayers = ReturnType<typeof useBookLayers>;

@@ -2,7 +2,7 @@
  * 课本原图上可以圈的整组、日历横排和树间路段。装包时核对图框、计数方向和讲解停点。
  * 面板拿到的是书上可点的位置，圈哪几处、按什么顺序圈留给孩子。示范和老师定格共用同一份亮框。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { PermilleBoxSchema, type PermilleBox } from './regions.ts';
 

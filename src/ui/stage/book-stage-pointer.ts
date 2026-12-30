@@ -1,14 +1,18 @@
 /** 课页的指针与滚轮。跟踪第一根手指，笔在纸面上时忽略掌触，收笔才把这一笔交给页面。 */
 import { el, pathD } from './book-annotations.ts';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { BOOK_TOC, KID_INK, KID_INK_WIDTH } from '../../chalk/index.ts';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
 import { LESSON_INK_POINTS, PEN_ASKS } from '../../schema/index.ts';
 import { bookRub } from './book-pencil.ts';
 import { capturePencil, usePencil, usePencilCancel } from './pencil.tsx';
 import { TOC_PRESS_MS, TAP_PX } from './book-stage-scene.ts';
-import type { BookSurface } from './book.tsx';
-import type { BookAnswers } from './book-stage-answers.ts';
+import type { BookCanvas, BookContacts, BookDesk, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookAnswers, BookPractice } from './book-stage-answers.ts';
+import type { BookCells } from './book-stage-cells.ts';
+import type { BookLayers } from './book-stage-layers.ts';
+import type { BookReading } from './book-stage-reading.ts';
 import type { BookTaps } from './book-stage-taps.ts';
 import type { BookCapture } from './book-stage-capture.ts';
 
@@ -17,25 +21,42 @@ const INK_STEP_PX = 2;
 /** 手指按住一个字这么久不挪 = 长按(弹田字格);同 iOS 的长按 */
 const LONG_MS = 500;
 
-export function useBookPointer(surface: BookSurface, answers: BookAnswers, taps: BookTaps, capture: BookCapture) {
-  const { scene, camera, practice, cells, layers, reading } = surface;
-  const { readonly, mousePen, onReader, onEditInk, onStroke, onWipe } = scene.props;
-  const {
-    page, pad, phase, paperN, canMark, visibleSheets, pen, setDrawing, cam, glide, lastHand, readNow,
-    tocNow, touchId, gesture, svg, ink, latestStrip, strip, padCell, geo, open, trail, readPress,
-    readPressTimer, landscape, zoom, readParts, moved, sInk, latest
-  } = scene;
-  const { toScene, unpickHere, camTo, clamp, apply, settled } = camera;
-  const { questions, onExercise } = practice;
-  const { closePad, cellPressTimer, cellAt, cellHint, cellHinted } = cells;
-  const { paintInk, paintStrip } = layers;
-  const {
-    clauseAt, readPressShow, zoneAt, zoneHint, tocGoing, tocPressTimer, tocAt, tocShow, tocShown,
-    zoneHinted, tocTap
-  } = reading;
-  const { focusArea, cancelBookTap } = answers;
-  const { inkHere, longPick, dismissTap, tap, nextHit, fingerTap, fling } = taps;
-  const { recognize, scheduleShot } = capture;
+export function useBookPointer({
+  props: { readonly, mousePen, onReader, onEditInk, onStroke, onWipe },
+  scene: { page, phase, latestStrip, strip, geo, latest },
+  canvas: { svg, landscape },
+  nav: { canMark, readNow, tocNow, open },
+  contacts: { pen, lastHand, touchId, gesture, trail },
+  desk: { pad, padCell },
+  camera: { cam, glide, zoom, moved, toScene, unpickHere, camTo, clamp, apply, settled },
+  practice: { questions, onExercise },
+  cells: { closePad, cellPressTimer, cellAt, cellHint, cellHinted },
+  layers: { ink, sInk, paintInk, paintStrip },
+  reading: { readPress, readPressTimer, readParts, clauseAt, readPressShow, zoneAt, zoneHint, tocGoing,
+    tocPressTimer, tocAt, tocShow, tocShown, zoneHinted, tocTap },
+  answers: { focusArea, cancelBookTap },
+  taps: { inkHere, longPick, dismissTap, tap, nextHit, fingerTap, fling },
+  capture: { paperN, visibleSheets, recognize, scheduleShot },
+}: {
+  props: Pick<BookStageProps, 'readonly' | 'mousePen' | 'onReader' | 'onEditInk' | 'onStroke' | 'onWipe'>;
+  scene: Pick<BookScene, 'page' | 'phase' | 'latestStrip' | 'strip' | 'geo' | 'latest'>;
+  canvas: Pick<BookCanvas, 'svg' | 'landscape'>;
+  nav: Pick<BookNavigation, 'canMark' | 'readNow' | 'tocNow' | 'open'>;
+  contacts: Pick<BookContacts, 'pen' | 'lastHand' | 'touchId' | 'gesture' | 'trail'>;
+  desk: Pick<BookDesk, 'pad' | 'padCell'>;
+  camera: Pick<BookCamera, 'cam' | 'glide' | 'zoom' | 'moved' | 'toScene' | 'unpickHere' | 'camTo' | 'clamp'
+    | 'apply' | 'settled'>;
+  practice: Pick<BookPractice, 'questions' | 'onExercise'>;
+  cells: Pick<BookCells, 'closePad' | 'cellPressTimer' | 'cellAt' | 'cellHint' | 'cellHinted'>;
+  layers: Pick<BookLayers, 'ink' | 'sInk' | 'paintInk' | 'paintStrip'>;
+  reading: Pick<BookReading, 'readPress' | 'readPressTimer' | 'readParts' | 'clauseAt' | 'readPressShow'
+    | 'zoneAt' | 'zoneHint' | 'tocGoing' | 'tocPressTimer' | 'tocAt' | 'tocShow' | 'tocShown'
+    | 'zoneHinted' | 'tocTap'>;
+  answers: Pick<BookAnswers, 'focusArea' | 'cancelBookTap'>;
+  taps: BookTaps;
+  capture: Pick<BookCapture, 'paperN' | 'visibleSheets' | 'recognize' | 'scheduleShot'>;
+}) {
+  const [writing, setDrawing] = useState(false);
 
   /** 长按:到 LONG_MS 还按着没挪就点那个字;fired = 点中了,松手不再算轻点 */
   const longTimer = useRef(0);
@@ -305,6 +326,7 @@ export function useBookPointer(surface: BookSurface, answers: BookAnswers, taps:
   }, [readonly, paintInk, paintStrip, onWipe]);
 
   return {
+    writing,
     notebook, rubClick, pencil, isPen, down, move, up, cancelPen, leave, wheel, original, hasInk,
     originalRestore, wipe, sheetInk
   };

@@ -1,5 +1,5 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
-import { z } from 'zod';
+import * as z from 'zod';
 import { GridStageSchema, LessonStageSchema, PageStageSchema } from './book-stage.ts';
 import { PRACTICE_PHASES, SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';

@@ -12,13 +12,19 @@ import type { PaperPlace } from './book-paper-desk.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import { prosePlaces, type ProseOpen } from './book-prose.tsx';
 import { useProseStore } from './book-prose-progress.ts';
-import { type Cam, type BookScene } from './book-stage-scene.ts';
-import type { BookSurface } from './book.tsx';
+import type { BookContacts, BookDesk, BookScene, BookStageProps, Cam } from './book-stage-scene.ts';
+import type { BookCamera } from './book-stage-camera.ts';
+import type { BookCells } from './book-stage-cells.ts';
 
-export function useBookPractice(scene: BookScene) {
-  const { gridSession, readonly } = scene.props;
-  const { partsReady, page, geo, pad } = scene;
-
+export function useBookPractice({
+  props: { gridSession, readonly },
+  scene: { partsReady, page, geo },
+  desk: { pad },
+}: {
+  props: Pick<BookStageProps, 'gridSession' | 'readonly'>;
+  scene: Pick<BookScene, 'partsReady' | 'page' | 'geo'>;
+  desk: Pick<BookDesk, 'pad'>;
+}) {
   const guides = gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'math' && page.notebook
     ? geo.current?.guides : undefined;
   const practiceZones = geo.current?.practiceZones;
@@ -40,16 +46,28 @@ export function useBookPractice(scene: BookScene) {
 
 export type BookPractice = ReturnType<typeof useBookPractice>;
 
-export function useBookAnswers(surface: BookSurface, scheduleShot: () => void) {
-  const { scene, camera, practice, cells } = surface;
-  const { gridSession, readonly, squarePaused, onSquareFocus, onSquareProgress, onDeskOpen } = scene.props;
-  const {
-    partsReady, page, geo, geoKey, proseWork, pad, setPaperPlace, lastTap, squareFocus, zoom, cam,
-    paperPlace, pen, padCell, paperDesk
-  } = scene;
-  const { moveTo, clamp, pageTop, unpickHere } = camera;
-  const { questions, squares, learning, setLearning, writingCell, setWritingCell, available } = practice;
-  const { cellsHere, openPad, closePad, paintCells, nextCell, cellPinyin, leaveDesk } = cells;
+export function useBookAnswers({
+  props: { gridSession, readonly, squarePaused, onSquareFocus, onSquareProgress, onDeskOpen },
+  scene: { partsReady, page, geo, geoKey },
+  contacts: { lastTap, pen },
+  desk: { proseWork, pad, setPaperPlace, paperPlace, padCell },
+  camera: { squareFocus, zoom, cam, moveTo, clamp, pageTop, unpickHere },
+  practice: { questions, squares, learning, setLearning, writingCell, setWritingCell, available },
+  cells: { cellsHere, openPad, closePad, paintCells, nextCell, cellPinyin, leaveDesk },
+}: {
+  props: Pick<BookStageProps, 'gridSession' | 'readonly' | 'squarePaused' | 'onSquareFocus' | 'onSquareProgress'
+    | 'onDeskOpen'>;
+  scene: Pick<BookScene, 'partsReady' | 'page' | 'geo' | 'geoKey'>;
+  contacts: Pick<BookContacts, 'lastTap' | 'pen'>;
+  desk: Pick<BookDesk, 'proseWork' | 'pad' | 'setPaperPlace' | 'paperPlace' | 'padCell'>;
+  camera: Pick<BookCamera, 'squareFocus' | 'zoom' | 'cam' | 'moveTo' | 'clamp' | 'pageTop' | 'unpickHere'>;
+  practice: Pick<BookPractice, 'questions' | 'squares' | 'learning' | 'setLearning' | 'writingCell'
+    | 'setWritingCell' | 'available'>;
+  cells: Pick<BookCells, 'cellsHere' | 'openPad' | 'closePad' | 'paintCells' | 'nextCell' | 'cellPinyin'
+    | 'leaveDesk'>;
+}, scheduleShot: () => void) {
+  /** 语文答卷的白板开着没有 */
+  const [paperDesk, setPaperDesk] = useState(false);
 
   const beforeExercise = useRef<{ key: string; page: string; cam: Cam; zoom: 1 | 2 }>();
   const proseOn = !!gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'prose';
@@ -261,6 +279,7 @@ export function useBookAnswers(surface: BookSurface, scheduleShot: () => void) {
   };
 
   return {
+    setPaperDesk,
     pendingFollow, closeLesson, focusArea, cancelBookTap, places, openProse, part, selected, squareKey, viewed,
     squareIndexNow, groupEl, generation, area, written, learnNumber, openQuestion, grades, proseStore, proseAt,
     proseOpen, proseQuery, voice, setProseOpen, closeProse, lessonGuide, script, writeHere, attempts,

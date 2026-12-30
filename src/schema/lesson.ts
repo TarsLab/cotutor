@@ -10,7 +10,7 @@ import { sortingButtons } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
 import { riverChoices } from './book-times-tasks.ts';
 import { PermilleBoxSchema } from './regions.ts';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { BookLayout } from './textbook.ts';
 
 /**

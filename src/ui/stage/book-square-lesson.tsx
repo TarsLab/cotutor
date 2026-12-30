@@ -1,5 +1,5 @@
 /**
- * 按本次进入的小问建立回看范围，答卷直接求助时只保留亲手做过的板书。
+ * 点击原图题才取播放器和专用样式。按本次进入的小问建立回看范围，答卷直接求助时只保留亲手做过的板书。
  * 原书勋章按完成空数绘制，与本次示范的临时进度相互独立。
  */
 import { useMemo, useState, type ComponentProps } from 'react';
@@ -7,11 +7,19 @@ import { questionName } from '../../schema/book-division.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
 import { questionAnchor } from '../../schema/book-squares.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { PageGuide } from './book-page-guide.tsx';
+import { moduleLoader } from './book-module.ts';
+import { Waiting } from './book-lesson-waiting.tsx';
 import './book-paper.css';
-import './book-square-lesson.css';
 
-export function SquareLesson({ index, onNext, onReview, ...props }: ComponentProps<typeof PageGuide> & { index: number }) {
+const usePageGuide = moduleLoader(() => import('./book-page-guide.tsx'));
+type PageProps = ComponentProps<typeof import('./book-page-guide.tsx').PageGuide>;
+export function PageGuide(props: PageProps) {
+  const guide = usePageGuide();
+  if (!guide) return <Waiting failed={guide === null} onClose={props.onClose}/>;
+  return <guide.PageGuide {...props}/>;
+}
+
+export function SquareLesson({ index, onNext, onReview, ...props }: PageProps & { index: number }) {
   const [first] = useState(index);
   const starts = bookPlan(props.zone)?.starts;
   const past = useMemo(() => starts?.slice(first, index), [first, index, starts]);

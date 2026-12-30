@@ -2,22 +2,43 @@
 import { tocAreas, type Box } from './book-geometry.ts';
 import { el, TEACHER_INK } from './book-annotations.ts';
 import { useRef } from 'react';
-import { readClauseAt, bookPageAt, sayZoneAt, type SayZone } from '../../chalk/index.ts';
+import { readClauseAt, bookPageAt, sayZoneAt, type SayZone, type ReadPart } from '../../chalk/index.ts';
 import type { StageRead } from './protocol.ts';
-import { SAY_PAD, MARK_GONE_MS, TOC_HOLD_MS, type BookScene } from './book-stage-scene.ts';
+import { SAY_PAD, MARK_GONE_MS, TOC_HOLD_MS } from './book-stage-scene.ts';
+import type { BookCanvas, BookContacts, BookNavigation, BookScene, BookStageProps } from './book-stage-scene.ts';
 import type { BookCamera } from './book-stage-camera.ts';
 import type { BookPractice } from './book-stage-answers.ts';
 import type { BookCells } from './book-stage-cells.ts';
 
-export function useBookReading(scene: BookScene, camera: BookCamera, practice: BookPractice, cells: BookCells) {
-  const { color, onHear, onRead, onOpen } = scene.props;
-  const {
-    readParts, geo, svg, readNow, focusClause, readPress, sayZones, page, readPressTimer, lastHand,
-    tocNow, view
-  } = scene;
-  const { unpickHere, toScene } = camera;
-  const { onExercise } = practice;
-  const { cellAt } = cells;
+export function useBookReading({
+  props: { color, onHear, onRead, onOpen },
+  scene: { geo, page },
+  canvas: { svg, view },
+  nav: { readNow, tocNow },
+  contacts: { lastHand },
+  camera: { unpickHere, toScene },
+  practice: { onExercise },
+  cells: { cellAt },
+}: {
+  props: Pick<BookStageProps, 'color' | 'onHear' | 'onRead' | 'onOpen'>;
+  scene: Pick<BookScene, 'geo' | 'page'>;
+  canvas: Pick<BookCanvas, 'svg' | 'view'>;
+  nav: Pick<BookNavigation, 'readNow' | 'tocNow'>;
+  contacts: Pick<BookContacts, 'lastHand'>;
+  camera: Pick<BookCamera, 'unpickHere' | 'toScene'>;
+  practice: Pick<BookPractice, 'onExercise'>;
+  cells: Pick<BookCells, 'cellAt'>;
+}) {
+  /** 这一课写了念法的块(场景坐标;分块拉下来才有) */
+  const sayZones = useRef<SayZone[]>([]);
+  /** 这一课点读的几块(场景坐标;文字层拉下来才有);手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
+  const readParts = useRef<ReadPart[]>([]);
+  // 语文正文、园地题和三张字词表只亮正在念的一截。汉语拼音仍保留整块预览。
+  const focusClause = (part: ReadPart) => page?.kind === 'book' && page.layout === 'prose' && part.info.list !== '汉语拼音';
+  const readPress = useRef<{ k: number; s: number } | null>(null);
+  const readPressTimer = useRef(0);
+  /** 上回窗跟到的那一句(k.s);换了句才考虑挪窗 */
+  const readPrevK = useRef('');
 
   const readPainted = useRef('');
 
@@ -151,6 +172,7 @@ export function useBookReading(scene: BookScene, camera: BookCamera, practice: B
   };
 
   return {
+    readParts, focusClause, sayZones, readPress, readPressTimer, readPrevK,
     paintRead, tocShow, speakingBoxes, readPressShow, zoneHinted, zoneHint, clauseAt, readTap, zoneAt, zoneTap,
     tocGoing, tocPressTimer, tocAt, tocShown, tocTap
   };

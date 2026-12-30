@@ -1,24 +1,5 @@
 /* 原图练习。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
-.bk-page-guide {
-  position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
-  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
-  padding-bottom:calc(10px + env(safe-area-inset-bottom));
-}
 .bk-page-guide[data-illustration="fact"] { top:64px; }
-.bk-page-exit {
-  position:absolute; right:16px; top:5px; width:44px; height:44px; border:none; border-radius:50%;
-  display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;
-}
-.bk-page-art {
-  display:flex; align-items:center; justify-content:center; flex-direction:column;
-  width:min(76vw, 760px); max-width:100%; height:100%; padding:0; gap:clamp(12px,3vh,28px);
-  background:none; color:#183e48; border:0; opacity:1; white-space:nowrap; touch-action:none;
-  font:600 clamp(22px, 4.2vw, 36px)/1.35 -apple-system, sans-serif; font-variant-numeric:tabular-nums;
-  -webkit-tap-highlight-color:transparent;
-}
-.bk-page-art:disabled { opacity:1; -webkit-text-fill-color:currentColor; }
-.bk-page-art > * { pointer-events:none; }
-.bk-page-art > svg { overflow:visible; }
 .bk-page-equation { display:block; color:#145e6d; }
 .bk-page-equation > span { display:block; }
 .bk-page-equation b { color:#ac4709; font-weight:inherit; }
@@ -26,13 +7,7 @@
 .bk-page-dots { width:100%; height:min(45vh, 388px); }
 .bk-page-line { width:100%; height:min(31vh, 230px); }
 .bk-page-caption { font:500 clamp(18px, 3.4vw, 28px)/1.3 'Kaiti SC',STKaiti,serif; }
-.bk-page-guide[data-paused=true] * { animation-play-state:paused !important; }
-@media (max-width:540px) {
-  .bk-page-art { width:90vw; }
-}
 @media (max-height:550px) {
-  .bk-page-guide { padding:0; }
-  .bk-page-art { gap:5px; font-size:clamp(18px,5vh,26px); }
   .bk-page-dots, .bk-page-line { height:calc(65vh - 100px); }
   .bk-page-caption { font-size:16px; }
 }

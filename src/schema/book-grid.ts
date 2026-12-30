@@ -2,7 +2,7 @@
  * 随书教具只在主讲法的小问起点声明。按本段演示核对能动的排或拼块，供装包检查、课本摘要和老师备课共用。
  * 对孩子只公开原图和操作所需的部分。切拼的转法、落点和目标区域留在讲稿里。
  */
-import { z } from 'zod';
+import * as z from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 
 type Grid = NonNullable<BookExplanation['grids']>[string];

@@ -13,26 +13,29 @@ import { paperLoader, type LoadPaper } from './book-paper-load.ts';
 import { pageGuides } from './book-page-guides.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 
-const docs = new Map<string, Promise<Pdfjs.PDFDocumentProxy>>();
+const docs = new Map<string, { doc: Promise<Pdfjs.PDFDocumentProxy>; lifetime: AbortController }>();
 // 离开舞台时 iframe 可能还在等浏览器回收。让 PDF.js 先丢掉解码图、绘图指令和后台任务。
 // 进浏览器往返缓存时整个舞台会原样恢复，不能在这里拆掉它正在用的文档。
 function closeBooks(event: PageTransitionEvent) {
   if (event.persisted) return;
   window.removeEventListener('pagehide', closeBooks);
-  for (const pending of docs.values()) void pending.then(doc => doc.loadingTask.destroy()).catch(() => {});
+  for (const { lifetime } of docs.values()) lifetime.abort();
   docs.clear();
 }
 
 /** 一本 PDF 只开一次(老师换一课、换一张卡都还是它);分段取,只拉要画的那几页 */
 export function openDoc(url: string): Promise<Pdfjs.PDFDocumentProxy> {
-  let d = docs.get(url);
-  if (!d) {
-    if (!docs.size) window.addEventListener('pagehide', closeBooks);
-    d = openPdf(url);
-    docs.set(url, d);
-    d.catch(() => { if (docs.get(url) === d) docs.delete(url); });
-  }
-  return d;
+  const existing = docs.get(url);
+  if (existing) return existing.doc;
+  if (!docs.size) window.addEventListener('pagehide', closeBooks);
+  const lifetime = new AbortController();
+  const doc = openPdf(url, lifetime.signal);
+  docs.set(url, { doc, lifetime });
+  doc.catch(() => {
+    lifetime.abort();
+    if (docs.get(url)?.doc === doc) docs.delete(url);
+  });
+  return doc;
 }
 
 export interface PageMaterial {

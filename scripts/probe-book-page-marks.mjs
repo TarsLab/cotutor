@@ -54,13 +54,16 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     const stage = page.frameLocator('#st-frame');
     const view = stage.locator('.bk-view');
     const settle = () => view.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const book = page.locator('#home:not([inert]) .pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]');
     async function enter() {
-      const received = page.waitForResponse(r => {
-        const url = new URL(r.url());
-        return url.pathname === '/api/kid/textbook/lines' && url.searchParams.get('summary') === '1';
-      });
-      await page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]').tap();
-      const { pages, activities } = await (await received).json();
+      const [received] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === '/api/kid/textbook/lines' && url.searchParams.get('summary') === '1';
+        }),
+        book.tap(),
+      ]);
+      const { pages, activities } = await received.json();
       for (const zone of zones) assert.deepEqual(activities[zone].marks, plans[zone].marks, zone);
       await stage.locator('.bk-board[data-phase="ready"]').waitFor();
 
@@ -73,6 +76,31 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     }
     await page.goto(service.base);
     await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+    if (inspect === multiplication) {
+      // 课页 PDF 首段尚未返回就退回首页，必须能重新打开同一册。
+      const first = Promise.withResolvers();
+      const pattern = '**/api/kid/textbook/pdf?*';
+      const hold = route => {
+        if (!route.request().frame().parentFrame()) return route.continue();
+        first.resolve(route);
+      };
+      await page.route(pattern, hold);
+      await book.tap();
+      const route = await first.promise;
+      // 退出后首页会重新取书架。等新书架落到页面上，避免在替换按钮时点中旧节点。
+      const [home, leave] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/kid/home'),
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/kid/leave'),
+        page.locator('#st-x').tap(),
+      ]);
+      await page.locator('#st-frame').waitFor({ state: 'detached' });
+      await route.abort('aborted');
+      await page.unroute(pattern, hold);
+      await Promise.all([home.finished(), leave.finished()]);
+      await book.waitFor();
+      assert.deepEqual(tools, []);
+      console.log('WebKit 在 PDF 首段到达前退出，重进同册');
+    }
     const pages = await enter();
     await inspect({ pack, plans, page, stage, view, center, enter, pages, settle, tools });
     assert.deepEqual(errors, []);

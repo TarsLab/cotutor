@@ -27,14 +27,18 @@ export function loadLib(): Promise<Lib> {
 }
 
 /** 开一本 PDF 的那一趟(关掉它 = 关掉这本):分段取,只拉要画的那几页 */
-async function pdfTask(url: string): Promise<Pdfjs.PDFDocumentLoadingTask> {
+async function pdfTask(url: string, signal?: AbortSignal): Promise<Pdfjs.PDFDocumentLoadingTask> {
   const lib = await loadLib();
-  return lib.getDocument({ url, cMapUrl: `${PDF_BASE}cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDF_BASE}standard_fonts/`, wasmUrl: `${PDF_BASE}wasm/`, rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true });
+  signal?.throwIfAborted();
+  const task = lib.getDocument({ url, cMapUrl: `${PDF_BASE}cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDF_BASE}standard_fonts/`, wasmUrl: `${PDF_BASE}wasm/`, rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true });
+  // 分段加载途中退课也要关掉请求和 Worker，不能等文档就绪再取 loadingTask。
+  signal?.addEventListener('abort', () => { void task.destroy().catch(() => {}); }, { once: true });
+  return task;
 }
 
 /** 开一本 PDF(舞台开着就一直留着) */
-export async function openPdf(url: string): Promise<Pdfjs.PDFDocumentProxy> {
-  return (await pdfTask(url)).promise;
+export async function openPdf(url: string, signal?: AbortSignal): Promise<Pdfjs.PDFDocumentProxy> {
+  return (await pdfTask(url, signal)).promise;
 }
 
 /** 封面的长边(首页的卡一两百像素宽,按 2 倍屏;服务端收的上限在 src/memory/textbook-cover.ts) */

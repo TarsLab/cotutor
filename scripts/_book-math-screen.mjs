@@ -1,12 +1,13 @@
 /**
- * 整册逐问数学的浏览器探针。用与舞台相同的题号、铅笔、作答区和教具，按页测中心是否互相挡住。
+ * 整册数学答卷的浏览器探针。用与舞台相同的题号、铅笔、作答区和教具，按页测中心是否互相挡住。
  * 本地用白画布提供裁图所需的尺寸，书中图片内容须另对原件复查。
  */
 import { createElement as h } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { bindBookActivities, bookPlan } from '../src/schema/book-activity.ts';
-import { pageParts } from '../src/schema/book-squares.ts';
+import { paperFieldIds } from '../src/schema/book-operations.ts';
+import { pageGroups, pageParts } from '../src/schema/book-squares.ts';
 import { PageMarks } from '../src/ui/stage/book-practice-page.tsx';
 import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
 import '../src/ui/stage/book-page-pad.css';
@@ -23,7 +24,8 @@ const crop = document.createElement('canvas');
 const sy = Math.SQRT2;
 crop.width = 1000; crop.height = Math.round(crop.width*sy);
 let lessons, grades, files;
-const preview = async ({id, known}) => {
+const preview = approved => async ({id, known, mode, slot, start}) => {
+  if (approved && (mode!=='answer' || slot!=='answer' || approved[start]!==id)) throw Error('该行未授权 '+id);
   const file = files?.[id];
   if (!file) throw Error('没有公开脚本 ' + id);
   return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
@@ -72,14 +74,14 @@ function markers(page, questions, errors) {
   return buttons.length;
 }
 
-async function paper({id:zone,sizes},errors,handIn) {
+async function paper({id:zone,sizes,approved},errors,handIn) {
   const plan = bookPlan(zone);
   if (!plan.groups.length) return 0;
-  const groups = plan.groups.map(g=>g.map(k=>plan.page+'.'+k));
+  const groups = pageGroups(zone).map(g=>g.map(k=>plan.page+'.'+k));
   const cells = new Map(groups.flat().map(id=>[id,{ id, kind:'blank', box:[20,50,70,80] }]));
   const view=h(LessonPaper,{key:zone,zone,groups,cells,grade:grades[zone],sy,crop,browse:true,start:groups[0][0],sizes});
-  render(files ? h(BookResources,{preview},view) : view);
-  const expected=plan.parts.filter(p=>p.sheet.id).length;
+  render(files ? h(BookResources,{preview:preview(approved)},view) : view);
+  const expected=plan.paper?.rows.length ?? plan.parts.filter(p=>p.sheet.id).length;
   if (expected) {
     if(!files) throw Error('随书答卷的排版检查需要公开脚本');
     const until=performance.now()+5000;
@@ -91,11 +93,13 @@ async function paper({id:zone,sizes},errors,handIn) {
   }
   const paper=mount.querySelector('.bk-lesson-paper'), container=paper.querySelector('.bk-lesson-question');
   const marked=new Set([...paper.querySelectorAll('[data-cell],[data-paper-cell]')].map(el=>el.dataset.cell??el.dataset.paperCell));
-  for (const cell of cells.keys()) if (!marked.has(cell)) errors.push(zone+' 缺少作答位置 '+cell);
+  // 原笔操作有的只交记录，有的共用一幅交卷图。按真实交卷流程检查应拍摄的格。
+  const ids=plan.paper ? paperFieldIds(zone,groups) : groups.flat();
+  for (const cell of ids??[]) if (!marked.has(cell)) errors.push(zone+' 缺少作答位置 '+cell);
   // 交卷图还会跳过导航栏。DOM 里能找到的格子也得进图，整题每格有且仅有一个位置。
-  if (handIn) try {
-    const {fields}=HandInPaperSchema.parse(capturePaper(paper,groups.flat()));
-    if (fields.length!==cells.size || new Set(fields.map(f=>f.box.join(','))).size!==cells.size)
+  if (handIn && ids) try {
+    const {fields}=HandInPaperSchema.parse(capturePaper(paper,ids));
+    if (fields.length!==ids.length || new Set(fields.map(f=>f.box.join(','))).size!==ids.length)
       errors.push(zone+' 交卷图中作答框缺失或重合');
   } catch (e) { errors.push(zone+' '+e.message); }
   for (const left of [false,true]) {

@@ -2,8 +2,13 @@
 import type { PackedZone, ZonePack } from './zone-pack.ts';
 
 export const SHEET_MIN_VERSION = '0.6.32';
+export const INDEPENDENT_MIN_VERSION = '0.6.33';
 
 export function packAnswerMinimum(packs: readonly ZonePack[]) {
+  function hasPaper(zone: PackedZone): boolean {
+    return !!zone.teacher?.paper || !!zone.children?.some(hasPaper);
+  }
+  if (packs.some(pack => pack.content.pages.some(page => page.zones.some(hasPaper)))) return INDEPENDENT_MIN_VERSION;
   function hasSheet(zone: PackedZone): boolean {
     return zone.teacher?.activity?.layout === 'mathLesson' || !!zone.children?.some(hasSheet);
   }

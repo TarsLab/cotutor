@@ -78,7 +78,11 @@ function question(tool: ExploreTool) {
   };
 }
 function compile(q: ReturnType<typeof question>) {
-  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify(q) }]).content).pages as ZonePage[];
+  const paper = q.activity.groups.length ? { v: 1, rows: q.activity.groups.map(cells => ({
+    cells, prompt: '装水果', lines: 1, blanks: cells.map(() => ({ label: '填写', kind: 'digits' })),
+    sheet: { v: 1, id: 'sheet-collect', params: {} },
+  })) } : undefined;
+  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify({ ...q, paper }) }]).content).pages as ZonePage[];
 }
 const changed = question({ ...column, total: 37 });
 assert.throws(() => compile(changed), /试商/);

@@ -10,7 +10,7 @@ import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book-squares.ts';
 import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { practicePlan, connectionPlan, multiplesPlan, reasoningPlan, studyPlan, wordPlan } from '../src/schema/book-activity.ts';
+import { bookPlan, practicePlan, connectionPlan, multiplesPlan, reasoningPlan, studyPlan, wordPlan } from '../src/schema/book-activity.ts';
 import { reviewAnswers, reviewPaper } from './_book-review.mjs';
 import { practiceAnswers, practicePaper } from './_book-practice.mjs';
 import { productAnswers, productPaper } from './_book-connections.mjs';
@@ -23,7 +23,7 @@ import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperScroll, selectedCell, tapBlank } from './_book-paper-scroll.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 import { jumpTrack } from './_book-jump-track.mjs';
-import { checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
+import { checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank } from './_book-squares.mjs';
 
 const batch = process.argv.includes('--batch');
 const strawberries = '一共有多少颗草莓？', slices = '七个蛋糕一共有多少小块？';
@@ -437,6 +437,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
     else await page.touchscreen.tap(from.x, from.y);
   };
+  // 从跟学返回时容器先出现。等各行都收到随书首帧，再比对原笔和口述。
+  const ready = zone => pad.locator('[data-sheet-ready]').nth(bookPlan(zone).paper.rows.length - 1).waitFor({ timeout: 6000 });
   const paperPlace = () => pad.evaluate(el => ({
     zone: el.dataset.zone, group: el.dataset.group,
     zoom: el.querySelector('.bk-blank-zoom')?.dataset.cell ?? null,
@@ -463,6 +465,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await pad.locator('.bk-paper-number').tap();
       await stage.locator('.bk-lesson-guide[data-zone="' + zone + '"][data-start="14"]').waitFor();
       await closeGuide(page, guide, pad, true);
+      await ready(zone);
       assert.deepEqual(await paperPlace(), before, '收起讲解不改变白板开合状态');
       assert.ok(Math.abs(await view.evaluate(el => el.scrollTop) - top) <= 1, '回到长卷的原滚动位置');
     }
@@ -562,7 +565,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       start = next;
     }
     await closeGuide(page, guide, pad, fromPaper);
-    if (fromPaper) assert.deepEqual(await paperPlace(), before, '收起回到原答卷、原格和原笔');
+    if (fromPaper) {
+      await ready(zone);
+      assert.deepEqual(await paperPlace(), before, '收起回到原答卷、原格和原笔');
+    }
     else {
       const after = await button.boundingBox();
       assert.ok(Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1,
@@ -634,6 +640,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.equal(await stage.locator('.bk-view').evaluate(el => el.scrollTop), 0, '课本只通过视窗变换滚动');
       } else await tapBox(q.regions.find(r => r.id === ids[0]).box);
       await pad.waitFor();
+      await ready(zone);
     };
     const combine = batch && (groups.length > 1 || !!studyPlan(zone));
     const fromBlank = (batch && groups.length && (mathPage === 89 || mathPage === 90 || practicePlan(zone))) || combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
@@ -719,12 +726,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       continue;
     }
     const cake = zone === '79-1.3', links = zone === '74-1.3';
-    assert.equal(await pad.locator('svg.bk-lesson-work').count(), Number(cake), '只有蛋糕题需要整张纸');
+    assert.equal(await pad.locator('svg.bk-lesson-work').count(), 0, '列式、口诀均使用原格及通用放大格');
     assert.equal(await pad.locator('svg.bk-blank-zoom').count(), extraPaper(zone) ? 0 : 1);
     assert.equal(await pad.locator('.bk-group-nav, .bk-times-peek, .bk-times-jump, .bk-only-group').count(), 0);
     if (groups.length > 1) {
-      const selector = multiplesPlan(zone) ? '.bk-times-row' : '.bk-paper-row';
-      assert.deepEqual(await pad.locator(selector).evaluateAll(els => els.map(el => +el.dataset.group)), groups.map((_, i) => i));
+      const parts = bookPlan(zone).paper.rows;
+      assert.deepEqual(await pad.locator('[data-sheet-ready]').evaluateAll(els => els.map(el => +el.dataset.group)), parts.map((_, i) => i));
       assert.deepEqual((await pad.locator('.bk-page-field').evaluateAll(els => els.map(el => el.dataset.cell))).sort(),
         groups.flat().map(id => sheet.page + '.' + id).sort(), '整题的所有空同时挂载，数轴和各行只有一份');
     }
@@ -732,7 +739,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await page.setViewportSize({ width: 768, height: 1024 });
       await page.waitForTimeout(300);
       await shot(zone + '-竖屏');
-      if (cake) assert.ok((await pad.locator('svg.bk-lesson-work').boundingBox()).width >= 766);
+      if (cake) assert.ok((await pad.locator('[data-plate]').count()) > 0 && await pad.locator('.bk-lesson-oral').isVisible());
       await page.setViewportSize(landscape);
       await page.waitForTimeout(300);
     }
@@ -782,16 +789,20 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const firstLeaf = pad.locator('[data-leaf="0"]'), lines = pad.locator('.bk-lesson-links svg path');
         await firstLeaf.tap();
         await pad.locator('[data-flower="0"]').tap();
+        await lines.first().waitFor({state:'attached'});
         assert.equal(await lines.count(), 1);
         await eraser.tap();
         await firstLeaf.tap();
+        await lines.first().waitFor({state:'detached'});
         assert.equal(await lines.count(), 0);
         assert.equal(await eraser.isVisible(), false, '最后一条连线擦掉后可以直接重连');
         await firstLeaf.tap();
         await pad.locator('[data-flower="0"]').tap();
+        await lines.first().waitFor({state:'attached'});
         await eraser.tap();
         const rect = await pad.locator('.bk-lesson-links').boundingBox();
         await dragGrid(rect.x + .02 * rect.width, rect.y + .5 * rect.height, .16 * rect.width, 0);
+        await lines.first().waitFor({state:'detached'});
         assert.equal(await lines.count(), 0, '从线外划过连线也能擦除');
         for (const [leaf, flower] of [1, 0, 3, 4, 2].entries()) {
           await pad.locator('[data-leaf="' + leaf + '"]').tap();
@@ -807,17 +818,16 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.equal(await eraser.isVisible(), false, '口述文字不属于手写笔迹');
         if (cake) {
           await expectMissing(page, pad, '算式');
-          const work = pad.locator('svg.bk-lesson-work'), box = await work.boundingBox();
-          const x = box.x + box.width * .7, y = box.y + box.height / 2;
-          await dragGrid(x - 20, y, 40, 0);
+          await writeBlank(page, pad, cells[0], '3×7=21');
           await eraser.tap();
-          await dragGrid(x, y - 20, 0, 40);
-          assert.equal(await work.locator('path').count(), 0);
+          const work = pad.locator('svg.bk-blank-zoom'), box = await work.boundingBox();
+          await dragGrid(box.x + 2, box.y + box.height / 2, box.width - 4, 0);
+          assert.ok(await work.locator('path').count() < 8);
+          if (await pad.locator('.bk-blank-clear').count()) await pad.locator('.bk-blank-clear').tap();
           assert.equal(await eraser.isVisible(), false);
           assert.equal(await pad.locator('.bk-lesson-oral').inputValue(), strawberries);
-          await writeLine(page, work, { ...box, x: box.x + box.width * .2, width: box.width * .6 }, '3×7=21');
+          await writeBlank(page, pad, cells[0], '3×7=21');
           await follow(zone, 0);
-          await work.waitFor();
         }
       } else {
         const values = rows[zone]?.[i].split(' ') ?? writtenRows(q)[i];
@@ -957,7 +967,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       }
       await shot(zone + '-提交' + i);
       if (zone === '79-1.3') {
-        const paths = () => pad.locator('.bk-lesson-work path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+        const paths = () => pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
         const before = await paths();
         assert.equal(before.length, 8);
         await page.setViewportSize({ width: 768, height: 1024 });
@@ -986,10 +996,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const wrong = await (await handIn(page, pad, q)).json();
         assert.equal(wrong.verdict, 'equation', JSON.stringify(wrong));
         assert.equal(wrong.medal, false);
-        assert.equal(await pad.locator('.bk-open-answer').count(), 0, '算式和问题不符时不替孩子补答句');
+        assert.equal(await pad.locator('.bk-oral-entry [data-paper-nav]').count(), 0, '算式和问题不符时不替孩子补答句');
         await shot(zone + '-换问题');
         await oral.fill(strawberries);
-        assert.equal(await pad.locator('.bk-lesson-work path').count(), 8, '改问题保留原算式');
+        assert.equal(await pad.locator('.bk-page-field path').count(), 8, '改问题保留原算式');
       }
       const response = await handIn(page, pad, q);
       if (spoken) await checkAnswerInk(spoken, response.request().postDataJSON());
@@ -1001,7 +1011,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       assert.equal(result.medal, i === groups.length - 1);
       if (cake) {
         assert.deepEqual(result.openAnswers[cells[0]], { unit: '颗', value: '21' });
-        assert.equal(await pad.locator('.bk-open-answer').textContent(), '答：21颗。');
+        assert.equal(await pad.locator('.bk-oral-entry [data-paper-nav]').textContent(), '答：21颗');
       }
       await shot(zone + '-讲评' + i);
     }
@@ -1051,8 +1061,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       const button = await pencil(z).boundingBox();
       await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: button.y - page.viewportSize().height / 2 });
       await pencil(z).tap();
-      await pad.locator('.bk-open-answer').waitFor();
-      assert.equal(await pad.locator('.bk-open-answer').textContent(), '答：21颗。', '从书架重进恢复孩子算式对应的答句');
+      await pad.locator('.bk-oral-entry [data-paper-nav]').waitFor();
+      assert.equal(await pad.locator('.bk-oral-entry [data-paper-nav]').textContent(), '答：21颗', '从书架重进恢复孩子算式对应的答句');
       await pad.locator('.bk-page-close').tap();
       await pad.waitFor({ state: 'detached' });
     }

@@ -1,6 +1,5 @@
 /**
- * 琴键题。跟做和手写共用题干和琴键，数过的量逐步拼成算式。
- * 答卷只取未标数的琴键，留给孩子在图上自己做记号。
+ * 琴键跟学示范。数过的量逐步拼成算式，回看只画本步的预印笔画。
  */
 import { count as groupCount } from '../../schema/book-lesson-story.ts';
 import { illustrationPlan } from '../../schema/book-illustration.ts';
@@ -8,6 +7,7 @@ import type { Keyboard as Keys } from '../../schema/book-figure-material.ts';
 import type { PageFrame } from '../../schema/book-page-steps.ts';
 import { keyboardSize, type PageSwipe } from './book-page-gesture.ts';
 import { TouchCue } from './book-touch-cue.tsx';
+import type { BookInk } from '../../schema/index.ts';
 import './book-piano.css';
 
 type Lesson = { frame: PageFrame; fraction: number; hint?: PageSwipe };
@@ -42,20 +42,17 @@ function Keyboard({ octaves, keyboard, all, countingBlack, count, hint, expandin
   </svg>;
 }
 
-export function PianoHeading({ zone, paper, onGuide, medal }: { zone: string; paper?: boolean; onGuide?(): void; medal?: boolean }) {
+function PianoHeading({ zone, paper }: { zone: string; paper?: boolean }) {
   const { heading, badge } = illustrationPlan(zone)!;
   return (
     <span className="bk-piano-question">
-      {onGuide
-        ? <button type="button" className="bk-paper-number" data-medal={medal} onClick={onGuide}
-            aria-label={'第 ' + badge + ' 题，' + (medal ? '已获得勋章，' : '') + '跟着老师学'}>{badge}</button>
-        : <span className={paper ? 'bk-paper-number' : 'bk-piano-number'}>{badge}</span>}
+      <span className={paper ? 'bk-paper-number' : 'bk-piano-number'}>{badge}</span>
       <span>{heading.replace('。', '。\n').trim()}</span>
     </span>
   );
 }
 
-export function PaperKeys({ zone }: { zone: string }) {
+function PaperKeys({ zone }: { zone: string }) {
   const plan = illustrationPlan(zone);
   if (plan?.task !== 'keys') return null;
   return <Keyboard octaves={plan.diagram.octaves} keyboard={plan.material} all countingBlack={false} count={0} expanding={false} paper/>;
@@ -99,4 +96,30 @@ export function Piano({ zone, octaves, keyboard, frame, fraction: swipe, hint }:
       })}
     </span>
   </span>;
+}
+
+/** 跟学示范的分步笔画。独立答卷按随书程序加载，不能把孩子的答案传回示范。 */
+export function PianoExample({ zone, work, answers, marks = [] }: {
+  zone: string; work: BookInk['ink']; answers: BookInk['ink'][]; marks?: BookInk['ink'];
+}) {
+  function area(name: string, strokes: BookInk['ink'], height: number, width: number, color = '#4a5260') {
+    return <svg className={name} aria-hidden="true" viewBox={'0 0 1000 ' + height}>
+      {strokes.map((stroke, i) => <path key={i} d={'M' + stroke.join('L')}
+        stroke={color} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round"/>)}
+    </svg>;
+  }
+  return <div className="bk-piano-paper">
+    <div className="bk-piano-stem">
+      <PianoHeading zone={zone} paper/>
+      <div className="bk-piano-keys">
+        <PaperKeys zone={zone}/>
+        {area('bk-piano-marks', marks, 193, 4, '#b74c1e')}
+      </div>
+    </div>
+    {area('bk-piano-work', work, 360, 6)}
+    <div className="bk-piano-answer">
+      答：有{area('bk-page-field', answers[0], 480, 23)}个白键，
+      {area('bk-page-field', answers[1], 480, 23)}个黑键。
+    </div>
+  </div>;
 }

@@ -1,0 +1,50 @@
+/** 用二上全册验证孩子端首屏。逐格核对序号、原笔分类、口述配对和跟学入口，题材里的批改列不能随原页下发。 */
+import assert from 'node:assert/strict';
+import { activities } from './_book-current.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { kidActivity, kidPracticeSummary } from '../src/runtime/journal/book-kid-summary.ts';
+import { answerKind, hasQuestionPair, attachedCell, type BookActivities } from '../src/schema/book-activity.ts';
+import { pageCellNames } from '../src/schema/book-reasoning.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { questionName } from '../src/schema/book-division.ts';
+import { pageGroups, pageParts, paperNotes } from '../src/schema/book-squares.ts';
+import { operationCell, paperFieldIds } from '../src/schema/book-operations.ts';
+
+assert.deepEqual(kidPracticeSummary([]).activities, {});
+const sent = Object.fromEntries(Object.entries(activities).map(([zone, plan]) => [zone, kidActivity(plan)]));
+// 课页经 JSON 传输，原页逻辑看到的只有投影后的列，不能回退读取服务端原件。
+const kid: BookActivities = JSON.parse(JSON.stringify(sent));
+function inspect(plans: BookActivities, zone: string) {
+  return withBookActivities(plans, () => {
+    const p = plans[zone], groups = pageGroups(zone);
+    return {
+      name: questionName(zone), printed: pageCellNames(p), notes: paperNotes(zone),
+      starts: p.starts.map(start => nextGuideStart(zone, start)), parts: pageParts(zone), groups,
+      fields: paperFieldIds(zone, groups), pair: hasQuestionPair(zone),
+      cells: p.groups.flat().map(id => {
+        const cell = p.page + '.' + id;
+        return [answerKind(zone, cell), attachedCell(zone, cell), hasQuestionPair(zone, cell), operationCell(zone, id)];
+      }),
+    };
+  });
+}
+
+let papers = 0, cells = 0;
+for (const [id, p] of Object.entries(activities)) {
+  assert.deepEqual(inspect(kid, id), inspect(activities, id), id + ' 原页定位或格型变化');
+  const { paper, ...outline } = kid[id];
+  assert.deepEqual(paper, p.paper, id + ' 公开卷面变化');
+  assert.doesNotMatch(JSON.stringify(outline), /"(?:aliases|example|examples|exclude|target|rooms|bins|pencilCm|knifeCm|answers|operationRules)":/, id);
+  if (paper) papers++;
+  cells += p.groups.flat().length;
+}
+assert.equal(papers, 233);
+assert.equal(cells, 1637);
+for (const id of ['98-1', '95-2', '7-1.1', '11-2']) {
+  const p = kid[id];
+  assert.ok(p);
+  assert.deepEqual('material' in p ? p.material : {}, {}, id + ' 不需要示范分类或答案');
+}
+const cars = kid['98-2'];
+assert.ok(cars.layout === 'practice' && cars.task === 'cars');
+assert.ok(cars.material.headings.length && cars.material.headings.every(x => !x));

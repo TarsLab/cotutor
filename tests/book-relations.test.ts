@@ -13,7 +13,7 @@ import { printedCells } from '../src/schema/book-reasoning.ts';
 import { pageParts, pageZones, questionUnit } from '../src/schema/book-squares.ts';
 
 function change(zone: string, model: unknown) {
-  const { page, kind, method, starts, ...activity } = relationPlan(zone)!;
+  const { page, kind, method, starts, paper: _paper, ...activity } = relationPlan(zone)!;
   return GuideActivitySchema.safeParse({ ...activity, model });
 }
 for (const model of [

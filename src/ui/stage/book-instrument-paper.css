@@ -4,7 +4,7 @@
 .bk-math-prompt { display:flex; gap:.55em; align-items:baseline; line-height:1.55; text-align:start; }
 .bk-math-index { color:#127769; font:600 .8em/1.5 system-ui,sans-serif; min-width:1.55em;
   background:#e3f3ec; text-align:center; border-radius:50%; }
-.bk-math-paper .bk-lesson-crop { display:block; width:auto; height:auto; max-width:100%; max-height:33vh; margin:.45em auto; object-fit:contain; }
+.bk-math-paper .bk-lesson-crop:not(.bk-lesson-picture > *) { display:block; width:auto; height:auto; max-width:100%; max-height:33vh; margin:.45em auto; object-fit:contain; }
 .bk-math-fields,.bk-math-field,.bk-math-options { display:flex; flex-wrap:wrap; align-items:center; gap:.38em; }
 .bk-math-fields { gap:.5em 1em; margin:.45em 0 0; justify-content:space-evenly; }
 .bk-math-field { max-width:100%; justify-content:center; }

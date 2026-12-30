@@ -2,6 +2,7 @@
  * 给表内乘法每个题型换题号、格名和条件。预期答案单列，不能由生产代码或旧示范生成。
  * 同一版式的变题须能编译、画图、独立判题，换条件后不能沿用旧稿的板书。
  */
+import { handwritingPaper } from './_book-independent.ts';
 import assert from 'node:assert/strict';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkTimes, checkTimesMove, timesAnswers, timesProblem } from '../src/runtime/journal/book-times-grade.ts';
@@ -107,10 +108,11 @@ for (const [zone, original] of Object.entries(activities)) {
   const p = structuredClone(original), id = '变题-' + p.task;
   p.page = 108;
   p.groups = p.groups.map((row, i) => row.map((_, j) => p.task + i + '-' + j));
+  if (p.groups.length) p.paper = handwritingPaper(p.groups);
   const [patch, text, answerUnits] = changed[p.task];
   Object.assign(p.material, patch);
   assert.notDeepEqual(p.material, original.material, id);
-  const { page, kind, starts, method, ...a } = p;
+  const { page, kind, starts, method, paper: _paper, ...a } = p;
   const source = { ...a, answerUnits };
   assert.ok(GuideActivitySchema.safeParse(source).success, id);
   for (const [k, v] of Object.entries(a.material)) {

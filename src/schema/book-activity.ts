@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import { shopLayout, shopping } from './book-shop.ts';
+import type { IndependentPaper } from './book-independent.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
@@ -16,6 +17,7 @@ import { printedProductCount } from './book-connections.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
+  paper?: IndependentPaper;
   page: number; kind: 'problem' | 'example' | 'column' | 'figure' | 'group' | 'note' | 'table' | 'bubble'; method: string; starts: number[];
 };
 export type BookActivities = Readonly<Record<string, CompiledActivity>>;

@@ -32,7 +32,7 @@ assert.deepEqual(otherPlan.expressions.map(exp => exp.replace('-', '−')), expr
 function verify(id: string, expected: number[]) {
   const p = bookPlan(id);
   assert.ok(p?.layout === 'arithmetic');
-  const { starts, method, kind, page, ...activity } = structuredClone(p);
+  const { starts, method, kind, page, paper, ...activity } = structuredClone(p);
   const ids = activity.groups.flat();
   const parts = activity.expressions.map(hit => ({
     hit: hit.replace('-', '−'), focus: '辨认符号', facts: ['按符号选方法'], needs: '口算', difficulty: '退位',
@@ -41,7 +41,7 @@ function verify(id: string, expected: number[]) {
   }));
   const q: Zone = {
     id, label: id, kind, box: [100, 100, 900, 800],
-    teacher: { activity, teaching: { intent: '选合适的口算方法', parts },
+    teacher: { activity, paper, teaching: { intent: '选合适的口算方法', parts },
       prep: [{ method, goal: '口算', when: '卡住', needs: '乘法口诀', hint: '看符号', stop: '停在得数前' }] },
     regions: ids.map(id => ({ id, kind: 'write', label: id, cell: 'blank', box: [100, 200, 130, 230] })),
     explanation: { methods: [{ id: method, name: method, steps: parts.flatMap(({ hit }, i) => [

@@ -181,6 +181,16 @@ async function run() {
   assert.ok(index >= 0, '整单元可到本页');
   await stage.locator('.bk-board[data-phase="ready"]').waitFor();
   const guide = stage.locator('.bk-lesson-guide'), pad = stage.locator('.bk-lesson-paper');
+  // 从看题跳来和重新打开都要等每行作答程序就绪，避免把首帧前的空占位当成笔迹丢失。
+  async function waitForPaper() {
+    assert.equal(plan.paper?.rows.length, plan.groups.length);
+    await pad.waitFor();
+    assert.equal(await pad.getAttribute('data-zone'), zone);
+    const rows = pad.locator('[data-sheet-ready]');
+    await rows.nth(plan.paper.rows.length - 1).waitFor({ timeout: 5000 });
+    assert.equal(await rows.count(), plan.paper.rows.length);
+    assert.equal(await rows.locator('svg.bk-page-field[data-cell]').count(), fields.length);
+  }
   const button = selector => stage.locator(selector + '[data-zone="' + zone + '"]');
   const scroll = async y => stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: y - height * .3 });
   async function tap(b) {
@@ -267,7 +277,7 @@ async function run() {
   }
   if (opts.try && item.slots.length) {
     await intro.locator('.bk-try-write').tap();
-    await pad.waitFor();
+    await waitForPaper();
     const id = sheet.page + '.' + fields[plan.fields[plan.starts.indexOf(first)][0]];
     const blank = pad.locator('svg.bk-page-field[data-cell="' + id + '"]');
     await blank.waitFor();
@@ -696,8 +706,7 @@ async function run() {
         const { box } = exerciseRegions(question).find(r => r.id === fields[0]);
         await original(box);
       }
-      await pad.waitFor();
-      assert.equal(await pad.getAttribute('data-zone'), zone);
+      await waitForPaper();
     }
     await open();
     assert.ok(await pad.locator('.bk-paper-number').evaluate(el => {

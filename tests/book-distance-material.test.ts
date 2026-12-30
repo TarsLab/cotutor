@@ -2,6 +2,7 @@
  * 两单元每个题型都换一份材料和一套格名。手工列出参考值，检查改题后主讲、
  * 跟学与交卷能否发现旧数据。实物记录只查格序，不能拿示范值评判孩子量的物品。
  */
+import { handwritingPaper } from './_book-independent.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -96,10 +97,11 @@ for (const [zone, original] of Object.entries(activities)) {
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
   p.groups = p.groups.map((row, i) => row.map((_, j) => id + i + '-' + j));
+  if (p.groups.length) p.paper = handwritingPaper(p.groups);
   if (p.notes) p.notes = p.notes.map((_, j) => id + '记' + j);
   const solution = change(p), values = solution ? solution.split(' ') : [];
   assert.notDeepEqual(p.material, original.material, id);
-  const { page, kind, method, starts, ...source } = p;
+  const { page, kind, method, starts, paper: _paper, ...source } = p;
   const old = distanceKeys[p.task], activity = old ? { ...source, distanceKey: values.slice(-old.length) } : source;
   assert.ok(GuideActivitySchema.safeParse(activity).success, id);
   assert.deepEqual(publicDistance(activity, {}), source, id);

@@ -51,10 +51,10 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
   const close = () => open(undefined);
   const reveal = (id: string) => {
     const view = question.current;
-    const field = view?.querySelector<HTMLElement>('[data-cell="' + CSS.escape(id) + '"]');
+    const field = view?.querySelector<HTMLElement>('[data-cell="' + CSS.escape(id) + '"],[data-paper-cell="' + CSS.escape(id) + '"]');
     if (!view || !field) return;
     const box = field.getBoundingClientRect();
-    const row = field.closest('.bk-times-row,.bk-times-source,.bk-paper-row')?.getBoundingClientRect();
+    const row = field.closest('.bk-paper-row')?.getBoundingClientRect();
     const top = paperTop(view, field);
     const desk = view.parentElement?.querySelector('.bk-blank-desk');
     const dy = revealShift({ top, bottom: paperFloor(view, desk) }, row ?? box, box);
@@ -106,7 +106,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
     onPointerDownCapture(e) {
       gesture.current = undefined;
       if (e.pointerType === 'pen' || !e.isPrimary || e.button !== 0 || busy() ||
-          (e.target as Element).closest('button,input,.bk-blank-desk,.bk-lesson-share,.bk-share-board,.bk-lesson-links,[data-paper-ink],.bk-paper-confirm')) return;
+          (e.target as Element).closest('button,input,.bk-blank-desk,[data-paper-ink],.bk-paper-confirm')) return;
       gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, top: question.current!.scrollTop };
     },
     onPointerMoveCapture(e) {

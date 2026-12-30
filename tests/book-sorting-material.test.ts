@@ -2,6 +2,7 @@
  * 给分类与整理的每种题换号、换材料和格名。独立列出新答案，检查表头换列、图序、
  * 试配阈值、二次分类和计数配音。带新题号的题不能借用旧题的材料。
  */
+import { handwritingPaper } from './_book-independent.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -69,11 +70,12 @@ for (const [zone, original] of Object.entries(activities)) {
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
   p.groups = p.groups.map((row, i) => row.map((_, j) => id + i + '-' + j));
+  if (p.groups.length) p.paper = handwritingPaper(p.groups);
   const [patch, answers] = changed[p.task];
   Object.assign(p.material, patch);
   if (p.task === 'pairs') p.fields[2] = p.material.picks[2];
   assert.notDeepEqual(original.material, p.material);
-  const { page, kind, starts, method, ...source } = p;
+  const { page, kind, starts, method, paper: _paper, ...source } = p;
   assert.ok(GuideActivitySchema.safeParse(source).success, id);
   assert.deepEqual(publicSorting(source, {}), source);
   assert.equal(publicSorting({ ...source, material: { ...p.material, answers: [] } }, {}), undefined);

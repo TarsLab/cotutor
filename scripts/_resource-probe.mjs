@@ -60,7 +60,7 @@ export async function check([mode, pdf, input, other], keys) {
   const math = !!report.audio;
   let cloud, service;
   try {
-    cloud = await bookMember(home, previous || base, undefined, keys, source);
+    cloud = await bookMember(home, previous || base, keys, source);
     service = await pageService(probeDir('cotutor-probe-scenes-'), {
       [math ? 'mathTextbook' : 'chineseTextbook']: resolve(pdf), textbookPreset: false,
       member: { home, url: cloud.base }, autoGuides: true,

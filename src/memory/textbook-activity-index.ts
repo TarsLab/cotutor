@@ -7,7 +7,11 @@ import { projectCell } from '../schema/book-explore-work.ts';
 import { isShopTask } from '../schema/book-shop.ts';
 import { isQuestionTask } from '../schema/book-practice-combinations.ts';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
-import type { CompiledActivity } from '../schema/book-activity.ts';
+import { checkIndependentPaper } from '../schema/book-independent.ts';
+import { withBookActivities } from './textbook-activity-context.ts';
+import { operationCell } from '../schema/book-operations.ts';
+import { localMathBlank } from '../schema/book-lesson-ink.ts';
+import { answerKind, logicalCells, type CompiledActivity } from '../schema/book-activity.ts';
 import { checkedActivity } from '../schema/book-illustration-source.ts';
 import { divisionAnswers } from '../schema/book-division-check.ts';
 import { isDivision } from '../schema/book-division.ts';
@@ -60,6 +64,19 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
     : activity.layout === 'reasoning' || activity.layout === 'practice' || activity.layout === 'review' ? '：题面参数、用词与主讲教具或跟学示范不符'
     : '：题面缺参数或原图范围无效'));
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
+  const paper = q.teacher.paper;
+  checkIndependentPaper(q.id, paper, plan.layout === 'mathLesson' ? [] : plan.groups.map(g => logicalCells(plan, g)));
+  if (paper) withBookActivities({ [q.id]: plan }, () => {
+    const task = plan.layout === 'illustration' ? plan.task : undefined;
+    for (const { cells, blanks, work, oral } of paper.rows) {
+      if (cells.some((id, i) => localMathBlank(blanks[i]) !== operationCell(q.id, id)))
+        throw Error(q.id + '：独立答卷不能互换操作格和手写格');
+      if (work && task !== 'keys' || oral && (oral.cell === 'question' ? task !== 'cake'
+        : task !== 'cards' && answerKind(q.id, cells[oral.cell]) !== 'question'))
+        throw Error(q.id + '：独立答卷的列式或口述位置与原题不符');
+    }
+    plan.paper = paper;
+  }, sourceId);
   if (isDivision(plan) && !divisionAnswers(plan, q)) throw new Error(q.id + '：口诀题条件、作答格与示范不符');
   if (paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
@@ -93,6 +110,7 @@ export function activityIndex(content: Content, whole = true) {
     for (const child of q.children ?? []) visit(child, page);
     const activity = q.teacher?.activity;
     if (!activity) {
+      if (q.teacher?.paper) throw Error(q.id + '：独立答卷缺少互动配置');
       if (lower && (q.kind === 'problem' || q.kind === 'example')) throw new Error(q.id + '：缺少互动题');
       if (q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
       if (!upper && whole && !q.cont && (q.kind === 'problem' || q.kind === 'example'))

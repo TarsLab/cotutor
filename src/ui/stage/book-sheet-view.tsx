@@ -38,6 +38,8 @@ function eventFor(e: SyntheticEvent<Element>, target: string, type: string, prop
   if (props.disabled) return;
   const el = e.currentTarget;
   const out: SheetEvent = { target, type };
+  // 同时支持拖动和键盘激活的按钮，要能识别指针松开后紧跟的 click。
+  if (type === 'click') out.detail = (e.nativeEvent as MouseEvent).detail;
   if (type === 'change' && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) out.value = el.value;
   if (type === 'keydown') {
     const key = e.nativeEvent as KeyboardEvent;

@@ -22,7 +22,7 @@ import { comparisonLabel } from '../../schema/book-practice.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
-import { distanceMove, operationPaper, isSortingMark } from '../../schema/book-operations.ts';
+import { distanceMove, operationPaper, paperFieldIds, linkPaper } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -71,7 +71,7 @@ function mathInkFloors(q: Zone, ids: string[]) {
   return floors;
 }
 
-export const linkPaper = (zone: string) => illustrationTask(zone) === 'links' || bookPlan(zone)?.layout === 'lotus';
+export { linkPaper };
 
 // 一次交出的几组里，先指向第一处没填完的组。已通过的旧笔不必重交，一道整式只算一处。
 function groupComment(zone: string, submitted: SquareSubmission[], passed?: string[]) {
@@ -390,7 +390,9 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const normalized = q.teacher?.activity;
   if (!normalized || !q.explanation || !q.teacher?.teaching || teachingProblems(q.teacher.teaching, q.explanation).length) return;
   const { source } = checkedActivity(q);
-  if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
+  const paper = q.teacher?.paper;
+  if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source,
+    ...(paper && { paper }) })) return;
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
   if (isDivision(config)) {
@@ -527,13 +529,9 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   if (!cells.size || cells.size !== items.length || items.some(s => !rule.answers.has(s.cell))) return;
   const rows = gradingRows(rule.zone);
   const groups = rows.filter(group => group.some(id => cells.has(id)));
-  const practice = practicePlan(rule.zone);
-  // 连线、涂圈和选图都由本机读原笔，图中只给识图老师标出手写格。
-  const sorting = sortingPlan(rule.zone);
-  const full = practice?.task === 'matchFacts' ? rows.map(row => row[0])
-    : sorting ? rows.flat().filter(id => !isSortingMark(rule.zone, id)) : rows.flat();
-  const complete = fields?.length === full.length;
-  const operation = operationPaper(rule.zone);
+  const expected = paperFieldIds(rule.zone, rows);
+  const operation = !expected, full = expected ?? [];
+  const complete = !!full.length && fields?.length === full.length;
   const plan = bookPlan(rule.zone);
   if (operation ? !!fields : plan && usesFullPaper(plan.layout) && !complete) return;
   const all = groups.flat();

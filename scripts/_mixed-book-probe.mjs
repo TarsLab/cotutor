@@ -19,6 +19,7 @@ import { guideObjectsDir, installedZonesDir } from '../src/memory/textbook-disk.
 import { guideProgramReceipt } from '../src/memory/textbook-guide-programs.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
+import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { memberCompatible } from '../src/schema/member.ts';
 import { programPublicKey } from '../src/schema/guide-programs.ts';
 
@@ -119,15 +120,14 @@ async function offline(generation, release, dir) {
 }
 
 export async function check([pdf, base, script, line], { privateKey, publicKey }) {
-  assert.ok(memberCompatible(PACKAGE_VERSION, '0.6.8'));
+  assert.ok(memberCompatible(PACKAGE_VERSION, INDEPENDENT_MIN_VERSION));
   assert.ok(publicKey.equals(programPublicKey), '须在装有对应临时公钥的副本中运行');
   file = basename(pdf);
   const home = probeDir('cotutor-member-probe-');
   try {
-    cloud = await bookMember(home, base, undefined, { privateKey, publicKey });
+    cloud = await bookMember(home, base, { privateKey, publicKey });
     const { downloads, batches, checks, first } = cloud;
-    const question = JSON.parse(readFileSync(join(base, 'questions', questions(first)[0].sha256 + '.json')));
-    assert.equal(first.minCotutor, question.explanation.follow.entries.some(e => e.stage) ? '0.6.13' : '0.6.8');
+    assert.equal(first.minCotutor, INDEPENDENT_MIN_VERSION);
     assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
     assert.deepEqual(first.programs.map(p => p.zone), [firstId, secondId]);
     service = await pageService(probeDir('cotutor-probe-mixed-book-'), {
@@ -137,7 +137,9 @@ export async function check([pdf, base, script, line], { privateKey, publicKey }
     const root = installedZonesDir(service.workspace, source);
     const active = () => readFileSync(join(root, '.current'), 'utf8');
     const revision = async () => (await readZoneBook(root))?.pack?.revision;
-    const checkFiles = files => {
+    const checkFiles = refs => {
+      // 同一脚本可以用多个编号，安装和签名都按内容去重。
+      const files = [...new Map(refs.map(f => [f.sha256, f])).values()];
       const wanted = files.map(f => f.sha256).sort().join();
       assert.ok(downloads.splice(0).sort().join() === wanted, '实际下载与预期不符');
       assert.ok(batches.splice(0).flat().sort().join() === wanted, '签名范围与实际下载不符');
@@ -153,7 +155,7 @@ export async function check([pdf, base, script, line], { privateKey, publicKey }
     const result = await request('parent/books/fetch', { file, source: 'member' }, {});
     assert.equal(result.pages, 100);
     assert.equal(await revision(), first.revision);
-    checkFiles([...first.units, ...first.audio, ...first.programs]);
+    checkFiles([...first.units, ...first.audio, ...first.programs, ...first.tools.scripts]);
     const old = active();
     await tap(old, first.programs[0], true);
     await visit();

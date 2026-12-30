@@ -8,10 +8,10 @@ import { flushSync } from 'react-dom';
 import { pageGroups } from '../src/schema/book-squares.ts';
 import { PIANO_ZONE } from '../tests/_book-page76.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
-import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { pageLayout } from '../src/schema/book-page-steps.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
+import { BookResources } from '../src/ui/stage/book-resources.tsx';
 import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
 import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
 
@@ -33,12 +33,12 @@ const voice = {
 
 // 第 76 页的专用画面由原书探针另验。从单空进入的支线没有前页。
 const lessons = [];
-const { activities, guides } = __BOOK_TEST_DATA__;
+const { activities, guides, scripts, sample } = __BOOK_TEST_DATA__;
 bindBookActivities(() => activities);
 const PAGE_STARTS = Object.fromEntries(Object.entries(activities).map(([zone, q]) => [zone, q.starts]));
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-  if (pageTool(zone) === 'grid' || pageLayout(zone, 0)) continue;
   const script = guides[zone];
+  if (script.entries[0]?.kind !== 'lesson') continue;
   const order = [];
   for (let i = 0; i !== undefined; i = nextGuideStart(zone, i)) order.push(i);
   for (const start of starts) lessons.push({ zone, start, script, past: order.slice(0, Math.max(0, order.indexOf(start))) });
@@ -46,12 +46,20 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 
 async function render(lesson, visit) {
   const { zone, start, script } = lesson;
-  const { picture, frames } = lessonDrawing(zone, start);
-  const expected = script.entries[PAGE_STARTS[zone].indexOf(start)].frames.at(-1).demo;
+  const entry = script.entries[PAGE_STARTS[zone].indexOf(start)];
+  const { picture, beats: frames } = entry.stage;
+  const expected = entry.frames.at(-1).demo;
   let closed = false;
-  flushSync(() => root.render(createElement(LessonGuide, {
-    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
-  })));
+  const preview = async ({ id, mode, slot, start, known }) => {
+    const ref = script.entries[PAGE_STARTS[zone].indexOf(start)]?.stage?.instrument;
+    if (!ref || id !== ref.id || slot !== ref.slot || mode !== 'guide') throw Error('未授权的跟学教具 ' + id);
+    const file = scripts[id];
+    return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
+  };
+  const view = createElement(LessonGuide, {
+    ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
+  });
+  flushSync(() => root.render(createElement(BookResources, { key: ++key, preview }, view)));
   const guide = document.querySelector('.bk-lesson-guide');
   const where = zone + '/' + start;
   function checkButtons() {
@@ -61,8 +69,10 @@ async function render(lesson, visit) {
     return exit;
   }
   async function wait(ready, message) {
-    const end = performance.now() + 2000;
+    // 首帧允许引擎冷启，等待上限要覆盖实际 Worker 的 4.5 秒超时。
+    const end = performance.now() + 5000;
     while (!ready()) {
+      if (closed) throw Error(where + ' 跟学意外关闭');
       if (performance.now() > end) throw Error(where + message);
       await new Promise(resolve => setTimeout(resolve, 0));
     }
@@ -71,7 +81,14 @@ async function render(lesson, visit) {
     if (!gesture) continue;
     const frame = { step, action: gesture };
     const id = where + '/' + frame.step;
-    await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), '/' + frame.step + ' 指引没有出现');
+    await wait(() => {
+      // 首次加载表格总结会改变板书高度，已进入回看时翻到本问再从箭头中途接手。
+      if (guide.dataset.paused === 'true') {
+        const roll = guide.querySelector('.bk-guide-roll');
+        roll.scrollTop = roll.scrollHeight;
+      }
+      return +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action');
+    }, '/' + frame.step + ' 指引没有出现');
     if (guide.querySelector('.bk-guide-roll[data-finished]')) throw Error(id + ' 还要动手时不能报讲完');
     checkButtons();
     const action = guide.querySelector('.bk-page-action');
@@ -108,7 +125,16 @@ async function render(lesson, visit) {
   if (!closed) throw Error(where + ' 收起未生效');
 }
 
+// 同一页所有起点留在同一批，横屏、竖屏分别走一遍完整跟学。
+const batchOf = ({ zone }) => sample ? 1 : Math.ceil(activities[zone].page / 8);
+const samples = new Map();
+if (sample) for (const lesson of lessons) {
+  const { zone, start, script } = lesson;
+  const id = script.entries[PAGE_STARTS[zone].indexOf(start)].stage.instrument.id;
+  if (!samples.has(id)) samples.set(id, lesson);
+}
 window.probe = {
+  batches: () => [...new Set(lessons.map(batchOf))].sort((a, b) => a - b),
   medal(id, count) {
     const total = pageGroups(id).flat().length;
     const area = { id, box: [40, 40, 140, 140], top: 0, sy: 1 };
@@ -125,10 +151,13 @@ window.probe = {
     })));
     return pageLayout(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
   },
-  async inspect() {
+  async inspect(batch) {
+    const selected = sample ? [...samples.values()] : lessons.filter(row => batchOf(row) === batch);
     const errors = [];
     let slides = 0, taps = 0;
-    for (const lesson of lessons) await render(lesson, ({ id, frame, action, at }) => {
+    // 逐起点按从课本直接点入来测。完整旧板书只在下方连续跟学、回看与转屏时挂载，
+    // 避免为了核对每个落点都重开前面所有问的教具。
+    for (const lesson of selected) await render({ ...lesson, past: [] }, ({ id, frame, action, at }) => {
       const slide = !!frame.action.to;
       if (slide) slides++; else taps++;
       for (const t of slide ? [0, .25, .5, .75, 1] : [0]) {
@@ -138,9 +167,6 @@ window.probe = {
           break;
         }
       }
-      const old = document.querySelector('.bk-roll-past');
-      if (old && (old.querySelector('.bk-roll-origin, .bk-touch-cue') || getComputedStyle(old).touchAction !== 'pan-y'))
-        errors.push(id + ' 旧板书抢手势');
       // 每次都从路线中间实际命中的元素按下。合成事件不能捕获指针，后续事件直接发给捕获者。
       if (errors.length) return action.click();
       const down = at(.5), end = at(1);
@@ -151,11 +177,15 @@ window.probe = {
       if (slide) send(action, 'pointermove', end);
       send(action, 'pointerup', end);
     });
-    return { zones: new Set(lessons.map(l => l.zone)).size, starts: lessons.length, slides, taps, errors };
+    return { zones: new Set(selected.map(l => l.zone)).size, starts: selected.length, slides, taps, errors };
   },
   show([zone, start, step]) {
     // 定位指定步骤时，前面的动作通过组件已有的键盘入口完成。
-    return render(lessons.find(l => l.zone === zone && l.start === start), ({ frame, at, action }) =>
-      frame.step === step ? { from: at(.5), to: at(1) } : action.click());
+    return render(lessons.find(l => l.zone === zone && l.start === start), ({ id, frame, at, action }) => {
+      for (const old of document.querySelectorAll('.bk-roll-past'))
+        if (old.querySelector('.bk-roll-origin, .bk-touch-cue') || getComputedStyle(old).touchAction !== 'pan-y')
+          throw Error(id + ' 旧板书抢手势');
+      return frame.step === step ? { from: at(.5), to: at(1) } : action.click();
+    });
   },
 };

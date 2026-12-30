@@ -21,6 +21,7 @@ export function genericGridPack(pack) {
   for (const page of fixture.content.pages) walkZones(page.zones, q => {
     delete q.explanation?.follow;
     delete q.teacher?.activity;
+    delete q.teacher?.paper;
     delete q.teacher?.feedback;
   });
   fixture.sha256 = jsonDigest(fixture.content);
@@ -326,7 +327,11 @@ export async function closeGuide(page, guide, paper, fromPaper = false) {
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'detached', timeout: 5000 });
   await page.locator('#cv-hold[data-voice=guide-finished]').waitFor({ state: 'detached', timeout: 1500 });
-  if (fromPaper) return paper.waitFor({ timeout: 5000 });
+  if (fromPaper) {
+    await paper.waitFor({ timeout: 5000 });
+    // 组件挂载时各行仍在等随书程序首帧。回到原笔前不能读取占位提示。
+    return paper.locator('section[data-sheet-root]:not([data-sheet-ready])').first().waitFor({ state: 'detached', timeout: 5000 });
+  }
   await page.locator('#stage.book-squares').waitFor({ state: 'detached', timeout: 5000 });
   assert.equal(await page.locator('#stage.paper-feedback').count(), 0, '回原书后收起老师签的提示');
   assert.equal(await paper.count(), 0, '从课本点题号，收起回到课本');
@@ -334,7 +339,7 @@ export async function closeGuide(page, guide, paper, fromPaper = false) {
 
 export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
-  const paper = stage.locator('.bk-grid-paper.bk-page-pad.bk-answer-paper');
+  const paper = stage.locator('.bk-lesson-paper[data-zone="76-1.3"]');
   const field = i => paper.locator('.bk-page-field[data-cell="81.' + shape.regions[i].id + '"]');
   const active = i => paper.locator('.bk-page-field[data-cell="81.' + shape.regions[i].id + '"][data-active=true]').waitFor({ timeout: 6500 });
   const close = async () => {
@@ -526,13 +531,16 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const marks = paper.locator('.bk-grid-marks').nth(1);
   const face = await marks.boundingBox();
   await dragGrid(face.x + face.width * .15, face.y + face.height * .38, face.width * .58, 0);
-  const drawn = await paths(marks.locator('path'));
-  assert.equal(drawn.length, 1);
+  await marks.locator('path').first().waitFor({ state: 'attached', timeout: 3000 });
   assert.ok(await submit.isDisabled(), '只在图上圈画不能提交');
   const first = await paths(field(0).locator('path'));
   const draft = await writeBlank(page, paper, '81.' + shape.regions[1].id, '31');
+  // 程序在抬笔时才提交原笔。书写第二空后取最终笔迹，不把移动中的一帧当成已保存的线。
+  const drawn = await paths(marks.locator('path'));
+  assert.equal(drawn.length, 1);
   const secondLine = () => dragGrid(face.x + face.width * .15, face.y + face.height * .8, face.width * .58, 0);
   await secondLine();
+  await marks.locator('path').nth(1).waitFor({ state: 'attached' });
   assert.equal(await marks.locator('path').count(), 2);
   const tool = paper.locator('.bk-paper-actions .bk-page-erase'), clear = paper.locator('.bk-blank-clear');
   assert.equal(await clear.getAttribute('aria-label'), '擦掉第 2 空');
@@ -541,6 +549,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await tool.tap();
   assert.equal(await tool.getAttribute('aria-pressed'), 'true');
   await secondLine();
+  await marks.locator('path').nth(1).waitFor({ state: 'detached' });
   assert.deepEqual(await paths(marks.locator('path')), drawn, '只擦掉碰到的图上记号');
   assert.deepEqual(await paths(field(1).locator('path')), draft, '擦图上的线不清除当前答数');
   await field(1).locator('..').tap();
@@ -702,6 +711,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const starts = await played(stage.locator('.bk-board'));
   await write(0);
   await paper.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });
+  await field(0).waitFor({ timeout: 5000 });
   assert.equal(await paper.locator('.bk-paper-feedback, .bk-paper-edit, .bk-page-submit').count(), 0);
   assert.equal(await paper.getAttribute('data-readonly'), 'true');
   assert.equal(await tool.isVisible(), false, '只读答卷不能选择橡皮擦');

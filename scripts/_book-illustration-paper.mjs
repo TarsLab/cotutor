@@ -1,54 +1,69 @@
 /**
- * 原图换题探针给这份舞台入口传入公开题面。同步检查每种教具的题签、答句和手写区，
- * 避免服务端接受了新题，孩子端仍显示旧题或把笔迹写回原题。
+ * 原图换题探针的浏览器入口。只接收公开课页和按摘要读取的随书程序。
+ * 换题重开答卷时只保留写回的原笔，不能借用上一题的程序状态。
  */
-import assert from 'node:assert/strict';
-import { createElement } from 'react';
-import { renderToStaticMarkup as render } from 'react-dom/server';
+import { createElement as h } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { bindBookActivities, bookPlan } from '../src/schema/book-activity.ts';
-import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
-import { followFrames } from '../src/schema/book-follow.ts';
+import { paperFieldIds } from '../src/schema/book-operations.ts';
+import { pageGroups } from '../src/schema/book-squares.ts';
 import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
-import * as unit from '../src/ui/stage/book-unit-paper.tsx';
+import { capturePaper } from '../src/ui/stage/book-hand-in.ts';
+import { BookResources } from '../src/ui/stage/book-resources.tsx';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
-import { PianoPad } from '../src/ui/stage/piano-paper.tsx';
+import { preloadMathPaper } from '../src/ui/stage/book-lesson-modules.ts';
+import '../src/ui/stage/book-paper.css';
 
-export function checkPapers(questions, activities) {
-  assert.equal(bookPlan('76-1.2'), undefined, '舞台不能内置整册题面');
+const mount = document.getElementById('book'), root = createRoot(mount);
+const sy = Math.SQRT2;
+const crop = document.createElement('canvas');
+crop.width = 1000; crop.height = Math.round(crop.width * sy);
+const written = window.written = {};
+let grades, files, counter = 0;
+window.install = async ({ activities, scripts }) => {
+  if (bookPlan('76-1.2')) throw Error('舞台不能内置整册题面');
+  await preloadMathPaper();
+  files = scripts;
   const release = bindBookActivities(() => activities);
-  try { renderPapers(questions); } finally { release(); }
-  assert.equal(bookPlan(questions[0].id), undefined);
-}
+  grades = pageGrades('', Object.keys(activities).map(zone => ({ zone })), () => {}).snapshot();
+  window.release = () => {
+    root.unmount();
+    release();
+    if (bookPlan(Object.keys(activities)[0])) throw Error('课页仍绑定题面');
+  };
+};
 
-function renderPapers(questions) {
-  const grades = pageGrades('', questions.map(q => ({ zone: q.id })), () => {}).snapshot();
-  for (const q of questions) {
-    const zone = q.id, plan = illustrationPlan(zone);
-    const groups = plan.groups.map(row => row.map(name => plan.page + '.' + name));
-    const cells = new Map(groups.flat().map(id => [id, { id, kind: 'blank', box: [20, 50, 70, 80] }]));
-    const props = { unit, zone, groups, cells, grade: grades[zone], sy: 1, browse: true, start: groups[0][0] };
-    const html = render(createElement(plan.task === 'keys' ? PianoPad : LessonPaper, props));
-    assert.ok(html.includes('data-zone="' + zone + '"') && html.includes('data-illustration="' + plan.task + '"'), zone);
-    assert.ok(html.includes(render(plan.heading)) && html.includes('>' + plan.badge + '<'), zone);
-    assert.doesNotMatch(html, /NaN|undefined/, zone);
-    if (plan.task === 'keys') {
-      const keyboard = html.match(/<svg class="bk-page-piano".*?<\/svg>/s)?.[0];
-      assert.equal(keyboard?.match(/<rect /g)?.length, plan.diagram.octaves * 12, zone);
-    }
-    if (plan.task === 'grid') {
-      const { rows, cols, side } = plan.diagram;
-      const figures = html.match(/<svg class="bk-grid-marks".*?<\/svg>/gs) ?? [];
-      assert.deepEqual(figures.map(svg => svg.match(/<rect /g)?.length), [rows * cols, rows * cols, side * side], zone);
-    }
-    if (plan.task === 'cake') {
-      const frame = followFrames(zone, plan.starts[0], q.explanation.follow).at(-1);
-      assert.equal(frame.instrument.id, 'scene-objects');
-      const { groups, berries, slices } = frame.picture;
-      assert.deepEqual([groups, berries, slices], [plan.diagram.groups, plan.diagram.berries, plan.diagram.slices]);
-    }
-    if (plan.statements) for (const word of plan.statements.flat()) assert.ok(html.includes(render(word)), zone);
-    const { marks, work, question } = illustrationInk(zone);
-    const ink = plan.task === 'grid' ? marks : plan.task === 'keys' ? [...marks, work] : plan.task === 'cake' ? [question] : [];
-    for (const cell of [...groups.flat(), ...ink]) assert.ok(html.includes('data-cell="' + cell + '"'), cell);
+window.showPaper = async zone => {
+  const plan = bookPlan(zone);
+  const groups = pageGroups(zone).map(row => row.map(name => plan.page + '.' + name));
+  const cells = new Map(groups.flat().map(id => [id, { id, kind: 'blank', box: [20, 50, 70, 80] }]));
+  const preview = async ({ id, known, mode, slot, start }) => {
+    if (mode !== 'answer' || slot !== 'answer' || plan.paper.rows[start]?.sheet.id !== id) throw Error('未授权的脚本 ' + id);
+    const file = files[id];
+    return known === file.sha256 ? { bytes: file.bytes, sha256: known } : file;
+  };
+  const save = (id, strokes) => { written[id] = strokes; };
+  window.sent = undefined;
+  const grade = { ...grades[zone], async submitGroup(items, paper, work, oral) {
+    window.sent = { items, fields: paper?.fields, work, oral };
+    return { passed: [], medal: false, verdict: 'unavailable' };
+  } };
+  const view = h(LessonPaper, { zone, groups, cells, grade, crop, sy, browse: true, start: groups[0][0],
+    written: { ...written }, save, onWrite() {}, onSubmit() {} });
+  flushSync(() => root.render(h(BookResources, { key: ++counter, preview }, view)));
+  const until = performance.now() + 5000;
+  while (mount.querySelectorAll('[data-sheet-ready]').length !== plan.paper.rows.length) {
+    if (performance.now() > until) throw Error(zone + ' 随书答卷未打开');
+    await new Promise(resolve => setTimeout(resolve, 10));
   }
-}
+  const panel = mount.querySelector('.bk-lesson-paper');
+  const fields = capturePaper(panel, paperFieldIds(zone, groups)).fields;
+  return {
+    zone: panel.dataset.zone, title: panel.querySelector('.bk-lesson-heading span').textContent,
+    badge: panel.querySelector('.bk-paper-number').textContent, text: panel.innerText,
+    ids: fields.map(f => f.cell), keys: panel.querySelectorAll('[data-keyboard] rect').length,
+    figures: [...panel.querySelectorAll('.bk-grid-marks')].map(svg => svg.querySelectorAll('rect').length),
+    berries: [...panel.querySelectorAll('[data-plate]')].map(g => g.querySelectorAll('[data-berry]').length),
+  };
+};

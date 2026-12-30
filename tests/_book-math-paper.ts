@@ -25,7 +25,7 @@ export const noLook: Look = async () => { throw Error('不应请求识图'); };
 
 /** 从公开格序合成讲稿，核对整页规则和孩子提问时老师读到的内容。 */
 export function mathLesson(zone: string, plan: PracticePlan | ReviewQuestion | WordPlan | StudyPlan | ConnectionPlan | LengthLessonPlan | CampusPlan | SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan | IllustrationPlan | MultiplesPlan, writes: { at: string; text: string }[]) {
-  const { page, kind, method, starts, ...activity } = structuredClone(plan);
+  const { page, kind, method, starts, paper, ...activity } = structuredClone(plan);
   const guide = plan === activities[zone] ? structuredClone(guides[zone]) : undefined;
   const ids = activity.groups.flat(), original = pageCellNames(activity);
   const parts = starts.map(start => ({
@@ -35,7 +35,7 @@ export function mathLesson(zone: string, plan: PracticePlan | ReviewQuestion | W
   }));
   const q: Zone = {
     id: zone, kind, label: zone, box: [10, 10, 980, 980],
-    teacher: { activity, prep: [{ method, goal: '列式', when: '有疑问', needs: '读题', hint: '看单位', stop: '等孩子说' }],
+    teacher: { activity, paper, prep: [{ method, goal: '列式', when: '有疑问', needs: '读题', hint: '看单位', stop: '等孩子说' }],
       teaching: { intent: '分清数量', parts },
       ...(ids.length && { feedback: { complete: '这道题完成了。', retry: '再看题里的条件。' } }) },
     regions: original.map(id => ({ id, kind: 'write', cell: 'blank', label: id, box: [100, 100, 200, 200] })),

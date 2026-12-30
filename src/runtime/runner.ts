@@ -647,7 +647,7 @@ export class Runner {
         const current = lessonPage(await readLesson(ws, tutor, date, thread));
         if (current?.kind !== 'book' || current.id !== base || !current.notebook) return null;
         const role = await withWritingActivities(ws.root, current.notebook.source, Number(id.split('.')[0]), () => illustrationField(id)?.role);
-        if (role !== 'keysWork' && role !== 'gridWork') return null;
+        if (role !== 'keysWork') return null;
       }
       const edit = AnswerEditSchema.safeParse(b.edit).data;
       if (b.edit !== undefined && !edit) return null;

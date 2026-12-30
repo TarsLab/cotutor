@@ -21,23 +21,21 @@ export function gridDiagram(zone: string) {
 
 export const illustrationTask = (zone: string) => illustrationPlan(zone)?.task;
 
-// 同页的同类题按题区分开存放，连字符和小问分隔点分别转义。
+// 需要单独批改的琴键列式和蛋糕问题按题区存放。图上圈画用每行共享的 lessonExtras。
 export function illustrationInk(zone: string, plan = illustrationPlan(zone)) {
   const page = plan?.page ?? 0;
   const name = zone.replaceAll('-', '--').replaceAll('.', '-点-');
   const stem = page + '.题-' + name + '-';
-  const piano = plan?.task === 'keys';
   return {
-    marks: piano ? [stem + '琴键圈画'] : [0, 1, 2].map(i => stem + '方格圈画' + i),
-    work: piano ? stem + '琴键算式' : stem + '方格演算',
+    work: stem + '琴键算式',
     question: stem + '问题',
   };
 }
 
 /** 教具的附加笔迹也走课本原笔通道，制作时要与本页所有作答格一起查重。 */
 export function illustrationNotes(zone: string, plan: IllustrationPlan) {
-  const { marks, work, question } = illustrationInk(zone, plan);
-  if (plan.task === 'keys' || plan.task === 'grid') return [...marks, work];
+  const { work, question } = illustrationInk(zone, plan);
+  if (plan.task === 'keys') return [work];
   return plan.task === 'cake' ? [question] : [];
 }
 

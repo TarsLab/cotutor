@@ -2,6 +2,7 @@
  * 换号、换页和换格名后，用另一套地图、方向牌和读图题交卷。答案手工列出，
  * 让主讲、手势和判题任一处仍按原图工作时都能在这里发现。
  */
+import { handwritingPaper } from './_book-independent.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -75,10 +76,11 @@ for (const [zone, original] of Object.entries(activities)) {
   const p = structuredClone(original), id = '换题-' + p.task;
   p.page = 108;
   p.groups = p.groups.map((row, i) => row.map((_, j) => id + i + '-' + j));
+  if (p.groups.length) p.paper = handwritingPaper(p.groups);
   if (p.notes) p.notes = p.notes.map((_, j) => id + '记' + j);
   change(p);
   assert.notDeepEqual(p.material, original.material, id);
-  const { page, kind, method, starts, ...source } = p;
+  const { page, kind, method, starts, paper: _paper, ...source } = p;
   const solution = answers[p.task][0], values = solution ? solution.split(' ') : [];
   const privatePart = p.task === 'clues' ? { clueAnswers: values } : {};
   const activity = { ...source, ...privatePart };

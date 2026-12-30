@@ -27,6 +27,7 @@ export function kidBookLines(sha: string, source: readonly BookPage[], picked: r
   // 题面放在 teacher 下，公开题区里看不到。只换参数也要拒绝旧页交卷，单改备课不打断孩子。
   for (const sheet of picked) walkZones(sheet.zones, q => {
     if (q.teacher?.activity) hash.update(JSON.stringify([sheet.page, q.id, q.teacher.activity]));
+    if (q.teacher?.paper) hash.update(JSON.stringify(q.teacher.paper));
   });
   const revision = hash.digest('hex').slice(0, 16);
   return { pages, zones, revision };

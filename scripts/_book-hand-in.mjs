@@ -99,22 +99,27 @@ async function checkPaper(page, zone, request, grade) {
     return ink;
   };
   if (zone === '79-1.3') {
-    // 算式区上方从上到下应当有印刷题干、草莓图和孩子的问题。只检查算式格子会漏掉缺图或缺问题。
-    const top = Math.floor(paper.fields[0].box[1] * img.height / 1000);
+    // 印刷题干和蛋糕图在算式上方，孩子口述的问题在下方。避开算式格的边线和「列式」标签。
+    const [, t, , b] = paper.fields[0].box;
+    const top = Math.floor(t * img.height / 1000), bottom = Math.ceil(b * img.height / 1000) + 4;
     const data = ctx.getImageData(0, 0, img.width, top).data;
     let first = Infinity, last = -1;
-    const pink = new Uint8Array(img.width);
+    // 每个蛋糕占一列，三颗草莓分在上、中、下。只取红色果肉，避开金色的分割线。
+    const pink = new Uint8Array(img.width), plates = Array.from({ length: 7 }, () => new Uint8Array(top));
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] - data[i + 1] <= 30) continue;
-      const y = Math.floor(i / (4 * img.width));
-      pink[i / 4 % img.width] = 1;
+      if (data[i] - data[i + 1] <= 90) continue;
+      const x = i / 4 % img.width, y = Math.floor(i / (4 * img.width));
+      pink[x] = 1;
+      plates[Math.floor(x * plates.length / img.width)][y] = 1;
       first = Math.min(first, y);
       last = y;
     }
     assert.equal(pink.join('').match(/1{10,}/g)?.length, 7, '交卷图要保留七个蛋糕');
-    const gap = (last - first) * .5;
-    assert.ok(inkCount(0, 0, img.width, first - gap) > 500 && inkCount(0, last + gap, img.width, top - last - gap) > 500,
-      '蛋糕图上下都有文字，保留题干和孩子的问题');
+    for (const column of plates) assert.equal(column.join('').match(/1{10,}/g)?.length, 3, '每个蛋糕应有三颗草莓');
+    const title = Math.floor(first - (last - first) * .5);
+    assert.ok(title > 0 && inkCount(0, 0, img.width, title) > 500, '蛋糕图上方保留题干');
+    assert.ok(oral && bottom < img.height && inkCount(0, bottom, img.width, img.height - bottom) > 500,
+      '算式下方保留孩子提出的问题');
   }
   if (zone === '80-1.2') {
     for (let i = 0; i < paper.fields.length; i += 2) {

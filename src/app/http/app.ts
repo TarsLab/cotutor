@@ -126,7 +126,8 @@ import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
-import { practiceSummary, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
+import { kidPracticeSummary } from '../../runtime/journal/book-kid-summary.ts';
+import { gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk, resumeAnswerInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
@@ -1245,7 +1246,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      const practice = book.index.layout === 'math' && book.index.sha256 ? practiceSummary(book.zones, book.index.sha256) : undefined;
+      const practice = book.index.layout === 'math' && book.index.sha256 ? kidPracticeSummary(book.zones, book.index.sha256) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
         ...(Object.keys(outlines).length ? { outlines } : {}),
         ...(followZones.length ? { followZones } : {}) } };
@@ -1270,8 +1271,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const zones = await bookZones(ws.paths.textbooks, cache, index, [page], true);
       const matches: Zone[] = [];
       walkZones(zones.vault[page]?.zones ?? [], zone => { if (zone.id === id) matches.push(zone); });
-      // 自评等题把教具绑在跟学编排上，没有逐问答卷。按签名原稿复核本问、槽和用途。
-      if (matches.length !== 1 || (mode !== 'guide' && matches[0].teacher?.activity?.layout !== 'mathLesson')) return missing;
+      // 自评只允许跟学。独立答卷的行号不等于讲解步号，只授权 answer 槽。
+      if (matches.length !== 1) return missing;
+      const teacher = matches[0].teacher;
+      if (mode !== 'guide' && teacher?.activity?.layout !== 'mathLesson' &&
+          !(mode === 'answer' && slot === 'answer' && teacher?.paper)) return missing;
       const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
         { page, zone: matches[0], start: starts, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
       if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision) || !await enabled()) return missing;

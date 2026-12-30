@@ -65,7 +65,6 @@ import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookPage, type 
 import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { illustrationInk } from '../../schema/book-illustration.ts';
 import { decodeOral, paperNotes, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp, type Reveal } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
@@ -80,10 +79,8 @@ import { LessonGuide, LessonPaper } from './book-lesson-entry.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
 import { lessonPaperShot } from './book-hand-in.ts';
 import { PageGuide } from './book-page-guide.tsx';
-import { drawPianoPaper, PianoPad } from './piano-paper.tsx';
 import { bookRub } from './book-pencil.ts';
 import { capturePencil, PencilButton, usePencil, usePencilCancel } from './pencil.tsx';
-import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseOpen, type ProsePlace } from './book-prose.tsx';
 import { useProseStore, type ProseStore } from './book-prose-progress.ts';
@@ -2449,40 +2446,20 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const hit = start !== undefined ? script.methods[0].steps[start]?.hit : undefined;
     const box = target ? pageQuestionBox(shotArea, target) : hit ? script.grids?.[hit]?.box ?? script.targets?.[hit]?.[0] : undefined;
     if (!paper?.width || !box) return;
-    // 三幅图追问只截当前图和该空的答数，放大格中的同一份笔迹不重复交。
-    const input = squarePad || part ? groupEl.current?.querySelector<SVGSVGElement>('svg[data-cell="' + squareCell + '"]') : null;
     // 课本画布已裁掉页脚，题框仍按整页千分比。沿用书页的纵向比例。
     const [x, y, r, b] = box, sx = paper.width / 1000, sy = shotArea.sy * sx;
     const width = (r - x + 6) * sx, height = (b - y + 6) * sy;
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     const h = Math.ceil(height * 600 / width);
-    const piano = part && pageTool(part.zone) === 'keys' ? groupEl.current : null;
-    const answer = lessonGuide && groupEl.current ? lessonPaperShot(groupEl.current) : undefined;
+    const answer = groupEl.current ? lessonPaperShot(groupEl.current) : undefined;
     const answerH = answer?.width ? Math.ceil(600 * answer.height / answer.width) : 0;
-    canvas.height = h + 40 + (answerH || (piano ? 300 : input ? 200 : 0));
+    canvas.height = h + 40 + answerH;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(paper, (x - 3) * sx, (y - 3) * sy, width, height, 20, 20, 600, h);
     if (answer && answerH) ctx.drawImage(answer, 20, h + 28, 600, answerH);
-    else if (piano) {
-      // 摘要课页只下发入口的触点。用整架琴的触点对齐圈画，示范没有独立答卷的 ref。
-      const keyboard = script.methods[0].steps[0].hit;
-      const keys = keyboard ? script.targets?.[keyboard]?.[0] : undefined;
-      const dx = sx * 600 / width, dy = sy * h / height;
-      drawPianoPaper(ctx, piano, shotArea.id, h, keys && [
-        20 + (keys[0] - x + 3) * dx, 20 + (keys[1] - y + 3) * dy,
-        (keys[2] - keys[0]) * dx, (keys[3] - keys[1]) * dy,
-      ]);
-    } else if (input) {
-      const marks = squarePad && groupEl.current?.querySelector<SVGSVGElement>('svg[data-cell="' + illustrationInk(shotArea.id).marks[squareIndexNow] + '"]');
-      if (marks) {
-        const dx = sx * 600 / width, dy = sy * h / height;
-        drawPaperInk(ctx, marks, 20 + 3 * dx, 20 + 3 * dy, (r - x) * dx, (b - y) * dy, false);
-      }
-      drawPaperInk(ctx, input, 40, h + 40, 560, 180, true);
-    }
     return canvas.toDataURL('image/jpeg', 0.86);
   }
 
@@ -2720,12 +2697,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             </div> : null}
         </> : !canMark || !marks || phase !== 'ready' || readonly ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
-        {pad && selected && pageTool(selected.zone) === 'keys' && paperCells ? <PianoPad zone={selected.zone} key={pad.id} ref={groupEl} voice={voice}
-          start={pad.id} written={page?.kid.cells} grade={grades[selected.zone]} place={paperPlace} onGuide={place => learnNumber(selected.zone, place)}
-          onWrite={writeInGroup}
-          save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
-          onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={() => closePad()} />
-        : pad && writingZone && focusArea && paperCells ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
+        {pad && writingZone && focusArea && paperCells ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
           zone={writingZone} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           sizes={geo.current?.blankSizes?.[writingZone]} browse={browsePaper}
           start={pad.id} cells={paperCells} written={page?.kid.cells} grade={grades[writingZone]}

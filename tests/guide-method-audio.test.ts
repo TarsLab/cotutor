@@ -62,7 +62,11 @@ try {
     pages: index.pages.map(p => ({ page: p.n, name: String(p.n), kind: '正文', printed: p.n + 75, base: jsonDigest(p),
       zones: p.n === 1 ? [{ ...question, label: '三图' }] : [{ id: '77-1', kind: 'problem', label: '第 1 题', box: [0, 0, 1000, 1000] }] })),
   };
-  await installZonePack(ws, JSON.stringify({ v: 4, content, sha256: jsonDigest(content), audio: pack.audio }));
+  const local = JSON.stringify({ v: 4, content, sha256: jsonDigest(content), audio: pack.audio });
+  // 原题附带独立答卷。普通家庭拒绝无签名的程序，只在临时演练目录导入这份音轨样本。
+  await assert.rejects(installZonePack(ws, local), /需要签名/);
+  const sandbox = { ...ws, sandbox: { from: root, vault: ws.paths.vault, forkedAt: now.toISOString() } };
+  await installZonePack(sandbox, local);
   const preview = await route('GET', '/api/parent/books/guides?' + new URLSearchParams({ file, lesson }), ctx);
   const { version } = preview.json as { version: string };
   assert.ok(version);
@@ -99,7 +103,7 @@ try {
   ctx.ws.config.tutors[tutor].hidden = false;
   const newer = { ...content, revision: 2 };
   const corrupt = { ...pack.audio, [clip(main.steps[0].say).sha256]: Buffer.alloc(144).toString('base64') };
-  await assert.rejects(installZonePack(ws, JSON.stringify({ v: 4, content: newer, sha256: jsonDigest(newer), audio: corrupt })), /录音校验/);
+  await assert.rejects(installZonePack(sandbox, JSON.stringify({ v: 4, content: newer, sha256: jsonDigest(newer), audio: corrupt })), /录音校验/);
   assert.equal(generationId((await bookIndex(dir, cache, file, 'installed'))!), generation, '坏新版不能切代');
   await setLearned(root, id.sha256, { page: 2, y: 1000 }, date, now);
   const source = { file, generation: generationId(installed)!, source: id.sha256, page: 1, printed: 76, zone,

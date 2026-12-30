@@ -1,16 +1,12 @@
 /** 随书答卷和跟学按需加载。跟学和回看按主讲起点选择同一份编排。 */
-import { bookPlan, type MathLessonPlan } from '../../schema/book-activity.ts';
+import { bookPlan } from '../../schema/book-activity.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { moduleLoader } from './book-module.ts';
 
-const useMathPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
-
-export function usePaperModule(plan?: MathLessonPlan) {
-  return useMathPaper(!!plan);
-}
+export const usePaperModule = moduleLoader(() => import('./book-instrument-paper.tsx'));
 
 // 整册探针逐帧同步量取答卷，须在开始前备齐入口。
-export const preloadMathPaper = useMathPaper.preload;
+export const preloadMathPaper = usePaperModule.preload;
 
 export function lessonEntry(zone: string, start: number, script?: BookFollow) {
   const entry = script?.entries[bookPlan(zone)?.starts.indexOf(start) ?? -1];

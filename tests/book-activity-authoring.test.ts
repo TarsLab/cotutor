@@ -5,10 +5,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonActivities, withBookActivities, withWritingActivities } from '../src/memory/textbook-activities.ts';
+import { toolIndex, toolScripts } from '../src/memory/textbook-guide-tools.ts';
+import { checkIndependentPaper, IndependentPaperSchema, type IndependentRow } from '../src/schema/book-independent.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { LessonStageSchema } from '../src/schema/book-stage.ts';
-import { TEACHING_TOOL_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
+import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { addStage } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
@@ -41,6 +43,8 @@ const source = {
   page: sheet.page, zone: id, anchor: guideAnchor(sheet, sheet.zones[0]),
   activity: { layout: 'arithmetic', expressions: [hit], groups: [[cell]], fields: [[0]], sequence: [0],
     heading: '算一算', badge: '6' },
+  paper: { v: 1, rows: [{ cells: [cell], prompt: hit, lines: 1, blanks: [{ label: '得数', kind: 'digits' }],
+    sheet: { v: 1, id: 'sheet-test-calc', params: {} } }] },
   feedback: { complete: '两步合起来算出来了。', retry: '再看看凑十后还要加几。' },
   prep: [{ method, goal: '凑十', when: '跨十困难', needs: '会分数', hint: '看个位', stop: '让孩子接着算' }],
   teaching: { intent: '会跨十相加', parts: [{ hit, focus: '把七分成二和五', facts: ['三十八再加二就是四十'],
@@ -90,6 +94,37 @@ const newer = compile(changed).pages as ZonePage[];
 const second = practiceSummary(newer);
 const revision = (pages: ZonePage[]) => kidBookLines('数学', [], pages).revision;
 assert.notEqual(revision(zones), revision(newer), '只改题面也要拒绝旧页交卷');
+const revised = structuredClone(zones);
+revised[0].zones[0].teacher!.paper!.rows[0].sheet.params = { heading: '改了卷面' };
+assert.notEqual(revision(zones), revision(revised), '只换答卷参数也要拒绝旧页交卷');
+const legacy = structuredClone(built);
+delete legacy.pages[0].zones[0].teacher!.paper;
+assert.throws(() => activityIndex(legacy, false), /缺少独立答卷/);
+assert.deepEqual(practiceSummary(legacy.pages as ZonePage[]).practiceZones, []);
+function invalidRow(change: (row: IndependentRow) => void, error: RegExp) {
+  const copy = structuredClone(built);
+  change(copy.pages[0].zones[0].teacher!.paper!.rows[0]);
+  assert.throws(() => activityIndex(copy, false), error);
+}
+invalidRow(row => { row.cells[0] = '换格'; }, /随书格序/);
+invalidRow(row => { row.blanks[0] = { kind: 'record', label: '替换' }; }, /手写格/);
+invalidRow(row => { row.oral = { cell: 0, hint: '口述' }; }, /口述/);
+invalidRow(row => { row.oral = { cell: 'question', hint: '口述' }; }, /口述/);
+invalidRow(row => { row.work = true; row.sheet.draft = true; }, /列式/);
+const paper = IndependentPaperSchema.parse(source.paper);
+const row = paper.rows[0];
+for (const body of [
+  { ...row, cells: [cell, cell], blanks: [...row.blanks, ...row.blanks] },
+  { ...row, sheet: { ...row.sheet, params: { nested: [{ answers: [45] }] } } },
+  { ...row, sheet: { ...row.sheet, judge: 'teacher-only' } },
+  { ...row, crop: [1, 2, 3, 4], sheet: { ...row.sheet, draft: true } },
+  { ...row, oral: { cell: 1, hint: '越界' } },
+]) assert.equal(IndependentPaperSchema.safeParse({ v: 1, rows: [body] }).success, false);
+const joined = IndependentPaperSchema.parse({ v: 1, whole: true, rows: [{ ...row,
+  cells: [cell, '另格'], blanks: [...row.blanks, ...row.blanks] }] });
+checkIndependentPaper(id, joined, [[cell], ['另格']]);
+assert.throws(() => checkIndependentPaper(id, joined, [['另格'], [cell]]), /格序/);
+assert.throws(() => checkIndependentPaper(id, { v: 1, rows: joined.rows }, [[cell], ['另格']]), /格序/);
 const edit = structuredClone(zones);
 edit[0].zones[0].teacher!.teaching!.intent = '改过的备课';
 assert.equal(revision(zones), revision(edit));
@@ -184,8 +219,16 @@ try {
     content.pages[0].zones[0].id = SQUARES_ZONE;
     const pack = { v: 4 as const, content, sha256: jsonDigest(content) };
     assert.equal(interactiveMath(content), true);
-    assert.equal(checkGuideRelease(pack), TEACHING_TOOL_MIN_VERSION);
-    assert.throws(() => checkGuideRelease(pack, '0.6.12'), /低估/);
+    assert.equal(checkGuideRelease(pack), INDEPENDENT_MIN_VERSION);
+    assert.throws(() => checkGuideRelease(pack, '0.6.32'), /低估/);
+    const scripts = toolScripts(pack).map(s => ({ ...s, bytes: 10, sha256: 'e'.repeat(64) }));
+    assert.throws(() => toolIndex('local', pack, []), /缺失/);
+    const { bindings } = JSON.parse(toolIndex('local', pack, scripts)!.toString());
+    const answers = bindings.filter((b: { slot: string }) => b.slot === 'answer');
+    assert.equal(answers.length, 1);
+    const binding = answers[0];
+    assert.deepEqual([binding.zone, binding.start, binding.hit, binding.slot, binding.id, binding.modes],
+      [SQUARES_ZONE, 0, null, 'answer', 'sheet-test-calc', ['answer']]);
     const incomplete = structuredClone(content);
     const q = incomplete.pages[0].zones[0];
     delete q.explanation!.follow!.entries[0].stage;
@@ -217,7 +260,7 @@ try {
     stage.instrument = { id: 'custom-picture', api: 2, modes: ['guide'], slot: 'board', params: {}, stateVersion: 1 };
     const release = () => ({ v: 4 as const, content, sha256: jsonDigest(content) });
     assert.deepEqual(LessonStageSchema.parse(stage), stage);
-    assert.equal(checkGuideRelease(release()), TEACHING_TOOL_MIN_VERSION);
+    assert.equal(checkGuideRelease(release()), INDEPENDENT_MIN_VERSION);
     assert.throws(() => checkGuideRelease(release(), '0.6.16'), /低估/);
     assert.deepEqual(frames(), old.map(f => ({ ...f, instrument: stage.instrument })));
     assert.deepEqual(practiceSummary(pages, sha), summary);

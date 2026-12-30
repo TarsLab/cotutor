@@ -10,7 +10,7 @@ import { sheetRecord } from './book-sheet-record.ts';
 type Ink = BookInk['ink'];
 type Scalar = boolean | string | number;
 export type SheetEvent = {
-  type: string; target?: string; key?: string; repeat?: boolean; value?: string;
+  type: string; target?: string; key?: string; repeat?: boolean; value?: string; detail?: number;
   x?: number; y?: number; pointerType?: string; inside?: boolean; pointer?: number; button?: number; primary?: boolean;
   rect?: number[]; matrix?: number[]; refs?: Record<string, number[]>;
 };
@@ -18,7 +18,7 @@ export type SheetInput = {
   api: 3; v: 1; year?: number; params: Record<string, unknown>; prompt: string; blanks: MathPart['blanks'];
   references?: { row: number; zone?: string; params: Record<string, unknown>; ink: (Ink | null)[] }[];
   group: number; count: number; ink: Ink[]; note?: Ink; crop: boolean; trial: boolean; draft: boolean; listen: boolean;
-  disabled: boolean; review: boolean; state: unknown; event?: SheetEvent; seed: number;
+  disabled: boolean; review: boolean; erasing?: boolean; state: unknown; event?: SheetEvent; seed: number;
 };
 export type SheetNode = {
   tag: string; key?: string; ref?: string; attrs?: Record<string, Scalar | Record<string, string | number>>;

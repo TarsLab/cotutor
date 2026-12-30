@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { logicalCells } from '../src/schema/book-activity.ts';
+import { checkIndependentPaper, IndependentPaperSchema } from '../src/schema/book-independent.ts';
 import { SceneLayersSchema } from '../src/schema/scene-layers.ts';
 import { animationRenderers } from '../src/schema/scene-renderers.ts';
 
@@ -25,7 +27,7 @@ for (const file of git('ls-files', '-z', '--', 'resources').split('\0')) {
   const layers = read(file);
   if (layers.v === 1 && layers.renderer === name && SceneLayersSchema.safeParse(layers).success) painters.set(name, file);
 }
-const books = new Map(), tools = new Map(), scenes = [], sheets = new Map();
+const books = new Map(), tools = new Map(), scenes = [], sheets = new Map(), independent = new Map();
 for (const file of files) {
   if (!/\/(questions|scenes)\//.test(file)) continue;
   const [, , subject, edition, term, source] = file.split('/');
@@ -42,6 +44,8 @@ for (const file of files) {
     continue;
   }
   book.questions++;
+  if (item.paper !== undefined && (subject !== '数学' || !item.activity || item.activity.layout === 'mathLesson'))
+    throw Error('独立答卷与题稿布局不符 ' + file);
   if (subject !== '数学') continue;
   if (item.activity?.layout === 'mathLesson') {
     const { parts, judges, groups } = item.activity;
@@ -65,7 +69,28 @@ for (const file of files) {
     }
     continue;
   }
-  // 探究等其他布局仍以题面工具名区分。逐问数学的教具按绑定编号统计。
+  // 整表可以把多个作答组合在一行。原页相邻的格也可以合写，不能按原页格数推算答卷格数。
+  const groups = item.activity?.groups ?? [];
+  if (groups.length || item.paper !== undefined) {
+    const parsed = IndependentPaperSchema.safeParse(item.paper);
+    if (!parsed.success) throw Error('缺少独立答卷或格式有误 ' + file);
+    const paper = parsed.data;
+    checkIndependentPaper(file, paper, groups.map(g => logicalCells(item.activity, g)));
+    if (!independent.has(book)) independent.set(book, {
+      papers: 0, whole: 0, groups: 0, rows: 0, original: 0, cells: 0, answers: new Set(),
+    });
+    const counts = independent.get(book);
+    counts.papers++;
+    if (paper.whole) counts.whole++;
+    counts.groups += groups.length;
+    counts.original += groups.flat().length;
+    for (const { cells, sheet } of paper.rows) {
+      counts.rows++;
+      counts.cells += cells.length;
+      counts.answers.add(sheet.id);
+    }
+  }
+  // 讲解布局和正式答卷分别盘点。探究等布局的原题面仍以题面工具名区分。
   const layout = item.activity?.layout ?? '未标布局';
   book.layouts.set(layout, (book.layouts.get(layout) ?? 0) + 1);
   const parts = item.activity?.parts?.filter(p => p.tool?.kind) ?? [];
@@ -107,16 +132,26 @@ console.log('# 数学教具与语文动景清单\n');
 console.log('按讲稿仓工作区内已跟踪文件统计，基于提交 `' + git('rev-parse', '--short', 'HEAD').trim() + '`。按完整原件指纹区分册，表中显示前八位。');
 console.log('\n动景 ' + scenes.length + ' 份，引用 ' + used.size + ' 种画法。登记 ' + painters.size +
   ' 种，缺少对应实现的动景 ' + scenes.filter(s => !s.file).length + ' 份。');
-table('逐册统计', ['课本', '题稿', '逐问数学题', '动景'],
-  [...books.values()].map(b => [label(b), b.questions, sheets.get(b)?.questions ?? 0, b.scenes]));
+table('逐册统计', ['课本', '题稿', '逐问数学题', '逐问答卷', '独立答卷', '动景'],
+  [...books.values()].map(b => [label(b), b.questions, sheets.get(b)?.questions ?? 0, sheets.get(b)?.papers ?? 0,
+    independent.get(b)?.papers ?? 0, b.scenes]));
 const rows = [...sheets].map(([book, s]) => [label(book), s.questions, s.parts, s.papers, s.rows, s.cells,
   s.guides.size, s.answers.size, s.judges.size]);
-const totals = key => [...sheets.values()].reduce((n, row) => n + row[key], 0);
-const unique = key => new Set([...sheets.values()].flatMap(row => [...row[key]])).size;
-rows.push(['合计（程序按编号去重）', totals('questions'), totals('parts'), totals('papers'), totals('rows'), totals('cells'),
-  unique('guides'), unique('answers'), unique('judges')]);
+const total = (data, key) => data.reduce((n, row) => n + row[key], 0);
+const unique = (data, key) => new Set(data.flatMap(row => [...row[key]])).size;
+const combined = (data, counts, programs) => ['合计（程序按编号去重）',
+  ...counts.map(key => total(data, key)), ...programs.map(key => unique(data, key))];
+rows.push(combined([...sheets.values()], ['questions', 'parts', 'papers', 'rows', 'cells'], ['guides', 'answers', 'judges']));
 table('逐问数学题与随书答卷', ['课本', '题稿', '小问', '答卷', '作答行', '答格', '教具编号数', '作答程序数', '判据程序数'], rows);
-table('其他数学布局', ['课本', '布局', '题数'],
+const keys = ['papers', 'whole', 'groups', 'rows', 'original', 'cells'];
+table('独立答卷', ['课本', '答卷', '其中整卷合排', '原作答组', '作答行', '原页格', '答格', '作答程序数'], [
+  ...[...independent].map(([book, s]) => [label(book), ...keys.map(key => s[key]), s.answers.size]),
+  combined([...independent.values()], keys, ['answers']),
+]);
+const all = [...sheets.values(), ...independent.values()];
+console.log('\n逐问与独立答卷合计 ' + total(all, 'papers') + ' 份，' + total(all, 'rows') + ' 行，' +
+  total(all, 'cells') + ' 个答格，按编号去重共 ' + unique(all, 'answers') + ' 个作答程序。');
+table('其他数学讲解布局', ['课本', '布局', '题数'],
   [...books.values()].flatMap(b => [...b.layouts].map(([layout, count]) => [label(b), layout, count])));
 console.log('\n按各题主编排共引用 ' + scripted.size + ' 个独立教具，' +
   [...scripted.values()].reduce((n, t) => n + t.count, 0) + ' 个跟学入口。试做栏统计声明的用途。');

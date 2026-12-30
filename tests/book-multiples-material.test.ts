@@ -2,11 +2,13 @@
  * 给拼图表格、花瓣整式、染花和口诀留空各编一道新题。底稿、跟学板书和孩子交卷分别手填，
  * 避免拿生成的答案验证同一段算法。用临时家庭检查换数后的判题和重进。
  */
+import { handwritingPaper } from './_book-independent.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileActivity } from '../src/memory/textbook-activity-index.ts';
+import { logicalCells } from '../src/schema/book-activity.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { type MultiplesPlan } from '../src/schema/book-activity.ts';
@@ -58,6 +60,7 @@ try {
       ...(motif === 'petals' && { lines: [groups[1].slice(1, 5), groups[1].slice(5, 9), groups[2].slice(1, 5),
         groups[2].slice(5, 9), groups[3].slice(1, 5)] }),
     };
+    plan.paper = handwritingPaper(groups.map(g => logicalCells(plan, g)));
     await withBookActivities({ [zone]: plan }, async () => {
       const writes = values.flat().map((text, i) => ({ at: ids[i], text }));
       const sheet = mathLesson(zone, plan, writes), [q] = sheet.zones;

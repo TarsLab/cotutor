@@ -1,5 +1,5 @@
 /**
- * 人教二下全册只由家庭首页唤醒。独立临时家庭和回环服务，验证空册与纯分块两种首装路径，
+ * 人教二年级整册只由家庭首页唤醒。独立临时家庭和回环服务，验证空册与纯分块两种首装路径，
  * 逐题核验独立项目的跟学教具绑定，再演练一次只改 JS、一次只改普通讲词、下载中断、离线冷启和运行异常恢复。
  */
 import assert from 'node:assert/strict';
@@ -18,17 +18,55 @@ import { activeZoneDir, installedZonesDir } from '../src/memory/textbook-disk.ts
 import { isGuideBlocked } from '../src/memory/textbook-guide-safety.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
-import { MATH_2B_SOURCE as source } from '../src/schema/book-squares.ts';
-import { TEACHING_TOOL_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
+import { SQUARES_SOURCE, MATH_2B_SOURCE as source } from '../src/schema/book-squares.ts';
+import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { verifyGuidePrograms } from '../src/schema/guide-programs.ts';
 import { zoneFile } from '../src/schema/zones.ts';
 
-const initialFiles = r => [...r.units, ...r.audio, ...r.programs, ...r.resources ?? [], ...r.tools.scripts];
+const initialFiles = r => [...r.units, ...r.audio, ...r.programs ?? [], ...r.resources ?? [], ...r.tools.scripts];
 const questions = release => release.units.flatMap(u => u.parts.questions);
 const spinnerId = '61-1.4';
 const spinner = release => release.programs.find(p => p.zone === spinnerId);
 const total = rows => rows.reduce((n, f) => n + f.bytes, 0);
 const unique = files => [...new Map(files.map(f => [f.sha256, f])).values()];
+
+// 从已安装、已断网的真实课本逐题申请答卷。命中缓存也须重新授权题号、行号、槽和用途。
+async function checkPapers(request, b, generation, release, dir) {
+  let papers = 0, rows = 0, fields = 0;
+  const seen = new Set();
+  for (const { zone: id, page, sha256 } of questions(release)) {
+    const { teacher } = JSON.parse(readFileSync(join(dir, 'questions', sha256 + '.json')));
+    if (!teacher.paper) continue;
+    papers++;
+    const get = opts => request('kid/textbook/tool', { b, generation, page, id, mode: 'answer', slot: 'answer', ...opts });
+    const groups = new Map();
+    for (const [i, row] of teacher.paper.rows.entries()) {
+      rows++;
+      fields += row.cells.length;
+      if (!groups.has(row.sheet.id)) groups.set(row.sheet.id, []);
+      groups.get(row.sheet.id).push(i);
+    }
+    for (const [name, indices] of groups) {
+      const file = release.tools.scripts.find(s => s.id === name);
+      const cached = seen.has(file.sha256);
+      const tool = await get({ ...(indices.length === 1 ? { start: indices[0] } : { starts: indices.join(',') }),
+        ...(cached && { known: file.sha256 }) });
+      assert.equal(tool.sha256, file.sha256);
+      if (cached) assert.equal(tool.source, undefined);
+      else assert.equal(createHash('sha256').update(tool.source).digest('hex'), file.sha256);
+      if (indices.length > 1) assert.deepEqual(tool.grants.map(g => g.start), indices);
+      seen.add(file.sha256);
+    }
+    if (papers === 1) {
+      for (const params of [{ start: 0, mode: 'guide' }, { start: 0, slot: 'judge' },
+        { start: teacher.paper.rows.length }, { starts: '0,' + teacher.paper.rows.length }])
+        await assert.rejects(get(params), /tool 404/);
+    }
+  }
+  const upper = release.source === SQUARES_SOURCE;
+  assert.deepEqual([papers, rows, fields], upper ? [233, 289, 1604] : [207, 509, 817]);
+  console.log('断网逐题核对随书作答授权、缓存及越界拒绝通过', { papers, rows, fields });
+}
 
 async function checkClues(request, file, generation, release) {
   const script = release.tools.scripts.find(s => s.id === 'scene-explore-clues');
@@ -56,11 +94,11 @@ async function checkClues(request, file, generation, release) {
   console.log('独立项目逐题取得跟学教具，校验缓存命中和越权拒绝', release.programs.map(p => p.zone));
 }
 
-async function family(cloud, home, pdf) {
+async function family(cloud, home, pdf, fingerprint = source) {
   const service = await pageService(probeDir('cotutor-probe-lower-'), {
     mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,
   });
-  const ws = loadWorkspace(service.workspace), root = installedZonesDir(ws.root, source);
+  const ws = loadWorkspace(service.workspace), root = installedZonesDir(ws.root, fingerprint);
   const file = basename(pdf), { request, tap } = mixedApi(service, file);
   const active = () => readFileSync(join(root, '.current'), 'utf8');
   const revision = async () => (await readZoneBook(root))?.pack?.revision;
@@ -118,15 +156,34 @@ export async function check([pdf, base, script, line, basic], keys) {
   const home = probeDir('cotutor-member-probe-');
   let cloud, current, clean;
   try {
-    cloud = await bookMember(home, base, undefined, keys, source);
+    const fingerprint = script ? source : SQUARES_SOURCE;
+    cloud = await bookMember(home, base, keys, fingerprint);
     const { first } = cloud;
     verifyGuidePrograms(first);
-    assert.equal(first.source, source);
+    assert.equal(first.source, fingerprint);
     assert.ok(memberCompatible(PACKAGE_VERSION, first.minCotutor));
-    assert.equal(first.minCotutor, TEACHING_TOOL_MIN_VERSION);
+    assert.equal(first.minCotutor, INDEPENDENT_MIN_VERSION);
     const forged = structuredClone(first);
     forged.tools.scripts[0].sha256 = '0'.repeat(64);
     assert.throws(() => verifyGuidePrograms(forged), /签名验证/);
+    if (!script) {
+      assert.equal(questions(first).length, 294);
+      current = await family(cloud, home, pdf, fingerprint);
+      const { service, file, active, revision, request, visit, checkFiles } = current;
+      await visit(false, [[null, 200]]);
+      checkFiles(initialFiles(first), '二上新家庭自动首装');
+      assert.equal(await revision(), first.revision);
+      await cloud.close();
+      cloud = undefined;
+      const generation = active();
+      await service.restartOffline();
+      await request('kid/home');
+      await service.guideIdle();
+      assert.equal(active(), generation);
+      await checkPapers(request, file, generation, first, base);
+      assert.equal(service.offlineFetches, 0);
+      return;
+    }
     assert.equal(first.units.length, 7);
     assert.equal(questions(first).length, 302);
     assert.deepEqual(first.programs.map(p => p.zone).sort(), ['61-1.3', '61-1.4', '78-2', '78-4.4', '79-3.1'].sort());
@@ -216,6 +273,7 @@ export async function check([pdf, base, script, line, basic], keys) {
     await service.guideIdle();
     assert.equal(active(), latest);
     await checkClues(request, file, latest, third);
+    await checkPapers(request, file, latest, third, line);
     const play = [];
     let a;
     for (const p of third.programs) {

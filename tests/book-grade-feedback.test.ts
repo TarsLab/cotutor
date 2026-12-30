@@ -56,7 +56,7 @@ assert.deepEqual(kidBookLines('样书', [], [sheet]), kidBookLines('样书', [],
 assert.notDeepEqual(zonesReviewPage(sheet), zonesReviewPage(legacy));
 assert.deepEqual(zonesReviewPage(sheet).zones[0].teacher?.feedback, feedback);
 assert.deepEqual(zonesReviewPage(sheet).zones[0].teacher?.activity, teacher!.activity);
-assert.throws(() => compile({ feedback, activity: undefined }), /讲评缺少互动题/);
+assert.throws(() => compile({ feedback, activity: undefined, paper: undefined }), /讲评缺少互动题/);
 for (const retry of ['', '一\n二', '一'.repeat(61)]) assert.throws(() => compile({ feedback: { ...feedback, retry } }), /方格/);
 assert.throws(() => compile({ feedback: { ...feedback, answer: '25' } }), /方格/);
 assert.equal(gradeComment(rule, { medal: true }), undefined);

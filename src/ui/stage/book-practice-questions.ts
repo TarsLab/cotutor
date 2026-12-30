@@ -6,7 +6,7 @@ import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { Box } from '../../schema/index.ts';
 import { bookPlan, activityPlan, usesFullPaper } from '../../schema/book-activity.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
-import { illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
+import { illustrationPlan } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion, nestedCells, pageCellNames } from '../../schema/book-reasoning.ts';
 import { pageParts, pageGroups, type PagePart } from '../../schema/book-squares.ts';
@@ -46,11 +46,6 @@ export function practicePage(guides: BookGuideArea[]) {
 /** 答卷按手写格、跟学按正在讲的小问认出是哪道三图题。 */
 export function currentSquares(questions: Question[], pad?: string, key?: string) {
   return questions.find(q => q.grid && (pad ? q.grid.cells.includes(pad) : q.grid.keys.some(k => k === key)))?.grid;
-}
-
-export function pianoCells(zone: string) {
-  const { marks, work } = illustrationInk(zone);
-  return { cells: pageParts(zone)[0].cells, markId: marks[0], workId: work };
 }
 
 export type Question = ReturnType<typeof practicePage>[number];

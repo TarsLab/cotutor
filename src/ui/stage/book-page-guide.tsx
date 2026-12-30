@@ -12,10 +12,9 @@ import type { GridVoice } from './book-grid-voice.ts';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { dotColumns, jumpRise, jumpScale, pageGesture, type PageSwipe } from './book-page-gesture.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
-import { Piano } from './book-piano.tsx';
+import { Piano, PianoExample } from './book-piano.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { pianoDemo } from './piano-demo.ts';
-import { PianoPaper } from './piano-paper.tsx';
 import './book-page-guide.css';
 
 interface Props {
@@ -180,7 +179,7 @@ function PianoDemo({ zone, octaves, keyboard, line, ms, paused, done }: { zone: 
     return () => cancelAnimationFrame(id);
   }, [moving, ms]);
   const draw = useMemo(() => pianoDemo(octaves, keyboard), [octaves, keyboard]);
-  return <PianoPaper zone={zone} {...draw(line, done ? 1 : fraction)} />;
+  return <PianoExample zone={zone} {...draw(line, done ? 1 : fraction)} />;
 }
 
 export function PageGuide({ zone, start, voice, script, past, onNext, onReview, onProgress, onClose }: Props) {

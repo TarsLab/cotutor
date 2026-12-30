@@ -8,10 +8,6 @@ import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { guideSources } from '../../cotutor-member/tools/publish-guides.mjs';
-import { combineGuideUnits, compileGuideUnit } from '../src/memory/textbook-guide-pack.ts';
-import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { memoryGuideBucket, prepareBookGuide, publishBetaGuides } from '../../cotutor-member/scripts/beta-publish-guides.mjs';
 import { withdrawGuide } from '../../cotutor-member/scripts/beta-withdraw-guide.mjs';
 import beta from '../../cotutor-member/cloudfunctions/cotutor-beta/index.js';
@@ -19,25 +15,7 @@ import policy from '../../cotutor-member/cloudfunctions/cotutor-beta/guide-withd
 import guides from '../../cotutor-member/cloudfunctions/cotutor-beta/guides.js';
 import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 
-// 用同一批源稿重建旧交付格式。旧版只带完整单元，没有逐题和录音文件表。
-async function publishFormer(bucket, commit) {
-  const source = SQUARES_SOURCE;
-  const checkout = fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
-  const { book, readUnit } = guideSources(checkout, 'books/小学/数学/人教版/二年级上册/' + source, commit);
-  const packs = book.units.map(unit => compileGuideUnit(...readUnit(unit)));
-  const objects = packs.map(pack => {
-    const bytes = Buffer.from(JSON.stringify(pack));
-    return { bytes, sha256: guides.digest(bytes) };
-  });
-  const extractor = packs[0].content.extractor;
-  const minCotutor = checkGuideRelease(combineGuideUnits(packs, source, extractor, book.revision));
-  const units = book.units.map((unit, i) => ({ ...unit, sha256: objects[i].sha256, bytes: objects[i].bytes.length }));
-  const release = { ...book, units, extractor, minCotutor, commit };
-  await publishBetaGuides({ release, objects }, bucket, { local: true });
-  return release;
-}
-
-export async function bookMember(home, dir, previous, localKeyPair, source = SQUARES_SOURCE, proof) {
+export async function bookMember(home, dir, localKeyPair, source = SQUARES_SOURCE, proof) {
   const bucket = memoryGuideBucket();
   const publish = async (path, origin) => {
     const book = await prepareBookGuide(path, origin?.commit ?? 'd'.repeat(40), origin, localKeyPair);
@@ -48,7 +26,7 @@ export async function bookMember(home, dir, previous, localKeyPair, source = SQU
     console.log('内存桶发布', book.release.revision, '新增对象（含清单）', bucket.files.size - before);
     return book.release;
   };
-  const first = previous ? await publishFormer(bucket, previous) : await publish(dir, proof);
+  const first = await publish(dir, proof);
   const env = 'beta-test', token = randomBytes(32).toString('base64url');
   const stub = 'https://' + env + '.api.tcloudbasegateway.com/v1/storages/object/sign/cotutor-beta/';
   const sign = new Map(), batches = [], downloads = [], checks = [];
@@ -116,6 +94,7 @@ export async function bookMember(home, dir, previous, localKeyPair, source = SQU
       return;
     }
     await handler(req, res);
+    if (req.method === 'GET' && res.statusCode === 404) console.log('本机模拟未找到', url.pathname);
     if (req.method === 'GET') checks.push({ current: url.searchParams.get('current'), status: res.statusCode });
   });
   server.listen(0, '127.0.0.1');
@@ -141,7 +120,7 @@ export async function bookMember(home, dir, previous, localKeyPair, source = SQU
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    const older = first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
+    const older = version === '0.6.33' ? '0.6.32' : first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : first.programs ? '0.6.7' : '0.6.6';
     assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');

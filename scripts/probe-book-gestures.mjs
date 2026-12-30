@@ -1,23 +1,39 @@
 #!/usr/bin/env node
 /**
  * 同一份讲解在横竖屏逐步核对小手和操作区，再从箭头中段起手验证拖动与回看。
- * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-gestures.mjs [--browser chromium|webkit]
+ * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-gestures.mjs [--browser chromium|webkit] [--sample]
+ * 默认逐起点测触摸区域。--sample 每个跟学程序取一个起点，实测棋图、连线、跳格、转向和移尺，
+ * 两个模式都实测下方整组回看和转屏。
  * Chromium 使用 CDP 触摸，WebKit 用鼠标拖动。脚本在内存打包原组件，不启动服务或读取家庭数据。
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { activities, guides } from '../tests/_book-current.ts';
+import { activities as sourcePlans, guides } from '../tests/_book-current.ts';
+import { kidActivity } from '../src/runtime/journal/book-kid-summary.ts';
+import { toolReader } from '../../cotutor-textbook-guides/tools/guide-audio/instruments.mjs';
+import { programDefine } from './book-program-build.mjs';
 
-const { values: { browser: engine } } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' } } });
+const { values: { browser: engine, sample } } = parseArgs({ options: {
+  browser: { type: 'string', default: 'chromium' }, sample: { type: 'boolean', default: false },
+} });
 if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw Error('需要 PLAYWRIGHT_CORE，浏览器可选 chromium 或 webkit');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const activities = Object.fromEntries(Object.entries(sourcePlans).map(([id, plan]) => [id, kidActivity(plan)]));
+const read = toolReader(), scripts = {};
+for (const guide of Object.values(guides)) for (const { stage } of guide.entries) {
+  const id = stage?.instrument?.id;
+  if (!id || scripts[id]) continue;
+  const data = read(id);
+  scripts[id] = { source: data.toString('utf8'), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+}
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('./_book-gesture-page.mjs', import.meta.url))],
-  define: { __BOOK_TEST_DATA__: JSON.stringify({ activities, guides }) },
+  define: { ...await programDefine(), __BOOK_TEST_DATA__: JSON.stringify({ activities, guides, scripts, sample }) },
   bundle: true, jsx: 'automatic', minify: true, write: false, outdir: 'probe',
 });
 const source = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;
@@ -25,13 +41,23 @@ const browser = await playwright[engine].launch(engine === 'chromium'
   ? { executablePath: process.env.CHROME_BIN, args: ['--use-mock-keychain'] } : {});
 try {
   const landscape = { width: 1133, height: 712 }, portrait = { width: 768, height: 1024 };
-  const page = await browser.newPage({ viewport: landscape, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
-  page.setDefaultTimeout(3500);
   const failures = [];
-  page.on('pageerror', error => failures.push(error.message));
-  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style><div id="book"></div>');
-  await page.addStyleTag({ content: source('.css') });
-  await page.addScriptTag({ content: source('.js') });
+  const url = 'http://127.0.0.1/';
+  // 每批使用独立文档，避免整册上千个挂载过的 Worker 与滚动监听器积在同一页面里。
+  async function open(viewport) {
+    const tab = await browser.newPage({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    tab.setDefaultTimeout(5000);
+    tab.on('pageerror', error => { failures.push(error.message); console.error(error.message); });
+    // 和家庭服务一样在安全上下文中核对脚本摘要，所有响应都留在浏览器内。
+    await tab.route(/^https?:/, r => r.request().url() === url ? r.fulfill({ contentType: 'text/html',
+      body: '<!DOCTYPE html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style><div id="book"></div>' }) : r.abort());
+    await tab.goto(url);
+    await tab.addStyleTag({ content: source('.css') });
+    await tab.addScriptTag({ content: source('.js') });
+    return tab;
+  }
+  const page = await open(landscape);
+  const batches = await page.evaluate(() => window.probe.batches());
   // 检查浏览器实际接受的金色弧长，只有做完整张表才绕满一圈。
   for (const [id, total] of [['76-1.3', 3], ['88-1', 70], ['94-2', 158]]) {
     const medal = n => page.evaluate(([id, n]) => window.probe.medal(id, n), [id, n]);
@@ -101,10 +127,21 @@ try {
   let column;
   for (const size of [landscape, portrait]) {
     await page.setViewportSize(size);
-    const { zones, starts, slides, taps, errors } = await page.evaluate(() => window.probe.inspect());
-    console.log(engine, size.width, { zones, starts, slides, taps, misses: errors.length });
-    assert.deepEqual(errors.slice(0, 15), []);
-    for (const move of moves) {
+    const totals = { zones: 0, starts: 0, slides: 0, taps: 0 };
+    for (const batch of batches) {
+      const check = await open(size);
+      try {
+        const result = await check.evaluate(n => window.probe.inspect(n), batch);
+        for (const k of Object.keys(totals)) totals[k] += result[k];
+        console.log(engine, size.width, '第' + batch + '批', result.starts, '个起点，漏接', result.errors.length);
+        assert.deepEqual(result.errors.slice(0, 15), []);
+      } finally { await check.close(); }
+    }
+    assert.ok(totals.starts > 0);
+    console.log(engine, size.width, totals);
+    await page.bringToFront();
+    const trials = sample ? [...moves.slice(0, 5), ['54-1', 12, 0], ['60-1', 6, 1]] : moves;
+    for (const move of trials) {
       const { from, to } = await show(move);
       const before = await roll.evaluate(el => el.scrollTop);
       if (move === moves[0]) {

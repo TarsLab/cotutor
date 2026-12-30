@@ -59,7 +59,7 @@ function assignments() {
   for (let n = 30; n <= 48; n++) for (const zone of pageZones(n + 5)) {
     const p = sharingLessonPlan(zone);
     if (!p) continue;
-    const { page, method, starts, kind, ...activity } = p;
+    const { page, method, starts, kind, paper: _paper, ...activity } = p;
     tasks.add(p.task);
     assert.ok(GuideActivitySchema.safeParse(activity).success);
     const shape = lessonLayout(activity)!;

@@ -21,6 +21,13 @@ function slots(pack: ZonePack) {
   for (const sheet of pack.content.pages) {
     function visit(q: PackedZone) {
       const activity = q.teacher?.activity;
+      const paper = q.teacher?.paper;
+      if (paper) {
+        if (sheet.fallback || !q.explanation || !activity || activity.layout === 'mathLesson' || pack.content.layout !== 'math')
+          throw Error(q.id + ' 的独立答卷缺少正式题稿');
+        for (const [start, row] of paper.rows.entries()) result.push({ sheet, q, start,
+          ref: { id: row.sheet.id, api: 2, slot: 'answer', modes: ['answer'], stateVersion: 1 } });
+      }
       const refs = activity?.layout === 'mathLesson'
         ? activity.parts.map(part => part.tool.ref)
         : q.explanation?.follow?.entries.map(entry => entry.kind === 'lesson' ? entry.stage?.instrument : undefined);
@@ -77,7 +84,8 @@ function bindings(pack: ZonePack, scripts: GuideTools['scripts']) {
     seen.add(key);
     if (!hashes.has(q)) hashes.set(q, createHash('sha256').update(guideQuestionBytes(pack.content.source.sha256, sheet, q)).digest('hex'));
     return { page, zone, anchor: guideAnchor(sheet, q), questionSha256: hashes.get(q)!,
-      hit: q.explanation!.methods[0].steps[start].hit ?? null, start, slot, id, api, modes, stateVersion, script: file.sha256 };
+      hit: q.teacher?.paper && slot === 'answer' ? null : q.explanation!.methods[0].steps[start].hit ?? null,
+      start, slot, id, api, modes, stateVersion, script: file.sha256 };
   });
 }
 

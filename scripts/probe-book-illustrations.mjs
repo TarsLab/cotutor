@@ -1,31 +1,37 @@
 /**
- * node scripts/probe-book-illustrations.mjs <整册.zones.json>
+ * PLAYWRIGHT_CORE=<模块目录> node scripts/probe-book-illustrations.mjs <整册.zones.json> [chromium|webkit]
  * 把每一道原图题另编一题，同页共存。只改临时题稿，验证同一版舞台、跟学和批改。
  * 只验题型和作答数据，不把虚拟页拿去裁原书。裁图和手势另用实书探针。
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { programDefine } from './book-program-build.mjs';
+import { toolReader } from '../../cotutor-textbook-guides/tools/guide-audio/instruments.mjs';
+import { upperPaper } from '../../cotutor-textbook-guides/tools/sheets/upper/project.mjs';
 import { build } from 'esbuild';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
-import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { kidPracticeSummary } from '../src/runtime/journal/book-kid-summary.ts';
+import { squareInputs, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
 import { followFrames, followPage } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
 import { seriesTool } from '../src/schema/book-grid-series.ts';
-import { TEACHING_TOOL_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
-import { pageParts } from '../src/schema/book-squares.ts';
-import { illustrationNotes } from '../src/schema/book-illustration.ts';
+import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { lessonExtras, pageParts } from '../src/schema/book-squares.ts';
+import { illustrationInk, illustrationNotes } from '../src/schema/book-illustration.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { changeDiagram, diagramSamples } from '../tests/_book-illustration-diagrams.ts';
 import { walkZones } from '../src/schema/zones.ts';
 
-// 静态渲染不挂载 DOM，只核对答卷内容。指尖落点和换屏由浏览器探针核对。
-process.env.NODE_ENV = 'production';
+const engine = process.argv[3] ?? 'chromium';
+if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw Error('需要 PLAYWRIGHT_CORE 和支持的浏览器');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const file = process.argv[2];
 if (!file) throw Error('需要绑定教具的二上整册讲稿包');
 const pack = parseZonePack(await readFile(file, 'utf8'));
@@ -95,10 +101,21 @@ const varied = diagramSamples.map((zone, i) => {
   return { copy, answers };
 });
 
+// 改题后从原稿重算公开答卷。只改跟学稿而沿用旧答卷，会把原题的数量和图带到新题。
+const questions = [...copies, ...varied].map(({ copy }) => copy);
+for (const q of questions) q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
 const { rows } = checkBookActivities(content);
-assert.equal(checkGuideRelease(pack), TEACHING_TOOL_MIN_VERSION);
-assert.throws(() => checkGuideRelease(pack, '0.6.16'), /播放器版本/);
+assert.equal(checkGuideRelease(pack), INDEPENDENT_MIN_VERSION);
+assert.throws(() => checkGuideRelease(pack, '0.6.32'), /播放器版本/);
 withBookActivities(Object.fromEntries(rows), () => {
+  for (const q of questions) {
+    const plan = rows.get(q.id);
+    if (plan.task !== 'cake') continue;
+    const frame = followFrames(q.id, plan.starts[0], q.explanation.follow).at(-1);
+    assert.equal(frame.instrument.id, 'scene-objects');
+    const { groups, berries, slices } = frame.picture;
+    assert.deepEqual([groups, berries, slices], [plan.diagram.groups, plan.diagram.berries, plan.diagram.slices]);
+  }
   let entries = 0, positions = 0;
   for (const { page, q, copy } of copies) {
     const id = copy.id, source = q.id, script = copy.explanation.follow;
@@ -133,18 +150,109 @@ withBookActivities(Object.fromEntries(rows), () => {
 });
 
 // 与真舞台一样不带题面快照，只给渲染器传课页接口能拿到的公开参数。
-const root = await mkdtemp(join(tmpdir(), 'cotutor-papers-'));
+const summary = kidPracticeSummary([target]);
+const activities = Object.fromEntries(questions.map(q => [q.id, summary.activities[q.id]]));
+const read = toolReader();
+const scripts = {};
+for (const plan of Object.values(activities)) for (const { sheet: { id } } of plan.paper.rows) if (!scripts[id]) {
+  const data = read(id);
+  scripts[id] = { source: data.toString('utf8'), bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+}
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL('./_book-illustration-paper.mjs', import.meta.url))],
+  outdir: 'probe', bundle: true, write: false, minify: true, jsx: 'automatic',
+  define: { ...await programDefine(), __COTUTOR_STAGE__: 'true' },
+});
+const executablePath = engine === 'chromium' ? process.env.CHROME_BIN : process.env.WEBKIT_BIN;
+const browser = await playwright[engine].launch({ executablePath, args: engine === 'chromium' ? ['--use-mock-keychain'] : [] });
 try {
-  const bundle = join(root, 'papers.mjs');
-  await symlink(new URL('../node_modules', import.meta.url), join(root, 'node_modules'), 'junction');
-  await build({ entryPoints: [fileURLToPath(new URL('./_book-illustration-paper.mjs', import.meta.url))],
-    outfile: bundle, define: { __COTUTOR_STAGE__: 'true' }, loader: { '.css': 'empty' },
-    jsx: 'automatic', bundle: true, packages: 'external', platform: 'node', format: 'esm' });
-  const { checkPapers } = await import(pathToFileURL(bundle).href);
-  const questions = [...copies, ...varied].map(({ copy }) => copy);
-  const { activities } = practiceSummary([target]);
-  checkPapers(questions, JSON.parse(JSON.stringify(activities)));
-  console.log('同一版舞台按课页参数渲染 ' + questions.length + ' 道新题通过');
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, serviceWorkers: 'block' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const url = 'http://127.0.0.1/';
+  await page.route(/^https?:/, r => r.request().url() === url
+    ? r.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><div id="book"></div>' }) : r.abort());
+  await page.goto(url);
+  await page.addStyleTag({ content: outputFiles.find(f => f.path.endsWith('.css')).text });
+  await page.addScriptTag({ content: outputFiles.find(f => f.path.endsWith('.js')).text });
+  await page.evaluate(data => window.install(data), { activities, scripts });
+  const show = id => page.evaluate(zone => window.showPaper(zone), id);
+  const draw = async surface => {
+    await surface.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await surface.boundingBox();
+    await page.mouse.move(x + width / 3, y + height / 3);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2, { steps: 3 });
+    await page.mouse.up();
+  };
+  const submit = async (zone, ids) => {
+    await page.locator('.bk-page-submit').click({ timeout: 3000 });
+    const { items, fields, work, oral } = await page.evaluate(() => window.sent);
+    assert.deepEqual(items.map(s => s.cell), ids, zone);
+    withBookActivities(Object.fromEntries(rows), () => {
+      const rule = squareRule(target, zone);
+      assert.ok(squareInputs(rule, work, oral), zone);
+      assert.ok(submittedGroups(rule, items, fields), zone);
+    });
+  };
+  for (const zone of Object.keys(activities)) {
+    const plan = rows.get(zone);
+    const result = await show(zone);
+    assert.equal(result.zone, zone);
+    assert.equal(result.title, plan.heading, zone);
+    assert.equal(result.badge, plan.badge, zone);
+    assert.doesNotMatch(result.text, /NaN|undefined/, zone);
+    assert.deepEqual(result.ids, plan.task === 'links' ? [] : plan.groups.flat().map(name => plan.page + '.' + name), zone);
+    if (plan.statements) for (const word of plan.statements.flat()) assert.ok(result.text.includes(word), zone);
+    const { work, question } = illustrationInk(zone, plan);
+    if (plan.task === 'cake' || plan.task === 'cards') {
+      const cake = plan.task === 'cake';
+      if (cake) assert.deepEqual(result.berries, Array(plan.diagram.groups).fill(plan.diagram.berries), zone);
+      const field = page.locator('.bk-lesson-oral');
+      const text = cake ? '第' + plan.badge + '题中有很多盘蛋糕，每盘分成相同大小的几份，每份上面都有草莓吗？一共有几颗草莓？' : '试着说出口诀';
+      await field.fill(text);
+      assert.equal(await field.getAttribute('data-cell'), cake ? question : result.ids[0]);
+      await show(zone);
+      assert.equal(await field.inputValue(), text);
+      if (cake) {
+        await page.locator('.bk-blank-target').click({ timeout: 3000 });
+        await draw(page.locator('.bk-blank-window'));
+      }
+      await submit(zone, result.ids);
+    }
+    if (!['keys', 'grid'].includes(plan.task)) continue;
+    if (plan.task === 'keys') assert.equal(result.keys, plan.diagram.octaves * 12, zone);
+    else {
+      const { rows, cols, side } = plan.diagram;
+      assert.deepEqual(result.figures, [rows * cols, rows * cols, side * side], zone);
+    }
+    const id = lessonExtras(zone, 0, plan.page)[2];
+    const surface = page.locator(plan.task === 'keys' ? '[data-keyboard]' : '.bk-grid-marks').first();
+    await draw(surface);
+    await page.waitForFunction(key => window.written[key]?.length, id, { timeout: 3000 });
+    await show(zone);
+    const marks = surface.locator(plan.task === 'keys' ? '[data-keyboard-mark]' : 'path');
+    assert.equal(await marks.count(), 1, zone);
+    await page.locator('.bk-page-erase').click({ timeout: 3000 });
+    await draw(surface);
+    await page.waitForFunction(key => !window.written[key].length, id, { timeout: 3000 });
+    if (plan.task === 'keys') {
+      const paper = page.locator('.bk-lesson-work');
+      await draw(paper);
+      await page.waitForFunction(key => window.written[key]?.length, work, { timeout: 3000 });
+      await show(zone);
+      assert.equal(await marks.count(), 0, '圈画和演算独立保存');
+      assert.equal(await paper.locator('path').count(), 1, zone);
+      for (const button of await page.locator('.bk-blank-target').all()) {
+        await button.click({ timeout: 3000 });
+        await draw(page.locator('.bk-blank-window'));
+      }
+      await submit(zone, result.ids);
+    }
+  }
+  await page.evaluate(() => window.release());
+  assert.deepEqual(errors, []);
+  console.log(engine + ' 同一版舞台按公开题面挂载 ' + questions.length + ' 道随书答卷，换题、交卷图和笔迹恢复通过');
 } finally {
-  await rm(root, { recursive: true, force: true });
+  await browser.close();
 }

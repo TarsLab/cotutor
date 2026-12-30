@@ -5,7 +5,7 @@
 import { timesOperation } from './book-times-tasks.ts';
 import { sortingOperation, sortingMark } from './book-sorting-tasks.ts';
 import { distanceOperation } from './book-distance-tasks.ts';
-import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
+import { bookPlan, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
 import { reviewPlan, type ReviewQuestion } from './book-review.ts';
 
@@ -40,6 +40,31 @@ export function campusMove(zone: string) {
 }
 export const operationPaper = (zone: string) =>
   !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone) || !!sortingMove(zone) || !!campusMove(zone) || !!distanceMove(zone);
+
+export function linkPaper(zone: string) {
+  const p = bookPlan(zone);
+  return p?.layout === 'illustration' && p.task === 'links' || p?.layout === 'lotus';
+}
+
+/** 独立答卷只允许脚本改写原题中的操作格，手写和口述仍由舞台采集。 */
+export function operationCell(zone: string, cell: string) {
+  const p = bookPlan(zone);
+  if (!p) return false;
+  if (p.layout === 'sorting') return isSortingMark(zone, cell);
+  if (p.layout === 'reasoning' && p.task === 'fingers') return cell === p.groups[0][0];
+  if (p.layout === 'practice' && p.task === 'matchFacts') return p.groups.some(row => row[1] === cell);
+  return operationPaper(zone) || linkPaper(zone);
+}
+
+/** 交卷和收卷共用原笔定位。纯操作不取图，纯连线只取图而不标格，混合答卷只标需要转写的位置。 */
+export function paperFieldIds(zone: string, groups: string[][]) {
+  if (operationPaper(zone)) return;
+  if (linkPaper(zone)) return [];
+  const p = bookPlan(zone);
+  if (p?.layout === 'practice' && p.task === 'matchFacts') return groups.map(row => row[0]);
+  const ids = groups.flat();
+  return p?.layout === 'sorting' ? ids.filter(id => !isSortingMark(zone, id)) : ids;
+}
 
 type Grid = { cols: number; rows: number };
 export function cutInk(cuts: Cut[], grid: Grid): OperationInk {

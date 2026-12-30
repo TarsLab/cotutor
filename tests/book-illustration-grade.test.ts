@@ -58,6 +58,7 @@ for (const [old, zone, change] of [...cases, ...quantities]) {
   const plan = structuredClone(activities[old]);
   assert.ok(plan.layout === 'illustration');
   plan.groups = plan.groups.map((row, i) => row.map((_, j) => zone + '-' + i + '-' + j));
+  plan.paper!.rows.forEach((row, i) => { row.cells = plan.groups[i]; });
   activities[zone] = Object.assign(plan, { page, printed: 117, badge: '16' }, change);
 }
 const { compileActivity } = await import('../src/memory/textbook-activity-index.ts');
@@ -85,7 +86,7 @@ const sheet: ZonePage = { page, zones: [] };
 for (const [old, zone, , answers] of cases) {
   const { kind, box, teacher, regions, explanation } = structuredClone(source.find(z => z.id === old)!);
   assert.ok(teacher && explanation);
-  const { page: _page, starts, kind: _kind, method, diagram, ...activity } = { diagram: undefined, ...illustrationPlan(zone)! };
+  const { page: _page, starts, kind: _kind, method, diagram, paper: _paper, ...activity } = { diagram: undefined, ...illustrationPlan(zone)! };
   if (diagram) changeDiagram(activity, explanation);
   if (activity.task === 'group' || activity.task === 'jump') {
     let i = -1, turn = 0;
@@ -127,6 +128,7 @@ for (const [old, zone, , answers] of cases) {
     write.at = ids[index];
     write.text = String(answers[index]);
   }
+  teacher.paper = activities[zone].paper;
   const q: Zone = { id: zone, label: method, kind, box, teacher, regions, explanation };
   explanation.follow = drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit), demos[zone]);
   if (activity.task === 'keys')
@@ -239,12 +241,13 @@ for (const answer of ['四七二十八', '五七三十五', '五七二十四', '
 assert.equal(cardAnswer('二三得六', [3, 2]), '6');
 assert.equal(cardAnswer('二五一十', [2, 5]), '10');
 
-const keys = illustrationInk('123-6'), grid = illustrationInk('123-7'), cake = illustrationInk('123-11');
+const keys = illustrationInk('123-6'), cake = illustrationInk('123-11');
 const cells = (zone: string) => pageParts(zone)[0].cells;
 assert.deepEqual(receiptCells(page, keys.work), cells('123-6'));
 assert.deepEqual(receiptCells(page, cake.question), cells('123-11'));
-for (const key of [...keys.marks, ...grid.marks, grid.work]) assert.deepEqual(receiptCells(page, key), [key]);
-const special = [...keys.marks, keys.work, ...grid.marks, grid.work, cake.question, ...cells('123-11'), ...cells('123-3'), ...cells('123-4')];
+const marks = ['123-6', '123-7'].map(zone => lessonExtras(zone, 0)[2]);
+for (const key of marks) assert.deepEqual(receiptCells(page, key), [key]);
+const special = [...marks, keys.work, cake.question, ...cells('123-11'), ...cells('123-3'), ...cells('123-4')];
 const { did } = slateOf({ page: { id: '书', show: '数学' }, others: [], now: 0,
   lesson: { ops: [], covers: { 遮: [], 盖: [] }, revealed: [] },
   events: special.map(id => ({ at: '', k: 'cell', base: '书', id, blank: true })),

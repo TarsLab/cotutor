@@ -3,6 +3,7 @@
  * 只给临时副本用。列长不等时保留每列的开头，避免把第一列的末尾当作第二列的开头。
  */
 import assert from 'node:assert/strict';
+import { handwritingPaper } from './_book-independent.ts';
 import { lessonLayout } from '../src/schema/book-activity-source.ts';
 import type { PackedZone } from '../src/schema/index.ts';
 
@@ -83,6 +84,7 @@ export function shortenExercises(q: PackedZone, lengths: number[]) {
     indices.push(starts.length - 1);
     a.sequence.push(count);
   }
+  if (q.teacher!.paper) q.teacher!.paper = handwritingPaper(a.groups);
   if (q.regions) q.regions = q.regions.filter(r => selected.includes(r.id));
   e.methods[0].steps = indices.flatMap(i => steps.slice(starts[i], starts[i + 1]));
   e.follow!.entries = indices.map(i => entries[i]);

@@ -16,6 +16,7 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
+import { IndependentPaperSchema } from './book-independent.ts';
 import { walkZones, zoneRegions } from './zone-traversal.ts';
 export { walkZones, zoneRegions, pageRegions } from './zone-traversal.ts';
 import { printedTick } from './book-reasoning.ts';
@@ -142,7 +143,7 @@ const BookTeacherSchema = ZoneTeacherSchema.extend({
   prep: z.array(GuidePrepSchema).nonempty().optional(),
   cues: GuideCuesSchema.optional(),
   teaching: GuideTeachingSchema.optional(),
-  activity: GuideActivitySchema.optional(),
+  activity: GuideActivitySchema.optional(), paper: IndependentPaperSchema.optional(),
   feedback: GuideFeedbackSchema.optional(),
 });
 
@@ -299,6 +300,7 @@ export function zonePageProblems(p: ZonePage): string[] {
       out.push(...proseProblems(z.prose, zoneRegions(z)).map(s => w + '：' + s));
     }
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
+    if (z.teacher?.paper && !z.teacher.activity) out.push(w + '：独立答卷缺少对应的互动题');
     if (z.teacher?.activity || z.teacher?.feedback) out.push(...activityProblems(z).map(s => w + '：' + s));
     if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
@@ -331,7 +333,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {
       ...(z.teacher.prep && { prep: z.teacher.prep }), ...(z.teacher.teaching && { teaching: z.teacher.teaching }),
-      ...(z.teacher.activity && { activity: z.teacher.activity }), ...(z.teacher.feedback && { feedback: z.teacher.feedback }),
+      ...(z.teacher.activity && { activity: z.teacher.activity }), ...(z.teacher.paper && { paper: z.teacher.paper }), ...(z.teacher.feedback && { feedback: z.teacher.feedback }),
     } } : {}),
     ...(review && !z.explanation && z.teacher?.cues?.length ? { teacher: {
       cues: z.teacher.cues, goal: z.teacher.goal, hint: z.teacher.hint, note: z.teacher.note,

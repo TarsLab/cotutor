@@ -9,19 +9,22 @@ type Layer = { rect: DOMRect; paint(ctx: Context): void };
 
 // 保留图元到屏幕的变换。转动的图尺每个刻度都有自己的原点，数字和刻度线要一起转。
 function vector(ctx: Context, svg: SVGSVGElement) {
-  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,polygon,ellipse,circle,text')) {
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,polygon,polyline,line,ellipse,circle,text')) {
     if (el.closest('[data-paper-nav]')) continue;
     const m = el.getScreenCTM();
     if (!m) continue;
     const path = new Path2D(el.getAttribute('d') ?? '');
-    if (el instanceof SVGPolygonElement) {
+    if (el instanceof SVGPolygonElement || el instanceof SVGPolylineElement) {
       // 剪开的纸有自己的闭合轮廓，保留实际留下的那一块。
       for (let i=0; i<el.points.numberOfItems; i++) {
         const { x, y } = el.points.getItem(i);
         if (i===0) path.moveTo(x,y);
         else path.lineTo(x,y);
       }
-      path.closePath();
+      if (el instanceof SVGPolygonElement) path.closePath();
+    } else if (el instanceof SVGLineElement) {
+      path.moveTo(el.x1.baseVal.value, el.y1.baseVal.value);
+      path.lineTo(el.x2.baseVal.value, el.y2.baseVal.value);
     } else if (el instanceof SVGRectElement) {
       path.roundRect(el.x.baseVal.value, el.y.baseVal.value, el.width.baseVal.value, el.height.baseVal.value, el.rx.baseVal.value);
     } else if (el instanceof SVGCircleElement) {
@@ -62,19 +65,31 @@ function vector(ctx: Context, svg: SVGSVGElement) {
   }
 }
 
-function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
-  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line,.bk-practice-chart')) return;
-  ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
-  const circle = el.closest('.bk-practice-sum button:nth-child(2),.bk-practice-symbols,.bk-distance-compare,.bk-times-op,[data-task=operators] .bk-division-matrix,.bk-relation-split button:nth-child(2)');
-  const box = circle || el.closest('.bk-track-marks,.bk-ld-place,.bk-page-equations,.bk-lesson-equation,[data-illustration="missing"],.bk-basket-task,' +
-    '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
-  if (box && !el.closest('.bk-division-line')) {
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, circle ? h / 2 :
-      el.closest('.bk-lesson-flower') ? h * .32 : 5);
-    ctx.fillStyle = 'white'; ctx.fill(); ctx.stroke();
-  } else {
-    ctx.fillStyle = '#7b9094'; ctx.fillRect(x, y + h, w, 1.5);
-  }
+// 框线、圆圈、表头和按钮从实际样式取。手写格用阴影预留底线或框线，不画当前焦点的高亮。
+function decoration(layers: Layer[], el: Element, rect: DOMRect) {
+  const { x, y, width: w, height: h } = rect;
+  if (!w || !h) return;
+  const style = getComputedStyle(el);
+  if (style.visibility === 'hidden') return;
+  const blank = el.classList.contains('bk-blank-target');
+  const fill = !blank && style.backgroundColor;
+  const border = parseFloat(style.borderTopWidth);
+  const shadow = blank && style.boxShadow !== 'none';
+  if (!border && !shadow && (!fill || fill === 'rgba(0, 0, 0, 0)' || fill === 'transparent')) return;
+  const corner = style.borderTopLeftRadius;
+  const radius = corner.endsWith('%') ? Math.min(w, h) * parseFloat(corner) / 100 : parseFloat(corner) || 0;
+  const outline = border || shadow && (/0px 0px 0px [1-9]/.test(style.boxShadow) || corner.endsWith('%'));
+  layers.push({ rect, paint(ctx) {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, radius);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (outline) {
+      ctx.strokeStyle = border ? style.borderTopColor : '#7b9094';
+      ctx.lineWidth = border || 1.5;
+      ctx.stroke();
+    } else if (shadow) {
+      ctx.fillStyle = '#7b9094'; ctx.fillRect(x, y + h, w, 1.5);
+    }
+  } });
 }
 
 function letters(layers: Layer[], style: CSSStyleDeclaration, rect: DOMRect, value: string) {
@@ -124,10 +139,7 @@ function paperLayers(root: HTMLElement) {
       if (!w || !h) return;
       if (node.dataset.cell) cells.set(node.dataset.cell, rect);
       if (node instanceof SVGSVGElement) {
-        layers.push({ rect, paint(ctx) {
-          if (node.matches('.bk-page-field')) blank(ctx, node, rect);
-          vector(ctx, node);
-        } });
+        layers.push({ rect, paint(ctx) { vector(ctx, node); } });
       } else if (!node.closest('.bk-oral-block')) {
         // 长问句按同框的多行原文绘制，避免把输入框里横向滚动的一行再画一遍。
         letters(layers, getComputedStyle(node), rect, node.value);
@@ -144,18 +156,7 @@ function paperLayers(root: HTMLElement) {
       } });
       return;
     }
-    if (node.matches('.bk-math-options button,.bk-product-place,.bk-product-carry,[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
-      '.bk-zoo-plan button,.bk-wn-rank button,.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
-      const style = getComputedStyle(node);
-      layers.push({ rect, paint(ctx) {
-        const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);
-        ctx.beginPath(); ctx.roundRect(x, y, w, h, radius);
-        ctx.fillStyle = style.backgroundColor; ctx.fill();
-        if (style.borderStyle !== 'none') {
-          ctx.strokeStyle = style.borderColor; ctx.lineWidth = parseFloat(style.borderTopWidth); ctx.stroke();
-        }
-      } });
-    }
+    decoration(layers, node, rect);
     const from = layers.length;
     node.childNodes.forEach(visit);
     // 交卷时把固定在滚动区顶部的列号还原到表格开头，避免盖住某一行原笔。
@@ -173,7 +174,7 @@ function paperLayers(root: HTMLElement) {
   }
   // 题干固定在卷首，滚走的行也必须排在它下方。只移动绘图坐标，避免拍照时滚动孩子的答卷。
   const scroll = root.querySelector('.bk-lesson-question');
-  root.querySelectorAll('.bk-lesson-heading,.bk-lesson-question,.bk-lesson-work,.bk-piano-paper,.bk-answer-sheet').forEach(el => {
+  root.querySelectorAll('.bk-lesson-heading,.bk-lesson-question').forEach(el => {
     const from = layers.length;
     visit(el);
     if (el !== scroll || (!scroll.scrollTop && !scroll.scrollLeft)) return;
@@ -217,12 +218,13 @@ function bounds(layers: Layer[], cells: Map<string, DOMRect>) {
 export function capturePaper(root: HTMLElement, ids: string[]): HandInPaper {
   // 从原书裁出的题图不能缺席。空白的 canvas 也有默认宽高，须等实际画完才能交卷。
   if (root.querySelector('.bk-lesson-crop:not([data-ready])')) throw new Error('题图尚未画完');
+  if (root.querySelector('section[data-sheet-root]:not([data-sheet-ready])')) throw new Error('答卷尚未画完');
   const { layers, cells } = paperLayers(root);
   const frame = bounds(layers, cells);
   const { left: l, top: t } = frame;
   const x = (v: number) => Math.round((v - l) / frame.width * 1000);
   const y = (v: number) => Math.round((v - t) / frame.height * 1000);
-  const fields: HandInPaper['fields'] = root.querySelector('.bk-lesson-links') ? [] : ids.map(cell => {
+  const fields: HandInPaper['fields'] = ids.map(cell => {
     const rect = cells.get(cell);
     if (!rect) throw new Error('交卷图缺少作答位置');
     return { cell, box: [x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)] };

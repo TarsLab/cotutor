@@ -37,7 +37,7 @@ function divide(id: string, digits: number[]): Zone {
   return {
     id, kind: 'problem', label: id, box: [0, 0, 800, 200],
     regions: cells.map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
-    teacher: { activity: sources[id], teaching: { intent: '平均分', parts },
+    teacher: { activity: sources[id], paper: activities[id].paper, teaching: { intent: '平均分', parts },
       prep: [{ method, goal: '除法', when: '装盒', needs: '分组', hint: '圈一圈', stop: '平均分完' }] },
     explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
       (_, i) => {

@@ -2,11 +2,9 @@
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
 export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];
-// 演算笔迹不属于作答格，不参加批改。
-export const SQUARES_WORK = '81.题-76--1-点-3-方格演算';
-// 三图各有一层记号，提问时只取正在看的那一幅。
-export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.题-76--1-点-3-方格圈画' + i);
+// 三图共用一行圈画，程序按图定位。它不属于作答格，也不参加批改。
+export const SQUARES_MARKS = '81.76-1-3-摆放0';
 // 琴键答卷另存两块手写区。只有答句的两个数落回原书空格，圈画不参加批改。
 export const PIANO_ZONE = '76-1.2';
 export const PIANO_WORK = '81.题-76--1-点-2-琴键算式';
-export const PIANO_MARKS = '81.题-76--1-点-2-琴键圈画';
+export const PIANO_MARKS = '81.76-1-2-摆放0';

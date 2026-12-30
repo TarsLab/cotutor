@@ -58,7 +58,7 @@ function make(zone: string): ZonePage {
   const q: Zone = {
     id: zone, label: zone, kind, box: [100, 100, 900, 600],
     teacher: { prep: [{ method, goal: '整题提示', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
-      activity: a, teaching: { intent: '能说明理由', parts } },
+      activity: a, paper: activityPlan(zone)!.paper, teaching: { intent: '能说明理由', parts } },
     regions: ids.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'blank' })),
     explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const j = starts.indexOf(i);

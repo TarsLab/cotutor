@@ -7,6 +7,7 @@ import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { lessonExtras } from '../../schema/book-squares.ts';
 import { sheetCSS, type SheetEvent, type SheetInput, type SheetFrame } from '../../schema/book-sheet-frame.ts';
 import type { MathPart } from '../../schema/book-lesson-part.ts';
+import type { IndependentRow } from '../../schema/book-independent.ts';
 import { InstrumentHost } from './book-instrument.tsx';
 import { PaperCrop } from './lesson-paper-tools.tsx';
 import { useToolScope } from './book-resources.tsx';
@@ -16,39 +17,41 @@ import { sheetSession } from './book-sheet-runtime.ts';
 import { watchGesture } from './book-guide-gesture.ts';
 import type { Props } from './book-instrument-paper.tsx';
 
-function snapshot(input: Props | undefined, part: MathPart, group: number): SheetInput {
+type Row = MathPart | IndependentRow;
+
+function snapshot(input: Props | undefined, part: Row, group: number): SheetInput {
   if (!input) {
-    if (!part.sheet.scratch || part.blanks.length) throw Error('缺少独立草稿入口');
+    if (!('tool' in part) || !part.sheet.scratch || part.blanks.length) throw Error('缺少独立草稿入口');
     return {
       api: 3, v: 1, params: part.sheet.params, prompt: part.prompt, year: new Date().getFullYear(),
       blanks: [], group: 0, count: 1, ink: [], crop: false, trial: false, draft: false, listen: false,
       disabled: false, review: false, state: {}, seed: 0,
     };
   }
-  const { sheet, tool, prompt, blanks } = part;
+  const { sheet, prompt, blanks } = part;
   if (!sheet.id) throw Error('缺少作答入口');
   // 同一本书里按题稿双向声明借用已写记录。没有声明共享的格、手写格、草稿和批改结果均不传。
-  const references = sheet.reads?.flatMap(({ row, zone }) => {
-    const plan = zone ? mathLessonPlan(zone) : input.plan;
+  const references = 'tool' in part ? part.sheet.reads?.flatMap(({ row, zone }) => {
+    const plan = zone ? mathLessonPlan(zone) : input.plan.layout === 'mathLesson' ? input.plan : undefined;
     const from = plan?.parts.filter(p => p.blanks.length)[row];
     const share = from?.sheet.share;
     if (!plan || !from || !share?.length || from === part || !zone && row >= group) return [];
     const ink = plan.groups[row].map((id, i) => share.includes(i) ? input.at(plan.page + '.' + id) : null);
     return [{ row, zone, params: from.sheet.params, ink }];
-  });
+  }) : undefined;
   return {
     api: 3, v: 1, params: sheet.params, prompt, blanks, group, count: input.groups.length,
-    crop: !!part.crop, trial: tool.ref.modes.some(m => m === 'paper'), draft: !!sheet.draft, listen: !!sheet.listen,
+    crop: !!part.crop, trial: 'tool' in part && part.tool.ref.modes.some(m => m === 'paper'), draft: !!sheet.draft, listen: !!sheet.listen,
     references, ink: input.groups[group].map(id => input.at(id)),
     ...(sheet.note && { note: input.at(lessonExtras(input.zone, group)[2]) }),
-    disabled: input.disabled, review: !!input.editAnswer, state: {}, seed: 0,
+    disabled: input.disabled, ...(!('tool' in part) && { erasing: input.erasing }), review: !!input.editAnswer, state: {}, seed: 0,
   };
 }
-const version = (s: SheetInput) => JSON.stringify([s.ink, s.note, s.disabled, s.review, s.references]);
+const version = (s: SheetInput) => JSON.stringify([s.ink, s.note, s.disabled, s.review, s.erasing, s.references]);
 type Controller = { refresh(): void; send(event: SheetEvent): void };
 
 // 仅正式答卷持有写笔回调。独立草稿与它共用解释器和帧检查，只有本次打开期间的局面。
-function useSurface(part: MathPart, start: number, group: number, input?: Props) {
+function useSurface(part: Row, start: number, group: number, input?: Props) {
   const scope = useToolScope(), prefix = 's-' + useId().replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   const refs = useRef(new Map<string, Element>()).current;
   const current = useRef(input), controller = useRef<Controller>();
@@ -59,7 +62,7 @@ function useSurface(part: MathPart, start: number, group: number, input?: Props)
   const frame = out?.key === key ? out.frame : undefined;
   useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
   useLayoutEffect(() => {
-    const id = slot === 'answer' ? part.sheet.id : part.sheet.scratch?.id;
+    const id = slot === 'answer' ? part.sheet.id : 'tool' in part ? part.sheet.scratch?.id : undefined;
     if (!scope || !id) return;
     const abort = new AbortController(), { signal } = abort;
     const queue: SheetEvent[] = [];
@@ -150,8 +153,10 @@ export function SheetScratch({ part, start }: { part: MathPart; start: number })
   </div>;
 }
 
-export function SheetRow({ input, part, group }: { input: Props; part: MathPart; group: number }) {
-  const start = input.plan.starts[input.plan.parts.indexOf(part)];
+export function SheetRow({ input, part, group }: { input: Props; part: Row; group: number }) {
+  // 独立答卷的组序与主讲入口无一一对应关系，授权位置按签名卷面行号取。
+  const start = input.plan.layout === 'mathLesson' && 'tool' in part
+    ? input.plan.starts[input.plan.parts.indexOf(part)] : group;
   const { frame, styles, prefix, refs, emit } = useSurface(part, start, group, input);
   const { disabled, voice, zone } = input;
   return <section className="bk-paper-row" data-group={group} data-sheet-root={prefix}
@@ -161,8 +166,9 @@ export function SheetRow({ input, part, group }: { input: Props; part: MathPart;
       prefix, refs, ids: input.groups[group], scratch: lessonExtras(zone, group)[2], disabled, emit,
       field: i => input.field(group, i), draft: () => input.draft(group),
       listen: <SheetListen {...{ zone, start, voice, disabled }}/>,
-      crop: part.crop && <PaperCrop crop={input.crop} sy={input.sy} box={part.crop} label={part.prompt}/>,
-      trial: <InstrumentHost spec={part.tool.ref} {...{ start, part, disabled, voice }} mode="paper"/>,
+      crop: !('tool' in part) ? input.illustration?.(group) : part.crop && <PaperCrop crop={input.crop} sy={input.sy} box={part.crop} label={part.prompt}/>,
+      trial: 'tool' in part && <InstrumentHost spec={part.tool.ref} {...{ start, part, disabled, voice }} mode="paper"/>,
     })}
+    {frame && input.oral?.(group)}
   </section>;
 }

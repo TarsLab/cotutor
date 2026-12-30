@@ -38,25 +38,6 @@ export function paperViewBox(ink: Ink): string {
   return [500 - half, 0, half * 2, bottom].join(' ');
 }
 
-/** 提问截图中整张纸按可见笔迹等比缩放，原题圈画和答数按题面定位。 */
-export function drawPaperInk(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, x: number, y: number,
-  w: number, h: number, fit: boolean, width?: number) {
-  ctx.save();
-  const box = svg.viewBox.baseVal;
-  const k = Math.min(w / box.width, h / box.height);
-  ctx.translate(x + (fit ? (w - box.width * k) / 2 : 0),
-    y + (fit && svg.classList.contains('bk-page-field') ? (h - box.height * k) / 2 : 0));
-  ctx.scale(fit ? k : w / box.width, fit ? k : h / box.height);
-  ctx.translate(-box.x, -box.y);
-  ctx.lineCap = ctx.lineJoin = 'round';
-  for (const path of svg.querySelectorAll(':scope > path')) {
-    ctx.lineWidth = width ?? (Number(path.getAttribute('stroke-width')) || 12);
-    ctx.strokeStyle = path.getAttribute('stroke') ?? WRITE_INK;
-    ctx.stroke(new Path2D(path.getAttribute('d') ?? ''));
-  }
-  ctx.restore();
-}
-
 interface Options {
   written?: BookInk['cells']; pending: boolean; targets: string[]; readOnly?: boolean;
   editOnDown?(id: string): void;

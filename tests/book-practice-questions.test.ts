@@ -8,10 +8,10 @@ import { illustrationInk, illustrationPlan } from '../src/schema/book-illustrati
 import { isBookCellId } from '../src/schema/regions.ts';
 import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
 import { PageStageSchema } from '../src/schema/book-stage.ts';
-import { pageParts } from '../src/schema/book-squares.ts';
+import { lessonExtras, pageParts } from '../src/schema/book-squares.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
 import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
-import { currentSquares, firstUnpassed, pageQuestionBox, pianoCells, practicePage } from '../src/ui/stage/book-practice-questions.ts';
+import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
 
@@ -55,7 +55,7 @@ assert.deepEqual(grid.keys, right.map(p => p.key));
 assert.deepEqual(grid.tools, gridModes.map(mode => seriesTool(mode, { rows: 5, cols: 9, side: 3 })));
 // 答卷开着某一格时以那一格为准。
 assert.deepEqual(currentSquares(questions, left[1].cells[0], right[1].key)?.keys, left.map(p => p.key));
-assert.equal(currentSquares(questions, pianoCells(keys.id).cells[0]), undefined);
+assert.equal(currentSquares(questions, pageParts(keys.id)[0].cells[0]), undefined);
 assert.equal(currentSquares(questions), undefined);
 assert.equal(firstUnpassed(right, right[0].cells), right[1]);
 const missing = { ...first, regions: first.regions.slice(1) };
@@ -64,11 +64,11 @@ check('同课三组不同尺寸的方格图各用自己的教具和求助起点�
 
 const grades = pageGrades('', questions, () => {}).snapshot();
 assert.notEqual(grades[first.id].remember, grades[second.id].remember);
-const allInk = [first.id, second.id, '76-1.3'].flatMap(id => illustrationInk(id).marks);
+const allInk = [first.id, second.id, '76-1.3'].map(id => lessonExtras(id, 0)[2]);
 for (const id of [keys.id, otherKeys.id, '76-1.2']) {
-  const { markId, workId, cells } = pianoCells(id);
+  const [{ cells }] = pageParts(id);
   assert.deepEqual(cells, questions.find(q => q.zone === id)!.groups[0]);
-  allInk.push(markId, workId, ...cells);
+  allInk.push(lessonExtras(id, 0)[2], illustrationInk(id).work, ...cells);
 }
 allInk.push(illustrationInk(cake.id).question, illustrationInk('79-1.3').question);
 assert.ok(allInk.every(isBookCellId));

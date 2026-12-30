@@ -10,14 +10,14 @@ import { deepStrictEqual } from 'node:assert';
 
 // esbuild 的动态 JS 入口不会自动挂载 CSS，且默认会把所有分支样式合到 stage.css。
 // 仅将无外部资源的专用样式编进所属分片。ESM 保证同一份样式只安装一次，组件挂载时已经生效。
-const unit = /[/\\]book-(?:(?:activity|body|campus|distance|division|multiples|operation|practice|product|reasoning|relation|sharing|sorting|study|times|track)-paper|(?:sharing|times)-choice)\.(?:css|tsx)$/;
-const deferred = /[/\\]book-(?:explore-(?:clock|material|paper|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide)|study-guide|prose|program)\.css$/;
+const retired = /[/\\]book-(?:(?:activity|body|campus|distance|division|explore|measure|multiples|operation|practice|product|reasoning|relation|sharing|shop|sorting|study|times|track|unit)-paper|(?:sharing|sorting|times)-choice|lesson-picture|explore-play)\.(?:css|tsx)$/;
+const deferred = /[/\\]book-(?:explore-(?:clock|material|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide)|study-guide|prose|program)\.css$/;
 function panelStyles(target) {
   return {
     name: 'book-panel-styles',
     setup(ctx) {
       ctx.onLoad({ filter: /book-[^/\\]+\.css$/ }, async ({ path }) => {
-        if (!unit.test(path) && !deferred.test(path)) return;
+        if (!deferred.test(path)) return;
         const source = await readFile(path, 'utf8');
         if (/@import|url\s*\(/i.test(source)) throw Error('按需样式不能依赖其他文件 ' + path);
         const { code } = await transform(source, { loader: 'css', minify: true, target });
@@ -42,16 +42,16 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
 // 逐问答卷、示范草稿和原页回显只在对应入口加载。跟学不能提前携带整张答卷或其他课型的插图。
 export function checkLessonChunks(raw) {
   for (const [file, output] of Object.entries(raw)) if (file.endsWith('/stage.css')) {
-    for (const path of Object.keys(output.inputs)) if (unit.test(path) || deferred.test(path))
+    for (const path of Object.keys(output.inputs)) if (retired.test(path) || deferred.test(path))
       throw Error('首屏包含专用样式 ' + path);
   }
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
   // 题稿推演、装订、判据校验只在制稿和家庭服务执行，按需分片也不能附带。
   for (const file of js) {
     for (const [input, info] of Object.entries(raw[file].inputs)) {
-      if (info.bytesInOutput && /\/stage\/book-(?:lesson-picture|explore-play)\.tsx$/.test(input))
+      if (info.bytesInOutput && retired.test(input))
         throw Error(file + ' 包含已移交随书程序的画面 ' + input);
-      if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|lesson-material|activity-source|sheet)\.ts$/.test(input))
+      if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|lesson-material|activity-source|sheet|independent)\.ts$/.test(input))
         throw Error(file + ' 包含题稿校验规则 ' + input);
     }
   }
@@ -62,9 +62,9 @@ export function checkLessonChunks(raw) {
   }
   const panels = ['book-lesson-guide.tsx', 'book-lesson-paper.tsx',
     'book-instrument-paper.tsx', 'book-sheet-row.tsx', 'book-option-ink.ts',
-    'book-unit-paper.tsx', 'book-explore-paper.tsx', 'book-prose-sheet.tsx'];
+    'book-prose-sheet.tsx'];
   const entries = panels.map(entryOf);
-  const [guide, , paper, sheet, , unitPaper, , prose] = entries;
+  const [guide, , paper, sheet, , prose] = entries;
   // 探究题、猜算式和倍数总结仍按需打开，跟学面板不预取这些辅助画面。
   for (const name of ['book-explore-guide.tsx', 'book-study-guide.tsx', 'book-multiples-picture.tsx', 'book-tool-runtime.ts'])
     entryOf(name);
@@ -75,8 +75,7 @@ export function checkLessonChunks(raw) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
         const label = raw[root].entryPoint ?? root;
-        if (root !== unitPaper && unit.test(input) ||
-            root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
+        if (root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
             roots.includes(root) && deferred.test(input))
           throw Error(label + ' 提前加载了 ' + input);
         if (root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture)\.tsx$/.test(input))

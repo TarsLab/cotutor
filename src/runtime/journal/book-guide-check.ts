@@ -30,7 +30,7 @@ export function checkGuideRelease(pack: ZonePack, declaredMinimum?: string) {
   let hasGuideTool = false;
   function check(q: PackedZone) {
     const activity = q.teacher?.activity;
-    if (!math && activity?.layout === 'mathLesson') throw Error(q.id + ' 随书答卷须用于逐问数学题');
+    if (!math && (activity?.layout === 'mathLesson' || q.teacher?.paper)) throw Error(q.id + ' 随书答卷须用于数学题');
     if (q.explanation?.follow?.entries.some(e => e.kind === 'lesson' && e.stage?.instrument)) {
       if (!math || !activity || activity.layout === 'mathLesson') throw Error(q.id + ' 跟学教具与题面不符');
       hasGuideTool = true;

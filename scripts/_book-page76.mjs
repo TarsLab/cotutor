@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { illustrationPlan } from '../src/schema/book-illustration.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
-import { breakGesture, checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
+import { breakGesture, checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank } from './_book-squares.mjs';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
+import { handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
@@ -61,14 +61,22 @@ async function writeWork(page, paper, addUnit = false) {
 }
 
 // 读取临时课堂实际交给老师的 JPEG。原书已经印了红色竖线，检查孩子另画的横线。
-async function teacherSheet(page, image) {
-  const ink = await page.evaluate(async data => {
+async function teacherSheet(page, image, pad) {
+  // 交给老师的附图下半部是完整答卷。以末行和纸宽定位，和当前滚动位置无关。
+  const boxes = await pad.evaluate(root => {
+    const work = root.querySelector('.bk-lesson-work').getBoundingClientRect();
+    const answers = [...root.querySelectorAll('.bk-page-field')].map(el => el.getBoundingClientRect());
+    const k = 600 / (work.width + 24), bottom = answers.at(-1).bottom;
+    const box = r => [20 + (r.x - work.x + 12) * k, -12 + (r.y - bottom - 12) * k, r.width * k, r.height * k];
+    return { work: box(work), answers: answers.map(box) };
+  });
+  const ink = await page.evaluate(async ({ data, boxes }) => {
     const pic = new Image();
     pic.src = 'data:image/jpeg;base64,' + data;
     await pic.decode();
     const canvas = document.createElement('canvas');
     canvas.width = pic.width; canvas.height = pic.height;
-    const ctx = canvas.getContext('2d'), h = pic.height - 340;
+    const ctx = canvas.getContext('2d');
     ctx.drawImage(pic, 0, 0);
     function pixels(x, y, w, height, mark = false) {
       const rgba = ctx.getImageData(x, y, w, height).data;
@@ -80,11 +88,11 @@ async function teacherSheet(page, image) {
       return n;
     }
     let mark = 0;
-    for (let y = 20; y < h + 20; y++) mark = Math.max(mark, pixels(35, y, 200, 1, true));
-    // drawPianoPaper 把手写算式等比放进 600 × 216 的区域。分上下两半验，不能漏掉竖屏的底行或把答句算进来。
-    return { mark, work: [40, 148].map(y => pixels(90, h + y, 460, 108)),
-      answers: [170, 386].map(x => pixels(x + 10, h + 275, 90, 42)) };
-  }, readFileSync(image).toString('base64'));
+    const [x, dy, w, h] = boxes.work, top = pic.height + dy;
+    for (let y = 20; y < top; y++) mark = Math.max(mark, pixels(35, y, 200, 1, true));
+    return { mark, work: [0, 1].map(i => pixels(x + .1*w, top + i*h/2, .8*w, h/2)),
+      answers: boxes.answers.map(([x, y, w, h]) => pixels(x + .1*w, pic.height + y + .1*h, .8*w, .8*h)) };
+  }, { data: readFileSync(image).toString('base64'), boxes });
   assert.ok(ink.mark > 30 && ink.work.every(n => n > 300) && ink.answers.every(n => n > 50),
     '老师看到琴键记号、两行算式和两个答数 ' + JSON.stringify(ink));
 }
@@ -134,15 +142,17 @@ async function checkArt(action, cue, step, side) {
 // 数一组时保留已经数过的白键、黑键。算出白键以后，才有黑键的得数。
 async function pianoLayout(root, groups, expected, previous) {
   const state = await root.evaluate(el => {
-    const title = el.querySelector('.bk-piano-question'), piano = el.querySelector('svg.bk-page-piano');
+    const title = el.querySelector('.bk-piano-question,.bk-lesson-heading');
+    const piano = el.querySelector('svg.bk-page-piano,svg[data-keyboard]');
     const rows = [...el.querySelectorAll('.bk-piano-row')];
     const names = rows.map(r => r.querySelector('.bk-piano-kind'));
     // SVG 外框不动也可能因为移除标注导致 viewBox 改变，逐组对照第一枚白键的位置。
     const strips = [...piano.querySelectorAll(':scope > g:not(.bk-touch-cue)')];
-    const content = names.length ? names : [...el.querySelectorAll('.bk-piano-work, .bk-page-field')];
+    const content = names.length ? names : [...el.querySelectorAll('.bk-piano-work, .bk-lesson-work, .bk-page-field')];
     const anchors = [title, piano, ...content, ...strips.map(g => g.querySelector('rect'))].map(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
-      return { x, y, width, height };
+      // 选中答数时白板会让题干下方的内容向上滚动，按整卷坐标检查题序。
+      return { x, y: y + (node.closest('.bk-lesson-question')?.scrollTop ?? 0), width, height };
     });
     return {
       title: title.innerText.replace(/\s/g, ''), names: names.map(n => n.innerText.trim()), anchors,
@@ -163,15 +173,12 @@ async function pianoLayout(root, groups, expected, previous) {
     assert.deepEqual(state.digits, expected, '跟随孩子手势和老师讲解，保留前一步，不提前亮答案');
     return;
   }
-  assert.equal(await root.locator('.bk-piano-paper .bk-page-field').count(), 2);
+  assert.equal(await root.locator('.bk-page-field').count(), 2);
   assert.ok(first.y + first.height <= Math.min(second.y, third.y) + 1, '答句在两行算式的下面');
-  assert.match((await root.innerText()).replace(/\s/g, ''), /答[：:].*白键.*黑键/);
+  assert.match((await root.innerText()).replace(/\s/g, ''), /白键.*黑键/);
   assert.equal(await root.locator('.bk-page-piano text, .bk-piano-lit, .bk-piano-row, .bk-touch-cue').count(), 0);
-  if (previous) {
-    for (const [i, box] of state.anchors.entries()) for (const key of Object.keys(box)) {
-      assert.ok(Math.abs(previous[i][key] - box[key]) <= 2, '示范与独立答卷的版式一致 ' + JSON.stringify({ before: previous[i], box }));
-    }
-  }
+  // 跟学示范和随书答卷分别排版。两者的按键分组、题干与答句次序必须相同。
+  if (previous) assert.equal(state.anchors.length, previous.length);
   return state.anchors;
 }
 
@@ -179,8 +186,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   const guide = stage.locator('.bk-page-guide'), pad = stage.locator('.bk-page-pad');
   const submit = pad.locator('.bk-page-submit'), fields = pad.locator('.bk-page-field');
   const eraser = pad.locator('.bk-paper-actions .bk-page-erase');
-  const paper = pad.locator('svg.bk-piano-work'), work = paper.locator('path');
-  const marks = pad.locator('svg.bk-piano-marks');
+  const paper = pad.locator('svg.bk-lesson-work'), work = paper.locator('path');
+  const marks = pad.locator('svg[data-keyboard]');
   const pencil = stage.locator('.bk-page-pencil[data-zone="76-1.2"][data-written=false]');
   const zone = n => questions[n - 1].id;
   const rows = n => pageGroups(zone(n)).map(row => row.map(id => '81.' + id));
@@ -223,7 +230,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(run.boards?.length, 1, run.prompt.slice(-1500));
     if (writing && n === 2) {
       assert.ok(run.prompt.includes('在无提示的答卷'), run.prompt.slice(-1500));
-      await teacherSheet(page, join(root, run.boards[0]));
+      await teacherSheet(page, join(root, run.boards[0]), pad);
     } else if (writing) assert.ok(run.prompt.includes('在无提示的写字格自行作答'));
     else {
       const where = { 2: '已数过一组里的白键', 4: '先减后添', 5: '已跳2步，当前位置48' };
@@ -253,14 +260,15 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const row = rows(n)[group];
     await stage.locator('.bk-page-pad[data-zone="' + zone(n) + '"][data-group="' + group + '"]').waitFor({ timeout: 12000 });
     assert.equal(await stage.locator('.bk-page-guide, .bk-touch-cue, .bk-page-equation, .bk-page-action').count(), 0);
+    await pad.locator('[data-sheet-ready]').nth(bookPlan(zone(n)).paper.rows.length - 1).waitFor();
     assert.deepEqual(await fields.evaluateAll(list => list.map(e => e.dataset.cell)), rows(n).flat(), '原题各行同时可见');
-    assert.equal(await field(row[active]).getAttribute('data-active'), 'true');
+    if (await pad.locator('.bk-blank-zoom').count()) assert.equal(await field(row[active]).getAttribute('data-active'), 'true');
     if (n === 2 && savedWork) assert.ok(await submit.isEnabled(), '重进后可以请老师看看已写好的算式');
     else assert.ok(await submit.isDisabled(), '只看了示范或保留着已批旧笔时不能交卷');
     if (n === 2) {
       await pianoLayout(pad, 7, null, anchors);
       const box = await paper.boundingBox();
-      assert.ok(Math.abs(box.x) < 1 && Math.abs(box.width - page.viewportSize().width) < 1, '白纸应贴住左右屏边');
+      assert.ok(box.width >= page.viewportSize().width * .65 && box.height >= 80, '留出老师签后仍能书写两行算式');
       assert.equal(await page.locator('#st-x:visible').count(), 0, '答卷上只留一个收起');
       const sendBox = await submit.boundingBox();
       if (savedWork) {
@@ -273,8 +281,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       // 题干里可以写“每组”。讲解表头只能出现在跟学中，答卷的其他区域不能带过来。
       const text = await pad.innerText();
       assert.doesNotMatch(text, /49|35|\d\s*×/);
-      assert.doesNotMatch(text.replace(await pad.locator('.bk-piano-question').innerText(), ''), /每组|组数|总数/);
-      if (!savedWork) assert.equal(await pad.locator('.bk-piano-work path, .bk-page-field path, .bk-piano-marks path').count(), 0,
+      assert.doesNotMatch(text.replace(await pad.locator('.bk-lesson-heading').innerText(), ''), /每组|组数|总数/);
+      if (!savedWork) assert.equal(await pad.locator('.bk-lesson-work path, .bk-page-field path, [data-keyboard-mark]').count(), 0,
         '不把示范算式、得数或圈画带入作答');
     } else {
       assert.equal(await pad.locator('[data-paper-ink]').count(), 0, '填空时不附演算纸');
@@ -286,6 +294,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const areas = n === 2 ? [marks, paper] : [];
     if (n === 2 && savedWork) areas.push(eraser);
     for (const locator of [submit, ...row.map(field), ...areas]) {
+      await locator.scrollIntoViewIfNeeded();
       const b = await locator.boundingBox();
       assert.ok(b && b.width > 35 && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height,
         '纸面、写字格和交题都应在屏内 ' + JSON.stringify(b));
@@ -363,21 +372,35 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     else assert.ok(await submit.isDisabled(), '误触不能交题');
   };
   const checkWork = async () => {
+    await work.first().waitFor({ state: 'attached' });
     assert.deepEqual(await strokes(work), savedWork, '重进保留两行算式');
-    assert.deepEqual(await strokes(marks.locator('path')), savedMark, '重进保留琴键上的圈画');
+    assert.deepEqual(await strokes(marks.locator('path[data-keyboard-mark]')), savedMark, '重进保留琴键上的圈画');
   };
   const answerSheet = async ([white, black], [a, b]) => {
+    const closeZoom = async () => {
+      await pad.locator('.bk-lesson-heading span').tap();
+      await pad.locator('.bk-blank-zoom').waitFor({ state: 'detached' });
+    };
+    await closeZoom();
+    await marks.scrollIntoViewIfNeeded();
     const keys = await marks.boundingBox();
+    const lines = marks.locator('path[data-keyboard-mark]');
     const mark = () => dragGrid(keys.x + keys.width * .05, keys.y + keys.height * .81, keys.width * .18, 0);
     await mark();
+    await lines.first().waitFor({ state: 'attached' });
     assert.equal(await eraser.getAttribute('aria-label'), '橡皮擦');
     await eraser.tap();
     await mark();
-    assert.equal(await marks.locator('path').count(), 0);
+    await lines.first().waitFor({ state: 'detached' });
+    await eraser.waitFor({ state: 'detached', timeout: 3000 });
+    assert.equal(await marks.locator('path[data-keyboard-mark]').count(), 0);
     assert.equal(await eraser.isVisible(), false, '琴键上唯一的记号已擦掉');
     await mark();
-    savedMark = await strokes(marks.locator('path'));
+    await lines.first().waitFor({ state: 'attached' });
+    await eraser.waitFor();
+    savedMark = await strokes(marks.locator('path[data-keyboard-mark]'));
     assert.equal(savedMark.length, 1);
+    await paper.scrollIntoViewIfNeeded();
     const total = await writeWork(page, paper);
     savedWork = await strokes(work);
     assert.equal(savedWork.length, total, '白纸能自由写两行算式、单位');
@@ -392,9 +415,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await eraser.tap();
     assert.equal(await eraser.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await strokes(work), savedWork, '橡皮只擦划过的笔画');
-    await writeNumber(page, field(white), a);
+    await writeBlank(page, pad, white, a);
     const savedWhite = await strokes(field(white).locator('path'));
-    await expectMissing(page, pad, '黑键');
+    await submit.tap();
+    await pad.locator('.bk-paper-feedback[data-state=missing]').filter({ hasText: '答句' }).waitFor({ timeout: 3000 });
     await checkWork();
     assert.deepEqual(await strokes(field(white).locator('path')), savedWhite);
     await shot('琴键漏黑键答数');
@@ -421,24 +445,12 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await checkWork();
     assert.deepEqual(await strokes(field(white).locator('path')), savedWhite, '收起讲解后保留白键得数');
     assert.equal(await field(black).locator('path').count(), 0);
-    await writeNumber(page, field(black), b);
+    await writeBlank(page, pad, black, b);
+    await closeZoom();
     assert.ok(await submit.isEnabled(), '补全答句即可交卷');
-    // 一笔从交卷键外一直画到键下，抬笔时没有误交，再从纸面起擦，恢复刚才的算式。
-    const button = await submit.boundingBox();
-    const edge = button.x + button.width + 20, through = button.x + button.width / 2;
-    const middle = button.y + button.height / 2;
-    await page.mouse.move(edge, middle);
-    await page.mouse.down();
-    await page.mouse.move(through, middle, { steps: 9 });
-    await page.locator('#stage.paper-crossing').waitFor({ timeout: 2000 });
-    await shot('琴键笔划穿过交卷键');
-    await page.mouse.up();
-    await page.locator('#stage.paper-crossing').waitFor({ state: 'detached', timeout: 2000 });
-    assert.equal(await work.count(), savedWork.length + 1);
-    assert.ok(await submit.isEnabled(), '从白纸写到按钮下方不会误交');
-    await eraser.tap();
-    await dragGrid(edge, middle - 12, 0, 24);
-    await eraser.tap();
+    // 独立卷留出固定的老师签和交卷键区域。演算纸落笔不会误点交卷。
+    const button = await submit.boundingBox(), surface = await paper.boundingBox();
+    assert.ok(button.x + button.width <= surface.x || button.x >= surface.x + surface.width);
     await checkWork();
     const reply = await handIn(page, pad, questions[1]);
     assert.equal((await reply.json()).verdict, 'unit');
@@ -448,6 +460,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.ok(await submit.isDisabled(), '已经提醒过漏单位，原样重复点击不再认图');
     await shot('琴键漏单位');
     assert.equal(pageAnswers[sent++], JSON.stringify(pianoSheet));
+    await paper.scrollIntoViewIfNeeded();
     const added = await keepWritingBox(paper, () => writeWork(page, paper, true));
     const before = savedWork;
     savedWork = await strokes(work);

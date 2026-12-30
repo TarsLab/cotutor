@@ -78,10 +78,9 @@ async function followTo(tab, stage, q, start, tools, shot) {
 }
 
 async function tryControls(tab, host, shot) {
-  const tree = await host.getAttribute('data-instrument-trial') !== null;
-  if (tree) await host.locator('button[aria-expanded=false]').first().tap();
+  await host.locator('button[aria-expanded=false]').first().tap();
   const slider = host.locator('input[type="range"][aria-label]').first();
-  const art = host.locator(tree ? 'svg' : 'g[data-instrument-art]').first();
+  const art = host.locator('svg').first();
   await art.waitFor();
   const picture = () => art.innerHTML();
   await host.scrollIntoViewIfNeeded();
@@ -100,7 +99,7 @@ async function tryControls(tab, host, shot) {
   assert.notEqual(await slider.inputValue(), value, '松手后保留滑杆值');
   await shot('paper');
   const before = await picture();
-  await host.locator(tree ? 'button:not([aria-expanded])' : 'button').first().tap();
+  await host.locator('button:not([aria-expanded])').first().tap();
   await changed(before);
 }
 
@@ -181,7 +180,7 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     const paper = stage.locator('.bk-lesson-paper' + zone);
     const activity = q.teacher.activity;
     const row = activity.parts.slice(0, part).filter(p => p.blanks.length).length;
-    await tryControls(tab, paper.locator('.bk-paper-row[data-group="' + row + '"] [data-paper-nav][aria-busy=false]'), shot);
+    await tryControls(tab, paper.locator('.bk-paper-row[data-group="' + row + '"] [data-instrument-trial][aria-busy=false]'), shot);
     const submitted = await submit(tab, paper, activity, page, part);
     const { cells } = await readSheet(service.workspace, source, page);
     for (const item of submitted) assert.deepEqual(cells[item.cell], item.strokes, '原页保留孩子选择');

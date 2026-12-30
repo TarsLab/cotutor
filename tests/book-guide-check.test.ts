@@ -1,4 +1,4 @@
-/** 用出厂样课核对整册上架、单课试装的不同边界。新题面随包加载，缺失脚本时要在切换前拦下。 */
+/** 用互动样课核对整册上架、单课试装的不同边界。新题面随包加载，缺失脚本时要在切换前拦下。 */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
 import { GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import type { PackedZone, Zone } from '../src/schema/index.ts';
 
-const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const sample = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(sample, 'utf8'));
 const c = pack.content;
 
@@ -142,7 +142,11 @@ try {
   await mkdir(dir, { recursive: true });
   const pointer = join(dir, '.current');
   await writeFile(pointer, 'previous');
-  const install = () => installZonePack(loadWorkspace(root), JSON.stringify({ ...pack, sha256: jsonDigest(c) }));
+  const ws = loadWorkspace(root);
+  const data = () => JSON.stringify({ ...pack, sha256: jsonDigest(c) });
+  await assert.rejects(installZonePack(ws, data()), /需要签名的整册清单/);
+  const sandbox = { from: root, vault: ws.paths.vault, forkedAt: new Date().toISOString() };
+  const install = () => installZonePack({ ...ws, sandbox }, data());
   q.explanation!.follow = withoutStage;
   await assert.rejects(install(), /73-4.*缺少部分教具编排/);
   assert.equal(await readFile(pointer, 'utf8'), 'previous');

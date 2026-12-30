@@ -1,11 +1,11 @@
-/** 第 76 页出厂讲稿配合成的 MPEG 帧。每句用独立标记，测试可辨认错句，不使用真实配音和家庭文件。 */
+/** 第 76 页互动讲稿配合成的 MPEG 帧。每句用独立标记，测试可辨认错句，不使用真实配音和家庭文件。 */
 import { readFileSync } from 'node:fs';
 import type { BookExplanation, PackedZone, ZonePack } from '../src/schema/index.ts';
 import { guideAudioTexts } from '../src/schema/book-voice-cues.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { hash } from '../src/memory/textbook-update.ts';
 
-const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const sample = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 
 export function guideAudioSample() {
   const pack: ZonePack = parseZonePack(readFileSync(sample, 'utf8'));

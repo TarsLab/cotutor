@@ -15,22 +15,17 @@ import { programDefine } from './book-program-build.mjs';
 const { values: { browser: engine } } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' } } });
 if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw Error('需要 PLAYWRIGHT_CORE 和支持的浏览器');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-const source = `({mode, params, state, event, seed}) => {
-  if (typeof Date !== 'undefined' || typeof Math.random !== 'undefined' || seed !== 17 || params.length !== 42) throw Error();
-  const guide = mode === 'guide', x = event.type === 'commit' ? event.value : event.type === 'tap' ? 0 : state.x || 0;
-  return {
-    state: {x},
-    shapes: [
-      {kind:'path', d:'M0 200H800', stroke:'#204860'},
-      {kind:'group', transform:[{kind:'translate',x:20,y:30},
-          {kind:'rotate',cx:100,cy:100,angle:{input:guide?'fraction':'move',from:-30,to:30}}],
-        shapes:[{kind:'line',from:[100,100],to:[100,58],stroke:'#234567',width:8},
-          {kind:'circle',cx:100,cy:58,r:5,fill:'#cc3300'}]},
-      {kind:'text',x:400,y:140,text:guide?event.beat+'/'+event.step:'x='+x}
-    ],
-    controls: guide ? [] : [{kind:'slider',min:-1,max:1,step:.01,value:x,id:'move',label:'移动'},
-      {kind:'button',label:'回正',id:'reset'}]
-  };
+const source = `({api, mode, params, state, event, seed}) => {
+  if (api !== 2 || typeof Date !== 'undefined' || typeof Math.random !== 'undefined' || seed !== 17 || params.length !== 42) throw Error();
+  const guide = mode === 'guide', x = event.type === 'change' ? Number(event.value) : event.type === 'click' ? 0 : state.x || 0;
+  const angle = guide ? event.fraction * 60 - 30 : x * 30;
+  const bar = ['g', {transform:'translate(20 30) rotate('+angle+' 100 100)'},
+    ['line',{x1:100,y1:100,x2:100,y2:58,stroke:'#234567',strokeWidth:8}],
+    ['text',{x:400,y:140},guide?event.beat+'/'+event.step:'x='+x]];
+  return {state:{x},tree:guide?bar:['div',{},
+    ['svg',{viewBox:'0 0 800 340'},bar],
+    ['input',{type:'range',min:-1,max:1,step:.01,value:x,'aria-label':'移动',onChange:'move'}],
+    ['button',{onClick:'reset'},'回正']]};
 }`;
 const treeSource = `({api, mode, part, picture, state, event}) => {
   if (api !== 2 || picture.tool.count !== 5 || typeof Date !== 'undefined') throw Error();
@@ -75,7 +70,7 @@ const sheetSource = `({blanks,ink,trial,event}) => {
 }`;
 const { outputFiles } = await build({
   plugins: [{name: 'load-check', setup(b) {
-    b.onLoad({ filter: /book-(?:instrument-paper|lesson-picture|sheet-row)\.tsx$/ }, async ({path}) => ({
+    b.onLoad({ filter: /book-(?:instrument-paper|sheet-row)\.tsx$/ }, async ({path}) => ({
       loader: 'tsx', contents: await readFile(path, 'utf8') + '\n(globalThis.panels ??= []).push(' + JSON.stringify(path.split('/').at(-1)) + ')',
     }));
   }}],
@@ -89,8 +84,8 @@ const { outputFiles } = await build({
     import { BookResources } from './src/ui/stage/book-resources.tsx';
     import { InstrumentHost } from './src/ui/stage/book-instrument.tsx';
     const root = createRoot(document.getElementById('app'));
-    const spec = { api:1,id:'synthetic',slot:'main',modes:['guide','paper'],params:{length:42},stateVersion:1 };
-    const treeSpec = {...spec, api:2,id:'tree-synthetic',slot:'frame'};
+    const spec = { api:2,id:'synthetic',slot:'main',modes:['guide','paper'],params:{length:42},stateVersion:1 };
+    const treeSpec = {...spec, id:'tree-synthetic',slot:'frame'};
     const picture = {tool:{count:5},graph:{name:'sample'},piece:3};
     const part = {tool:{kind:'instrument',ref:treeSpec},prompt:'test',sheet:{v:1,params:{tool:picture.tool}}};
     const noop = () => {};
@@ -111,7 +106,7 @@ const { outputFiles } = await build({
       bindBookActivities(()=>({trial:plan}));
       root.render(<BookResources query="b=sample&generation=rev&page=8&id=trial">
         <LessonGuide key={String(withTool)} voice={voice} zone="trial" start={start} past={[15]}
-          script={script} onClose={()=>{throw Error('意外收起')}} onReview={noop} onProgress={noop}/>
+          script={script} onClose={()=>{if (withTool) throw Error('意外收起'); window.missingGuideClosed = true;}} onReview={noop} onProgress={noop}/>
       </BookResources>);
     };
     const choice = {kind:'choice',label:'选一项',choices:['左','右']};
@@ -135,8 +130,8 @@ const { outputFiles } = await build({
       return send.call(this,data); };
     window.openTool = (mode, start = 3, fraction = 0, step = 2) => {
       const tool = <InstrumentHost spec={start >= 12 ? treeSpec : spec}
-        picture={start >= 12 && mode === 'guide' ? picture : undefined}
-        part={start >= 12 && mode === 'paper' ? part : undefined} mode={mode} start={start} fraction={fraction} step={step} beat={step+1}/>;
+        picture={mode === 'guide' ? picture : undefined}
+        part={mode === 'paper' ? part : undefined} mode={mode} start={start} fraction={fraction} step={step} beat={step+1}/>;
       root.render(<BookResources query="b=sample&generation=rev&page=7&id=exercise">
         {mode === 'guide' ? <svg viewBox="0 0 800 340">{tool}</svg> : mode ? tool : null}
       </BookResources>);
@@ -178,7 +173,7 @@ try {
   await page.addScriptTag({ content: outputFiles[0].text });
   const open = (...args) => page.evaluate(args => window.openTool(...args), args);
   const angle = value => page.waitForFunction(v =>
-    document.querySelector('[data-instrument-art] g')?.getAttribute('transform') === 'translate(20 30) rotate(' + v + ' 100 100)', value);
+    document.querySelector('[data-instrument-art] g, [data-instrument-trial] g')?.getAttribute('transform') === 'translate(20 30) rotate(' + v + ' 100 100)', value);
   const art = page.locator('[data-instrument-art]');
   const events = () => page.evaluate(() => window.events);
   assert.equal(calls.length, 0);
@@ -188,7 +183,7 @@ try {
   await angle(15);
   await open('guide', 3, .25);
   await angle(-15);
-  assert.deepEqual(await events(), ['show']);
+  assert.deepEqual(await events(), ['show','show','show']);
   await open('guide', 3, 0, 4);
   await page.getByText('5/4').waitFor();
   await open('paper', 6);
@@ -198,23 +193,16 @@ try {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * .8, box.y + box.height / 2, { steps: 6 });
-  await page.waitForFunction(() => Number(document.querySelector('input').value) > .4);
-  assert.deepEqual(await events(), ['show', 'show', 'open']);
   await page.mouse.up();
-  await page.waitForFunction(() => document.querySelector('text').textContent !== 'x=0');
+  await page.waitForFunction(() => Number(document.querySelector('text').textContent.slice(2)) > .4);
+  assert.equal((await events()).at(-1), 'change');
   await page.getByRole('button', { name: '回正' }).click();
   await angle(0);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * .2, box.y + box.height / 2, { steps: 4 });
-  await page.waitForFunction(() => Number(document.querySelector('input').value) < -.4);
-  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
-  await angle(0);
-  await page.mouse.up();
-  assert.deepEqual(await events(), ['show', 'show', 'open', 'commit', 'tap']);
+  assert.equal((await events()).at(-1), 'click');
   await slider.press('ArrowRight');
-  await page.waitForFunction(() => document.querySelector('text').textContent !== 'x=0');
-  assert.deepEqual(await events(), ['show', 'show', 'open', 'commit', 'tap', 'commit']);
+  await angle(.3);
+  assert.equal((await events()).at(-1), 'change');
+  const beforeFailures = (await events()).length;
   assert.equal(sent, 1);
   assert.deepEqual(calls.map(x => [x.slot, x.mode, x.start, !!x.known]), [['main', 'guide', '3', false], ['main', 'paper', '6', true]]);
   await open('paper', 7);
@@ -222,14 +210,14 @@ try {
   assert.equal(await art.count(), 0);
   await Promise.all([page.waitForRequest('**/program-failure'), open('paper', 8)]);
   // 非法画面只报一次。执行超时的空首帧允许补开一次，两次都不能留下试做入口。
-  assert.deepEqual((await events()).slice(6), ['open']);
+  assert.deepEqual((await events()).slice(beforeFailures), ['open']);
   await open('paper', 9);
-  await page.waitForFunction(() => events.length === 9 && !document.querySelector('[data-paper-nav]'));
-  assert.deepEqual((await events()).slice(6), ['open', 'open', 'open']);
+  await page.waitForFunction(n => events.length === n + 3 && !document.querySelector('[data-paper-nav]'), beforeFailures);
+  assert.deepEqual((await events()).slice(beforeFailures), ['open', 'open', 'open']);
   await open('paper', 6);
   await angle(0);
   await open(null);
-  await art.waitFor({ state: 'detached' });
+  await page.locator('[data-instrument-trial]').waitFor({ state: 'detached' });
   await open('guide', 12, .5);
   await page.getByText('3/2@0.5').waitFor();
   const clipId = await art.locator('clipPath').getAttribute('id');
@@ -296,12 +284,12 @@ try {
   assert.deepEqual(await page.evaluate(() => window.panels.splice(0).sort()), ['book-instrument-paper.tsx','book-sheet-row.tsx']);
   const oldCount = calls.length;
   await lesson(false);
-  await page.locator('.bk-roll-current .bk-page-action').waitFor();
+  await page.waitForFunction(() => window.missingGuideClosed);
   assert.equal(calls.length, oldCount);
   assert.equal(await art.count(), 0);
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-lesson-picture.tsx']);
+  assert.deepEqual(await page.evaluate(() => window.panels), []);
   assert.deepEqual(failures, []);
-  console.log(engine, '两版教具跟学、回拖、试做、点选、回看、随书答卷与试做隔离、按需加载、复用、撤权、非法帧和超时通过');
+  console.log(engine, '随书教具跟学、回拖、试做、点选、回看、随书答卷与试做隔离、按需加载、复用、撤权、非法帧和超时通过');
 } finally {
   await browser.close();
 }

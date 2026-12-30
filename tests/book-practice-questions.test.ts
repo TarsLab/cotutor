@@ -15,7 +15,7 @@ import { currentSquares, firstUnpassed, pageQuestionBox, pianoCells, practicePag
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const original = parseZonePack(readFileSync(file, 'utf8')).content.pages.flatMap(({ page, zones }) =>
   bookGuideAreas({ page, zones: zones.flatMap(z => [z, ...z.children ?? []])
     .map(({ id, kind, box, explanation, regions }) => ({ id, kind, label: id, box, explanation, regions })) }));

@@ -89,7 +89,7 @@ reject(4, /活动格/u, e => { e.grids!.地砖.cut!.line = [[1, 0], [1, 1]]; });
 reject(4, /切下的方格与图不符/u, e => { e.grids!.地砖.cut!.cells[0] = 100; });
 check('切线、活动格、实际拼成的形状与本问示范互相核对', true);
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(file, 'utf8'));
 const q = content.pages.find(p => p.printed === 76)!.zones[0].children![2];
 const real = q.explanation!;

@@ -17,8 +17,8 @@ import { PaperCrop } from './lesson-paper-tools.tsx';
 import './book-explore-start.css';
 
 export function workLabel(work: NonNullable<ExplorePart['work']>) {
-  return work.project?.title ?? (work.program?.bundle ? work.program.label : work.play === 'cards' ? '一起翻卡'
-    : work.play ? '一起转盘' : work.seconds ? '去计时' : work.paint ? '涂一涂' : work.background ? '在图上画' : '我的记录');
+  return work.project?.title ?? (work.program?.bundle ? work.program.label :
+    work.seconds ? '去计时' : work.paint ? '涂一涂' : work.background ? '在图上画' : '我的记录');
 }
 
 // 触点名可含解法或得数，选问菜单只用本题内的顺序。

@@ -75,7 +75,7 @@ const { transcriptPrompt } = await import('../src/runtime/journal/book-hand-in.t
 const { GuideActivitySchema } = await import('../src/schema/book-activity-source.ts');
 const { addStage, drawingFollow } = await import('./_book-layout.ts');
 const { mathLesson } = await import('./_book-math-paper.ts');
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(readFileSync(file, 'utf8'));
 const source = pack.content.pages.flatMap(p => p.zones.flatMap(z => z.children ?? [z]));
 const attach = (q: Zone) => addStage({ ...pack.content, pages: [{

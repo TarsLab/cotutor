@@ -1,9 +1,8 @@
-/** 随书答卷、内置插图分别按需加载。跟学和回看按主讲起点选择同一份编排。 */
+/** 随书答卷和跟学按需加载。跟学和回看按主讲起点选择同一份编排。 */
 import { bookPlan, type MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { moduleLoader } from './book-module.ts';
 
-export const useIllustration = moduleLoader(() => import('./book-lesson-picture.tsx'));
 const useMathPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
 
 export function usePaperModule(plan?: MathLessonPlan) {

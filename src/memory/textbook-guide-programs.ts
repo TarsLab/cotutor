@@ -5,14 +5,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { BookProgramSchema } from '../schema/book-program.ts';
 import { verifyGuidePrograms } from '../schema/guide-programs.ts';
 import { GuideReleaseSchema, type GuideProgram, type GuideRelease, type PackedZone, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
 import { walkZones, zoneFile } from '../schema/zones.ts';
 import { checkGuideMp3 } from '../shared/guide-mp3.ts';
 import { compileActivity } from './textbook-activity-index.ts';
-import { guideQuestionBytes } from './textbook-guide-parts.ts';
+import { guideQuestionBytes, matchesGuideQuestion } from './textbook-guide-parts.ts';
 import { jsonDigest, parseZonePack } from './textbook-pack.ts';
 import { cacheFiles, object } from './textbook-guide-files.ts';
 import { prepareGuideResources, loadResourceFiles } from './textbook-guide-resources.ts';
@@ -52,7 +51,7 @@ function rejectInline(q: PackedZone) {
 
 function target(source: string, sheet: ZonePack['content']['pages'][number], q: PackedZone, p: GuideProgram) {
   const work = workOf(q);
-  if (sheet.fallback || sheet.page !== p.page || !q.explanation || q.explanation.audio || !work || work.play ||
+  if (sheet.fallback || sheet.page !== p.page || !q.explanation || q.explanation.audio || !work ||
       digest(guideQuestionBytes(source, sheet, q)) !== p.questionSha256)
     throw new Error(q.id + '：互动程序未对应本版独立探究题');
   return work;
@@ -209,12 +208,7 @@ export async function readGuideProgram(objects: string, active: string, source: 
   const sheet = parseZonePack(raw.toString('utf8')).content.pages.find(s => s.page === page);
   let original: PackedZone | undefined;
   if (sheet) visit(sheet.zones, q => { if (q.id === zone.id) original = q; });
-  const work = original && workOf(original);
-  if (!sheet || !original || !work || digest(guideQuestionBytes(source, sheet, original)) !== p.questionSha256)
-    throw new Error('互动题与本代原稿不符');
-  work.program = { v: 1, id: p.sha256.slice(0, 16), label: p.label };
-  if (zone.kind !== original.kind || !isDeepStrictEqual(zone.box, original.box) ||
-      !isDeepStrictEqual(zone.explanation, original.explanation) || !isDeepStrictEqual(zone.teacher, original.teacher)) return;
+  if (!sheet || !original || !matchesGuideQuestion(source, sheet, original, zone, p)) return;
   const program = await loadProgram(objects, p);
   return { program, revision: release.revision };
 }

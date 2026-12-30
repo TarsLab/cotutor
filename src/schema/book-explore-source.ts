@@ -79,7 +79,6 @@ export const exploreMaterial = {
         sheets: z.array(projectKey).min(1).max(12), open: projectKey,
       }).optional(),
       program: BookProgramSchema.optional(),
-      play: z.enum(['cards', 'spinner']).optional(),
       seconds: z.union([z.literal(1), z.literal(30), z.literal(60)]).optional(),
       blind: z.literal(true).optional(),
       background: z.tuple([label, pos, pos, pos, pos]).optional(),
@@ -145,17 +144,17 @@ export function exploreProblem(a: ExploreSource, script: BookExplanation, refere
       const { sheets, open } = p.work.project;
       if (sheets.length !== p.work.pages.length || new Set(sheets).size !== sheets.length || !sheets.includes(open))
         return '作品册的各页须有独立页名，入口须指向其中一页';
-      if (p.work.program || p.work.play || p.work.seconds || paint || background || slots.length || a.flowers)
+      if (p.work.program || p.work.seconds || paint || background || slots.length || a.flowers)
         return '共享作品只用手写白纸，不与交卷格、程序或计时混用';
     }
     if (p.work?.program) {
       const bundle = p.work.program.bundle, entry = script.follow.entries[i];
-      if (!bundle && !reference || p.work.play || entry?.kind !== 'lesson' ||
+      if (!bundle && !reference || entry?.kind !== 'lesson' ||
         bundle && entry.frames.some(f => [f.speech, ...f.counts ?? []].some(s => !bundle.clips.some(c => c.text === s))))
         return '随题程序须独占记录纸，配齐本问跟学录音';
     }
-    if ((p.work?.play || p.work?.program) && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
-      return '两人活动须单独使用一张记录纸，不设答格';
+    if (p.work?.program && (p.work.pages.length !== 1 || p.work.seconds || paint || background || slots.length || a.flowers))
+      return '随题程序须单独使用一张记录纸，不设答格';
     if (p.work?.blind && !p.work.seconds) return '估计时间须指定目标秒数';
     if (p.inequality !== undefined) {
       const answers = inequalityDigits(p.inequality);

@@ -10,7 +10,7 @@ import type { ZonePack } from '../src/schema/zone-pack.ts';
 import { compileActivity } from '../src/memory/textbook-activity-index.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
-import { renderLayout } from '../src/schema/book-lesson-layout.ts';
+import { renderLayout } from './_book-frames.ts';
 import { lessonDrawing, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 
@@ -51,7 +51,10 @@ export function stageTestFollow(zone: string, follow: BookFollow) {
     if (entry.kind === 'lesson') {
       const part = parts[i], drawing = lessonDrawing(zone, part.start)!;
       const frames = renderLayout(drawing, entry);
-      const stage = { picture: frames[0].picture, beats: frames.map(({ step, action }) => ({
+      const picture = frames[0].picture;
+      const instrument = picture.kind === 'mathLesson' ? undefined :
+        { id: 'test-scene', api: 2, slot: 'main', modes: ['guide'], params: {}, stateVersion: 1 };
+      const stage = { picture, instrument, beats: frames.map(({ step, action }) => ({
         step, action, note: drawing.frames[step].note, revealed: revealedAnswers(part, step),
       })) };
       entry.stage = JSON.parse(JSON.stringify(stage));

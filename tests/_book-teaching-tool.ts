@@ -14,7 +14,7 @@ const content = { source: { sha256, bytes: 10, pages: 10 }, revision: 1, layout:
 const base = JSON.stringify({ v: 4, sha256: jsonDigest(content), content });
 const anchor = guideAnchor(page, page.zones[0]);
 const hits = ['认一认', '拉一拉', '再试试'];
-const ref = { id: 'unregistered-bars', api: 1, slot: 'frame', modes: ['guide', 'paper'], params: { span: 128 }, stateVersion: 1 };
+const ref = { id: 'unregistered-bars', api: 2, slot: 'frame', modes: ['guide', 'paper'], params: { span: 128 }, stateVersion: 1 };
 const tools = hits.map((_, i) => ({ kind: 'instrument', ref: i === 1 ? ref : { ...ref, modes: ['guide'] } }));
 export const judge = '({cells}) => ({verdict: cells.every(c => c.keys.includes(c.read)) ? "correct" : "retry"})';
 const checker = { id: 'shape-check', sha256: createHash('sha256').update(judge).digest('hex'), bytes: Buffer.byteLength(judge) };

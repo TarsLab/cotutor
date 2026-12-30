@@ -7,7 +7,7 @@ import { BookExplanationSchema } from './book-explanation.ts';
 import { BookProseSchema } from './book-prose.ts';
 import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema, ZoneFieldsSchema } from './zones.ts';
 import { MemberId, MemberVersion, memberCompatible } from './member.ts';
-import { TEACHING_TOOL_MIN_VERSION, TEACHING_TOOL_V2_MIN_VERSION, teachingToolApi, teachingToolId } from './book-teaching-tool.ts';
+import { TEACHING_TOOL_MIN_VERSION, teachingToolApi, teachingToolId } from './book-teaching-tool.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const title = z.string().trim().min(1).max(160);
@@ -147,8 +147,7 @@ export const GuideReleaseSchema = z
     if ((b.v === 2) !== !!b.tools || !!(b.programs || b.resources || b.tools) !== !!b.programSignature) return false;
     if (b.tools) {
       const ids = new Set(b.units.map(u => u.id));
-      const minimum = b.tools.scripts.some(s => s.api === 2) ? TEACHING_TOOL_V2_MIN_VERSION : TEACHING_TOOL_MIN_VERSION;
-      if (!batch || !memberCompatible(b.minCotutor, minimum) || !b.units.every(u => u.parts) ||
+      if (!batch || !memberCompatible(b.minCotutor, TEACHING_TOOL_MIN_VERSION) || !b.units.every(u => u.parts) ||
           !b.tools.scripts.every(valid) || !b.tools.indexes.every(i => ids.has(i.unit) && valid(i))) return false;
     }
     if (b.resources) {

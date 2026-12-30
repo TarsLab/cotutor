@@ -4,7 +4,7 @@
  */
 import { packAnswerMinimum } from '../../schema/book-answer.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
-import { TEACHING_TOOL_V2_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
+import { TEACHING_TOOL_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { guideAudioObjects } from '../../memory/textbook-guide-audio.ts';
@@ -39,7 +39,7 @@ export function checkGuideRelease(pack: ZonePack, declaredMinimum?: string) {
   }
   for (const page of content.pages) page.zones.forEach(check);
   const audio = guideAudioObjects(content);
-  const minimum = packAnswerMinimum([pack]) ?? (hasGuideTool ? TEACHING_TOOL_V2_MIN_VERSION
+  const minimum = packAnswerMinimum([pack]) ?? (hasGuideTool ? TEACHING_TOOL_MIN_VERSION
     : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6'
     : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : GUIDE_MIN_VERSION);

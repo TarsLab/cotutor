@@ -8,7 +8,7 @@ import { lessonActivities, withBookActivities, withWritingActivities } from '../
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { LessonStageSchema } from '../src/schema/book-stage.ts';
-import { TEACHING_TOOL_V2_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
+import { TEACHING_TOOL_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { addStage } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
@@ -184,7 +184,7 @@ try {
     content.pages[0].zones[0].id = SQUARES_ZONE;
     const pack = { v: 4 as const, content, sha256: jsonDigest(content) };
     assert.equal(interactiveMath(content), true);
-    assert.equal(checkGuideRelease(pack), '0.6.13');
+    assert.equal(checkGuideRelease(pack), TEACHING_TOOL_MIN_VERSION);
     assert.throws(() => checkGuideRelease(pack, '0.6.12'), /低估/);
     const incomplete = structuredClone(content);
     const q = incomplete.pages[0].zones[0];
@@ -217,7 +217,7 @@ try {
     stage.instrument = { id: 'custom-picture', api: 2, modes: ['guide'], slot: 'board', params: {}, stateVersion: 1 };
     const release = () => ({ v: 4 as const, content, sha256: jsonDigest(content) });
     assert.deepEqual(LessonStageSchema.parse(stage), stage);
-    assert.equal(checkGuideRelease(release()), TEACHING_TOOL_V2_MIN_VERSION);
+    assert.equal(checkGuideRelease(release()), TEACHING_TOOL_MIN_VERSION);
     assert.throws(() => checkGuideRelease(release(), '0.6.16'), /低估/);
     assert.deepEqual(frames(), old.map(f => ({ ...f, instrument: stage.instrument })));
     assert.deepEqual(practiceSummary(pages, sha), summary);

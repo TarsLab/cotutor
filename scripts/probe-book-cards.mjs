@@ -13,6 +13,8 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { walkZones } from '../src/schema/zones.ts';
+import { lessonActivities } from '../src/memory/textbook-activities.ts';
+import { previewLessonTools } from './_book-lesson-preview.mjs';
 import { prepareSquares } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
@@ -76,6 +78,8 @@ async function open(state = '') {
     }
     return route.continue();
   });
+  const { pages, source } = pack.content;
+  await previewLessonTools(page, pages, lessonActivities(pages, source.sha256));
   await page.goto(service.base);
   stage = page.frameLocator('#st-frame');
   game = stage.locator('.bk-program');

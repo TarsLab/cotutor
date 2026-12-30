@@ -3,13 +3,15 @@
  * 避免空画面先播出第一句或在答格出现之前恢复书写位置。等待时可以随时回到原页。
  */
 import { forwardRef, type ComponentPropsWithoutRef } from 'react';
-import { mathLessonPlan } from '../../schema/book-activity.ts';
-import { lessonEntry, useIllustration, usePaperModule } from './book-lesson-modules.ts';
+import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
+import { usePaperModule } from './book-lesson-modules.ts';
 import { useOpening, OpenTools } from './book-resources.tsx';
 import { Waiting } from './book-lesson-waiting.tsx';
 import { moduleLoader } from './book-module.ts';
 
 const useGuide = moduleLoader(() => import('./book-lesson-guide.tsx'));
+const useUnit = moduleLoader(() => import('./book-unit-paper.tsx'));
+const useExplore = moduleLoader(() => import('./book-explore-paper.tsx'));
 const usePaper = moduleLoader(() => import('./book-lesson-paper.tsx'));
 
 type GuideProps = ComponentPropsWithoutRef<typeof import('./book-lesson-guide.tsx').LessonGuide>;
@@ -17,18 +19,22 @@ export function LessonGuide({ pending, ...props }: GuideProps & { pending?: bool
   const plan = mathLessonPlan(props.zone);
   const files = useOpening(plan, props.start);
   const guide = useGuide();
-  const builtIn = !plan && !pending && !lessonEntry(props.zone, props.start, props.script)?.stage?.instrument;
-  const illustration = useIllustration(builtIn);
-  if (pending || files === undefined || !guide || builtIn && !illustration)
-    return <Waiting failed={guide === null || illustration === null} onClose={props.onClose}/>;
+  if (pending || files === undefined || !guide)
+    return <Waiting failed={guide === null} onClose={props.onClose}/>;
   return <OpenTools.Provider value={files}><guide.LessonGuide {...props}/></OpenTools.Provider>;
 }
 
-type PaperProps = ComponentPropsWithoutRef<typeof import('./book-lesson-paper.tsx').LessonPaper>;
+type PaperProps = Omit<ComponentPropsWithoutRef<typeof import('./book-lesson-paper.tsx').LessonPaper>, 'unit' | 'explore'>;
 export const LessonPaper = forwardRef<HTMLDivElement, PaperProps>(function LessonPaper(props, ref) {
   const math = mathLessonPlan(props.zone);
   const files = useOpening(math);
   const paper = usePaper(), fields = usePaperModule(math);
-  if (files === undefined || !paper || math && !fields) return <Waiting failed={paper === null || fields === null} onClose={props.onClose}/>;
-  return <OpenTools.Provider value={files}><paper.LessonPaper {...props} ref={ref}/></OpenTools.Provider>;
+  const probing = !!explorePlan(props.zone);
+  const unit = useUnit(!math && !probing), explore = useExplore(probing);
+  const content = math ? fields : probing ? explore : unit;
+  if (files === undefined || !paper || !content)
+    return <Waiting failed={paper === null || content === null} onClose={props.onClose}/>;
+  return <OpenTools.Provider value={files}>
+    <paper.LessonPaper {...props} ref={ref} unit={unit ?? undefined} explore={explore ?? undefined}/>
+  </OpenTools.Provider>;
 });

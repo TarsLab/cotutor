@@ -11,7 +11,7 @@ import { trackLayoutSteps, trackValues } from '../src/schema/book-track-steps.ts
 import { activities } from './_book-current.ts';
 import { addStage } from './_book-layout.ts';
 
-const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const sample = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(sample, 'utf8'));
 const items = content.pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
 for (const q of items) {

@@ -1,10 +1,11 @@
 /**
  * PLAYWRIGHT_CORE=… node scripts/probe-book-explore-layout.mjs <二下试课稿> [chromium|webkit] [--left] [--follow]
- * 离线挂载每一问的读题页。用等比例空白画布测量题图，不加载原件、脚本或音频。
- * --follow 用等效按键走到各问的示范，测量手势坐标。先构建舞台以取得真实样式。
+ * 离线挂载每一问的读题页。用等比例空白画布测量题图，不加载原件或音频。
+ * --follow 从相邻制稿仓按需取教具，用等效按键走到各问的示范，测量手势坐标。先构建舞台以取得真实样式。
  * 原件内容、触控、交卷和离线播放另用 probe-book-explore.mjs。
  */
 import assert from 'node:assert/strict';
+import { previewLessonTools } from './_book-lesson-preview.mjs';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -41,7 +42,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { LessonGuide, preloadExploreGuide } from './src/ui/stage/book-lesson-guide.tsx';
 import { ExploreStart } from './src/ui/stage/book-explore-start.tsx';
-import { useIllustration } from './src/ui/stage/book-lesson-modules.ts';
+import { BookResources } from './src/ui/stage/book-resources.tsx';
 import { bindBookActivities } from './src/schema/book-activity.ts';
 const root = createRoot(document.getElementById('root'));
 const noop = () => {};
@@ -52,7 +53,7 @@ crop.width = 1600;
 crop.height = Math.round(crop.width * Math.SQRT2);
 const records = { image: { crop, sy: Math.SQRT2 }, save: noop };
 window.mount = async items => {
-  await Promise.all([preloadExploreGuide(), useIllustration.preload()]);
+  await preloadExploreGuide();
   window.items = items;
   bindBookActivities(() => Object.fromEntries(items.map(x => [x.zone, x.plan])));
 };
@@ -62,12 +63,14 @@ window.show = ({ zone, plan, hints }, start, i, resume) => flushSync(() => root.
     onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/>));
 window.peek = b => flushSync(() => b.click());
 window.trial = ({ zone, plan, script }) => flushSync(() => root.render(
+  <BookResources query={new URLSearchParams({ id: zone, page: plan.page }).toString()}>
   <LessonGuide key={'trial/'+zone} zone={zone} start={plan.starts[0]} script={script} voice={voice}
-    onReview={noop} onProgress={noop} onClose={noop}/>));
+    onReview={noop} onProgress={noop} onClose={noop}/></BookResources>));
 window.lesson = ({ zone, plan, script }, start, i) => flushSync(() => root.render(
+  <BookResources query={new URLSearchParams({ id: zone, page: plan.page }).toString()}>
   <LessonGuide key={zone+'/'+i} zone={zone} start={start} script={script} records={records} voice={voice}
     attempts={new Map()} onReview={noop} onChoose={noop} onProgress={noop} onNext={noop}
-    onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/>));
+    onClose={noop} onWrite={plan.parts[i].slots.length ? noop : undefined}/></BookResources>));
 `;
 const root = fileURLToPath(new URL('../', import.meta.url));
 const result = await build({
@@ -164,6 +167,7 @@ async function follow() {
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Error(id + ' 未显示本步讲词')), 4000);
         const watch = new MutationObserver(() => {
+          if (!root.querySelector('[data-instrument-art]')) return;
           if (root.querySelector('.bk-explore-speech small')?.textContent !== (j + 1) + ' / ' + frames.length) return;
           if (frame.demo && !root.querySelector('[data-demo=ready]')) return;
           watch.disconnect();
@@ -227,18 +231,23 @@ const pw = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('
 const browser = await pw[engine].launch(engine === 'chromium'
   ? { args: QUIET_ARGS, executablePath: process.env.CHROME_BIN } : { executablePath: process.env.WEBKIT_BIN });
 try {
-  const page = await browser.newPage({ offline: true, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   await page.route(/^https?:/, route => route.abort());
-  await page.setContent('<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root" class="bk-board"></div></html>');
+  if (values.follow) await previewLessonTools(page, content.pages, plans);
+  await page.route('https://layout.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root" class="bk-board"></div></html>' }));
+  await page.goto('https://layout.test/');
   if (values.left) await page.evaluate(() => document.body.classList.add('kt-hand-left'));
   await page.addStyleTag({ path: resolve(root, 'dist/stage/stage.css') });
+  // 正式舞台只在课型分片挂载时加这部分样式，独立探针用相同入口打出的 CSS。
+  await page.addStyleTag({ content: result.outputFiles.find(f => f.path.endsWith('.css')).text });
   await page.addScriptTag({ content: result.outputFiles.find(f => f.path.endsWith('.js')).text });
   await page.evaluate(items => window.mount(items), items);
   if (values.follow) {
     // 制稿台没有家庭端草稿、答卷和题图。点击跟学后直接展示选题首步，字幕由台上画面负责。
+    await page.evaluate(() => window.trial(window.items.find(item => item.zone === '61-1.4') ?? window.items[0]));
+    await page.locator('[data-instrument-art]').first().waitFor();
     const direct = await page.evaluate(() => {
       const item = window.items.find(item => item.zone === '61-1.4') ?? window.items[0];
-      window.trial(item);
       return document.querySelector('.bk-lesson-guide')?.dataset.phase === item.script.entries[0].frames[0].phase &&
         !document.querySelector('.bk-explore-start, .bk-explore-speech, .bk-try-back');
     });

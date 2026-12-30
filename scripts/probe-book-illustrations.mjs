@@ -16,6 +16,8 @@ import { followFrames, followPage } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { dependsOnRow } from '../src/schema/book-row-check.ts';
+import { seriesTool } from '../src/schema/book-grid-series.ts';
+import { TEACHING_TOOL_MIN_VERSION } from '../src/schema/book-teaching-tool.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { illustrationNotes } from '../src/schema/book-illustration.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -25,7 +27,7 @@ import { walkZones } from '../src/schema/zones.ts';
 // 静态渲染不挂载 DOM，只核对答卷内容。指尖落点和换屏由浏览器探针核对。
 process.env.NODE_ENV = 'production';
 const file = process.argv[2];
-if (!file) throw Error('需要第 38 版或以后的整册讲稿包');
+if (!file) throw Error('需要绑定教具的二上整册讲稿包');
 const pack = parseZonePack(await readFile(file, 'utf8'));
 const { content } = pack;
 const originals = [];
@@ -46,6 +48,25 @@ function duplicate({ page, q }, i) {
   return { page, q, copy };
 }
 const copies = originals.map(duplicate);
+
+// 合成三图与换数题使用相同的 3 行 6 列和 4 阶阶梯。配套动作、算式与揭晓值必须随题更新。
+function gridSample(entry, mode) {
+  const tool = seriesTool(mode, { rows: 3, cols: 6, side: 4 });
+  const move = (step, row, lit, gesture, from, to, left, right, top, bottom) =>
+    ({ step, row, lit, action: { gesture, from, ...(to && { to }) }, areas: [{ left, right, top, bottom }] });
+  const motions = mode === 'rows' ? tool.rows.flatMap(([, cols], n) =>
+    Array.from({ length: cols }, (_, i) => move('swipe', n + 1, i, 'swipe', [i * 100 + 20, n * 100 + 50],
+      [580, n * 100 + 50], 0, cols, n, n + 1))) : mode === 'slide'
+    ? [move('slide', 1, 0, 'drag', [550, 150], [650, 150], 0, 7, 1, 2)]
+    : [move('turn', 1, 0, 'tap', [150, 350], null, 0, 3, 3, 4), move('move', 1, 0, 'drag', [150, 250], [550, 150], 0, 3, 2, 3)];
+  const review = entry.stage.review.filter(r => r.progress.row !== 4).map(({ progress, ms }, i) => ({
+    progress, ms, speech: entry.cues[i], expression: progress.row ? Array(progress.row).fill(6).join(' + ') :
+      mode === 'stair' ? '4 × 4 =' : '6 × 3 =',
+    ...(['result', 'fill'].includes(progress.phase) && { result: mode === 'stair' ? 16 : 18 }),
+  }));
+  return { tool, motions, review };
+}
+
 // 另加三道不同数量、不同跟学稿的题。和原题共用服务进程，不能从原题借讲词和答案。
 const varied = diagramSamples.map((zone, i) => {
   const item = originals.find(({ q }) => q.id === zone);
@@ -58,8 +79,14 @@ const varied = diagramSamples.map((zone, i) => {
   }
   for (const [j, entry] of explanation.follow.entries.entries()) {
     const cue = k => '新图第' + (j + 1) + '问第' + (k + 1) + '句';
-    if (entry.kind === 'grid') entry.cues = Array.from({ length: [13, 4, 5][j] }, (_, k) => cue(k));
-    else for (const [k, f] of entry.frames.entries()) {
+    if (entry.kind === 'grid') {
+      entry.cues = Array.from({ length: [13, 4, 5][j] }, (_, k) => cue(k));
+      entry.stage = gridSample(entry, entry.stage.tool.mode);
+      continue;
+    }
+    if (activity.task === 'keys') entry.stage.picture.octaves = 4;
+    if (activity.task === 'cake') Object.assign(entry.stage.picture, { groups: 5, berries: 2, slices: 8 });
+    for (const [k, f] of entry.frames.entries()) {
       f.speech = cue(k);
       if (f.caption) f.caption = cue(k);
       if (f.demo) f.demo = ['2 × 5 = 10（颗）', '一共有 10 颗草莓。'];
@@ -69,8 +96,8 @@ const varied = diagramSamples.map((zone, i) => {
 });
 
 const { rows } = checkBookActivities(content);
-assert.equal(checkGuideRelease(pack), '0.6.4');
-assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
+assert.equal(checkGuideRelease(pack), TEACHING_TOOL_MIN_VERSION);
+assert.throws(() => checkGuideRelease(pack, '0.6.16'), /播放器版本/);
 withBookActivities(Object.fromEntries(rows), () => {
   let entries = 0, positions = 0;
   for (const { page, q, copy } of copies) {

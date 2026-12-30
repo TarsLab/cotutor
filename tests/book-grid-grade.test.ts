@@ -46,7 +46,7 @@ function waitForLook(text: string) {
   return { started, release };
 }
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(file, 'utf8'));
 assert.equal(pack.content.source.sha256, SQUARES_SOURCE);
 const questions = pack.content.pages.find(p => p.page === 81)!.zones[0].children!;

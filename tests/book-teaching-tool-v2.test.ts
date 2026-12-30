@@ -1,4 +1,4 @@
-/** 逐问教具可以选两种跟学接口，答卷只认随书声明。试做、操作记录和判据须分别绑定。 */
+/** 逐问教具使用图形树接口，答卷只认随书声明。试做、操作记录和判据须分别绑定。 */
 import assert from 'node:assert/strict';
 import { toolIndex, toolScripts } from '../src/memory/textbook-guide-tools.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
@@ -8,7 +8,7 @@ const q = structuredClone(source), s = structuredClone(stage);
 const id = 'first-appearance', rows = s.questions[0].entries;
 for (const i of [1, 2]) {
   const tool = q.activity.parts[i].tool;
-  Object.assign(tool.ref, { id, api: 2 });
+  tool.ref.id = id;
   rows[i].picture.tool = structuredClone(tool);
 }
 const pack = compile(q, s);
@@ -23,7 +23,9 @@ for (const [i, start] of [2, 4].entries()) {
   assert.deepEqual([row.zone, row.start, row.id, row.api], [zone, start, id, 2]);
   assert.deepEqual(row.modes, i === 0 ? ['guide', 'paper'] : ['guide']);
 }
-assert.throws(() => toolIndex('synthetic', pack, scripts.map(s => s.id === id ? { ...s, api: 1 } : s)), /缺失/);
+const wrong = structuredClone(q);
+wrong.activity.parts[0].tool.ref.api = 1;
+assert.throws(() => compile(wrong, s));
 for (const field of ['instrument', 'answer']) {
   const bad = structuredClone(q);
   Object.assign(bad.activity.parts[1], { [field]: rows[1].picture.tool.ref });

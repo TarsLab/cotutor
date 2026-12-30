@@ -3,31 +3,10 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { TeachingFrameSchema, teachingActionAllowed } from '../src/schema/teaching-frame.ts';
 import { validateTeachingTree, teachingTreeAllows, type TeachingTreeFrame } from '../src/schema/teaching-tree.ts';
 import { loadTool, type ToolFile, type ToolPreview } from '../src/ui/stage/book-tool-source.ts';
 
-const slider = { kind: 'slider', id: 'move', label: '滑动', min: -1, max: 1, step: .1, value: .2 };
-const line = { kind: 'line', from: [0, 1], to: [1, 0], stroke: '#173620' };
-const group = { kind: 'group', shapes: [line], transform: [{ kind: 'rotate', cx: 0, cy: 1, angle: { input: 'move', from: -30, to: 30 } }] };
-const source = { state: { x: .2 }, shapes: [group], controls: [slider, { kind: 'button', id: 'swap', label: '换一换' }] };
-const frame = TeachingFrameSchema.parse(source);
-assert.ok(teachingActionAllowed(frame, { type: 'tap', target: 'swap' }));
-assert.ok(!teachingActionAllowed(frame, { type: 'tap', target: 'move' }));
-assert.ok(!teachingActionAllowed(frame, { type: 'tap', target: 'open' }));
-assert.ok(teachingActionAllowed(frame, { type: 'commit', target: 'move', value: -.3 }));
-for (const value of [Infinity, NaN, -.51, 1.1]) assert.ok(!teachingActionAllowed(frame, { type: 'commit', target: 'move', value }));
-assert.ok(!teachingActionAllowed(frame, { type: 'commit', target: 'swap', value: 0 }));
-let deep: unknown = line;
-for (let i = 0; i < 10000; i++) deep = { kind: 'group', shapes: [deep] };
-for (const change of [
-  { answers: [] }, { controls: [] }, { controls: [slider, slider] }, { controls: [{ ...slider, value: 2 }] },
-  { shapes: [{ ...line, stroke: 'url(https://example.test)' }] }, { shapes: [{ ...line, onClick: 'run()' }] },
-  { shapes: [{ kind: 'path', d: 'M0 0<script>' }] }, { shapes: [{ kind: 'image', src: 'file:' }] },
-  { shapes: [deep] }, { shapes: Array(33).fill(group) }, { shapes: Array(221).fill(line) },
-  { shapes: [{ ...group, transform: [{ kind: 'scale', x: 1 }] }] },
-  { state: Object.fromEntries(Array.from({ length: 16 }, (_, k) => ['v' + k, '字'.repeat(90)])) },
-]) assert.equal(TeachingFrameSchema.safeParse({ ...source, ...change }).success, false);
+assert.throws(() => validateTeachingTree({ shapes: [], controls: [], state: {} }, 'guide'));
 
 const item = { id: 'sample', slot: 'main', mode: 'guide' as const, start: 3 };
 const signal = new AbortController().signal;
@@ -71,7 +50,11 @@ assert.ok(teachingTreeAllows(paper, { type: 'click', target: 'a' }));
 assert.ok(!teachingTreeAllows(paper, { type: 'click', target: 'b' }));
 assert.ok(!teachingTreeAllows(paper, { type: 'change', target: 'a', value: '3' }));
 assert.ok(teachingTreeAllows(paper, { type: 'change', target: 'c', value: '8' }));
-assert.ok(!teachingTreeAllows(paper, { type: 'change', target: 'c', value: '20' }));
+for (const value of ['20', '8.5', '', ' ']) assert.ok(!teachingTreeAllows(paper, { type: 'change', target: 'c', value }));
+const slider: TeachingTreeFrame = { state: {}, tree: ['input', { type: 'range', onChange: 'x', min: -1, max: 1, step: .1 }] };
+validateTeachingTree(slider, 'paper');
+assert.ok(teachingTreeAllows(slider, { type: 'change', target: 'x', value: '0.7' }));
+assert.ok(!teachingTreeAllows(slider, { type: 'change', target: 'x', value: '0.75' }));
 assert.ok(!teachingTreeAllows(paper, { type: 'pointerdown', target: 'd', x: Infinity, y: 0, width: 30, height: 30 }));
 assert.ok(teachingTreeAllows(paper, { type: 'pointerdown', target: 'd', x: 1, y: 2, width: 30, height: 30 }));
 let tooDeep: unknown = 'x';

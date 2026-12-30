@@ -1,8 +1,9 @@
-/** 拆开出厂二上的讲词与编排后重新绑定回放。独立改动作、延时不能改变讲词，错误触点与跨题数据须在安装前拒绝。 */
+/** 拆开二上样课的讲词与编排后重新绑定回放。独立改动作、延时不能改变讲词，错误触点与跨题数据须在安装前拒绝。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { compileActivity } from '../src/memory/textbook-activity-index.ts';
+import { toolIds } from '../src/memory/textbook-guide-tools.ts';
+import { compileActivity, interactiveMath } from '../src/memory/textbook-activity-index.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { unitStage } from '../src/memory/textbook-stage.ts';
@@ -11,9 +12,15 @@ import { followFrames } from '../src/schema/book-follow.ts';
 import { BookFollowSchema } from '../src/schema/book-explanation.ts';
 import type { PackedZone } from '../src/schema/zone-pack.ts';
 
-const url = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const url = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(url, 'utf8'));
 const source = pack.content.source.sha256;
+const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const ordinary = parseZonePack(await readFile(sample, 'utf8'));
+assert.equal(ordinary.content.source.sha256, source);
+assert.equal(interactiveMath(ordinary.content), false);
+assert.deepEqual(toolIds(ordinary), []);
+assert.ok(toolIds(pack).length);
 const questions: { page: number; q: PackedZone }[] = [];
 function collect(page: number, zones: PackedZone[]) {
   for (const q of zones) {
@@ -48,6 +55,12 @@ assert.deepEqual(play(), original);
 
 const entry = staged.entries[0];
 assert.ok(entry.kind === 'lesson' && entry.stage);
+const { instrument } = entry.stage;
+assert.equal(instrument?.api, 2);
+delete entry.stage.instrument;
+assert.equal(BookFollowSchema.safeParse(staged).success, false);
+assert.throws(() => compileActivity(page, q), /教具编排/);
+entry.stage.instrument = instrument;
 const savedStage = entry.stage;
 delete entry.stage;
 assert.throws(() => compileActivity(page, q), /教具编排/);

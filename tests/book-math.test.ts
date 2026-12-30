@@ -9,7 +9,7 @@ import {
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(file, 'utf8'));
 const zones = content.pages.flatMap(p => p.zones.flatMap(z => [z, ...(z.children ?? [])]));
 const script = (id: string) => structuredClone(zones.find(z => z.id === id)!.explanation!);

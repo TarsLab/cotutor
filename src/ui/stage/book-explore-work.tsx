@@ -8,7 +8,6 @@ import type { ExplorePart } from '../../schema/book-explore-source.ts';
 import { measuredTime, showSeconds, workCells } from '../../schema/book-explore-work.ts';
 import { decodeOral, encodeOral } from '../../schema/book-squares.ts';
 import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
-import { Play, GameNumbers } from './book-explore-play.tsx';
 import { ProgramPlayer } from './book-program-player.tsx';
 import { Coloring } from './book-explore-paint.tsx';
 import { KidInk } from './tian.tsx';
@@ -86,7 +85,7 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
   const { drawing, timer, play } = ids[index];
   const [failed, fail] = useState(false);
   const bundle = !failed && work.program?.bundle;
-  const [playing, setPlaying] = useState(!!play && !!(bundle || work.play));
+  const [playing, setPlaying] = useState(!!play && !!bundle);
   const input = usePaperPen({ written: ink, pending: false, targets: [drawing], onActive() { setFull(false); },
     onFull() { setFull(true); }, onSave: save });
   const strokes = input.ink[drawing] ?? ink?.[drawing] ?? [];
@@ -101,16 +100,13 @@ export function ExploreWork({ page, zone, part, work, ink, save, close, image }:
         onChange={e => turn(Number(e.currentTarget.value))}>
         {work.pages.map((label, i) => <option key={project.sheets[i]} value={i}>{i + 1} · {label}</option>)}
       </select> : <strong>{work.pages[index]}</strong>}
-      {play && (bundle || work.play) && <button type="button" disabled={busy} onClick={() => {
+      {play && bundle && <button type="button" disabled={busy} onClick={() => {
         if (!input.pen.current) setPlaying(!playing);
       }}>{playing ? '记一记' : '回到游戏'}</button>}
       {!playing && <PencilButton pencil={input.pencil}/>}
     </div>
     {play && bundle && playing ? <ProgramPlayer bundle={bundle} saved={game}
-      save={s => input.save(play, encodeOral(s))} fallback={() => { fail(true); setPlaying(false); }}/>
-      : play && work.play && playing ? <Play kind={work.play} saved={game} busy={busy} lock={lock}
-      save={s => input.save(play, encodeOral(s))}/> : <>
-    {work.play && <GameNumbers kind={work.play} saved={game}/>}
+      save={s => input.save(play, encodeOral(s))} fallback={() => { fail(true); setPlaying(false); }}/> : <>
     {timer && <Timer key={timer} work={work} before={stored || undefined} lock={lock}
       onTime={text => input.save(timer, encodeOral(text))}/>}
     {paint && work.paint && <Coloring count={work.paint.count} stored={input.stored(paint)}

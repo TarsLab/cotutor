@@ -5,13 +5,12 @@
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import type { GuideRelease, PackedPage, PackedZone, Zone, ZonePack } from '../schema/index.ts';
 import type { GuideTools } from '../schema/textbook-guides.ts';
 import type { TeachingToolRef } from '../schema/book-teaching-tool.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { cacheFiles, cacheRebuilt, object } from './textbook-guide-files.ts';
-import { guideQuestionBytes } from './textbook-guide-parts.ts';
+import { guideQuestionBytes, matchesGuideQuestion } from './textbook-guide-parts.ts';
 import { guideAnchor, parseZonePack } from './textbook-pack.ts';
 
 type Purpose = 'answer' | 'judge';
@@ -56,15 +55,13 @@ export function toolIds(pack: ZonePack) {
 }
 
 export function toolScripts(pack: ZonePack) {
-  const scripts = new Map<string, TeachingToolRef['api']>();
   const purpose = new Map<string, string>();
   for (const { ref: { id, api, modes } } of slots(pack)) {
+    if (api !== 2) throw Error('逐问教具接口版本有误');
     if (purpose.has(id) && purpose.get(id) !== modes[0]) throw Error('教具、作答和判据不能共用脚本');
     purpose.set(id, modes[0]);
-    if (scripts.has(id) && scripts.get(id) !== api) throw Error('同一教具不能混用多个接口版本');
-    scripts.set(id, api);
   }
-  return [...scripts].map(([id, api]) => ({ id, api }));
+  return [...purpose.keys()].map(id => ({ id, api: 2 as const }));
 }
 
 function bindings(pack: ZonePack, scripts: GuideTools['scripts']) {
@@ -184,8 +181,9 @@ async function boundScripts(objects: string, release: GuideRelease, { page, zone
   const original: ZonePack = JSON.parse(unitRaw.toString());
   const refs = slots(original).filter(s => s.sheet.page === page && s.q.id === zone.id);
   const q = refs[0]?.q;
-  if (!q || refs.some(r => r.q !== q) || zone.kind !== q.kind || !isDeepStrictEqual(zone.box, q.box) ||
-      !isDeepStrictEqual(zone.teacher, q.teacher) || !isDeepStrictEqual(zone.explanation, q.explanation)) return;
+  const program = release.programs?.find(p => p.page === page && p.zone === zone.id);
+  if (!q || refs.some(r => r.q !== q) || program && program.unit !== unit.id ||
+      !matchesGuideQuestion(release.source, refs[0].sheet, q, zone, program)) return;
   const scripts = new Map<string, string>();
   return async (requested: number | number[], slot: string, mode: ToolRequest['mode'] | 'judge') => {
     // 同题整组只读一次原稿。每问必须同时命中签名绑定和原始声明，且整组指向同一份程序。

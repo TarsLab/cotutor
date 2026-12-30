@@ -30,7 +30,7 @@ export const LessonStageSchema = z.strictObject({
     note: z.string().max(240).optional(),
     revealed: z.array(z.string().min(1).max(180)).max(512).optional(),
   })).min(1).max(64),
-}).refine(s => !s.instrument || s.picture.kind !== 'mathLesson', '逐问数学教具须与小问题面绑定');
+}).refine(s => !!s.instrument === (s.picture.kind !== 'mathLesson'), '跟学图须绑定教具，逐问数学教具只绑定在小问题面上');
 
 export const PageStageSchema = z.strictObject({
   picture,

@@ -25,7 +25,7 @@ import type { TryDraft } from './book-explore-material.tsx';
 import type { WorkProps } from './book-explore-work.tsx';
 import { moduleLoader } from './book-module.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
-import { Blackboard, ChessNotes, Demo, LessonArt, separateTitle } from './book-lesson-notes.tsx';
+import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
@@ -55,7 +55,7 @@ interface Props {
 
 function Picture({ frame, zone, start, paused, finished, count, complete, art, move, panel, study }: {
   zone: string; start: number; panel?: ExplorePanel; study?: StudyPanel;
-  art?: ToolFrame; move(fraction: number, finished: boolean): void;
+  art: ToolFrame; move(fraction: number, finished: boolean): void;
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const action = !paused && !finished ? frame.action : undefined;
@@ -73,8 +73,7 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   if (study && frame.picture.kind === 'study' && frame.picture.task === 'hideCell') {
     return <study.GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
-  const layer = art ? <InstrumentArt frame={art} fraction={done ? 1 : preview ?? 0}/>
-    : <LessonArt frame={frame} finished={done} preview={preview}/>;
+  const layer = <InstrumentArt frame={art}/>;
   if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
@@ -150,8 +149,8 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const guess = !!frame?.demo && p?.kind === 'study' && p.task === 'hideCell' && p.index === 1;
   const summary = p?.kind === 'multiples' && p.motif !== 'recall' && !!boards.length;
   const study = useStudy(guess), overviewPanel = useSummary(summary);
-  const waiting = !!spec && !art || guess && !study || summary && !overviewPanel;
-  const failed = art === null || study === null || overviewPanel === null;
+  const waiting = !art || guess && !study || summary && !overviewPanel;
+  const failed = !spec || art === null || study === null || overviewPanel === null;
   const callbacks = useRef({ onProgress, onClose, bookmark });
   callbacks.current = { onProgress, onClose, bookmark };
   useEffect(() => {
@@ -244,7 +243,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
         </svg>}
       ready={!!ready} onNext={!manual && next !== undefined && onNext ? () => onNext(next) : undefined}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
-        <Picture zone={zone} start={start} panel={panel} study={study ?? undefined} key={index} frame={frame} art={art ?? undefined} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
+        <Picture zone={zone} start={start} panel={panel} study={study ?? undefined} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
     {onPrompt && picture.kind === 'explore' && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>

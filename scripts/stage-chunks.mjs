@@ -3,9 +3,31 @@
  * 只在舞台内打开的按需模块，可以显式依赖舞台已加载的共享分片，这样小分片能按真正的入口合并。
  * 二次连接只读首轮内存中的 JS，不拼接模块正文，保留 ESM 的导出、单例和动态加载边界。
  */
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { deepStrictEqual } from 'node:assert';
+
+// esbuild 的动态 JS 入口不会自动挂载 CSS，且默认会把所有分支样式合到 stage.css。
+// 仅将无外部资源的专用样式编进所属分片。ESM 保证同一份样式只安装一次，组件挂载时已经生效。
+const unit = /[/\\]book-(?:(?:activity|body|campus|distance|division|multiples|operation|practice|product|reasoning|relation|sharing|sorting|study|times|track)-paper|(?:sharing|times)-choice)\.(?:css|tsx)$/;
+const deferred = /[/\\]book-(?:explore-(?:clock|material|paper|scratch|start|work)|instrument-paper|lesson-(?:scratch|guide)|study-guide|prose|program)\.css$/;
+function panelStyles(target) {
+  return {
+    name: 'book-panel-styles',
+    setup(ctx) {
+      ctx.onLoad({ filter: /book-[^/\\]+\.css$/ }, async ({ path }) => {
+        if (!unit.test(path) && !deferred.test(path)) return;
+        const source = await readFile(path, 'utf8');
+        if (/@import|url\s*\(/i.test(source)) throw Error('按需样式不能依赖其他文件 ' + path);
+        const { code } = await transform(source, { loader: 'css', minify: true, target });
+        return { loader: 'js', contents: `const style = document.createElement('style');
+          style.textContent = ${JSON.stringify(code)};
+          document.head.append(style);` };
+      });
+    },
+  };
+}
 
 function reachable(outputs, entry, dynamic = false, seen = new Set()) {
   if (seen.has(entry)) return seen;
@@ -19,10 +41,16 @@ function reachable(outputs, entry, dynamic = false, seen = new Set()) {
 
 // 逐问答卷、示范草稿和原页回显只在对应入口加载。跟学不能提前携带整张答卷或其他课型的插图。
 export function checkLessonChunks(raw) {
+  for (const [file, output] of Object.entries(raw)) if (file.endsWith('/stage.css')) {
+    for (const path of Object.keys(output.inputs)) if (unit.test(path) || deferred.test(path))
+      throw Error('首屏包含专用样式 ' + path);
+  }
   const js = Object.keys(raw).filter(file => file.endsWith('.js'));
   // 题稿推演、装订、判据校验只在制稿和家庭服务执行，按需分片也不能附带。
   for (const file of js) {
     for (const [input, info] of Object.entries(raw[file].inputs)) {
+      if (info.bytesInOutput && /\/stage\/book-(?:lesson-picture|explore-play)\.tsx$/.test(input))
+        throw Error(file + ' 包含已移交随书程序的画面 ' + input);
       if (info.bytesInOutput && /\/schema\/book-(?:lesson-steps|lesson-material|activity-source|sheet)\.ts$/.test(input))
         throw Error(file + ' 包含题稿校验规则 ' + input);
     }
@@ -32,10 +60,11 @@ export function checkLessonChunks(raw) {
     if (!entry) throw Error(name + ' 缺少按需入口');
     return entry;
   }
-  const panels = ['book-lesson-guide.tsx', 'book-lesson-paper.tsx', 'book-lesson-picture.tsx',
-    'book-instrument-paper.tsx', 'book-sheet-row.tsx', 'book-option-ink.ts'];
+  const panels = ['book-lesson-guide.tsx', 'book-lesson-paper.tsx',
+    'book-instrument-paper.tsx', 'book-sheet-row.tsx', 'book-option-ink.ts',
+    'book-unit-paper.tsx', 'book-explore-paper.tsx', 'book-prose-sheet.tsx'];
   const entries = panels.map(entryOf);
-  const [guide, , , paper, sheet] = entries;
+  const [guide, , paper, sheet, , unitPaper, , prose] = entries;
   // 探究题、猜算式和倍数总结仍按需打开，跟学面板不预取这些辅助画面。
   for (const name of ['book-explore-guide.tsx', 'book-study-guide.tsx', 'book-multiples-picture.tsx', 'book-tool-runtime.ts'])
     entryOf(name);
@@ -46,12 +75,16 @@ export function checkLessonChunks(raw) {
       for (const [input, info] of Object.entries(raw[file].inputs)) {
         if (!info.bytesInOutput) continue;
         const label = raw[root].entryPoint ?? root;
-        if (root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture|track-picture)\.tsx$/.test(input))
+        if (root !== unitPaper && unit.test(input) ||
+            root !== prose && /\/stage\/book-prose-(?:guide|picture|paper)\.tsx$/.test(input) ||
+            roots.includes(root) && deferred.test(input))
+          throw Error(label + ' 提前加载了 ' + input);
+        if (root === guide && /\/stage\/book-(?:explore-[^/]+|study-guide|multiples-picture)\.tsx$/.test(input))
           throw Error(label + ' 提前加载了 ' + input);
         if (roots.includes(root) && /\/schema\/book-(?:row-check|lesson-fields|sheet-record)\.ts$/.test(input))
           throw Error(label + ' 提前加载了题面规则 ' + input);
         // 解释器与帧校验只在实际用到程序时加载。逐问答卷直接挂载随书行，草稿则单独加载这一行。
-        if (/\/(?:book-tool-runtime|teaching-frame|teaching-tree)\.ts$/.test(input) ||
+        if (/\/(?:book-tool-runtime|teaching-tree)\.ts$/.test(input) ||
             !opensSheet && /\/(?:book-program-runtime|book-paper-workers|book-sheet-runtime|book-sheet-frame|book-sheet-view)\.tsx?$/.test(input))
           throw Error(label + ' 提前加载了 ' + input);
         const panel = panels.findIndex(name => input.endsWith('/stage/' + name));
@@ -63,7 +96,7 @@ export function checkLessonChunks(raw) {
 }
 
 export async function bundleStage(options) {
-  const first = await build({ ...options, write: false });
+  const first = await build({ ...options, write: false, plugins: [...options.plugins ?? [], panelStyles(options.target)] });
   const raw = first.metafile.outputs;
   const js = Object.keys(raw).filter(f => f.endsWith('.js'));
   const byName = new Map(js.map(f => [basename(f), f]));
@@ -99,7 +132,9 @@ export async function bundleStage(options) {
   for (const key of roots) {
     // 每个入口启动时必须正好执行原来那批模块，包括同一份 React。按需模块不能提前。
     const inputs = [...reachable(linked, key)].flatMap(f => Object.keys(linked[f].inputs).map(original));
-    deepStrictEqual(inputs.sort(), [...reachable(raw, key)].sort(), key + ' 的首屏依赖改变');
+    // 纯 CSS 共享分片在第一轮会生成 0 字节的 JS 占位文件，二次连接可省去空文件。
+    const executable = file => raw[file].bytes !== 0;
+    deepStrictEqual(inputs.filter(executable).sort(), [...reachable(raw, key)].filter(executable).sort(), key + ' 的首屏依赖改变');
   }
   for (const output of Object.values(linked)) {
     if (output.entryPoint) output.entryPoint = raw[original(output.entryPoint)].entryPoint;

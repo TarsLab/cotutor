@@ -15,7 +15,7 @@ import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { check, done } from './_check.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const source = parseZonePack(readFileSync(file, 'utf8')).content.pages;
 const sheet = source.find(p => p.page === 81)!;
 const question = sheet.zones[0].children![2];

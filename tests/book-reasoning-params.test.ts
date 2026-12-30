@@ -17,7 +17,7 @@ import { pageParts } from '../src/schema/book-squares.ts';
 import type { Zone } from '../src/schema/index.ts';
 import { addStage } from './_book-layout.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(readFileSync(file, 'utf8'));
 const zones = pack.content.pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
 for (const source of ['78-1.1', '78-2', '80-1.2']) {

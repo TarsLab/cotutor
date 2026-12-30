@@ -46,7 +46,7 @@ try {
   const dir = join(installedZonesDir(home, sha256), '.packages', src.generation);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, '.index.json'), JSON.stringify({ sha256, index: mathIndexOf() }));
-  const pack = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+  const pack = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
   await indexQuestions(home, sha256, dir, JSON.parse(await readFile(pack, 'utf8')).content.pages);
   const invalid: Record<string, string>[] = [
     { peek: '1' }, { peek: '1', cue: '', b: '数学.pdf', generation: '试读' }, { peek: '0' },

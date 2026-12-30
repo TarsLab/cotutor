@@ -12,7 +12,8 @@ import { handIn } from './_book-hand-in.mjs';
 
 const mistakes = new Map([[4, '7'], [36, ''], [157, '81÷9=8']]);
 const retry = process.argv.includes('--batch');
-const values = [
+// 课页参数要等探针选定整册并绑定题面后才能读取。
+const products = () => [
   ...productCells(connectionPlan('94-2').material).map(([r, c]) => String(r * c)),
   '20', '25', '48', ...(retry ? ['56', '54'] : ['54', '56']),
   ...productPairs().flatMap(([a, b]) => {
@@ -21,6 +22,7 @@ const values = [
   }),
 ];
 export function productAnswers() {
+  const values = products();
   return retry ? [values.map((v, i) => mistakes.get(i) ?? v).filter(Boolean).join('\n'),
     values.filter((_, i) => mistakes.has(i)).join('\n')] : [values.join('\n')];
 }
@@ -57,6 +59,7 @@ async function checkTable(page, pad, shot, id) {
 }
 
 export async function productPaper({ page, pad, shot, q, follow }) {
+  const values = products();
   const ids = pageGroups(q.id).flat().map(id => pageNumber(q.id) + '.' + id);
   const fields = pad.locator('.bk-blank-target svg.bk-page-field');
   assert.deepEqual(await fields.evaluateAll(nodes => nodes.map(el => el.dataset.cell)), ids);

@@ -120,7 +120,11 @@ export function teachingTreeAllows(frame: TeachingTreeFrame, event: TeachingTree
       if (tag !== 'input') return false;
       if (props.type === 'checkbox') return typeof event.checked === 'boolean';
       const value = Number(event.value);
-      return n(value) && value >= Number(props.min ?? 0) && value <= Number(props.max ?? 100);
+      const min = Number(props.min ?? 0);
+      if (typeof event.value !== 'string' || !event.value.trim() || !n(value) || value < min || value > Number(props.max ?? 100)) return false;
+      if (props.step === 'any') return true;
+      const step = Number(props.step ?? 1), tick = (value - min) / step;
+      return step > 0 && Math.abs(Math.round(tick) - tick) < 1e-7;
     }
     if (event.type === 'keydown') return /^(?:Arrow(Up|Down|Left|Right)|Enter| |Home|End|Escape)$/.test(event.key ?? '');
     return event.type === 'click' || [event.x, event.y, event.width, event.height].every(n);

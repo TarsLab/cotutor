@@ -22,7 +22,7 @@ import { check, done } from './_check.ts';
 
 const CAKE_QUESTION = '84.题-79--1-点-3-问题';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(file, 'utf8'));
 const unpack = ({ label: _label, say: _say, children, ...z }: PackedZone): Zone =>
   ({ ...z, label: z.id, children: children?.map(unpack) });

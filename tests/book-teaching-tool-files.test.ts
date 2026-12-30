@@ -23,7 +23,7 @@ const unit = { id: 'geometry', title: '图形', ...ref(raw), parts: { v: 1, revi
 assert.deepEqual(toolIds(pack), ['unregistered-bars', 'shape-input', 'shape-check']);
 const script = Buffer.from('input => { throw Error("安装或取件不得执行") }\n');
 const contents = [script, Buffer.from('() => ({v:1,state:{}})'), Buffer.from(judge)];
-const scripts = toolIds(pack).map((id, i) => ({ id, api: i === 0 ? 1 as const : 2 as const, ...ref(contents[i]) }));
+const scripts = toolIds(pack).map((id, i) => ({ id, api: 2 as const, ...ref(contents[i]) }));
 const expected = scripts.map(s => s.sha256).sort();
 const index = toolIndex(unit.id, pack, scripts)!;
 assert.throws(() => toolIndex(unit.id, pack, []), /缺失/);
@@ -40,7 +40,7 @@ assert.equal(JSON.parse(guideProgramMessage(base).toString())[0], 'cotutor.guide
 const tools = release.tools!;
 const v2 = { ...release, minCotutor: '0.6.17', tools: { ...tools, scripts: [{ ...scripts[0], api: 2 }] } };
 assert.ok(GuideReleaseSchema.safeParse(v2).success);
-assert.ok(!GuideReleaseSchema.safeParse({ ...v2, tools: { ...tools, scripts: [{ ...scripts[0], api: 3 }] } }).success);
+for (const api of [1, 3]) assert.ok(!GuideReleaseSchema.safeParse({ ...v2, tools: { ...tools, scripts: [{ ...scripts[0], api }] } }).success);
 for (const invalid of [{ v: 1 }, { tools: undefined }, { minCotutor: '0.6.15' }, { programSignature: undefined },
   { tools: { ...tools, scripts: scripts.concat(scripts) } }, { minCotutor: '0.6.16' },
   { tools: { ...tools, indexes: [{ ...tools.indexes[0], unit: 'other' }] } }])

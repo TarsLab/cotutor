@@ -90,6 +90,7 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
           }
           return;
         }
+        if (!stage.instrument) return fail();
         const drawing = layouts[i]?.drawing;
         if (!drawing || !same(stage.picture, drawing.pictureFor?.(frames) ?? drawing.picture)) return fail();
         for (const [index, beat] of stage.beats.entries()) {

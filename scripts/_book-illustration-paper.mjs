@@ -8,8 +8,8 @@ import { renderToStaticMarkup as render } from 'react-dom/server';
 import { bindBookActivities, bookPlan } from '../src/schema/book-activity.ts';
 import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
-import { LessonIllustration } from '../src/ui/stage/book-lesson-picture.tsx';
 import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
+import * as unit from '../src/ui/stage/book-unit-paper.tsx';
 import { LessonPaper } from '../src/ui/stage/book-lesson-paper.tsx';
 import { PianoPad } from '../src/ui/stage/piano-paper.tsx';
 
@@ -26,7 +26,7 @@ function renderPapers(questions) {
     const zone = q.id, plan = illustrationPlan(zone);
     const groups = plan.groups.map(row => row.map(name => plan.page + '.' + name));
     const cells = new Map(groups.flat().map(id => [id, { id, kind: 'blank', box: [20, 50, 70, 80] }]));
-    const props = { zone, groups, cells, grade: grades[zone], sy: 1, browse: true, start: groups[0][0] };
+    const props = { unit, zone, groups, cells, grade: grades[zone], sy: 1, browse: true, start: groups[0][0] };
     const html = render(createElement(plan.task === 'keys' ? PianoPad : LessonPaper, props));
     assert.ok(html.includes('data-zone="' + zone + '"') && html.includes('data-illustration="' + plan.task + '"'), zone);
     assert.ok(html.includes(render(plan.heading)) && html.includes('>' + plan.badge + '<'), zone);
@@ -42,12 +42,9 @@ function renderPapers(questions) {
     }
     if (plan.task === 'cake') {
       const frame = followFrames(zone, plan.starts[0], q.explanation.follow).at(-1);
-      const picture = render(createElement(LessonIllustration, { frame, preview: null, finished: true }));
-      const { groups, berries, slices } = plan.diagram;
-      assert.ok(picture.includes('>' + berries + ' 颗<'), zone);
-      assert.equal(picture.match(/class="bk-cake"/g)?.length, groups, zone);
-      assert.equal(picture.match(/class="bk-cake-cut"/g)?.length, groups * slices, zone);
-      assert.equal(picture.match(/class="bk-cake-berry"/g)?.length, groups * berries, zone);
+      assert.equal(frame.instrument.id, 'scene-objects');
+      const { groups, berries, slices } = frame.picture;
+      assert.deepEqual([groups, berries, slices], [plan.diagram.groups, plan.diagram.berries, plan.diagram.slices]);
     }
     if (plan.statements) for (const word of plan.statements.flat()) assert.ok(html.includes(render(word)), zone);
     const { marks, work, question } = illustrationInk(zone);

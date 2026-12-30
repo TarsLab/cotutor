@@ -4,14 +4,7 @@
  */
 import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import { frameTool, InstrumentHost } from './book-instrument.tsx';
-import { useIllustration } from './book-lesson-modules.ts';
 import { demoInk } from './piano-demo.ts';
-
-// 内置课型在当前讲解和已讲过的小问上使用同一幅插图。逐问数学由随书教具负责画面。
-export function LessonArt(props: { frame: LessonFrame; preview: number | null; finished: boolean }) {
-  const module = useIllustration(props.frame.picture.kind !== 'mathLesson');
-  return module && <module.LessonIllustration {...props}/>;
-}
 
 // 数字和算式按笔顺写在印好的答句中，收起即消失。各行共用同一个落笔时钟。
 export function Demo({ lines }: { lines: string[] }) {
@@ -66,9 +59,9 @@ export function Blackboard({ frame, start, beat }: { frame: LessonFrame; start: 
   }
   const chess = picture.kind === 'reasoning' && picture.task === 'patterns';
   const spec = frameTool(frame);
-  const layer = spec ? <InstrumentHost spec={spec} picture={picture} mode="guide"
-    start={start} beat={beat} step={frame.step} demo={frame.demo} finished={chess}/>
-    : <LessonArt frame={frame} finished={chess} preview={null}/>;
+  if (!spec) return null;
+  const layer = <InstrumentHost spec={spec} picture={picture} mode="guide"
+    start={start} beat={beat} step={frame.step} demo={frame.demo} finished={chess}/>;
   if (chess) {
     return <div className="bk-page-art bk-chess">
       <svg viewBox="28 0 368 340" aria-hidden="true" textAnchor="middle">

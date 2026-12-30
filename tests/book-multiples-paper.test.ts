@@ -21,7 +21,7 @@ import { gradeComment, gradingRows } from '../src/runtime/journal/book-grade-rul
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 
-const path = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const path = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(await readFile(path, 'utf8'));
 function original(id: string): ZonePage {
   const page = content.pages.find(p => p.page === multiplesPlan(id)!.page)!;

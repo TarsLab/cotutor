@@ -15,7 +15,7 @@ import { pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { exploreSteps } from '../src/schema/book-explore-steps.ts';
-import type { ExploreTool } from '../src/schema/book-explore-source.ts';
+import { exploreMaterial, type ExploreTool } from '../src/schema/book-explore-source.ts';
 import { clockDuration, clockFacts, clockTime, clockTrack, timeLabel, turnDelta, type ClockTool } from '../src/schema/book-explore-clock.ts';
 import { columnChecks, columnFacts, columnResult, columnValue, validColumn, type ColumnTool } from '../src/schema/book-explore-column.ts';
 import { rankFacts, validRank, type RankTool } from '../src/schema/book-explore-rank.ts';
@@ -24,13 +24,13 @@ import { axisFacts, axisTick, axisX, validAxis, type AxisTool } from '../src/sch
 import { changeRod, countingStart, extremeValue, placeFacts, placeValue, readNumber, rodValue, validPlace, type PlaceTool } from '../src/schema/book-explore-place.ts';
 import { ratioFacts, validRatio, type RatioTool } from '../src/schema/book-explore-ratio.ts';
 import { matchesDivisionPair, inequalityDigits, orderedDigits, cycleFacts, distribution, divisionFillings, divisionResult } from '../src/schema/book-explore-math.ts';
-import { flipCard, hand, placeCard, readCards, readSpins, saveCards, shuffle, spinRecord } from '../src/schema/book-explore-play.ts';
 import { colorRow, measuredTime, showSeconds, workCells } from '../src/schema/book-explore-work.ts';
 import { pageParts, paperNotes, decodeOral, encodeOral, MATH_2B_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, BookPracticePositionSchema, type PackedPage, type ZonePage } from '../src/schema/index.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { activityIndex } from '../src/memory/textbook-activity-index.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
+import { guideQuestionBytes, matchesGuideQuestion } from '../src/memory/textbook-guide-parts.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
@@ -447,17 +447,16 @@ assert.throws(() => compile(notebook), /指定目标秒数/);
 assert.deepEqual(colorRow(4, '0102'), [0, 1, 0, 2]);
 assert.deepEqual(colorRow(4, '012'), [0, 0, 0, 0]);
 assert.deepEqual(colorRow(4, '0321'), [0, 0, 0, 0]);
-const cardWork = { pages: ['翻卡'], play: 'cards' as const };
-Object.assign(notebook.activity.parts[0], { work: cardWork });
-assert.throws(() => compile(notebook), /不设答格/);
-assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 1, cardWork)[0].play);
-assert.notEqual(workCells(13, id, 0, cardWork)[0].play, workCells(13, id, 0, { ...cardWork, play: 'spinner' })[0].play);
 // 有程序的观察题按实际脚本区分笔迹和局面，首屏只带摘要与入口，不带程序和录音。
 const authored = question({ kind: 'clues', cards: ['观察', '说说看'] });
 const source = '() => ({})', mp3 = 'SUQz' + 'A'.repeat(128);
 const program = { v: 1 as const, id: createHash('sha256').update(source).digest('hex').slice(0, 16),
   label: '一起玩', bundle: { source, clips: [{ id: 'start', text: '看这一筐。', mp3 }] } };
 const gameWork = { pages: ['我的记录'], program };
+assert.notEqual(workCells(13, id, 0, gameWork)[0].play, workCells(13, id, 1, gameWork)[0].play);
+assert.ok(!workCells(13, id, 0, { pages: ['我的记录'] })[0].play);
+for (const play of ['cards', 'spinner'])
+  assert.equal(exploreMaterial.parts.element.shape.work.safeParse({ pages: ['我的记录'], play }).success, false);
 Object.assign(authored, { feedback: undefined });
 Object.assign(authored.activity, { groups: [], fields: [[]], notes: [cell, '8-记号'], keys: undefined, pencil: undefined,
   anchor: [40, 80] });
@@ -499,6 +498,36 @@ otherWork.pages[1] = '不同作品';
 assert.throws(() => activityIndex(drawings, false), /同一作品册/);
 otherWork.project!.owner = 12;
 assert.throws(() => activityIndex(drawings, false), /本单元的首页/);
+// 同题有跟学教具和独立项目时，程序入口从签名清单来。既不能信任本机入口，也不能把它略去不比。
+{
+  const original = compile(authored)[0].zones[0];
+  const activity = original.teacher!.activity;
+  assert.equal(activity?.layout, 'explore');
+  const work = activity.parts[0].work!;
+  delete work.program;
+  const ref = {
+    unit: 'fruit', page: sheet.page, zone: id, label: program.label,
+    sha256: createHash('sha256').update(source).digest('hex'), bytes: source.length, clips: [],
+    questionSha256: createHash('sha256').update(guideQuestionBytes(MATH_2B_SOURCE, sheet, original)).digest('hex'),
+  };
+  const matches = () => matchesGuideQuestion(MATH_2B_SOURCE, sheet, original, installed, ref);
+  const installed = structuredClone(original);
+  const plan = installed.teacher!.activity;
+  assert.equal(plan?.layout, 'explore');
+  const local = plan.parts[0].work!;
+  assert.ok(!matches(), '已绑定的入口不能缺失');
+  const entry = { v: 1 as const, id: program.id, label: program.label };
+  for (const forged of [{ ...entry, id: 'f'.repeat(16) }, { ...entry, label: '别的项目' }, program]) {
+    local.program = forged;
+    assert.ok(!matches(), '伪造编号、标签或夹带脚本均应拒绝');
+  }
+  local.program = entry;
+  assert.ok(matches());
+  assert.equal(work.program, undefined, '核对后仍保留无脚本的签名原稿');
+  assert.ok(!matchesGuideQuestion(MATH_2B_SOURCE, sheet, original, installed), '原稿未绑定时不能自行添加项目');
+  local.pages[0] = '不同的记录页';
+  assert.ok(!matches());
+}
 const summary = practiceSummary(compile(authored), MATH_2B_SOURCE).activities![id];
 assert.equal(summary.layout, 'explore');
 assert.deepEqual(summary.parts[0].work?.program, { v: 1, id: program.id, label: '一起玩' });
@@ -523,26 +552,6 @@ for (const invalid of [{ state: 'a'.repeat(121) }, { buttons: [...frame.buttons,
   { shapes: [{ ...frame.shapes[0], fill: 'url(file)' }] }, { shapes: [{ kind: 'foreignObject' }] }])
   assert.ok(!ProgramFrameSchema.safeParse({ ...frame, ...invalid }).success);
 
-assert.equal(shuffle(() => 0), '1234567890');
-let dealt = readCards('0123456789///');
-for (const i of [4, 0, 1, 3, 9, 7, 2, 6]) dealt = flipCard(dealt, i);
-assert.equal(flipCard(dealt, 8), dealt);
-assert.equal(hand(dealt, 0), '4013');
-assert.equal(hand(dealt, 1), '9726');
-assert.equal(placeCard(dealt, 1, '4'), dealt);
-assert.equal(placeCard(dealt, 0, '0'), dealt);
-for (const digit of '4013') dealt = placeCard(dealt, 0, digit);
-assert.equal(dealt.rows[0], '4013');
-assert.equal(placeCard(dealt, 0, '4').rows[0], '13');
-assert.deepEqual(readCards(decodeOral(encodeOral(saveCards(dealt)))), dealt);
-for (const invalid of ['0123456789/0123/4567/', '0123456789/0123/0123/', '0123456789/0112//', '0012345678/0123//'])
-  assert.equal(readCards(invalid).deck, '');
-const turns = '3102221300' + '1111111111';
-assert.deepEqual(spinRecord(readSpins(turns), 0), {
-  values: [100, 1000, 1, 10, 10, 10, 1000, 100, 1, 1], counts: [2, 2, 3, 3], sum: 2233,
-});
-assert.equal(spinRecord(readSpins(turns), 1).sum, 10000);
-for (const bad of [turns + '0', '0324', '2,1']) assert.equal(readSpins(bad), '');
 const sketch = question(column);
 const colorWork = { pages: ['涂色'], paint: { count: 5, cell: '8-记号', centers: [180, 740, 120] } };
 Object.assign(sketch.activity.parts[0], { work: colorWork });

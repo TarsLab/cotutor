@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { activityAudit } from '../scripts/_book-activity-audit.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 
-const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const sample = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(sample, 'utf8'));
 const report = activityAudit(content);
 assert.equal(report.total.questions, 34);

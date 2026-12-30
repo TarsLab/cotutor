@@ -53,7 +53,7 @@ assert.equal(questionUnit('平均每行有多少张作品'), '张');
 assert.equal(questionUnit('先贴 6 行，还剩多少'), undefined);
 assert.equal(questionUnit('一共几张，能贴几行'), undefined);
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const file = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(file, 'utf8'));
 const unpack = ({ label: _label, say: _say, children, ...z }: PackedZone): Zone =>
   ({ ...z, label: z.id, children: children?.map(unpack) });

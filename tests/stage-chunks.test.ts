@@ -27,7 +27,11 @@ const lessons = {
   'shared.js': entry('book.tsx'),
   'guide.js': { ...entry('book-lesson-guide.tsx'), imports: [{ path: 'row.js', kind: 'dynamic-import' }] },
   'paper.js': entry('book-lesson-paper.tsx'),
-  'illustration.js': entry('book-lesson-picture.tsx'),
+  'unit.js': entry('book-unit-paper.tsx', 'times.js'),
+  'times.js': entry('book-times-paper.tsx'),
+  'explore-paper.js': entry('book-explore-paper.tsx'),
+  'prose.js': entry('book-prose-sheet.tsx', 'picture.js'),
+  'picture.js': entry('book-prose-picture.tsx'),
   'math.js': entry('book-instrument-paper.tsx', 'row.js'),
   'row.js': entry('book-sheet-row.tsx', 'workers.js'),
   'workers.js': entry('book-paper-workers.ts'),
@@ -36,27 +40,34 @@ const lessons = {
   'explore.js': entry('book-explore-guide.tsx'),
   'study.js': entry('book-study-guide.tsx'),
   'multiples.js': entry('book-multiples-picture.tsx'),
-  'track.js': entry('book-track-picture.tsx'),
 };
 checkLessonChunks(lessons);
+for (const name of ['book-times-choice', 'book-explore-work']) {
+  const css = { inputs: { ['src/ui/stage/' + name + '.css']: { bytesInOutput: 1 } } };
+  assert.throws(() => checkLessonChunks({ ...lessons, 'out/stage.css': css }), /专用样式/);
+}
+for (const name of ['lesson-picture', 'explore-play']) {
+  assert.throws(() => checkLessonChunks({ ...lessons, 'extra.js': entry('book-' + name + '.tsx') }), /已移交随书/);
+}
 for (const [file, dependency] of [
   ['shared.js', 'guide.js'], ['shared.js', 'paper.js'], ['shared.js', 'ink.js'],
   ['guide.js', 'explore.js'], ['guide.js', 'study.js'], ['guide.js', 'multiples.js'],
-  ['guide.js', 'track.js'], ['guide.js', 'illustration.js'], ['guide.js', 'paper.js'],
+  ['guide.js', 'paper.js'], ['shared.js', 'picture.js'], ['shared.js', 'prose.js'],
+  ['paper.js', 'unit.js'], ['math.js', 'times.js'], ['math.js', 'explore-paper.js'], ['explore-paper.js', 'times.js'],
   ['guide.js', 'row.js'], ['paper.js', 'math.js'], ['math.js', 'guide.js'], ['row.js', 'math.js'],
-  ['ink.js', 'row.js'], ['ink.js', 'workers.js'], ['illustration.js', 'row.js'], ['math.js', 'tool.js'],
+  ['ink.js', 'row.js'], ['ink.js', 'workers.js'], ['math.js', 'tool.js'],
 ] as const) {
   const source = lessons[file];
   const via = { ...source, imports: [...source.imports, { path: 'via.js', kind: 'import-statement' }] };
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: via, 'via.js': entry('helper.ts', dependency) }), /提前加载/);
 }
-for (const file of ['guide.js', 'paper.js', 'illustration.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'study.js'])
+for (const file of ['guide.js', 'paper.js', 'math.js', 'row.js', 'ink.js', 'tool.js', 'study.js'])
   assert.throws(() => checkLessonChunks({ ...lessons, [file]: entry('other.tsx') }), /缺少按需入口/);
 function chunk(input: string) {
   return { inputs: { [input]: { bytesInOutput: 1 } }, imports: [] };
 }
 for (const name of ['book-tool-runtime', 'book-program-runtime', 'book-paper-workers', 'book-sheet-runtime',
-  'book-sheet-frame', 'teaching-frame', 'teaching-tree']) {
+  'book-sheet-frame', 'teaching-tree']) {
   assert.throws(() => checkLessonChunks({ ...lessons, 'shared.js': chunk('src/ui/stage/' + name + '.ts') }), /提前加载/);
 }
 for (const name of ['stage.js', 'cover.js', 'guide-review.js']) {
@@ -80,7 +91,8 @@ try {
     'preview.js': 'export { paper } from "./cover.js"',
     'a.js': 'globalThis.loaded.push("a"); export const a = {}',
     'b.js': 'globalThis.loaded.push("b"); export const b = {}',
-    'first.js': 'globalThis.loaded.push("first"); export { a } from "./a.js"',
+    'book-times-paper.css': '.times-card { height: 77px }',
+    'first.js': 'import "./book-times-paper.css"; globalThis.loaded.push("first"); export { a } from "./a.js"',
     'second.js': 'globalThis.loaded.push("second"); export { b } from "./b.js"',
     'stage.js': `
       export { paper } from "./cover.js";
@@ -98,6 +110,11 @@ try {
   for (const file of files) await writeFile(file.path, file.contents);
   assert.equal(eager.size, 3, '入口、封面共享模块、合并的 a 和 b');
   const load = (name: string) => import(pathToFileURL(join(outdir, name + '.js')).href);
+  const styles: string[] = [];
+  Object.assign(globalThis, { document: {
+    createElement(tag: string) { assert.equal(tag, 'style'); return {}; },
+    head: { append(el: { textContent: string }) { styles.push(el.textContent); } },
+  } });
   const loaded: string[] = [];
   Object.assign(globalThis, { loaded });
   const review = await load('guide-review'), cover = await load('cover');
@@ -106,7 +123,11 @@ try {
   const stage = await load('stage');
   assert.equal(stage.paper, cover.paper);
   assert.deepEqual(loaded, ['a', 'b']);
+  assert.deepEqual(styles, [], '点题前专用样式未装入');
   assert.equal((await stage.first()).a, stage.a);
+  await stage.first();
+  assert.equal(styles.length, 1);
+  assert.match(styles[0], /times-card\{height:77px\}/);
   assert.deepEqual(loaded, ['a', 'b', 'first']);
   assert.equal((await stage.second()).b, stage.b);
   assert.deepEqual(loaded, ['a', 'b', 'first', 'second']);

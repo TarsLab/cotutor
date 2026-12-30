@@ -31,7 +31,7 @@ Object.assign(globalThis, {
 
 const painted = new Set<number>(), failures: boolean[] = [];
 const specs = Array.from({ length: 20 }, (_, i): TeachingToolRef => ({
-  api: i % 2 ? 1 : 2, id: 'trial', slot: 'trial', stateVersion: 1, params: { i }, modes: ['guide', 'paper'],
+  api: 2, id: 'trial', slot: 'trial', stateVersion: 1, params: { i }, modes: ['guide', 'paper'],
 }));
 const tools = specs.map((spec, i) => toolRuntime('trial-' + i, spec, 'paper', frame => {
   assert.equal(frame.state.i, i);
@@ -57,18 +57,15 @@ assert.deepEqual(failures, []);
 for (let i = 1; i < 20; i++) {
   if (i === 2) continue;
   const lane = workers.find(w => w.log.at(-1)?.source === 'trial-' + i)!;
-  assert.equal(lane.log.at(-1)!.input.api, i % 2 ? 1 : 2);
-  lane.send(JSON.stringify(i % 2
-    ? { state: { i }, shapes: [{ kind: 'line', from: [0, 1], to: [1, 0], stroke: '#173620' }],
-        controls: [{ kind: 'button', id: 'go', label: '继续' }] }
-    : { state: { i }, tree: ['div', {}, '试做'] }));
+  assert.equal(lane.log.at(-1)!.input.api, 2);
+  lane.send(JSON.stringify({ state: { i }, tree: ['button', { onClick: 'go' }, '继续'] }));
   assert.ok(painted.has(i));
 }
 assert.equal(painted.size, 18);
 assert.equal(workers.length, 2);
 workers.find(w => w.log.at(-1)?.source === 'answer')!.send('{"id":21}');
 assert.deepEqual(results, [{ id: 21 }]);
-assert.ok(tools[1]!.act({ type: 'tap', target: 'go' }));
+assert.ok(tools[1]!.act({ type: 'click', target: 'go' }));
 assert.deepEqual(one.log.at(-1)?.input.state, { i: 1 });
 one.send('');
 assert.deepEqual(failures, [false]);

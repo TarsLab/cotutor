@@ -29,6 +29,7 @@
  * Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
+import { previewLessonTools } from './_book-lesson-preview.mjs';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
@@ -56,7 +57,7 @@ if (guideAudio && (!squares || !opt('--pack') || !process.argv.includes('--ink-h
     ['--page76', '--lesson-page', '--live-brain', '--ink'].some(flag => process.argv.includes(flag))))
   throw new Error('随包录音仅用于第 76 页三图，请用 --squares --ink-http --guide-audio --pack <带录音的 v4 文件>');
 const mathPage = Number(opt('--lesson-page')) || undefined;
-const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const original = readFileSync(opt('--pack') ?? new URL('../tests/fixtures/math-2a-follow.zones.json', import.meta.url), 'utf8');
 if (!squares && !process.argv.includes('--ink') && !process.argv.includes('--ink-http')) throw new Error('请选 --squares 或 --ink');
 const pack = squares ? original : genericGridPack(original);
 const { content: { pages: material, revision: packRevision, lessons }, audio } = JSON.parse(pack);
@@ -172,6 +173,7 @@ async function probe() {
   kidPage = page;
   if (squares) {
     checkImages = watchPapers(page, engine, out);
+    await previewLessonTools(page, material, activities);
     await prepareSquares(page);
     if (guideAudio) checkAudio = await watchGuideAudio(page, service, questions[2], audio);
   } else {

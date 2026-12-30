@@ -4,7 +4,8 @@
  * 还原后调用方须按发布清单核对完整单元的字节数和摘要，再进入常规整册安装。
  */
 import { createHash } from 'node:crypto';
-import { GUIDE_FILE_BATCH, GuideQuestionPartSchema, ZonePackContentSchema, type GuideParts, type PackedZone, type ZonePack } from '../schema/index.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { GUIDE_FILE_BATCH, GuideQuestionPartSchema, ZonePackContentSchema, type GuideParts, type GuideProgram, type PackedPage, type PackedZone, type Zone, type ZonePack } from '../schema/index.ts';
 import { guideAnchor } from './textbook-guide-pack.ts';
 import { jsonDigest } from './textbook-pack.ts';
 
@@ -18,6 +19,21 @@ export function guideQuestionBytes(source: string, sheet: ZonePack['content']['p
     v: 1, page: sheet.page, zone: target.id, source, anchor: guideAnchor(sheet, target),
     explanation: target.explanation, teacher: target.teacher,
   }));
+}
+
+/** 互动项目与跟学教具可以同题。按签名原稿重建安装时写入的公开入口，完整比较，不能忽略项目编号或标签。 */
+export function matchesGuideQuestion(source: string, sheet: PackedPage, original: PackedZone, zone: Zone, program?: GuideProgram) {
+  if (zone.id !== original.id || zone.kind !== original.kind || !isDeepStrictEqual(zone.box, original.box) ||
+      !isDeepStrictEqual(zone.explanation, original.explanation)) return false;
+  if (!program) return isDeepStrictEqual(zone.teacher, original.teacher);
+  const expected = structuredClone(original.teacher);
+  const a = expected?.activity;
+  const work = a?.layout === 'explore' && a.parts.length === 1 && a.parts[0].work;
+  if (!work || work.program || program.page !== sheet.page || program.zone !== original.id ||
+      createHash('sha256').update(guideQuestionBytes(source, sheet, original)).digest('hex') !== program.questionSha256)
+    throw Error('互动题与本代原稿不符');
+  work.program = { v: 1, id: program.sha256.slice(0, 16), label: program.label };
+  return isDeepStrictEqual(zone.teacher, expected);
 }
 
 function scan(pack: ZonePack) {

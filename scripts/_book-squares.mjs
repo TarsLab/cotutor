@@ -21,6 +21,7 @@ export function genericGridPack(pack) {
   for (const page of fixture.content.pages) walkZones(page.zones, q => {
     delete q.explanation?.follow;
     delete q.teacher?.activity;
+    delete q.teacher?.guidance;
     delete q.teacher?.paper;
     delete q.teacher?.grading;
     delete q.teacher?.feedback;

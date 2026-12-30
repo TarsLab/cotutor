@@ -129,11 +129,15 @@ async function reviewGuide() {
   const at = new URLSearchParams({ file: basename(file), lesson: '7～9的乘法口诀@78', page: '81', zone: '76-1.3', method: '配十', step: '2' });
   await review.goto(service.base + '/parent/book-guides?' + at);
   const second = review.locator('.bk-guide[data-zone="76-1.3"][data-method="配十"][data-step="1"]');
-  await second.waitFor();
+  // 普通笔迹试验稿已去掉互动题和演示教具。配十第二步只有讲词与教具动作，空 SVG 组没有可见边界。
+  await second.waitFor({ state: squares ? 'visible' : 'attached' });
+  const cue = questions[2].explanation.methods.find(m => m.id === '配十').steps[1];
+  const caption = cue.caption ?? cue.say;
+  assert.equal(await review.locator('.steps .step.cur .say').innerText(), cue.say);
   const compare = review.getByRole('button', { name: '对照上版' });
   await compare.click();
   assert.equal(await review.locator('.side.before .cap-line').innerText(), '旧版第二步。');
-  assert.notEqual(await review.locator('.side.now .cap-line').innerText(), '旧版第二步。');
+  assert.equal(await review.locator('.side.now .cap-line').innerText(), caption);
   // 新稿可能也有「第二」，对照时这两个字留在共同部分，旧句要连同共同部分一起读。
   const changes = review.locator('.steps .step.cur .say');
   assert.match(await changes.locator('del').first().innerText(), /旧版/);

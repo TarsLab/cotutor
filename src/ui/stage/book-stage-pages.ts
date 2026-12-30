@@ -256,7 +256,7 @@ export function useBookPages({
         host.prepend(cv);
         base.set(sh.n, cv);
       }
-      const g: Geo = { key: geoKey, pdf: doc, basePx: px, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      const g: Geo = { key: geoKey, bookPage: p.kind === 'book' ? p.id : undefined, pdf: doc, basePx: px, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
       const sameBook = hw && geo.current?.hw?.today === hw.today;
       const preceding = hw && geo.current?.hw && hw.origin < geo.current.hw.origin;
       const samePage = !readonly && geo.current?.key === geoKey;

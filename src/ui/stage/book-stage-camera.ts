@@ -274,10 +274,12 @@ export function useBookCamera({
   const moveTo = (to: Cam, animate: boolean): void => {
     cancelAnimationFrame(glide.current);
     camTo.current = to;
-    const from = { ...cam.current };
-    const [, vh] = vsize();
-    const far = Math.abs(to.cy - from.cy) * Math.min(from.s, to.s) > vh * 3;
-    if (!animate || far) { cam.current = to; apply(); scheduleSharp(); checkDesk(); return; }
+    // 开收卷直接就位，不为判断动画距离再量一次视窗。
+    const current = cam.current;
+    if (!animate || Math.abs(to.cy - current.cy) * Math.min(current.s, to.s) > vsize()[1] * 3) {
+      cam.current = to; apply(); scheduleSharp(); checkDesk(); return;
+    }
+    const from = { ...current };
     const t0 = performance.now();
     const tick = (now: number): void => {
       const x = Math.min(1, (now - t0) / GLIDE_MS), k = ease(x);
@@ -322,7 +324,11 @@ export function useBookCamera({
   };
   const reportMove = (): void => {
     window.clearTimeout(reportTimer.current);
-    reportTimer.current = window.setTimeout(() => { const b = viewBox(); onView?.([Math.round(b[0]), Math.round(b[1]), Math.round(b[2]), Math.round(b[3])], geo.current?.hw?.space ?? undefined); }, SETTLE_MS);
+    reportTimer.current = window.setTimeout(() => {
+      const g = geo.current;
+      if (!g) return;
+      onView?.(viewBox().map(Math.round) as Box, g.hw?.space ?? undefined, g.bookPage);
+    }, SETTLE_MS);
   };
   const reportTimer = useRef(0);
 

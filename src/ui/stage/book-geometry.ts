@@ -16,6 +16,8 @@ export type Box = [number, number, number, number];
 export interface Geo extends PageMaterial {
   loadingInk?: boolean;
   key: string;
+  /** 驻留的转屏监听跨课复用，视窗和窗图须归到取样时实际铺好的那一课。 */
+  bookPage?: string;
   /** 课本的 PDF(重画清楚的那一块要它);照片、白纸没有 */
   pdf: Pdfjs.PDFDocumentProxy | null;
   /** 本课 PDF 底图统一的目标宽度。铺到一半时其余画布还只有浏览器的默认尺寸。 */

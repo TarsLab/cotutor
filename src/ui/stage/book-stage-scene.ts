@@ -101,9 +101,9 @@ export interface BookStageProps {
   /** 语文朗读气泡要立即知道停在哪一篇，整窗上报仍等手势结束一会儿再发。 */
   onReadWindow?(page: string, box: Box): void;
   /** 孩子挪完窗停下来的地方(场景坐标 [左, 上, 右, 下]) */
-  onView?(box: Box, space?: PhotoSpace): void;
+  onView?(box: Box, space?: PhotoSpace, page?: string): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
-  onShot?(box: Box, image: string, space?: PhotoSpace): void;
+  onShot?(box: Box, image: string, space?: PhotoSpace, page?: string): void;
   /** 首页半开的内页。课本交窗中央的物理页码，其他页交画好的窗图。 */
   onPreview?(preview: StagePreview): void;
   onMaterial?(page: string, revision: string, generation?: string): void;

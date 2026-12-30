@@ -1362,6 +1362,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const key = JSON.stringify([LS.l, past]);
     if (key !== LS.recKey) { LS.recKey = key; playRec({ k: 'lesson', l: LS.l, ...(past && Object.keys(past).length ? { past } : {}) }); }
   };
+  const lsRecord = (continuous) => {
+    if (continuous && LS.recorded?.at === LS.l.at) {
+      if (!LS.recT) LS.recT = setTimeout(lsCapture, 350);
+    } else lsCapture();
+  };
   // 翻课时孩子端先铺纸，再取这一课的旧笔。等候期间落下的新笔排在后面，不把翻回来的旧笔当成本轮新作答。
   let inkLoad = 0;
   const loadBookInk = async (p, request) => {
@@ -1432,8 +1437,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       const controls = JSON.stringify(d);
       const changed = controls !== LS.deskKey;
       if (changed) { LS.deskKey = controls; playRec({ k: 'desk', d }); }
-      if (!changed && continuous === true && LS.recorded?.at === LS.l.at) { if (!LS.recT) LS.recT = setTimeout(lsCapture, 350); }
-      else lsCapture();
+      lsRecord(!changed && continuous === true);
     }
     // 语音签压在舞台上。把实际占住的窗传下去，出卡时字和声调才能避开它。
     let avatar;
@@ -1444,7 +1448,10 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const learned = lnStage(p);
     const gridSession = !REEL && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
       ? { tutor: S.tutor.name, date: S.date, thread: S.thread } : undefined;
-    const key = JSON.stringify([LS.l, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, learned]);
+    // 课本自己挪的窗不必随下一次控件刷新发回。只从比较键略去，首次铺页和重连仍带完整位置。
+    // 录像靠位置推进，照片和课件重排还要用保存的坐标系。
+    const stageLesson = !REEL && p?.kind === 'book' ? { ...LS.l, view: undefined, viewSpace: undefined } : LS.l;
+    const key = JSON.stringify([stageLesson, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, learned]);
     if (key === LS.key) return;
     LS.key = key;
     postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, gridSession, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(learned ? { learned } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
@@ -1506,7 +1513,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (ev.t === 'wipe' || ev.t === 'editInk' || ev.t === 'cell') LS.inkAt = Math.min(LS.inkAt, lsInk());
     // 原题格已单独交给批改老师，保留其他纸面待交的笔数。
     if (grading) LS.inkAt = lsInk() - unsubmitted;
-    lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
+    // 只移动原书视窗时页面已更新可读范围，保留录像与逐次上报。朗读菜单仍随窗更新。
+    if (ev.t === 'view' && LS.key && lessonPage(before)?.kind === 'book' && !RD.menu) lsRecord(true);
+    else lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
   /** 课本和白纸条上的笔数。 */
@@ -1514,6 +1523,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
+    if ((m.type === 'view' || m.type === 'shot') && m.page && m.page !== LS.l?.at) return;
     if (m.type === 'landscapeReady' || m.type === 'landscapeSlide' || m.type === 'landscapeOff') { landscapeMessage(m); return; }
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
     if ((m.type === 'squareProgress' || m.type === 'proseProgress') && m.page === LS.l?.at && !REEL) {
@@ -1545,12 +1555,17 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
         LS.square = { ...LS.square, [kind]: { ...LS.square[kind], closed: true } };
       }
       // 跟学有自己的配音。点读还在念就先停下。
-      if (m.active && LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
+      const reading = LV.model.status === 'reading';
+      if (m.active && reading) liveDispatch({ type: 'readStop' });
       $('#stage').classList.toggle('book-squares', m.active);
       if (m.active) cvGhost(true);
       else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished');
       syncSquareVoice();
-      lsShow();
+      // 空卷开收只切换上面的控件。待交笔迹要重新计算「给老师看」，朗读也要同步菜单。
+      const page = lessonPage(LS.l);
+      if (page?.kind === 'book' && page.layout === 'math' && LS.key && !reading && !RD.menu && lsInk() <= LS.inkAt) {
+        if (LS.recT) lsCapture();
+      } else lsShow();
       return;
     }
     if (m.type === 'desk') {

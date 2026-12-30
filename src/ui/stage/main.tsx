@@ -82,7 +82,7 @@ function App(): JSX.Element {
   const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'read', k, s, parts, nos, page, info }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: Extract<FromStage, { type:'readParts' }>['english']) => post({ type: 'readParts', parts, nos, page, info, english }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
-  const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);
+  const onBookView = useCallback((box: Box, space?: PhotoSpace, page?: string) => post({ type: 'view', page, box, space }, courseView), [courseView]);
   const onSquareProgress = useCallback((frame: Omit<Extract<Outgoing, { type: 'squareProgress' }>, 'type'>) =>
     post({ type: 'squareProgress', ...frame }), []);
   const onProseProgress = useCallback((frame: Omit<Extract<Outgoing, { type: 'proseProgress' }>, 'type'>) =>
@@ -91,7 +91,7 @@ function App(): JSX.Element {
   const onDeskOpen = useCallback((open: boolean) => post({ type: 'desk', open }), []);
   const onMaterial = useCallback((page: string, revision: string, generation?: string) => post({ type: 'material', page, revision, generation }), []);
   const onPreview = useCallback((preview: StagePreview) => post({ type: 'peek', ...preview }), []);
-  const onBookShot = useCallback((box: Box, image: string, space?: PhotoSpace) => post({ type: 'shot', box, image, space }, courseView), [courseView]);
+  const onBookShot = useCallback((box: Box, image: string, space?: PhotoSpace, page?: string) => post({ type: 'shot', page, box, image, space }, courseView), [courseView]);
   const onLessonSubmit = useCallback((image?: string) => post({ type: 'submit', image }, courseView), [courseView]);
   const onPaper = useCallback((job: string, page: string, image: string) => post({ type: 'paper', job, page, image }), []);
   const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }, courseView), [courseView]);

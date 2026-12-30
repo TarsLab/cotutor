@@ -347,4 +347,59 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   assert.deepEqual(await printed.evaluateAll(ps => ps.map(p => p.getAttribute('d'))), saved);
   assert.deepEqual(tools, [], '重新铺页只靠标记和原笔回显');
   console.log('WebKit 重进课页原笔恢复，无脚本预取');
+
+  // 先让入课异步消息走完。只挪窗时该传的视窗、预览、窗图都要到，父页无须把整课再交给舞台。
+  await page.waitForTimeout(2000);
+  await view.evaluate(() => {
+    window.lessonEchoes = 0;
+    window.addEventListener('message', e => { if (e.data?.type === 'lesson') window.lessonEchoes++; });
+  });
+  const report = (kind, matches = () => true) => page.waitForResponse(r => {
+    if (new URL(r.url()).pathname !== '/api/kid/textbook/board') return false;
+    const body = r.request().postDataJSON();
+    return body?.k === kind && matches(body.box);
+  });
+  const target = pencil('85-1');
+  const [move, preview, shot] = await Promise.all([
+    report('view'),
+    page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/preview')),
+    report('shot'),
+    center(target),
+  ]);
+  assert.ok((await move.json()).saved && preview.ok() && shot.ok());
+  const { base: pageId, box } = move.request().postDataJSON();
+  const savedPage = preview.request().postDataJSON();
+  assert.equal(savedPage.page, pageId);
+  assert.equal(savedPage.pdfPage, plans['85-1'].page);
+  assert.deepEqual(shot.request().postDataJSON().box, box);
+  assert.equal(await view.evaluate(() => window.lessonEchoes), 0);
+  const { y } = await target.boundingBox();
+  await page.locator('#st-x').tap();
+  await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  await enter();
+  await target.waitFor({ state: 'attached' });
+  await settle();
+  assert.ok(Math.abs((await target.boundingBox()).y - y) < 2, '重进课页要回到停稳的视窗');
+  console.log('WebKit 视窗、预览、窗图和定位恢复通过，单独挪窗没有整课回传');
+
+  // 同一 iframe 翻课后仍是入课时注册的 ResizeObserver。转屏要报新课的窗，不能带着首课页号。
+  const turn = page.locator('#st-next:visible, #st-prev:visible').first();
+  const [newPage] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/preview')
+      && r.request().postDataJSON().page !== pageId),
+    turn.tap(),
+  ]);
+  const other = newPage.request().postDataJSON().page;
+  assert.ok(other && other !== pageId);
+  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+  // 横屏最后一张窗图的响应可能到得晚，只对照转到竖屏后发出的两份报告。
+  const portrait = ([l, t, r, b]) => b - t > r - l;
+  const [turned, picture] = await Promise.all([
+    report('view', portrait), report('shot', portrait), rotate({ width: 768, height: 1024 }),
+  ]);
+  assert.ok((await turned.json()).saved && picture.ok());
+  assert.equal(turned.request().postDataJSON().base, other);
+  assert.equal(picture.request().postDataJSON().base, other);
+  assert.deepEqual(turned.request().postDataJSON().box, picture.request().postDataJSON().box);
+  console.log('WebKit 翻课后转屏视窗与窗图归属通过');
 }

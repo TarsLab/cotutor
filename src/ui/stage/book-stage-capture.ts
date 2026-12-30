@@ -29,7 +29,7 @@ export function useBookCapture({
   canvas: { sharp, svg, landscape },
   contacts: { touchId, pen, gesture, lastHand },
   desk: { proseWork },
-  camera: { cam, viewBox, landscapeCam, moveTo, unpickHere },
+  camera: { cam, viewBox, landscapeCam, moveTo, unpickHere, squareFocus },
   practice: { squares },
   cells: { cellsRev, cellsHere, inProse, cellInk, oralLine, cellPaths },
   layers: { ink, sInk, teacherKey, stripKeyRef, pastRef },
@@ -41,7 +41,7 @@ export function useBookCapture({
   canvas: Pick<BookCanvas, 'sharp' | 'svg' | 'landscape'>;
   contacts: Pick<BookContacts, 'touchId' | 'pen' | 'gesture' | 'lastHand'>;
   desk: Pick<BookDesk, 'proseWork'>;
-  camera: Pick<BookCamera, 'cam' | 'viewBox' | 'landscapeCam' | 'moveTo' | 'unpickHere'>;
+  camera: Pick<BookCamera, 'cam' | 'viewBox' | 'landscapeCam' | 'moveTo' | 'unpickHere' | 'squareFocus'>;
   practice: Pick<BookPractice, 'squares'>;
   cells: Pick<BookCells, 'cellsRev' | 'cellsHere' | 'inProse' | 'cellInk' | 'oralLine' | 'cellPaths'>;
   layers: Pick<BookLayers, 'ink' | 'sInk' | 'teacherKey' | 'stripKeyRef' | 'pastRef'>;
@@ -74,7 +74,7 @@ export function useBookCapture({
     const image = snapshot('image/jpeg');
     if (!image) return;
     shotKey.current = key;
-    onShot(box, image, g.hw?.space ?? undefined);
+    onShot(box, image, g.hw?.space ?? undefined, g.bookPage);
   };
 
   function drawStroke(ctx: CanvasRenderingContext2D, st: [number, number][]): void {
@@ -155,7 +155,8 @@ export function useBookCapture({
     if (readonly || !onPreview || !g || !p || p.kind === 'courseware' || g.key !== sourceKey(p, whiteH)) return;
     if (p.kind === 'book') {
       const n = bookPageAt(g.sheets, cam.current.cy);
-      if (p.notebook && n) {
+      // 答卷或讲解定位时原书橡皮不可用。收卷复位时再核对可擦范围，预览页码仍随窗走。
+      if (p.notebook && n && squareFocus.current === undefined) {
         setPaperN(n);
         // 横跨两张纸时，边缘那一张的笔迹也能擦，不能只看视口正中。
         const [, top, , bottom] = viewBox();
@@ -226,7 +227,11 @@ export function useBookCapture({
       // 「给老师看」:窗里的图这时就交(不等停下来),老师这一轮看到的是他刚写完的样子
       const g = geo.current;
       const image = g && onShot && !readonly ? snapshot('image/jpeg') : undefined;
-      if (image) { const b = viewBox().map((v) => Math.round(v)) as Box; shotKey.current = shotKeyOf(g!, b); onShot!(b, image, g!.hw?.space ?? undefined); }
+      if (image && g) {
+        const b = viewBox().map(Math.round) as Box;
+        shotKey.current = shotKeyOf(g, b);
+        onShot!(b, image, g.hw?.space ?? undefined, g.bookPage);
+      }
       onSubmit(g && !readonly && visibleDrawn(g, viewBox()) ? snapshot('image/jpeg', { asSeen: true }) : undefined);
     },
     peek,

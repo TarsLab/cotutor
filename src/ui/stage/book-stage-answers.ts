@@ -5,8 +5,8 @@ import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp, type Reveal } from './book-square-grade.ts';
-import { attachedCell, bookPlan } from '../../schema/book-activity.ts';
-import { currentSquares, firstUnpassed, practicePage } from './book-practice-questions.ts';
+import { bookPlan } from '../../schema/book-activity.ts';
+import { currentSquares, firstUnpassed, paperCellLookup, practicePage } from './book-practice-questions.ts';
 import type { TryDraft } from './book-explore-material.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
 import { GridVoice } from './book-grid-voice.ts';
@@ -38,7 +38,8 @@ export function useBookPractice({
   };
 
   const [learning, setLearning] = useState<{ key: string; past?: number[] }>();
-  const squares = currentSquares(questions, pad?.id, learning?.key);
+  const squares = useMemo(() => pad || learning ? currentSquares(questions, pad?.id, learning?.key) : undefined,
+    [questions, pad, learning]);
   const [writingCell, setWritingCell] = useState('');
 
   return { squares, questions, setWritingCell, learning, setLearning, writingCell, available, onExercise };
@@ -103,30 +104,26 @@ export function useBookAnswers({
     window.clearTimeout(lastTap.current?.timer);
     lastTap.current = null;
   }, [geoKey, page?.id]);
-  const selected = !follow && !squarePad ? questions.find(q => !q.grid && q.parts.some(p => pad
-    ? p.cells.includes(pad.id) : p.key === learning?.key)) : undefined;
+  const selected = useMemo(() => (pad || learning) && !follow && !squarePad
+    ? questions.find(q => !q.grid && q.parts.some(p => pad ? p.cells.includes(pad.id) : p.key === learning?.key))
+    : undefined, [questions, pad, learning, follow, squarePad]);
   const group = selected?.groups.findIndex(ids => pad && ids.includes(pad.id)) ?? -1;
   const groupIds = squarePad ? squares?.cells : selected?.groups[group];
-  // 连线、翻卡和自拟问题的答卷没有印刷空格。仅在打开答卷时用题框定位，不给课本叠一块可写区域。
-  const paperCell = (id: string): SceneCell | undefined => {
-    const q = questions.find(q => attachedCell(q.zone, id));
-    if (!q) return cellsHere().find(c => c.id === id);
-    const { top, sy, box: [l, t, r, b] } = q.area;
-    return { id, kind: 'blank', box: [l, top + t * sy, r, top + b * sy] };
-  };
-  // 一页有几十个作答位置。只在打开答卷时展开一次原书格，不在每次采笔时重新扫描整课。
+  const lookup = useMemo(() => paperCellLookup(questions), [questions]);
+  const paperCell = (id: string) => lookup(cellsHere(), id, 'entry');
+  // 索引随题区和原书格失效。每张答卷只接收自己各行的格，不携带同课其余题的位置。
   const paperCells = useMemo(() => {
     if (!pad || !groupIds) return;
-    const all = selected?.groups.flat() ?? groupIds;
-    const byId = new Map<string, SceneCell>(cellsHere().map(c => [c.id, c]));
-    for (const id of all) {
-      if (byId.has(id)) continue;
-      const extra = paperCell(id);
-      if (!extra) return;
-      byId.set(id, extra);
+    const cells = cellsHere(), byId = new Map<string, SceneCell>();
+    for (const row of selected?.groups ?? [groupIds]) {
+      for (const id of row) {
+        const cell = lookup(cells, id, 'field');
+        if (!cell) return;
+        byId.set(id, cell);
+      }
     }
     return byId;
-  }, [pad, selected, groupIds]);
+  }, [pad, selected, groupIds, lookup]);
   // 同一空可能同时关联看图总讲、整组演示和单独一问。答卷优先选这一空的专讲，其次选离作答最近的演示。
   const paperEntry = selected && bookPlan(selected.zone)?.paperEntry;
   const matches = pad && selected ? selected.parts.filter((p, i) => i !== paperEntry?.skipHelp && p.cells.includes(writingCell)).reverse() : [];

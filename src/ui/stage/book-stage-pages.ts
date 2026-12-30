@@ -2,7 +2,7 @@
 import type { RenderTask } from 'pdfjs-dist';
 import { attachGuides, bookSummary, openDoc } from './book-material.ts';
 import { frameBox, hwGeo, sourceKey, type Geo } from './book-geometry.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, bookReadTexts, readPartsOf, photoReadTexts, bookSayZones, tapSayZones, bookSheets, courseSheets, photoBookPage, zoneBlocks, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { homeworkPaper, lessonPage, photoDay, photoGaps } from '../../board/lesson.ts';
 import { paperBox } from '../../board/photo-strip.ts';
@@ -406,8 +406,11 @@ export function useBookPages({
   }, [geoKey]);
 
   // 切好一课后再交给页面。孩子在分块到达前轻点的那一下只补发一次。
-  const partsKey = partsReady && (readOn || taskOn)
-    ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
+  // 分块总是整批替换。开收卷不重抄整课段落，同内容重取仍用原来的通知键。
+  const readyParts = partsReady && (readOn || taskOn) ? readParts.current : undefined;
+  const partsKey = useMemo(() => readyParts
+    ? JSON.stringify([geoKey, readyParts.map(pt => pt.sents.length), readyParts.map(pt => [pt.no, pt.info])]) : '',
+  [geoKey, readyParts]);
   useEffect(() => {
     const g = geo.current;
     if (readonly || !page || !partsKey || !g || g.key !== geoKey) return;

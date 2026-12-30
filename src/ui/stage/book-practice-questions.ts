@@ -4,7 +4,8 @@
  */
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { Box } from '../../schema/index.ts';
-import { bookPlan } from '../../schema/book-activity.ts';
+import type { SceneCell } from '../../chalk/index.ts';
+import { attachedCell, bookPlan } from '../../schema/book-activity.ts';
 import { gridModes } from '../../schema/book-grid-series.ts';
 import { answerRegion, nestedCells, pageCellNames } from '../../schema/book-reasoning.ts';
 import { pageParts, pageGroups, type PagePart } from '../../schema/book-squares.ts';
@@ -46,6 +47,32 @@ export function currentSquares(questions: Question[], pad?: string, key?: string
 }
 
 export type Question = ReturnType<typeof practicePage>[number];
+
+/** 第一张答卷才建位置索引。附卷格用题框定位，只存入索引，不往原书添加落笔区。 */
+export function paperCellLookup(questions: Question[]) {
+  let printed: SceneCell[] | undefined;
+  const original = new Map<string, SceneCell>(), entry = new Map<string, SceneCell>();
+  return (cells: SceneCell[], id: string, use: 'entry' | 'field'): SceneCell | undefined => {
+    if (printed !== cells) {
+      printed = cells;
+      original.clear();
+      entry.clear();
+      for (const cell of cells) original.set(cell.id, cell);
+    }
+    // 答卷排格优先用原书尺寸。点附卷入口则先按题框定位，即使同名格也印在纸上。
+    if (use === 'field' && original.has(id)) return original.get(id);
+    const found = entry.get(id);
+    if (found) return found;
+    const q = questions.find(q => attachedCell(q.zone, id));
+    let cell: SceneCell | undefined;
+    if (q) {
+      const { top, sy, box: [l, t, r, b] } = q.area;
+      cell = { id, kind: 'blank', box: [l, top + t * sy, r, top + b * sy] };
+    } else cell = cells.find(c => c.id === id);
+    if (cell) entry.set(id, cell);
+    return cell;
+  };
+}
 
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。

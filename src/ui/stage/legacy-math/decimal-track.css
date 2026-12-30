@@ -1,5 +1,0 @@
-/* 放大段和全线以相同的可点宽度对齐，避免按键默认边框挤偏刻度。 */
-.bk-track-lab { text-align: center; }
-.bk-track-lab .bk-decimal-track { display: block; width: 100%; max-width: 36rem; background: #f3f9fc; margin: .3em auto; border: 0; padding: 0; }
-.bk-decimal-track svg { width: 100%; display: block; }
-.bk-track-lab .bk-math-options button[aria-pressed=true] { color: #874503; background: #ffedc1; border-color: #bb803b; }

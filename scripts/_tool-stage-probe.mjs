@@ -48,7 +48,7 @@ async function followTo(tab, stage, q, start, tools, shot) {
   assert.ok(starts.includes(start));
   for (const [i, at] of starts.entries()) {
     const here = '.bk-lesson-guide[data-start="' + at + '"]';
-    const frames = stageFrames(follow.entries[i], follow.drawings);
+    const frames = stageFrames(follow.entries[i]);
     const actions = frames.filter(f => f.action);
     for (const frame of actions) {
       const action = stage.locator(here + '[data-step="' + frame.step + '"] .bk-page-action');
@@ -113,7 +113,10 @@ async function submit(tab, paper, activity, page, lastShown) {
     const options = paper.locator('[data-paper-cell="' + cell + '"]');
     assert.equal(await options.locator('[aria-pressed=true]').count(), 0, '试做不能代填答案');
     const answer = activity.keys[k][0], labels = blank.many ? answer.split('、') : [answer];
-    for (const label of labels) await options.getByRole('button', { name: label, exact: true }).tap();
+    for (const label of labels) {
+      await options.getByRole('button', { name: label, exact: true }).tap();
+      await options.getByRole('button', { name: label, exact: true, pressed: true }).waitFor();
+    }
     submissions.push({ cell, strokes: labels.map(label => [[blank.choices.indexOf(label) + 1, 0]]), ...(i <= lastShown && { help: 'shown' }) });
   }
   const [response] = await Promise.all([
@@ -184,11 +187,13 @@ export async function checkToolStage(service, b, { page, id, start, slot, source
     for (const item of submitted) assert.deepEqual(cells[item.cell], item.strokes, '原页保留孩子选择');
     assert.equal(target().length, 2, '答卷复核许可，试做不重复请求');
     const starts = q.explanation.methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-    const expected = activity.parts.flatMap(({ tool, instrument, blanks }, i) =>
-      blanks.length && (instrument ?? tool.ref)?.modes.includes('paper') ? [starts[i]] : []);
-    const requested = tools.map(req => new URL(req.url()).searchParams)
-      .filter(q => q.get('mode') === 'paper').flatMap(q => toolStarts(q));
-    assert.deepEqual(requested.sort(), expected.sort(), '答卷只申请需要试做的问');
+    const expected = activity.parts.flatMap(({ tool, sheet }, i) =>
+      sheet.id && tool.ref.modes.includes('paper') ? [starts[i]] : []);
+    const answers = activity.parts.flatMap(({ sheet }, i) => sheet.id ? [starts[i]] : []);
+    const requested = mode => tools.map(req => new URL(req.url()).searchParams)
+      .filter(q => q.get('mode') === mode).flatMap(q => toolStarts(q)).sort((a, b) => a - b);
+    assert.deepEqual(requested('paper'), expected, '答卷只为声明试做的作答行申请教具');
+    assert.deepEqual(requested('answer'), answers, '只为有答格的小问申请作答程序');
     let known;
     for (const [i, mode] of ['guide', 'paper'].entries()) {
       const req = target()[i], query = new URL(req.url()).searchParams;

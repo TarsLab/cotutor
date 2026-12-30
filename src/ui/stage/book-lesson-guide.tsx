@@ -8,7 +8,7 @@ import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
-import { lessonEntry, useScratch } from './book-lesson-modules.ts';
+import { lessonEntry } from './book-lesson-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import { stageFrames } from '../../schema/book-stage-play.ts';
@@ -18,7 +18,6 @@ import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import type { ToolFrame } from './book-tool-runtime.ts';
 import { frameTool, InstrumentArt, useInstrument } from './book-instrument.tsx';
-import { LegacyIllustration } from './book-legacy-illustration.tsx';
 import { useGuideGesture } from './book-guide-gesture.ts';
 import { lessonArea, trackRise } from './book-lesson-area.ts';
 import { TouchCue } from './book-touch-cue.tsx';
@@ -26,7 +25,7 @@ import type { TryDraft } from './book-explore-material.tsx';
 import type { WorkProps } from './book-explore-work.tsx';
 import { moduleLoader } from './book-module.ts';
 import { Waiting } from './book-lesson-waiting.tsx';
-import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
+import { Blackboard, ChessNotes, Demo, LessonArt, separateTitle } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
@@ -64,10 +63,9 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   const plan = mathLessonPlan(zone);
   const part = plan?.parts[plan.starts.indexOf(start)];
-  const scratch = useScratch(frame, !!part?.sheet);
-  const trial = frame.demo && part?.sheet?.scratch
+  const trial = frame.demo && part?.sheet.scratch
     ? { label: part.sheet.scratch.label, content: <ScratchContent part={part} start={start}/> }
-    : scratch?.scratchTask(frame);
+    : undefined;
   const done = finished || !!trial;
   useLayoutEffect(() => { move(done ? 1 : preview ?? -1, done); }, [done, move, preview]);
   const demo = panel?.exploreDemo(frame, paused);
@@ -76,7 +74,7 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
     return <study.GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
   const layer = art ? <InstrumentArt frame={art} fraction={done ? 1 : preview ?? 0}/>
-    : <LegacyIllustration frame={frame} finished={done} preview={preview}/>;
+    : <LessonArt frame={frame} finished={done} preview={preview}/>;
   if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
@@ -124,7 +122,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   Props & { panel?: ExplorePanel; from: number; onPrompt?(): void; bookmark?(resume: number): void }) {
   const read = useMemo(() => (at: number) => {
     const entry = lessonEntry(zone, at, script);
-    return entry ? stageFrames(entry, script?.drawings) : [];
+    return entry ? stageFrames(entry) : [];
   }, [zone, script]);
   const frames = useMemo(() => read(start), [read, start]);
   const stage = lessonEntry(zone, start, script)?.stage;

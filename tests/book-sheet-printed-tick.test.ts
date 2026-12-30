@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type {GuideActivity} from '../src/schema/book-activity-source.ts';
 import {answerRegion,printedTick} from '../src/schema/book-reasoning.ts';
-import {mathMark,toggleChoice} from '../src/schema/legacy-math/model.ts';
+import {mathChoice,toggleChoice} from '../src/schema/book-lesson-fields.ts';
 import {zonesKidPage,zonesReviewPage,zoneRegions,type ZoneRegion,type ZonePage} from '../src/schema/zones.ts';
 import {bookCellsOf,bookSheets} from '../src/chalk/kit/book.ts';
 
@@ -31,8 +31,8 @@ for(const page of [zonesKidPage(sheet),zonesReviewPage(sheet)]){
 assert.equal(active.kind,'tick');
 assert.equal(zonesKidPage(sheet).zones[0].teacher,undefined);
 const skipped=toggleChoice(mark,[],1),picked=toggleChoice(mark,skipped,0);
-assert.equal(mathMark(mark,[]),undefined);
-assert.equal(mathMark(mark,skipped),'留空');
-assert.equal(mathMark(mark,picked),'√');
+assert.equal(mathChoice([],mark.choices),undefined);
+assert.equal(mathChoice(skipped,mark.choices),'留空');
+assert.equal(mathChoice(picked,mark.choices),'√');
 assert.deepEqual(toggleChoice(mark,picked,0),[]);
 console.log('原框绑定、同页自评、留空与撤回通过');

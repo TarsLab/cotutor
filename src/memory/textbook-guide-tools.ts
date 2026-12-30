@@ -23,7 +23,7 @@ function slots(pack: ZonePack) {
     function visit(q: PackedZone) {
       const activity = q.teacher?.activity;
       const refs = activity?.layout === 'mathLesson'
-        ? activity.parts.map(({ tool, instrument }) => tool.kind === 'instrument' ? tool.ref : instrument)
+        ? activity.parts.map(part => part.tool.ref)
         : q.explanation?.follow?.entries.map(entry => entry.kind === 'lesson' ? entry.stage?.instrument : undefined);
       if (refs?.some(Boolean)) {
         const steps = q.explanation?.methods[0].steps;
@@ -33,7 +33,7 @@ function slots(pack: ZonePack) {
         for (const [i, ref] of refs.entries()) {
           if (ref) result.push({ sheet, q, start: starts[i], ref });
           if (activity?.layout !== 'mathLesson') continue;
-          const { id, scratch } = activity.parts[i].sheet ?? {}, judge = activity.judges?.[i];
+          const { id, scratch } = activity.parts[i].sheet, judge = activity.judges?.[i];
           if (scratch) {
             if (!ref || id || judge) throw Error(q.id + ' 的独立草稿不能关联答格');
             result.push({ sheet, q, start: starts[i], ref: { id: scratch.id, api: 2, slot: 'scratch', modes: ['answer'], stateVersion: 1 } });

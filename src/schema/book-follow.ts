@@ -22,7 +22,7 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     const start = starts[i];
     const mismatch = '跟学触点或画面不符：' + entry.hit;
     if (entry.hit !== steps[start].hit) return [mismatch];
-    if (plan.layout === 'mathLesson' && (plan.parts[i].instrument || plan.parts[i].tool.kind === 'instrument')) {
+    if (plan.layout === 'mathLesson') {
       // 随题动作不依赖内置推演。示范只在末帧，逐格揭晓另按本问的格序核对。
       if (entry.kind !== 'lesson' || entry.frames.length < 2 || entry.frames.some((line, j) => {
         const last = j === entry.frames.length - 1;
@@ -59,7 +59,7 @@ export function followFrames(zone: string, start: number, follow?: BookFollow) {
   const plan = bookPlan(zone);
   if (!plan) return [];
   const entry = follow.entries[plan.starts.indexOf(start)];
-  return entry?.kind === 'lesson' && entry.stage ? stageFrames(entry, follow.drawings) : [];
+  return entry?.kind === 'lesson' && entry.stage ? stageFrames(entry) : [];
 }
 
 export { pageGuide as followPage };

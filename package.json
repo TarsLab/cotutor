@@ -2,7 +2,7 @@
   "name": "cotutor",
   "version": "0.6.32",
   "releaseNotes": [
-    "数学答卷随课本按题加载，作答和判题留在家庭电脑上，更新课本后可以接着写",
+    "数学答卷随课本按题加载，作答和判题留在家庭电脑上，使用开发期旧版逐问数学课本的家庭需更换新版课本",
     "安装和更新数学课本时，教具索引由家庭电脑生成，减少下载流量"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",

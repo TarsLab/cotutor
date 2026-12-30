@@ -6,8 +6,9 @@
 import { z } from 'zod';
 import { teachingToolId, TeachingToolRefSchema } from './book-teaching-tool.ts';
 import { mathChoiceField, mathField, mathLine } from './book-lesson-field-source.ts';
-// 单行按旧书可容纳的最大格数设上限。只依赖本协议，不加载旧版控件表。
-const FIELD_LIMIT = 18;
+
+// 题稿的每组答格、逐问映射、记录编码共用同一上限。
+export const FIELD_LIMIT = 18;
 
 const privateFields = new Set(['__proto__', 'prototype', 'constructor', 'teacher', 'keys', 'answers', 'answer',
   'answerChecks', 'prep', 'solution', 'solutions', 'judge', 'judges', 'criteria', 'rules', 'checks', 'correct',

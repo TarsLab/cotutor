@@ -1,43 +1,17 @@
-/** 逐问数学按小问和用途选入口。随书画面无需加载旧画笔和程序，示范后的草稿也可独立打开。 */
-import { useEffect, useState } from 'react';
+/** 随书答卷、内置插图分别按需加载。跟学和回看按主讲起点选择同一份编排。 */
 import { bookPlan, type MathLessonPlan } from '../../schema/book-activity.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
-import type { LessonFrame } from '../../schema/book-lesson-steps.ts';
 import { moduleLoader } from './book-module.ts';
 
-export const useMathPicture = moduleLoader(() => import('./legacy-math/lesson-picture.tsx'));
 export const useIllustration = moduleLoader(() => import('./book-lesson-picture.tsx'));
-const useDraft = moduleLoader(() => import('./legacy-math/scratch.tsx'));
-// 只有早期题稿在讲解画面里隐含了草稿。新稿按本问声明打开。
-export function useScratch(frame: LessonFrame, current: boolean) {
-  return useDraft(!current && !!frame.demo && frame.picture.kind === 'mathLesson');
-}
 const useMathPaper = moduleLoader(() => import('./book-instrument-paper.tsx'));
 
 export function usePaperModule(plan?: MathLessonPlan) {
-  const paper = useMathPaper(!!plan);
-  const parts = plan?.parts;
-  const waiting = !!paper && !!parts && !paper.ready(parts);
-  const [result, setResult] = useState<{ parts: MathLessonPlan['parts']; failed: boolean }>();
-  useEffect(() => {
-    if (!waiting || !paper || !parts) return;
-    let active = true;
-    paper.preload(parts).then(() => {
-      if (active) setResult({ parts, failed: false });
-    }, () => {
-      if (active) setResult({ parts, failed: true });
-    });
-    return () => { active = false; };
-  }, [paper, parts, waiting]);
-  if (waiting && result?.failed && result.parts === parts) return null;
-  if (waiting) return;
-  return paper;
+  return useMathPaper(!!plan);
 }
 
-// 整册探针逐帧同步量取答卷，须在开始前备齐可能命中的入口。
-export function preloadMathPaper() {
-  return useMathPaper.preload().then(m => m.preload());
-}
+// 整册探针逐帧同步量取答卷，须在开始前备齐入口。
+export const preloadMathPaper = useMathPaper.preload;
 
 export function lessonEntry(zone: string, start: number, script?: BookFollow) {
   const entry = script?.entries[bookPlan(zone)?.starts.indexOf(start) ?? -1];

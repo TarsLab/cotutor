@@ -1,8 +1,0 @@
-/* 按钮可换行，圈内和原页上的整数都按从小到大的顺序读。 */
-.bk-integer-rings { width:min(100%,730px); margin:.3em auto; font-size:max(17px,.85em); }
-.bk-integer-rings svg { display:block; width:100%; }
-.bk-integer-rings .bk-math-options button { min-width:48px; }
-.bk-integer-names { display:grid; gap:.3em; overflow-wrap:anywhere; font-size:max(17px,.86em); color:#155165; }
-.bk-integer-names div { background:#eaf5ff; padding:.26em; border-radius:.27em; }
-.bk-integer-names div:nth-child(2) { background:#fff0d7; color:#923c10; }
-.bk-integer-names div:nth-child(3) { background:#e2f5ea; }

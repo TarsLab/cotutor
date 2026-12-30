@@ -1,9 +1,0 @@
-/* 折痕两旁的角另设文字键。转角的起点相同，画面同时保留转向和度数。 */
-.bk-paper-angle { width:min(100%,600px); margin:.4em auto; color:#164953; text-align:center; }
-.bk-paper-angle svg { display:block; width:100%; max-height:340px; margin:.32em auto; touch-action:manipulation; }
-.bk-paper-angle button { min-width:44px; min-height:44px; margin:2px; padding:.12em .4em; background:white; border-radius:11px; border:2px solid #8daeac;
-  color:#154957; font:inherit; font-size:.93em; touch-action:manipulation; }
-.bk-paper-angle button[aria-pressed=true] { color:#fff; background:#176a5d; }
-.bk-paper-angle button:disabled { opacity:.45; }
-.bk-paper-angle input { display:block; width:90%; height:44px; margin:0 auto; accent-color:#0c705f; }
-.bk-paper-angle .bk-math-options { justify-content:center; gap:4px; }

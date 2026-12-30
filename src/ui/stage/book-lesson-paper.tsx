@@ -8,7 +8,7 @@ import { lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { rowPolicy } from '../../schema/book-row-policy.ts';
+import { dependsOnRow } from '../../schema/book-row-check.ts';
 import { decodeOral, encodeOral, lessonExtras, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
@@ -195,7 +195,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     dismiss();
     setCorrection(undefined);
     if (ids.includes(id) || cake && id === oralId) {
-      const changed = cake ? ids : rowPolicy(zone, id, rowFields?.previousRule) ? groups[groupOf(id)] : [id];
+      const changed = cake ? ids : dependsOnRow(zone, id) ? groups[groupOf(id)] : [id];
       grade.invalidate(changed);
       setRetry(old => old.filter(c => !changed.includes(c)));
     }
@@ -243,7 +243,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const text = pose && decodeOral(strokes);
     return text && !text.trim() ? [] : strokes;
   };
-  const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry, answer, rowFields?.previousRule);
+  const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry, answer);
   if (cake && !oral.trim()) missing.unshift(oralId);
   const ready = !!(items.length || waiting || (cake && oral.trim() && !grade.medal && !retry.length));
   const first = missing[0];

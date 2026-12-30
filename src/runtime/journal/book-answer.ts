@@ -1,6 +1,6 @@
 /**
  * 由家庭服务在打开原页、写格、核发凭据时核对格的身份。版本跟原件逐格保存，
- * 两课改不同格可合并。标点尚未连边也算一次写入，防止擦除后迟来的核对覆盖新笔。
+ * 两课改不同格可合并。未完成的操作也算一次写入，防止擦除后迟来的核对覆盖新笔。
  */
 import type { SheetRecord } from '../../schema/book-sheet.ts';
 import { sheetRecord } from '../../schema/book-sheet-record.ts';
@@ -9,7 +9,6 @@ import { activeZoneDir, installedZonesDir, withZoneWrite } from '../../memory/te
 import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageZones } from '../../schema/book-squares.ts';
-import { previousState, previousScopes, type PriorScope } from './legacy-math/answer.ts';
 import type { AnswerBases, AnswerEdit } from '../../schema/book-answer.ts';
 import type { BookInk, StoredBookInk } from '../../schema/lesson.ts';
 
@@ -24,39 +23,29 @@ export function withAnswerGeneration<T>(root: string, source: string, run: () =>
   return withZoneWrite(installedZonesDir(root, source), run);
 }
 
-// 写入和交卷都按家庭服务读到的声明解码。客户端的编辑版本只带摘要，不能自行更换分组和尺面。
-type AnswerScope = PriorScope | { scope: string; record: SheetRecord };
+// 写入和交卷都按家庭服务读到的声明解码。客户端的编辑版本只带摘要，不能自行更换编码。
+type AnswerScope = { scope: string; record: SheetRecord };
 
-/** 无返回值是非法原笔。合法但未配齐、未连边的格可以保存，不能交卷。 */
+/** 无返回值是非法原笔。未完成的操作可以保存，不能交卷。 */
 export function answerInkState(control: AnswerScope, ink: BookInk['ink']) {
   if (!ink.length) return 'empty';
-  if ('record' in control) {
-    const state = sheetRecord(control.record, ink);
-    return state && (state.complete ? 'complete' : 'partial');
-  }
-  return previousState(control, ink);
+  const state = sheetRecord(control.record, ink);
+  return state && (state.complete ? 'complete' : 'partial');
 }
 
 export function answerScopes(source: string, page: number, generation?: string) {
   const scopes = new Map<string, AnswerScope>();
   for (const zone of pageZones(page)) {
     const plan = mathLessonPlan(zone);
-    if (!plan?.parts.some(p => p.answer || p.sheet)) continue;
+    if (!plan) continue;
     const cells = plan.groups.flat();
-    for (const [i, { answer, prompt, crop, blanks, sheet }] of plan.parts.entries()) {
-      if (sheet) {
-        for (const [j, record] of blanks.entries()) {
-          if (record.kind !== 'record' || !record.sync) continue;
-          const id = page + '.' + cells[plan.fields[i][j]];
-          if (scopes.has(id)) throw Error('通用答格重复');
-          const scope = jsonDigest([source, generation, page, zone, i, j, id, prompt, crop, sheet, record]);
-          scopes.set(id, { scope, record });
-        }
-        continue;
-      }
-      if (answer) for (const [id, prior] of previousScopes(plan, i, page, zone, source, generation)) {
+    for (const [i, { prompt, crop, blanks, sheet }] of plan.parts.entries()) {
+      for (const [j, record] of blanks.entries()) {
+        if (record.kind !== 'record' || !record.sync) continue;
+        const id = page + '.' + cells[plan.fields[i][j]];
         if (scopes.has(id)) throw Error('通用答格重复');
-        scopes.set(id, prior);
+        const scope = jsonDigest([source, generation, page, zone, i, j, id, prompt, crop, sheet, record]);
+        scopes.set(id, { scope, record });
       }
     }
   }

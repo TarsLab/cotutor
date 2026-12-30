@@ -1,4 +1,4 @@
-/** 逐问答格只按格序取笔迹。普通选择与随书记录都能直接回显，不依赖旧题型。 */
+/** 逐问答格只按格序取笔迹。普通选择与随书记录都能直接回显。 */
 import type { MathBlank, MathPart } from './book-lesson-part.ts';
 export type { MathBlank, MathPart } from './book-lesson-part.ts';
 

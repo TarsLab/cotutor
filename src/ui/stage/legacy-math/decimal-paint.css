@@ -1,8 +1,0 @@
-/* 同一组保持等宽。整块与百格图不强行并排，给窄屏上的单格留触点。 */
-.bk-decimal-paint { text-align: center; }
-.bk-tint-sheets { display: flex; justify-content: center; gap: .65rem; flex-wrap: wrap; padding: .45rem 0; }
-.bk-tint-sheets svg { width: min(100%,18rem); touch-action: manipulation; }
-.bk-tint-sheets[data-ruler] svg { width: min(100%,30rem); }
-.bk-tint-sheets[data-bars] svg { width: min(45%,15rem); }
-.bk-decimal-paint button[aria-pressed=true] { background: #d6f3eb; border-color: #087466; }
-.bk-lesson-paper .bk-tint-sheets path[data-piece-index] { pointer-events: all; cursor: pointer; outline-offset: 2px; }

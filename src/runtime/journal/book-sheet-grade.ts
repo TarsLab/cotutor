@@ -87,7 +87,7 @@ export async function sheetGrader(root: string, source: string, plan: MathLesson
   const selected = new Set<number>();
   for (const id of submissions.keys()) {
     const part = mathSlot(plan, id)?.part;
-    if (part?.sheet) selected.add(starts.get(part)!);
+    if (part) selected.add(starts.get(part)!);
   }
   if (!selected.size || !rule.sheetZone) return;
   const local = preview.getStore();
@@ -114,7 +114,7 @@ export async function sheetGrader(root: string, source: string, plan: MathLesson
     const activity = rule.sheetZone?.teacher?.activity;
     for (const group of groups) {
       const part = mathSlot(plan, group[0])?.part;
-      if (!part?.sheet || group.length !== (part.sheet.joint ? part.blanks.length : 1)) continue;
+      if (!part || group.length !== (part.sheet.joint ? part.blanks.length : 1)) continue;
       const start = starts.get(part)!;
       if (!scripts.has(start)) continue;
       const cells: Submission[] = [];

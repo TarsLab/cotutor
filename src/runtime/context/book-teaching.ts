@@ -28,7 +28,6 @@ import { gridLines, gridCueCounts } from '../../schema/book-voice-cues.ts';
 import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { mathSlot } from '../journal/book-lesson-slot.ts';
 import { mathChoice } from '../../schema/book-lesson-fields.ts';
-import { previousPaper } from './legacy-math/reading.ts';
 import { sheetRecord } from '../../schema/book-sheet-record.ts';
 import { walkZones, zoneRegions, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
@@ -274,11 +273,8 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       return position + (!strokes.length ? '' : record?.text ? '孩子写的是「' + record.text + '」。' :
         record?.complete ? '孩子已在这一格操作，请结合答卷图看。' : '孩子还在操作。');
     }
-    if (slot.part.sheet) {
-      const chosen = graph.kind === 'choice' && mathChoice(strokes, graph.choices, graph.many);
-      return position + (chosen ? '孩子选的是「' + chosen + '」。' : '');
-    }
-    return previousPaper(spec, slot, zone, cell, position, strokes, cells);
+    const chosen = graph.kind === 'choice' && mathChoice(strokes, graph.choices, graph.many);
+    return position + (chosen ? '孩子选的是「' + chosen + '」。' : '');
   }
   if (spec?.layout === 'explore') {
     const i = spec.groups.flat().findIndex(id => spec.page + '.' + id === cell);

@@ -1,5 +1,0 @@
-/* 小方片排法在原笔之外，试排时仍然能够滚动答卷。 */
-.bk-rect-lab { display:grid; justify-items:center; margin:.3em auto; gap:.35em; font-size:max(.83em,16px); }
-.bk-rect-lab svg { width:min(100%,700px); }
-.bk-rect-lab label { display:flex; align-items:center; justify-content:center; gap:.5em; max-width:100%; flex-wrap:wrap; }
-.bk-rect-lab input { height:44px; width:min(42vw,260px); accent-color:#166b60; }

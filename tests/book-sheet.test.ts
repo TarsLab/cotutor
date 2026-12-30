@@ -1,5 +1,5 @@
 /**
- * 用合成题检验随书答卷和教师判据的边界。旧问、新问、旁观问同卷，不需要访问家庭或制稿仓。
+ * 用合成题检验随书答卷和教师判据的边界。作答问、旁观问同卷，不需要访问家庭或制稿仓。
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { mathLessonProblem, publicMathLesson } from '../src/schema/book-lesson-m
 import { packAnswerMinimum } from '../src/schema/book-answer.ts';
 import { publicData, sheetPart } from '../src/schema/book-sheet.ts';
 import { pageOptions } from '../src/schema/book-lesson-ink.ts';
-import { pageMark, mathPrintedText } from '../src/ui/stage/book-option-ink.ts';
+import { pageMark, sheetPrintedText } from '../src/ui/stage/book-option-ink.ts';
 import { sheetRecord } from '../src/schema/book-sheet-record.ts';
 import { validateSheetFrame, type SheetInput } from '../src/schema/book-sheet-frame.ts';
 import type { GuideRelease, Zone } from '../src/schema/index.ts';
@@ -50,7 +50,7 @@ for (const bad of [{ v: 2 }, { id: 'unregistered-bars' }, { digit: [0] }, { reve
 for (const bad of [null, JSON.parse('{"__proto__":{}}'), { constructor: 'x' }, { nested: { teacher: {} } },
   { data: Array(513).fill(0) }, { x: Infinity }, { text: '人'.repeat(2049) }]) assert.equal(publicData(bad), false);
 
-// 新题可以把大小写字母都列为正确选项，乘号仍是另一个选项。旧稿继续按旧算式合并。
+// 新题可以把大小写字母都列为正确选项，乘号仍是另一个选项。
 const variants = structuredClone(material);
 const option = variants.parts[1].blanks[0];
 assert.ok(option.kind === 'choice' && variants.keys);
@@ -61,10 +61,14 @@ variants.keys[0] = ['x', 'x'];
 assert.equal(mathLessonProblem(variants, explanation), '同一格写法重复');
 variants.keys[0] = ['x', '*'];
 assert.match(mathLessonProblem(variants, explanation)!, /选项或作答依据不符/);
-variants.keys[0] = ['x', 'X'];
-delete variants.parts[1].sheet;
-delete variants.judges;
-assert.equal(mathLessonProblem(variants, explanation), '同一格写法重复');
+// 开发期未签答卷程序的题稿不能靠删除声明退回宿主判题。
+for (const missing of [0, 1, 2]) {
+  const incomplete = structuredClone(source);
+  Reflect.deleteProperty(incomplete.activity.parts[missing], 'sheet');
+  assert.throws(() => compile(incomplete));
+}
+for (const extra of [{ answer: { version: 1 } }, { instrument: part.tool.ref }, { coupled: true }])
+  assert.equal(sheetPart.safeParse({ ...part, ...extra }).success, false);
 
 // 只有演示的小问可以挂不落笔的随书草稿。它有自己的装订位置，不能挟带正式答格或共享记录。
 const memo = structuredClone(q);
@@ -147,7 +151,7 @@ assert.deepEqual([...echo.keys()].sort(), ['A', 'B', 'C']);
 assert.equal(pageMark(echo.get('B')!, [[[1, 2]], [[2, 1]]]), '蓝花');
 assert.equal(pageMark(echo.get('B')!, [[[1, 3]], [[2, 1]]]), undefined);
 const digits = echo.get('A')!;
-assert.equal(mathPrintedText(digits, pageMark(digits, [[[2, 6]], [[1, 6]]])!), '二一…');
+assert.equal(sheetPrintedText(digits, pageMark(digits, [[[2, 6]], [[1, 6]]])!), '二一…');
 assert.equal(pageMark(echo.get('C')!, [[[1, 0]]]), '甲');
 
 const record = { label: '点', kind: 'record', codec: { type: 'pairs', y: 4, count: 2 } } as const;

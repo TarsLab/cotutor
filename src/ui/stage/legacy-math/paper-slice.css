@@ -1,7 +1,0 @@
-/* 点号对应原纸，不随切开的小块重新排列。 */
-.bk-slice { width:min(100%,610px); text-align:center; margin:.55em auto; color:#355765; }
-.bk-slice svg { display:block; width:100%; margin:.25em auto; touch-action:manipulation; }
-.bk-slice .bk-math-options { gap:5px; margin-top:.35em; }
-.bk-slice .bk-math-options button { border-radius:10px; border:2px solid #96b8bf; min-width:44px;
-  min-height:44px; color:#1c4158; background:white; padding:.12em .3em; font:inherit; touch-action:manipulation; }
-.bk-slice .bk-math-options button[aria-pressed=true] { background:#985118; color:white; border-color:#985118; }

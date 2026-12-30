@@ -5,9 +5,7 @@
 import { answerGeneration, answerInkState, answerScopes, withAnswerGeneration } from './book-answer.ts';
 import { sheetGrader } from './book-sheet-grade.ts';
 import { mathSlot } from './book-lesson-slot.ts';
-import { gradeMathBlank, gradeMathRow } from './legacy-math/grade.ts';
-import { mathMark } from '../../schema/legacy-math/mark.ts';
-import { localMathBlank, mathChoice } from '../../schema/book-lesson-fields.ts';
+import { mathChoice } from '../../schema/book-lesson-fields.ts';
 import { explorePlan, listOfDigits, mathLessonPlan } from '../../schema/book-activity.ts';
 import { isQuestionPlan } from '../../schema/book-practice-combinations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
@@ -59,14 +57,12 @@ function receipt(rule: SquareRule, cell: string, ink: string, revision?: number)
   const value = rule.answers.get(cell);
   return value && ink ? hash([receiptKey(rule), cell, value, ink, ...(revision === undefined ? [] : [revision])]) : '';
 }
-// 回退到旧稿时原笔仍可用，旧稿的交卷和回读都不带新控件版本。
+// 只有声明同步的记录格才把编辑版本计入凭据。
 function receiptRevision(rule: SquareRule, cell: string, sheet: StoredBookInk) {
   const revision = sheet.answerEdits?.[cell]?.revision;
   if (!revision) return;
   const plan = mathLessonPlan(rule.zone), field = plan && mathSlot(plan, cell);
   if (field?.blank.kind === 'record' && field.blank.sync) return revision;
-  const view = field?.part.answer?.views[0].kind;
-  if (view === 'ray' || view === 'links' || view === 'place' && field?.blank.kind === 'placeKeys') return revision;
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
@@ -103,10 +99,9 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const kind = answerKind(zone, cells[i]);
     const blank = math && mathSlot(math, cells[i])?.blank;
-    if (blank && localMathBlank(blank)) {
-      // 随书操作格把原笔直交判据，既不发给识图，也不把操作占位符当作手写转写。
-      result[i] = blank.kind === 'record' ? '' :
-        (blank.kind === 'choice' ? mathChoice(strokes, blank.choices, blank.many) : mathMark(blank, strokes)) ?? '?';
+    // 操作格把原笔直交判据，选择格按本题选项取得文字，都不发给识图。
+    if (blank?.kind === 'record' || blank?.kind === 'choice') {
+      result[i] = blank.kind === 'record' ? '' : mathChoice(strokes, blank.choices, blank.many) ?? '?';
       return [];
     }
     if (style === 'reasoning' && kind === 'finger') {
@@ -325,9 +320,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const joint = dependsOnRow(rule.zone);
   const submitted = new Set(items.map(s => s.cell));
   const plan = mathLessonPlan(rule.zone);
-  const controlled = plan?.parts.some(p => p.answer || p.sheet);
-  const generation = rule.submissionGeneration ?? (controlled && items.length ? await answerGeneration(root, source) : undefined);
-  const scopes = controlled && items.length ? answerScopes(source, n, generation) : undefined;
+  const generation = rule.submissionGeneration ?? (plan && items.length ? await answerGeneration(root, source) : undefined);
+  const scopes = plan && items.length ? answerScopes(source, n, generation) : undefined;
   const validVersion = (sheet: StoredBookInk, cell: string) => {
     const scope = scopes?.get(cell), base = rule.submissionBases?.[cell];
     const edit = sheet.answerEdits?.[cell];
@@ -386,7 +380,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const todo = requests.filter(r => !result.passed.includes(r.cell));
   if (!todo.length) return { ...result, verdict: 'correct' };
 
-  const judge = plan?.parts.some(p => p.sheet) && await sheetGrader(root, source, plan, rule,
+  const judge = plan && await sheetGrader(root, source, plan, rule,
     new Map(requests.map(r => [r.cell, r.strokes]))).catch(() => undefined);
   if (proofs.size) {
     // 识别可以合并，核对和凭据仍按组。单独重交一行也复用正在识别的同一行。
@@ -469,8 +463,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
-        if (math && mathSlot(math, group[0])?.part.sheet) return checked?.get(group[0]) ?? { verdict: 'unavailable' };
-        if (math) return gradeMathRow(math, group, values, rule.answers);
+        if (math) return checked?.get(group[0]) ?? { verdict: 'unavailable' };
         if (rule.alternatives) {
           const choices = rule.alternatives.get(group[0]) ?? [group.map(id => rule.answers.get(id)!)];
           const blurred = group.filter((_, i) => values[i] === '?');
@@ -585,8 +578,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const check = (cell: string, digits: string | null): PaperVerdict => {
       if (digits === null) return 'unavailable';
       if (digits === '?') return 'unclear';
-      if (math && mathSlot(math, cell)?.part.sheet) return checked?.get(cell)?.verdict ?? 'unavailable';
-      if (math) return gradeMathBlank(math, cell, digits, rule.answers.get(cell)!);
+      if (math) return checked?.get(cell)?.verdict ?? 'unavailable';
       if (operation?.kind === 'partition') return digits === 'yes' ? 'correct' : 'retry';
       if (review) {
         const i = rows.findIndex(group => group.includes(cell));

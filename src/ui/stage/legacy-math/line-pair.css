@@ -1,9 +1,0 @@
-/* 自画、平移直尺和转纸条共用图幅。选项可以单独换行，不挤压滑杆。 */
-.bk-pair { margin:.45em auto; width:min(100%,640px); text-align:center; color:#365965; }
-.bk-pair svg { width:100%; display:block; }
-.bk-pair-range,.bk-pair-labels { display:flex; justify-content:center; gap:6px; align-items:center; width:100%; flex-wrap:wrap; }
-.bk-pair-range input { flex:1; min-width:42px; height:44px; accent-color:#016859; touch-action:pan-y; }
-.bk-pair .bk-math-options button,.bk-pair-range button { font:inherit; padding:.1em .34em; border-radius:9px; min-width:42px; min-height:44px;
-  background:#f3fafb; border:2px solid #91b5ba; color:#244f5a; touch-action:manipulation; }
-.bk-pair .bk-math-options button[aria-pressed=true] { color:#073c31; background:#d9f6ee; border-color:#086557; }
-.bk-pair button:disabled { opacity:.55; }

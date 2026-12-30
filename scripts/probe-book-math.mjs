@@ -1,7 +1,6 @@
 /**
  * node scripts/probe-book-math.mjs <整册.zones.json> [--browser chromium|webkit]
- * 编稿时逆查数学逐问教具的每个原格、触点和示范。浏览器模式用公开题面排版，
- * 不读家庭 PDF 或请求配音。窄屏、左右手和画面越界按实际舞台组件测量。
+ * 检查逐问题稿、题号入口、答格位置与跟学编排。独立的签名脚本由制稿仓的整册验收执行。
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -10,13 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { computedRow } from '../src/schema/legacy-math/computed-row.ts';
+import { programDefine } from './book-program-build.mjs';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { practiceSummary, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { gradeMathBlank, gradeMathRow } from '../src/runtime/journal/legacy-math/grade.ts';
 import { followFrames } from '../src/schema/book-follow.ts';
 import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
@@ -30,7 +28,7 @@ const pack = parseZonePack(await readFile(positionals[0], 'utf8'));
 const { content } = pack, sha = content.source.sha256;
 const min = checkGuideRelease(pack);
 const { rows } = checkBookActivities(content, page => new Set(practicePage(bookGuideAreas(page)).map(q => q.zone)));
-const { activities, blankSizes } = practiceSummary(content.pages, sha);
+const { activities } = practiceSummary(content.pages, sha);
 const stats = { pages: 0, questions: 0, papers: 0, starts: 0, frames: 0, actions: 0, targets: 0, printed: 0, notes: 0, answers: 0 };
 const lessons = [], errors = [];
 function checkPoint(areas, id, start, [l,t,r,b], name) {
@@ -70,7 +68,7 @@ withBookActivities(Object.fromEntries(rows), () => {
         stats.actions += rendered.filter(f => f.action).length;
         if (!cells.length) continue;
         assert.ok(rule && plan.layout === 'mathLesson', location);
-        const whole = computedRow(plan.parts[i]);
+        assert.ok(plan.parts[i].sheet.id && activity.judges[i], location);
         const keys = cells.map(cell => JSON.parse(rule.answers.get(cell)));
         for (const [k,cell] of cells.entries()) {
           const name = cell.slice(cell.indexOf('.')+1);
@@ -79,15 +77,12 @@ withBookActivities(Object.fromEntries(rows), () => {
             checkPoint(areas,id,start,region.box,name);
             stats.printed++;
           }
-          for (const v of keys[k])
-            assert.equal(gradeMathBlank(plan,cell,v,rule.answers.get(cell)), whole ? 'unclear' : 'correct', cell + ' 的' + v);
+          assert.ok(keys[k].length, location);
           stats.answers++;
         }
-        if (plan.parts[i].coupled || whole) for (let j = 0; j < keys[0].length; j++)
-          assert.equal(gradeMathRow(plan,cells,keys.map(variants => variants[j]),rule.answers).verdict,'correct',location);
       }
       stats.notes += plan.notes?.length ?? 0;
-      questions.push({ id, box:q.box, follow, sizes:blankSizes[id] });
+      questions.push({ id, box:q.box });
     });
     if (questions.length) {
       lessons.push({ page:page.page, questions });
@@ -105,11 +100,11 @@ async function browserCheck() {
   const playwright = createRequire(import.meta.url)(resolve(process.env.PLAYWRIGHT_CORE));
   const bundle = await build({
     entryPoints:[fileURLToPath(new URL('./_book-math-screen.mjs',import.meta.url))],
-    define:{ __COTUTOR_STAGE__:'true', 'process.env.NODE_ENV':'"production"' },
+    define:{ ...await programDefine(), __COTUTOR_STAGE__:'true', 'process.env.NODE_ENV':'"production"' },
     bundle:true, jsx:'automatic', minify:true, write:false, outdir:'probe',
   });
   const source = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;
-  const browser = await playwright[engine].launch(engine==='chromium' ? {args:['--use-mock-keychain']} : {});
+  const browser = await playwright[engine].launch(engine==='chromium' ? {executablePath:process.env.CHROME_BIN,args:['--use-mock-keychain']} : {});
   try {
     const page = await browser.newPage({ isMobile:true, hasTouch:true, reducedMotion:'reduce' });
     page.on('pageerror', e=>errors.push(e.message));
@@ -120,20 +115,10 @@ async function browserCheck() {
     for (const [width,height] of [[1133,712],[768,1024],[390,844],[320,640],[844,390]]) {
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>window.innerWidth===w,width);
-      const result=await page.evaluate(handIn=>window.mathScreen.measure(handIn),width===768);
-      console.log(engine,width+'×'+height,result.count,'个入口',result.papers,'份答卷');
-      assert.equal(result.papers,stats.papers);
+      const result=await page.evaluate(()=>window.mathScreen.measure());
+      console.log(engine,width+'×'+height,result.count,'个入口');
       errors.push(...result.errors);
-      const watched=await page.evaluate(()=>window.mathScreen.follow());
-      console.log(engine,width+'×'+height,watched.count,'帧',watched.actions,'次手势');
-      assert.deepEqual(watched.errors,[]);
-      assert.equal(watched.count,stats.frames);
-      assert.equal(watched.actions,stats.actions);
     }
-    const result=await page.evaluate(()=>window.mathScreen.pictures());
-    assert.equal(result.count, stats.frames);
-    errors.push(...result.errors);
-    console.log(engine,result.count,'帧');
     assert.deepEqual([...new Set(errors)],[]);
   } finally { await browser.close(); }
 }

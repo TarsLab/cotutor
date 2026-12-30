@@ -2,7 +2,8 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
-import { mathGroupLimit, mathMaterial, mathLessonProblem } from './book-lesson-material.ts';
+import { mathMaterial, mathLessonProblem } from './book-lesson-material.ts';
+import { FIELD_LIMIT as mathGroupLimit } from './book-sheet.ts';
 import { mathMapping } from './book-lesson-part.ts';
 import { exploreLayout, exploreMaterial, exploreProblem } from './book-explore-source.ts';
 import { shopLayout, isShopTask } from './book-shop.ts';
@@ -194,11 +195,13 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...figure, layout: z.literal('dotFacts') }),
 ]).or(illustration);
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
+// 格序在制包和孩子端都能读取。公开的随书题稿不包含教师核对列与判据。
+export type LayoutActivity = GuideActivity | Omit<Extract<GuideActivity, { layout: 'mathLesson' }>, 'keys' | 'judges'>;
 type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'> & { children?: Item[] };
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
 type LessonLayout = { groups: number[]; fields: number[][]; printed: number; list?: ItemList };
-export function lessonLayout(a?: GuideActivity): LessonLayout | undefined {
+export function lessonLayout(a?: LayoutActivity): LessonLayout | undefined {
   switch (a?.layout) {
     case 'mathLesson': return mathMapping(a.parts, a.printed);
     case 'explore': return exploreLayout(a);
@@ -367,7 +370,7 @@ export function activityProblems(q: Item, programReference = false): string[] {
   }
   // 讲稿仍逐格示范。底下印有等号的四格在孩子作答时合成一个整式，不能跨行或跨问。
   const lines = a.layout === 'multiples' ? a.lines ?? [] : [];
-  // 纽扣逐粒点选。随书数学在小问中校验竖排格，普通手写行仍限制九个位置。
+  // 纽扣逐粒点选。随书答卷按小问核对格序，普通手写行仍限制九个位置。
   const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] :
     a.layout === 'mathLesson' ? mathGroupLimit : handwritingLimit;
   const joined = new Set(lines.flatMap(line => line.slice(1)));

@@ -1,7 +1,0 @@
-/* 色组有文字名称，只有同色或成对的编号写入答卷。 */
-.bk-edge-lab { width:min(100%,620px); text-align:center; margin:.6em auto; color:#3a5f6b; }
-.bk-edge-lab svg { display:block; width:100%; margin:.22em auto; touch-action:manipulation; }
-.bk-edge-lab .bk-math-options button,.bk-edge-lab>button { border-radius:10px; border:2px solid #96b8bf; min-width:42px;
-  min-height:44px; background:#fff; color:#163954; padding:.12em .3em; font:inherit; touch-action:manipulation; }
-.bk-edge-lab>button { font-size:.86em; margin:.3em auto; }
-.bk-edge-lab .bk-math-options { gap:6px; margin-top:.38em; }

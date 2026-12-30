@@ -7,48 +7,24 @@ import { publicData } from '../schema/book-sheet.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { CompiledActivity } from '../schema/book-activity.ts';
-import { mathDrawingSlots, validateMathDrawing, type MathDrawings } from '../schema/math-drawing.ts';
 import { BookFollowSchema, type BookFollow } from '../schema/book-explanation.ts';
 import { gridModes, gridWidth, seriesTool } from '../schema/book-grid-series.ts';
 import { lessonDrawing, revealedAnswers } from '../schema/book-lesson-steps.ts';
-import { mathPicture } from '../schema/book-lesson-part.ts';
-import { mathRevealed } from '../schema/book-lesson-reveal.ts';
 import { pageLayout } from '../schema/book-page-steps.ts';
 import { pageParts } from '../schema/book-squares.ts';
 import { withBookActivities } from './textbook-activity-context.ts';
 
-const MathDrawingsSchema = z.custom<MathDrawings>(v => {
-  if (typeof v !== 'object' || !v || Array.isArray(v) || !Object.keys(v).length) return false;
-  try {
-    for (const [kind, drawing] of Object.entries(v)) validateMathDrawing(kind, drawing);
-    return true;
-  } catch { return false; }
-}, '数学教具画法或插槽不符');
-
 const Entries = z.array(z.record(z.string(), z.unknown())).min(1).max(160);
 const Unit = z.strictObject({
-  v: z.literal(1), drawings: MathDrawingsSchema.optional(), source: z.string(), questions: z.array(z.strictObject({
+  v: z.literal(1), source: z.string(), questions: z.array(z.strictObject({
     zone: z.string(), anchor: z.string(), entries: Entries, alternatives: z.array(Entries).min(1).max(8).optional(),
   })),
 });
 
-// 只带本题实际选中的画法。同题多问共用一份，其他题和未选中的备选入口不随题下发。
-export function drawingKinds(follow: BookFollow) {
-  const kinds = new Set<string>();
-  for (const entry of follow.entries) {
-    const picture = entry.kind === 'lesson' && entry.stage?.picture;
-    if (!picture || picture.kind !== 'mathLesson' || picture.instrument) continue;
-    const kind = (picture.tool as { kind?: unknown } | null)?.kind;
-    if (typeof kind === 'string' && Object.hasOwn(mathDrawingSlots, kind)) kinds.add(kind);
-  }
-  return kinds;
-}
-
-/** 编排与单元内每道题、每个跟学入口一一匹配，画法只交给实际引用它的题。 */
+/** 编排与单元内每道题、每个跟学入口一一匹配。 */
 export function unitStage(source: string, text: string) {
   const file = Unit.parse(JSON.parse(text));
   if (file.source !== source) throw Error('教具编排与课本原件不符');
-  const unused = new Set(Object.keys(file.drawings ?? {}));
   const remaining = new Map(file.questions.map(q => [q.zone, q]));
   if (remaining.size !== file.questions.length) throw Error('教具编排重复登记题号');
   return {
@@ -66,18 +42,9 @@ export function unitStage(source: string, text: string) {
         if (entry.stage || kind !== entry.kind || hit !== entry.hit) throw Error(zone + ' 教具编排重复或小问不符');
         return { ...entry, stage };
       });
-      const result = BookFollowSchema.parse({ v: 1, entries });
-      const drawings: MathDrawings = {};
-      for (const kind of drawingKinds(result)) {
-        if (!file.drawings?.[kind]) throw Error(zone + ' 缺少教具画法 ' + kind);
-        drawings[kind] = file.drawings[kind];
-        unused.delete(kind);
-      }
-      if (Object.keys(drawings).length) result.drawings = drawings;
-      return result;
+      return BookFollowSchema.parse({ ...follow, entries });
     },
     finish() {
-      if (unused.size) throw Error('未使用的教具画法 ' + unused.values().next().value);
       if (remaining.size) throw Error('教具编排未匹配到题稿 ' + remaining.keys().next().value);
     },
   };
@@ -96,12 +63,8 @@ export function sheetSceneHash(data: unknown) {
 }
 
 export function checkStage(zone: string, plan: CompiledActivity, follow: BookFollow, source: string) {
-  // 原始制稿可先核对题面再绑定编排。只要附上编排，就不能缺画法或夹带其他题的图。
-  if (!follow.entries.some(e => e.stage) && !follow.drawings) return;
-  if (follow.drawings) MathDrawingsSchema.parse(follow.drawings);
-  const kinds = drawingKinds(follow);
-  if (kinds.size !== Object.keys(follow.drawings ?? {}).length ||
-      [...kinds].some(kind => !Object.hasOwn(follow.drawings ?? {}, kind))) throw Error(zone + ' 教具画法与本题不符');
+  // 原始制稿允许先核对题面再绑定编排。安装时要求所有小问都有完整编排。
+  if (!follow.entries.some(e => e.stage)) return;
   const fail = () => { throw Error(zone + ' 教具编排与题面、动作或示范不符'); };
   withBookActivities({ [zone]: plan }, () => {
     const parts = pageParts(zone);
@@ -110,19 +73,20 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
         const { stage, frames } = entry;
         if (!stage || stage.beats.length !== frames.length) return fail();
         const part = plan.layout === 'mathLesson' && plan.parts[i];
-        if (part && stage.instrument) return fail();
-        if (part && (part.instrument || part.tool.kind === 'instrument')) {
-          // 画面由脚本生成。宿主只核对公开参数、动作和各步可以揭晓的格，不重演旧画法。
-          if (part.sheet?.scene) {
+        if (part) {
+          if (stage.instrument) return fail();
+          // 画面由脚本生成。宿主核对公开参数、动作和各步可以揭晓的格。
+          if (part.sheet.scene) {
             const picture = stage.picture;
-            if (part.tool.kind !== 'instrument' || picture.kind !== 'mathLesson' ||
-                !same(picture.instrument, part.tool.ref)) return fail();
+            if (picture.kind !== 'mathLesson' || !same(picture.instrument, part.tool.ref)) return fail();
             const { kind: _kind, instrument: _ref, ...scene } = picture;
             if (!scene.tool || !publicData(scene) || sheetSceneHash(scene) !== part.sheet.scene) return fail();
-          } else if (!same(stage.picture, mathPicture(part, frames[0].speech))) return fail();
+          } else if (!same(stage.picture, { kind: 'mathLesson', tool: part.tool })) return fail();
+          const cells = parts[i].cells;
           for (const [index, beat] of stage.beats.entries()) {
+            const revealed = index === frames.length - 1 ? cells : part.sheet.reveal?.[index]?.map(j => cells[j]) ?? [];
             if (beat.step !== index || beat.action?.gesture !== frames[index].gesture ||
-                !isDeepStrictEqual(beat.revealed, mathRevealed(part, parts[i].cells, index, frames.length - 1))) fail();
+                !isDeepStrictEqual(beat.revealed, revealed)) fail();
           }
           return;
         }
@@ -131,9 +95,7 @@ export function checkStage(zone: string, plan: CompiledActivity, follow: BookFol
         for (const [index, beat] of stage.beats.entries()) {
           const ref = drawing.frames[beat.step], line = frames[index];
           if (!ref || beat.note !== ref.note || beat.action?.gesture !== line.gesture) return fail();
-          const revealed = part ? mathRevealed(part, parts[i].cells, beat.step, drawing.frames.length - 1)
-            : revealedAnswers(parts[i], beat.step);
-          if (!isDeepStrictEqual(beat.revealed, revealed)) fail();
+          if (!isDeepStrictEqual(beat.revealed, revealedAnswers(parts[i], beat.step))) fail();
         }
       } else if (entry.kind === 'page') {
         const original = pageLayout(zone, i, plan);

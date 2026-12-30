@@ -1,8 +1,0 @@
-/* 小屏让时间滑杆占满加减键之间的剩余宽度，保留单步调整。 */
-.bk-pace { width:min(100%,600px); margin:.65em auto; text-align:center; color:#2c535f; }
-.bk-pace svg { display:block; width:100%; margin-top:.3em; }
-.bk-pace>div { display:flex; align-items:center; gap:6px; margin:.25em 0; }
-.bk-pace input { accent-color:#056e66; height:44px; flex:1; min-width:42px; touch-action:pan-y; }
-.bk-pace button { font:inherit; width:44px; height:44px; border:1px solid #96b6bc; border-radius:12px; color:#245b67; background:#f4fafb; touch-action:manipulation; }
-.bk-pace button:disabled { opacity:.5; }
-.bk-pace output { width:3.1em; font-variant-numeric:tabular-nums; }

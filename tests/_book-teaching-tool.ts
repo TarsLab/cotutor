@@ -1,7 +1,7 @@
 /** 合成三问用来交叉检查制稿、签名、家庭取件与交卷，不依赖真书或私有讲稿。 */
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
-import samples from './fixtures/math-drawings.json' with { type: 'json' };
+import { createHash } from 'node:crypto';
 import type { PackedPage } from '../src/schema/index.ts';
 
 const sha256 = 'a'.repeat(64), zone = '3-2', method = '试一试';
@@ -15,13 +15,17 @@ const base = JSON.stringify({ v: 4, sha256: jsonDigest(content), content });
 const anchor = guideAnchor(page, page.zones[0]);
 const hits = ['认一认', '拉一拉', '再试试'];
 const ref = { id: 'unregistered-bars', api: 1, slot: 'frame', modes: ['guide', 'paper'], params: { span: 128 }, stateVersion: 1 };
-const tools = [{ kind: 'tiles', items: ['甲', '乙'] }, { kind: 'instrument', ref }, { kind: 'instrument', ref: { ...ref, modes: ['guide'] } }];
+const tools = hits.map((_, i) => ({ kind: 'instrument', ref: i === 1 ? ref : { ...ref, modes: ['guide'] } }));
+export const judge = '({cells}) => ({verdict: cells.every(c => c.keys.includes(c.read)) ? "correct" : "retry"})';
+const checker = { id: 'shape-check', sha256: createHash('sha256').update(judge).digest('hex'), bytes: Buffer.byteLength(judge) };
 const cells = ['选项', '边数'];
 const source = {
   zone, page: 7, anchor,
   activity: { layout: 'mathLesson', heading: '图形', badge: '2', printed: [], extra: true, pencil: 300,
     groups: [cells], fields: [[], [0, 1], []], keys: [['乙'], ['4']], sequence: [0, 1, 2],
-    parts: hits.map((prompt, i) => ({ prompt, tool: tools[i], lines: 1, blanks: i === 1 ? [
+    judges: [null, checker, null],
+    parts: hits.map((prompt, i) => ({ prompt, tool: tools[i], lines: 1,
+      sheet: { v: 1, params: {}, ...(i === 1 && { id: 'shape-input' }) }, blanks: i === 1 ? [
       { kind: 'choice', label: '选择图形', choices: ['甲', '乙'] }, { kind: 'digits', label: '边的条数' },
     ] : [] })),
   },
@@ -51,6 +55,6 @@ const entries = hits.map((hit, i) => ({
     { step: 2, revealed: i === 1 ? cells.map(c => '7.' + c) : [] },
   ],
 }));
-const stage = { v: 1, source: sha256, drawings: { tiles: samples.tiles }, questions: [{ zone, anchor, entries }] };
+const stage = { v: 1, source: sha256, questions: [{ zone, anchor, entries }] };
 const compile = (q = source, s = stage) => compileGuideUnit(base, [{ name: '题稿', text: JSON.stringify(q) }], [], JSON.stringify(s));
 export { compile, entries, sha256, source, stage, zone };

@@ -1,7 +1,0 @@
-/* 试剪的滑块和逐步按钮共用进度。 */
-.bk-cutout { display:grid; justify-items:center; margin:.45em auto; }
-.bk-cutout svg { display:block; width:min(100%,680px); margin:.35em 0; }
-.bk-cutout>div { display:flex; justify-content:center; align-items:center; width:100%; flex-wrap:wrap; gap:.4em; }
-.bk-cutout button { color:#1c5d71; font:inherit; font-size:max(.75em,16px); min-height:44px; padding:4px 10px;
-  border:1.5px solid #87b2bb; background:#f3faf9; border-radius:11px; touch-action:manipulation; }
-.bk-cutout input { height:44px; width:min(235px,32%); min-width:66px; accent-color:#137c71; }

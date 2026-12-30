@@ -71,7 +71,7 @@ export async function installedZonePage(root: string, page: number) {
   return (await readPages(dir, files)).pages[page];
 }
 
-// 一次打开整课只读一次册记录，页文件和安装代出自同一目录。无声明的旧页无需展开讲稿。
+// 一次打开整课只读一次册记录，页文件和安装代出自同一目录。没有随书判据的课页无需展开讲稿。
 export async function installedAnswerPages(root: string, pages: number[]) {
   const dir = await activeZoneDir(root);
   if (dir === root) return;
@@ -91,7 +91,7 @@ async function readPages(dir: string, files?: readonly string[], answersOnly = f
   const bad: string[] = [], old: string[] = [];
   for (const f of files ?? await pageFiles(dir)) {
     const text = await readFile(join(dir, f), 'utf8').catch(() => '');
-    if (answersOnly && !text.includes('"answerChecks"') && !text.includes('"judges"')) continue;
+    if (answersOnly && !text.includes('"judges"')) continue;
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { bad.push(f); continue; }
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }

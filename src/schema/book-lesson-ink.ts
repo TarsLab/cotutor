@@ -2,9 +2,9 @@
 import type { MathBlank } from './book-lesson-part.ts';
 export type { MathBlank } from './book-lesson-part.ts';
 
-/** 只有这四种笔迹要转写，其余格按各自的操作记录在本机读取。 */
+/** 选择和操作记录可以直接读取，其余格交给识图转写。 */
 export const localMathBlank = (blank: MathBlank) =>
-  blank.kind !== 'digits' && blank.kind !== 'expression' && blank.kind !== 'text' && blank.kind !== 'fraction';
+  blank.kind === 'choice' || blank.kind === 'record';
 
 /** 书页只回显有原格的操作记录。按整道题的原格映射取位置，观察小问也占序号。 */
 export function pageOptions(plan: Pick<import('./book-activity.ts').MathLessonPlan, 'parts' | 'fields' | 'groups' | 'printed'>) {

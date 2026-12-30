@@ -10,7 +10,7 @@ import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
 import { prepareGuidePrograms } from '../src/memory/textbook-guide-programs.ts';
 import { checkToolFiles, loadTeachingTool, prepareGuideTools, toolIds, toolIndex } from '../src/memory/textbook-guide-tools.ts';
-import { compile, sha256 as source } from './_book-teaching-tool.ts';
+import { compile, judge, sha256 as source } from './_book-teaching-tool.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const pack = parseZonePack(JSON.stringify(compile()));
@@ -20,18 +20,19 @@ const ref = (data: Buffer) => ({ bytes: data.length, sha256: createHash('sha256'
 const { baseSha256, questions } = splitGuideUnit(pack);
 const unit = { id: 'geometry', title: '图形', ...ref(raw), parts: { v: 1, revision: 1, baseSha256,
   questions: questions.map(({ page, zone, data }) => ({ page, zone, ...ref(data) })) } } as const;
-const [id] = toolIds(pack);
-assert.deepEqual(toolIds(pack), ['unregistered-bars']);
+assert.deepEqual(toolIds(pack), ['unregistered-bars', 'shape-input', 'shape-check']);
 const script = Buffer.from('input => { throw Error("安装或取件不得执行") }\n');
-const scripts = [{ id, api: 1 as const, ...ref(script) }];
+const contents = [script, Buffer.from('() => ({v:1,state:{}})'), Buffer.from(judge)];
+const scripts = toolIds(pack).map((id, i) => ({ id, api: i === 0 ? 1 as const : 2 as const, ...ref(contents[i]) }));
+const expected = scripts.map(s => s.sha256).sort();
 const index = toolIndex(unit.id, pack, scripts)!;
 assert.throws(() => toolIndex(unit.id, pack, []), /缺失/);
 const rows = JSON.parse(index.toString()).bindings;
-assert.deepEqual(rows.map((r: { start: number }) => r.start), [2, 4]);
+assert.deepEqual(rows.map((r: { start: number }) => r.start), [0, 2, 2, 2, 4]);
 assert.equal(rows[0].questionSha256, unit.parts.questions[0].sha256);
-assert.equal(rows[0].hit, '拉一拉');
+assert.equal(rows[1].hit, '拉一拉');
 const base: GuideRelease = { v: 1, title: '合成', source, extractor: pack.content.extractor, revision: 1,
-  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.16' };
+  commit: 'f'.repeat(40), delivery: 'batch', units: [unit], minCotutor: '0.6.32' };
 const release: GuideRelease = { ...base, v: 2, tools: { scripts, indexes: [{ unit: unit.id, ...ref(index) }] } };
 release.programSignature = sign(null, guideProgramMessage(release), privateKey).toString('base64');
 verifyGuidePrograms(GuideReleaseSchema.parse(release), publicKey);
@@ -41,7 +42,7 @@ const v2 = { ...release, minCotutor: '0.6.17', tools: { ...tools, scripts: [{ ..
 assert.ok(GuideReleaseSchema.safeParse(v2).success);
 assert.ok(!GuideReleaseSchema.safeParse({ ...v2, tools: { ...tools, scripts: [{ ...scripts[0], api: 3 }] } }).success);
 for (const invalid of [{ v: 1 }, { tools: undefined }, { minCotutor: '0.6.15' }, { programSignature: undefined },
-  { tools: { ...tools, scripts: scripts.concat(scripts) } }, { tools: { ...tools, scripts: [{ ...scripts[0], api: 2 }] } },
+  { tools: { ...tools, scripts: scripts.concat(scripts) } }, { minCotutor: '0.6.16' },
   { tools: { ...tools, indexes: [{ ...tools.indexes[0], unit: 'other' }] } }])
   assert.equal(GuideReleaseSchema.safeParse({ ...release, ...invalid }).success, false);
 for (const changed of [{ revision: 2 }, { tools: { ...tools, scripts: [{ ...scripts[0], id: 'different' }] } },
@@ -55,8 +56,9 @@ try {
   const downloads: string[] = [], batches: string[][] = [];
   const receive = async ({ sha256 }: { sha256: string }) => {
     downloads.push(sha256);
-    assert.equal(sha256, scripts[0].sha256);
-    return script;
+    const i = scripts.findIndex(s => s.sha256 === sha256);
+    assert.ok(i >= 0);
+    return contents[i];
   };
   receive.prepare = async (files: { sha256: string }[]) => { batches.push(files.map(f => f.sha256)); };
   const local = join(dir, 'tools', tools.indexes[0].sha256 + '.json');
@@ -65,8 +67,8 @@ try {
   const first = await stat(local);
   await prepareGuideTools(dir, pack, release, receive);
   assert.equal((await stat(local)).ino, first.ino);
-  assert.deepEqual(downloads.splice(0), [scripts[0].sha256]);
-  assert.deepEqual(batches.splice(0), [[scripts[0].sha256]]);
+  assert.deepEqual(downloads.splice(0).sort(), expected);
+  assert.deepEqual(batches.splice(0).flat().sort(), expected);
   const zone = pack.content.pages[0].zones[0] as Zone;
   const request = { page: 7, zone, start: 2, slot: 'frame', mode: 'paper' as const };
   assert.equal((await loadTeachingTool(dir, release, request))!.source, script.toString());

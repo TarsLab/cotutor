@@ -1,4 +1,4 @@
-/* 各版逐问纸面上的题头、原图、手写格和标准选择按钮。 */
+/* 随书答卷上的题头、原图、手写格和标准选择按钮。 */
 .bk-math-paper { color:#193f50; }
 .bk-math-paper .bk-paper-row { padding: .65em 0 .85em; }
 .bk-math-prompt { display:flex; gap:.55em; align-items:baseline; line-height:1.55; text-align:start; }

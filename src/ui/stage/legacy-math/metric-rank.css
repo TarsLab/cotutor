@@ -1,6 +1,0 @@
-/* 换位按钮不随名称变窄，混合单位在第一列里换行。 */
-.bk-metric-rank { margin: .45em auto; max-width: 34rem; }
-.bk-metric-rank p { font-size: max(16px,.72em); text-align: center; }
-.bk-rank-entry { display: grid; grid-template-columns: 1.2em 1fr 44px 44px; align-items: center; gap: 3px; margin: .2em 0; }
-.bk-rank-entry button { min-height: 44px; min-width: 0; font: inherit; background: #e5f7ef; border: 1px solid #5da193; color: #19556b; border-radius: .4em; overflow-wrap: anywhere; }
-.bk-rank-entry button:disabled { background: #f4f7f7; border-color: #ced9d9; }

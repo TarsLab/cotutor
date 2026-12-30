@@ -1,5 +1,5 @@
 /**
- * 按原件盘点讲稿仓已跟踪的数学教具、语文动景与舞台画法。只读源稿和源码，不读取家庭目录和录音库，输出不含讲稿正文和答案。
+ * 按原件盘点讲稿仓已跟踪的数学教具、随书答卷、语文动景与舞台画法。只读源稿和源码，不读取家庭目录和录音库，输出不含讲稿正文和答案。
  * node scripts/book-resource-inventory.mjs ../cotutor-textbook-guides > inventory.md
  */
 import { execFileSync } from 'node:child_process';
@@ -21,13 +21,12 @@ for (const file of git('ls-files', '-z', '--', 'resources/animation').split('\0'
 const selections = read('resources/books.json');
 for (const [, kind, file] of stage.matchAll(/case '([^']+)': return \(await import\('\.\/([^']+)'\)\)/g))
   painters.set(kind, file + '（旧版按需）');
-const books = new Map(), tools = new Map(), scenes = [];
-let references = 0;
+const books = new Map(), tools = new Map(), scenes = [], sheets = new Map();
 for (const file of files) {
   if (!/\/(questions|scenes)\//.test(file)) continue;
   const [, , subject, edition, term, source] = file.split('/');
   if (!books.has(source)) books.set(source, {
-    label: subject + term + ' · ' + edition, source, questions: 0, typed: 0, layouts: new Map(), kinds: new Set(), scenes: 0,
+    label: subject + term + ' · ' + edition, source, questions: 0, layouts: new Map(), scenes: 0,
   });
   const book = books.get(source);
   const item = read(file);
@@ -40,19 +39,37 @@ for (const file of files) {
   }
   book.questions++;
   if (subject !== '数学') continue;
-  const parts = item.activity?.parts?.filter(p => p.tool?.kind) ?? [];
-  if (parts.length) book.typed++;
-  else {
-    const layout = item.activity?.layout ?? '未标布局';
-    book.layouts.set(layout, (book.layouts.get(layout) ?? 0) + 1);
+  if (item.activity?.layout === 'mathLesson') {
+    const { parts, judges, groups } = item.activity;
+    if (!sheets.has(book)) sheets.set(book, {
+      questions: 0, parts: 0, papers: 0, rows: 0, cells: 0, guides: new Set(), answers: new Set(), judges: new Set(),
+    });
+    const counts = sheets.get(book);
+    counts.questions++;
+    if (groups.length) counts.papers++;
+    for (const [i, { tool, sheet, blanks }] of parts.entries()) {
+      const judge = judges?.[i];
+      if (!tool?.ref?.id || sheet?.v !== 1 || !!blanks.length !== !!sheet.id || !!blanks.length !== !!judge?.id)
+        throw Error('逐问教具、随书答卷或判据不符 ' + file + ' 第 ' + (i + 1) + ' 问');
+      counts.parts++;
+      counts.guides.add(tool.ref.id);
+      if (!sheet.id) continue;
+      counts.rows++;
+      counts.cells += blanks.length;
+      counts.answers.add(sheet.id);
+      counts.judges.add(judge.id);
+    }
+    continue;
   }
+  // 探究等其他布局仍以题面工具名区分。逐问数学的教具按绑定编号统计。
+  const layout = item.activity?.layout ?? '未标布局';
+  book.layouts.set(layout, (book.layouts.get(layout) ?? 0) + 1);
+  const parts = item.activity?.parts?.filter(p => p.tool?.kind) ?? [];
   for (const { tool: { kind } } of parts) {
-    references++;
-    book.kinds.add(kind);
     if (!tools.has(kind)) tools.set(kind, { count: 0, layouts: new Set(), uses: new Map() });
     const tool = tools.get(kind);
     tool.count++;
-    tool.layouts.add(item.activity.layout);
+    tool.layouts.add(layout);
     if (!tool.uses.has(book)) tool.uses.set(book, item.zone);
   }
 }
@@ -75,7 +92,6 @@ for (const file of files.filter(f => f.includes('/数学/') && f.endsWith('/stag
   }
 }
 if (!books.size || !painters.size) throw Error('请检查讲稿仓目录和舞台画法入口');
-const shared = [...tools.values()].filter(t => t.uses.size > 1).length;
 const used = new Set(scenes.map(s => s.renderer));
 const label = b => b.label + ' (' + b.source.slice(0, 8) + ')';
 const table = (title, headers, rows) => {
@@ -85,20 +101,25 @@ const table = (title, headers, rows) => {
 };
 console.log('# 数学教具与语文动景清单\n');
 console.log('按讲稿仓工作区内已跟踪文件统计，基于提交 `' + git('rev-parse', '--short', 'HEAD').trim() + '`。按完整原件指纹区分册，表中显示前八位。');
-console.log('\n数学小问的 `activity.parts[].tool.kind` 有 ' + tools.size + ' 个不同名称，共引用 ' + references +
-  ' 次。其中 ' + shared + ' 个名称跨册出现。同名工具要再核对布局和参数。无此字段的题也计入题稿总数。');
 console.log('\n动景 ' + scenes.length + ' 份，引用 ' + used.size + ' 种画法。登记 ' + painters.size +
   ' 种，缺少对应实现的动景 ' + scenes.filter(s => !s.file).length + ' 份。');
-table('逐册统计', ['课本', '题稿', '带工具字段的数学题', '工具名', '动景'],
-  [...books.values()].map(b => [label(b), b.questions, b.typed, b.kinds.size, b.scenes]));
-table('未使用工具字段的数学题', ['课本', '布局', '题数'],
+table('逐册统计', ['课本', '题稿', '逐问数学题', '动景'],
+  [...books.values()].map(b => [label(b), b.questions, sheets.get(b)?.questions ?? 0, b.scenes]));
+const rows = [...sheets].map(([book, s]) => [label(book), s.questions, s.parts, s.papers, s.rows, s.cells,
+  s.guides.size, s.answers.size, s.judges.size]);
+const totals = key => [...sheets.values()].reduce((n, row) => n + row[key], 0);
+const unique = key => new Set([...sheets.values()].flatMap(row => [...row[key]])).size;
+rows.push(['合计（程序按编号去重）', totals('questions'), totals('parts'), totals('papers'), totals('rows'), totals('cells'),
+  unique('guides'), unique('answers'), unique('judges')]);
+table('逐问数学题与随书答卷', ['课本', '题稿', '小问', '答卷', '作答行', '答格', '教具编号数', '作答程序数', '判据程序数'], rows);
+table('其他数学布局', ['课本', '布局', '题数'],
   [...books.values()].flatMap(b => [...b.layouts].map(([layout, count]) => [label(b), layout, count])));
 console.log('\n按各题主编排共引用 ' + scripted.size + ' 个独立教具，' +
   [...scripted.values()].reduce((n, t) => n + t.count, 0) + ' 个跟学入口。试做栏统计声明的用途。');
 table('数学随书脚本', ['教具', '接口', '跟学', '试做', '各册示例题号'],
   [...scripted].sort(([a], [b]) => a.localeCompare(b)).map(([id, tool]) => [id, tool.api, tool.count, tool.trials,
     [...tool.uses].map(([b, zone]) => label(b) + ' ' + zone).join('、')]));
-table('数学公开题面', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
+table('其他布局的数学公开题面', ['工具名', '布局', '小问引用', '册数', '各册示例题号'],
   [...tools].sort((a,b) => b[1].uses.size - a[1].uses.size || b[1].count - a[1].count)
     .map(([name,t]) => [name, [...t.layouts].join('、'), t.count, t.uses.size,
       [...t.uses].map(([b,id]) => label(b) + ' ' + id + (selections[b.source]?.includes(name) ? '（随书）' : '')).join('、')]));

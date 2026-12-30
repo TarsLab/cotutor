@@ -3,9 +3,8 @@
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
 import { packAnswerMinimum } from '../../schema/book-answer.ts';
-import { DRAWING_MIN_VERSION } from '../../schema/math-drawing.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
-import { TEACHING_TOOL_MIN_VERSION, TEACHING_TOOL_V2_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
+import { TEACHING_TOOL_V2_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { guideAudioObjects } from '../../memory/textbook-guide-audio.ts';
@@ -28,29 +27,20 @@ export function checkGuideRelease(pack: ZonePack, declaredMinimum?: string) {
     const t = q.prose?.task;
     return t?.kind === 'order' || t?.kind === 'write' && t.blanks.some(b => b.as) || t?.kind === 'oral' && t.seal === '查过' || !!q.children?.some(hasNewTask);
   };
-  let drawings = false, api = 0;
+  let hasGuideTool = false;
   function check(q: PackedZone) {
     const activity = q.teacher?.activity;
-    if (activity?.layout === 'mathLesson') for (const part of activity.parts) {
-      const ref = part.instrument ?? (part.tool.kind === 'instrument' ? part.tool.ref : undefined);
-      if (!ref) continue;
-      if (!math) throw Error(q.id + ' 随书教具须用于逐问数学题');
-      api = Math.max(api, ref.api);
-    }
+    if (!math && activity?.layout === 'mathLesson') throw Error(q.id + ' 随书答卷须用于逐问数学题');
     if (q.explanation?.follow?.entries.some(e => e.kind === 'lesson' && e.stage?.instrument)) {
       if (!math || !activity || activity.layout === 'mathLesson') throw Error(q.id + ' 跟学教具与题面不符');
-      api = 2;
-    }
-    if (q.explanation?.follow?.drawings) {
-      if (!math || q.teacher?.activity?.layout !== 'mathLesson') throw Error(q.id + ' 教具画法缺少逐问题面');
-      drawings = true;
+      hasGuideTool = true;
     }
     q.children?.forEach(check);
   }
   for (const page of content.pages) page.zones.forEach(check);
   const audio = guideAudioObjects(content);
-  const minimum = packAnswerMinimum([pack]) ?? (api === 2 ? TEACHING_TOOL_V2_MIN_VERSION : api === 1 ? TEACHING_TOOL_MIN_VERSION
-    : drawings ? DRAWING_MIN_VERSION : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
+  const minimum = packAnswerMinimum([pack]) ?? (hasGuideTool ? TEACHING_TOOL_V2_MIN_VERSION
+    : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6'
     : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : GUIDE_MIN_VERSION);
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
@@ -71,11 +61,11 @@ function checkLessons(content: ZonePack['content'], { rows, interactive }: Retur
     ({ ...q, label: q.id, children: children?.map(unpack) });
   for (const [zone, plan] of rows) {
     if (plan.layout !== 'mathLesson') continue;
-    for (const part of plan.parts) for (const read of part.sheet?.reads ?? []) {
+    for (const part of plan.parts) for (const read of part.sheet.reads ?? []) {
       if (!read.zone) continue;
       const other = rows.get(read.zone);
       const from = other?.layout === 'mathLesson' && other.parts.filter(p => p.blanks.length)[read.row];
-      if (read.zone === zone || !from || !from.sheet?.share?.length || !content.lessons.some(l =>
+      if (read.zone === zone || !from || !from.sheet.share?.length || !content.lessons.some(l =>
         [plan.page, other!.page].every(n => n >= l.pages[0] && n <= l.pages[1])))
         throw Error(zone + ' 的共享记录须在同课内由指定来源授权');
     }

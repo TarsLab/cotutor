@@ -18,7 +18,7 @@ import type { Props } from './book-instrument-paper.tsx';
 
 function snapshot(input: Props | undefined, part: MathPart, group: number): SheetInput {
   if (!input) {
-    if (!part.sheet?.scratch || part.blanks.length) throw Error('缺少独立草稿入口');
+    if (!part.sheet.scratch || part.blanks.length) throw Error('缺少独立草稿入口');
     return {
       api: 3, v: 1, params: part.sheet.params, prompt: part.prompt, year: new Date().getFullYear(),
       blanks: [], group: 0, count: 1, ink: [], crop: false, trial: false, draft: false, listen: false,
@@ -26,13 +26,13 @@ function snapshot(input: Props | undefined, part: MathPart, group: number): Shee
     };
   }
   const { sheet, tool, prompt, blanks } = part;
-  if (!sheet?.id || tool.kind !== 'instrument') throw Error('缺少作答入口');
+  if (!sheet.id) throw Error('缺少作答入口');
   // 同一本书里按题稿双向声明借用已写记录。没有声明共享的格、手写格、草稿和批改结果均不传。
   const references = sheet.reads?.flatMap(({ row, zone }) => {
     const plan = zone ? mathLessonPlan(zone) : input.plan;
     const from = plan?.parts.filter(p => p.blanks.length)[row];
-    const share = from?.sheet?.share;
-    if (!plan || !from?.sheet || !share?.length || from === part || !zone && row >= group) return [];
+    const share = from?.sheet.share;
+    if (!plan || !from || !share?.length || from === part || !zone && row >= group) return [];
     const ink = plan.groups[row].map((id, i) => share.includes(i) ? input.at(plan.page + '.' + id) : null);
     return [{ row, zone, params: from.sheet.params, ink }];
   });
@@ -59,7 +59,7 @@ function useSurface(part: MathPart, start: number, group: number, input?: Props)
   const frame = out?.key === key ? out.frame : undefined;
   useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
   useLayoutEffect(() => {
-    const id = slot === 'answer' ? part.sheet?.id : part.sheet?.scratch?.id;
+    const id = slot === 'answer' ? part.sheet.id : part.sheet.scratch?.id;
     if (!scope || !id) return;
     const abort = new AbortController(), { signal } = abort;
     const queue: SheetEvent[] = [];
@@ -154,7 +154,6 @@ export function SheetRow({ input, part, group }: { input: Props; part: MathPart;
   const start = input.plan.starts[input.plan.parts.indexOf(part)];
   const { frame, styles, prefix, refs, emit } = useSurface(part, start, group, input);
   const { disabled, voice, zone } = input;
-  const spec = part.tool.kind === 'instrument' && part.tool.ref;
   return <section className="bk-paper-row" data-group={group} data-sheet-root={prefix}
     data-sheet-ready={!!frame || undefined} style={{ isolation: 'isolate', contain: 'paint' }}>
     {styles && <style>{styles}</style>}
@@ -163,7 +162,7 @@ export function SheetRow({ input, part, group }: { input: Props; part: MathPart;
       field: i => input.field(group, i), draft: () => input.draft(group),
       listen: <SheetListen {...{ zone, start, voice, disabled }}/>,
       crop: part.crop && <PaperCrop crop={input.crop} sy={input.sy} box={part.crop} label={part.prompt}/>,
-      trial: spec && <InstrumentHost {...{ spec, start, part, disabled, voice }} mode="paper"/>,
+      trial: <InstrumentHost spec={part.tool.ref} {...{ start, part, disabled, voice }} mode="paper"/>,
     })}
   </section>;
 }

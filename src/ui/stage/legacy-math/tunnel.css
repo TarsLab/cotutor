@@ -1,7 +1,0 @@
-/* 两侧按钮每次跳过一个区间，拖动条可以停在区间内比较车头车尾。 */
-.bk-tunnel { width: min(100%,32rem); display: grid; margin: .4rem auto; text-align: center; gap: .35rem; }
-.bk-tunnel svg { width: 100%; }
-.bk-tunnel div { display: flex; gap: .4rem; align-items: center; }
-.bk-tunnel input { flex: 1; min-width: 0; height: 40px; width: 100%; accent-color: #116358; }
-.bk-tunnel button { padding: 0 8px; min-height: 44px; color: #145f62; border: 2px solid #98c1be; background: white; font: inherit; border-radius: 8px; }
-.bk-tunnel button:disabled { opacity: .55; }

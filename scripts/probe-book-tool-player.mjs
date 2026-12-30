@@ -64,9 +64,18 @@ const trialSource = `({picture,part,event,state,params}) => {
   const n = (state.n || 0) + Number(event.type === 'click');
   return {state:{n},tree:['button',{onClick:'again'},'再试'+n]};
 }`;
+const sheetSource = `({blanks,ink,trial,event}) => {
+  const pick = event?.type === 'click' ? Number(event.target.slice(4)) : 0;
+  const selected = pick || ink[0]?.[0]?.[0]?.[0];
+  return {v:1, state:{}, tree:{tag:'fragment', children:[
+    ...(trial ? [{tag:'trial'}] : []),
+    ...blanks[0].choices.map((label,i)=>({tag:'button',attrs:{'aria-pressed':selected===i+1},
+      events:{click:'pick'+(i+1)},children:[label]}))]},
+    ...(pick && {edits:[{cell:0,ink:[[[pick,0]]]}]})};
+}`;
 const { outputFiles } = await build({
   plugins: [{name: 'load-check', setup(b) {
-    b.onLoad({ filter: /(?:book-(?:instrument-paper|lesson-picture|sheet-row)|legacy-math\/(?:lesson-picture|paper|controls\/\w+))\.tsx$/ }, async ({path}) => ({
+    b.onLoad({ filter: /book-(?:instrument-paper|lesson-picture|sheet-row)\.tsx$/ }, async ({path}) => ({
       loader: 'tsx', contents: await readFile(path, 'utf8') + '\n(globalThis.panels ??= []).push(' + JSON.stringify(path.split('/').at(-1)) + ')',
     }));
   }}],
@@ -83,78 +92,46 @@ const { outputFiles } = await build({
     const spec = { api:1,id:'synthetic',slot:'main',modes:['guide','paper'],params:{length:42},stateVersion:1 };
     const treeSpec = {...spec, api:2,id:'tree-synthetic',slot:'frame'};
     const picture = {tool:{count:5},graph:{name:'sample'},piece:3};
-    const part = {tool:picture.tool,prompt:'test'};
+    const part = {tool:{kind:'instrument',ref:treeSpec},prompt:'test',sheet:{v:1,params:{tool:picture.tool}}};
     const noop = () => {};
     const voice = { subscribe: () => noop, isPaused: () => false, prepare: noop, pause: noop, stop: noop, unlock: noop,
       after(ms,done){ done(); return noop; }, speak: async () => {} };
-    window.lesson = (kind, legacy = false) => {
+    window.lesson = withTool => {
       const ref = {...treeSpec, id:'lesson-synthetic', modes:['guide']};
-      const ordinary = kind === 'objects';
-      const tool = kind === 'studyMap' ? {kind,topic:'月',rows:[{name:'日'}]} :
-        kind === 'dayClock' ? {kind,view:{mode:'span',task:'作息'}} : {kind,view:{mode:'arrange',tryYear:'今年'}};
-      const picture = ordinary ? {kind,item:'fish',groups:2,each:2,unit:'条'} : {kind:'mathLesson',tool,instrument:ref};
+      const picture = {kind:'objects',item:'fish',groups:2,each:2,unit:'条'};
       const done = {caption:'结束', speech:'再看一遍', phase:'show', demo:['已完成']};
-      const start = ordinary ? 16 : 17;
+      const start = 16;
       const entry = action => ({
-        kind:'lesson', title:'合成试题', stage:{picture,...(ordinary && !legacy && {instrument:ref}),
+        kind:'lesson', title:'合成试题', stage:{picture,...(withTool && {instrument:ref}),
           beats: action ? [{step:0, action:{gesture:'tap',from:[200,160]}},{step:1}] : [{step:1}]},
         frames:action ? [{caption:'开始', speech:'请点这里', phase:'show'},done] : [done],
       });
-      const script = {entries:ordinary ? [entry(false),entry(true)] : [entry(false)]};
-      const plan = {layout:ordinary?'objects':'mathLesson',starts:ordinary?[15,start]:[start],
-        parts:[{tool,instrument:ref,blanks:[]}], heading:'图示',groups:[]};
+      const script = {entries:[entry(false),entry(true)]};
+      const plan = {layout:'objects',starts:[15,start],heading:'图示',groups:[]};
       bindBookActivities(()=>({trial:plan}));
       root.render(<BookResources query="b=sample&generation=rev&page=8&id=trial">
-        <LessonGuide key={kind+legacy} voice={voice} zone="trial" start={start} past={ordinary?[15]:[]}
+        <LessonGuide key={String(withTool)} voice={voice} zone="trial" start={start} past={[15]}
           script={script} onClose={()=>{throw Error('意外收起')}} onReview={noop} onProgress={noop}/>
       </BookResources>);
     };
     const choice = {kind:'choice',label:'选一项',choices:['左','右']};
-    const rows = [
-      {tool:{kind:'tiles'},instrument:{...treeSpec,modes:['guide']},blanks:[]},
-      {tool:{kind:'stickTriangle'},instrument:treeSpec,blanks:[choice]},
-      {tool:{kind:'tiles'},instrument:{...treeSpec,modes:['guide']},blanks:[{...choice,many:true}]},
-      {tool:{kind:'instrument',ref:treeSpec},blanks:[choice]},
-      {tool:{kind:'decimalShift'},instrument:treeSpec,blanks:[{kind:'decimalKeys',mode:'原样',label:'填数'}]},
-    ];
-    const plan = {layout:'mathLesson',parts:rows.map((r,i)=>({...r,prompt:'练习'+i})),starts:[17,18,19,20,21]};
+    const rows = [false,true,false,true,true].map((trial,i)=>({
+      prompt:'练习'+i, lines:1, tool:{kind:'instrument',ref:trial?treeSpec:{...treeSpec,modes:['guide']}},
+      blanks:i?[choice]:[], sheet:{v:1,params:{},...(i && {id:'sheet-test'})},
+    }));
+    const plan = {layout:'mathLesson',parts:rows,starts:[17,18,19,20,21],groups:[['a'],['b'],['c'],['d']],page:9};
     function Mixed() {
       const module = usePaperModule(plan);
       const [ink,set] = useState({});
       window.answers = ink;
-      return module && <module.MathLessonPaper plan={plan} zone="9-1" groups={[[1],[2],[3],[4]]} disabled={false}
-        at={id=>ink[id]??[]} change={(id,data)=>set({...ink,[id]:data})}/>;
+      return module && <module.MathLessonPaper plan={plan} zone="9-1" groups={plan.groups} disabled={false}
+        at={id=>ink[id]??[]} change={(id,data)=>set(prev=>({...prev,[id]:data}))}/>;
     }
     window.mixed = () => root.render(<BookResources query="b=sample&generation=rev&page=9&id=mixed"><Mixed/></BookResources>);
-    // 模拟带普通选项的混排卷。在另一卷追加分数上下格时只需再取一件能力。
-    const calc = { tool:{kind:'tiles'}, prompt:'输入', blanks:[{kind:'longDigits',label:'长数'}] };
-    const ratio = { tool:{kind:'fraction',asks:['top','bottom']}, prompt:'分数',
-      blanks:['分子','分母'].map(label=>({kind:'digits',label})) };
-    // 同一张卷保留旧试做、旧图上连线和新版配对。旧连线不受新版一一配对的交卷限制。
-    const rods = { tool:{kind:'stickTriangle',lengths:[3,4,5]},prompt:'试摆',blanks:[choice] };
-    const dots = ['甲','乙','丙','丁'].map((name,i)=>({name,x:i%2?600:200,y:i<2?80:260}));
-    const graph = {dots,split:2,label:'连线'};
-    const network = {tool:{kind:'tiles'},prompt:'连一连',blanks:[{...graph,kind:'links',rule:'match',unique:true}]};
-    const match = {...network,instrument:{...treeSpec,modes:['guide']},answer:{version:1,
-      slots:[{...graph,name:'line',codec:'links@1'}],views:[{kind:'links',bind:['line']}]}};
-    const sheets = [[plan.parts[2],calc],[ratio,calc],[rods,network,match]].map(parts=>({
-      layout:'mathLesson',parts,starts:parts.map((_,i)=>i)}));
-    function Sheet({index}) {
-      const plan = sheets[index], module = usePaperModule(plan);
-      const [ink,set] = useState({});
-      window.answers = ink;
-      if (!module) return null;
-      const groups = index === 2 ? [['a'],['b'],['c']] : index ? [['a','b'],['c']] : [['a'],['c']];
-      window.checked = [...module.paperFields(plan,groups).checks.keys()];
-      return <module.MathLessonPaper plan={plan} zone="9-2" groups={groups}
-        field={(g,i)=><span data-digit={i}/>} disabled={false} at={id=>ink[id]??[]}
-        change={(id,data)=>set({...ink,[id]:data})}/>;
-    }
-    window.sheet = index => root.render(<Sheet key={index} index={index}/>);
     window.events = [];
     const send = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (data) { events.push(data.input.event.type);
-      if (data.input.picture?.kind === 'objects' && data.input.event.finished) window.finished = true;
+    Worker.prototype.postMessage = function (data) { events.push(data.input.event?.type);
+      if (data.input.picture?.kind === 'objects' && data.input.event?.finished) window.finished = true;
       return send.call(this,data); };
     window.openTool = (mode, start = 3, fraction = 0, step = 2) => {
       const tool = <InstrumentHost spec={start >= 12 ? treeSpec : spec}
@@ -188,7 +165,7 @@ try {
     const starts = q.get('starts')?.split(',').map(Number);
     const n = starts?.[0] ?? Number(q.get('start'));
     if (n === 7) return route.fulfill({ status: 403 });
-    const code = n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
+    const code = q.get('mode') === 'answer' ? sheetSource : n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
       n >= 12 ? treeSource : n === 8 ? '()=>({state:{},shapes:[{kind:"html"}]})' : n === 9 ? '()=>{for(;;){}}' : source;
     const sha256 = createHash('sha256').update(code).digest('hex');
     const json = { sha256, bytes: Buffer.byteLength(code), ...(starts
@@ -295,76 +272,36 @@ try {
   await Promise.all([page.waitForRequest('**/program-failure'), open('paper', 14)]);
   await text.waitFor({state:'detached'});
   assert.deepEqual(reports, [{ ticket: 'ticket-8' }, { ticket: 'ticket-14' }]);
-  const lesson = (kind, legacy = false) => page.evaluate(([k,l]) => window.lesson(k,l), [kind,legacy]);
-  await lesson('objects');
+  const lesson = withTool => page.evaluate(flag => window.lesson(flag), withTool);
+  await lesson(true);
   await page.getByText('objects/0/-1/false/').waitFor();
   await page.locator('.bk-roll-past').getByText('objects/1/-1/false/已完成').waitFor();
   await page.getByRole('button', { name: '请点这里' }).press('Enter');
   await page.locator('.bk-roll-current').getByText('objects/1/-1/false/已完成').waitFor();
   assert.equal(await page.evaluate(() => window.finished), true);
-  for (const [kind, title] of [['studyMap','画我的知识图'],['dayClock','试排一天的作息'],['almanac','排一排今年的月历']]) {
-    await lesson(kind);
-    await page.getByText(kind+'/1/1').waitFor();
-    await page.getByText(title,{ exact:true }).click();
-    const draft = page.getByRole('dialog', { name: title });
-    await draft.waitFor();
-    if (kind === 'studyMap') await draft.getByRole('button', { name: '手写' }).click();
-    if (kind === 'dayClock') await draft.getByRole('button', { name: '记一行' }).click();
-    if (kind === 'almanac') await draft.getByLabel('月份').selectOption('3');
-    await draft.getByRole('button',{name:'回讲解'}).click();
-    await draft.waitFor({state:'hidden'});
-    await page.getByText(kind+'/1/1').waitFor();
-  }
   await page.evaluate(() => window.mixed());
-  await page.waitForFunction(() => document.querySelectorAll('[data-instrument-trial] button').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('[data-sheet-ready]').length === 4 &&
+    document.querySelectorAll('[data-instrument-trial] button').length === 3);
   const row = i => page.locator('[data-group="'+i+'"]');
   await row(0).getByRole('button', {name:'左'}).click();
-  await row(1).getByRole('button', {name:'左'}).click();
   await row(1).getByRole('button', {name:'右'}).click();
+  await row(1).locator('[aria-pressed="true"]').waitFor();
   await row(0).getByRole('button', {name:'再试0'}).click();
   await row(0).getByText('再试1').waitFor();
-  assert.equal(await row(1).locator('[aria-pressed="true"]').count(), 2);
-  assert.deepEqual(await page.evaluate(() => window.answers), { 1:[[[1,0]]], 2:[[[1,0]],[[2,0]]] });
-  assert.deepEqual(calls.filter(x => x.id === 'mixed').map(x => x.starts), ['18,20,21']);
+  assert.deepEqual(await page.evaluate(() => window.answers), { a:[[[1,0]]], b:[[[2,0]]] });
   assert.equal(await row(2).getByText('再试0').count(), 1);
-  await row(3).locator('[data-paper-cell]').first().click();
-  await row(3).getByRole('button', {name:'3',exact:true}).click();
-  assert.ok(await page.evaluate(() => window.answers[4]?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','paper.tsx']);
-  await page.evaluate(() => window.sheet(0));
-  await row(1).getByRole('button', {name:'7',exact:true}).click();
-  await row(0).getByRole('button', {name:'右'}).click();
-  assert.ok(await page.evaluate(() => window.answers.c?.length && window.answers.a?.length));
-  assert.deepEqual(await page.evaluate(() => window.panels), ['book-instrument-paper.tsx','paper.tsx','calculator.tsx']);
-  await page.evaluate(() => window.sheet(1));
-  await row(0).locator('.bk-math-pair').waitFor();
-  assert.equal(await row(0).locator('[data-digit]').count(), 2);
-  assert.deepEqual(await page.evaluate(() => window.answers), {});
-  assert.deepEqual(await page.evaluate(() => window.panels.splice(0)), ['book-instrument-paper.tsx','paper.tsx','calculator.tsx','pairs.tsx']);
-  await page.evaluate(() => window.sheet(2));
-  await row(0).getByRole('button', {name:'试摆小棒'}).click();
-  await row(0).getByRole('button', {name:'往中间转'}).click();
-  assert.equal(await row(0).getByRole('slider').inputValue(),'100');
-  assert.deepEqual(await page.evaluate(() => window.answers), {});
-  assert.deepEqual(await page.evaluate(() => window.checked), ['c']);
-  for (const n of [1,2]) {
-    const points = row(n).locator('[data-link-index]');
-    await points.first().click();
-    await points.nth(2).click();
-  }
-  assert.deepEqual(await page.evaluate(() => Object.keys(window.answers).sort()), ['b','c']);
-  assert.deepEqual(await page.evaluate(() => window.panels.splice(0).sort()), ['links.tsx','match.tsx','trials.tsx']);
-  await page.evaluate(() => window.sheet(1));
-  await row(0).locator('.bk-math-pair').waitFor();
-  assert.deepEqual(await page.evaluate(() => [window.checked,window.answers,window.panels]), [[],{},[]]);
+  const requests = mode => calls.filter(x => x.id === 'mixed' && x.mode === mode);
+  assert.deepEqual(requests('answer').map(x => x.starts), ['18,19,20,21']);
+  assert.deepEqual(requests('paper').flatMap(x => (x.starts || x.start).split(',')).sort(), ['18','20','21']);
+  assert.deepEqual(await page.evaluate(() => window.panels.splice(0).sort()), ['book-instrument-paper.tsx','book-sheet-row.tsx']);
   const oldCount = calls.length;
-  await lesson('objects', true);
+  await lesson(false);
   await page.locator('.bk-roll-current .bk-page-action').waitFor();
   assert.equal(calls.length, oldCount);
   assert.equal(await art.count(), 0);
   assert.deepEqual(await page.evaluate(() => window.panels), ['book-lesson-picture.tsx']);
   assert.deepEqual(failures, []);
-  console.log(engine, '两版教具跟学、回拖、试做、点选、回看、草稿、混排答格、兼容加载、复用、撤权、非法帧和超时通过');
+  console.log(engine, '两版教具跟学、回拖、试做、点选、回看、随书答卷与试做隔离、按需加载、复用、撤权、非法帧和超时通过');
 } finally {
   await browser.close();
 }

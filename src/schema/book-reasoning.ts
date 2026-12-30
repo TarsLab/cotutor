@@ -11,7 +11,7 @@ import { sortingLayouts } from './book-sorting-tasks.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { productRows } from './book-connections.ts';
-import type { GuideActivity } from './book-activity-source.ts';
+import type { GuideActivity, LayoutActivity } from './book-activity-source.ts';
 
 export const tasks = ['relay', 'pairs', 'fingers', 'intervals', 'pose', 'compare', 'price', 'patterns', 'transfer'] as const;
 export type ReasoningTask = typeof tasks[number];
@@ -147,7 +147,7 @@ export const assignments: Record<ReasoningTask, Assignment> = {
 };
 
 // 只有配了“打勾或留空”单选的原框才是数学答格。自评、观察记录和没编讲稿的框仍可自由画。
-export function printedTick(plan: GuideActivity | undefined, id: string) {
+export function printedTick(plan: LayoutActivity | undefined, id: string) {
   if (plan?.layout !== 'mathLesson' || !plan.printed.includes(id)) return false;
   const slot = plan.groups.flat().indexOf(id);
   return slot >= 0 && plan.parts.some((part, i) => {
@@ -158,25 +158,25 @@ export function printedTick(plan: GuideActivity | undefined, id: string) {
 }
 
 // 编者量出的算式横线没有印刷格型。孩子端已去掉量图来源，和课本画布一样按空格定位。
-export function answerRegion(r: ZoneRegion, kid = false, plan?: GuideActivity) {
+export function answerRegion(r: ZoneRegion, kid = false, plan?: LayoutActivity) {
   if (r.kind === 'tick') return printedTick(plan, r.id);
   return r.kind === 'write' && (r.cell === 'blank' || r.cell === 'table' ||
     (!r.cell && !r.tian && (kid || r.src === 'measured')));
 }
 
 // 逐问教具和分到子表格的自评记录按整棵题区找格子，制包与孩子端用同一范围。
-export function nestedCells(p:GuideActivity) {
+export function nestedCells(p:LayoutActivity) {
   return p.layout==='mathLesson' || p.layout==='relations' && p.model.kind==='reflection' && !!p.notes;
 }
 
 /** 实测长度和自己观察的景物只在书上记。对照题区要算上这些格，启用交卷和分配评分凭据时要排除。 */
-export function pageCellNames(p: GuideActivity) {
+export function pageCellNames(p: LayoutActivity) {
   const ids = printedCells(p);
   return 'notes' in p && p.notes ? ids.concat(p.notes) : ids;
 }
 
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
-export function printedCells(p: GuideActivity) {
+export function printedCells(p: LayoutActivity) {
   if (p.layout === 'mathLesson') return p.printed;
   if (p.extra) return [];
   if (p.layout === 'explore') {

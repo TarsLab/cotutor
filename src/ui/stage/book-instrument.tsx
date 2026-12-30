@@ -22,7 +22,8 @@ type Props = { spec: TeachingToolRef; mode: Mode; start: number; step?: number; 
 export function frameTool(frame?: LessonFrame) {
   if (!frame) return;
   const p = frame.picture;
-  return p.kind === 'mathLesson' ? p.instrument ?? (p.tool.kind === 'instrument' ? p.tool.ref : undefined) : frame.instrument;
+  if (p.kind !== 'mathLesson') return frame.instrument;
+  return p.instrument ? p.instrument : p.tool.ref;
 }
 
 // 逐问数学只公开作图参数。其他讲解的图本身就是完整的公开题面，-1 表示尚未碰到第一件物品。

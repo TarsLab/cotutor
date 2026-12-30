@@ -7,9 +7,7 @@ import {
   arrayLayout, arraySlot, berryX, columnX, columnY, gateX, lotusX, objectX, petalPoint, sourceX, trayPitch, trayX, triangle, weekY,
 } from './book-lesson-geometry.ts';
 export * from './book-lesson-geometry.ts';
-import { mathRevealed } from './book-lesson-reveal.ts';
 import type { MathPicture } from './book-lesson-part.ts';
-import { mathDrawing } from './legacy-math/lesson.ts';
 import { exploreSteps, type ExplorePicture } from './book-explore-steps.ts';
 import type { PagePart, SquarePhase } from './book-squares.ts';
 import { cardLines, machineTerms, missingTerm } from './book-division.ts';
@@ -74,7 +72,6 @@ export type LessonPicture =
   | ({ kind: 'objects'; item: 'cake'; material: CakeMaterial } & CakeDiagram);
 
 export interface LessonFrame {
-  drawing?: import('./math-drawing.ts').MathDrawing;
   instrument?: import('./book-teaching-tool.ts').TeachingToolRef;
   step: number;
   phase: SquarePhase;
@@ -266,11 +263,8 @@ function dotFacts(rows: number, cols: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
-  if (relation?.layout === 'mathLesson') {
-    const p = relation.parts[relation.starts.indexOf(part.start)];
-    const drawing = lessonDrawing(part.zone, part.start);
-    return drawing ? mathRevealed(p, part.cells, step, drawing.frames.length - 1) : [];
-  }
+  // 随书小问由编排逐拍给出揭晓的格，缺少编排时不能自行推断。
+  if (relation?.layout === 'mathLesson') return [];
   if (relation?.layout === 'explore') {
     const tool = relation.parts[relation.starts.indexOf(part.start)].tool;
     if (tool.kind === 'divide' && tool.mode === 'column') {
@@ -397,7 +391,7 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
   if (i < 0) return;
   switch (plan.layout) {
     // 通用教具由随题的 stage 提供完整节拍，不补推演出来的动作或示范。
-    case 'mathLesson': return plan.parts[i].instrument || plan.parts[i].tool.kind === 'instrument' ? undefined : mathDrawing(plan.parts[i]);
+    case 'mathLesson': return;
     case 'explore': return exploreSteps(plan.parts[i].tool);
     case 'lengthLesson': return distanceLayoutSteps(plan, i);
     case 'campus': return campusLayoutSteps(plan, i);

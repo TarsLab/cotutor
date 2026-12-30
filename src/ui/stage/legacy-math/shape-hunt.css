@@ -1,8 +1,0 @@
-/* 顶点可以在图上直接点，也能用下面的大字母键。 */
-.bk-hunt { width:min(100%,630px); text-align:center; margin:.6em auto; color:#365965; }
-.bk-hunt svg { display:block; width:100%; margin:.22em auto; touch-action:manipulation; }
-.bk-hunt .bk-math-options button,.bk-hunt>button { border-radius:10px; border:2px solid #96b8bf; min-width:44px;
-  min-height:44px; background:#fff; color:#163954; padding:.12em .35em; font:inherit; touch-action:manipulation; }
-.bk-hunt .bk-math-options button[aria-pressed=true] { color:white; background:#076f6a; border-color:#076f6a; }
-.bk-hunt>button { font-size:.86em; margin:.3em auto; }
-.bk-hunt .bk-math-options { gap:6px; margin-top:.38em; }

@@ -1,4 +1,4 @@
-/** 逐问讲稿、随书答卷和旧稿共用的单行文字与答格。这里不加载任何题型。 */
+/** 逐问讲稿与随书答卷共用的单行文字与答格。 */
 import { z } from 'zod';
 
 export const mathLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);

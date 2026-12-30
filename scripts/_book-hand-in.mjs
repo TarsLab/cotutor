@@ -34,6 +34,12 @@ async function checkPaper(page, zone, request, grade) {
   }
   assert.ok(paper?.image?.startsWith('data:image/jpeg;base64,'), zone + ' 缺少整题交卷图');
   const jpeg = Buffer.from(paper.image.split(',')[1], 'base64');
+  // capturePaper 对超过 96 格的长卷按长边取样。单列排版时改查实际格宽和格高。
+  const long = paper.fields.length > 96;
+  if (long) {
+    assert.ok(jpeg.length >= 2 && jpeg.length <= 2 * 1024 * 1024, zone + ' 交卷图大小超出范围');
+    assert.equal(jpeg.readUInt16BE(jpeg.length - 2), 0xffd9, zone + ' 交卷图缺少 JPEG 结束标记');
+  }
   const run = runs.get(page);
   const rows = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id));
   const groups = rows.filter(row => row.some(id => ids.includes(id)));
@@ -55,7 +61,9 @@ async function checkPaper(page, zone, request, grade) {
     writeFileSync(join(run.out, name + '.json'), JSON.stringify({ fields: paper.fields, ids, groups: open }) + '\n');
   }
   const img = await loadImage(jpeg);
-  assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
+  const complete = long ? Math.max(img.width, img.height) === 3072 && Math.min(img.width, img.height) >= 32
+    : img.width >= 600 && img.height > 100;
+  assert.ok(complete, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
   const fields = rows.flat();
   assert.ok(groups.length && ids.every(id => fields.includes(id)));
   if (zone === '74-1.3' || zone === '85-1') {
@@ -156,6 +164,8 @@ async function checkPaper(page, zone, request, grade) {
     const [l, t, r, b] = box;
     assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');
     const w = (r - l) * img.width / 1000, h = (b - t) * img.height / 1000;
+    // paper-pen.ts 的标准笔宽占格子短边的 4.5%，长卷上每格至少能容纳一像素的笔画。
+    if (long) assert.ok(Math.min(w, h) >= Math.ceil(1 / .045), cell + ' 交卷图书写区过小 ' + w + '×' + h);
     if (zone === '66-3') {
       // 卷面没有量尺按钮的底色，正在量的那条边的名字也要能在格子左侧读到。
       const side = inkCount(l * img.width / 1000 - 1.5 * w, t * img.height / 1000 + .1 * h, 1.4 * w, .8 * h);

@@ -20,7 +20,7 @@ import { guideProgramReceipt } from '../src/memory/textbook-guide-programs.ts';
 import { readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
 import { memberCompatible } from '../src/schema/member.ts';
-import { programPublicKey } from '../src/schema/program-patch.ts';
+import { programPublicKey } from '../src/schema/guide-programs.ts';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const questions = release => release.units.flatMap(u => u.parts.questions);

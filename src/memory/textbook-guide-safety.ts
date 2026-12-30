@@ -7,34 +7,29 @@ import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { Workspace } from '../schema/index.ts';
-import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
-import { verifyProgramPatch } from '../schema/program-patch.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { generationHash, hash } from './textbook-update.ts';
 import { guideProgramsComplete } from './textbook-guide-programs.ts';
 import { readZoneBook } from './textbook-zones.ts';
 
-const kindSchema = z.enum(['book', 'page', 'program']);
-export type GuideKind = z.infer<typeof kindSchema>;
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const GuideRestoreSchema = z.strictObject({
-  v: z.literal(1), source: digest, kind: kindSchema, revision: z.int().positive(),
+  v: z.literal(1), source: digest, kind: z.literal('book'), revision: z.int().positive(),
   previous: z.uuid(), original: digest, applied: digest, editable: digest,
-  previousKind: z.literal('program').optional(),
-}).refine(r => !r.previousKind || r.kind === 'book' && r.source === MATH_2B_SOURCE, '只有二下整册可接续第 61 页试点');
+});
 export const guideRestoreFile = '.guide-restore';
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
-function marker(root: string, revision: number, kind: GuideKind) {
+function marker(root: string, revision: number) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw Error('无效的讲稿修订');
-  return join(root, '.blocked-' + kindSchema.parse(kind) + '-' + revision);
+  return join(root, '.blocked-book-' + revision);
 }
-export async function isGuideBlocked(root: string, revision: number, kind: GuideKind) {
-  try { await lstat(marker(root, revision, kind)); return true; }
+export async function isGuideBlocked(root: string, revision: number) {
+  try { await lstat(marker(root, revision)); return true; }
   catch (e) { if (missing(e)) return false; throw e; }
 }
-export async function blockGuideRevision(root: string, revision: number, kind: GuideKind) {
-  try { await writeFile(marker(root, revision, kind), '', { flag: 'wx' }); }
+export async function blockGuideRevision(root: string, revision: number) {
+  try { await writeFile(marker(root, revision), '', { flag: 'wx' }); }
   catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
 }
 
@@ -46,8 +41,8 @@ async function editableStamp(dir: string) {
   return hash(JSON.stringify(pairs));
 }
 
-export async function prepareGuideRestore(active: string, target: string, source: string, revision: number, kind: GuideKind, previousKind?: 'program') {
-  const data = GuideRestoreSchema.parse({ v: 1, source, revision, kind, previousKind, previous: basename(active),
+export async function prepareGuideRestore(active: string, target: string, source: string, revision: number) {
+  const data = GuideRestoreSchema.parse({ v: 1, source, revision, kind: 'book', previous: basename(active),
     original: await generationHash(active), applied: await generationHash(target), editable: await editableStamp(target) });
   await writeFile(join(target, guideRestoreFile), JSON.stringify(data), { flag: 'wx' });
 }
@@ -59,16 +54,10 @@ async function proof(dir: string, source: string) {
   if (value.source === source) return value;
 }
 
-async function revisionOf(dir: string, source: string, kind: GuideKind) {
-  if (kind === 'program') {
-    const manifest = JSON.parse(await readFile(join(dir, '.program.json'), 'utf8'));
-    const checked = verifyProgramPatch(await readFile(join(dir, '.program.zones.json')), manifest);
-    return checked.source === source ? checked.revision : undefined;
-  }
+async function revisionOf(dir: string, source: string) {
   const pack = (await readZoneBook(dir))?.pack;
   if (!pack?.commit || pack.sha256 !== source || !pack.units?.length || !pack.digest) return;
-  const page = pack.units.length === 1 && pack.units[0].id === 'math-2a-p76';
-  return page === (kind === 'page') ? pack.revision : undefined;
+  return pack.revision;
 }
 
 async function validFile(file: string, expected: string) {
@@ -101,7 +90,7 @@ export async function guideGenerationComplete(objects: string, dir: string) {
 }
 
 type Failure = {
-  active: string; kind: GuideKind; revision: number;
+  active: string; revision: number;
   withdrawn?: number[]; current?: () => Promise<boolean>;
 };
 
@@ -116,33 +105,31 @@ export async function recoverGuide(ws: Workspace, source: string, failure?: Fail
     let info = await proof(active, source);
     if (failure) {
       if (failure.current && !await failure.current() || failure.withdrawn && !failure.withdrawn.includes(failure.revision)) return false;
-      if (info ? info.kind !== failure.kind || info.revision !== failure.revision :
-          await revisionOf(active, source, failure.kind) !== failure.revision) return false;
+      if (info ? info.revision !== failure.revision :
+          await revisionOf(active, source) !== failure.revision) return false;
       // 当前版最后写。这样中途退出也不会因漏记更早的撤回而退到另一份坏稿。
-      for (const n of failure.withdrawn ?? []) if (n !== failure.revision) await blockGuideRevision(root, n, failure.kind);
+      for (const n of failure.withdrawn ?? []) if (n !== failure.revision) await blockGuideRevision(root, n);
       // 手校只阻止自动换走页面，已确认撤回的程序仍须立即停用。
-      if (failure.withdrawn) await blockGuideRevision(root, failure.revision, failure.kind);
+      if (failure.withdrawn) await blockGuideRevision(root, failure.revision);
     }
     if (!info) {
-      if (failure && !failure.withdrawn) await blockGuideRevision(root, failure.revision, failure.kind);
+      if (failure && !failure.withdrawn) await blockGuideRevision(root, failure.revision);
       return false;
     }
-    const { revision, kind, editable } = info;
-    const blocked = await isGuideBlocked(root, revision, kind);
+    const { revision, editable } = info;
+    const blocked = await isGuideBlocked(root, revision);
     if (resumeOnly && !blocked || await editableStamp(active) !== editable) return false;
     if (!failure && !blocked &&
         await generationHash(active) === info.applied && await guideGenerationComplete(objects, active)) return false;
-    if (!blocked) await blockGuideRevision(root, revision, kind);
+    if (!blocked) await blockGuideRevision(root, revision);
     const visited = new Set([basename(active)]);
     while (info && !visited.has(info.previous)) {
       const name: string = info.previous, prior: string = join(root, '.packages', name);
       visited.add(name);
       if (!(await lstat(prior).catch(e => { if (!missing(e)) throw e; }))?.isDirectory() || await generationHash(prior) !== info.original) return false;
-      // 两种发布序列独立编号、独立停用。只能沿写入时明确记录的整册 → 试点边界回查。
-      const priorKind: GuideKind = info.previousKind ?? info.kind;
-      const previous = await revisionOf(prior, source, priorKind);
-      if (!previous || priorKind === info.kind && previous >= info.revision) return false;
-      if (!await isGuideBlocked(root, previous, priorKind) && await guideGenerationComplete(objects, prior)) {
+      const previous = await revisionOf(prior, source);
+      if (!previous || previous >= info.revision) return false;
+      if (!await isGuideBlocked(root, previous) && await guideGenerationComplete(objects, prior)) {
         const temp = join(root, '.' + randomUUID() + '.tmp');
         try {
           await writeFile(temp, name, { flag: 'wx' });
@@ -153,7 +140,7 @@ export async function recoverGuide(ws: Workspace, source: string, failure?: Fail
         return true;
       }
       info = await proof(prior, source);
-      if (info && (info.revision !== previous || info.kind !== priorKind)) return false;
+      if (info && info.revision !== previous) return false;
     }
     return false;
   });

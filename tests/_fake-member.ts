@@ -3,7 +3,6 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { MemberDownload, MemberItem } from '../src/schema/member.ts';
-import type { ProgramPatch } from '../src/schema/program-patch.ts';
 import type { MemberTextbook, ZoneRelease } from '../src/schema/zone-pack.ts';
 
 export async function fakeMember() {
@@ -38,7 +37,7 @@ export async function fakeMember() {
     res.end(path === state.corrupt ? '坏' : content[path]);
   });
   const objectUrl = await listen(objects);
-  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; locked?: boolean; preview?: unknown; program?: ProgramPatch } = { books: [] };
+  const textbooks: { books: MemberTextbook[]; release?: Omit<ZoneRelease, 'url'>; legacy?: boolean; locked?: boolean; preview?: unknown } = { books: [] };
   function manifest(): MemberDownload {
     const files = Object.entries(content).map(([path, data]) => ({
       path, size: Buffer.byteLength(data), sha256: 'sha256:' + createHash('sha256').update(data).digest('hex'), url: objectUrl + '/' + encodeURIComponent(path),
@@ -78,12 +77,6 @@ export async function fakeMember() {
     if (/^\/v1\/textbooks\/[a-f0-9]{64}\/preview$/.test(q.url))
       return textbooks.preview ? send(textbooks.preview) : send({ reason: 'preview_missing' }, 404);
     if (q.url.startsWith('/v1/guides/')) return textbooks.locked ? send({ reason: 'book_not_owned' }, 403) : send({ reason: 'guide_missing' }, 404);
-    if (q.url.startsWith('/v1/programs/')) {
-      if (textbooks.locked) return send({ reason: 'book_not_owned' }, 403);
-      if (!textbooks.program) return send({ reason: 'program_missing' }, 404);
-      return send(new URL(q.url, url).searchParams.get('check') === '1' ? textbooks.program :
-        { ...textbooks.program, url: objectUrl + '/program.zones.json' });
-    }
     if (q.url.startsWith('/v1/zones/')) {
       return textbooks.release ? send({ ...textbooks.release, url: objectUrl + '/basic.zones.json' }) : send({ reason:'missing' },404);
     }

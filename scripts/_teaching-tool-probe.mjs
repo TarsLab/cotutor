@@ -47,7 +47,7 @@ export async function check([, pdf, input, updated], keys) {
   const home = probeDir('cotutor-member-probe-');
   let cloud, service;
   try {
-    cloud = await bookMember(home, resolve(input), undefined, keys, undefined, source, proof);
+    cloud = await bookMember(home, resolve(input), undefined, keys, source, proof);
     if (proof) console.log('已从提交重建首版', commit);
     service = await pageService(probeDir('cotutor-probe-tools-'), {
       mathTextbook: resolve(pdf), textbookPreset: false, member: { home, url: cloud.base }, autoGuides: true,

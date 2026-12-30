@@ -1,13 +1,12 @@
 /**
  * 会员讲稿空闲清理。只沿当前代可核验的更新记录向前找，不按目录时间猜测孤儿。
  * 有效代、前两代、这次服务打开过的代和换下未满 30 天的代都留着。录音按册共享，
- * 必须先收集所有保留代的引用，才能删除旧代独占的对象。回退转盘与基础分块另有自己的记录。
+ * 必须先收集所有保留代的引用，才能删除旧代独占的对象。基础分块另有自己的回退记录。
  */
 import { lstat, readFile, readdir, rmdir, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { walkZones, zoneFile, ZoneFileSchema, type Workspace, type ZonePage } from '../schema/index.ts';
-import { MATH_2B_SOURCE, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, retireGuideGeneration, withGuideObjects, withZoneWrite } from './textbook-disk.ts';
 import { guideGenerationComplete, GuideRestoreSchema, guideRestoreFile as receipt, isGuideBlocked } from './textbook-guide-safety.ts';
 import { generationHash, hash } from './textbook-update.ts';
@@ -65,11 +64,8 @@ async function generation(dir: string, source: string) {
   const proof = update ? GuideRestoreSchema.parse(JSON.parse(await readFile(join(dir, receipt), 'utf8'))) : undefined;
   const stamp = await generationHash(dir);
   if (proof) {
-    if (proof.kind === 'program' || !pack.commit || !pack.units?.length || proof.source !== source ||
+    if (!pack.commit || !pack.units?.length || proof.source !== source ||
         proof.revision !== pack.revision || proof.applied !== stamp) return;
-    const page = pack.units.some(u => u.id === 'math-2a-p76');
-    if (page !== (proof.kind === 'page') || page && (source !== SQUARES_SOURCE || pack.units.length !== 1 ||
-        Object.keys(meta.pages).length !== 1 || meta.pages['76']?.pdf !== 81)) return;
   }
   return { dir, objects, files, proof, stamp, revision: pack.revision };
 }
@@ -95,7 +91,6 @@ async function sweep(root: string, objects: string, source: string, now: number)
     if (!prior) break; // 上次清理过的更老一代
     if (prior.stamp !== head.proof.original || prior.revision >= head.revision) return;
     if (!prior.proof) break;
-    if (prior.proof.kind !== head.proof.kind) return;
     if (++depth <= 2) backups.push(prior);
     else if ((await lstat(join(head.dir, receipt))).mtimeMs < now - grace) expired.push(prior);
     else expired.length = 0;
@@ -105,7 +100,7 @@ async function sweep(root: string, objects: string, source: string, now: number)
   // 连续两代都有问题时，第三代可能是仅剩的可用版本。
   let safe = false;
   for (const prior of backups) {
-    if (prior.proof && !await isGuideBlocked(root, prior.revision, prior.proof.kind) &&
+    if (prior.proof && !await isGuideBlocked(root, prior.revision) &&
         await guideGenerationComplete(objects, prior.dir)) {
       safe = true;
       break;
@@ -135,7 +130,7 @@ async function sweep(root: string, objects: string, source: string, now: number)
 
 /** 工作区和安装目录必须都在本机。只在对象锁、册锁都就绪后判断引用关系，异常由调用方留待下轮。 */
 export async function cleanupGuideHistory(ws: Workspace, source: string, now = Date.now()) {
-  if (ws.sandbox || source === MATH_2B_SOURCE || !digest.safeParse(source).success) return;
+  if (ws.sandbox || !digest.safeParse(source).success) return;
   const root = installedZonesDir(ws.root, source), objects = guideObjectsDir(ws.root, source);
   const locks = join(dirname(root), '.locks');
   for (const dir of [ws.root, dirname(root), root, join(root, '.packages'), dirname(objects), objects]) {

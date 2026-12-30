@@ -128,7 +128,7 @@ async function call(t: Target, path: string, body?: unknown, token?: string) {
       const url = new URL(path, t.base);
       if (parsed.success) {
         const { source, extractor, revision, withdrawn } = parsed.data;
-        if (['guides', 'page-guides', 'programs'].some(type => url.pathname === '/v1/' + type + '/v4/' + extractor + '/' + source + '.json') &&
+        if (url.pathname === '/v1/guides/v4/' + extractor + '/' + source + '.json' &&
             url.searchParams.get('current') === String(revision)) throw new GuideWithdrawn(withdrawn);
       }
     }

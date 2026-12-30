@@ -53,8 +53,7 @@ export async function sceneService(temp, pdf, body, media) {
   for (const name of ['scripts', 'src', 'package.json']) cpSync(join(root, name), join(copy, name), { recursive: true });
   const path = join(copy, 'src/schema/guide-programs.ts');
   const local = publicKey.export({ type: 'spki', format: 'pem' });
-  writeFileSync(path, readFileSync(path, 'utf8').replace("import { programPublicKey } from './program-patch.ts';",
-    "import { createPublicKey } from 'node:crypto';\nconst programPublicKey = createPublicKey(" + JSON.stringify(local) + ");"));
+  writeFileSync(path, readFileSync(path, 'utf8').replace(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/, local.trim()));
   const load = name => import(pathToFileURL(join(copy, name)));
   const { pageService } = await load('scripts/_page-service.mjs');
   const { installZonePack } = await load('src/memory/textbook-install.ts');

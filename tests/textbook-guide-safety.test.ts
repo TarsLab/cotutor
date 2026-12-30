@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guideAudioSample } from './_guide-audio.ts';
 import type { Workspace, ZonePage } from '../src/schema/index.ts';
-import { MATH_2B_SOURCE, SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
+import { SQUARES_SOURCE as source } from '../src/schema/book-squares.ts';
 import { checkGuideFiles } from '../src/app/http/guide-recovery.ts';
 import { maintainGuides } from '../src/app/member/guide-updates.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir } from '../src/memory/textbook-disk.ts';
@@ -19,7 +19,7 @@ const root = await mkdtemp(join(tmpdir(), 'guide-safety-')), ws = { root } as Wo
 const base = installedZonesDir(root, source), objects = guideObjectsDir(root, source), audio = join(objects, 'audio');
 const pointer = join(base, '.current'), sample = guideAudioSample();
 const active = () => activeZoneDir(base);
-const blocked = (revision: number) => isGuideBlocked(base, revision, 'page');
+const blocked = (revision: number) => isGuideBlocked(base, revision);
 async function install(revision: number) {
   const previous = await active(), id = randomUUID(), dir = join(base, '.packages', id);
   const script = structuredClone(sample.script), clip = script.audio!.clips[0];
@@ -35,13 +35,13 @@ async function install(revision: number) {
   await indexQuestions(root, source, dir, [page]);
   const question = join(objects, 'questions', hash(JSON.stringify(script)) + '.json');
   const pack = { sha256: source, revision, digest: hash(id), commit: 'f'.repeat(40),
-    units: [{ id: 'math-2a-p76', title: '第76页三图', sha256: hash(id) }] };
+    units: [{ id: 'multiplication', title: '第76页三图', sha256: hash(id) }] };
   const meta = join(dir, 'book.json');
   await writeFile(meta, JSON.stringify({ ...await readZoneBook(dir), pack }));
   await writeFile(join(dir, '.index.json'), '{}');
-  if (previous !== base) await prepareGuideRestore(previous, dir, source, revision, 'page');
+  if (previous !== base) await prepareGuideRestore(previous, dir, source, revision);
   await writeFile(pointer, id);
-  return { dir, mp3, bytes, question, meta, failure: { active: dir, kind: 'page' as const, revision, withdrawn: [revision] } };
+  return { dir, mp3, bytes, question, meta, failure: { active: dir, revision, withdrawn: [revision] } };
 }
 
 try {
@@ -49,20 +49,20 @@ try {
   for (const [id, bytes] of sample.objects) await writeFile(join(audio, id + '.mp3'), bytes);
   const first = await install(1), second = await install(2);
   const receipt = JSON.parse(await readFile(join(second.dir, '.guide-restore'), 'utf8'));
-  const crossing = { ...receipt, previousKind: 'program' };
-  assert.equal(GuideRestoreSchema.safeParse(crossing).success, false);
-  assert.equal(GuideRestoreSchema.safeParse({ ...crossing, kind: 'book' }).success, false);
-  assert.equal(GuideRestoreSchema.safeParse({ ...crossing, source: MATH_2B_SOURCE }).success, false);
-  assert.equal(GuideRestoreSchema.safeParse({ ...crossing, source: MATH_2B_SOURCE, kind: 'book' }).success, true);
+  assert.equal(GuideRestoreSchema.safeParse(receipt).success, true);
+  for (const kind of ['page', 'program']) {
+    assert.equal(GuideRestoreSchema.safeParse({ ...receipt, kind }).success, false);
+    assert.equal(GuideRestoreSchema.safeParse({ ...receipt, previousKind: kind }).success, false);
+  }
   assert.equal(await recoverGuide(ws, source), false);
   assert.equal(await recoverGuide(ws, source, { ...second.failure, current: async () => false }), false);
-  assert.equal(await recoverGuide(ws, source, { ...second.failure, kind: 'book' }), false);
+  assert.equal(await recoverGuide(ws, source, { ...second.failure, revision: 3, withdrawn: [3] }), false);
   assert.equal(await recoverGuide(ws, source, first.failure), false);
   assert.equal(await blocked(2), false);
-  await blockGuideRevision(base, 2, 'page');
+  await blockGuideRevision(base, 2);
   await maintainGuides(ws);
   assert.equal(await active(), first.dir, '隔离落盘后中断，离线启动完成切换');
-  assert.equal(await isGuideBlocked(base, 2, 'book'), false);
+  assert.equal(await blocked(2), true);
   const third = await install(3);
   await writeFile(third.mp3, Buffer.alloc(third.bytes.length));
   await maintainGuides(ws, () => false);

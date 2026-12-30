@@ -5,7 +5,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Workspace } from '../../schema/index.ts';
-import { MATH_2B_SOURCE } from '../../schema/book-squares.ts';
 import { activeZoneDir, installedZonesDir } from '../../memory/textbook-disk.ts';
 import { recoverGuide } from '../../memory/textbook-guide-safety.ts';
 
@@ -22,9 +21,9 @@ export function checkGuideFiles(ws: Workspace, source: string) {
   return done;
 }
 
-type Verified = { active: string; revision: number; book?: { source: string; zone: string } };
+type Verified = { active: string; revision: number; source: string; zone: string };
 type Ticket = Verified & { root: string; expires: number };
-const position = (t: Ticket) => JSON.stringify([t.root, t.active, t.revision, t.book?.source, t.book?.zone]);
+const position = (t: Ticket) => JSON.stringify([t.root, t.active, t.revision, t.source, t.zone]);
 
 export function programRecovery(now = Date.now, recover = recoverGuide) {
   // 一次开卷就可能发出 46 张票据。首报只记位置和有效期，不能被重开时新发的票据挤掉。
@@ -47,14 +46,14 @@ export function programRecovery(now = Date.now, recover = recoverGuide) {
   }
   return {
     async issue(ws: Workspace, verified: Verified) {
-      if (!await current(ws, verified.active, verified.book?.source ?? MATH_2B_SOURCE)) return;
+      if (!await current(ws, verified.active, verified.source)) return;
       prune();
       return issue(ws, verified);
     },
-    async issueTools(ws: Workspace, { active, revision, source }: Pick<Verified, 'active' | 'revision'> & { source: string }, zones: string[]) {
+    async issueTools(ws: Workspace, { active, revision, source }: Omit<Verified, 'zone'>, zones: string[]) {
       if (!await current(ws, active, source)) return;
       prune();
-      return zones.map(zone => issue(ws, { active, revision, book: { source, zone } }));
+      return zones.map(zone => issue(ws, { active, revision, source, zone }));
     },
     async report(ws: Workspace, key: string) {
       if (ws.sandbox) return;
@@ -70,9 +69,7 @@ export function programRecovery(now = Date.now, recover = recoverGuide) {
       }
       // 先作废这一批票据，两个同时到达的请求不能让同一故障连续回退。
       for (const [id, other] of tickets) if (position(other) === at) tickets.delete(id);
-      await recover(ws, item.book?.source ?? MATH_2B_SOURCE, {
-        active: item.active, kind: item.book ? 'book' : 'program', revision: item.revision,
-      });
+      await recover(ws, item.source, { active: item.active, revision: item.revision });
     },
   };
 }

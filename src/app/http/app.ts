@@ -111,7 +111,6 @@ import { learnedRoute } from './learned.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import type { Zone } from '../../schema/zones.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { verifiedProgramPatch } from '../../memory/textbook-program-patch.ts';
 import { toolStarts } from '../../schema/book-teaching-tool.ts';
 import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
@@ -430,7 +429,7 @@ async function bookResources(ws: Workspace, index: LessonBook['index'], pages: n
   if (!active || !source || !generationId(index)) return;
   const release = await installedResourceRefs(active, pages).catch(() => { void checkGuideFiles(ws, source); });
   if (release?.source === source && release.resources &&
-      !await isGuideBlocked(installedZonesDir(ws.root, source), release.revision, 'book')) return release.resources;
+      !await isGuideBlocked(installedZonesDir(ws.root, source), release.revision)) return release.resources;
 }
 
 /** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
@@ -658,7 +657,7 @@ export interface RouteClient {
 // 课本页也能动用这台电脑的会员登录，和会员页共用 PIN、同源及 JSON 请求检查。
 function isMemberRequest({ pathname, searchParams }: URL) {
   return pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/') ||
-    pathname.startsWith('/api/parent/books/program-') || pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
+    pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
 }
 
 /** who:请求是谁发的(createHandler 按来源地址与 cookie 算);直接调 route 的测试与 CLI 缺省 local = 本机免密 */
@@ -1265,7 +1264,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (matches.length !== 1 || (mode !== 'guide' && matches[0].teacher?.activity?.layout !== 'mathLesson')) return missing;
       const entry = await readTeachingTool(guideObjectsDir(ws.root, source), active, source,
         { page, zone: matches[0], start: starts, slot, mode }).catch(() => { void checkGuideFiles(ws, source); });
-      if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book') || !await enabled()) return missing;
+      if (!entry || await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision) || !await enabled()) return missing;
       const tickets = await programHealth.issueTools(ws, { active, revision: entry.revision, source },
         starts.map(start => JSON.stringify([page, id, start, slot, mode])));
       const access = starts.length === 1 ? { programTicket: tickets?.[0] } :
@@ -1310,17 +1309,16 @@ export async function route(method: string, path: string, ctx: AppContext, body?
               activity.parts.some(part => part.work?.program && !part.work.program.bundle)) {
             const entry = await readGuideProgram(guideObjectsDir(ws.root, source), active, source, page, zone)
               .catch(() => { void checkGuideFiles(ws, source); });
-            if (entry && !await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision, 'book')) {
-              const programTicket = await programHealth.issue(ws, { active, revision: entry.revision, book: { source, zone: id } });
+            if (entry && !await isGuideBlocked(installedZonesDir(ws.root, source), entry.revision)) {
+              const programTicket = await programHealth.issue(ws, { active, revision: entry.revision, source, zone: id });
               return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs: [entry.program],
                 ...(programTicket && { programTicket }) } };
             }
           }
-          const verified = !ws.sandbox && matching && await verifiedProgramPatch(index, page, zone);
-          if (ws.sandbox || verified) {
+          // 开发沙盒允许试用内嵌程序。普通家庭只从已验签的整册清单按题取程序。
+          if (ws.sandbox && matching) {
             const programs = activity.parts.flatMap(p => p.work?.program ?? []);
-            const programTicket = verified && await programHealth.issue(ws, verified);
-            return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs, ...(programTicket && { programTicket }) } };
+            return { status: 200, cacheControl: 'no-store', json: { ...explanation, programs } };
           }
         }
       }
@@ -1679,7 +1677,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const model = '/api/parent/books/guides?' + new URLSearchParams({ file: url.searchParams.get('file') ?? '', lesson: url.searchParams.get('lesson') ?? '' });
       return { status: 200, html: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>随书讲稿</title><link rel="stylesheet" href="/stage/guide-review.css"><div id="root" data-model="${esc(model)}"></div><script type="module" src="/stage/guide-review.js"></script></html>` };
     }
-    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload, body);
+    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;
     const blr = await bailianRoute(method, p, ctx, body, who); if (blr) return blr;

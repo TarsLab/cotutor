@@ -17,7 +17,6 @@ import { withdrawGuide } from '../../cotutor-member/scripts/beta-withdraw-guide.
 import beta from '../../cotutor-member/cloudfunctions/cotutor-beta/index.js';
 import policy from '../../cotutor-member/cloudfunctions/cotutor-beta/guide-withdrawals.js';
 import guides from '../../cotutor-member/cloudfunctions/cotutor-beta/guides.js';
-import programs from '../../cotutor-member/cloudfunctions/cotutor-beta/programs.js';
 import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 
 // 用同一批源稿重建旧交付格式。旧版只带完整单元，没有逐题和录音文件表。
@@ -38,8 +37,7 @@ async function publishFormer(bucket, commit) {
   return release;
 }
 
-export async function bookMember(home, dir, previous, localKeyPair, trial, source = trial?.source ?? SQUARES_SOURCE, proof) {
-  if (trial) programs.checked(trial);
+export async function bookMember(home, dir, previous, localKeyPair, source = SQUARES_SOURCE, proof) {
   const bucket = memoryGuideBucket();
   const publish = async (path, origin) => {
     const book = await prepareBookGuide(path, origin?.commit ?? 'd'.repeat(40), origin, localKeyPair);
@@ -55,7 +53,6 @@ export async function bookMember(home, dir, previous, localKeyPair, trial, sourc
   const stub = 'https://' + env + '.api.tcloudbasegateway.com/v1/storages/object/sign/cotutor-beta/';
   const sign = new Map(), batches = [], downloads = [], checks = [];
   let base, owned = false, corrupt, interrupted;
-  const entitlements = trial ? [programs.entitlement] : [];
   bucket.createSignedUrls = async (paths, seconds) => {
     assert.equal(seconds, 900);
     assert.ok(paths.length && paths.length <= 50);
@@ -73,11 +70,10 @@ export async function bookMember(home, dir, previous, localKeyPair, trial, sourc
       async rpc(action, args) {
         assert.equal(action, 'me');
         assert.ok(args.token === guides.digest(token));
-        return { status: 200, books: owned ? [...entitlements, guides.bookNames.get(source)] : entitlements };
+        return { status: 200, books: owned ? [guides.bookNames.get(source)] : [] };
       },
       async record() {},
       async gradeAudio() { return null; }, // 本探针只上架随书资源，没有独立的年级字词音库。
-      programManifest: async () => trial,
       withdrawals: (...args) => policy.withdrawals(bucket, ...args),
       guides: guides.reader(bucket, localKeyPair?.publicKey),
       async signGuides(release) {
@@ -145,7 +141,7 @@ export async function bookMember(home, dir, previous, localKeyPair, trial, sourc
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    const older = first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : trial ? '0.6.8' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
+    const older = first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : previous ? '0.6.0' : first.programs ? '0.6.7' : '0.6.6';
     assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');

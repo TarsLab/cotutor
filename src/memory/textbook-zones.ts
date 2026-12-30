@@ -6,7 +6,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, walkZones, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
-import { MATH_2B_SOURCE } from '../schema/book-squares.ts';
 import { activeZoneDir, generationId, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 export { vaultZonesDir } from './textbook-disk.ts';
 import { layoutOf } from './textbook-index.ts';
@@ -237,9 +236,6 @@ export async function bookZones(textbooksDir: string, cacheDir: string, index: B
   if (wanted ? wanted.every(n => v.pages[n]) : index.pages.every(p => v.pages[p.n])) return { rules: {}, vault: v.pages, problems };
   if (dir === root && !readOnly) return { rules: await ruleZonesOf(cacheDir, index), vault: v.pages, problems };
   // 局部交付的包也先读已有的课。pickZones 首次选到缺页的一课才需要这份默认分块。
-  // 单题试点沿用整册目录。其余页尚未装齐时，只把本地合成的第 61 页叠在这一课的规则底页上。
-  const patched = immutable && index.sha256 === MATH_2B_SOURCE && v.pages[66] &&
-    await stat(join(dir, '.program.json')).then(s => s.isFile(), () => false);
   return {
     vault: v.pages, problems,
     get rules() {
@@ -248,7 +244,7 @@ export async function bookZones(textbooksDir: string, cacheDir: string, index: B
         rules = Object.fromEntries(ruleZones(index).map(p => [p.page, p]));
         partialRules.set(index, rules);
       }
-      return patched ? { ...rules, 66: v.pages[66] } : rules;
+      return rules;
     },
   };
 }

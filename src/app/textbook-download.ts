@@ -3,10 +3,9 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type GuideRelease, type MemberTextbook, type Workspace } from '../schema/index.ts';
-import { bookSelection, enabledBookFiles } from './textbook-shelf.ts';
+import { bookSelection } from './textbook-shelf.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
-import { type GuideUpdateGuard, installPage76Trial, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
-import { SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { type GuideUpdateGuard, basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
@@ -231,46 +230,11 @@ async function downloadUnits(ws: Workspace, release: GuideRelease, receive = gui
 export async function downloadGuideUnits(ws: Workspace, release: GuideRelease, guard?: GuideUpdateGuard,
   sign?: Parameters<typeof guideFiles>[1]) {
   return withGuideObjects(ws.root, release.source, async () => {
-    if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'book')) throw new Error('这版讲稿已停用。');
+    if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision)) throw new Error('这版讲稿已停用。');
     verifyGuidePrograms(release);
     const receive = guideFiles(release, sign, guard?.proceed);
     const combined = await downloadUnits(ws, release, receive);
     checkGuideRelease(combined, release.minCotutor);
     return installZonePack(ws, JSON.stringify(combined), undefined, release, receive, guard);
-  });
-}
-
-// 未发版的逐题播放器只在验收入口声明此能力。正常会员目录和整册下载仍用 PACKAGE_VERSION。
-export const page76Version = '0.6.7';
-
-/** 只从会员会话取得签名清单。默认取最新，验收时可在空白家庭指定起始修订。 */
-export async function requestPage76Trial(ws: Workspace, file: string, revision?: number) {
-  const pdf = await bookFile(ws.paths.textbooks, file);
-  if (!pdf || (await pdfIdentity(pdf)).sha256 !== SQUARES_SOURCE)
-    throw new Error('请先匹配第 76 页试点使用的人教数学二上原件');
-  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1))
-    throw new Error('第 76 页试点修订号不符');
-  if (!(await enabledBookFiles(ws)).has(file)) throw new Error('请先把这册课本设为在学或摆到孩子首页。');
-  const session = await memberSession(page76Version);
-  const key = zoneCatalogPath(SQUARES_SOURCE, BOOK_INDEX_VERSION);
-  const result = GuideReleaseSchema.safeParse(await session.pageGuideRelease(key, revision));
-  if (!result.success || revision !== undefined && result.data.revision !== revision)
-    throw new Error('第 76 页试点清单或修订号不符');
-  return result.data;
-}
-
-/** 仅供二上第 76 页会员试点，独立授权。与整册共用下载、原包还原和逐句录音校验。 */
-export async function downloadPage76Trial(ws: Workspace, release: GuideRelease, guard?: GuideUpdateGuard) {
-  const [unit] = release.units;
-  if (release.delivery || release.title !== '数学二上第76页试点' || release.source !== SQUARES_SOURCE || release.extractor !== BOOK_INDEX_VERSION ||
-      release.minCotutor !== page76Version || release.units.length !== 1 || unit.id !== 'math-2a-p76' ||
-      unit.title !== '第76页三图' || unit.parts?.revision !== release.revision || unit.parts.questions.length !== 5 ||
-      unit.parts.questions.some(q => q.page !== 81 || !/^76-1\.[1-5]$/.test(q.zone)) || !release.audio)
-    throw new Error('第 76 页试点清单与原件或播放器不符');
-  return withGuideObjects(ws.root, release.source, async () => {
-    if (await isGuideBlocked(installedZonesDir(ws.root, release.source), release.revision, 'page')) throw new Error('这版讲稿已停用。');
-    const receive = guideFiles(release, undefined, guard?.proceed);
-    const pack = await downloadUnits(ws, release, receive);
-    return installPage76Trial(ws, pack, release, receive, guard);
   });
 }

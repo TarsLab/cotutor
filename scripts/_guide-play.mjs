@@ -1,4 +1,4 @@
-/** 数学讲稿试点与整册验收共享。Chromium 禁网，静音加速播放本地声音，逐段等真实结束事件。 */
+/** 数学讲稿与整册验收共享。Chromium 禁网，静音加速播放本地声音，逐段等真实结束事件。 */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';

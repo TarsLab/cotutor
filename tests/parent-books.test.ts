@@ -142,6 +142,10 @@ try {
   assert.equal((await result()).gradeAudio, null, '同名不同原件不显示已审配音');
   const page = await (await fetch(origin + '/parent/books')).text();
   assert(page.includes('已审配音') && page.includes("path('grade-audio', b.file)") && page.includes('从会员同步'));
+  for (const action of ['program-check', 'program-install', 'program-rollback']) {
+    assert.ok(!page.includes(action), '家长课本页不显示单题发行操作');
+    assert.equal((await api('POST', action, file)).status, 405, '不能绕过整册交付操作单题包');
+  }
   const audioPath = base + '/grade-audio?file=' + encodeURIComponent(file);
   for (const action of [audioPath, base + '/fetch?source=member&file=' + encodeURIComponent(file)]) {
     assert.equal((await route('POST', action, ctx, {}, 'anon')).status, 403, '未设 PIN 时会员操作只限本机');

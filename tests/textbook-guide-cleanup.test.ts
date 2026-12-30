@@ -16,7 +16,7 @@ import { indexQuestions } from '../src/memory/textbook-questions.ts';
 import { readZoneBook, writeZonePages } from '../src/memory/textbook-zones.ts';
 import { hash } from '../src/memory/textbook-update.ts';
 
-for (const [source, kind] of [[SQUARES_SOURCE, 'page'], [hash('原件'), 'book'], [MATH_2B_SOURCE, 'book']] as const) {
+for (const source of [SQUARES_SOURCE, hash('原件'), MATH_2B_SOURCE]) {
   const root = await mkdtemp(join(tmpdir(), 'guide-cleanup-'));
   const books = join(root, '教材'), file = '数学.pdf', sha = 'a'.repeat(16);
   const ws = { root, paths: { textbooks: books } } as Workspace;
@@ -43,11 +43,11 @@ for (const [source, kind] of [[SQUARES_SOURCE, 'page'], [hash('原件'), 'book']
     const raw = JSON.stringify({ unique }), unit = join(objects, hash(raw) + '.zones.json');
     await writeFile(unit, raw);
     const pack = { sha256: source, revision, digest: hash(raw), commit: 'f'.repeat(40),
-      units: [{ id: kind === 'page' ? 'math-2a-p76' : 'math', title: '第76页三图', sha256: hash(raw) }] };
+      units: [{ id: 'math', title: '第76页三图', sha256: hash(raw) }] };
     await writeFile(join(dir, 'book.json'), JSON.stringify({ ...await readZoneBook(dir), pack }));
     await writeFile(join(dir, '.index.json'), JSON.stringify({ sha256: source, index: { sha, v: BOOK_INDEX_VERSION } }));
     if (previous) {
-      await prepareGuideRestore(saved[previous - 1].dir, dir, source, revision, kind);
+      await prepareGuideRestore(saved[previous - 1].dir, dir, source, revision);
     }
     saved.push({ id, dir, question, unit, voice });
     await writeFile(pointer, id);
@@ -64,11 +64,8 @@ for (const [source, kind] of [[SQUARES_SOURCE, 'page'], [hash('原件'), 'book']
     await mkdir(audio, { recursive: true });
     for (const [id, bytes] of original.objects) await writeFile(join(audio, id + '.mp3'), bytes);
     for (let i = 1; i <= 6; i++) await install(i);
-    if (source === MATH_2B_SOURCE) {
-      await sweep();
-      check(2); check(3); // 转盘所在册不参与这次清理
-      continue;
-    }
+    await cleanupGuideHistory({ ...ws, sandbox: { from: root, vault: root, forkedAt: new Date().toISOString() } }, source, later);
+    check(2); check(3);
     await sweep(Date.now());
     check(2); check(3);
     const bad = join(saved[1].dir, '.guide-restore'), receipt = await readFile(bad);
@@ -89,7 +86,7 @@ for (const [source, kind] of [[SQUARES_SOURCE, 'page'], [hash('原件'), 'book']
     check(2);
     await rm(objects);
     await rename(moved, objects);
-    await blockGuideRevision(base, 4, kind);
+    await blockGuideRevision(base, 4);
     const lost = saved[4].voice, archived = lost + '.old';
     await rename(lost, archived);
     await sweep();
@@ -116,8 +113,8 @@ for (const [source, kind] of [[SQUARES_SOURCE, 'page'], [hash('原件'), 'book']
     const shared = original.script.audio!.clips[1].sha256;
     assert.ok(existsSync(join(audio, shared + '.mp3')));
     assert.equal(await readFile(unknown, 'utf8'), '其他录音');
-    if (kind === 'page') {
-      assert.ok(await recoverGuide(ws, source, {active: saved[5].dir, kind, revision: 6}));
+    if (source !== hash('原件')) {
+      assert.ok(await recoverGuide(ws, source, { active: saved[5].dir, revision: 6 }));
       assert.equal(await readFile(pointer, 'utf8'), saved[4].id);
       check(5);
       continue;

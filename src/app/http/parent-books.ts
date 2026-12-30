@@ -2,7 +2,6 @@
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
- * POST /api/parent/books/program-{check,install,rollback}?file：查单题版本、按所选版本安装、按本机令牌回退。
  * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
  * POST /api/parent/books/grade-audio?file：只从会员同步已审字词录音，独立于分块与讲稿。
  * POST /api/parent/books/import：家长选择的分块包，按 PDF 指纹安装。
@@ -12,10 +11,6 @@
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
 import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
-import { MATH_2B_SOURCE } from '../../schema/book-squares.ts';
-import { programPatchStatus } from '../../memory/textbook-program-patch.ts';
-import { programAction } from '../member/program.ts';
-import { MemberRequestError } from '../member/client.ts';
 import { fetchZonePack } from '../textbook-download.ts';
 import { fetchGradeAudio, gradeAudioState } from '../member/grade-audio.ts';
 import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-install.ts';
@@ -193,8 +188,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const gradeAudio = withReport && source ? await gradeAudioState(ws, source).catch(() => null) : null;
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
-  const program = withReport && !meta?.pack?.commit && source === MATH_2B_SOURCE ? await programPatchStatus(ws, source) ?? { revision: 0 } : undefined;
-  return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio, program,
+  return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio,
     ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,
     title: titleOf(file),
@@ -287,7 +281,7 @@ async function chooseBook(ctx: AppContext, path: string, url: URL, file: string)
   await ctx.reload();
 }
 
-export async function parentBooksRoute(method: string, url: URL, ctx: AppContext, req?: IncomingMessage, body?: unknown): Promise<RouteResult> {
+export async function parentBooksRoute(method: string, url: URL, ctx: AppContext, req?: IncomingMessage): Promise<RouteResult> {
   const ws = ctx.ws;
   const path = url.pathname.slice('/api/parent/books'.length);
   const file = url.searchParams.get('file') ?? '';
@@ -351,15 +345,6 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const source = join(ws.paths.textbooks, file);
   const saved = await fileStat(source);
   if (!saved?.isFile() && !saved?.isSymbolicLink()) return missing();
-  if (method === 'POST' && ['/program-check', '/program-install', '/program-rollback'].includes(path)) {
-    const action = path === '/program-check' ? 'check' : path === '/program-install' ? 'install' : 'rollback';
-    try { return ok(await programAction(ws, file, action, body, () => ctx.ws)); }
-    catch (e) {
-      if (e instanceof MemberRequestError) return error(e.status, e.message);
-      return error(e instanceof ZoneInstallConflict ? 409 : 400,
-        e instanceof Error && !('code' in e) && e.name === 'Error' ? e.message : '第 61 页操作未完成，请刷新后重试。');
-    }
-  }
   if (path === '/grade-audio' && method === 'POST') {
     try {
       const { revision, count, downloaded } = await fetchGradeAudio(ws, file, () => ctx.ws);

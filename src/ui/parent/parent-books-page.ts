@@ -312,39 +312,6 @@ function packError(e) {
     h('p', {}, '要保留手改的页面，请在课本中心查看可用的分块更新。'),
     h('a', {class:'btn', href:'/parent/member#textbook-center'}, '前往课本中心'));
 }
-function programLine(b) {
-  const { revision, rollback } = b.program;
-  const post = (action, data = {}) => api('POST', path('program-' + action, b.file), data);
-  const failure = e => modal('program','第 61 页未更新', h('p', {}, memberBookError(e)),
-    e.status === 401 ? h('a', { class: 'btn', href:'/parent/member' }, '前往会员登录') : '');
-  async function change(action, data) {
-    const back = action === 'rollback';
-    modal('program', back ? '正在回退' : '正在安装第 61 页',
-      h('p', {role:'status'}, back ? '正在核对本机备份…' : '正在下载并核对讲稿和录音…'));
-    try {
-      const result = await post(action, data);
-      modal('program', back ? '第 61 页已回退' : '第 61 页已安装',
-        h('p', {}, result.revision ? '第 4 题转盘现为第 ' + result.revision + ' 版，断网也能玩。' : '已恢复安装转盘前的课本。'));
-      await refresh();
-    } catch (e) { failure(e); }
-  }
-  const check = btn('检查第 61 页更新', async () => {
-    modal('program','第 61 页转盘',h('p',{role:'status'},'正在查找会员讲稿…'));
-    try {
-      const info = await post('check');
-      if (info.revision <= revision) {
-        modal('program','第 61 页转盘',h('p',{},'当前为第 ' + revision + ' 版，暂无更新。'));
-        return;
-      }
-      modal('program','第 61 页转盘', h('p',{},'第 ' + info.revision + ' 版 · ' + size(info.bytes) + '，含讲解录音。只更新第 4 题。'),
-        btn('安装第 ' + info.revision + ' 版', () => change('install', {revision:info.revision, sha256:info.sha256}), 'primary'));
-    } catch (e) { failure(e); }
-  });
-  const back = rollback && btn('回退第 61 页', () => change('rollback', {token:rollback.token}));
-  const installed = revision ? '本机第 ' + revision + ' 版。' : '开通试点后可安装第 4 题和录音。';
-  const hint = rollback ? (rollback.revision ? '可离线回退到第 ' + rollback.revision + ' 版。' : '可离线恢复安装前的课本。') : '检查更新只发送原件指纹和兼容版本。';
-  return fileLine('第 61 页转盘', installed + hint, block('actions', check, back));
-}
 function memberBookError(e) {
   return e.body?.error === 'local_only' ? '请在家庭电脑上操作，或先设置家长 PIN。' : e.message;
 }
@@ -687,7 +654,6 @@ function resultPage(b) {
   };
   rows.push(fileLine('按 PDF 指纹查找分块包', (b.gradeAudio ? '从会员获取时也会同步已审配音。' : '只发送原件指纹和兼容版本。') + '手改过的分块可在课本中心对照更新。',
     block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
-  if (b.program) rows.push(programLine(b));
   if (b.rollback) {
     const {source,token,revision} = b.rollback;
     const rollback = btn('回退到第 ' + revision + ' 版',async()=>{

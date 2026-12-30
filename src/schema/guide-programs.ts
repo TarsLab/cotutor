@@ -1,11 +1,14 @@
 /**
  * 整册互动题发布与家庭离线复核共用。签名覆盖原件、修订、按序的单元摘要以及逐题入口与资源。
- * 下载地址与授权会话不参与签名，单题试点和整册使用不同的签名消息前缀。
+ * 下载地址与授权会话不参与签名。公钥随应用发布，仅用于核验整册清单。
  */
-import { verify } from 'node:crypto';
-import { programPublicKey } from './program-patch.ts';
+import { createPublicKey, verify } from 'node:crypto';
 import type { GuideRelease } from './textbook-guides.ts';
 export { GuideProgramSchema } from './textbook-guides.ts';
+
+export const programPublicKey = createPublicKey(`-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA+/dxQrQtBMtNSMVQXq6zuj6mn2dDsOYxi86+iBAoDaY=
+-----END PUBLIC KEY-----`);
 
 export function guideProgramMessage(r: GuideRelease) {
   return Buffer.from(JSON.stringify(['cotutor.guide-programs.v' + r.v, r.source, r.extractor, r.revision, r.commit, r.minCotutor,

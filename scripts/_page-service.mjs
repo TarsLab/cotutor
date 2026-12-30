@@ -23,7 +23,7 @@ export function lessonAt(lessons, page, box) {
 
 export async function pageService(dir, options = {}) {
   const live = options.liveMathBrain || options.liveChineseBrain;
-  if (options.offlineOnly && (live || options.catalog || options.member)) throw new Error('断网探针只支持临时家庭和本机替身');
+  if (options.offlineOnly && (live || options.member)) throw new Error('断网探针只支持临时家庭和本机替身');
   if (live) {
     const math = options.liveMathBrain && options.mathTextbook && !options.liveChineseBrain && !options.chineseTextbook;
     const chinese = options.liveChineseBrain && options.chineseTextbook && !options.liveMathBrain && !options.mathTextbook;
@@ -31,16 +31,14 @@ export async function pageService(dir, options = {}) {
         || options.scienceTextbook || options.textbook || options.homePage || options.tutor)
       throw new Error('真脑验收仅限 --live-brain 指定的数学交题或语文认字课本沙盒');
   }
-  const { catalog, member, ...settings } = options;
+  const { member, ...settings } = options;
   // 只为回环会员模拟跨日使用，真会员验收不能改变自动检查节奏。
   if (options.autoGuides && (!member?.url || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(member.url).hostname)))
     throw new Error('自动更新探针只允许回环会员服务');
-  if (catalog && (live || !options.sandbox || !options.mathTextbook))
-    throw new Error('云端样包只在数学课本试用副本验收');
   // 正式会员路径必须用单独登录的临时 HOME。只让在线子进程使用，离线重启不带任何会员登录。
   const memberHome = member?.home && realpathSync(member.home);
   const localProse = options.autoGuides && options.chineseTextbook && memberHome;
-  if (member && (catalog || live || options.sandbox || !options.mathTextbook && !localProse ||
+  if (member && (live || options.sandbox || !options.mathTextbook && !localProse ||
       memberHome && (dirname(memberHome) !== realpathSync(tmpdir()) || !/^cotutor-member-probe-[A-Za-z0-9]+$/.test(basename(memberHome)))))
     throw new Error('会员探针需要临时家庭和独立的 cotutor-member-probe- 开头的临时 HOME');
   const home = join(dir, 'service');
@@ -64,8 +62,7 @@ export async function pageService(dir, options = {}) {
     if (offline) {
       delete env.COTUTOR_ZONES_URL;
       args.push('', workspace);
-    } else if (catalog) env.COTUTOR_ZONES_URL = catalog;
-    else if (live) args.push(process.env.HOME);
+    } else if (live) args.push(process.env.HOME);
     child = spawn(process.execPath, args, { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
     exit = new Promise(resolve => child.once('exit', resolve));
     const ready = await new Promise((resolve, reject) => {
@@ -115,7 +112,7 @@ export async function pageService(dir, options = {}) {
       setTextbookEnabled: enabled => guideCheckpoint(false, enabled),
     }),
     get offlineFetches() { return offlineFetches; },
-    ...((catalog || member || options.offlineOnly) && {
+    ...((member || options.offlineOnly) && {
       async restartOffline() {
         await stop();
         await start(true);

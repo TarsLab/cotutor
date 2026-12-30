@@ -2,12 +2,12 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
 import { fakeMember } from './_fake-member.ts';
-import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberCompatible, zoneCatalogPath, type ZonePack } from '../src/schema/index.ts';
+import { BOOK_INDEX_VERSION, GuideReleaseSchema, zoneCatalogPath, type ZonePack } from '../src/schema/index.ts';
 import { installedZonesDir, activeZoneDir } from '../src/memory/textbook-disk.ts';
 import { bookIndex, pdfIdentity } from '../src/memory/textbook-pdf.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -273,62 +273,11 @@ try {
   assert.deepEqual(await round(), [], '手校后只查签名修订，不下载新版');
   response = { status: 410, data: { ...withdrawal, revision: 3, withdrawn: [3] } };
   assert.deepEqual(await round(), []);
-  assert.equal(await isGuideBlocked(dir, 3, 'book'), true);
+  assert.equal(await isGuideBlocked(dir, 3), true);
   assert.equal(await activeZoneDir(dir), edited);
   assert.equal((await installedZonePage(dir, 1))?.zones[0].label, '家长手校');
   response = undefined;
   console.log('会员讲稿自动更新、并发去重、失败重试、停服与手校保护通过');
-
-  const pdf = process.env.COTUTOR_TEST_PROGRAM_PDF, folder = process.env.COTUTOR_TEST_PROGRAM_DIR;
-  if (pdf || folder) {
-    assert.ok(pdf && folder);
-    const { record, next: newer } = await import('./_signed-program.ts');
-    const { installProgramPatch, programPatchStatus } = await import('../src/memory/textbook-program-patch.ts');
-    member.state.onObject = undefined;
-    await copyFile(pdf, join(shelf, '数学二年级下册-人教版.pdf'));
-    ws.config.tutors['math-tutor'].shelf = ['数学二年级下册-人教版'];
-    member.textbooks.program = newer;
-    member.content['program.zones.json'] = await readFile(join(folder, 'B.zones.json'));
-    const { PACKAGE_VERSION } = await import('../src/app/cli/skeleton.ts');
-    const full = '/v1/guides/' + zoneCatalogPath(record.source, record.extractor);
-    const canQueryBook = memberCompatible(PACKAGE_VERSION, '0.6.9');
-    function checkBook() {
-      if (!canQueryBook) return;
-      const req = requests.shift()!;
-      assert.ok(new URL(req.url).pathname.endsWith(full));
-      assert.equal(req.headers.get('authorization'), 'Bearer ' + member.token);
-      assert.equal(new URL(req.url).searchParams.has('current'), false, '整册不带试点修订号');
-    }
-    await syncInstalledGuides(ws);
-    checkBook();
-    assert.equal(requests.length, 0, '整册不存在时，自动任务不能首装转盘');
-    await installProgramPatch(ws, await readFile(join(folder, 'A.zones.json')), record);
-    await syncInstalledGuides(ws);
-    checkBook();
-    const path = '/v1/programs/' + zoneCatalogPath(record.source, record.extractor);
-    const [check, sign, file] = requests.map(req => new URL(req.url));
-    assert.ok(check.pathname.endsWith(path) && sign.pathname.endsWith(path));
-    assert.equal(check.searchParams.get('check'), '1');
-    assert.equal(check.searchParams.get('current'), '14');
-    assert.equal(sign.searchParams.has('check'), false);
-    assert.equal(file.pathname, '/program.zones.json');
-    assert.equal(requests[2].headers.has('authorization'), false);
-    assert.equal((await programPatchStatus(ws, record.source))?.revision, 15);
-    globalThis.fetch = async (input, init) => {
-      const req = new Request(input, init), url = new URL(req.url);
-      if (url.pathname.endsWith(full)) {
-        assert.ok(canQueryBook);
-        return Response.json({ reason: 'book_not_owned' }, { status: 403 });
-      }
-      assert.ok(url.pathname.endsWith(path));
-      assert.equal(url.searchParams.get('current'), '15');
-      assert.equal(req.headers.get('authorization'), 'Bearer ' + member.token);
-      return Response.json({ ...withdrawal, source: record.source, revision: 15, withdrawn: [15] }, { status: 410 });
-    };
-    await syncInstalledGuides(ws);
-    assert.equal((await programPatchStatus(ws, record.source))?.revision, 14);
-    console.log('试点家庭从已装转盘自动查询、验签下载和撤回通过');
-  }
 } finally {
   globalThis.fetch = live;
   await member.close();

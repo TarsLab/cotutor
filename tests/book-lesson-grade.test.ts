@@ -15,10 +15,12 @@ import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
 import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareInputs, squareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import { blankSizes, cardAnswer } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
-import { lessonExtras, pageParts, CAKE_QUESTION, decodeOral, encodeOral, pageGroups, pageNumber, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { lessonExtras, pageParts, decodeOral, encodeOral, pageGroups, pageNumber, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { BookPracticePositionSchema, SquareGradeSchema, type PackedZone, type Zone, type ZonePage } from '../src/schema/index.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { check, done } from './_check.ts';
+
+const CAKE_QUESTION = '84.题-79--1-点-3-问题';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(file, 'utf8'));

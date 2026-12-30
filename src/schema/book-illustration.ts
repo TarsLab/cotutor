@@ -21,18 +21,16 @@ export function gridDiagram(zone: string) {
 
 export const illustrationTask = (zone: string) => illustrationPlan(zone)?.task;
 
-// 最早交付的三题用纸书页号作前缀。已保存的笔迹和批改凭据仍要按原键读写。
+// 同页的同类题按题区分开存放，连字符和小问分隔点分别转义。
 export function illustrationInk(zone: string, plan = illustrationPlan(zone)) {
   const page = plan?.page ?? 0;
   const name = zone.replaceAll('-', '--').replaceAll('.', '-点-');
   const stem = page + '.题-' + name + '-';
   const piano = plan?.task === 'keys';
-  const gridStem = zone === '76-1.3' && page === 81 ? '81.76-' : stem;
-  const pianoStem = zone === '76-1.2' && page === 81 ? '81.76-' : stem;
   return {
-    marks: piano ? [pianoStem + '琴键圈画'] : [0, 1, 2].map(i => gridStem + '方格圈画' + i),
-    work: piano ? pianoStem + '琴键算式' : gridStem + '方格演算',
-    question: zone === '79-1.3' && page === 84 ? '84.79-问题' : stem + '问题',
+    marks: piano ? [stem + '琴键圈画'] : [0, 1, 2].map(i => stem + '方格圈画' + i),
+    work: piano ? stem + '琴键算式' : stem + '方格演算',
+    question: stem + '问题',
   };
 }
 

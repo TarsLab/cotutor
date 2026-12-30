@@ -96,7 +96,6 @@ export function paperNotes(zone: string, plan: CompiledActivity | undefined = qu
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。
-export const CAKE_QUESTION = '84.79-问题';
 export function encodeOral(text: string): [number, number][][] {
   if (!text || text.length > 180) return [];
   // 每笔最多 120 点。按每段 90 个码元拆开，第二笔也带标记。

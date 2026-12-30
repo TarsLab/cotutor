@@ -48,10 +48,27 @@ async function exercise({ zone, selector, scroll }) {
 function inspect() {
   const doc = document.querySelector('#st-frame')?.contentDocument;
   const canvases = doc ? [...doc.querySelectorAll('canvas')] : [];
+  const sharp = doc?.querySelector('canvas.bk-sharp');
+  const pages = canvases.filter(c => c.classList.contains('bk-page'));
+  const pixels = list => list.reduce((sum, cv) => sum + cv.width * cv.height, 0);
   return {
     nodes: doc?.querySelectorAll('*').length ?? 0, canvases: canvases.length,
-    pixels: canvases.reduce((sum, cv) => sum + cv.width * cv.height, 0),
+    pixels: pixels(canvases), basePixels: pixels(pages), pages: pages.length,
+    sharp: sharp ? [sharp.width, sharp.height] : null,
+    viewport: [innerWidth, innerHeight, devicePixelRatio],
     live: window.bookProbe.papers.filter(r => r.deref()).length, tracked: window.bookProbe.papers.length,
+  };
+}
+
+// 退课静置结束后再解引用一次。空文档壳、仍挂着的舞台和等待自然回收的分离节点分别记。
+function detached() {
+  const { documentRef, entries, papers } = window.bookProbe;
+  const old = documentRef.deref();
+  return {
+    old: !!old, frameCount: document.querySelectorAll('#st-frame').length,
+    children: old?.getElementById('root')?.childElementCount ?? 0,
+    boards: old?.querySelectorAll('.bk-board').length ?? 0, canvas: old?.querySelectorAll('canvas').length ?? 0,
+    entryRefs: entries.filter(r => r.deref()).length, paperRefs: papers.filter(r => r.deref()).length,
   };
 }
 
@@ -61,17 +78,36 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   if (!session) throw Error('需要可读取 WebKit 检查器的本地 playwright-core，已验证 1.47.2');
   const sha256 = await digest(), start = performance.now();
   let workers = 0, samples = 0, pressure = 0;
-  let latest, peak = 0, gc = 0;
+  let latest, peak = 0, gc = 0, high = 0;
+  let previous, maxGapMs = 0, baseline;
   const log = (type, data = {}) => console.log(JSON.stringify({ ms: Math.round(performance.now() - start), type, ...data }));
-  const check = async (type, index) => log(type, { index, workers, calls: tools.length, ...await page.evaluate(inspect) });
+  const check = async (type, index) => {
+    const state = await page.evaluate(inspect);
+    log(type, { index, workers, calls: tools.length, ...state });
+    assert.equal(pressure, 0, '收到内存压力事件，停止长测');
+    assert.ok(high <= 1.3 * 1024 ** 3, '检查器总量超过 1.3 GiB，停止长测');
+    assert.ok(previous !== undefined && performance.now() - previous < 3400 && maxGapMs < 3400, '内存采样中断');
+    assert.deepEqual(state.viewport, [744, 1047, 2]);
+    if (type === 'homeRest') return;
+    assert.deepEqual(state.sharp, [0, 0], '页宽下不应持有隐藏高清像素');
+    assert.ok(state.pages > 0 && state.basePixels > 0);
+    assert.equal(state.pixels, state.basePixels);
+    const layout = [state.nodes, state.canvases, state.pages, state.basePixels];
+    baseline ??= layout;
+    assert.deepEqual(layout, baseline, '收卷后页面或画布规模改变');
+  };
   page.on('worker', worker => {
     workers++;
     worker.once('close', () => workers--);
   });
   session.on('Memory.trackingUpdate', ({ event }) => {
     samples++;
+    const now = performance.now();
+    if (previous !== undefined) maxGapMs = Math.max(maxGapMs, now - previous);
+    previous = now;
     latest = event.categories.reduce((sum, c) => sum + c.size, 0);
     peak = Math.max(peak, latest);
+    high = Math.max(high, latest);
     log('memory', Object.fromEntries(event.categories.map(c => [c.type, c.size])));
   });
   session.on('Memory.memoryPressure', () => { pressure++; log('pressure'); });
@@ -89,19 +125,21 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
   const count = await page.evaluate(() => {
     const doc = document.querySelector('#st-frame').contentDocument;
     const entries = [...doc.querySelectorAll('.bk-page-pencil,.bk-page-number')].map(el => new WeakRef(el));
-    window.bookProbe = { entries, papers: [] };
+    window.bookProbe = { entries, papers: [], documentRef: new WeakRef(doc) };
     return entries.length;
   });
   assert.ok(count > 0);
   assert.deepEqual(tools, []);
-  log('ready', { entries: count });
+  log('ready', { entries: count, ...await page.evaluate(inspect) });
   peak = gc = 0;
+  // 开课时 PDF 和首批脚本的加载不计入切题采样间隔。
+  previous = undefined;
+  maxGapMs = 0;
   for (let i = 1; i <= 150; i++) {
     for (const [zone, selector] of questions) await page.evaluate(exercise, { zone, selector, scroll });
     await wait(400);
     assert.equal(tools.length, i * questions.length);
     assert.deepEqual(tools.slice(-3), questions.map(q => q[0]));
-    assert.equal(pressure, 0, '收到内存压力事件，停止长测');
     await check('round', i);
     if (i % 50 === 0) {
       assert.ok(peak > 0, '本周期没有内存采样');
@@ -121,9 +159,13 @@ export async function measureBook({ playwright, page, enter, tools, scroll }) {
     }
   }
   await session.send('Memory.stopTracking');
+  const released = await page.evaluate(detached);
+  log('detached', released);
+  assert.equal(released.frameCount + released.boards + released.children + released.canvas, 0, '退课未拆空舞台');
   assert.ok(samples > 0);
+  assert.equal(tools.length, 150 * questions.length);
   assert.equal(workers, 0);
   assert.equal(pressure, 0);
   assert.equal(await digest(), sha256);
-  log('end', { samples });
+  log('end', { samples, maxGapMs: Math.round(maxGapMs) });
 }

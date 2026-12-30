@@ -3,24 +3,28 @@
  * node scripts/book-resource-inventory.mjs ../cotutor-textbook-guides > inventory.md
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SceneLayersSchema } from '../src/schema/scene-layers.ts';
+import { animationRenderers } from '../src/schema/scene-renderers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const guides = resolve(process.argv[2] ?? join(root, '../cotutor-textbook-guides'));
 const git = (...args) => execFileSync('git', ['-C', guides, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const files = git('ls-files', '-z', '--', 'books').split('\0').filter(f => f.endsWith('.json'));
 const read = file => JSON.parse(readFileSync(join(guides, file), 'utf8'));
-const stage = readFileSync(join(root, 'src/ui/stage/book-landscape.tsx'), 'utf8');
-const painters = new Map();
-for (const file of git('ls-files', '-z', '--', 'resources/animation').split('\0')) {
-  const kind = file.match(/\/([a-z]+)-background\.ts$/)?.[1];
-  if (kind) painters.set(kind, file);
-}
+// 与制包一致，连页编排按登记名找源文件，逐笔图层核对本篇 JSON 的版本和画法名。
 const selections = read('resources/books.json');
-for (const [, kind, file] of stage.matchAll(/case '([^']+)': return \(await import\('\.\/([^']+)'\)\)/g))
-  painters.set(kind, file + '（旧版按需）');
+const painters = new Map();
+for (const file of git('ls-files', '-z', '--', 'resources').split('\0')) {
+  const kind = file.match(/^resources\/animation\/([a-z]+)-background\.ts$/)?.[1];
+  if (kind && Object.hasOwn(animationRenderers, kind) && existsSync(join(guides, file))) painters.set(kind, file);
+  const name = file.match(/^resources\/([a-z]+)\.json$/)?.[1];
+  if (!name || Object.hasOwn(animationRenderers, name) || !existsSync(join(guides, file))) continue;
+  const layers = read(file);
+  if (layers.v === 1 && layers.renderer === name && SceneLayersSchema.safeParse(layers).success) painters.set(name, file);
+}
 const books = new Map(), tools = new Map(), scenes = [], sheets = new Map();
 for (const file of files) {
   if (!/\/(questions|scenes)\//.test(file)) continue;
@@ -32,8 +36,8 @@ for (const file of files) {
   const item = read(file);
   if (file.includes('/scenes/')) {
     const renderer = item.design.renderer;
-    scenes.push({ book, entry: item.entry, renderer, file: selections[source]?.includes(renderer) && painters.has(renderer)
-      ? (painters.get(renderer).startsWith('resources/') ? painters.get(renderer) : 'resources/' + renderer + '.json') : undefined });
+    scenes.push({ book, entry: item.entry, renderer,
+      file: selections[source]?.includes(renderer) ? painters.get(renderer) : undefined });
     book.scenes++;
     continue;
   }
@@ -91,7 +95,7 @@ for (const file of files.filter(f => f.includes('/数学/') && f.endsWith('/stag
     if (!tool.uses.has(book)) tool.uses.set(book, zone);
   }
 }
-if (!books.size || !painters.size) throw Error('请检查讲稿仓目录和舞台画法入口');
+if (!books.size) throw Error('请检查讲稿仓目录');
 const used = new Set(scenes.map(s => s.renderer));
 const label = b => b.label + ' (' + b.source.slice(0, 8) + ')';
 const table = (title, headers, rows) => {

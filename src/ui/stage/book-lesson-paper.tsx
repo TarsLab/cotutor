@@ -286,7 +286,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
             edit(); desk.close(); select(id); input.save(id, strokes);
           }}/>}
     </div>
-    <PaperReply bottom reply={reply} resume={resume} send={send}/>
+    {/* 在原纸上补写时保留讲评高度，避免卷尾回弹。打开独立白板后再让出空间。 */}
+    <PaperReply bottom keepSpace={!!work && !zoom} reply={reply} resume={resume} send={send}/>
     {zoom && current >= 0 && <BlankZoom key={zoom} {...slot(current, rows[current].indexOf(zoom))} input={input} pending={pending}/>}
     <div className="bk-page-note" role="status">{message}</div>
     {!pending && !readOnly && reply?.state !== 'confirm' && <PaperActions ready={ready} pencil={pencil}

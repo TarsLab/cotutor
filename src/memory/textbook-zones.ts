@@ -24,10 +24,11 @@ export function kidBookLines(sha: string, source: readonly BookPage[], picked: r
     }
   });
   const hash = createHash('sha256').update(sha).update(JSON.stringify([pages, zones]));
-  // 题面放在 teacher 下，公开题区里看不到。只换参数也要拒绝旧页交卷，单改备课不打断孩子。
+  // 题面和判据放在 teacher 下，公开题区里看不到。换判据也要拒绝旧页交卷，单改备课不打断孩子。
   for (const sheet of picked) walkZones(sheet.zones, q => {
     if (q.teacher?.activity) hash.update(JSON.stringify([sheet.page, q.id, q.teacher.activity]));
     if (q.teacher?.paper) hash.update(JSON.stringify(q.teacher.paper));
+    if (q.teacher?.grading) hash.update(JSON.stringify(q.teacher.grading));
   });
   const revision = hash.digest('hex').slice(0, 16);
   return { pages, zones, revision };

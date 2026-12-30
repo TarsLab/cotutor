@@ -70,12 +70,12 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
   return { reply, pending, dismiss, remind, submit, showMedal: medal && !pending && (!complete || awarded) };
 }
 
-export function PaperReply({ reply, resume, send, bottom }: {
-  reply?: Reply; bottom?: boolean; resume(): void; send(root: HTMLElement): void;
+export function PaperReply({ reply, resume, send, bottom, keepSpace = !bottom }: {
+  reply?: Reply; bottom?: boolean; keepSpace?: boolean; resume(): void; send(root: HTMLElement): void;
 }) {
   const state = reply?.state;
   usePaperFace(!state || state === 'writing' ? undefined : state === 'checking' ? 'checking' : 'reply');
-  if (!reply || (bottom && state === 'writing')) return null;
+  if (!reply || (!keepSpace && state === 'writing')) return null;
   const spacer = state === 'writing';
   // 横屏时气泡较窄。合卷的小问各占一行，避免「6 行」和「6 张」的单位折到下一行。
   const short = reply.text.match(/^([^。！]{1,10}[。！])(第.{1,2}问\d+.{1,3}，)(第.{1,2}问\d+.{1,3}。)$/)

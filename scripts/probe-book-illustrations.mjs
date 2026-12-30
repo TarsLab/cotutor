@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { programDefine } from './book-program-build.mjs';
 import { toolReader } from '../../cotutor-textbook-guides/tools/guide-audio/instruments.mjs';
 import { upperPaper } from '../../cotutor-textbook-guides/tools/sheets/upper/project.mjs';
+import { gradingForZone } from '../../cotutor-textbook-guides/tools/sheets/grading/project.mjs';
 import { build } from 'esbuild';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { checkBookActivities, checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
@@ -101,12 +102,16 @@ const varied = diagramSamples.map((zone, i) => {
   return { copy, answers };
 });
 
-// 改题后从原稿重算公开答卷。只改跟学稿而沿用旧答卷，会把原题的数量和图带到新题。
+// 改题后从原稿重算公开答卷和私有批改依据，不能把原题的数量、图和答案带到新题。
 const questions = [...copies, ...varied].map(({ copy }) => copy);
-for (const q of questions) q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
+const read = toolReader();
+for (const q of questions) {
+  q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
+  q.teacher.grading = gradingForZone(target.page, q, read);
+}
 const { rows } = checkBookActivities(content);
 assert.equal(checkGuideRelease(pack), INDEPENDENT_MIN_VERSION);
-assert.throws(() => checkGuideRelease(pack, '0.6.32'), /播放器版本/);
+assert.throws(() => checkGuideRelease(pack, '0.6.33'), /播放器版本/);
 withBookActivities(Object.fromEntries(rows), () => {
   for (const q of questions) {
     const plan = rows.get(q.id);
@@ -152,7 +157,7 @@ withBookActivities(Object.fromEntries(rows), () => {
 // 与真舞台一样不带题面快照，只给渲染器传课页接口能拿到的公开参数。
 const summary = kidPracticeSummary([target]);
 const activities = Object.fromEntries(questions.map(q => [q.id, summary.activities[q.id]]));
-const read = toolReader();
+assert.doesNotMatch(JSON.stringify(activities), /"grading":|"judge-|"keys":/);
 const scripts = {};
 for (const plan of Object.values(activities)) for (const { sheet: { id } } of plan.paper.rows) if (!scripts[id]) {
   const data = read(id);

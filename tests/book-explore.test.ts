@@ -35,7 +35,8 @@ import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { practiceSummary, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
-import { squareRule, gradeSquares, lessonGrades } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares, sampleGrading } from './_book-judge.ts';
+import { squareRule, lessonGrades } from '../src/runtime/journal/book-grid-grade.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 
 const id = '8-1', cell = '8-格1', extra = '8-长线', hit = '装一装';
@@ -78,11 +79,11 @@ function question(tool: ExploreTool) {
   };
 }
 function compile(q: ReturnType<typeof question>) {
-  const paper = q.activity.groups.length ? { v: 1, rows: q.activity.groups.map(cells => ({
+  const paper = q.activity.groups.length ? { v: 1, jointGroups: q.activity.parts.filter(p => p.slots.length).map(p => !!p.joint), rows: q.activity.groups.map(cells => ({
     cells, prompt: '装水果', lines: 1, blanks: cells.map(() => ({ label: '填写', kind: 'digits' })),
     sheet: { v: 1, id: 'sheet-collect', params: {} },
   })) } : undefined;
-  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify({ ...q, paper }) }]).content).pages as ZonePage[];
+  return addStage(compileGuideUnit(base, [{ name: id, text: JSON.stringify({ ...q, paper, grading: paper && sampleGrading(q.activity.keys.flatMap(r => r[0])) }) }]).content).pages as ZonePage[];
 }
 const changed = question({ ...column, total: 37 });
 assert.throws(() => compile(changed), /试商/);

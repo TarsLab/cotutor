@@ -4,12 +4,18 @@
  * 核对纯参数更新、同页另加题、跨代读写和新题交卷。退出时删除临时原件和作答。
  */
 import { addStage } from '../tests/_book-layout.ts';
-import { STAGE_MIN_VERSION } from '../src/schema/book-stage.ts';
+import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
+import { runSigned } from './_book-signed-probe.mjs';
+import { guideProgramMessage } from '../src/schema/guide-programs.ts';
+import { splitGuideUnit } from '../src/memory/textbook-guide-parts.ts';
+import { collectTools, toolReader } from '../../cotutor-textbook-guides/tools/guide-audio/instruments.mjs';
+import { upperPaper } from '../../cotutor-textbook-guides/tools/sheets/upper/project.mjs';
+import { gradingForZone } from '../../cotutor-textbook-guides/tools/sheets/grading/project.mjs';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, sign } from 'node:crypto';
 import { lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { guideObjectsDir } from '../src/memory/textbook-disk.ts';
 import { combineGuideUnits } from '../src/memory/textbook-guide-pack.ts';
@@ -71,26 +77,37 @@ function addExercises(content) {
       const lengths = shortRows(a);
       if (lengths) shortenExercises(copy, lengths);
       zones.push(copy);
-      added.push({ page, copy, original: q.id, lengths });
+      added.push({ page, copy, original: q.id, question: q, lengths });
     }
   }
   for (const p of content.pages) visit(p.zones, p.page);
   return added;
 }
 
-const [, , pdf, file] = process.argv;
-if (!pdf || !file) throw Error('需要人教数学二上原件和整册讲稿');
-const { content } = parseZonePack(await readFile(file, 'utf8'));
-const sheet = content.pages.find(p => p.printed === 76);
-const group = sheet.zones.find(q => q.children?.some(c => c.teacher?.activity?.task === 'keys'));
-const keys = group.children.find(q => q.teacher?.activity?.task === 'keys');
-const { sha256: source } = content.source, { extractor } = content;
-const page = sheet.page, b = basename(pdf), zone = '补充题.琴键';
-const tutor = 'math-tutor', date = '2026-01-10', thread = '0930-1', base = b + '#' + page;
-const home = await mkdtemp(join(tmpdir(), 'cotutor-math-update-'));
-process.env.HOME = process.env.USERPROFILE = home;
-const fake = await startFakeTts();
-try {
+if (import.meta.main) await runSigned('probe-book-activity-update', process.argv.slice(2));
+
+export async function check([pdf, file], { privateKey }) {
+  const home = await mkdtemp(join(tmpdir(), 'cotutor-math-update-'));
+  process.env.HOME = process.env.USERPROFILE = home;
+  const fake = await startFakeTts();
+  try {
+    await probe(pdf, file, home, fake, privateKey);
+  } finally {
+    await fake.close();
+    await rm(home, { recursive: true, force: true });
+  }
+}
+
+async function probe(pdf, file, home, fake, privateKey) {
+  const read = toolReader();
+  if (!pdf || !file) throw Error('需要人教数学二上原件和整册讲稿');
+  const { content } = parseZonePack(await readFile(file, 'utf8'));
+  const sheet = content.pages.find(p => p.printed === 76);
+  const group = sheet.zones.find(q => q.children?.some(c => c.teacher?.activity?.task === 'keys'));
+  const keys = group.children.find(q => q.teacher?.activity?.task === 'keys');
+  const { sha256: source } = content.source, { extractor } = content;
+  const page = sheet.page, b = basename(pdf), zone = '补充题.琴键';
+  const tutor = 'math-tutor', date = '2026-01-10', thread = '0930-1', base = b + '#' + page;
   process.env.COTUTOR_TTS_ENDPOINT = fake.url;
   const { initWorkspace } = await import('../src/app/cli/init.ts');
   const { loadWorkspace } = await import('../src/app/workspace.ts');
@@ -109,21 +126,30 @@ try {
   const lines = async (pin = {}) => {
     const res = await get('lines', { b, p: String(page), summary: '1', ...pin });
     assert.equal(res.status, 200);
-    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"distanceKey":|"clueAnswers":|"measureUnits":|"answerUnits":/);
+    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"grading":|"judge-|"answers":|"prep":|"follow":|"distanceKey":|"clueAnswers":|"measureUnits":|"answerUnits":/);
     return res.json;
   };
   const install = async minimum => {
-    const unit = JSON.stringify({ v: 4, content, sha256: jsonDigest(content) });
-    const sha256 = createHash('sha256').update(unit).digest('hex');
-    const release = GuideReleaseSchema.parse({
-      v: 1, title: '数学二上', source, extractor, revision: content.revision,
-      commit: sha256.slice(0, 40), review: 1, minCotutor: minimum,
-      units: [{ id: 'math', title: '整册', sha256, bytes: Buffer.byteLength(unit), url: 'https://example.invalid/unit' }],
-    });
-    await writeFile(join(dir, sha256 + '.zones.json'), unit);
-    const combined = combineGuideUnits([parseZonePack(unit)], source, extractor, release.revision);
-    assert.equal(checkGuideRelease(combined, release.minCotutor), minimum);
-    await installZonePack(ws, JSON.stringify(combined), undefined, release);
+    // 只信任本次临时家庭的签名。按正式题稿字节重建单元、逐题清单和教具授权。
+    const pack = parseZonePack(JSON.stringify({ v: 4, content, sha256: jsonDigest(content) }));
+    pack.sha256 = jsonDigest(pack.content);
+    const unit = JSON.stringify(pack);
+    const combined = combineGuideUnits([pack], source, extractor, content.revision);
+    assert.equal(checkGuideRelease(combined, minimum), minimum);
+    const digest = data => ({ sha256: createHash('sha256').update(data).digest('hex'), bytes: Buffer.byteLength(data) });
+    const { baseSha256, questions } = splitGuideUnit(pack);
+    const parts = { v: 1, revision: content.revision, baseSha256,
+      questions: questions.map(({ page, zone, data }) => ({ page, zone, ...digest(data) })) };
+    const draft = {
+      v: 2, title: '数学二上', source, extractor, revision: content.revision, delivery: 'batch',
+      commit: digest(unit).sha256.slice(0, 40), minCotutor: minimum,
+      units: [{ id: 'math', title: '整册', ...digest(unit), parts }],
+    };
+    const tools = collectTools(draft, [pack], id => id === 'test-scene' ? Buffer.from('() => ({})') : read(id));
+    const release = GuideReleaseSchema.parse({ ...draft,
+      programSignature: sign(null, guideProgramMessage(draft), privateKey).toString('base64') });
+    await writeFile(join(dir, draft.units[0].sha256 + '.zones.json'), unit);
+    await installZonePack(ws, JSON.stringify(combined), undefined, release, async file => tools.get(file.sha256 + '.js'));
     const material = await lines();
     assert.ok(material.generation && material.practiceZones.includes(keys.id));
     return material;
@@ -152,7 +178,7 @@ try {
   entries.forEach(e => { delete e.stage; });
   assert.throws(() => checkGuideRelease({ content }), /数学讲稿缺少部分教具编排/);
   entries.forEach((e, i) => { e.stage = stages[i]; });
-  const old = await install(STAGE_MIN_VERSION);
+  const old = await install(INDEPENDENT_MIN_VERSION);
   const lesson = await update({ t: 'act', act: { k: '翻', page: {
     kind: 'book', id: base, src: b, title: '临时课', layout: 'math', pages: [page],
     cut: 0, pick: false, notebook: { source, tops: [0] },
@@ -162,9 +188,9 @@ try {
 
   content.revision++;
   keys.teacher.activity.heading = '分别数一数白键和黑键。';
-  await assert.rejects(install('0.6.12'), /低估了所需的播放器版本/);
+  await assert.rejects(install('0.6.33'), /低估了所需的播放器版本/);
   assert.equal((await lines()).generation, old.generation);
-  const edited = await install(STAGE_MIN_VERSION);
+  const edited = await install(INDEPENDENT_MIN_VERSION);
   assert.deepEqual(edited.zones, old.zones);
   assert.notEqual(edited.revision, old.revision);
   assert.equal(edited.activities[keys.id].heading, keys.teacher.activity.heading);
@@ -191,9 +217,11 @@ try {
   const added = addExercises(content);
   group.children.push(copy);
   // 副本改了题面、格名或小问顺序，要按新条件重做节拍。方格图沿用随书原图，原题保持原样。
-  const changed = [copy, ...added.map(item => item.copy)];
+  const changed = [{ page, copy }, ...added];
   function stageEdited() {
-    for (const q of changed) {
+    for (const { page, copy: q } of changed) {
+      q.teacher.paper = upperPaper({ zone: q.id, activity: q.teacher.activity, explanation: q.explanation });
+      q.teacher.grading = gradingForZone(page, q, read);
       for (const entry of q.explanation.follow.entries) if (entry.kind !== 'grid') delete entry.stage;
     }
     addStage(content);
@@ -246,14 +274,14 @@ try {
   if (symbols) {
     const { teacher, explanation } = symbols.copy;
     teacher.activity.material.sums[1] = 29;
-    assert.throws(checkEdited, /复习题面/);
+    assert.throws(checkEdited, /无有效公开题面/);
     const { frames } = explanation.follow.entries.at(-1);
     frames[0].speech = '把九放到三角形里，从二十九里去掉九。';
     frames[0].caption = '从 29 里去掉 9';
     frames[1].demo = ['9 + 20 = 29'];
     frames[1].speech = '二十九减九得二十，方框里填二十。';
     frames[1].caption = '方框里填 20';
-    assert.throws(checkEdited, /交题规则/);
+    assert.throws(checkEdited, /题面、示范与批改依据不符/);
     const { steps } = explanation.methods[0];
     steps.at(-2).say = '三角加方框得二十九，怎样算出方框里的数？';
     steps.at(-1).say = frames[1].speech;
@@ -264,7 +292,7 @@ try {
   if (products) {
     const { teacher, explanation } = products.copy;
     teacher.activity.material.divisions[1] = [3, 3];
-    assert.throws(checkEdited, /复习题面/);
+    assert.throws(checkEdited, /无有效公开题面/);
     const { frames } = explanation.follow.entries.at(-1);
     frames[1].speech = '三乘三得九。九除以三得三，只写一道除法。';
     frames[1].caption = '3 和 3 相同';
@@ -351,7 +379,7 @@ try {
     frames[2].counts = Array.from('一二三四五六七八九').slice(0, n);
     frames[3].demo = ['下面的线段长 ' + n + ' 厘米。'];
     frames[3].speech = frames[3].demo[0];
-    assert.throws(checkEdited, /交题规则/);
+    assert.throws(checkEdited, /题面、示范与批改依据不符/);
     const last = explanation.methods[0].steps.at(-1);
     last.write[0].text = String(n);
     last.say = frames[3].speech;
@@ -375,7 +403,7 @@ try {
     if (task === 'poultry') {
       const original = copy.teacher.activity.material.words;
       copy.teacher.activity.material.words = a.material.words;
-      assert.throws(checkEdited, /题面.*示范/, '动物已换，跟学答句也要一起换');
+      assert.throws(checkEdited, /无有效公开题面|题面.*示范/, '动物已换，跟学答句也要一起换');
       copy.teacher.activity.material.words = original;
     }
     Object.assign(copy, changed);
@@ -397,7 +425,7 @@ try {
     const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'sachets');
     const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
     step.groups.to++;
-    assert.throws(checkEdited, /主讲教具/, '分物题主讲组数也要与原题一致');
+    assert.throws(checkEdited, /无有效公开题面|主讲教具/, '分物题主讲组数也要与原题一致');
     step.groups.to--;
   }
   {
@@ -411,7 +439,7 @@ try {
     const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'cube');
     const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
     step.groups.to--;
-    assert.throws(checkEdited, /主讲教具/, '展开图的面数要与题稿一致');
+    assert.throws(checkEdited, /无有效公开题面|主讲教具/, '展开图的面数要与题稿一致');
     step.groups.to++;
   }
   {
@@ -424,12 +452,12 @@ try {
     const { material } = cards.teacher.activity;
     // 不连续的印刷号随卡片走。保留教具旧编号或错放手势都应拦下。
     material.cards[12].number = 37;
-    assert.throws(checkEdited, /主讲教具/);
+    assert.throws(checkEdited, /无有效公开题面|主讲教具/);
     for (const method of cards.explanation.methods)
       for (const step of method.steps) if (step.tool?.board) step.tool.board.tokens[12].name = '37';
     const move = cards.explanation.methods[0].steps[1].workMoves[1];
     move[2] = 1;
-    assert.throws(checkEdited, /主讲教具/, '同一编号不能拖到别的类别');
+    assert.throws(checkEdited, /无有效公开题面|主讲教具/, '同一编号不能拖到别的类别');
     move[2] = 0;
     // 只保留三间房。主讲方位顺序和题稿写格顺序不同。
     const { teacher, explanation } = rooms, a = teacher.activity;
@@ -468,12 +496,12 @@ try {
     material.links.columns = [[620, 666, 714, 763, 810, 860], [637, 703, 775, 860]];
     const { steps } = match.explanation.methods[0];
     for (const step of steps) if (step.tool) step.tool.board.layout.right = [...material.rhymes];
-    assert.throws(checkEdited, /主讲教具/, '多了一句口诀，旧的连线不能接着用');
+    assert.throws(checkEdited, /无有效公开题面|主讲教具/, '多了一句口诀，旧的连线不能接着用');
     for (const step of steps) for (const move of step.workMoves ?? []) if (move[0] === 0) move[2]++;
     const life = practice('factsLife'), story = practice('lengthUnits');
     shortenExercises(life, [4, 3]);
     const models = life.teacher.activity.material.models = ['countRows', 'rows', 'rows', 'rows', 'each', 'each', 'each'];
-    assert.throws(checkEdited, /主讲教具|示范|跟学/, '第一道除法按份数分，不能改成按每份个数分');
+    assert.throws(checkEdited, /无有效公开题面|主讲教具|示范|跟学/, '第一道除法按份数分，不能改成按每份个数分');
     models[4] = 'parts';
     shortenExercises(story, [2, 1]);
     const circles = practice('symbols');
@@ -539,10 +567,10 @@ try {
     }
   }
   stageEdited();
-  const fresh = await install(STAGE_MIN_VERSION);
+  const fresh = await install(INDEPENDENT_MIN_VERSION);
   const pages = new Map();
   let resized = 0;
-  for (const { page, copy, original, lengths } of added) {
+  for (const { page, copy, original, question, lengths } of added) {
     if (!pages.has(page)) pages.set(page, await lines({ p: String(page) }));
     const { activities, followZones } = pages.get(page);
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
@@ -554,18 +582,16 @@ try {
       assert.notEqual(activities[copy.id].starts.length, activities[original].starts.length);
       assert.equal(activities[copy.id].starts.length, copy.teacher.activity.fields.length);
     }
-    for (const field of ['material', 'model', 'operation', 'numbers', 'relay', 'poster', 'fingers',
-      'expressions', 'facts', 'equations', 'machines', 'total', 'item', 'parts', 'gaps', 'flowers', 'card', 'examples',
-      'picture', 'rows', 'cols', 'long', 'withResult']) {
-      if (field in copy.teacher.activity) assert.deepEqual(activities[copy.id][field], copy.teacher.activity[field]);
-    }
+    // 孩子端只收到公开答卷。改过的教师题材从新旧题稿比对，不能为了检查而下发整份材料。
+    assert.deepEqual(activities[copy.id].paper, copy.teacher.paper, copy.id);
+    assert.deepEqual(activities[original].paper, question.teacher.paper, original);
     if (renamed.has(copy)) {
       const words = a => (a.poster ?? a.material).words;
-      assert.notDeepEqual(words(activities[copy.id]), words(activities[original]));
+      assert.notDeepEqual(words(copy.teacher.activity), words(question.teacher.activity));
       assert.ok(!('measureUnits' in activities[copy.id]));
     }
     if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
-      assert.notDeepEqual(activities[copy.id].material, activities[original].material);
+      assert.notDeepEqual(copy.teacher.activity.material, question.teacher.activity.material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，' + resized +
     ' 道改格数，' + renamed.size + ' 道换用词或图例，核对新旧材料、格名和跟学入口');
@@ -637,7 +663,7 @@ try {
   }
   if (order) {
     const arrange = cards => [0, 5, 3, 2, 1, 4, 6].map(i => cardInk(i, cards));
-    const original = pages.get(order.page).activities[order.original];
+    const original = order.question.teacher.activity;
     await checkStrokes(order, arrange(original.operation.cards), arrange(order.copy.teacher.activity.operation.cards));
   }
   if (segment) await checkStrokes(segment, [encodeSpan(8, 2)], [encodeSpan(7, 2)]);
@@ -649,7 +675,4 @@ try {
   if (houses) await checkConnections(houses, [0, 1, 1, 2, 2, 3, 3, 3], [0, 2, 2, 1, 1, 3, 3, 3]);
   if (fruit) await checkConnections(fruit, [2, 1], [0, 1]);
   console.log('三代会员讲稿同进程切换通过，核对了题面更新、旧课回看、新题配音、过期交卷、独立批改和撤回');
-} finally {
-  await fake.close();
-  await rm(home, { recursive: true, force: true });
 }

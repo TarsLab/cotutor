@@ -17,7 +17,11 @@ import { loadWorkspace } from '../src/app/workspace.ts';
 import { activeZoneDir, installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { isGuideBlocked } from '../src/memory/textbook-guide-safety.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
-import { readZoneBook } from '../src/memory/textbook-zones.ts';
+import { withBookActivities, lessonActivities } from '../src/memory/textbook-activities.ts';
+import { gradeSquares, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
+import { updateSheet } from '../src/runtime/journal/book-ink.ts';
+import { gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
+import { installedZonePage, readZoneBook } from '../src/memory/textbook-zones.ts';
 import { SQUARES_SOURCE, MATH_2B_SOURCE as source } from '../src/schema/book-squares.ts';
 import { INDEPENDENT_MIN_VERSION } from '../src/schema/book-answer.ts';
 import { verifyGuidePrograms } from '../src/schema/guide-programs.ts';
@@ -30,6 +34,32 @@ const spinner = release => release.programs.find(p => p.zone === spinnerId);
 const total = rows => rows.reduce((n, f) => n + f.bytes, 0);
 const unique = files => [...new Map(files.map(f => [f.sha256, f])).values()];
 
+// 不开预览通道。直接从断网家庭的签名安装代取判据，验错答、改写、再打开。
+async function installedGrading({ root, ws }, release) {
+  const source = release.source, zone = source === SQUARES_SOURCE ? '76-1.3' : '3-1.2';
+  const { page } = questions(release).find(q => q.zone === zone);
+  const sheet = await installedZonePage(root, page);
+  const plans = lessonActivities([sheet], source);
+  await withBookActivities(plans, async () => {
+    const rule = squareRule(sheet, zone);
+    const ids = gradingRows(zone).flat(), cell = ids[0];
+    const paper = { image: { data: Buffer.alloc(1), mime: 'image/jpeg' },
+      fields: ids.map((cell, i) => ({ cell, box: [100 * i, 0, 100 * i + 90, 90] })) };
+    const book = { notebook: { source } };
+    const submit = async (n, text) => {
+      const strokes = [[[0, 0], [n, 200]]];
+      await updateSheet(ws.root, source, page, stored => { stored.cells[cell] = strokes; return true; });
+      const look = async () => ({ ok: true, text, ms: 1 });
+      return gradeSquares(ws.root, book, '本地转写', look, { cell, strokes }, rule, undefined, undefined, paper);
+    };
+    assert.equal((await submit(100, '999')).verdict, 'retry');
+    assert.equal((await submit(101, rule.answers.get(cell))).verdict, 'correct');
+    const status = await gradeSquares(ws.root, book, '', undefined, undefined, rule);
+    assert.deepEqual(status.passed, [cell]);
+    console.log('离线签名判据错答、订正、重开通过', zone);
+  }, source);
+}
+
 // 从已安装、已断网的真实课本逐题申请答卷。命中缓存也须重新授权题号、行号、槽和用途。
 async function checkPapers(request, b, generation, release, dir) {
   let papers = 0, rows = 0, fields = 0;
@@ -38,6 +68,10 @@ async function checkPapers(request, b, generation, release, dir) {
     const { teacher } = JSON.parse(readFileSync(join(dir, 'questions', sha256 + '.json')));
     if (!teacher.paper) continue;
     papers++;
+    const ref = release.tools.scripts.find(s => s.id === teacher.grading.id);
+    assert.equal(ref.sha256, teacher.grading.sha256);
+    assert.equal(ref.bytes, teacher.grading.bytes);
+    assert.equal(teacher.grading.keys.length, teacher.paper.rows.flatMap(r => r.cells).length);
     const get = opts => request('kid/textbook/tool', { b, generation, page, id, mode: 'answer', slot: 'answer', ...opts });
     const groups = new Map();
     for (const [i, row] of teacher.paper.rows.entries()) {
@@ -181,6 +215,7 @@ export async function check([pdf, base, script, line, basic], keys) {
       await service.guideIdle();
       assert.equal(active(), generation);
       await checkPapers(request, file, generation, first, base);
+      await installedGrading(current, first);
       assert.equal(service.offlineFetches, 0);
       return;
     }
@@ -274,6 +309,7 @@ export async function check([pdf, base, script, line, basic], keys) {
     assert.equal(active(), latest);
     await checkClues(request, file, latest, third);
     await checkPapers(request, file, latest, third, line);
+    await installedGrading(current, third);
     const play = [];
     let a;
     for (const p of third.programs) {

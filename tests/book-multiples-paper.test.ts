@@ -16,7 +16,8 @@ import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { answerKind, multiplesPlan } from '../src/schema/book-activity.ts';
 import { pageParts, pageGroups, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type Zone, type ZonePage } from '../src/schema/index.ts';
-import { gradeSquares, sameSquareGroup, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares } from './_book-judge.ts';
+import { sameSquareGroup, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
 import { gradeComment, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
@@ -43,36 +44,8 @@ for (const id of names) {
   }
   const bad = original(id);
   bad.zones[0].explanation!.methods[0].steps.find(s => s.write?.length)!.write![0].text = '0';
-  assert.equal(squareRule(bad, id), undefined);
+  assert.deepEqual(squareRule(bad, id)?.answers, rule.answers);
 }
-// 用最后交的一处定位当前行。别行通过与否不影响本行，数轴、表格、算式和口诀各有自己的留空。
-function comment(zone: string, index: number, ...remaining: number[]) {
-  const rule = squareRule(original(zone), zone)!;
-  const rows = gradingRows(zone), row = rows[index];
-  const passed = row.filter((_, i) => !remaining.includes(i));
-  const submitted = [{ cell: passed.at(-1)!, strokes: [[[20, 10], [120, 104]]] as [number, number][][] }];
-  return gradeComment(rule, { medal: false, verdict: 'correct', passed: [...passed, ...(rows[index + 1] ?? [])] }, submitted);
-}
-assert.equal(comment('73-4', 0, 0), '表格还差一格。');
-assert.equal(comment('75-1', 0, 0), '算式还差一处。');
-assert.equal(comment('75-1', 1, 0), '数轴还差一格。');
-assert.equal(comment('75-1', 1, 1, 2), '算式还差两处。');
-assert.equal(comment('75-1', 1, 3), '口诀还差一处。');
-assert.equal(comment('75-1', 1, 0, 3), '还差两处。');
-assert.equal(comment('75-1', 1), '接着做下一组吧。');
-assert.equal(comment('75-2', 0, 0, 4), '口诀还差两处。');
-assert.equal(comment('77-1', 0, 0), '算式还差一处。');
-assert.equal(comment('77-1', 7, 0), '数轴还差一格。');
-const partial = (zone: string, missing: number[]) => {
-  const rows = gradingRows(zone);
-  const passed = [...rows[0], ...rows[2].filter((_, i) => !missing.includes(i))];
-  return gradeComment(squareRule(original(zone), zone)!, { passed, medal: false, verdict: 'correct' },
-    passed.map(cell => ({ cell, strokes: [[[10, 10], [100, 90]]] })));
-};
-assert.equal(partial('75-1', []), '接着做下一组吧。');
-assert.equal(partial('75-1', [0]), '四朵花这一行，数轴还差一格。');
-assert.equal(partial('75-1', [3]), '四朵花这一行，口诀还差一处。');
-assert.equal(partial('73-4', [0]), '四个拼图这一行，表格还差一格。');
 const id = '75-1', sheet = original(id), rule = squareRule(sheet, id)!;
 const ids = gradingRows(id)[1];
 assert.deepEqual(ids, ['80.75-数轴三', '80.75-格37', '80.75-格39', '80.75-格7']);

@@ -120,7 +120,7 @@ export async function bookMember(home, dir, localKeyPair, source = SQUARES_SOURC
     assert.equal(await control(version, false), 401);
     assert.equal(await control(version, true), 403);
     owned = true;
-    const older = version === '0.6.33' ? '0.6.32' : first.tools ? '0.6.15' : first.minCotutor === '0.6.12' ? '0.6.11' : first.resources ? '0.6.9' : first.programs ? '0.6.7' : '0.6.6';
+    const older = version.endsWith('.0') ? '0.0.0' : version.replace(/\d+$/, patch => String(Number(patch) - 1));
     assert.equal(await control(older, true), 426);
     assert.equal(sign.size, 0);
     console.log('匿名 401、未开通 403、低版本 426，均无文件签名');

@@ -351,7 +351,12 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
       if (process.connected) process.send({ guideIdle: msg.guideCheckpoint });
     });
   }
-  const server = createServer(createHandler(ctx, checkGuides));
+  let handler = createHandler(ctx, checkGuides);
+  if (sandbox && mathTextbook && squareAnswers) {
+    const { previewLessonJudges } = await import('./_book-lesson-preview.mjs');
+    handler = await previewLessonJudges(root, handler);
+  }
+  const server = createServer(handler);
   server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then((ok) => { if (!ok) socket.destroy(); }); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   return {

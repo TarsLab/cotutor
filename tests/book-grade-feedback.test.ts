@@ -13,7 +13,7 @@ import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { gradeComment, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares } from './_book-judge.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { SQUARES_SOURCE, pageZones, paperPrompt } from '../src/schema/book-squares.ts';
@@ -56,7 +56,7 @@ assert.deepEqual(kidBookLines('样书', [], [sheet]), kidBookLines('样书', [],
 assert.notDeepEqual(zonesReviewPage(sheet), zonesReviewPage(legacy));
 assert.deepEqual(zonesReviewPage(sheet).zones[0].teacher?.feedback, feedback);
 assert.deepEqual(zonesReviewPage(sheet).zones[0].teacher?.activity, teacher!.activity);
-assert.throws(() => compile({ feedback, activity: undefined, paper: undefined }), /讲评缺少互动题/);
+assert.throws(() => compile({ feedback, activity: undefined, paper: undefined, grading: undefined }), /讲评缺少互动题/);
 for (const retry of ['', '一\n二', '一'.repeat(61)]) assert.throws(() => compile({ feedback: { ...feedback, retry } }), /方格/);
 assert.throws(() => compile({ feedback: { ...feedback, answer: '25' } }), /方格/);
 assert.equal(gradeComment(rule, { medal: true }), undefined);

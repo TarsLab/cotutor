@@ -16,7 +16,9 @@ import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/bo
 import { pageGroups, pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { PIANO_WORK, PIANO_MARKS, SQUARES_MARKS } from './_book-page76.ts';
 import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
-import { gradeSquares, lessonGrades, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares } from './_book-judge.ts';
+import { withSheetPreview } from '../src/runtime/journal/book-sheet-grade.ts';
+import { gradeSquares as submitPaper, lessonGrades, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { check, done } from './_check.ts';
 
@@ -71,6 +73,7 @@ function open(source = 'a', pages = [81]) {
   const page = lessonPage(lesson);
   assert.ok(page?.kind === 'book');
   return {
+    page,
     async write(i: number | string, strokes: Pen) {
       lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: typeof i === 'number' ? cells[i] : i, strokes }));
     },
@@ -106,7 +109,7 @@ async function run() {
   await first.started;
   assert.deepEqual(await book.status(), empty);
   first.release();
-  for (const result of await both) assert.deepEqual(result, { passed: [cells[0]], medal: false, verdict: 'correct' });
+  for (const result of await both) assert.deepEqual(result, { passed: [cells[0]], medal: false, verdict: 'correct', reason: '还差两处。' });
   await book.write(0, structuredClone(pen));
   assert.equal((await book.submit(0, pen)).verdict, 'correct');
   assert.equal(calls.length, 1);
@@ -196,9 +199,9 @@ async function run() {
     const copy = structuredClone(sheet);
     const write = copy.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0];
     Object.assign(write, bad);
-    assert.equal(squareRule(copy, facts.zone), undefined);
+    if ('at' in bad) assert.equal(squareRule(copy, facts.zone), undefined); else assert.deepEqual(squareRule(copy, facts.zone)?.answers, facts.answers);
   }
-  check('按原书行列核对整页 33 格。旧包、重号、缺格、示范错位或非数字的题不接入', true);
+  check('按原书行列核对整页 33 格。重号和缺格的题不接入，示范不参与推算', true);
 
   const row = (rule: SquareRule, i: number) => pageGroups(rule.zone)[i].map(id => ({ cell: '81.' + id, strokes: pen }));
   const ids = (items: SquareSubmission[]) => items.map(r => r.cell);
@@ -282,11 +285,27 @@ async function run() {
   assert.equal((await pilot.grade(grids, [{ cell: cells[2], strokes: last }])).medal, true);
   const changedSheet = structuredClone(sheet);
   changedSheet.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0].text = '15';
-  assert.equal(squareRule(changedSheet, facts.zone), undefined);
-  const revised = { ...facts, answers: new Map(facts.answers).set(one.cell, '15') };
-  assert.deepEqual(await pilot.grade(revised), { passed: all.slice(1), medal: false });
+  assert.deepEqual(squareRule(changedSheet, facts.zone)?.answers, facts.answers);
+  changedSheet.zones[0].teacher!.grading!.keys[0] = '15';
+  const revised = squareRule(changedSheet, facts.zone)!;
+  assert.deepEqual(await pilot.grade(revised), { passed: [], medal: false });
   assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
-  check('示范数值与题面不符时整题停用，答案修订后只撤回变动格的旧凭据', true);
+  check('独立答卷换判据后撤回旧版凭据，原笔保留', true);
+
+  // 同一张卷、同一列答案和同一份笔迹，单换脚本也须重新批改，讲评随新脚本走。
+  const copy = structuredClone(sheet), binding = copy.zones.find(z => z.id === grids.zone)!.teacher!.grading!;
+  const script = 'input => input.action === "feedback" ? "看看图上的分组。" : ({ requests: [], results: [{ verdict: "retry" }] })';
+  binding.bytes = Buffer.byteLength(script);
+  binding.sha256 = createHash('sha256').update(script).digest('hex');
+  const replace = squareRule(copy, grids.zone)!;
+  assert.deepEqual(replace.answers, grids.answers);
+  assert.deepEqual(await pilot.grade(replace), empty);
+  const submitted = [{ cell: cells[0], strokes: pen }];
+  const after = await withSheetPreview(root, () => script, () =>
+    submitPaper(root, pilot.page, 'test-vision', look, submitted, replace, undefined, undefined, testSheet(replace, submitted)));
+  assert.deepEqual(after, { ...empty, verdict: 'retry', reason: '看看图上的分组。' });
+  assert.deepEqual(await pilot.status(), { passed: cells, medal: true });
+  check('只换批改脚本即可重新核对原笔并改变讲评，换回原题仍能读到原凭据', true);
 
   const gridPaper = open('d');
   const batch = row(grids, 0);

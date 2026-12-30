@@ -16,7 +16,7 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
-import { IndependentPaperSchema } from './book-independent.ts';
+import { IndependentGradingSchema, IndependentPaperSchema, independentGradingProblem } from './book-independent.ts';
 import { walkZones, zoneRegions } from './zone-traversal.ts';
 export { walkZones, zoneRegions, pageRegions } from './zone-traversal.ts';
 import { printedTick } from './book-reasoning.ts';
@@ -143,7 +143,7 @@ const BookTeacherSchema = ZoneTeacherSchema.extend({
   prep: z.array(GuidePrepSchema).nonempty().optional(),
   cues: GuideCuesSchema.optional(),
   teaching: GuideTeachingSchema.optional(),
-  activity: GuideActivitySchema.optional(), paper: IndependentPaperSchema.optional(),
+  activity: GuideActivitySchema.optional(), paper: IndependentPaperSchema.optional(), grading: IndependentGradingSchema.optional(),
   feedback: GuideFeedbackSchema.optional(),
 });
 
@@ -301,6 +301,8 @@ export function zonePageProblems(p: ZonePage): string[] {
     }
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
     if (z.teacher?.paper && !z.teacher.activity) out.push(w + '：独立答卷缺少对应的互动题');
+    const grading = independentGradingProblem(z.teacher?.paper, z.teacher?.grading);
+    if (grading) out.push(w + '：' + grading);
     if (z.teacher?.activity || z.teacher?.feedback) out.push(...activityProblems(z).map(s => w + '：' + s));
     if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);

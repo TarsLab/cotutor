@@ -7,6 +7,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { GuideRelease, PackedPage, PackedZone, Zone, ZonePack } from '../schema/index.ts';
 import type { GuideTools } from '../schema/textbook-guides.ts';
+import { independentGradingProblem } from '../schema/book-independent.ts';
 import type { TeachingToolRef } from '../schema/book-teaching-tool.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { cacheFiles, cacheRebuilt, object } from './textbook-guide-files.ts';
@@ -21,12 +22,18 @@ function slots(pack: ZonePack) {
   for (const sheet of pack.content.pages) {
     function visit(q: PackedZone) {
       const activity = q.teacher?.activity;
-      const paper = q.teacher?.paper;
+      const paper = q.teacher?.paper, grading = q.teacher?.grading;
+      const problem = independentGradingProblem(paper, grading);
+      if (problem) throw Error(q.id + '：' + problem);
       if (paper) {
         if (sheet.fallback || !q.explanation || !activity || activity.layout === 'mathLesson' || pack.content.layout !== 'math')
           throw Error(q.id + ' 的独立答卷缺少正式题稿');
         for (const [start, row] of paper.rows.entries()) result.push({ sheet, q, start,
           ref: { id: row.sheet.id, api: 2, slot: 'answer', modes: ['answer'], stateVersion: 1 } });
+      }
+      if (grading) {
+        const { id, sha256, bytes } = grading;
+        result.push({ sheet, q, start: 0, ref: { id, sha256, bytes, api: 2, slot: 'judge', modes: ['judge'], stateVersion: 1 } });
       }
       const refs = activity?.layout === 'mathLesson'
         ? activity.parts.map(part => part.tool.ref)
@@ -84,7 +91,7 @@ function bindings(pack: ZonePack, scripts: GuideTools['scripts']) {
     seen.add(key);
     if (!hashes.has(q)) hashes.set(q, createHash('sha256').update(guideQuestionBytes(pack.content.source.sha256, sheet, q)).digest('hex'));
     return { page, zone, anchor: guideAnchor(sheet, q), questionSha256: hashes.get(q)!,
-      hit: q.teacher?.paper && slot === 'answer' ? null : q.explanation!.methods[0].steps[start].hit ?? null,
+      hit: q.teacher?.paper && (slot === 'answer' || slot === 'judge') ? null : q.explanation!.methods[0].steps[start].hit ?? null,
       start, slot, id, api, modes, stateVersion, script: file.sha256 };
   });
 }
@@ -202,7 +209,8 @@ async function boundScripts(objects: string, release: GuideRelease, { page, zone
       const ref = refs.find(s => s.start === start && s.ref.slot === slot)?.ref;
       if (!entry || !ref || !ref.modes.some(m => m === mode) || ref.id !== entry.id) return;
       const script = tools.scripts.find(s => s.id === entry.id && s.api === entry.api && s.sha256 === entry.script);
-      if (!script || file && file !== script) return;
+      if (!script || file && file !== script ||
+          'sha256' in ref && (ref.sha256 !== script.sha256 || ref.bytes !== script.bytes)) return;
       file = script;
     }
     if (!file) return;

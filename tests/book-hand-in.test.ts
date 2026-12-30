@@ -2,14 +2,14 @@
  * 交整题图时模拟视觉转录，防止题面或其他格替孩子作答。用 42 页同一列上下两个“二”
  * 检查定位顺序和改一空的边界，不需要教科书 PDF、家庭笔迹或模型密钥。
  */
-import './_book-current.ts';
+import { activities, gradings } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createCanvas } from '@napi-rs/canvas';
-import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
-import { correctRow, gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { gradeSquares } from './_book-judge.ts';
+import { gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -17,9 +17,12 @@ import { PIANO_ZONE } from './_book-page76.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission } from '../src/schema/index.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 
+function sample(id: string): SquareRule['sheetZone'] {
+  return { id, kind: 'problem', label: id, box: [1, 1, 999, 999], teacher: { paper: activities[id].paper, grading: gradings[id] } };
+}
 const zone = '42-1', ids = gradingRows(zone)[0];
 const values = ['2', '二', '5', '五', '2', '二'];
-const rule: SquareRule = { zone, answers: new Map(ids.map((id, i) => [id, values[i]])),
+const rule: SquareRule = { zone, sheetZone: sample(zone), answers: new Map(ids.map((id, i) => [id, values[i]])),
   feedback: { complete: '口诀里的数就是商。', retry: '你再看看？' } };
 const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
   kind: 'book', id: '数学.pdf#47', src: '数学.pdf', title: zone, layout: 'math', pages: [47],
@@ -90,7 +93,7 @@ try {
   // 装牙刷的两个小问各自有多种答案。一次交两行只认一张图，不能把两行的因数拼起来算对。
   const boxes = '39-3', [top, bottom] = gradingRows(boxes), cells = [...top, ...bottom];
   const answers = '2 5 10 2 5 5 2 10 5 2'.split(' ');
-  const task: SquareRule = { zone: boxes, answers: new Map(cells.map((id, i) => [id, answers[i]])) };
+  const task: SquareRule = { zone: boxes, sheetZone: sample(boxes), answers: new Map(cells.map((id, i) => [id, answers[i]])) };
   const items = cells.map(cell => ({ cell, strokes: submissions[0].strokes }));
   const fields: HandInPaper['fields'] = cells.map((cell, i) => {
     const x = (i % 5) * 180, y = i < 5 ? 100 : 600;
@@ -122,7 +125,7 @@ try {
   const oneBox = [items[0]];
   await fill(oneBox);
   assert.equal((await partial(oneBox, '3')).verdict, 'retry', '十支牙刷不能每盒三支正好装完');
-  assert.deepEqual(await partial(oneBox, '5'), { passed: [top[0]], medal: false, verdict: 'correct' });
+  assert.deepEqual(await partial(oneBox, '5'), { passed: [top[0]], medal: false, verdict: 'correct', reason: '还差四处。' });
   await fill([items[3]]);
   assert.deepEqual(await partial(oneBox, '5'), { passed: [], medal: false, verdict: 'pending' }, '不得隐瞒依赖组同行原笔');
   assert.equal((await partial([...oneBox, items[3]], '5\n2')).verdict, 'retry');
@@ -165,7 +168,7 @@ try {
   // 不重复的四式可以任选一格开始。只给写过的格发凭据，后来补一格要按同行现有笔迹复核。
   const game = '82-3', n = pageNumber(game), [order] = gradingRows(game);
   const lines = ['4×7=28', '7×4=28', '28÷4=7', '28÷7=4'];
-  const card: SquareRule = { zone: game, answers: new Map(order.map((cell, i) => [cell, lines[i]])) };
+  const card: SquareRule = { zone: game, sheetZone: sample(game), answers: new Map(order.map((cell, i) => [cell, lines[i]])) };
   const grid = { ...page, id: '数学.pdf#' + n, pages: [n] };
   const written = order.map(cell => ({ cell, strokes: submissions[0].strokes }));
   const area = { image: paper.image, fields: order.map((cell, i) => ({ cell, box: paper.fields[i].box })) };
@@ -181,18 +184,12 @@ try {
       return { ok: true, text: values.join('\n'), ms: 0 };
     }, selection, card, undefined, undefined, submission);
   };
-  assert.deepEqual(await attempt([written[2]], [lines[3]]), { passed: [order[2]], medal: false, verdict: 'correct' });
-  assert.deepEqual(await attempt(written.slice(2), [lines[3], lines[3]]), { passed: [], medal: false, verdict: 'retry' });
+  assert.deepEqual(await attempt([written[2]], [lines[3]]), { passed: [order[2]], medal: false, verdict: 'correct', reason: '还差三处。' });
+  assert.deepEqual(await attempt(written.slice(2), [lines[3], lines[3]]), { passed: [], medal: false, verdict: 'retry', reason: '再看一看第一组。' });
   assert.equal((await attempt(written, [lines[2], lines[0], lines[3], lines[1]])).medal, true);
 
-  const factors = ['3', '8', '24'];
-  for (const name of ['74-1.2', '79-1.2']) {
-    assert.ok(correctRow(name, [undefined, '3', '24'], factors));
-    assert.ok(!correctRow(name, ['8', '8', undefined], factors));
-    assert.ok(!correctRow(name, ['4', undefined, undefined], factors));
-  }
   const [piano] = gradingRows(PIANO_ZONE);
-  const keys: SquareRule = { zone: PIANO_ZONE, answers: new Map(piano.map((cell, i) => [cell, i ? '35' : '49'])) };
+  const keys: SquareRule = { zone: PIANO_ZONE, sheetZone: sample(PIANO_ZONE), answers: new Map(piano.map((cell, i) => [cell, i ? '35' : '49'])) };
   assert.equal(answerSheet(keys, [{ cell: piano[0], strokes: submissions[0].strokes }], {
     image: paper.image, fields: piano.map((cell, i) => ({ cell, box: paper.fields[i].box })),
   }), undefined, '琴键答卷必须同时写出两项答数');

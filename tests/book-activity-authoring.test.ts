@@ -15,7 +15,8 @@ import { pageCues } from '../src/schema/book-voice-cues.ts';
 import { addStage } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { practiceSummary } from '../src/runtime/journal/book-grade-rules.ts';
-import { squareRule, gradeSquares, lessonGrades, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares, sampleGrading } from './_book-judge.ts';
+import { squareRule, lessonGrades, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { activityIndex, checkedActivityIndex, interactiveMath } from '../src/memory/textbook-activity-index.ts';
@@ -43,6 +44,7 @@ const source = {
   page: sheet.page, zone: id, anchor: guideAnchor(sheet, sheet.zones[0]),
   activity: { layout: 'arithmetic', expressions: [hit], groups: [[cell]], fields: [[0]], sequence: [0],
     heading: '算一算', badge: '6' },
+  grading: sampleGrading(['45']),
   paper: { v: 1, rows: [{ cells: [cell], prompt: hit, lines: 1, blanks: [{ label: '得数', kind: 'digits' }],
     sheet: { v: 1, id: 'sheet-test-calc', params: {} } }] },
   feedback: { complete: '两步合起来算出来了。', retry: '再看看凑十后还要加几。' },
@@ -99,6 +101,7 @@ revised[0].zones[0].teacher!.paper!.rows[0].sheet.params = { heading: '改了卷
 assert.notEqual(revision(zones), revision(revised), '只换答卷参数也要拒绝旧页交卷');
 const legacy = structuredClone(built);
 delete legacy.pages[0].zones[0].teacher!.paper;
+delete legacy.pages[0].zones[0].teacher!.grading;
 assert.throws(() => activityIndex(legacy, false), /缺少独立答卷/);
 assert.deepEqual(practiceSummary(legacy.pages as ZonePage[]).practiceZones, []);
 function invalidRow(change: (row: IndependentRow) => void, error: RegExp) {
@@ -221,7 +224,7 @@ try {
     assert.equal(interactiveMath(content), true);
     assert.equal(checkGuideRelease(pack), INDEPENDENT_MIN_VERSION);
     assert.throws(() => checkGuideRelease(pack, '0.6.32'), /低估/);
-    const scripts = toolScripts(pack).map(s => ({ ...s, bytes: 10, sha256: 'e'.repeat(64) }));
+    const scripts = toolScripts(pack).map(s => s.id === source.grading.id ? { ...s, bytes: source.grading.bytes, sha256: source.grading.sha256 } : ({ ...s, bytes: 10, sha256: 'e'.repeat(64) }));
     assert.throws(() => toolIndex('local', pack, []), /缺失/);
     const { bindings } = JSON.parse(toolIndex('local', pack, scripts)!.toString());
     const answers = bindings.filter((b: { slot: string }) => b.slot === 'answer');
@@ -318,8 +321,9 @@ try {
     assert.deepEqual(rule.feedback, source.feedback);
     const wrong = structuredClone(zones[0]);
     wrong.zones[0].explanation!.methods[0].steps[1].write![0].text = '47';
-    assert.equal(squareRule(wrong, id), undefined, '题稿写错得数时不能拿示范作批改依据');
-    assert.deepEqual(practiceSummary([wrong]).activities, {}, '不下发无法核对的题面');
+    assert.equal(squareRule(wrong, id)?.answers.get(key), '45', '不能拿示范作批改依据');
+    delete wrong.zones[0].teacher!.grading;
+    assert.deepEqual(practiceSummary([wrong]).activities, {}, '缺判据的题不能作答');
     const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
       kind: 'book', id: '数学.pdf#81', src: '数学.pdf', title: '口算', layout: 'math', pages: [81],
       cut: 0, pick: false, notebook: { source: SQUARES_SOURCE, tops: [0] },

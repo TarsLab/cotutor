@@ -2,7 +2,7 @@
  * 用临时课本保存、交卷、再打开。模拟识图只需提供转写结果，操作题不传图片。
  * 同一道题的重试共享原笔和凭据，连同实际存储路径一起验证。
  */
-import { activities, guides } from './_book-current.ts';
+import { activities, guides, gradings, gradeSquares } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
@@ -16,7 +16,6 @@ import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts'
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission, type Zone } from '../src/schema/index.ts';
 import { gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { answerSheet } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import type { Look } from '../src/scenes/look.ts';
@@ -35,7 +34,7 @@ export function mathLesson(zone: string, plan: PracticePlan | ReviewQuestion | W
   }));
   const q: Zone = {
     id: zone, kind, label: zone, box: [10, 10, 980, 980],
-    teacher: { activity, paper, prep: [{ method, goal: '列式', when: '有疑问', needs: '读题', hint: '看单位', stop: '等孩子说' }],
+    teacher: { activity, paper, grading: gradings[zone], prep: [{ method, goal: '列式', when: '有疑问', needs: '读题', hint: '看单位', stop: '等孩子说' }],
       teaching: { intent: '分清数量', parts },
       ...(ids.length && { feedback: { complete: '这道题完成了。', retry: '再看题里的条件。' } }) },
     regions: original.map(id => ({ id, kind: 'write', cell: 'blank', label: id, box: [100, 100, 200, 200] })),

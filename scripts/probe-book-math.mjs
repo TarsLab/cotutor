@@ -43,7 +43,7 @@ withBookActivities(Object.fromEntries(rows), () => {
     walkZones(page.zones, q => {
       const id = q.id, plan = activities[id], activity = q.teacher?.activity;
       if (activity?.layout !== 'mathLesson' && !(activity?.layout === 'relations' && activity.model.kind === 'reflection')) return;
-      assert.ok(plan && !('keys' in plan) && !('feedback' in plan) && !('prep' in plan), id + ' 题面或答案隔离');
+      assert.ok(plan && !('keys' in plan) && !('grading' in plan) && !('feedback' in plan) && !('prep' in plan), id + ' 题面或答案隔离');
       const { follow, targets, methods } = q.explanation;
       const parts = pageParts(id), regions = zoneRegions(q);
       const rule = squareRule(page,id);

@@ -8,9 +8,7 @@ import { isQuestionPlan, questionLocation } from '../../schema/book-practice-com
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { exerciseRegions } from '../../schema/book-regions.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
-import { distanceMark } from '../journal/book-distance-grade.ts';
-import { studyLocation } from '../journal/book-study-grade.ts';
-import { productLocation } from '../journal/book-product-grade.ts';
+import { distanceMark, studyLocation, productLocation } from '../journal/book-paper-location.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
 import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts';

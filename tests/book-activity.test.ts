@@ -10,13 +10,14 @@ import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { gradeSquares, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares } from './_book-judge.ts';
+import { squareRule } from '../src/runtime/journal/book-grid-grade.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { blankSizes, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityPlan } from '../src/schema/book-activity.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
-import { guides, lessonFrames, sources } from './_book-current.ts';
+import { gradings, guides, lessonFrames, sources } from './_book-current.ts';
 import { pageParts, lessonExtras, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type Zone, type ZonePage } from '../src/schema/index.ts';
 
@@ -58,7 +59,7 @@ function make(zone: string): ZonePage {
   const q: Zone = {
     id: zone, label: zone, kind, box: [100, 100, 900, 600],
     teacher: { prep: [{ method, goal: '整题提示', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
-      activity: a, paper: activityPlan(zone)!.paper, teaching: { intent: '能说明理由', parts } },
+      activity: a, grading: gradings[zone], paper: activityPlan(zone)!.paper, teaching: { intent: '能说明理由', parts } },
     regions: ids.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'blank' })),
     explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const j = starts.indexOf(i);
@@ -121,7 +122,7 @@ assert.match(activityProblems(bad).join(), /遗漏/);
 assert.equal(GuideActivitySchema.safeParse({ ...activity, answers: ['24'] }).success, false);
 const mismatch = make('42-1');
 mismatch.zones[0].explanation!.methods[0].steps[0].write![0].text = '3';
-assert.equal(squareRule(mismatch, '42-1'), undefined, '示范必须与口诀和除法互相吻合');
+assert.deepEqual([...squareRule(mismatch, '42-1')!.answers.values()], gradings['42-1'].keys, '手改示范不能覆盖随书判据');
 
 const root = await mkdtemp(join(tmpdir(), 'cotutor-activity-'));
 try {

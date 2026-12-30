@@ -2,7 +2,7 @@
  * 数学课本按页验收填空、整行、连线和口述答卷。临时原页写合成笔迹，认字、读问题都由替身响应。
  * 74、79、81、82 页读取仓内样包。39 页构造三组原书格、触点与示范，不依赖家庭教材。
  */
-import { activities, guides, lessonFrames, sources } from './_book-current.ts';
+import { gradings, activities, guides, lessonFrames, sources } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { testSheet } from './_book-answer-sheet.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -12,8 +12,9 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
-import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareInputs, squareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
-import { blankSizes, cardAnswer } from '../src/runtime/journal/book-grade-rules.ts';
+import { gradeSquares } from './_book-judge.ts';
+import { rememberSquareHelp, sameSquareGroup, squareHistory, squareInputs, squareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
+import { blankSizes } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { lessonExtras, pageParts, decodeOral, encodeOral, pageGroups, pageNumber, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { BookPracticePositionSchema, SquareGradeSchema, type PackedZone, type Zone, type ZonePage } from '../src/schema/index.ts';
@@ -37,7 +38,7 @@ function divide(id: string, digits: number[]): Zone {
   return {
     id, kind: 'problem', label: id, box: [0, 0, 800, 200],
     regions: cells.map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
-    teacher: { activity: sources[id], paper: activities[id].paper, teaching: { intent: '平均分', parts },
+    teacher: { activity: sources[id], grading: gradings[id], paper: activities[id].paper, teaching: { intent: '平均分', parts },
       prep: [{ method, goal: '除法', when: '装盒', needs: '分组', hint: '圈一圈', stop: '平均分完' }] },
     explanation: { follow, methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
       (_, i) => {
@@ -65,8 +66,8 @@ const otherEdition = structuredClone(sheets.find(s => s.page === 86)!);
 const example = otherEdition.zones.find(z => z.id === '81-2')!;
 const line = example.explanation!.methods[0].steps.flatMap(s => s.write ?? []).find(w => w.at === '81-格18')!;
 line.text = '56';
-assert.equal(squareRule(otherEdition, example.id), undefined);
-check('口诀横线在另一版改成只写积时，回到普通讲解', true);
+assert.equal(squareRule(otherEdition, example.id)?.answers.get('86.81-格18'), '七八五十六');
+check('改示范时不能拿积覆盖随书口诀', true);
 const ruleFor = (zone: string) => rules.find(r => r.zone === zone)!;
 assert.deepEqual(Object.fromEntries(rules.map(rule => [rule.zone, blankSizes(rule)])), {
   '39-1': ['square', 'square'], '39-2': ['wide', 'square'], '39-3': ['wide', 'wide'],
@@ -261,8 +262,6 @@ async function run() {
   check('荷叶按真实示范端点核对，不能挪用别片叶子的线，修正一笔只重验一条线', true);
 
   const cards = question('74-2'), card = cards.rows[0][0];
-  for (const text of ['四七二十八。', '七乘以四等于二十八', '4 × 7 = 28', '２８', '二十八']) assert.equal(cardAnswer(text, [4, 7]), '28');
-  for (const text of ['五七三十五', '五七二十八', '答案是35或28', '2.8']) assert.notEqual(cardAnswer(text, [4, 7]), '28');
   const say = (text: string) => [{ cell: card.cell, strokes: encodeOral(text) }];
   assert.equal(decodeOral(encodeOral('四七二十八。')), '四七二十八。');
   assert.equal(decodeOral(pen), '');

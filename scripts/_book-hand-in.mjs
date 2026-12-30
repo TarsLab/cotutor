@@ -8,8 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { isSortingMark, operationFor, operationPaper } from '../src/schema/book-operations.ts';
-import { openFormat } from '../src/runtime/journal/book-open-grade.ts';
-import { answerKind, hasQuestionPair, practicePlan, sortingPlan } from '../src/schema/book-activity.ts';
+import { answerKind, bookPlan, practicePlan, sortingPlan } from '../src/schema/book-activity.ts';
 import { sortingLayouts } from '../src/schema/book-sorting-tasks.ts';
 import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 import { largePaper, largePaperParts } from '../src/runtime/journal/book-large-paper.ts';
@@ -39,8 +38,11 @@ async function checkPaper(page, zone, request, grade) {
   const task = practicePlan(zone)?.task;
   const sorting = sortingPlan(zone);
   const table = sorting && sortingLayouts[sorting.task].names.some(i => ids.includes(rows.flat()[i]));
-  const mixed = hasQuestionPair(zone) && rows.some(cells => !hasQuestionPair(zone, cells[0]));
-  const open = openFormat(zone) ? groups.filter(cells => !mixed || hasQuestionPair(zone, cells[0])).map(cells => ({
+  // 从公开答卷确认自拟问题所在组。直接提交的口述口诀不参与开放题识图。
+  const asks = new Set(bookPlan(zone)?.paper?.rows.flatMap(({ cells, oral }) =>
+    !oral || oral.send ? [] : [pageNumber(zone) + '.' + cells[oral.cell === 'question' ? 0 : oral.cell]]));
+  const mixed = asks.size > 0 && rows.some(cells => !asks.has(cells[0]));
+  const open = asks.size ? groups.filter(cells => asks.has(cells[0])).map(cells => ({
     index: rows.indexOf(cells), cells, question: oral ?? decodeOral(submissions.find(s => s.cell === cells[0])?.strokes),
   })) : undefined;
   if (run.out) {

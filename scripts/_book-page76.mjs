@@ -373,6 +373,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   const checkWork = async () => {
     await work.first().waitFor({ state: 'attached' });
+    await marks.locator('path[data-keyboard-mark]').first().waitFor({ state: 'attached' });
     assert.deepEqual(await strokes(work), savedWork, '重进保留两行算式');
     assert.deepEqual(await strokes(marks.locator('path[data-keyboard-mark]')), savedMark, '重进保留琴键上的圈画');
   };
@@ -387,18 +388,20 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const lines = marks.locator('path[data-keyboard-mark]');
     const mark = () => dragGrid(keys.x + keys.width * .05, keys.y + keys.height * .81, keys.width * .18, 0);
     await mark();
+    // 先等宿主根据写回的笔迹切换橡皮，再读随书程序重绘的笔画，避开临时预览帧。
+    await eraser.waitFor();
     await lines.first().waitFor({ state: 'attached' });
     assert.equal(await eraser.getAttribute('aria-label'), '橡皮擦');
     await eraser.tap();
     await mark();
-    await lines.first().waitFor({ state: 'detached' });
     await eraser.waitFor({ state: 'detached', timeout: 3000 });
-    assert.equal(await marks.locator('path[data-keyboard-mark]').count(), 0);
+    await lines.first().waitFor({ state: 'detached' });
+    assert.equal(await lines.count(), 0);
     assert.equal(await eraser.isVisible(), false, '琴键上唯一的记号已擦掉');
     await mark();
-    await lines.first().waitFor({ state: 'attached' });
     await eraser.waitFor();
-    savedMark = await strokes(marks.locator('path[data-keyboard-mark]'));
+    await lines.first().waitFor({ state: 'attached' });
+    savedMark = await strokes(lines);
     assert.equal(savedMark.length, 1);
     await paper.scrollIntoViewIfNeeded();
     const total = await writeWork(page, paper);
@@ -590,13 +593,18 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await pad.waitFor({ state: 'detached' });
     await start(2, 0);
     await pianoLayout(guide, 1, [['', '', ''], ['', '', '']]);
+    // 等跟学确认手势后再转屏，避免重排中取消刚松手的滑动。
     await swipe(0, 'right', '数白键');
+    await stage.locator('.bk-page-guide[data-step="1"] .bk-page-action').waitFor();
     await page.setViewportSize({ width: 768, height: 1024 });
-    await guide.locator('.bk-page-action').waitFor();
+    await stage.locator('.bk-page-guide[data-step="1"] .bk-page-action').waitFor();
     await ask('数黑键', 2, 0);
     await pianoLayout(guide, 1, [['7', '', ''], ['', '', '']]);
     await swipe(1, 'right', '数黑键');
-    if (engine === 'webkit') await page.setViewportSize({ width: 1133, height: 712 });
+    if (engine === 'webkit') {
+      await stage.locator('.bk-page-guide[data-step="2"] .bk-page-action').waitFor();
+      await page.setViewportSize({ width: 1133, height: 712 });
+    }
     await stage.locator('.bk-page-guide[data-step="2"] .bk-page-action').waitFor();
     await pianoLayout(guide, 7, [['7', '', ''], ['5', '', '']]);
     await swipe(2, 'right', '数七组');

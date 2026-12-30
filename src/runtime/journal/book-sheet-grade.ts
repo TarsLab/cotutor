@@ -52,8 +52,13 @@ function verdictFor(out: unknown, group: string[]): Verdict {
 export function runSheetChecks(module: QuickJSWASMModule, source: string, cases: Case[]): Verdict[] {
   const failed = cases.map(() => unavailable);
   if (!cases.length || cases.some(c => !c.group.length || c.group.length !== c.input.cells.length)) return failed;
-  const data = JSON.stringify(cases.map(c => c.input));
-  if (data.length > 1048576 || !source.length || source.length > 131072) return failed;
+  const out = evaluate(module, source, cases.map(c => c.input), 1024 * cases.length + 2);
+  return out ? cases.map(({ group }, i) => verdictFor(out[i], group)) : failed;
+}
+
+function evaluate(module: QuickJSWASMModule, source: string, inputs: unknown[], limit: number): unknown[] | undefined {
+  const data = JSON.stringify(inputs);
+  if (data.length > 1048576 || !source.length || source.length > 131072) return;
   const ctx = module.newContext();
   try {
     ctx.runtime.setMemoryLimit(12 * 1024 * 1024);
@@ -71,14 +76,32 @@ export function runSheetChecks(module: QuickJSWASMModule, source: string, cases:
     const code = 'delete globalThis.Date; delete Math.random; JSON.stringify(JSON.parse(' +
       JSON.stringify(data) + ').map(input => (\n' + source + '\n)(input)))';
     const result = ctx.evalCode(code, 'judge.js', { type: 'global', strict: true });
-    if (result.error) { result.error.dispose(); return failed; }
+    if (result.error) { result.error.dispose(); return; }
     const raw = result.value.consume(v => ctx.typeof(v) === 'string' ? ctx.getString(v) : '');
-    if (!raw || raw.length > 1024 * cases.length + 2) return failed;
+    if (!raw || raw.length > limit) return;
     const out = JSON.parse(raw);
-    if (!Array.isArray(out) || out.length !== cases.length) return failed;
-    return cases.map(({ group }, i) => verdictFor(out[i], group));
-  } catch { return failed; }
+    if (Array.isArray(out) && out.length === inputs.length) return out;
+  } catch { return; }
   finally { ctx.dispose(); }
+}
+
+// 每次调用都新建上下文。两轮之间只保留宿主验证过的请求、原笔和转写。
+export async function paperJudge(root: string, source: string, page: number, rule: SquareRule) {
+  const q = rule.sheetZone, ref = q?.teacher?.grading;
+  if (!q || !ref || !q.teacher?.paper) return;
+  const local = preview.getStore();
+  let script: string | undefined;
+  if (local && local.root === root) {
+    script = local.read(source, ref.id, ref.sha256);
+    if (!script || Buffer.byteLength(script) !== ref.bytes ||
+        createHash('sha256').update(script).digest('hex') !== ref.sha256) return;
+  } else {
+    const dir = await activeZoneDir(installedZonesDir(root, source));
+    script = (await readSheetJudges(guideObjectsDir(root, source), dir, source, page, q, [0])).get(0);
+  }
+  if (!script) return;
+  const module = await (engine ??= openEngine());
+  return (input: unknown) => evaluate(module, script, [input], 65536)?.[0];
 }
 
 export async function sheetGrader(root: string, source: string, plan: MathLessonPlan, rule: SquareRule,

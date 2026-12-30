@@ -37,7 +37,8 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
-    if (zone.explanation || zone.prose || zone.teacher?.teaching || zone.teacher?.activity || zone.teacher?.paper || zone.teacher?.feedback || anchors.has(zone.id))
+    if (zone.explanation || zone.prose || zone.teacher?.teaching || zone.teacher?.activity ||
+        zone.teacher?.paper || zone.teacher?.grading || zone.teacher?.feedback || anchors.has(zone.id))
       throw new Error('底页夹带讲稿或题区重复：' + zone.id);
     anchors.set(zone.id, { page, zone });
     for (const child of zone.children ?? []) visit(page, child);
@@ -88,10 +89,11 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
       if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
-      if (q.paper && !q.activity) throw Error(q.zone + '：独立答卷缺少互动配置');
+      if ((q.paper || q.grading) && !q.activity) throw Error(q.zone + '：独立答卷缺少互动配置');
       if (q.prep || q.cues || q.teaching || q.activity || q.feedback) target.zone.teacher = { ...target.zone.teacher,
         ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
-        ...(q.activity && { activity: q.activity }), ...(q.paper && { paper: q.paper }), ...(q.feedback && { feedback: q.feedback }) };
+        ...(q.activity && { activity: q.activity }), ...(q.paper && { paper: q.paper }),
+        ...(q.grading && { grading: q.grading }), ...(q.feedback && { feedback: q.feedback }) };
       if (q.activity || q.explanation.follow) compileActivity(q.page, target.zone, target.page.printed, pack.content.source.sha256);
       else {
         const issues = activityProblems(target.zone);

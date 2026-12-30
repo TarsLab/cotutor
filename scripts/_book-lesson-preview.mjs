@@ -1,12 +1,25 @@
 /**
  * 二年级单文件探针仅在临时浏览器加载当前题的公开脚本。跟学按主讲起点、作答按卷面行号
- * 分开授权，合批时每行都必须指向同一作答程序。家庭服务的安装与验签路径不变。
+ * 分开授权，合批时每行都必须指向同一作答程序。沙盒服务按教师稿摘要取本地批改脚本。
  */
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { toolStarts } from '../src/schema/book-teaching-tool.ts';
 import { walkZones } from '../src/schema/zones.ts';
+
+async function lessonReader() {
+  const root = process.env.COTUTOR_GUIDES ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
+  const { toolReader } = await import(pathToFileURL(resolve(root, 'tools/guide-audio/instruments.mjs')));
+  return toolReader();
+}
+
+export async function previewLessonJudges(root, handle) {
+  const { withSheetPreview } = await import('../src/runtime/journal/book-sheet-grade.ts');
+  const read = await lessonReader();
+  const judge = (_source, id) => id.startsWith('judge-') ? read(id, 2).toString('utf8') : undefined;
+  return (req, res) => withSheetPreview(root, judge, () => handle(req, res));
+}
 
 export async function previewLessonTools(tab, pages, plans) {
   const bindings = new Map();
@@ -25,9 +38,7 @@ export async function previewLessonTools(tab, pages, plans) {
     });
   });
   if (!bindings.size) return;
-  const root = process.env.COTUTOR_GUIDES ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
-  const { toolReader } = await import(pathToFileURL(resolve(root, 'tools/guide-audio/instruments.mjs')));
-  const read = toolReader();
+  const read = await lessonReader();
   await tab.route('**/api/kid/textbook/tool?*', async route => {
     const params = new URL(route.request().url()).searchParams;
     const starts = toolStarts(params);

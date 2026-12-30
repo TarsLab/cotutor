@@ -22,6 +22,7 @@ export function genericGridPack(pack) {
     delete q.explanation?.follow;
     delete q.teacher?.activity;
     delete q.teacher?.paper;
+    delete q.teacher?.grading;
     delete q.teacher?.feedback;
   });
   fixture.sha256 = jsonDigest(fixture.content);

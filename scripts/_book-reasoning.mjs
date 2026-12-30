@@ -3,7 +3,7 @@
  * 用固定抄录和开放题判断替代千问，手写原笔与交卷图仍由实际舞台生成。
  */
 import assert from 'node:assert/strict';
-import { reasoningPlan, wordPlan } from '../src/schema/book-activity.ts';
+import { reasoningPlan, wordPlan } from '../../cotutor-textbook-guides/tools/follow/book-plans.ts';
 import { expectMissing, handIn } from './_book-hand-in.mjs';
 import { selectedCell } from './_book-paper-scroll.mjs';
 import { writeBlank } from './_book-squares.mjs';

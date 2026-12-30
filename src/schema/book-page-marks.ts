@@ -1,8 +1,9 @@
 /**
  * 原页铺开时一次取得本题的印刷标记。位置按原书千分比，格序从本题各组展开后自零起算。
- * 只描述几何、标签和笔迹呈现方式，不携带解答、可执行脚本或别题的笔迹键。
+ * 描述几何、标签、接讲顺序、帮助范围和原笔呈现方式，不携带解答、可执行脚本或别题的笔迹键。
  */
 import * as z from 'zod';
+import type { PermilleBox } from './regions.ts';
 
 const position = z.number().min(0).max(1000);
 const point = z.tuple([position, position]);
@@ -14,6 +15,16 @@ const cue = z.strictObject({ label, start: z.int().min(0).max(159) });
 
 export const PageMarksSchema = z.strictObject({
   title: label,
+  // 默认按原题顺序续讲。next 按触点序号寻址，null 表示讲完即停，禁止回跳。
+  next: z.array(z.int().min(0).max(159).nullable()).min(1).max(160).optional(),
+  resume: z.enum(['intro', 'always']).optional(),
+  // 追问裁图只能取本页原图、当前触点或按本题格组选择的框。
+  crop: z.union([z.literal('target'), z.strictObject({ bottom: position }),
+    z.strictObject({ groups: z.array(box).min(1).max(160) })]).optional(),
+  // 只记录孩子已获得的帮助，不授予读写或揭晓权限。未指定时按逐拍揭晓记录。
+  help: z.union([z.enum(['guideAll', 'fillAll', 'rowPrefix']),
+    z.strictObject({ onlyRevealed: index }), z.strictObject({ omitResult: index }),
+    z.strictObject({ lastResultStep: z.int().min(0).max(63) })]).optional(),
   column: flag,
   rightMargin: flag,
   centerFirst: flag,
@@ -41,7 +52,26 @@ export const PageMarksSchema = z.strictObject({
 export type PageMarks = z.infer<typeof PageMarksSchema>;
 
 // 在已知原题格组和主讲起点后再核对。涂色区按本题独立记录区寻址，不能越过本题读写。
-export function marksProblem(marks: PageMarks, groups: string[][], starts: number[]): string | undefined {
+export function marksProblem(marks: PageMarks, groups: string[][], starts: number[], area: PermilleBox): string | undefined {
+  if (marks.next && (marks.next.length !== starts.length ||
+    marks.next.some((next, i) => next !== null && (next <= i || next >= starts.length))))
+    return '续讲只可指向本题后续触点';
+  const crop = marks.crop;
+  if (typeof crop === 'object') {
+    const [left, top, right, bottom] = area;
+    if ('bottom' in crop) {
+      if (crop.bottom <= top || crop.bottom > bottom) return '裁图下沿必须落在题内';
+    } else {
+      // 量出的作答线可略越过题框，裁图中心仍须在本题内，宽高也不能超过整题。
+      if (crop.groups.length !== groups.length) return '裁图须与本题格组一一对应';
+      if (crop.groups.some(([l, t, r, b]) => r - l > right - left || b - t > bottom - top ||
+        (l + r) / 2 < left || (l + r) / 2 > right || (t + b) / 2 < top || (t + b) / 2 > bottom))
+        return '裁图不属于本题';
+    }
+  }
+  const help = marks.help;
+  if (typeof help === 'object' && ('onlyRevealed' in help && help.onlyRevealed >= starts.length ||
+    'omitResult' in help && help.omitResult >= groups.flat().length)) return '帮助记录超出本题范围';
   const n = groups.flat().length;
   for (const list of [marks.cells, marks.resized, marks.merge?.flat(), marks.links?.map(l => l.index)]) {
     if (list && (new Set(list).size !== list.length || list.some(i => i < 0 || i >= n)))

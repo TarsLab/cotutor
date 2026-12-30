@@ -3,9 +3,8 @@
  * 物体位置按教具宽度的千分比记录，不能拿屏幕距离当作实测厘米。
  */
 import * as z from 'zod';
-import { flagMarkers } from './book-ruler-moves.ts';
 
-export const MarkerList = z.array(z.enum(flagMarkers)).length(3).refine(v => new Set(v).size === 3);
+export const MarkerList = z.array(z.enum(['花', '树', '气球'])).length(3).refine(v => new Set(v).size === 3);
 export const MetreStep = z.literal([5, 10, 20, 25, 50]);
 
 const rulerEdge = z.int().min(0).max(1000);

@@ -4,20 +4,17 @@
  */
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { Box } from '../../schema/index.ts';
-import { bookPlan, activityPlan, usesFullPaper } from '../../schema/book-activity.ts';
-import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
-import { illustrationPlan } from '../../schema/book-illustration.ts';
-import { pageTool } from '../../schema/book-page-steps.ts';
+import { bookPlan } from '../../schema/book-activity.ts';
+import { gridModes } from '../../schema/book-grid-series.ts';
 import { answerRegion, nestedCells, pageCellNames } from '../../schema/book-reasoning.ts';
 import { pageParts, pageGroups, type PagePart } from '../../schema/book-squares.ts';
 
-/** 三幅图照题目配置里核对过的尺寸摆。按实际作答区绑定，缺一个空或换了题形就不开。 */
-function squareLesson(area: BookGuideArea, parts: PagePart[], size: GridSeries) {
+/** 只绑定三幅图的作答区。每一幅图的尺寸和画法在点题后加载。 */
+function squareLesson(area: BookGuideArea, parts: PagePart[]) {
   const regions = (area.ownRegions ?? area.regions).filter(r => r.kind === 'write' && r.cell === 'blank').sort((a, b) => a.box[0] - b.box[0]);
   if (parts.length !== gridModes.length || regions.length !== parts.length ||
       regions.some((r, i) => area.page + '.' + r.id !== parts[i].cells[0])) return;
-  return { area, parts, keys: parts.map(p => p.key), cells: parts.map(p => p.cells[0]),
-    tools: gridModes.map(mode => seriesTool(mode, size)) };
+  return { area, parts, keys: parts.map(p => p.key), cells: parts.map(p => p.cells[0]) };
 }
 
 export function practicePage(guides: BookGuideArea[]) {
@@ -35,8 +32,8 @@ export function practicePage(guides: BookGuideArea[]) {
     const steps = area.script.methods[0].steps;
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
     if (starts.length !== parts.length || parts.some((p, i) => starts[i] !== p.start)) return [];
-    const needsGrid = plan.layout === 'illustration' && plan.task === 'grid';
-    const grid = needsGrid ? squareLesson(area, parts, plan.diagram) : undefined;
+    const needsGrid = plan.player === 'grid';
+    const grid = needsGrid ? squareLesson(area, parts) : undefined;
     if (needsGrid && !grid) return [];
     const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
     return [{ zone, area, parts, groups, grid }];
@@ -53,10 +50,8 @@ export type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const plan = parts.length ? bookPlan(parts[0].zone) : undefined;
-  if (plan && !passed.length && usesFullPaper(plan.layout) && plan.layout !== 'study' &&
-      (plan.layout !== 'practice' || !parts[0].cells.length)) return parts[0];
-  if (plan?.layout === 'study' && (plan.task === 'triangle' || plan.task === 'divisionTable') ||
-    plan?.layout === 'practice' && plan.task === 'classify') return parts[0];
+  const resume = plan?.layout === 'mathLesson' ? 'intro' : plan?.marks?.resume;
+  if (resume === 'always' || resume === 'intro' && !passed.length) return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
   // 只剩一空时优先回到该空的专讲，避免重复前面已经做完的总讲。
@@ -69,20 +64,13 @@ export function firstUnpassed(parts: PagePart[], passed: string[]) {
 
 /** 追问只给老师这一算式、琴键题干、一栏或数列当前一行的印刷原图。 */
 export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | undefined {
-  const plan = activityPlan(part.zone);
-  if (plan?.layout === 'baskets') return [area.box[0], area.box[1], area.box[2], plan.picture[4]];
-  const tool = pageTool(part.zone);
-  if (!tool || tool === 'keys') return area.box;
-  if (tool === 'jump') {
-    const plan = illustrationPlan(part.zone)!;
-    const row = plan.groups.findIndex(ids => ids.some(id => part.cells.includes(area.page + '.' + id)));
-    const picture = plan.pictures?.[row];
-    if (picture) {
-      const [, l, t, r, b] = picture;
-      return [l, t, r, b];
-    }
-    return;
+  const plan = bookPlan(part.zone), crop = plan?.marks?.crop;
+  if (!crop || !plan) return area.box;
+  if (crop === 'target') {
+    const hit = area.script.methods[0].steps[part.start]?.hit;
+    return hit ? area.script.targets?.[hit]?.[0] : undefined;
   }
-  const hit = area.script.methods[0].steps[part.start]?.hit;
-  return hit ? area.script.targets?.[hit]?.[0] : undefined;
+  if ('bottom' in crop) return [area.box[0], area.box[1], area.box[2], crop.bottom];
+  const row = plan.groups.findIndex(ids => ids.some(id => part.cells.includes(area.page + '.' + id)));
+  return crop.groups[row];
 }

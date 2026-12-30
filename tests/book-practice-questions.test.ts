@@ -6,10 +6,10 @@ import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { activities } from './_book-current.ts';
 import { illustrationInk, illustrationPlan } from '../src/schema/book-illustration.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { PageStageSchema } from '../src/schema/book-stage.ts';
 import { lessonExtras, pageParts } from '../src/schema/book-squares.ts';
-import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
 import { currentSquares, firstUnpassed, pageQuestionBox, practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
@@ -51,12 +51,25 @@ assert.deepEqual(questions.map(q => q.zone), guides.map(a => a.id));
 const left = pageParts(first.id), right = pageParts(second.id);
 const grid = currentSquares(questions, undefined, right[1].key)!;
 assert.deepEqual(grid.keys, right.map(p => p.key));
-assert.deepEqual(grid.tools, gridModes.map(mode => seriesTool(mode, { rows: 5, cols: 9, side: 3 })));
+assert.deepEqual(grid.cells, right.map(p => p.cells[0]));
+assert.ok(!Object.hasOwn(grid, 'tools'), '首屏不重建随书画面');
 // 答卷开着某一格时以那一格为准。
 assert.deepEqual(currentSquares(questions, left[1].cells[0], right[1].key)?.keys, left.map(p => p.key));
 assert.equal(currentSquares(questions, pageParts(keys.id)[0].cells[0]), undefined);
 assert.equal(currentSquares(questions), undefined);
 assert.equal(firstUnpassed(right, right[0].cells), right[1]);
+// 题面、题号与触点不动，只换声明。舞台应能改为每次从头讲、跳过第二问、只记录已揭晓的格。
+const marks = varied.marks!;
+varied.marks = { ...marks, resume: 'always', next: [2, null, null], help: { onlyRevealed: 0 } };
+assert.equal(firstUnpassed(right, right[0].cells), right[0]);
+assert.equal(nextGuideStart(second.id, right[0].start), right[2].start);
+assert.equal(nextGuideStart(second.id, right[2].start), undefined);
+const helped: string[] = [];
+pageHelp(right[0], { phase: 'group' }, cell => helped.push(cell), () => []);
+assert.equal(helped.length, 0);
+pageHelp(right[0], { phase: 'group' }, cell => helped.push(cell), () => right[0].cells);
+assert.deepEqual(helped, right[0].cells);
+varied.marks = marks;
 const missing = { ...first, regions: first.regions.slice(1) };
 assert.deepEqual(practicePage([missing, second]).map(q => q.zone), [second.id]);
 check('同课三组不同尺寸的方格图各用自己的教具和求助起点，缺一个空只关闭受影响的一题', true);
@@ -81,7 +94,7 @@ for (const a of [cake, cards]) {
 check('同页琴键、三图和自拟问题各自保存，翻卡和自拟题示范不算已告知答案', true);
 
 const plan = illustrationPlan(jump.id)!;
-plan.pictures = [['数列甲', 20, 100, 300, 140], ['数列乙', 20, 200, 390, 260]];
+plan.marks!.crop = { groups: [[20, 100, 300, 140], [20, 200, 390, 260]] };
 const parts = pageParts(jump.id);
 assert.deepEqual(pageQuestionBox(jump, parts[2]), [20, 100, 300, 140]);
 assert.deepEqual(pageQuestionBox(jump, parts[5]), [20, 200, 390, 260]);

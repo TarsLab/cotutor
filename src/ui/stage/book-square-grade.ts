@@ -2,11 +2,8 @@
  * 数学填空在答卷里交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import { gridDiagram, illustrationTask } from '../../schema/book-illustration.ts';
-import { pageTool } from '../../schema/book-page-steps.ts';
-import { divisionPlan } from '../../schema/book-division.ts';
-import { reviewPlan } from '../../schema/book-review.ts';
-import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
+import { gridDiagram } from '../../schema/book-illustration.ts';
+import { bookPlan } from '../../schema/book-activity.ts';
 import { pageGroups, pageNumber, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import type { AnswerBases } from '../../schema/book-answer.ts';
 import { useEffect, useMemo, useReducer, useRef } from 'react';
@@ -24,35 +21,34 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
     for (const id of part.cells) remember(id, progress);
     return;
   }
-  // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
-  const task = illustrationTask(part.zone);
-  if (task === 'cards' || task === 'cake' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
+  const plan = bookPlan(part.zone), help = plan?.marks?.help;
+  const rule = typeof help === 'object' ? help : undefined;
+  if (help === 'guideAll') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
     return;
   }
   const step = progress.step ?? 0;
   const shown = reveal?.(part, step);
   if (shown) {
-    // 附卷的除法只挑两组乘数示范。共享求助入口的其余算式仍是孩子独立写的。
-    if (!divisionExamples(part.zone, part.start)) {
+    // 只选部分格举例时，未演示的格不记为求助。
+    if (!rule || !('onlyRevealed' in rule) || plan?.starts[rule.onlyRevealed] !== part.start) {
       for (const id of part.cells) if (!shown.includes(id)) remember(id, { phase: 'group' });
     }
     for (const id of shown) remember(id, { phase: 'result' });
     return;
   }
-  if (divisionPlan(part.zone)?.layout === 'array' && progress.phase === 'fill') {
+  if (help === 'fillAll' && progress.phase === 'fill') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, progress);
     return;
   }
-  const tool = pageTool(part.zone);
-  if (tool === 'jump') {
+  if (help === 'rowPrefix') {
     const page = pageNumber(part.zone);
-    const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(page + '.' + id)))!;
+    const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(page + '.' + id))) ?? [];
     for (const id of row.slice(0, step)) remember(page + '.' + id, { phase: 'result' });
   }
   for (const [i, id] of part.cells.entries()) {
-    if (tool === 'keys' && i === 1 && progress.phase === 'result') continue;
-    if (tool === 'group' && step === 1 && i === part.cells.length - 1) remember(id, { phase: 'result' });
+    if (rule && 'omitResult' in rule && i === rule.omitResult && progress.phase === 'result') continue;
+    if (rule && 'lastResultStep' in rule && step === rule.lastResultStep && i === part.cells.length - 1) remember(id, { phase: 'result' });
     else remember(id, progress);
   }
 }

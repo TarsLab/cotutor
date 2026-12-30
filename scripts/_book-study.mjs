@@ -2,10 +2,10 @@
  * 复习页用真实题面和模拟手写。整张表只交一次，转录按格名顺序返回。
  * 从最后一格求助和收起各走一遍，检查长卷、白板与讲解有没有互相覆盖。
  */
-import { studyPlan } from '../src/schema/book-activity.ts';
+import { studyPlan } from '../../cotutor-textbook-guides/tools/follow/book-plans.ts';
 import assert from 'node:assert/strict';
 import { pageParts, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
-import { divisionPositions, divisionCell } from '../src/schema/book-study.ts';
+import { divisionPositions, divisionCell } from '../../cotutor-textbook-guides/tools/follow/book-study.ts';
 import { writeBlank } from './_book-squares.mjs';
 import { tapBlank } from './_book-paper-scroll.mjs';
 import { handIn } from './_book-hand-in.mjs';

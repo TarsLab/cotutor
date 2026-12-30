@@ -36,5 +36,3 @@ export function illustrationNotes(zone: string, plan: CompiledActivity) {
   const extra = paperInfo(plan)?.submit.extra;
   return extra === 'work' || extra === 'question' ? [illustrationInk(zone, plan)[extra]] : [];
 }
-
-export const repeatsFirst = (task: IllustrationTask) => ['apples', 'brushes', 'calendar', 'petals'].includes(task);

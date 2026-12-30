@@ -36,8 +36,15 @@ export function answerRegion(r: ZoneRegion, kid = false, plan?: LayoutActivity) 
     (!r.cell && !r.tian && (kid || r.src === 'measured')));
 }
 
+// 孩子端只需要格序与数量。家庭编译时仍从完整题面计算这些值。
+export type PageIndex = {
+  printed?: number[]; nested?: true; noteRows?: number; operations?: number[];
+};
+type PageLayout = LayoutActivity & { pageIndex?: PageIndex };
+
 // 逐问教具和分到子表格的自评记录按整棵题区找格子，制包与孩子端用同一范围。
-export function nestedCells(p:LayoutActivity) {
+export function nestedCells(p: PageLayout) {
+  if (p.pageIndex) return !!p.pageIndex.nested;
   return p.layout==='mathLesson' || p.layout==='relations' && p.model.kind==='reflection' && !!p.notes;
 }
 
@@ -48,7 +55,11 @@ export function pageCellNames(p: LayoutActivity) {
 }
 
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
-export function printedCells(p: LayoutActivity) {
+export function printedCells(p: PageLayout) {
+  if (p.pageIndex) {
+    const ids = p.groups.flat();
+    return p.pageIndex.printed?.map(i => ids[i]) ?? (p.extra ? [] : ids);
+  }
   if (p.layout === 'mathLesson') return p.printed;
   if (p.extra) return [];
   if (p.layout === 'explore') {

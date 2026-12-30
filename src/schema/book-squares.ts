@@ -87,8 +87,9 @@ export function paperNotes(zone: string, plan: CompiledActivity | undefined = qu
   if (!plan) return [];
   const special = plan.layout === 'explore' ? plan.parts.flatMap((p, i) => p.work
       ? workCells(plan.page, zone, i, p.work).flatMap(c => c.timer ? [c.drawing, c.timer] : c.play ? [c.drawing, c.play] : [c.drawing]) : []) : [];
-  const rows = plan.layout === 'share' ? plan.parts : plan.groups;
-  return illustrationNotes(zone, plan).concat(special, rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
+  const count = plan.pageIndex?.noteRows ?? (plan.layout === 'share' ? plan.parts.length : plan.groups.length);
+  const extras = Array.from({ length: count }, (_, i) => lessonExtras(zone, i, plan.page).slice(1));
+  return illustrationNotes(zone, plan).concat(special, extras.flat());
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。

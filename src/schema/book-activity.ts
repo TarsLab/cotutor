@@ -7,10 +7,11 @@ import type { GuideActivity } from './book-activity-source.ts';
 import type { ActivityEntry } from './book-presentation.ts';
 import type { publicActivity } from './book-illustration-source.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
-import { printedCells, type ResponseKind } from './book-reasoning.ts';
+import { printedCells, type PageIndex, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & ActivityEntry & {
   paper?: IndependentPaper;
+  pageIndex?: PageIndex;
   // 已安装课本的孩子端只在打开答卷时补齐行数据。原页仍需判定口述、合看和附页位置。
   paperIndex?: Pick<IndependentPaper, 'submit' | 'jointGroups'>;
   paperKey?: string;
@@ -77,46 +78,16 @@ export function sharingOperation(zone: string) {
   return plan && sharingLayouts[plan.task].operation;
 }
 export type RelationPlan = Extract<CompiledActivity, { layout: 'relations' }>;
-export function relationPlan(zone: string): RelationPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'relations') return p;
-}
 export type PracticePlan = Extract<CompiledActivity, { layout: 'practice' }>;
-export function practicePlan(zone: string): PracticePlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'practice') return p;
-}
 export function connectionPlan(zone: string) {
   const plan = bookPlan(zone);
   if (plan?.layout === 'connections') return plan;
 }
 
-/** 附卷的除法共用一个求助入口，老师只挑两组举例。 */
-export function divisionExamples(zone: string, start: number) {
-  const plan = connectionPlan(zone);
-  return plan?.task === 'products' && start === plan.starts.at(-1);
-}
-
 export type StudyPlan = Extract<CompiledActivity, { layout: 'study' }>;
-export function studyPlan(zone: string): StudyPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'study') return p;
-}
 export type WordPlan = Extract<CompiledActivity, { layout: 'word' }>;
-export function wordPlan(zone: string): WordPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'word') return p;
-}
 export type TrackPlan = Extract<CompiledActivity, { layout: 'tracks' | 'lotus' }>;
-export function trackPlan(zone: string): TrackPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'tracks' || p?.layout === 'lotus') return p;
-}
 export type ReasoningPlan = Extract<CompiledActivity, { layout: 'reasoning' }>;
-export function reasoningPlan(zone: string): ReasoningPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'reasoning') return p;
-}
 
 /** 自拟问题与答数分两格，必须成对交给老师。 */
 export function hasQuestionPair(zone: string, cell?: string) {
@@ -140,10 +111,6 @@ export function activityPlan(zone: string) {
 }
 
 export type MultiplesPlan = Extract<CompiledActivity, { layout: 'multiples' }>;
-export function multiplesPlan(zone: string): MultiplesPlan | undefined {
-  const p = bookPlan(zone);
-  if (p?.layout === 'multiples') return p;
-}
 
 // 一道整式沿用第一个原格的键，书写、批改、作答记录都按这个键定位。
 export function logicalCells(p: CompiledActivity, ids: string[]) {

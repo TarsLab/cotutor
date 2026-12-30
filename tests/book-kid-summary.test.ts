@@ -51,8 +51,11 @@ for (const id of ['98-1', '95-2', '7-1.1', '11-2']) {
 }
 const cars = kid['98-2'];
 assert.ok(cars.layout === 'practice' && cars.task === 'cars');
-assert.ok(cars.material.headings.length && cars.material.headings.every(x => !x));
-
+for (const plan of Object.values(kid)) {
+  assert.ok(plan.pageIndex);
+  for (const key of ['material', 'model', 'picture', 'pictures', 'operation', 'flowers', 'leaves', 'gaps', 'parts'])
+    assert.ok(!Object.hasOwn(plan, key), '原页无需题型材料 ' + key);
+}
 
 // 真实课页只发索引。按题加载失败、过期和重开都不能改变原页的选格、笔迹与撤回规则。
 const cold = (): BookActivities => JSON.parse(JSON.stringify(
@@ -63,6 +66,9 @@ assert.equal(brief['75-1'].marks?.merge?.length, 11);
 assert.deepEqual(brief['76-1.2'].marks?.labels?.map(l => l.before), ['白键', '黑键']);
 assert.equal(brief['85-1'].marks?.targets?.length, 3);
 assert.equal(brief['85-1'].marks?.links?.length, 12);
+const route = brief['85-1'].marks?.next;
+assert.ok(route?.length && route.every((next, i) => next === null || next > i));
+assert.equal(brief['88-1'].marks?.resume, 'always');
 assert.equal(brief['89-4'].marks?.grid?.boxes.length, 3);
 assert.equal(brief['76-1.2'].player, 'page');
 assert.equal(brief['76-1.3'].player, 'grid');

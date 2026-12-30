@@ -5,19 +5,17 @@
 import type { MathPicture } from './book-lesson-part.ts';
 import type { ExploreTool } from './book-explore-source.ts';
 import type { StudyData } from './book-study-source.ts';
-import type { MultiplesPicture } from './book-lesson-geometry.ts';
 import type { SquarePhase } from './book-squares.ts';
 import type { Action } from './book-lesson-story.ts';
 
 export type LessonPicture =
   | MathPicture
-  | MultiplesPicture
   | { kind: 'explore'; tool: ExploreTool }
   | ({ kind: 'study'; index: number } & StudyData)
   | { kind: 'reasoning'; task: string; index: number }
   | { kind: 'array'; item: string; rows: number; cols: number }
   | { kind: 'timesLesson'; display: string }
-  | { kind: 'connections' | 'review' | 'distance' | 'campus' | 'sorting' | 'sharingLesson' | 'relations' | 'practice'
+  | { kind: 'multiples' | 'connections' | 'review' | 'distance' | 'campus' | 'sorting' | 'sharingLesson' | 'relations' | 'practice'
       | 'arithmetic' | 'tracks' | 'pond' | 'word' | 'machine' | 'formula' | 'baskets' | 'deal' | 'sticks'
       | 'share' | 'berries' | 'columns' | 'week' | 'lotus' | 'cards' | 'petals' | 'objects' };
 

@@ -1,56 +1,59 @@
 /**
- * 四类随书教具共用的示范校验，以及卡片、表格、棋盘的动作。只用合成题面。
+ * 随书示范只在本问的起手板上引用位置。家庭核对讲稿范围和签发后的动作绑定，
+ * 每次操作如何改变局面由制稿仓的例题回放测试覆盖。
  */
 import assert from 'node:assert/strict';
-import { BookMathToolSchema } from '../src/schema/index.ts';
-import { workProblem } from '../src/schema/book-work.ts';
-import { workMove, workStart } from '../src/schema/book-work-moves.ts';
-import type { CardsTool } from '../src/schema/book-cards.ts';
-import { check, done } from './_check.ts';
+import { workProblem, WorkInputSchema, WorkToolSchema, type WorkTool } from '../src/schema/book-work.ts';
+import { BookExplanationSchema, explanationProblems, type BookExplanation } from '../src/schema/book-explanation.ts';
+import { guidanceFor } from '../src/schema/book-guidance.ts';
 
-const card = (layout: CardsTool['layout']): CardsTool => ({ mode: 'cards', instruction: '按自己的想法摆一摆。', layout });
-const connect = card({ kind: 'connect', left: ['6÷2','6÷3'], right: ['二三得六','三三得九'], fill: true });
-const order = card({ kind: 'order', cards: ['5×2','3×6','9÷3'] });
-const table = card({ kind: 'table', form: 'divide', fixed: [[0,11]], size: 2 });
-const game = card({ kind: 'table', form: 'divide', fixed: [[0,11]], size: 2, carry: true });
-const board = card({ kind: 'layer', side: 2 });
-const points = card({ kind: 'dots', h: 2, w: 4 });
-const deck = card({ kind: 'factors', deck: [12,24] });
-function move(tool: CardsTool, ...moves: number[][]) {
-  let values = workStart(tool);
-  for (const action of moves) {
-    const old = values.slice();
-    const next = workMove(tool, values, action);
-    assert.ok(next);
-    assert.deepEqual(old, values);
-    values = next;
-  }
-  return values;
+function sample(board: WorkTool, move: number[]): BookExplanation {
+  return { methods: [{ id: '演示', name: '动手', steps: [
+    { say: '先看。', hintSteps: 1, partSteps: 2, tool: { kind: 'work', board } },
+    { say: '试一试。', workMoves: [move] },
+  ] }] };
 }
-assert.deepEqual(move(connect,[1,0,3],[0,0,0],[0,1,0],[0,0,1]),[1,0,3,-1]);
-assert.deepEqual(move(connect,[0,0,0],[0,0,0]),workStart(connect));
-assert.deepEqual(move(order,[1,1,18],[0,1,0]),[1,0,2,-1,18,-1]);
-assert.deepEqual(move(points,[0,0,1],[0,1,1],[0,1,2],[0,6,2]),[1,2,0,0,0,0,2,0]);
-assert.deepEqual(move(deck,[1,34],[0,1],[1,46],[0,0]),[0,34,46]);
-assert.deepEqual(move(board,[0,1],[0,1],[0,0]),[3]);
-assert.deepEqual(move(table,[0,1,62],[3,1,2],[1,2],[2,3]),[11,0,62,0,0,0,1,0,4]);
-check('填数跟着算式移动，能改配、重分组、换积卡、添棋子和换格',true);
+function check(board: WorkTool, move: number[], ...bad: number[][]) {
+  assert.ok(WorkToolSchema.safeParse(board).success);
+  const script = BookExplanationSchema.parse(sample(board, move));
+  assert.deepEqual(explanationProblems(script, []), []);
+  const steps = script.methods[0].steps;
+  assert.match(workProblem(board, steps.slice(0, 1))!, /提示之后/);
+  for (const input of bad) {
+    const invalid = sample(board, input);
+    assert.match(explanationProblems(invalid, []).join(), /越界/);
+  }
+  steps.push({ say: '下一问。', workMoves: [move] });
+  assert.match(explanationProblems(script, []).join(), /示范动作须在对应教具的小问里/);
+}
+const instruction = '动手试一试。';
+const connect = WorkToolSchema.parse({ mode: 'cards', instruction, layout: {
+  kind: 'connect', left: ['6÷2', '6÷3'], right: ['二三得六', '三三得九'], fill: true,
+} });
+check(connect, [1, 0, 3], [0, 0, 2], [0, 2, 1], [1, 1, 100], [1, 2], [3, 0, 0]);
+check({ mode: 'cards', instruction, layout: { kind: 'table', form: 'divide', fixed: [[0, 11]], size: 2 } },
+  [0, 1, 62], [0, 0, 12], [3, 1, 0], [3, 2, 4]);
+check({ mode: 'sort', instruction, tokens: [{ name: '甲' }, { name: '乙' }], style: 'trays',
+  rules: [{ name: '颜色', bins: ['红', '绿'] }] }, [0, 1, 0], [1, 1], [0, 0, 2], [2, 0], [4, 1, 0]);
+check({ mode: 'route', instruction, map: { kind: 'split', parts: 4, grid: { rows: 2, cols: 4 } } },
+  [1], [4], [7, 1, 2], [8, 1, 1], [7, 4, 1]);
+check({ mode: 'ruler', instruction, scene: { kind: 'scale', use: 'read', ticks: [2, 3, 4] } },
+  [2], [3], [-3, 1], [-1], [0, 2, 3]);
+for (const value of [[], [-4], [10000], [0, 0.5], [0, 0, 1, 1], [0, '1']])
+  assert.ok(!WorkInputSchema.safeParse(value).success);
 
-for (const input of [[0,-1,61],[0,1,0],[0,0,22],[0,4,62],[0,1,30],[3,0,1],[0,1,1.3],[2,0,0],[]])
-  assert.equal(workMove(table,workStart(table),input),undefined);
-for (const input of [[0,2,63],[3,2,1],[3,1,2]])
-  assert.equal(workMove(table,move(table,[0,2,62],[1,2]),input),undefined);
-assert.equal(BookMathToolSchema.safeParse({ ...game, solution: [62] }).success,false);
-assert.equal(BookMathToolSchema.safeParse(card({ kind: 'table', form: 'divide', fixed: [[0,11],[0,11]] })).success,false);
-check('预印卡和遮住的卡不能被改写，拒绝坏格号和隐藏答案字段',true);
-
-const steps = [
-  {say:'先看这一张。',partSteps:2,hintSteps:1,tool:{kind:'work' as const,board:connect}},
-  {say:'先填数，再连。',workMoves:[[1,0,3],[0,0,0]]},
-  {say:'下一问。',hit:'下一问'},
-];
-assert.equal(workProblem(connect,steps),undefined);
-assert.match(workProblem(connect,steps.slice(0,1))!,/提示之后/);
-assert.match(workProblem(connect,[steps[0],{say:'连。',workMoves:[[0,0,2]]}])!,/越界/);
-check('示范须在提示后安排动作，拒绝越界连线',true);
-done();
+// 更换示范与移动提示边界都要重新签发，单纯修改讲词不改变动作凭据。
+const script = sample(connect, [0, 0, 1]);
+const hash = () => guidanceFor({ id: '1-1', explanation: script }).sha256;
+const initial = hash();
+const [first, second] = script.methods[0].steps;
+second.say = '换一种说法。';
+assert.equal(hash(), initial);
+second.workMoves = [[0, 0, 0]];
+assert.notEqual(hash(), initial);
+second.workMoves = [[0, 0, 1]];
+first.hintSteps = undefined;
+assert.notEqual(hash(), initial);
+first.hintSteps = 1;
+first.tool = { kind: 'work', board: { ...connect, instruction: '先看右边。' } };
+assert.notEqual(hash(), initial);

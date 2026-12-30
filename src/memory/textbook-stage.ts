@@ -89,7 +89,7 @@ export function checkStage(q: PackedZone, plan: CompiledActivity, follow: BookFo
   const fail = () => { throw Error(zone + ' 教具编排与题面、动作或示范不符'); };
   if (follow.entries.some(e => !e.stage)) return fail();
   const marks = follow.entries[0]?.stage?.marks;
-  if (marks && (marksProblem(marks, plan.groups, plan.starts) ||
+  if (marks && (marksProblem(marks, plan.groups, plan.starts, q.box) ||
     marks.paints?.some(item => plan.layout !== 'explore' || !plan.notes?.[item.index]))) return fail();
   if (plan.layout === 'mathLesson' ? !!guidance : !guidance ||
       guidance.sha256 !== guidanceFor(q, guidance.diagram).sha256) return fail();

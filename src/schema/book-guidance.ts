@@ -29,7 +29,10 @@ export function guidanceFor(q: Pick<PackedZone, 'id' | 'teacher' | 'explanation'
   const material = activity?.layout === 'explore' ? { ...activity, parts: activity.parts.map(part =>
     part.work?.program ? { ...part, work: { ...part.work, program: undefined } } : part) } : activity;
   const views = q.explanation?.follow?.entries.map(e => [e.stage?.marks, e.stage?.views, e.stage?.panels, e.kind === 'lesson' && e.stage?.presentation]);
-  const sha256 = sheetSceneHash([q.id, material, diagram, entries, views]);
+  // 起手板和动作在主讲法里，跟学帧没有副本。连同步号和提示边界绑定，不能剪接别问的示范。
+  const work = q.explanation?.methods[0].steps.flatMap(({ tool, workMoves, partSteps, hintSteps, hit }, i) =>
+    tool?.kind === 'work' || workMoves ? [[i, hit, partSteps, hintSteps, tool, workMoves]] : []);
+  const sha256 = sheetSceneHash([q.id, material, diagram, entries, views, ...(work ?? [])]);
   return { v: 1, sha256, ...(diagram && { diagram }) };
 }
 

@@ -50,6 +50,7 @@ export function linkPaper(zone: string) {
 export function operationCell(zone: string, cell: string) {
   const p = bookPlan(zone);
   if (!p) return false;
+  if (p.pageIndex) return !!p.pageIndex.operations?.includes(p.groups.flat().indexOf(cell));
   if (p.layout === 'sorting') return isSortingMark(zone, cell);
   if (p.layout === 'reasoning' && p.task === 'fingers') return cell === p.groups[0][0];
   if (p.layout === 'practice' && p.task === 'matchFacts') return p.groups.some(row => row[1] === cell);

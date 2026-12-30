@@ -1,0 +1,211 @@
+/**
+ * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-page-marks.mjs <数学二上.pdf> [数学三上.pdf]
+ * 在临时家庭走真实课页、补卷和笔迹接口。单元包不含脚本正文，按当前题稿和槽位在本机供件。
+ * 直接从原书末格进入整式、切题、转屏、重进，核对回显。可另验三上逐行自评。只写模拟笔迹，不提交批改。
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildGuideUnit } from '../src/memory/textbook-guide-pack.ts';
+import { lessonActivities } from '../src/memory/textbook-activities.ts';
+import { pageService } from './_page-service.mjs';
+import { probeDir } from './_guard.mjs';
+import { previewLessonTools } from './_book-lesson-preview.mjs';
+import { prepareSquares, writeLine } from './_book-squares.mjs';
+
+const [, , pdf, third] = process.argv;
+if (!pdf || !process.env.PLAYWRIGHT_CORE) throw Error('需要数学二上 PDF 和 PLAYWRIGHT_CORE');
+const { webkit } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const root = process.env.COTUTOR_GUIDES ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
+const wide = { width: 1024, height: 768 };
+await run(pdf, '二年级上册', 'multiplication-7-9', 75, ['75-1', '76-1.2', '85-1', '89-4'], multiplication);
+if (third) await run(third, '三年级上册', 'mass', 38, ['38-2.2'], reflection);
+
+async function run(file, volume, unit, mathPage, zones, inspect) {
+  const source = createHash('sha256').update(await readFile(file)).digest('hex');
+  const pack = await buildGuideUnit(resolve(root, 'books/小学/数学/人教版', volume, source, 'units', unit));
+  const plans = lessonActivities(pack.content.pages, source);
+  const mathTitle = pack.content.lessons.find(l => l.pages[0] <= plans[zones[0]].page && l.pages[1] >= plans[zones[0]].page).title;
+  const service = await pageService(probeDir('cotutor-marks-'), { sandbox: true, mathTextbook: resolve(file), mathPage, mathTitle });
+  let browser;
+  try {
+    const r = await fetch(service.base + '/api/parent/books/import', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pack),
+    });
+    assert.equal(r.status, 200, await r.text());
+    browser = await webkit.launch({ executablePath: process.env.WEBKIT_BIN });
+    const page = await browser.newPage({ viewport: wide, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    page.setDefaultTimeout(20000);
+    await previewLessonTools(page, pack.content.pages, plans);
+    await prepareSquares(page);
+    await page.route('**/api/kid/home*', async route => {
+      const home = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...home, ready: false } });
+    });
+    const errors = [], tools = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', req => {
+      const url = new URL(req.url());
+      if (url.pathname === '/api/kid/textbook/tool') tools.push(url.searchParams.get('id'));
+    });
+    const stage = page.frameLocator('#st-frame');
+    const view = stage.locator('.bk-view');
+    const settle = () => view.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    async function enter() {
+      const received = page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.pathname === '/api/kid/textbook/lines' && url.searchParams.get('summary') === '1';
+      });
+      await page.locator('.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]').tap();
+      const { pages, activities } = await (await received).json();
+      for (const zone of zones) assert.deepEqual(activities[zone].marks, plans[zone].marks, zone);
+      await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+
+      return pages;
+    }
+    async function center(locator) {
+      const { y, height } = await locator.boundingBox();
+      await view.dispatchEvent('wheel', { deltaY: y + height / 2 - page.viewportSize().height / 2 });
+      await settle();
+    }
+    await page.goto(service.base);
+    await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+    const pages = await enter();
+    await inspect({ pack, plans, page, stage, view, center, enter, pages, settle, tools });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await service.close();
+  }
+}
+
+async function reflection({ stage, plans, center, tools }) {
+  const zone = '38-2.2';
+  const rows = stage.locator('.bk-reflection-row');
+  await rows.first().waitFor({ state: 'attached' });
+  assert.equal(await rows.count(), 6);
+  assert.deepEqual(tools, []);
+  const starts = plans[zone].marks.rows;
+  assert.deepEqual(starts.map(r => r.start), [2, 4, 6, 8, 10, 12]);
+  for (const [i, { label, start }] of starts.entries()) {
+    const row = rows.nth(i);
+    assert.equal(await row.getAttribute('aria-label'), label);
+    await center(row);
+    await row.tap();
+    const guide = stage.locator('.bk-lesson-guide[data-zone="38-2.2"][data-start="' + start + '"]');
+    await guide.locator('.bk-roll-current [data-instrument-art] > *').first().waitFor({ state: 'attached' });
+    await guide.locator('.bk-page-close').tap();
+    await guide.waitFor({ state: 'detached' });
+    await row.waitFor({ state: 'attached' });
+    console.log('三上 38-2.2', label, '进入和收起通过', start);
+  }
+  assert.deepEqual([...new Set(tools)], [zone]);
+}
+
+async function multiplication({ pack, plans, page, stage, view, center, enter, pages, settle, tools }) {
+  const pad = stage.locator('.bk-lesson-paper');
+  const zoom = pad.locator('.bk-blank-zoom');
+  const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
+  const paths = loc => loc.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  async function close() {
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
+  }
+  async function rotate(size) {
+    await page.setViewportSize(size);
+    await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, size.width);
+    await settle();
+  }
+  await stage.locator('.bk-page-number[data-zone="75-1"]').waitFor({ state: 'attached' });
+  const plan = plans['75-1'], names = plan.groups.flat();
+  const line = plan.marks.merge[0].map(i => names[i]);
+  const cell = plan.page + '.' + line[0];
+  const regions = pack.content.pages.find(p => p.page === plan.page).zones.find(q => q.id === '75-1').regions;
+  const sheet = pages.find(p => p.n === plan.page);
+  // 原图坐标按未裁页脚的 PDF 计算。
+  function point(id) {
+    return view.evaluate((_, { index, aspect, box }) => {
+      const sheets = [...document.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+      const frame = window.frameElement.getBoundingClientRect(), r = sheets[index].getBoundingClientRect();
+      return { x: frame.x + r.x + r.width * (box[0] + box[2]) / 2000,
+        y: frame.y + r.y + r.width * aspect * (box[1] + box[3]) / 2000 };
+    }, { index: pages.indexOf(sheet), aspect: sheet.h / sheet.w, box: regions.find(r => r.id === id).box });
+  }
+  // 点击最后的积也应该进入第一格保存的整道算式。
+  async function equation(id) {
+    await view.dispatchEvent('wheel', { deltaY: (await point(id)).y - page.viewportSize().height / 2 });
+    await settle();
+    const { x, y } = await point(id);
+    await page.touchscreen.tap(x, y);
+    await zoom.waitFor();
+    assert.equal(await zoom.getAttribute('data-cell'), cell);
+    assert.equal(await zoom.getAttribute('data-size'), 'long');
+  }
+  assert.equal(plan.marks.merge.length, 11);
+  assert.deepEqual(tools, []);
+  await equation(line.at(-1));
+  await writeLine(page, zoom, await zoom.boundingBox(), '8×3=24');
+  const before = await paths(zoom);
+  assert.ok(before.length);
+  await close();
+  const printed = stage.locator('.bk-cells path[data-cell="' + cell + '"]');
+  await printed.first().waitFor({ state: 'attached' });
+  const saved = await printed.evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  assert.equal(saved.length, before.length);
+  const width = await printed.evaluateAll(ps => {
+    const boxes = ps.map(p => p.getBoundingClientRect());
+    return Math.max(...boxes.map(b => b.right)) - Math.min(...boxes.map(b => b.left));
+  });
+  const span = (await point(line.at(-1))).x - (await point(line[0])).x;
+  assert.ok(span > 0 && width > span / 2, '整道算式不能挤在第一格里');
+  console.log('75-1 整式末格落笔和原页回显通过');
+
+  await center(pencil('76-1.2'));
+  const keys = stage.locator('.bk-page-mark[data-cell^="81.76-"]');
+  assert.deepEqual((await keys.allTextContents()).filter(Boolean), ['白键个', '黑键个']);
+  await pencil('76-1.2').tap();
+  await pad.locator('.bk-page-field').first().waitFor();
+  await rotate({ width: 768, height: 1024 });
+  await rotate(wide);
+  await close();
+  await equation(line[0]);
+  assert.deepEqual(await paths(zoom), before);
+  await close();
+  console.log('76-1.2 原页标签、转屏及切题后重开 75-1 通过');
+
+  await center(pencil('85-1'));
+  const flowers = stage.locator('.bk-pond-flower');
+  assert.equal(await flowers.count(), 3);
+  await pencil('85-1').tap();
+  await pad.locator('[data-leaf="0"]').tap();
+  await pad.locator('[data-flower="2"]').tap();
+  await close();
+  const link = stage.locator('line[data-link^="90.85-"]');
+  await link.waitFor({ state: 'attached' });
+  await center(pencil('89-4'));
+  await pencil('89-4').tap();
+  const board = pad.locator('.bk-cut-boards svg').first();
+  await board.waitFor();
+  const rect = await board.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height - 1, { steps: 10 });
+  await page.mouse.up();
+  await close();
+  const cut = stage.locator('line[data-cut^="94.89-"]');
+  await cut.waitFor({ state: 'attached' });
+  console.log('85-1 连线与 89-4 分割线原页回显通过');
+
+  await page.locator('#st-x').tap();
+  await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  tools.length = 0;
+  await enter();
+  await link.waitFor({ state: 'attached' });
+  await cut.waitFor({ state: 'attached' });
+  assert.deepEqual(await printed.evaluateAll(ps => ps.map(p => p.getAttribute('d'))), saved);
+  assert.deepEqual(tools, [], '重新铺页只靠标记和原笔回显');
+  console.log('WebKit 重进课页原笔恢复，无脚本预取');
+}

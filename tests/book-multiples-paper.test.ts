@@ -13,7 +13,7 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
-import { answerKind, multiplesPlan } from '../src/schema/book-activity.ts';
+import { answerKind, bookPlan } from '../src/schema/book-activity.ts';
 import { pageParts, pageGroups, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type Zone, type ZonePage } from '../src/schema/index.ts';
 import { gradeSquares } from './_book-judge.ts';
@@ -25,7 +25,7 @@ import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-
 const path = new URL('./fixtures/math-2a-follow.zones.json', import.meta.url);
 const { content } = parseZonePack(await readFile(path, 'utf8'));
 function original(id: string): ZonePage {
-  const page = content.pages.find(p => p.page === multiplesPlan(id)!.page)!;
+  const page = content.pages.find(p => p.page === bookPlan(id)!.page)!;
   const { kind, box, regions, explanation, teacher } = page.zones.find(q => q.id === id)!;
   const zone: Zone = { id, kind, label: id, box, regions, explanation, teacher };
   return { page: page.page, zones: [structuredClone(zone)] };

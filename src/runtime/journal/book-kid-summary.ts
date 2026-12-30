@@ -5,7 +5,8 @@
 import type { CompiledActivity } from '../../schema/book-activity.ts';
 import type { ActivityEntry } from '../../schema/book-presentation.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
-import { shopping } from '../../schema/book-shop.ts';
+import { localMathBlank } from '../../schema/book-lesson-ink.ts';
+import { nestedCells, printedCells, type PageIndex } from '../../schema/book-reasoning.ts';
 import type { ZonePage } from '../../schema/index.ts';
 import { practiceSummary } from './book-grade-rules.ts';
 
@@ -14,60 +15,28 @@ const entries = { marks: true, player: true, paperEntry: true } satisfies Record
 const pageKeys = new Set([
   ...Object.keys(entries),
   'layout', 'task', 'page', 'kind', 'method', 'badge', 'heading', 'anchor', 'pencil', 'extra', 'whole',
-  'starts', 'sequence', 'groups', 'fields', 'notes', 'paper', 'picture', 'pictures', 'diagram',
-  'lines', 'motif', 'long', 'withResult',
+  'starts', 'groups', 'fields', 'notes', 'paper', 'lines',
 ]);
-const slots = (items: readonly unknown[]) => items.map(() => '');
-const shape = (questions: readonly object[]) => questions.map(q => Object.fromEntries(
-  Object.entries(q).filter(([key, value]) => key === 'kind'
-    ? value === 'pose' || value === 'equivalent' : ['form', 'printed', 'observe', 'separate'].includes(key)),
-));
 
-// 同一个商店小问可能先观察、后作答。只给入口及格型，去掉示范购买、可接受别名和批改规则。
-function pageDetails(p: CompiledActivity) {
-  if (p.layout === 'relations' || p.layout === 'timesLesson') {
-    const shop = shopping(p);
-    if (shop) {
-      const fields = { questions: shape(shop.questions), intro: shop.intro };
-      return p.layout === 'relations' ? { model: { kind: 'shop', ...fields } } : { material: fields };
-    }
-    if (p.layout === 'relations') {
-      const m = p.model, { kind } = m;
-      switch (m.kind) {
-        case 'reflection': return { model: { kind, title: m.title, rows: m.rows.map(({ label, y }) => ({ label, y })) } };
-        case 'compare': return { model: { kind, packs: slots(m.packs), buy: !!m.buy } };
-        case 'divide': return { model: { kind, mode: m.mode } };
-        case 'rules': return { model: { kind, expressions: slots(m.expressions) } };
-        default: return { model: { kind } };
-      }
-    }
-  }
-  if (p.layout === 'practice') {
-    switch (p.task) {
-      case 'cars': return { material: { kinds: slots(p.material.kinds), headings: slots(p.material.headings) } };
-      case 'factsLife': return { material: { expressions: slots(p.material.expressions) } };
-      case 'matchFacts': return { material: {
-        expressions: slots(p.material.expressions), rhymes: slots(p.material.rhymes), links: p.material.links,
-      } };
-      case 'poultry': case 'compareLengths': case 'sachets': return { material: { questions: shape(p.material.questions) } };
-    }
-  }
-  if (p.layout === 'sorting') return { material: 'title' in p.material ? { title: p.material.title } : {} };
-  if (p.layout === 'review' && p.operation)
-    return { operation: p.operation.kind === 'partition' ? p.operation : { kind: p.operation.kind } };
-  if (p.layout === 'illustration') {
-    if (p.task === 'keys') return { material: p.material };
-    if (p.task === 'links') return { leaves: slots(p.leaves) };
-  }
-  if (p.layout === 'lotus') return { flowers: p.flowers };
-  if (p.layout === 'multiples' && p.motif === 'recall') return { gaps: p.gaps };
-  if (p.layout === 'share') return { parts: slots(p.parts) };
+// 只输出通过装订检查的格序。操作格在家庭与原题独立比对过，摘要不能反向参与写权限校验。
+function pageIndex(plan: Exclude<CompiledActivity, { layout: 'mathLesson' | 'explore' }>): PageIndex {
+  const ids = plan.groups.flat(), printed = printedCells(plan);
+  const index: PageIndex = {};
+  if (nestedCells(plan)) index.nested = true;
+  if (printed.length !== (plan.extra ? 0 : ids.length) || printed.some((id, i) => id !== ids[i]))
+    index.printed = printed.map(id => ids.indexOf(id));
+  const operations = plan.paper?.rows.flatMap(({ blanks, cells }) =>
+    cells.flatMap((cell, i) => localMathBlank(blanks[i]) ? [ids.indexOf(cell)] : []));
+  if (operations?.length) index.operations = operations;
+  if (plan.layout === 'share') index.noteRows = plan.parts.length;
+  return index;
 }
 
 export function kidActivity(plan: CompiledActivity) {
   if (plan.layout === 'mathLesson' || plan.layout === 'explore') return plan;
   const page = Object.fromEntries(Object.entries(plan).filter(([key]) => pageKeys.has(key)));
-  return { ...page, ...pageDetails(plan) };
+  return { ...page, pageIndex: pageIndex(plan),
+    ...(plan.layout === 'illustration' && plan.task === 'grid' && { diagram: plan.diagram }) };
 }
 
 // 这里只投影编译后的公开对象。判据、识图提示和参考答案都不能影响孩子端答卷的摘要。

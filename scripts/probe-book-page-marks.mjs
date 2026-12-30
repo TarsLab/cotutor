@@ -199,8 +199,27 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   await cut.waitFor({ state: 'attached' });
   console.log('85-1 连线与 89-4 分割线原页回显通过');
 
+  // 视口大于初次铺好的底图时会重画高清层。拼接完成要留下可见图，不能随临时画布一起清掉。
+  await page.setViewportSize({ width: 1536, height: 1050 });
+  const sharp = stage.locator('canvas.bk-sharp');
+  await sharp.waitFor({ state: 'visible' });
+  assert.ok(await sharp.evaluate(cv => {
+    const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+    return data.some((v, i) => i % 4 === 3 && v && data[i - 1] < 200);
+  }), '高清层须保留原页图文');
+  // 往返缓存保留原画布。真正移除舞台时检查像素已经释放，只把数值交给首页，避免持有旧文档。
+  assert.ok(await view.evaluate(() => {
+    const pages = [...document.querySelectorAll('canvas.bk-page,canvas.bk-sharp')];
+    const pixels = () => pages.reduce((n, cv) => n + cv.width * cv.height, 0);
+    const before = pixels();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.addEventListener('pagehide', () => { parent.closedBookPixels = pixels(); }, { once: true });
+    return before > 0 && pixels() === before;
+  }), '保留课页时不能清空原书');
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.closedBookPixels), 0, '退出舞台要释放底图和高清层画布');
+  await page.setViewportSize(wide);
   tools.length = 0;
   await enter();
   await link.waitFor({ state: 'attached' });

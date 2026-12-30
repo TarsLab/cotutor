@@ -1,4 +1,5 @@
 /** 铺课本、课件、练习册和照片。按当前来源装入图文与随书索引，视口移动时补邻页，停稳后只重画窗内高清图。 */
+import type { RenderTask } from 'pdfjs-dist';
 import { attachGuides, bookSummary, openDoc } from './book-material.ts';
 import { frameBox, hwGeo, sourceKey, type Geo } from './book-geometry.ts';
 import { useEffect, useRef } from 'react';
@@ -51,10 +52,27 @@ export function useBookPages({
   const { scheduleShot, peek, tap } = events;
   const settle = useRef(0);
   const sharpTask = useRef<{ cancel(): void } | null>(null);
-  useEffect(() => () => {
-    window.clearTimeout(settle.current);
-    sharpTask.current?.cancel();
-  }, [readonly]);
+  // 移除舞台 iframe 不一定会触发 React 卸载。只在真正离页时归还底图和高清层的像素，
+  // 普通切题、转屏和从浏览器往返缓存恢复都要继续使用原画布。
+  useEffect(() => {
+    const stop = () => {
+      window.clearTimeout(settle.current);
+      sharpTask.current?.cancel();
+      sharpTask.current = null;
+    };
+    const leave = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
+      stop();
+      for (const cv of geo.current?.base.values() ?? []) cv.width = cv.height = 0;
+      const cv = sharp.current;
+      if (cv) cv.width = cv.height = 0;
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      stop();
+    };
+  }, [geo, sharp, readonly]);
 
   // ---- 画面 ----
   /** 停下来以后把窗里那一块照屏幕的像素重画一张盖上去(先画的那张放大了糊) */
@@ -79,32 +97,39 @@ export function useBookPages({
     if (w * h > SHARP_MAX_PX) k *= Math.sqrt(SHARP_MAX_PX / (w * h));
     if (!g.pdf) { cv.style.display = 'none'; return; }
     const doc = g.pdf;
-    const tmp = document.createElement('canvas');
+    // 各页露出的部分先画在同一张白底画布，再逐块贴到透明层上，页缝能透出下方的纸色。
+    const tmp = document.createElement('canvas'), part = document.createElement('canvas');
     tmp.width = Math.max(1, Math.round((x1 - x0) * k));
     tmp.height = Math.max(1, Math.round((y1 - y0) * k));
-    let cancelled = false;
-    sharpTask.current = { cancel: () => { cancelled = true; } };
-    // 一页一页画它露在窗里的那一截(白底),再拼进窗那一块;页和页之间的缝空着(透出底下先画的那层和纸色)。
-    // 不能几页画进同一张透明画布:pdf.js 把透明底画成黑的
-    const ctx = tmp.getContext('2d');
-    for (const sh of g.sheets) {
-      const ix0 = Math.max(x0, 0), iy0 = Math.max(y0, sh.top), ix1 = Math.min(x1, BOOK_W), iy1 = Math.min(y1, sh.top + sh.height);
-      if (ix1 <= ix0 || iy1 <= iy0 || cancelled || !ctx) continue;
-      const page = await doc.getPage(sh.n);
-      if (cancelled) return;
-      const part = document.createElement('canvas');
-      part.width = Math.max(1, Math.round((ix1 - ix0) * k));
-      part.height = Math.max(1, Math.round((iy1 - iy0) * k));
-      const vp = page.getViewport({ scale: sh.s * k });
-      const task = page.render({ canvas: part, viewport: vp, transform: [1, 0, 0, 1, -ix0 * k, (sh.top - iy0) * k], background: '#ffffff', annotationMode: 0 });
-      sharpTask.current = { cancel: () => { cancelled = true; task.cancel(); } };
-      try { await task.promise; } catch { return; }
-      ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
+    let task: RenderTask | undefined, cancelled = false;
+    const pending = { cancel() { cancelled = true; task?.cancel(); } };
+    sharpTask.current = pending;
+    try {
+      const ctx = tmp.getContext('2d');
+      if (!ctx) return;
+      for (const sh of g.sheets) {
+        const ix0 = Math.max(x0, 0), iy0 = Math.max(y0, sh.top), ix1 = Math.min(x1, BOOK_W), iy1 = Math.min(y1, sh.top + sh.height);
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        const page = await doc.getPage(sh.n);
+        if (cancelled || geo.current !== g) return;
+        part.width = Math.max(1, Math.round((ix1 - ix0) * k));
+        part.height = Math.max(1, Math.round((iy1 - iy0) * k));
+        const vp = page.getViewport({ scale: sh.s * k });
+        task = page.render({ canvas: part, viewport: vp, transform: [1, 0, 0, 1, -ix0 * k, (sh.top - iy0) * k], background: '#ffffff', annotationMode: 0 });
+        await task.promise;
+        task = undefined;
+        if (cancelled || geo.current !== g) return;
+        ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
+      }
+      cv.width = tmp.width; cv.height = tmp.height;
+      cv.getContext('2d')?.drawImage(tmp, 0, 0);
+      Object.assign(cv.style, { display: 'block', left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+    } catch { /* 重画中断或 PDF 已关闭时继续显示底图。 */ }
+    finally {
+      // RenderTask 也持有目标画布。旧任务收尾不能把下一次重画的取消入口清掉。
+      if (sharpTask.current === pending) sharpTask.current = null;
+      part.width = part.height = tmp.width = tmp.height = 0;
     }
-    if (cancelled || geo.current !== g) return;
-    cv.width = tmp.width; cv.height = tmp.height;
-    cv.getContext('2d')?.drawImage(tmp, 0, 0);
-    Object.assign(cv.style, { display: 'block', left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
   };
 
   /** 一张照片的文字层和认字进度，供点字与「看」的荧光使用 */

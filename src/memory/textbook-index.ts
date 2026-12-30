@@ -505,7 +505,7 @@ const overlap = (a: readonly number[], b: readonly number[]): number => {
 };
 
 /**
- * 表格里没字的格(2026-11-25 照 scripts/probe-book-zones.mjs 核过的,人教数学二上第 78 页「拼图个数 / 拼板块数」那种):表格是画图指令里的线拼的(textbook-cells.ts 的 findTables),
+ * 表格里没字的格(2026-11-25 核过,人教数学二上第 78 页「拼图个数 / 拼板块数」那种):表格是画图指令里的线拼的(textbook-cells.ts 的 findTables),
  * 格里没印字的是孩子要填的;已经认成填空的(格里的空括号)不重复;一格字都没有、格都不到 20pt 见方的是图(数小正方形、钢琴键),不算。
  * tables = 有空格的那几张表的外框,格的 t 是第几张
  */

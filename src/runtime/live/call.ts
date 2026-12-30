@@ -117,7 +117,7 @@ const QUIET_BEATS = 2;
 const REPLY_MISSES = 2;
 /**
  * 嘴先答:一条连接里给了这么多张图,安静时换一条新的(图比字贵得多,嘴每次回答都带着整条连接的历史)。
- * 起点,没量过:要拿 scripts/probe-live-*.mjs 的做法真连百炼量一张图多少 token、几张以后首包变慢(花钱,先问 Jack)
+ * 起点,没量过:要拿 scripts/probe-live-vad.mjs 的做法真连百炼量一张图多少 token、几张以后首包变慢(花钱,先问 Jack)
  */
 const MOUTH_IMAGES_SWAP = 3;
 /**

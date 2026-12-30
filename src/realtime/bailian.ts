@@ -254,7 +254,7 @@ export class RealtimeSession {
   clearAudio(): boolean { return this.isReady && this.sendRaw({ type: 'input_audio_buffer.clear' }); }
   /**
    * 心跳:1 秒全零的声音接着 clear,不 commit、不要回答。百炼 300 秒没输入就关会话(user_idle_timeout)。
-   * 2026-10-20 真连(scripts/probe-live-idle.mjs,手动轮次,每 30 秒一次):不发的 302 秒被关;只 append 不 clear 的 300 秒报 response_idle_timeout
+   * 2026-10-20 真连(手动轮次,每 30 秒一次):不发的 302 秒被关;只 append 不 clear 的 300 秒报 response_idle_timeout
    * (缓冲里有输入一直没回答),会话就死了;append 完马上 clear 的过了 400 秒照常说话。
    */
   heartbeat(): boolean { return this.appendAudio(HEARTBEAT_PCM) && this.clearAudio(); }

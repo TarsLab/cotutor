@@ -1,5 +1,6 @@
 /**
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-page-marks.mjs <数学二上.pdf> [数学三上.pdf]
+ * 第二个参数改为 --memory [--no-scroll] 时，在同一课内连续跑 3 × 50 轮，输出逐行 JSON。
  * 在临时家庭走真实课页、补卷和笔迹接口。单元包不含脚本正文，按当前题稿和槽位在本机供件。
  * 直接从原书末格进入整式、切题、转屏、重进，核对回显。可另验三上逐行自评。只写模拟笔迹，不提交批改。
  */
@@ -18,11 +19,12 @@ import { prepareSquares, writeLine } from './_book-squares.mjs';
 
 const [, , pdf, third] = process.argv;
 if (!pdf || !process.env.PLAYWRIGHT_CORE) throw Error('需要数学二上 PDF 和 PLAYWRIGHT_CORE');
-const { webkit } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const root = process.env.COTUTOR_GUIDES ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
+const memory = third === '--memory';
 const wide = { width: 1024, height: 768 };
 await run(pdf, '二年级上册', 'multiplication-7-9', 75, ['75-1', '76-1.2', '85-1', '89-4'], multiplication);
-if (third) await run(third, '三年级上册', 'mass', 38, ['38-2.2'], reflection);
+if (third && !memory) await run(third, '三年级上册', 'mass', 38, ['38-2.2'], reflection);
 
 async function run(file, volume, unit, mathPage, zones, inspect) {
   const source = createHash('sha256').update(await readFile(file)).digest('hex');
@@ -36,8 +38,9 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pack),
     });
     assert.equal(r.status, 200, await r.text());
-    browser = await webkit.launch({ executablePath: process.env.WEBKIT_BIN });
-    const page = await browser.newPage({ viewport: wide, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    browser = await playwright.webkit.launch({ executablePath: process.env.WEBKIT_BIN });
+    const screen = memory ? { viewport: { width: 744, height: 1047 }, deviceScaleFactor: 2 } : { viewport: wide };
+    const page = await browser.newPage({ ...screen, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     page.setDefaultTimeout(20000);
     await previewLessonTools(page, pack.content.pages, plans);
     await prepareSquares(page);
@@ -65,7 +68,9 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
       ]);
       const { pages, activities } = await received.json();
       for (const zone of zones) assert.deepEqual(activities[zone].marks, plans[zone].marks, zone);
-      await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+      if (memory) await page.waitForFunction(() => document.querySelector('#st-frame')?.contentDocument
+        ?.querySelector('.bk-board[data-phase="ready"] .bk-page-pencil[data-zone="76-1.2"]') != null);
+      else await stage.locator('.bk-board[data-phase="ready"]').waitFor();
 
       return pages;
     }
@@ -76,6 +81,12 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     }
     await page.goto(service.base);
     await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+    if (memory) {
+      const { measureBook } = await import('./_book-memory.mjs');
+      await measureBook({ playwright, page, enter, tools, scroll: !process.argv.includes('--no-scroll') });
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (inspect === multiplication) {
       // 课页 PDF 首段尚未返回就退回首页，必须能重新打开同一册。
       const first = Promise.withResolvers();

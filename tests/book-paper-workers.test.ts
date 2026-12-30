@@ -3,6 +3,7 @@
  * 各行的独立局面、离开后不回写以及失败时绝不自动重放孩子的交互。
  */
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import type { TeachingToolRef } from '../src/schema/book-teaching-tool.ts';
 import { paperSession } from '../src/ui/stage/book-paper-workers.ts';
 import { toolRuntime } from '../src/ui/stage/book-tool-runtime.ts';
@@ -21,11 +22,11 @@ class FakeWorker {
   terminate() { this.terminated = true; }
 }
 Object.assign(globalThis, {
-  Worker: FakeWorker, __BOOK_WORKER__: '',
-  window: {
+  Worker: FakeWorker, __BOOK_WORKER__: 'runner-only',
+  window: Object.assign(new EventTarget(), {
     setTimeout(fn: () => void) { timers.set(++serial, fn); return serial; },
     clearTimeout(id: number) { timers.delete(id); },
-  },
+  }),
 });
 
 const painted = new Set<number>(), failures: boolean[] = [];
@@ -103,6 +104,20 @@ assert.ok(workers.every(w => w.terminated));
 assert.equal(run({ id: 27 }, true, done), false);
 const fresh = new AbortController();
 paperSession('other', fresh.signal, () => ({}), 10)({}, true, done);
-assert.notEqual(workers.at(-1)?.url, one.url);
+// 只共用内置解释器的地址，不能复用已终止的执行器。离开舞台时撤销，回来后按需重建。
+assert.notEqual(workers.at(-1), one);
+assert.equal(workers.at(-1)?.url, one.url);
+assert.equal(await resolveObjectURL(one.url)?.text(), 'runner-only');
 fresh.abort();
+assert.ok(workers.every(w => w.terminated));
+window.dispatchEvent(new Event('pagehide'));
+assert.equal(resolveObjectURL(one.url), undefined);
+const back = new AbortController();
+paperSession('again', back.signal, () => ({}), 10)({}, true, done);
+const last = workers.at(-1)!;
+assert.notEqual(last.url, one.url);
+assert.equal(await resolveObjectURL(last.url)?.text(), 'runner-only');
+back.abort();
+window.dispatchEvent(new Event('pagehide'));
+assert.equal(resolveObjectURL(last.url), undefined);
 assert.equal(timers.size, 0);

@@ -3,26 +3,33 @@
  * 动画停稳、声音和转盘显示另在浏览器用真实 Worker 验证。
  */
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import type { ProgramFrame, ProgramInput } from '../src/schema/book-program.ts';
 import { onInvalidFrame, programRuntime } from '../src/ui/stage/book-program-runtime.ts';
 
 const timers = new Map<number, () => void>();
 let worker: FakeWorker;
+let rejectedUrl = '';
 class FakeWorker {
   messages: { source: string; input: ProgramInput }[] = [];
   terminated = 0;
   onmessage!: (message: { data: string }) => void;
   onmessageerror!: () => void;
-  constructor() { worker = this; }
+  url: string;
+  constructor(url: string) {
+    if (!rejectedUrl) { rejectedUrl = url; throw Error('模拟首次启动失败'); }
+    this.url = url;
+    worker = this;
+  }
   postMessage(message: { source: string; input: ProgramInput }) { this.messages.push(structuredClone(message)); }
   terminate() { this.terminated++; }
 }
 Object.assign(globalThis, {
   Worker: FakeWorker, __BOOK_WORKER__: '',
-  window: {
+  window: Object.assign(new EventTarget(), {
     setTimeout(fn: () => void, ms: number) { timers.set(ms, fn); return ms; },
     clearTimeout(timer: number) { timers.delete(timer); },
-  },
+  }),
 });
 
 const bundle = { source: 'test', clips: [{ id: 'start', text: '开始', mp3: '' }] };
@@ -33,7 +40,14 @@ const open = () => programRuntime(bundle, (frame, input) => frames.push({ frame,
 const answer = (change: Partial<ProgramFrame> = {}) => worker.onmessage({ data: JSON.stringify({ ...frame, ...change }) });
 let reports = 0;
 onInvalidFrame(bundle, () => reports++);
+// 构造失败时立刻释放未用到的地址，下次调用应能重新创建。
+assert.throws(open, /模拟首次启动失败/);
+assert.ok(rejectedUrl.startsWith('blob:'));
+assert.equal(resolveObjectURL(rejectedUrl), undefined);
 const runtime = open();
+const runner = worker!.url;
+assert.notEqual(runner, rejectedUrl);
+assert.ok(resolveObjectURL(runner));
 assert.equal(runtime.step('open', ''), true);
 assert.equal(timers.has(4500), true);
 assert.equal(runtime.step('spin', '', .3), false);
@@ -89,6 +103,9 @@ for (const invalid of [() => answer({ cue: 'unknown' }), () => answer({ buttons:
 assert.equal(reports, 1, '同一份包反复打开只报一次');
 onInvalidFrame(bundle, () => reports++);
 const reopened = open();
+assert.equal(worker!.url, runner);
 reopened.step('open', '');
 worker!.onmessage({ data: 'null' });
 assert.equal(reports, 2, '重新获取后可报告新的非法帧');
+window.dispatchEvent(new Event('pagehide'));
+assert.equal(resolveObjectURL(runner), undefined);

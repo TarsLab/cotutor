@@ -1,12 +1,24 @@
 /**
- * 独立探究与跟学分别独占 Worker。试做和答卷复用这里的脚本地址生成器，另行排队。
+ * 独立探究与跟学分别独占 Worker。试做和答卷另行排队。
  * Worker 里另有执行预算，这里防止初始化、内存不足或意外卡住锁住记录页。
  */
 import { programActions, ProgramFrameSchema, type ProgramBundle, type ProgramFrame, type ProgramInput } from '../../schema/book-program.ts';
 
 declare const __BOOK_WORKER__: string;
-export function programWorkerUrl() {
-  return URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
+// 内置解释器固定不变，同一舞台首次需要时才创建地址，离页时统一撤销。
+// Blob 不含题稿、程序输入和局面。每个调用者仍拿到独立 Worker，收起时照常终止。
+let runner: string | undefined;
+export function programWorker() {
+  if (runner) return new Worker(runner);
+  const url = URL.createObjectURL(new Blob([__BOOK_WORKER__], { type: 'text/javascript' }));
+  let worker: Worker;
+  try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
+  runner = url;
+  window.addEventListener('pagehide', () => {
+    URL.revokeObjectURL(url);
+    runner = undefined;
+  }, { once: true });
+  return worker;
 }
 
 // 只在家庭舞台绑定，独立预览和 Worker 都拿不到回调和票据。
@@ -17,10 +29,7 @@ export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
 
 export function isolatedRuntime<Input extends object, Frame>(source: string,
   parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void, limit = 32768) {
-  const url = programWorkerUrl();
-  let worker: Worker;
-  // WebKit 可能到下一轮才读取 Blob，不能在构造器返回时立即撤销。
-  try { worker = new Worker(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
+  const worker = programWorker();
   let timer: number | undefined, input: Input | undefined, closed = false;
   function close() {
     if (closed) return;
@@ -28,7 +37,6 @@ export function isolatedRuntime<Input extends object, Frame>(source: string,
     input = undefined;
     window.clearTimeout(timer);
     worker.terminate();
-    URL.revokeObjectURL(url);
   }
   function fail() { if (closed) return; close(); fallback(false); }
   worker.onerror = e => { console.warn('随题程序未启动', e.message); fail(); };

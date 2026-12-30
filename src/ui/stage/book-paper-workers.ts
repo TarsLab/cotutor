@@ -1,9 +1,9 @@
 /**
  * 答卷、示范草稿与试做按需借用至多两个 Worker。整卷的几十个小问同时打开时，
  * 各自建立 WASM 会互相抢占首帧预算。这里只共用执行器，每步仍由 Worker 新建独立上下文。
- * 同一行的输入次序由调用方管理。关闭最后一个入口时清队列、终止执行并撤销临时地址。
+ * 同一行的输入次序由调用方管理。关闭最后一个入口时清队列并终止执行。
  */
-import { programWorkerUrl } from './book-program-runtime.ts';
+import { programWorker } from './book-program-runtime.ts';
 
 type Job = {
   source: string; input: object; signal: AbortSignal; retry: boolean;
@@ -11,7 +11,7 @@ type Job = {
 };
 type Lane = { worker: Worker; job?: Job; timer?: number; started?: boolean };
 const lanes = new Set<Lane>();
-let queue: Job[] = [], url = '', users = 0;
+let queue: Job[] = [], users = 0;
 
 function retire(lane: Lane) {
   if (!lanes.delete(lane)) return;
@@ -26,8 +26,7 @@ function failed(lane: Lane) {
   drain();
 }
 function newLane() {
-  if (!url) url = programWorkerUrl();
-  const worker = new Worker(url);
+  const worker = programWorker();
   const lane: Lane = { worker };
   lanes.add(lane);
   worker.onmessage = ({ data }) => {
@@ -74,8 +73,6 @@ export function paperSession<Input extends object, Frame extends object>(
     queue = queue.filter(j => j.signal !== signal);
     if (--users) return;
     for (const lane of lanes) retire(lane);
-    if (url) URL.revokeObjectURL(url);
-    url = '';
   }, { once: true });
   return (input: Input, opening: boolean, done: (frame?: Frame, invalid?: boolean) => void) => {
     if (signal.aborted) return false;

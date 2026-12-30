@@ -1,7 +1,7 @@
 /**
  * node scripts/audit-book-page-marks.mjs ../cotutor-textbook-guides
  * 只读盘点。用装订成品作基准，避免首屏与补卷同时少一列却相互印证。
- * 在内存里仅补回原页标记作对照。输出差异计数，退出码只表示盘点是否执行完毕。
+ * 在内存里仅补回原页标记作对照。先完成全册统计，再检查投影和渲染差异。
  */
 import assert from 'node:assert/strict';
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -90,3 +90,5 @@ for (const file of files.sort()) {
 }
 const total = Object.fromEntries(Object.keys(rows[0]).slice(1).map(k => [k, rows.reduce((n, r) => n + r[k], 0)]));
 console.table([...rows, { title: '合计', ...total }]);
+for (const row of rows) for (const key of ['coldDiff', 'fullDiff', 'either', 'afterControl'])
+  assert.equal(row[key], 0, row.title + ' 原页存在差异 ' + key);

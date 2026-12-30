@@ -22,7 +22,7 @@ function inspect(plans: BookActivities, zone: string) {
     const p = plans[zone], groups = pageGroups(zone);
     return {
       name: questionName(zone), printed: pageCellNames(p), notes: paperNotes(zone),
-      player: p.player, paperEntry: p.paperEntry,
+      player: p.player, paperEntry: p.paperEntry, marks: p.marks,
       starts: p.starts.map(start => nextGuideStart(zone, start)), parts: pageParts(zone), groups,
       fields: paperFieldIds(zone, groups), pair: hasQuestionPair(zone),
       cells: p.groups.flat().map(id => {
@@ -59,6 +59,11 @@ const cold = (): BookActivities => JSON.parse(JSON.stringify(
   Object.fromEntries(Object.entries(activities).map(([id, plan]) => [id, kidOutline(plan)]))));
 const brief = cold();
 // 还没请求单题时就能选播放器、判断从哪个作答组进入。借用末行的复盘不挤占该行的求助入口。
+assert.equal(brief['75-1'].marks?.merge?.length, 11);
+assert.deepEqual(brief['76-1.2'].marks?.labels?.map(l => l.before), ['白键', '黑键']);
+assert.equal(brief['85-1'].marks?.targets?.length, 3);
+assert.equal(brief['85-1'].marks?.links?.length, 12);
+assert.equal(brief['89-4'].marks?.grid?.boxes.length, 3);
 assert.equal(brief['76-1.2'].player, 'page');
 assert.equal(brief['76-1.3'].player, 'grid');
 assert.deepEqual(brief['77-1'].paperEntry, { skipHelp: 9 });
@@ -82,6 +87,7 @@ for (const [id, plan] of Object.entries(activities)) {
   assert.ok(typeof entry !== 'string', id);
   assert.equal(entry.player, brief[id].player, id);
   assert.deepEqual(entry.paperEntry, brief[id].paperEntry, id);
+  assert.deepEqual(entry.marks, brief[id].marks, id);
   assert.deepEqual(inspect(brief, id), inspect(kid, id), id);
   assert.equal(brief[id].paper, undefined);
   assert.equal(!!brief[id].paperKey, !!plan.paper);

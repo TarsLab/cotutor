@@ -3,14 +3,18 @@
  * 独立答卷已自带公开材料，这里只给原页留定位、选格、跟学入口和原笔分类，跟学画面另按触点取。
  */
 import type { CompiledActivity } from '../../schema/book-activity.ts';
+import type { ActivityEntry } from '../../schema/book-presentation.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { shopping } from '../../schema/book-shop.ts';
 import type { ZonePage } from '../../schema/index.ts';
 import { practiceSummary } from './book-grade-rules.ts';
 
+// 新增公开入口时需同时核对首屏和完整课页，避免两个投影一起遗漏同一个字段。
+const entries = { marks: true, player: true, paperEntry: true } satisfies Record<keyof ActivityEntry, true>;
 const pageKeys = new Set([
+  ...Object.keys(entries),
   'layout', 'task', 'page', 'kind', 'method', 'badge', 'heading', 'anchor', 'pencil', 'extra', 'whole',
-  'starts', 'sequence', 'groups', 'fields', 'notes', 'paper', 'paperEntry', 'player', 'picture', 'pictures', 'diagram',
+  'starts', 'sequence', 'groups', 'fields', 'notes', 'paper', 'picture', 'pictures', 'diagram',
   'lines', 'motif', 'long', 'withResult',
 ]);
 const slots = (items: readonly unknown[]) => items.map(() => '');

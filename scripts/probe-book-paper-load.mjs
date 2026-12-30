@@ -24,6 +24,11 @@ for (const file of files.sort()) {
   const cold = JSON.parse(JSON.stringify(summary.activities));
   const full = Object.fromEntries(Object.keys(cold).map(id => [id, kidActivity(plans[id])]));
   const bytes = size(full), brief = size(cold);
+  // 首屏、完整响应和按题补齐都可能经过同一投影。直接用装订时的原页标记核对。
+  for (const [id, plan] of Object.entries(plans)) {
+    assert.deepEqual(cold[id].marks, plan.marks, title + id + ' 首屏');
+    assert.deepEqual(full[id].marks, plan.marks, title + id + ' 完整课页');
+  }
   const requests = new Set(), original = globalThis.fetch;
   const load = paperLoader(source, 'local', cold, () => true);
   const ids = Object.keys(cold);
@@ -60,6 +65,7 @@ for (const file of files.sort()) {
       for (const ref of allowed) if (cold[ref].paperKey) before.add(ref);
       assert.deepEqual(requests, before, id);
       const { paperKey, paperIndex, ...loaded } = cold[id];
+      assert.deepEqual(loaded.marks, plan.marks, title + id + ' 补卷后');
       assert.deepEqual(loaded, JSON.parse(JSON.stringify(full[id])), id);
       if (plan.groups.length) total.sheets++;
     }

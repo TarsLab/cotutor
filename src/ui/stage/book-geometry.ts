@@ -8,6 +8,7 @@ import { PHOTO_GAPS, homeworkPaper, photoDay, weekOf } from '../../board/lesson.
 import { paperBox, paperOffset } from '../../board/photo-strip.ts';
 import { HOMEWORK_TITLE, type BookPage, type LessonPage, type PhotoSpace, type ZonePage } from '../../schema/index.ts';
 import type { ProseCell } from './book-prose.tsx';
+import type { WritingCell } from './book-practice-page.tsx';
 import type { PageMaterial } from './book-material.ts';
 
 export type Box = [number, number, number, number];
@@ -37,6 +38,8 @@ export interface Geo extends PageMaterial {
   workbookSubject?: string;
   /** 字行拉完了(课本拉到了、照片认完了;白纸本来就没有):这时还找不到字行的「看」整块铺底 */
   linesDone: boolean;
+  /** 文字和分块到齐后合并的原书格，只含位置与书写类型，随本次铺页一起失效。 */
+  writingCells?: WritingCell[];
   /** 作业本:分割线、最后那张白纸 */
   hw: HwGeo | null;
   /** 照片页:每张认出的栏目(拍的英语书朗读一个栏目一块;认到了才有)、认完了的那几张(认完才切块,认的时候块不跟着变) */

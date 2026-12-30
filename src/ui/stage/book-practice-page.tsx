@@ -1,6 +1,8 @@
 /**
  * 互动数学课本的题号、原图和页边铅笔。印刷答格直接落笔，附卷才另设铅笔。
  */
+import { memo, useLayoutEffect, useRef, type MutableRefObject } from 'react';
+import type { Grade } from './book-square-grade.ts';
 import type { Question } from './book-practice-questions.ts';
 import { readCuts } from '../../schema/book-operations.ts';
 import { bookPlan, answerKind, type AnswerKind } from '../../schema/book-activity.ts';
@@ -8,7 +10,7 @@ import { pageOptions, type MathBlank } from '../../schema/book-lesson-ink.ts';
 import { questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
-import { pencilY, questionAnchor } from '../../schema/book-squares.ts';
+import { paperNotes, pencilY, questionAnchor } from '../../schema/book-squares.ts';
 import { PrintedColors } from './book-explore-paint.tsx';
 import './book-practice-page.css';
 
@@ -76,11 +78,22 @@ function pencilSpaces(areas: Question['area'][]) {
 }
 
 /** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */
-export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, mark }: {
-  mark?(id: string, strokes: BookInk['ink']): void;
-  questions: Question[]; ink?: BookInk['cells']; written: (zone: string) => boolean; earned: (zone: string) => boolean;
-  onLearn: (zone: string, start?: number) => void; onWrite: (zone: string) => void;
-}) {
+type Marks = { questions: Question[]; ink?: BookInk['cells']; grades: Record<string, Grade> };
+type Actions = {
+  mark(id: string, strokes: BookInk['ink']): void;
+  onLearn(zone: string, start?: number): void;
+  onWrite(zone: string): void;
+};
+
+// 每次开收一题都重建整课的题号和铅笔会产生大量 SVG 节点。保留原页，只在题面、
+// 原笔或成绩变化时重绘。点击仍交给本次提交的处理函数，不沿用打开上一题时的视口和进度。
+export function PageMarks({ questions, ink, grades, ...actions }: Marks & Actions) {
+  const current = useRef(actions);
+  useLayoutEffect(() => { current.current = actions; });
+  return <PrintedMarks questions={questions} ink={ink} grades={grades} actions={current}/>;
+}
+
+const PrintedMarks = memo(function PrintedMarks({ questions, ink, grades, actions }: Marks & { actions: MutableRefObject<Actions> }) {
   const areas = questions.map(q => q.area);
   const spaces = pencilSpaces(areas);
   // 单行题的题号下方放不下铅笔。同一张纸上的铅笔一起借右页边，避免遮住题号或题干。
@@ -96,7 +109,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
         return cell && <PrintedColors key={cell} area={area} paint={{ cell, count, centers }} ink={ink}/>;
       });
     })}
-    {mark && questions.map(({ zone, area }) => {
+    {questions.map(({ zone, area }) => {
       if (!bookPlan(zone)?.marks?.stamp) return null;
       return (area.ownRegions ?? area.regions).map(r => {
         const id = area.page + '.' + r.id;
@@ -106,7 +119,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
           aria-label={r.label} aria-pressed={picked}
           style={{ left: l, top: area.top + area.sy * t, width: right - l, height: (bottom - t) * area.sy }}
           onPointerDown={e => e.stopPropagation()}
-          onClick={() => mark(id, picked ? [] : [[[500, 500], [501, 501]]])}>
+          onClick={() => actions.current.mark(id, picked ? [] : [[[500, 500], [501, 501]]])}>
           {picked && <svg viewBox="-50 -50 100 100" aria-hidden="true">
             {[0, 72, 144, 216, 288].map(angle => <circle key={angle} cy="-22" r="18"
               transform={'rotate(' + angle + ')'} fill="#ff9c17"/>)}
@@ -118,17 +131,17 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
       const [x, y] = questionAnchor(area.id, area.box);
       return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
-        data-column={column(area.id) && !earned(area.id) || undefined}
-        aria-label={title(area.id) + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
+        data-column={column(area.id) && !grades[area.id].medal || undefined}
+        aria-label={title(area.id) + (grades[area.id].medal ? '已得勋章，再听一遍' : '跟着学')}
         style={{ left: x, top: area.top + area.sy * y }}
-        onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>
+        onPointerDown={e => e.stopPropagation()} onClick={() => actions.current.onLearn(area.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
       </button>;
     })}
     {questions.map(({ area, zone }) => {
       return bookPlan(zone)?.marks?.targets?.map(({ label, start, box: [l, t, r, b] }) =>
         <button key={zone + '/' + start} type="button" className="bk-pond-flower"
-          aria-label={label} onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(zone, start)}
+          aria-label={label} onPointerDown={e => e.stopPropagation()} onClick={() => actions.current.onLearn(zone, start)}
           style={{ left: l, top: area.top + t * area.sy, width: r - l, height: (b - t) * area.sy }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
         </button>);
@@ -138,21 +151,22 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
         <button key={zone + '/' + i} type="button" className="bk-reflection-row" data-row={i}
           style={{ top: area.top + area.sy * y }}
           aria-label={label} onPointerDown={e => e.stopPropagation()}
-          onClick={() => onLearn(zone, start)}>
+          onClick={() => actions.current.onLearn(zone, start)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/>
             <path d="M9 6.5 17 12 9 17.5Z" fill="#167699"/></svg>
         </button>);
     })}
-    {questions.map(({ area, zone }) => {
+    {questions.map(({ area, zone, groups }) => {
       const row = (area.ownRegions ?? area.regions)[0]?.box;
       const y = bookPlan(zone)?.marks?.centerFirst && row ? (row[1] + row[3]) / 2 : pencilY(zone);
       if (y === undefined) return null;
-      const used = written(zone);
+      const written = (id: string) => !!ink?.[id]?.length;
+      const used = !!ink && (groups.some(group => group.some(written)) || paperNotes(zone).some(written));
       return <button key={zone} type="button" className="bk-page-pencil" data-zone={zone} data-written={used}
         data-right-margin={rightMargin.has(area.page) || undefined} data-math-lesson={bookPlan(zone)?.layout === 'mathLesson' || undefined}
-        aria-label={title(zone) + (earned(zone) ? '看答卷' : used ? '接着写' : '自己写')}
+        aria-label={title(zone) + (grades[zone].medal ? '看答卷' : used ? '接着写' : '自己写')}
         style={{ top: area.top + area.sy * y, maxHeight: spaces.get(zone) }}
-        onPointerDown={e => e.stopPropagation()} onClick={() => onWrite(zone)}>
+        onPointerDown={e => e.stopPropagation()} onClick={() => actions.current.onWrite(zone)}>
       <svg viewBox="0 0 48 50" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
         <g transform="translate(8 38) rotate(40)" stroke="currentColor" strokeWidth="1.65">
           <path d="M-6-34H6V-7L0 3-6-7Z" fill="#ffe4b5" /><path d="M-6-34H6V-7l-3-2-3 2-3-2-3 2Z" fill="#f7bb49" />
@@ -166,7 +180,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite, m
     {ink && questions.map(q => <PageLines key={q.zone} q={q} ink={ink}/>)}
     <PageBlanks questions={questions} />
   </>;
-}
+});
 
 // 回显格内笔迹。分割线按网格坐标投影，连线只从该格的候选终点取坐标。
 function PageLines({ q, ink }: { q: Question; ink: BookInk['cells'] }) {

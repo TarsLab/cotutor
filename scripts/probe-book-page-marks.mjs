@@ -125,9 +125,10 @@ async function reflection({ stage, plans, center, tools }) {
     await row.tap();
     const guide = stage.locator('.bk-lesson-guide[data-zone="38-2.2"][data-start="' + start + '"]');
     await guide.locator('.bk-roll-current [data-instrument-art] > *').first().waitFor({ state: 'attached' });
+    assert.equal(await row.isVisible(), false, '跟学时隐藏原页入口');
     await guide.locator('.bk-page-close').tap();
     await guide.waitFor({ state: 'detached' });
-    await row.waitFor({ state: 'attached' });
+    await row.waitFor({ state: 'visible' });
     console.log('三上 38-2.2', label, '进入和收起通过', start);
   }
   assert.deepEqual([...new Set(tools)], [zone]);
@@ -148,6 +149,18 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
     await settle();
   }
   await stage.locator('.bk-page-number[data-zone="75-1"]').waitFor({ state: 'attached' });
+  // 只在当前课页内记节点身份，不让首页或自动化进程持有这一批节点。
+  const entries = stage.locator('.bk-page-number,.bk-page-pencil');
+  const entryCount = await entries.evaluateAll(nodes => {
+    window.originalEntries = new WeakSet(nodes);
+    return nodes.length;
+  });
+  async function checkEntries(visible) {
+    assert.equal(await entries.evaluateAll(nodes => nodes.filter(n => window.originalEntries.has(n)).length),
+      entryCount, '开收卷、转屏和更新原笔都不应重建整课入口');
+    assert.equal(await entries.count(), entryCount);
+    assert.equal(await pencil('76-1.2').isVisible(), visible);
+  }
   const plan = plans['75-1'], names = plan.groups.flat();
   const line = plan.marks.merge[0].map(i => names[i]);
   const cell = plan.page + '.' + line[0];
@@ -196,9 +209,11 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   assert.deepEqual((await keys.allTextContents()).filter(Boolean), ['白键个', '黑键个']);
   await pencil('76-1.2').tap();
   await pad.locator('.bk-page-field').first().waitFor();
+  await checkEntries(false);
   await rotate({ width: 768, height: 1024 });
   await rotate(wide);
   await close();
+  await checkEntries(true);
   await equation(line[0]);
   assert.deepEqual(await paths(zoom), before);
   await close();
@@ -207,12 +222,15 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   await center(pencil('85-1'));
   const flowers = stage.locator('.bk-pond-flower');
   assert.equal(await flowers.count(), 3);
+  assert.equal(await pencil('85-1').getAttribute('data-written'), 'false');
   await pencil('85-1').tap();
   await pad.locator('[data-leaf="0"]').tap();
   await pad.locator('[data-flower="2"]').tap();
   await close();
   const link = stage.locator('line[data-link^="90.85-"]');
   await link.waitFor({ state: 'attached' });
+  assert.equal(await pencil('85-1').getAttribute('data-written'), 'true');
+  await checkEntries(true);
   await center(pencil('89-4'));
   await pencil('89-4').tap();
   const board = pad.locator('.bk-cut-boards svg').first();
@@ -225,6 +243,8 @@ async function multiplication({ pack, plans, page, stage, view, center, enter, p
   await close();
   const cut = stage.locator('line[data-cut^="94.89-"]');
   await cut.waitFor({ state: 'attached' });
+  assert.equal(await pencil('89-4').getAttribute('data-written'), 'true');
+  await checkEntries(true);
   console.log('85-1 连线与 89-4 分割线原页回显通过');
 
   // 视口大于初次铺好的底图时会重画高清层。拼接完成要留下可见图，不能随临时画布一起清掉。

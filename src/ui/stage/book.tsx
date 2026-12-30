@@ -80,7 +80,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const { marks } = layers;
   const { readParts, focusClause, speakingBoxes } = reading;
   const {
-    setPaperDesk, generation, area, focusArea, written, learnNumber, openQuestion, grades, places,
+    setPaperDesk, generation, area, focusArea, learnNumber, openQuestion, grades, places,
     proseStore, openProse, proseAt, proseOpen, proseQuery, voice, setProseOpen, closeProse, part,
     lessonGuide, pendingFollow, script, writeHere, attempts, reviewSquare, nextPageGuide, squareProgress,
     closeLesson, follow, squareAt, writingZone, paperCells, groupEl, selected, groupIds, writeInGroup,
@@ -164,16 +164,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {focusArea && <div className="bk-square-matte" aria-hidden="true" style={{
               top: focusArea.top + focusArea.sy * focusArea.box[1] - 10, height: (focusArea.box[3] - focusArea.box[1]) * focusArea.sy + 18,
             }} />}
-            {!focusArea && questions.length > 0 &&
-              <PageMarks questions={questions} ink={page?.kid.cells} written={written}
+            {questions.length > 0 && <div hidden={!!focusArea}>
+              <PageMarks questions={questions} ink={page?.kid.cells} grades={grades}
                 mark={(id, strokes) => onCell?.(id, strokes, null, true, true)}
-                onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
-                earned={zone => grades[zone].medal} />}
+                onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion} />
+            </div>}
             {!focusArea && phase === 'ready' && places.length > 0 && <ProseMarks places={places} store={proseStore}
               onLearn={p => openProse(proseEntry(p, proseStore.of(p.key)))} onWrite={p => openProse({ key: p.key, phase: 'do' })}/>}
             {/* 三图逐空交题，作答和接着跟学时保留本题的累计进度，不显示相邻题的勋章。 */}
-            {questions.map(q => q.groups.length > 0 && (!focusArea || q.grid && q.area === focusArea) &&
-              <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
+            {questions.map(q => grades[q.zone].passed.length > 0 && q.groups.length > 0 && (!focusArea || q.grid && q.area === focusArea) &&
+              <SquareMedal key={q.zone} area={q.area} total={q.groups.reduce((n, group) => n + group.length, 0)}
                 earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
             {phase === 'ready' && page?.kind === 'courseware' && geo.current?.sheets.map((s, i, all) => {
               if (i === 0 || s.n === all[i - 1].n + 1) return null;

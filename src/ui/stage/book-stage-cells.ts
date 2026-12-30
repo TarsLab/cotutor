@@ -78,7 +78,12 @@ export function useBookCells({
   /** 这一课几页上的田字格(场景坐标);文字层还没拉下来是空的 */
   const cellsHere = (): WritingCell[] => {
     const g = geo.current, p = lessonPage(latest.current);
-    return g && (p?.kind === 'book' || p?.kind === 'workbook') ? joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones) : [];
+    if (!g || (p?.kind !== 'book' && p?.kind !== 'workbook')) return [];
+    if (g.writingCells) return g.writingCells;
+    const cells = joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones);
+    // 摘要有时比铺页早到。只保留已经齐全的几何信息，当前笔迹仍从 latest 取。
+    if (g.linesDone) g.writingCells = cells;
+    return cells;
   };
   /** 原书和老师看到的窗图共用回显坐标。长短不同的答题横线按实际笔迹居中。 */
   const cellPaths = (c: WritingCell, strokes: [number, number][][]) => {

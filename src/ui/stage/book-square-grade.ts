@@ -180,10 +180,11 @@ export function usePageGrades(session: GridSession | undefined, base: string | u
   questions: { zone: string }[], generation?: string, bases?: AnswerState) {
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision,
     ...(generation ? { generation } : {}) }) : '';
-  const [, refresh] = useReducer(n => n + 1, 0);
+  const [version, refresh] = useReducer(n => n + 1, 0);
   const versions = useRef(bases);
   versions.current = bases;
   const grades = useMemo(() => pageGrades(url, questions, refresh, () => versions.current), [url, questions]);
   useEffect(grades.load, [grades]);
-  return grades.snapshot();
+  // 交卷、撤回和恢复会刷新版本。开收卷时原书的勋章和各题进度不变。
+  return useMemo(() => grades.snapshot(), [grades, version]);
 }

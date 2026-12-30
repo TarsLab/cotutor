@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { paperNotes, type SquareProgress } from '../../schema/book-squares.ts';
+import type { SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp, type Reveal } from './book-square-grade.ts';
 import { attachedCell, bookPlan } from '../../schema/book-activity.ts';
 import { currentSquares, firstUnpassed, practicePage } from './book-practice-questions.ts';
@@ -195,11 +195,6 @@ export function useBookAnswers({
     const next = selected?.parts.find(p => p.start === start);
     if (next && part) setLearning({ key: next.key, past: [...(learning?.past ?? []), part.start] });
   };
-  const written = (zone: string) => {
-    const q = questions.find(q => q.zone === zone);
-    if (!q) return false;
-    return [...paperNotes(zone), ...q.groups.flat()].some(id => page?.kid.cells?.[id]?.length);
-  };
   // 手指轻点在等双击或等书页材料时，新的明确操作优先。
   const cancelBookTap = () => {
     window.clearTimeout(lastTap.current?.timer);
@@ -281,7 +276,7 @@ export function useBookAnswers({
   return {
     setPaperDesk,
     pendingFollow, closeLesson, focusArea, cancelBookTap, places, openProse, part, selected, squareKey, viewed,
-    squareIndexNow, groupEl, generation, area, written, learnNumber, openQuestion, grades, proseStore, proseAt,
+    squareIndexNow, groupEl, generation, area, learnNumber, openQuestion, grades, proseStore, proseAt,
     proseOpen, proseQuery, voice, setProseOpen, closeProse, lessonGuide, script, writeHere, attempts,
     reviewSquare, nextPageGuide: paperPlace && paperEntry?.singleHelp ? undefined : nextPageGuide,
     squareProgress, follow, squareAt, writingZone, paperCells, groupIds,

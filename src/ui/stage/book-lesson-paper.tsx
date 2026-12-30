@@ -79,7 +79,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       observe.disconnect();
       if (pen.current) return;
       if (place?.top !== undefined) view.scrollTop = place.top;
-      if (initial || browse && !place) desk.reveal(initial ?? start);
+      if (initial) desk.reveal(initial);
+      else if (browse && !place) desk.reveal(start, spec?.paperEntry?.pencilFrom !== undefined);
     };
     const observe = new MutationObserver(restore);
     const stop = () => observe.disconnect();

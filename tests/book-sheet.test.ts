@@ -138,10 +138,12 @@ for (const bad of [{ cell: 'note', ink: [] }, { cell: 1, ink: [] }, { cell: 2, i
   { cell: 0, ink: [[[1, -1]]] }, { cell: 0, ink: [[[1, 0]], [[1, 0]]] }])
   assert.throws(() => validateSheetFrame({ ...frame, edits: [bad] }, input));
 for (const node of [{ tag: 'script' }, { tag: 'foreignObject' }, { tag: 'div', attrs: { style: { position: 'fixed' } } },
+  { tag: 'div', attrs: { 'data-paper-head': true, style: { position: 'sticky' } } },
   { tag: 'button', attrs: { onClick: 'oops' } }, field, { tag: 'draft' }, { tag: 'trial' }, { tag: 'listen' },
   { tag: 'path', attrs: { fill: 'url(https://example.invalid)' } }, { tag: 'span', attrs: { 'data-cell': '7.边数' } }])
   assert.throws(() => validateSheetFrame({ ...frame, tree: { tag: 'div', children: [field, node] } }, input));
 for (const css of [['.abc', 'background:url(http://example.invalid)'], ['.abc', 'position:fixed'], ['*}body{', 'color:red'],
+  ['[data-paper-head]', 'position:sticky'],
   ['[data-x="("]),body,:is(b', 'color:red'], ['.x','background:var(--other)'], ['.x','margin:calc(0']])
   assert.throws(() => validateSheetFrame({ ...frame, styles: [css] }, input));
 

@@ -43,6 +43,13 @@
 /* 原书上可用笔做记号的图片允许手指浏览，桌面拖动物品和选择端点仍由各自教具接管。 */
 .bk-lesson-paper[data-erasing=false] :is(.bk-lesson-picture,svg.bk-lesson-marks) { touch-action:pan-y; }
 .bk-lesson-paper[data-zoom=true] .bk-lesson-question { scroll-behavior:auto; }
+/* 随书外框的横向滚动会截住吸顶。只在表内书写时让表头跟随答卷滚动，行根仍裁剪整帧。 */
+.bk-lesson-paper[data-zoom=true] [data-sheet-root] :has([data-paper-table] .bk-blank-target[aria-pressed=true]) {
+  overflow:visible !important;
+}
+.bk-lesson-paper[data-zoom=true] [data-paper-table]:has(.bk-blank-target[aria-pressed=true]) > [data-paper-head] {
+  position:sticky !important; top:0 !important; z-index:3;
+}
 /* 问句的移动键不占纸面。横屏平板放在擦掉上方，窄屏放在纸下。 */
 .bk-blank-scroll {
   position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%);

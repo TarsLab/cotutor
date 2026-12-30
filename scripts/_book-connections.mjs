@@ -41,14 +41,15 @@ async function checkCells(pad) {
 // 末行转屏仍要看得到列号和正在写的积，不能被表头或白板盖住。
 async function checkTable(page, pad, shot, id) {
   const landscape = page.viewportSize();
-  for (const size of [{ width: 768, height: 1024 }, landscape]) {
+  for (const size of [{ width: 744, height: 1047 }, { width: 813, height: 658 }, { width: 768, height: 1024 }, landscape]) {
     await page.setViewportSize(size);
     await page.waitForFunction(w => {
       const win = document.querySelector('#st-frame').contentWindow;
       if (win.innerWidth !== w) return false;
       const rect = selector => win.document.querySelector(selector)?.getBoundingClientRect();
       const head = rect('[data-paper-head]'), field = rect('.bk-blank-target[aria-pressed=true]'), desk = rect('.bk-blank-desk');
-      return head && field && desk && head.top >= rect('.bk-lesson-question').top - 1 &&
+      const top = Math.max(rect('.bk-lesson-question').top, rect('[data-paper-table]').top);
+      return head && field && desk && Math.abs(head.top - top) <= 1 &&
         field.top >= head.bottom - 1 && field.bottom <= desk.top + 1;
     }, size.width);
     assert.equal(await pad.locator('.bk-blank-zoom').getAttribute('data-cell'), id);
@@ -91,6 +92,11 @@ export async function productPaper({ page, pad, shot, q, follow }) {
       }
       await writeBlank(page, pad, ids[i], values[i]);
     }
+    // 保持末行吸顶交卷。交卷图里的列号仍须回到大表第一行上方。
+    await tapBlank(pad.locator('[data-paper-table] .bk-blank-target').last());
+    await pad.locator('.bk-blank-zoom[data-cell="' + ids[71] + '"]').waitFor();
+    assert.ok(await pad.locator('[data-paper-head]').evaluate(head =>
+      head.getBoundingClientRect().top > head.parentElement.getBoundingClientRect().top + 1), '交卷前列号已经吸顶');
   }
   const response = await handIn(page, pad, q);
   assert.deepEqual(response.request().postDataJSON().submissions.map(item => item.cell), retry ? ids.filter((_, i) => mistakes.has(i)) : ids);

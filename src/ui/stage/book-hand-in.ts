@@ -156,11 +156,12 @@ function paperLayers(root: HTMLElement) {
       } });
       return;
     }
-    decoration(layers, node, rect);
     const from = layers.length;
+    decoration(layers, node, rect);
     node.childNodes.forEach(visit);
-    // 交卷时把固定在滚动区顶部的列号还原到表格开头，避免盖住某一行原笔。
-    if (node.hasAttribute('data-paper-head')) translate(from, 0, node.parentElement!.getBoundingClientRect().top - y);
+    // 吸顶时将表头自身的底色、框线和列号一起还原到表格开头，避免盖住某一行原笔。
+    if (node.matches('[data-paper-table] > [data-paper-head]') && getComputedStyle(node).position === 'sticky')
+      translate(from, 0, node.parentElement!.getBoundingClientRect().top - y);
   }
   function translate(from: number, dx: number, dy: number) {
     if (!dx && !dy) return;

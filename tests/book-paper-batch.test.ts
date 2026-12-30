@@ -97,3 +97,7 @@ assert.equal(revealShift(view, { top: 120, bottom: 370 }, { top: 211, bottom: 24
 assert.equal(revealShift(view, { top: 302, bottom: 502 }, { top: 405, bottom: 455 }), 106);
 assert.equal(revealShift(view, { top: 10, bottom: 200 }, { top: 18, bottom: 62 }), -84);
 assert.equal(revealShift(view, { top: 10, bottom: 1300 }, { top: 911, bottom: 958 }), 562);
+// 铅笔进入附卷要有问句的留白，行很高时仍须看见行末的书写格。
+assert.equal(revealShift(view, { top: 901, bottom: 961 }, { top: 902, bottom: 960 }, true), 739);
+assert.equal(revealShift(view, { top: 901, bottom: 1201 }, { top: 1151, bottom: 1201 }, true), 805);
+assert.equal(revealShift(view, { top: 10, bottom: 1300 }, { top: 911, bottom: 958 }, true), 562);

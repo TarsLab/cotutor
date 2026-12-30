@@ -143,6 +143,15 @@ async function checkPaper(page, zone, request, grade) {
     for (const field of paper.fields.filter(f => f.cell.includes('数轴')))
       assert.ok(field.box[3] <= words[0][1], '数轴完整保留在答题表上方');
   }
+  if (zone === '94-2') {
+    // 首交时看卷尾，补交时列号吸顶。两张图的首行每个空上方都要有红色列号。
+    for (const { cell, box: [l, t, r] } of paper.fields.slice(0, rows[0].length)) {
+      const { data } = ctx.getImageData(l * img.width / 1000, 0, (r - l) * img.width / 1000, t * img.height / 1000);
+      let red = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] - data[i + 1] > 55 && data[i] - data[i + 2] > 55) red++;
+      assert.ok(red > 10, cell + ' 上方缺少列号');
+    }
+  }
   for (const { cell, box } of paper.fields) {
     const [l, t, r, b] = box;
     assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');

@@ -18,16 +18,21 @@ type Bounds = { top: number; bottom: number };
 
 /** 长表的列号悬在卷面上方。向上重选和转屏时不能把目标格放到列号下面。 */
 function paperTop(view: HTMLElement, field: Element) {
-  const head = field.closest('[data-paper-table]')?.querySelector('[data-paper-head]');
-  return view.getBoundingClientRect().top + (head?.getBoundingClientRect().height ?? 0);
+  const head = field.closest('[data-paper-table]')?.querySelector(':scope > [data-paper-head]');
+  const reserve = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().height : 0;
+  return view.getBoundingClientRect().top + reserve;
 }
 
 /** 整行能放下时尽量保留图、算式和相邻空，长题只移动到能看清当前格的位置。 */
-export function revealShift(view: Bounds, row: Bounds, field: Bounds) {
+export function revealShift(view: Bounds, row: Bounds, field: Bounds, fromPencil = false) {
   const space = view.bottom - view.top;
   if (space <= 0) return 0;
-  const box = row.bottom - row.top <= space - 12 ? row : field;
-  const margin = Math.max(0, Math.min(14, (space - box.bottom + box.top) / 2));
+  const fits = row.bottom - row.top <= space - 12;
+  const box = fits ? row : field;
+  const room = space - (box.bottom - box.top);
+  const margin = Math.max(0, Math.min(14, room / 2));
+  // 从页边铅笔直达附卷时，上方留四分之一看问句。高行优先保住整行或当前格。
+  if (fromPencil && fits) return Math.round(row.top - view.top - Math.min(space / 4, room - margin));
   if (box.bottom + margin > view.bottom) return Math.ceil(box.bottom + margin - view.bottom);
   if (box.top - margin < view.top) return Math.floor(box.top - margin - view.top);
   return 0;
@@ -49,7 +54,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
   const current = useRef(busy);
   current.current = busy;
   const close = () => open(undefined);
-  const reveal = (id: string) => {
+  const reveal = (id: string, fromPencil = false) => {
     const view = question.current;
     const field = view?.querySelector<HTMLElement>('[data-cell="' + CSS.escape(id) + '"],[data-paper-cell="' + CSS.escape(id) + '"]');
     if (!view || !field) return;
@@ -57,7 +62,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
     const row = field.closest('.bk-paper-row')?.getBoundingClientRect();
     const top = paperTop(view, field);
     const desk = view.parentElement?.querySelector('.bk-blank-desk');
-    const dy = revealShift({ top, bottom: paperFloor(view, desk) }, row ?? box, box);
+    const dy = revealShift({ top, bottom: paperFloor(view, desk) }, row ?? box, box, fromPencil);
     if (dy) view.scrollTop += dy;
   };
   useLayoutEffect(() => {

@@ -3,6 +3,11 @@ import type { LandscapeDesign } from './book-scene.ts';
 import type { SceneLayers } from './scene-layer-data.ts';
 
 export type AnimationRenderer = Exclude<LandscapeDesign['renderer'], SceneLayers['renderer']>;
+// 含第一单元新增画法的册要由支持这些画窗和朗读方式的播放器打开。
+export const openingRenderers = {
+  cosmos: true, seasons: true, schoolyard: true, willow: true, springswifts: true,
+  peachducks: true, plumfield: true, thatched: true, mulberry: true,
+} as const;
 export const animationRenderers: Record<AnimationRenderer, true> = {
   afterrain: true, amber: true, apricot: true, avenue: true, bamboodoll: true, birch: true,
   blossoms: true, burrow: true, butterfly: true, cave: true, clap: true, cocoon: true,
@@ -32,4 +37,5 @@ export const animationRenderers: Record<AnimationRenderer, true> = {
   sword: true, tails: true, temple: true, thaw: true, tianmen: true, tide: true,
   trail: true, tunnel: true, vine: true, weather: true, well: true, westlake: true,
   whisker: true, wonders: true, xilin: true, yihe: true, zhaozhou: true,
+  ...openingRenderers,
 };

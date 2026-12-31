@@ -3126,13 +3126,14 @@ __REEL_DOCK_JS__
   const readKind = (k) => { const i = RD.info[k]; return !i?.label ? '' : i.list ? 'list' : i.column ? 'column' : 'unit'; };
   /** 语文园地、课后附文的一题:有自己的音轨和读完停的地方，点一截的走法、提前量照课文 */
   const proseUnit = (k) => readKind(k) === 'unit' && lessonPage(LS.l)?.layout === 'prose';
+  const pictureLesson = () => !!RD.info[0]?.pictureTitle;
   const wordTable = (k) => ['识字表', '写字表', '词语表'].includes(RD.info[k]?.list);
   const hasNextGroup = (k = RD.k) => !RD.one && wordTable(k) && k + 1 < readCount() &&
     RD.info[k + 1]?.list === RD.info[k].list;
   /** 下一块的叫法,照这一块是什么 */
   const READ_NEXT = { '': '下一段', unit: '下一题', list: '下一组', column: '下一栏' };
   /** 拍的英语书一块一块(栏目) */
-  const readNext = (k) => (RD.info[k]?.lang === 'en' ? '下一块' : READ_NEXT[readKind(k)] || '下一段');
+  const readNext = (k) => (pictureLesson() ? '下一组' : RD.info[k]?.lang === 'en' ? '下一块' : READ_NEXT[readKind(k)] || '下一段');
   const bookQuery = (p) => new URLSearchParams({ b: p.src, p: p.pages[0] + '-' + p.pages[p.pages.length - 1], ...(p.entry ? { e: p.entry } : { l: p.title }) }).toString();
 ${libSource('english-reading')}
 ${libSource('table-reading')}
@@ -3290,7 +3291,7 @@ ${libSource('table-reading')}
   const readQuiet = () => { clearInterval(RD.tick); RD.tick = 0; };
   /** 从第 sec 秒起看着放到哪了 */
   const readWatch = (sec) => { readQuiet(); RD.seen = sec; RD.moved = Date.now(); RD.stalled = false; RD.tick = setInterval(readTick, RD.one || RD.calibrated ? READ_ONE_TICK_MS : READ_TICK_MS); };
-  /** 课文读到篇末，字词表读到表末，其他单元读到本块末尾。单点一项仍只念这一项。 */
+  /** 课文和看图识字读到篇末，字词表读到表末，其他单元读到本块末尾。单点一项仍只念这一项。 */
   const readDone = () => {
     readQuiet();
     if (LV.model.status !== 'reading' || RD.k < 0) return;
@@ -3298,7 +3299,8 @@ ${libSource('table-reading')}
     const kind = readKind(RD.k), single = RD.one;
     readReport(true);
     // 自然换组不退出 reading，也不打开气泡。下一组重新计时、记录像，沿用当前倍速。
-    if (hasNextGroup() && readReady() && !S.pending && !document.hidden) {
+    const nextPicture = pictureLesson() && RD.byButton && !single && RD.k + 1 < readCount();
+    if ((hasNextGroup() || nextPicture) && readReady() && !S.pending && !document.hidden) {
       RD.k++; RD.s = 0; RD.turn = null;
       readPlay();
       return;
@@ -3307,6 +3309,7 @@ ${libSource('table-reading')}
     RD.turn = null;
     if (!kind) { RD.k = -1; RD.s = 0; }
     else if (!single) { RD.s = 0; RD.done = true; }
+    else if (pictureLesson()) RD.pausedAt = audioEl.currentTime;
     if (RD.byButton && !single && readerPage() && !press && !S.pending) {
       RD.finish = kind ? RD.k : 0;
       RD.menu = {};
@@ -3441,7 +3444,7 @@ ${libSource('table-reading')}
       RD.k = now;
       return true;
     }
-    if ((englishBook() || wordTable(RD.k)) && RD.at && LV.model.status === 'reading') { readHalt(); liveDispatch({ type: 'readEnded' }); }
+    if ((englishBook() || wordTable(RD.k) || pictureLesson()) && RD.at && LV.model.status === 'reading') { readHalt(); liveDispatch({ type: 'readEnded' }); }
     landscapeClose(); tableReading.clear();
     clearEnglish();
     const preference = readingPreference();
@@ -3457,7 +3460,9 @@ ${libSource('table-reading')}
     if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
+    const keepReading = going && RD.byButton && pictureLesson();
     readerReset();
+    RD.byButton = keepReading;
     readHalt();
     const kind = readKind(m.k), whole = kind === 'unit' && !proseUnit(m.k);
     RD.k = m.k; RD.s = whole ? 0 : m.s; RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;

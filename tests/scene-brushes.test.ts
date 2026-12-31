@@ -1,13 +1,13 @@
-/** 随书动景的 167 个连页入口和三份逐笔图层必须覆盖全部分镜，清单与实际编排的格式一致。 */
+/** 随书动景的 176 个连页入口和三份逐笔图层必须覆盖全部分镜，清单与实际编排的格式一致。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { animationRenderers } from '../src/schema/scene-renderers.ts';
+import { animationRenderers, openingRenderers } from '../src/schema/scene-renderers.ts';
 import { SceneLayersSchema } from '../src/schema/scene-layers.ts';
 import { GuideReleaseSchema, resourceMinimum } from '../src/schema/textbook-guides.ts';
 import { LandscapeDesignSchema } from '../src/schema/book-scene.ts';
 
 const names = Object.keys(animationRenderers);
-assert.equal(names.length, 167);
+assert.equal(names.length, 176);
 assert.deepEqual([...names, 'budtip', 'waterfall', 'tower'].sort(),
   LandscapeDesignSchema.options.map(s => s.shape.renderer.value).sort());
 const hash = 'b'.repeat(64), file = { sha256: hash, bytes: 29 };
@@ -23,6 +23,12 @@ assert.equal(resourceMinimum(release.resources), '0.6.12');
 assert(GuideReleaseSchema.safeParse(release).success);
 assert(!GuideReleaseSchema.safeParse({ ...release, minCotutor:'0.6.11' }).success);
 assert(!GuideReleaseSchema.safeParse({ ...release, resources:names.slice(0, 39).map(animated) }).success);
+for (const kind of Object.keys(openingRenderers)) {
+  const resources = [animated(kind)];
+  assert.equal(resourceMinimum(resources), '0.6.38');
+  assert(!GuideReleaseSchema.safeParse({ ...release, resources, minCotutor:'0.6.37' }).success);
+  assert(GuideReleaseSchema.safeParse({ ...release, resources, minCotutor:'0.6.38' }).success);
+}
 const [first, second] = release.resources;
 const samePage = { ...second, targets:[{ ...second.targets[0], page:1, entry:'次篇@1' }] };
 const paired = { ...release, resources:[first, samePage], minCotutor:'0.6.38' };

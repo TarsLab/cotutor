@@ -49,6 +49,8 @@ export const FILM_JS = String.raw`
   let film = null;
   // 合篇里可能读停在上一首，又翻到下一首。点老师签按窗内正文找题名，不改「接着读」的断点。
   const filmTitle = () => {
+    // 看图识字四组共用第一组上方的题名，翻到后一页也能开同一幅动景。
+    if (RD.info[0]?.pictureTitle) return 0;
     const spot = readSpot(), top = (LS.readWindow || LS.l?.view)?.[1];
     // 题名显式选择由调用者优先处理。续读和「再听一遍」要用该题自己的动画。
     // 换到普通题时，窗口里还可能露着上一题或下一题的插图。开关只跟正在读的题走。

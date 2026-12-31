@@ -11,7 +11,19 @@ export function landscapeTime(times: readonly number[][], title: number, endMs: 
   if (story && following.length !== count) return 0;
   const verses = following.slice(0, count);
   const marks = [times[title]?.[0], ...verses, following[count] ?? endMs];
-  if (verses.length !== count || !marks.every(Number.isFinite) || positionMs <= marks[0]) return 0;
+  return landscapeInterpolate(marks, cues, positionMs);
+}
+
+/** 《春夏秋冬》没有题名音轨。四组录音各从零计时，在相邻两组的交界处共用一个分镜点。 */
+export function pictureLandscapeTime(times: readonly number[], group: number, endMs: number, positionMs: number, clock: LandscapeDesign['clock']): number {
+  if (!Number.isInteger(group) || group < 0 || group >= 4 || times.length !== 4 || clock.marks.length !== 17) return 0;
+  const start = group * 4;
+  return landscapeInterpolate([...times, endMs], clock.marks.slice(start, start + 5), positionMs);
+}
+
+function landscapeInterpolate(marks: readonly number[], cues: readonly number[], positionMs: number): number {
+  if (marks.length !== cues.length || !marks.every(Number.isFinite) || !Number.isFinite(positionMs)) return 0;
+  if (positionMs <= marks[0]) return cues[0];
   for (let i = 1; i < marks.length; i++) {
     if (positionMs >= marks[i]) continue;
     const f = (positionMs - marks[i - 1]) / (marks[i] - marks[i - 1]);

@@ -211,6 +211,7 @@ export interface BookBlock {
   /** 朗读一题时，题干后面接精修稿列出的材料行。 */
   readGroups?: { rows: BookBlock['refs']; kind?: Zone['kind']; role?: Zone['role'] }[];
   storyTitle?: true;
+  pictureTitle?: true;
   /** 这一块自己的框(页的坐标,PDF 的点):照片上认出的题框住整道题(题里的图、要填的空也在里面),比框里那几行的并集大;没有就照 refs 算 */
   area?: { n: number; box: Box };
   /** 老师和孩子怎么叫它(分块的 label:「例 2」「练一练第 3 题」);老师 [[看 …]] 先照它找 */
@@ -352,7 +353,7 @@ function zoneKind(z: Zone, lines: readonly BookLine[], parent: Zone | null, layo
     const text = lines.map((l) => l.text).join('');
     return { kind: 'para', ...(no !== undefined ? { no } : {}), ...(col ? { head: col } : {}), text: parent?.role === 'poem' ? text.replace(/\.(?=[。，！？])|(?<=[。，！？])\./g, '') : text };
   }
-  if (z.kind === 'title') return { kind: 'title', text: join(lines) };
+  if (z.kind === 'title') return { kind: 'title', text: join(lines), ...(z.pictureTitle ? { pictureTitle: true } : {}) };
   if (z.kind === 'column') return { kind: 'section', head: z.label, text: join(lines.slice(1), voiced) };
   if (z.kind === 'example') {
     const no = num(/例(\d+)/);
@@ -420,6 +421,8 @@ export interface ReadText {
   area?: BookBlock['area'];
   /** 园地里的故事与题名共用一条录音，块号和叫法照旧，只让第一截打开朗读气泡。 */
   storyTitle?: true;
+  /** 看图识字的第一组附带题名位置，保留原有分组、录音和逐字高亮。 */
+  pictureTitle?: BookBlock['refs'][number];
   no: number;
   sents: string[];
   line: { n: number; i: number };
@@ -491,6 +494,11 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       out.push(...readUnit(b, out.length));
     });
     appendProse(blocks.length);
+    // 《春夏秋冬》四组各四截，题名不占一句。原页或分组对不上时仍按独立习题点读。
+    if (blocks[0]?.pictureTitle && out.length === 4 && out.every(t => t.label && !t.list && t.sents.length === 4)) {
+      const title = readTitle([blocks[0]])[0];
+      if (title && title.line.n === out[0].line.n) out[0].pictureTitle = title.line;
+    }
     return out;
   }
   function readUnit(b: BookBlock, i: number): ReadText[] {
@@ -928,6 +936,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  */
 export interface ReadPartInfo {
   storyTitle?: true;
+  pictureTitle?: Box;
   label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box;
 }
 
@@ -945,7 +954,10 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const says = readSays(pages, sheets, x);
     const sheet = x.area && sheetOf(sheets, x.area.n);
     const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
-    return { no: x.no, sents: x.sents, says, info: { ...(x.storyTitle ? { storyTitle: true as const } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
+    const ref = x.pictureTitle, title = ref && pages.find(p => p.n === ref.n)?.lines[ref.i], page = ref && sheetOf(sheets, ref.n);
+    return { no: x.no, sents: x.sents, says, info: {
+      ...(title && page ? { pictureTitle: lineBox(page, title).map(r1) as Box } : {}),
+      ...(x.storyTitle ? { storyTitle: true as const } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 
@@ -953,11 +965,12 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
  * 同行有正文或署名时，点在那些字上优先读字。园地只认有动景标记的故事题名。 */
 export function readTitleAt(parts: readonly ReadPart[], x: number, y: number): number | null {
   if (x < 0 || x > BOOK_W) return null;
-  const k = parts.findIndex(pt => (pt.info.storyTitle || (pt.no === 0 && !pt.info.label)) &&
-    pt.says[0]?.some(b => y >= b[1] - 8 && y <= b[3] + 8));
+  const inRow = (b: Box) => y >= b[1] - 8 && y <= b[3] + 8;
+  const k = parts.findIndex(pt => pt.info.pictureTitle ? inRow(pt.info.pictureTitle) :
+    (pt.info.storyTitle || (pt.no === 0 && !pt.info.label)) && pt.says[0]?.some(inRow));
   if (k < 0) return null;
   const direct = readClauseAt(parts, x, y, 0);
-  return !direct || (direct.k === k && direct.s === 0) ? k : null;
+  return !direct || (!parts[k].info.pictureTitle && direct.k === k && direct.s === 0) ? k : null;
 }
 
 /** 手指点中的那一截:点在截的框里(四周放宽 pad,手指点不准);几截都挨得上取离框最近的;都不在 = null */

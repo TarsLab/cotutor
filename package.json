@@ -1,8 +1,8 @@
 {
   "name": "cotutor",
-  "version": "0.6.37",
+  "version": "0.6.38",
   "releaseNotes": [
-    "数学课本的试做、跟学和例题演示随课本更新，打开时按需加载。请同步更新数学课本"
+    "语文十二册第一课都能看原页动画，连读同页的古诗会自动换画。请同步更新语文课本"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

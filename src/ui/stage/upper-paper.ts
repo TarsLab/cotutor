@@ -20,6 +20,22 @@ type WindowOnPaper = {
 };
 
 export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPaper[]>> = {
+  // 第一单元。合篇上下两首各守自己的原画边界，保留行间注释和练习点读。
+  cosmos:[{ top:82, bottom:1414, anchor:692 }],
+  seasons:[
+    { top:82, bottom:1284, anchor:679, avoid:(_x,y) => y < 317 },
+    { bottom:710, anchor:311, avoid:(x,y) => x < 144 || x > 886 || y > 509 },
+  ],
+  schoolyard:[
+    { bottom:1414, anchor:843, below:[452,1344], avoid:(_x,y) => y < 708 },
+    { bottom:1414, anchor:840, below:[497,1368], avoid:(x,y) => x >= 81 && x <= 840 && y >= 371 && y <= 881 },
+  ],
+  willow:[{ bottom:1414, anchor:665 }],
+  springswifts:[{ bottom:692, anchor:406, avoid:(x,y) => x > 603 && y < 404 }],
+  peachducks:[{ top:696, bottom:1414, anchor:1048, avoid:(x,y) => x > 596 && y < 1080 || x > 492 && x < 766 && y < 1192 }],
+  plumfield:[{ bottom:698, anchor:345 }],
+  thatched:[{ bottom:600, anchor:295 }],
+  mulberry:[{ bottom:686, anchor:337 }],
   // 五下第一批
   gondola:[
     { anchor:688, below:[418,1309], avoid:(x,local) => x < 652 && local > 1175, fold:(_local,lower) => 1-ease(968,1212,lower) },

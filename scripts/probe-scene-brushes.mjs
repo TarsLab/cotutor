@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { animationRenderers } from '../src/schema/scene-renderers.ts';
+import { animationRenderers, openingRenderers } from '../src/schema/scene-renderers.ts';
 import { build } from 'esbuild';
 import { readLandscape } from '../tests/_landscape.ts';
 import { BookSceneSchema } from '../src/schema/book-scene.ts';
@@ -27,7 +27,8 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE,'package.js
 const stage = fileURLToPath(new URL('../src/ui/stage/',import.meta.url));
 const baseline = resolve(process.env.SCENE_BASELINE);
 const previous = process.env.SCENE_PREVIOUS && resolve(process.env.SCENE_PREVIOUS);
-const modules = new Set(Object.keys(animationRenderers));
+// 基线只含旧版原生画法。第一单元后来增加的画法由 probe-book-opening-scenes 单独验收。
+const modules = new Set(Object.keys(animationRenderers).filter(k => !Object.hasOwn(openingRenderers,k)));
 assert.equal(modules.size,167);
 const files = new Map(), versions = [['before',join(baseline,'src/ui/stage')]];
 if (previous) versions.push(['previous',join(previous,'src/ui/stage')]);

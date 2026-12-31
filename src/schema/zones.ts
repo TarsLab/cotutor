@@ -86,6 +86,8 @@ export interface Zone {
   prose?: BookProse;
   /** 只在下发的园地阅读题上标明第一截能开朗读气泡。由动景绑定派生，不写入源稿。 */
   storyTitle?: true;
+  /** 看图识字的题名没有配音。只在孩子页按动景绑定标明它能打开整课朗读。 */
+  pictureTitle?: true;
   regions?: ZoneRegion[];
   objects?: z.infer<typeof RegionObjectSchema>[];
   /** 只给老师:练什么、卡住怎么引、答案 */
@@ -357,6 +359,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
     ...(!review && z.role === 'exercise' && z.children?.[0]?.kind === 'title' && scenes.some(s => s.zone === z.id) ? { storyTitle: true } : {}),
+    ...(!review && z.kind === 'title' && scenes.some(s => s.zone === z.id && s.design.renderer === 'seasons') ? { pictureTitle: true } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {

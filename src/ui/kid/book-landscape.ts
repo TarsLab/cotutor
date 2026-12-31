@@ -277,10 +277,13 @@ export const LANDSCAPE_JS = String.raw`
   };
   // 暂停后保留画面位置，读完全诗才走完收镜。
   const landscapePosition = p => {
-    if (RD.k < p.title || RD.k >= p.limit || (p.story ? RD.done : readKind(RD.k))) return null;
+    // 看图识字的下一组缺音时保留当前画面，不能把后面的组当作已经读完。
+    if (p.picture && RD.k < 0) return p.time;
+    if (RD.k < p.title || RD.k >= p.limit || (p.story || p.picture ? RD.done : readKind(RD.k))) return null;
     if (!RD.times || RD.mode === 'loading' || zrOn()) return p.time;
     const position = RD.mode === 'paused' ? RD.pausedAt : audioEl.currentTime;
     if (RD.mode === 'paused' && !position) return p.time;
+    if (p.picture) return pictureLandscapeTime(RD.times[RD.k] ?? [], RD.k, RD.end * 1000, position * 1000, p.design.clock);
     return landscapeTime(RD.times, p.title, RD.end * 1000, position * 1000, p.design.clock, p.story);
   };
   const landscapeFrame = (p, now) => {
@@ -333,6 +336,7 @@ export const LANDSCAPE_JS = String.raw`
       'nest', 'orioles', 'lotus', 'cocoon', 'meadow', 'kingfisher', 'tianmen', 'cricket',
       'dongting', 'avenue', 'palette', 'geese', 'reef', 'birch', 'westlake', 'concert',
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
+      'cosmos', 'seasons', 'schoolyard', 'willow', 'springswifts', 'peachducks', 'plumfield', 'thatched', 'mulberry',
       'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
       'tide', 'xilin', 'creeper', 'yihe',
       'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart',
@@ -386,7 +390,7 @@ export const LANDSCAPE_JS = String.raw`
     const next = story ? title + 1 : RD.nos.indexOf(0, title + 1);
     const p = landscape = {
       page:LS.l.at, session:++landscapeSession, title, ctx, request:new AbortController(),
-      story, limit:next < 0 ? RD.nos.length : next,
+      story, picture:!!RD.info[title]?.pictureTitle, limit:next < 0 ? RD.nos.length : next,
       prior:story && RD.k !== title ? RD.k : null,
       time:0, last:performance.now(), design:null, distance:0, manual:null, ready:false,
       sound:kidPrefs.get('sound') ?? true, water:[], buffers:null
@@ -406,6 +410,7 @@ export const LANDSCAPE_JS = String.raw`
     else landscapeClose(true);
   };
   const landscapeReadTitle = () => {
+    if (RD.info[0]?.pictureTitle) return 0;
     if (readKind(RD.k)) return RD.info[RD.k]?.storyTitle ? RD.k : -1;
     return RD.nos.lastIndexOf(0, RD.k);
   };

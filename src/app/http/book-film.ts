@@ -23,6 +23,7 @@ const CHINESE_1A = 'f8a9bba537d1925c16eced2ff79c6a2ae28804a12caf3ea362c5bbe51062
 const CHINESE_1B = 'a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const fifthSpring: Bindings = {
+  mulberry:'四时田园杂兴（其三十一）@7',
   icedisc:'稚子弄冰@7', reedmoon:'月是故乡明@13', mistfleet:'草船借箭@23', curtainfall:'猴王出世@33',
   silkites:'红楼春趣@36', mast:'跳水@92', polder:'牧场之国@102', nile:'金字塔夕照@104',
   gondola:'威尼斯的小艇@99', honeybee:'祖父的园子@9', racehorse:'田忌赛马@90', oxbow:'村晚@8',
@@ -38,16 +39,19 @@ const sixthSpring: Bindings = {
   gander:'骑鹅旅行记（节选）@32', dayflow:'匆匆@49', springnight:'春夜喜雨@118', distantgrass:'早春呈水部张十八员外@119',
 };
 const firstAutumn: Bindings = {
+  cosmos:'天地人@13',
   moonboat:'小小的船@89', snowprints:'雪地里的小画家@69', rainpair:'雨点儿@104', seasonwheel:'四季@71',
   tails:'比尾巴@100', couplets:'对韵歌@78', groves:'日月明@79', dayarc:'金木水火土@14',
   pebbles:'乌鸦喝水@102', lotusfish:'江南@67', sunshadow:'影子@91', gooseline:'秋天@65',
 };
 const firstSpring: Bindings = {
+  seasons:'春夏秋冬@7',
   budtip:'小池@67', sandfoam:'浪花@69', insectyard:'动物儿歌@53', fireflywalk:'夜色@45',
   moonlight:'静夜思@44', monkeytrail:'小猴子下山@95', papaya:'咕咚@107', gecko:'小壁虎借尾巴@110',
   lotusleaf:'荷叶圆圆@71', stormsigns:'要下雨了@74', duckweed:'池上@66', magpies:'树和喜鹊@34',
 };
 const fourthSpring: Bindings = {
+  plumfield:'四时田园杂兴（其二十五）@7', thatched:'清平乐·村居@8',
   skylight:'天窗@12', amber:'琥珀@21', sunrise:'海上日出@69', cave:'记金华的双龙洞@71',
   porter:'挑山工@119', butterfly:'宿新市徐公店@7', afterrain:'在天晴了的时候@47', goose:'白鹅@59',
   farm:'乡下人家@9', springwater:'三月桃花水@15', emerald:'绿@43', frostbirch:'白桦@45',
@@ -63,16 +67,19 @@ const fourthAutumn: Bindings = {
   pangu:'盘古开天地@53', jingwei:'精卫填海@55', sparrow:'麻雀@67', rampart:'长城@79',
 };
 const thirdSpring: Bindings = {
+  springswifts:'绝句@7', peachducks:'惠崇春江晚景@7',
   sanqu:'三衢道中@8', swallows:'燕子@9', millpond:'池子与河流@28', prawns:'小虾@43',
   whisker:'胡萝卜先生的长胡子@63', soap:'肥皂泡@77', gust:'暴风雨来临之前@92', wonders:'我们奇妙的世界@94',
   lotuspond:'荷花@11', deepsea:'海底世界@39', zhaozhou:'赵州桥@55', sunset:'火烧云@89',
 };
 const thirdAutumn: Bindings = {
+  schoolyard:'大青树下的小学@7',
   cricket:'在牛肚子里旅行@54', kingfisher:'搭船的鸟@65', meadow:'金色的草地@67', tianmen:'望天门山@89',
   dongting:'望洞庭@19', avenue:'铺满金色巴掌的水泥道@21', palette:'秋天的雨@24', geese:'听听，秋的声音@27',
   reef:'富饶的西沙群岛@75', birch:'美丽的小兴安岭@80', westlake:'饮湖上初晴后雨@90', concert:'大自然的声音@91',
 };
 const secondTerm: Bindings = {
+  willow:'咏柳@6',
   storm: '雷雨@77', starfruit: '画杨桃@63', ford: '小马过河@66', marsh: '青蛙卖泥塘@95',
   kite:'村居@7', sprouts:'找春天@9', trail:'开满鲜花的小路@11', crayons:'彩色的梦@47',
   nest:'枫树上的喜鹊@53', orioles:'绝句@74', lotus:'晓出净慈寺送林子方@75', cocoon:'小毛虫@99',
@@ -120,7 +127,8 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     sha === CHINESE_4A ? fourthAutumn : sha === CHINESE_4B ? fourthSpring :
     sha === CHINESE_5A ? fifthAutumn : sha === CHINESE_5B ? fifthSpring :
     sha === CHINESE_6A ? sixthAutumn : sha === CHINESE_6B ? sixthSpring : undefined;
-  const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
+  const seasons = entries === firstSpring && bookLessonKey(entry) === firstSpring.seasons;
+  const part = bookReadTexts(pages, zoneBlocks(pages, garden || seasons ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
   const candidates = pageScenes(zones.find(p => p.page === part.line.n));
   let key: string;
@@ -129,6 +137,9 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     if (entries !== firstTerm || !part.storyTitle || !part.label ||
         part.line.n < entry.pages[0] || part.line.n > entry.pages[1]) return null;
     key = part.sents[0].replace(/。$/, '') + '@' + part.line.n;
+  } else if (seasons && k === 0 && part.pictureTitle) {
+    // 《春夏秋冬》印有题名，原声从第一组词语起读。题名和四组共用一幅跨页动景。
+    key = bookLessonKey(entry);
   } else {
     if (part.no !== 0 || part.label) return null;
     const lesson = index.lessons.find(l => (l === entry || (l.parent === entry.title && l.part)) &&

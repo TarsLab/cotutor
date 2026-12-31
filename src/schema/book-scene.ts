@@ -1133,6 +1133,14 @@ const gecko = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.wall,a.bite,a.break,a.lost,a.bank,a.fish,a.paddle,a.tree,a.ox,.5,a.fly,a.roof,a.swallow,a.steer,a.sad,a.mother,a.turn,a.tail,1),
   '挣脱、拨水、赶蝇、掌握方向、转身看到新尾巴分别卡在原句');
 
+// 首课的原图图集和朗读切分都与印次绑定。合篇的时标不能跨入下一首。
+function opening<K extends string>(renderer: K, width: number, height: number, marks: number) {
+  return z.strictObject({
+    renderer: z.literal(renderer), ...controls, sound,
+    art: z.strictObject({ width: z.literal(width), height: z.literal(height) }),
+  }).refine(v => v.clock.marks.length === marks, '分镜须对齐本篇的逐句朗读');
+}
+
 export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   waterfall, tower, peaks, well, haze, grass, stars, sword, gifts, forest, pond, weather, seeds, plum, parcel,
   vine, river, snow, ducks, fields, lake, homes, temple, grove, grapes, fishing, thaw, rainbow,
@@ -1159,6 +1167,9 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   moonboat, snowprints, rainpair, seasonwheel, tails, couplets, groves, dayarc,
   lotusleaf, stormsigns, duckweed, magpies,
   budtip, sandfoam, insectyard, fireflywalk, moonlight, monkeytrail, papaya, gecko,
+  opening('cosmos', 746, 1060, 4), opening('seasons', 504, 874, 17), opening('schoolyard', 747, 2120, 49),
+  opening('willow', 727, 1016, 6), opening('springswifts', 215, 217, 6), opening('peachducks', 717, 335, 6),
+  opening('plumfield', 367, 336, 6), opening('thatched', 367, 336, 10), opening('mulberry', 715, 250, 6),
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

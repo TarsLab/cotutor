@@ -1,7 +1,7 @@
 /** 随书讲稿从私仓到家庭的契约。册清单完整列出本版单元，文件摘要对应实际下载字节。 */
 import { z } from 'zod';
 import { IndependentGradingSchema, IndependentPaperSchema } from './book-independent.ts';
-import { animationRenderers } from './scene-renderers.ts';
+import { animationRenderers, openingRenderers } from './scene-renderers.ts';
 import { BookProgramSchema, ProgramBundleSchema } from './book-program.ts';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
@@ -85,6 +85,7 @@ export const RESOURCE_MIN_VERSION = '0.6.10';
 export const ANIMATION_MIN_VERSION = '0.6.12';
 export const MULTI_SCENE_MIN_VERSION = '0.6.38';
 export function resourceMinimum(resources: { kind: string; animation?: 3; targets?: { page: number }[] }[]) {
+  if (resources.some(r => Object.hasOwn(openingRenderers, r.kind))) return MULTI_SCENE_MIN_VERSION;
   // 同页两首诗即使分开发布图层，播放器也须认识一张纸上的多份分镜。
   const pages = new Set<number>();
   for (const r of resources) for (const { page } of r.targets ?? []) {

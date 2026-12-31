@@ -176,7 +176,7 @@ export const READER_JS = String.raw`
   const readerOpen = (title) => {
     if (!readerPage() || !readReady() || LV.model.status === 'holding') return;
     if (title !== undefined && (!Number.isInteger(title) || title < 0 ||
-        (!RD.info[title]?.storyTitle && (RD.nos[title] !== 0 || readKind(title))))) return;
+        (!RD.info[title]?.storyTitle && !RD.info[title]?.pictureTitle && (RD.nos[title] !== 0 || readKind(title))))) return;
     choiceClear();
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);
@@ -264,7 +264,7 @@ export const READER_JS = String.raw`
       RD.byButton = true;
       landscapeRead();
       if (!RD.intent.stay) RD.menu = null;
-    }
+    } else if (m === 'playing' && RD.byButton && pictureLesson()) landscapeRead();
     RD.intent = null;
   };
   const readerReset = () => {
@@ -278,7 +278,7 @@ export const READER_JS = String.raw`
     if (RD.finish !== null) return 'done';
     if (RD.intent) return RD.intent.before;
     // 自动换组不弹菜单。孩子主动打开时仍能暂停，等得久了也能取消。
-    if (RD.mode === 'loading' && RD.byButton && wordTable(RD.k)) return RD.wait ? 'waiting' : 'reading';
+    if (RD.mode === 'loading' && RD.byButton && (wordTable(RD.k) || pictureLesson())) return RD.wait ? 'waiting' : 'reading';
     if (englishFromStart()) return 'start';
     if (RD.one || (RD.mode === 'paused' && !RD.done)) return 'paused';
     return RD.mode === 'playing' ? 'reading' : 'start';
@@ -360,7 +360,8 @@ export const READER_JS = String.raw`
     if (!LV.on && kidPrefs.get('animation')) bookAudioContext()?.resume().catch(() => {});
     if (RD.menu) RD.menu = {};
     RD.finish = null;
-    if (step || state !== 'paused') readBlock(k + step);
+    if (!step && state === 'done' && pictureLesson()) readBlock(0);
+    else if (step || state !== 'paused') readBlock(k + step);
     else {
       readToggle();
       // 点听的一截正在响，直接取消截尾即可，无须重装声音。

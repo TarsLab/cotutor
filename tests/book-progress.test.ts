@@ -37,6 +37,29 @@ try {
   assert.equal(refreshed, 1);
   check('离开一课忽略未完成的回包，纯跟学不请求', true);
 
+  let submitted = 0;
+  const graded = { passed: ['选择'], saved: ['手写'], medal: false };
+  globalThis.fetch = async (_, init) => {
+    if (init?.method === 'POST') {
+      submitted++;
+      return Response.json({ ...graded, verdict: 'saved' });
+    }
+    return Response.json({ [SQUARES_ZONE]: graded });
+  };
+  const local = pageGrades('/grade?local=1', [{ zone: SQUARES_ZONE }], () => {}, undefined, true);
+  const current = () => local.snapshot()[SQUARES_ZONE];
+  assert.equal((await current().submitGroup([{ cell: '手写', strokes: [[[1, 1]]] }], undefined)).verdict, 'saved');
+  assert.equal(submitted, 1);
+  assert.deepEqual(current().saved, ['手写']);
+  const close = local.load();
+  await setImmediate();
+  assert.deepEqual(current().saved, ['手写']);
+  current().invalidate(['手写']);
+  assert.deepEqual(current().passed, ['选择']);
+  assert.deepEqual(current().saved, []);
+  close?.();
+  check('写完只确认一次，回看保留待一起看的格，改写保留其他原笔的核对结果', true);
+
   const sent: unknown[] = [];
   globalThis.fetch = async (_, init) => {
     assert.equal(init?.method, 'PUT');

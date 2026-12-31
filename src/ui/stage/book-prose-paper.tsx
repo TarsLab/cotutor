@@ -1,5 +1,5 @@
 /**
- * 语文的「自己做」。页上只有书上的题，没有提示。写字在大田字格里写，和连线一样交给老师看，口头题按住老师说。
+ * 语文的「自己做」。写字留原笔，连线和排序由家庭电脑核对，口头题收不到声音时可以说给家人听。
  * 不画对错，也不替孩子改。勋章和印都由家庭服务认定，这里只负责落下来的那一下。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
@@ -32,12 +32,13 @@ const still: Scene = { done: new Set(), at: 0 };
 
 interface Common {
   prose: BookProse; hanzi: HanziMap; voice?: GridVoice; progress: ProseProgress;
+  oral?: boolean; vision?: boolean;
   heading(badge: boolean, fresh?: boolean): ReactNode; onClose(): void;
   /** 写字的白板开了、收了 */
   onDesk?(open: boolean): void;
 }
 
-export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult> }) {
+export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): Promise<boolean>; onSubmit(): Promise<GradeResult> }) {
   const t = p.prose.task;
   return t.kind === 'write' ? <WritePaper {...p} task={t}/> : t.kind === 'oral' ? <OralPaper {...p} task={t}/> : <LinkPaper {...p} task={t}/>;
 }
@@ -63,7 +64,7 @@ const AIR = 28;
  * 写字题。题里的小格只负责选和显示，字写在下面的大田字格里（标点没有十字线，填词是一长条），开合、换格和订正照数学答卷（./book-paper-desk.ts）。
  * 题面的大小按白板打开时剩下的地方定，白板收起也不变，孩子的眼睛不用重新找格子。
  */
-function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onDesk, onSave, onSubmit, task }: Common & {
+function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onDesk, onSave, onSubmit, task, vision }: Common & {
   cell?: string; task: Task<'write'>; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult>;
 }) {
   const { reply, pending, dismiss, remind, submit, showMedal } = usePaperFeedback(voice, progress.done);
@@ -93,7 +94,8 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onD
     return () => onDesk?.(false);
   }, [open, onDesk]);
   const written = ids.filter(id => input.stored(id).length), missing = ids.filter(id => !written.includes(id));
-  const fresh = written.filter(id => !progress.passed.includes(id) && !retry.includes(id));
+  const saved = vision === false ? progress.saved : undefined;
+  const fresh = written.filter(id => !progress.passed.includes(id) && !retry.includes(id) && !saved?.includes(id));
   const pick = (id: string) => {
     if (input.pen.current || pending) return;
     dismiss();
@@ -102,8 +104,8 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onD
   };
   const send = async () => {
     if (pending || input.pen.current || !fresh.length) return;
-    const result = await submit(words ? '我看看你写的词。' : task.blanks[0].as ? '我看看你填的标点。' : '我看看你写的字。', onSubmit);
-    if (!result?.verdict || result.verdict === 'unavailable') return;
+    const result = await submit(vision === false ? '正在保存。' : words ? '我看看你写的词。' : task.blanks[0].as ? '我看看你填的标点。' : '我看看你写的字。', onSubmit);
+    if (!result?.verdict || result.verdict === 'unavailable' || result.verdict === 'saved') return;
     const again = written.filter(id => !result.passed.includes(id));
     setRetry(again);
     setCorrection(again[0] ?? missing[0]);
@@ -112,7 +114,7 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onD
     if (pending || input.pen.current || !fresh.length) return;
     input.pencil.write();
     desk.close();
-    if (missing.length) remind('还有 ' + missing.length + ' 处没写，可以先交。', true);
+    if (missing.length && vision !== false) remind('还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send();
   };
   // 往后找还没写的，写过又没过的也算
@@ -147,12 +149,13 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onD
         <KidInk strokes={strokes(zoom.id)} {...pen}/>
       </BlankZoom>}
     </div>
-    {!pending && reply?.state !== 'confirm' && <PaperActions ready={fresh.length > 0} pencil={input.pencil} onSubmit={progress.done ? undefined : check}/>}
+    {!pending && reply?.state !== 'confirm' && <PaperActions ready={fresh.length > 0} pencil={input.pencil} label={vision === false ? '写好了' : undefined}
+      onSubmit={progress.done || reply?.state === 'saved' || (saved?.length && !fresh.length) ? undefined : check}/>}
   </Sheet>;
 }
 
 /** 连线和排序。排序不分左右，每样都能连到别的任何一样。 */
-function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, onSubmit, task }: Common & {
+function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, onSubmit, task, oral }: Common & {
   task: Task<'link' | 'order'>; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult>;
 }) {
   const { reply, pending, dismiss, submit, showMedal } = usePaperFeedback(voice, progress.done);
@@ -206,7 +209,7 @@ function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, on
     onSave({ links: joined(links, pair, chain) });
   };
   const send = () => {
-    void submit('我看看你连的线。', onSubmit).then(r => { if (r && r.verdict !== 'unavailable') tried.current = now; });
+    void submit('正在核对连线。', onSubmit).then(r => { if (r && r.verdict !== 'unavailable') tried.current = now; });
   };
   const draw = (a: string, b: string, color: string, width: number) => {
     const [p, q] = [end(a), end(b)];
@@ -230,11 +233,13 @@ function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, on
       </div>
       <PaperReply reply={reply} resume={dismiss} send={send}/>
     </div>
-    {!pending && <PaperActions ready={ready} pencil={pencil} onSubmit={showMedal ? undefined : send}/>}
+    {!pending && <PaperActions ready={ready} pencil={pencil} label={oral === false ? '核对一下' : undefined} onSubmit={showMedal ? undefined : send}/>}
   </Sheet>;
 }
 
-function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose, task }: Common & { id: string; clips: VoiceClip[]; task: Task<'oral'> }) {
+function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose, task, oral, onSave }: Common & {
+  id: string; clips: VoiceClip[]; task: Task<'oral'>; onSave(change: ProseChange): Promise<boolean>;
+}) {
   const { ref, picture, scale } = useFit(task, ROOM);
   const paused = useSyncExternalStore(voice?.subscribe ?? none, voice?.isPaused ?? no);
   const [asking, setAsking] = useState(true);
@@ -242,13 +247,19 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
   const [swipe, setSwipe] = useState<{ id: string; at: number }>();
   const touch = useRef<{ id: number; x: number }>();
   const [fresh, setFresh] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [silent, setSilent] = useState<string>();
+  const family = oral === false;
+  // 保留原题的具体要求。不能开麦时，不播放催孩子按住老师说话的那句。
+  const ask = family ? task.ask.replace(/按住我[，。]?/g, '').replace(/给我听/g, '给家人听').replace(/告诉我/g, '告诉家人') : task.ask;
   const was = useRef(progress.done);
   const turn = useRef(0);
   useEffect(() => {
+    if (family && task.ask.includes('按住我')) return;
     voice?.open(id + '/ask', clips.filter(c => c.query?.line === 'ask'));
     void voice?.speak(task.ask);
-    return () => voice?.stop();
-  }, [voice, id]);
+  }, [voice, id, family]);
+  useEffect(() => () => { turn.current++; voice?.stop(); }, [voice, family]);
   // 孩子一开口，老师的字幕就接手，不再重复开场的一句
   useEffect(() => { if (paused) { voice?.stop(); setAsking(false); setWord(undefined); } }, [paused]);
   useEffect(() => {
@@ -258,13 +269,18 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
   const read = (w: NonNullable<typeof task.words>[number]) => {
     if (!voice || voice.isPaused()) return;
     const mine = ++turn.current;
+    setSilent(undefined);
     voice.open(id + '/' + w.id, clips.filter(c => c.query?.line === w.id));
     setAsking(false);
     setWord(w.id);
-    void voice.speak(w.say).then(() => { if (turn.current === mine) voice.after(1500, () => { if (turn.current === mine) setWord(undefined); }); });
+    void voice.speak(w.say, () => setSilent(w.say)).then(() => {
+      if (turn.current === mine) voice.after(1500, () => {
+        if (turn.current === mine) { setWord(undefined); setSilent(undefined); }
+      });
+    });
   };
   const scene = useMemo((): Scene => ({ done: new Set(), now: word, at: 1 }), [word]);
-  return <Sheet kind="oral" heading={heading(progress.done, fresh)} voice={voice} onClose={onClose}>
+  return <Sheet kind="oral" heading={family && !progress.done ? '说给家人听' : heading(progress.done, fresh)} voice={voice} onClose={onClose}>
     <div ref={ref} className="bk-prose-room">
       <div className="bk-prose-picture" style={{ width: picture.size[0] * scale, height: picture.size[1] * scale }}>
         <ProseArt picture={picture} scale={scale} scene={scene} parts={prose.parts} hanzi={hanzi} label={prose.title}/>
@@ -285,8 +301,17 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
             onPointerCancel={() => { touch.current = undefined; setSwipe(undefined); }}/>;
         })}
       </div>
-      {asking && <div className="bk-paper-line bk-paper-feedback" role="status"><span>{task.ask}</span></div>}
+      {(family || asking || silent) && <div className="bk-paper-line bk-paper-feedback" role="status">
+        <span>{silent ?? (family && progress.told ? '说过啦，还可以再说一遍。' : ask || '说给家人听吧。')}</span>
+      </div>}
     </div>
+    {family && !progress.done && !progress.told && <footer className="bk-paper-actions">
+      <button type="button" disabled={saving} onClick={async () => {
+        setSaving(true);
+        await onSave({ told: true });
+        setSaving(false);
+      }}>{saving ? '记一下' : '我说完了'}</button>
+    </footer>}
   </Sheet>;
 }
 const none = () => () => {}, no = () => false;

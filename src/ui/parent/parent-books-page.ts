@@ -532,6 +532,29 @@ function shelfPage(data) {
     );
   return elements;
 }
+// 一次只读这本的作答摘要，详情页的定时刷新不能反复核对整本讲稿。
+async function showPractice(book) {
+  const status = h('p', { role:'status' }, '正在读练习记录…');
+  modal('practice', book.title + ' · 练习记录', status);
+  let rows;
+  try { ({ rows } = await api('GET', path('practice', book.file))); }
+  catch (e) { status.textContent = e.message || '练习记录暂时读不到。'; return; }
+  if (!status.isConnected || !$('#modal').open) return;
+  if (!rows.length) { status.textContent = '这本书还没有可以查看的答卷。'; return; }
+  const sum = key => rows.reduce((n, row) => n + row[key], 0);
+  const pending = sum('pending'), checked = sum('checked'), practiced = sum('practiced');
+  status.textContent = '练过 ' + rows.length + ' 道题，共 ' + practiced + ' 处。已核对 ' + checked + ' 处，待一起看 ' + pending + ' 处。';
+  const body = $('#modalBody');
+  body.append(note('已核对表示检查过这次作答。写到一半或改写后还未交的部分也计入练习。'));
+  for (const row of rows.sort((a,b) => Number(!!b.pending) - Number(!!a.pending))) {
+    const page = row.printed ? '第 ' + row.printed + ' 页' : 'PDF 第 ' + row.page + ' 页';
+    const left = row.practiced - row.checked - row.pending;
+    const details = ['练过 ' + row.practiced + ' 处', '已核对 ' + row.checked + ' 处'];
+    if (left) details.push('未核对 ' + left + ' 处');
+    const label = [row.lesson, page, row.label].filter(Boolean).join(' · ');
+    body.append(fileLine(label, details.join(' · '), row.pending ? chip('待一起看 ' + row.pending + ' 处', 'warm') : null));
+  }
+}
 function resultPage(b) {
   const used = b.teachers.filter((t) => t.active === b.file);
   const shown = b.teachers.some(t => t.extra.includes(b.file));
@@ -556,6 +579,7 @@ function resultPage(b) {
       )
     )
   ];
+  if (b.practice) els.push(block('card', fileLine('孩子的练习', b.learned || '查看每道题练过的部分和需要一起看的地方。', btn('查看练习记录', () => showPractice(b)))));
   const report = b.reportHtml && card('助手的报告', linkedReport(b));
   if (complete && report) els.push(report);
   const recognized = b.title.match(/^(.+?)([一二三四五六七八九十]+年级[上下]册)-(.+)$/);

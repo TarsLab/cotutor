@@ -19,7 +19,7 @@ export const PAPER_INK_LIMIT = 10000;
 export function paperPoint(x: number, y: number): boolean {
   return Math.abs(x) <= PAPER_INK_LIMIT && y >= 0 && y <= PAPER_INK_LIMIT;
 }
-export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable';
+export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable' | 'saved';
 /** 开放题按每组最后一个答格索引。只回显孩子已写对的答数。 */
 export type OpenAnswers = Record<string, { unit: string; value?: string; handwrittenUnit?: boolean }>;
 
@@ -27,6 +27,7 @@ export type OpenAnswers = Record<string, { unit: string; value?: string; handwri
 export type PaperFeedback = { text: string; voice?: string };
 // 家庭服务只说本次可以做什么，舞台未取得讲评时也用同一句。分组与勋章只看凭据。
 export const paperPrompt = {
+  saved: '已保存，可以和家人一起看。',
   unavailable: '等一会儿再交给我吧。', unclear: '请把这里再写清楚些。', retry: '再看一看这里。',
   partial: '接着做下一组吧。', complete: '这道题完成了。',
 };

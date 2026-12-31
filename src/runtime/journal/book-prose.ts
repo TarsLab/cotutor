@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PROSE_MARKS, blankSize, proseParts, proseSteps, type BookProse, type ProseBlank, type ProseProgress, type ProseTask, type ProseVerdict } from '../../schema/index.ts';
+import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PROSE_MARKS, blankSize, proseParts, proseSteps, walkZones, type BookProse, type ProseBlank, type ProseProgress, type ProseTask, type ProseVerdict, type ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { inkBounds } from './book-work-image.ts';
 
@@ -15,16 +15,20 @@ const coord = z.number().min(0).max(CELL_UNIT);
 const Strokes = z.array(z.array(z.tuple([coord, coord])).min(1).max(LESSON_INK_POINTS)).max(LESSON_CELL_STROKES);
 const key = z.string().min(1).max(40);
 const Links = z.array(z.tuple([key, key])).max(32);
-/** 孩子端每次报一件事：讲到哪一步（空串表示讲完了）、哪一格的笔画、整张连线 */
+/** 孩子端每次只报一件事。自报口述只记练过，不能代替老师听到后的盖印。 */
 export const ProseChangeSchema = z.union([
   z.strictObject({ step: z.string().max(40) }),
   z.strictObject({ cell: key, strokes: Strokes }),
   z.strictObject({ links: Links }),
+  z.strictObject({ told: z.literal(true) }),
 ]);
 export type ProseChange = z.infer<typeof ProseChangeSchema>;
 const RecordSchema = z.object({
   step: z.string().optional(), cells: z.record(key, Strokes).default({}), links: Links.default([]),
   passed: z.record(key, z.string()).default({}), sealed: z.string().optional(),
+  told: z.literal(true).optional(),
+  // 只给家长统计核对状态。孩子只能知道哪些手写格已经交过。
+  review: z.record(z.string(), z.enum(['checked', 'pending'])).optional(),
 });
 const SheetSchema = z.object({ v: z.literal(1), zones: z.record(z.string(), RecordSchema) });
 type Entry = z.infer<typeof RecordSchema>;
@@ -85,17 +89,55 @@ function receipt(task: Answered, entry: Entry, part: string) {
 export function proseProgress(f: BookProse, entry: Entry = blank()): ProseProgress {
   const t = f.task, parts = proseParts(f);
   const passed = t.kind === 'oral' ? [] : parts.filter(p => entry.passed[p] && entry.passed[p] === receipt(t, entry, p));
+  const saved = t.kind === 'write' && entry.review
+    ? practice(t, entry).filter(p => entry.review?.[p.proof]).map(p => p.id) : [];
   return {
     // 讲稿换版后停点可能已经不在，从头讲
     ...(entry.step === 'do' || proseSteps(f).some(s => s.id === entry.step) ? { step: entry.step } : {}),
     cells: entry.cells, links: entry.links, passed,
+    ...(saved.length ? { saved } : {}),
     done: t.kind === 'oral' ? !!entry.sealed : passed.length === parts.length,
+    ...(t.kind === 'oral' && entry.told ? { told: true } : {}),
   };
+}
+
+/** 一格或一条连线只算一次。排序的线不分方向，不能按答案里两端的先后重复计数。 */
+function practice(task: Answered, entry: Entry) {
+  if (task.kind === 'write') return task.blanks.flatMap(({ id }) => {
+    const proof = receipt(task, entry, id);
+    return proof ? [{ id, proof: hash([id, proof]), passed: entry.passed[id] === proof }] : [];
+  });
+  return entry.links.map(([a, b]) => {
+    const pair = task.kind === 'order' ? [a, b].sort() : [a, b];
+    const passed = [[a, b], [b, a]].some(([id, mate]) => entry.passed[id] && content(task, entry, id) === mate && entry.passed[id] === receipt(task, entry, id));
+    return { id: a, proof: hash([pair, task.answers]), passed };
+  });
+}
+
+/** 家长按当前讲稿回看。只落笔未交卷算练过，交卷后未能核对才算待一起看。 */
+export async function proseReviews(root: string, source: string, page: ZonePage) {
+  const saved = await readProse(root, source, page.page);
+  const out: { zone: string; practiced: number; checked: number; pending: number }[] = [];
+  walkZones(page.zones, ({ id: zone, prose }) => {
+    const e = saved[zone];
+    if (!prose || !e) return;
+    if (prose.task.kind === 'oral') {
+      if (e.told || e.sealed) out.push({ zone, practiced: 1, checked: e.sealed ? 1 : 0, pending: e.sealed ? 0 : 1 });
+      return;
+    }
+    const work = practice(prose.task, e);
+    if (!work.length) return;
+    const checked = work.filter(p => p.passed || e.review?.[p.proof] === 'checked').length;
+    const pending = work.filter(p => !p.passed && e.review?.[p.proof] === 'pending').length;
+    out.push({ zone, practiced: work.length, checked, pending });
+  });
+  return out;
 }
 
 /** 位置须是这一题里有的。印好的线不能改，同一头只留一条。 */
 export function proseChangeOk(f: BookProse, change: ProseChange): boolean {
   const t = f.task;
+  if ('told' in change) return t.kind === 'oral';
   if ('step' in change) return change.step === '' || change.step === 'do' || proseSteps(f).some(s => s.id === change.step);
   if ('cell' in change) return t.kind === 'write' && t.blanks.some(b => b.id === change.cell);
   if (t.kind === 'order') {
@@ -118,6 +160,7 @@ export function proseChangeOk(f: BookProse, change: ProseChange): boolean {
 export async function saveProse(root: string, source: string, page: number, zone: string, f: BookProse, change: ProseChange) {
   const entry = await update(root, source, page, zone, e => {
     if ('step' in change) { if (change.step) e.step = change.step; else delete e.step; }
+    else if ('told' in change) { e.told = true; delete e.step; }
     else if ('links' in change) e.links = change.links;
     else if (change.strokes.length) e.cells[change.cell] = change.strokes;
     else delete e.cells[change.cell];
@@ -195,14 +238,14 @@ function comment(task: Answered, parts: string[], passed: string[], tried: strin
   return (ok || (task.kind === 'write' ? '写好的这几处没问题。' : '连好的这几条没问题。')) + more;
 }
 
-export async function gradeProse(root: string, source: string, page: number, zone: string, f: BookProse, model: string, look: Look): Promise<ProseGrade> {
+export async function gradeProse(root: string, source: string, page: number, zone: string, f: BookProse, model: string, look?: Look): Promise<ProseGrade> {
   const t = f.task, before = (await readProse(root, source, page))[zone] ?? blank();
   if (t.kind === 'oral') return { progress: proseProgress(f, before), verdict: 'unavailable' };
   const parts = proseParts(f), tried = parts.filter(p => content(t, before, p));
   if (!tried.length) return { progress: proseProgress(f, before), verdict: 'unavailable' };
   const already = proseProgress(f, before).passed;
   // 写好的不重看，省一次认图，也不会这回认成、下回认错
-  const todo = tried.filter(p => !already.includes(p)), good: string[] = [], unclear: string[] = [];
+  const todo = tried.filter(p => !already.includes(p)), good: string[] = [], unclear: string[] = [], pending: string[] = [];
   if (t.kind === 'link') {
     good.push(...todo.filter(p => t.answers!.some(([a, b]) => a === p && b === content(t, before, p))));
   } else if (t.kind === 'order') {
@@ -210,19 +253,32 @@ export async function gradeProse(root: string, source: string, page: number, zon
   } else for (const as of new Set(t.blanks.map(b => b.as))) {
     const blanks = t.blanks.filter(b => b.as === as && todo.includes(b.id));
     if (!blanks.length) continue;
-    const seen = await look({ image: { data: await wordImage(blanks.map(b => before.cells[b.id]), 'image/png', as), mime: 'image/png' }, prompt: prompt(blanks), model, timeoutMs: 25000,
-      params: { enable_thinking: false, temperature: 0 } });
-    if (!seen.ok) return { progress: proseProgress(f, before), verdict: 'unavailable' };
+    const seen = look && !pending.length && await look({ image: { data: await wordImage(blanks.map(b => before.cells[b.id]), 'image/png', as), mime: 'image/png' }, prompt: prompt(blanks), model, timeoutMs: 25000,
+      params: { enable_thinking: false, temperature: 0 } }).catch(() => undefined);
+    if (!seen || !seen.ok) { pending.push(...blanks.map(b => b.id)); continue; }
     const lines = seen.text.trim().split('\n').map(s => s.trim()).filter(Boolean);
     blanks.forEach((b, i) => {
       const how = lines.length === blanks.length ? judged(b, t.answers![b.id], lines[i]) : 'unclear';
       if (how !== 'wrong') (how === 'good' ? good : unclear).push(b.id);
     });
   }
-  const proofs = good.map(p => [p, receipt(t, before, p)!] as const);
-  // 认图时孩子可能又改了笔。凭据按交上来的笔迹算，改过的那一处自然不算数。
-  const entry = proofs.length ? await update(root, source, page, zone, e => { for (const [p, proof] of proofs) e.passed[p] = proof; }) : before;
-  const progress = proseProgress(f, entry), passed = [...already, ...good];
+  // 只把核对结果写回仍与交卷时相同的笔迹，保留另一台设备已改过的答案和凭据。
+  const submitted = new Map(practice(t, before).map(p => [p.proof,
+    pending.includes(p.id) || unclear.includes(p.id) ? 'pending' as const : 'checked' as const]));
+  const entry = await update(root, source, page, zone, e => {
+    for (const p of good) {
+      const proof = receipt(t, before, p);
+      if (proof && proof === receipt(t, e, p)) e.passed[p] = proof;
+    }
+    const review: NonNullable<Entry['review']> = {};
+    for (const { proof } of practice(t, e)) {
+      const state = e.review?.[proof] ?? submitted.get(proof);
+      if (state) review[proof] = submitted.get(proof) === 'checked' ? 'checked' : state;
+    }
+    e.review = review;
+  });
+  const progress = proseProgress(f, entry), passed = progress.passed;
+  if (pending.length || tried.some(p => receipt(t, before, p) !== receipt(t, entry, p))) return { progress, verdict: 'saved' };
   const wrong = todo.some(p => !good.includes(p) && !unclear.includes(p));
   const verdict: ProseVerdict = unclear.length && !wrong ? 'unclear' : wrong ? 'retry' : 'correct';
   return { progress, verdict, text: verdict === 'unclear' ? '有一' + (t.kind === 'write' && t.blanks[0].as === 'mark' ? '个标点' : '个字') + '要写大一点，再给我看看。' : comment(t, parts, passed, tried) };

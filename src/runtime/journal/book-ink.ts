@@ -149,10 +149,11 @@ async function writeChanges(root: string, old: Paper, page: Paper, edit?: Answer
           if (scope) bases[key] = editAnswer(stored, key, scope, value ?? [], edit);
           else if (edit || bases[key]) throw Error('答格已切换');
           // 依赖同一份笔迹的凭据一起撤回，独立的格子保留。
-          if (stored.accepted && (previous?.revision !== stored.answerEdits?.[key]?.revision ||
+          if ((stored.accepted || stored.review) && (previous?.revision !== stored.answerEdits?.[key]?.revision ||
               JSON.stringify(stored.cells[key]) !== JSON.stringify(value))) {
             for (const id of receiptCells(n, key)) {
-              delete stored.accepted[id];
+              delete stored.accepted?.[id];
+              delete stored.review?.[id];
               delete stored.acceptedHelp?.[id];
               delete stored.openAnswers?.[id];
             }

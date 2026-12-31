@@ -23,6 +23,21 @@ const rows = { kind: 'rows', ids: [first] }, image = { kind: 'look', prompt: '�
 const read = (run: (args: unknown) => unknown, look: Look = async () => { throw Error('不可用'); }) =>
   gradePaper(run, rule, [[first], [second]], false, items, '测试', look, sheet);
 const reply = (requests: unknown[], results: unknown[] = [good, good]) => ({ requests, results });
+// 一组手写、一组本地操作。第一轮即使声称都正确，请过识图的组也不能因此取到凭据。
+const local = (run: Parameters<typeof gradePaper>[0], groups = [[first], [second]]) =>
+  gradePaper(run, rule, groups, true, items, '测试', undefined, sheet);
+const saved = { verdict: 'saved' };
+for (const need of [rows, image]) {
+  const mixed = (input: unknown) => {
+    assert.ok(!Object.hasOwn(input as object, 'replies'));
+    const { groups } = input as { groups: string[][] };
+    return reply(groups.flat().includes(first) ? [need] : [], groups.map(() => good));
+  };
+  assert.deepEqual(await local(mixed), [saved, good], '独立组可以签收');
+  assert.deepEqual(await local(mixed, [[first, second]]), [saved], '互相依赖的格一起留给家人看');
+}
+assert.deepEqual(await local(() => reply([], [saved, good])), [failed, good], '判题程序不能自行宣称已保存');
+assert.deepEqual(await local(() => reply([{ ...rows, ids: [other] }])), [failed, failed], '无识图时仍检查越界请求');
 let calls = 0;
 const look: Look = async opts => {
   assert.equal(opts.image, sheet.image);

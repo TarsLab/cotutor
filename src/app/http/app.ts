@@ -12,7 +12,8 @@
  * 开卷时同题同槽同用途同脚本可用 starts 代替 start，逗号分隔。逐问授权，一份正文，grants 按原序给各问故障票据。
  * GET /api/kid/textbook/guide?b&generation&page&id&program=1 已验签的当代程序另回 programTicket。
  * POST /api/kid/textbook/program-failure {ticket} 报告一次非法画面，重复加载确认后检查可否恢复。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation] 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone[&generation][&local=1] 取原题进度。all=1 取整课进度，与 zone 互斥。
+ * local=1 只在家庭服务核对。自学时 saved 列出 passed 之外已交过的格，verdict=saved 不自动重交，也不发勋章。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 含通用作答格时 POST 外层为 {version:1,bases,grade}。board 保存时同格带 edit:{version:1,scope,revision,parent?,nonce}。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
@@ -839,7 +840,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       await recordKidLog(ws, row, { device, ip: client.ip, srv: { v: BUILD.version, commit: shortCommit(BUILD.commit), started: BUILD.started } }, ctx.now()).catch((err) => console.error('kid-log: 落盘失败', err));
       return { status: 200, json: { ok: true }, ...(known ? {} : { setCookie: deviceCookie(device, Boolean(ctx.listen?.().https)) }) };
     }
-    // 只接受当前课页和这版分块。题区、可交的原书格和示范值由家庭服务解析。
+    // 只接受当前课页和这版分块。local=1 限制为本地核对，即使家长中途开通识图也不发送卷面。
     if (p === '/api/kid/textbook/grid-grade' && (method === 'GET' || method === 'POST' || method === 'PUT')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '', date = q.get('date') ?? '', thread = q.get('thread') ?? '';
       const teacher = ws.config.tutors[tutor];
@@ -860,7 +861,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       if (material.revision !== q.get('revision')) return changed;
       return await withBookActivities(lessonActivities(book.zones, source), async () => {
-        if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
+        const local = q.get('local') === '1';
+        if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones, local || !ctx.runner.canLook()), cacheControl: 'no-store' };
         const n = pageNumber(zone);
         if (!pageGroups(zone).length) return invalid;
         if (!page.pages.includes(n)) return changed;
@@ -903,7 +905,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
             if (!paper) return invalid;
           } else if (!sameSquareGroup(rule, submission)) return invalid;
         }
-        const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
+        const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper, local);
         if (method === 'POST' && graded.medal) await noteMedal(ws, book.index, n, zone, ctx.now());
         const text = method === 'POST' && gradeComment(rule, graded, submission);
         const { reason: _reason, ...result } = graded;

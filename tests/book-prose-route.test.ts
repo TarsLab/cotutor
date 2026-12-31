@@ -8,19 +8,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PDFDocument } from '@napi-rs/canvas';
-import { bookIndexOf, lessonBookOf, pages } from './_book.ts';
-import { linkPage, oralPage, writePage } from './_book-prose.ts';
+import { lessonBookOf } from './_book.ts';
+import { installProseBook } from './_book-prose.ts';
 import { startFakeChat } from './_fake-bailian-chat.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { writeKeys } from './_keys.ts';
 import { kidSend } from './_kid-send.ts';
 import { lessonInit, lessonPage } from '../src/board/lesson.ts';
 import { lessonOpen } from '../src/board/lesson-fit.ts';
-import { vaultZonesDir } from '../src/memory/textbook-disk.ts';
-import { writeZonePages } from '../src/memory/textbook-zones.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
-import type { ZonePage } from '../src/schema/index.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'cotutor-prose-route-'));
 process.env.HOME = home;
@@ -40,25 +36,10 @@ try {
   cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [tutor]: 'Serena' } };
   writeFileSync(config, JSON.stringify(cfg));
   writeKeys(home, { payg: 'local-prose', workspaceId: 'ws-test' });
-  const ws = loadWorkspace(root), cache = join(root, '.cotutor', 'textbooks');
-  mkdirSync(ws.paths.textbooks, { recursive: true });
-  mkdirSync(cache, { recursive: true });
-  const doc = new PDFDocument();
-  for (const p of pages) {
-    const g = doc.beginPage(p.w, p.h);
-    for (const i of p.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
-    doc.endPage();
-  }
-  const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
-  const index = { ...bookIndexOf(), sha, file };
-  writeFileSync(join(ws.paths.textbooks, file), pdf);
-  writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
-  // 园地占 PDF 第 6 至 8 页，三页各放一道小题
-  const zones = [writePage, linkPage, oralPage].map((p, i): ZonePage => ({ ...p, page: 6 + i, name: String(5 + i), kind: '正文' }));
-  await writeZonePages(vaultZonesDir(ws.paths.textbooks, sha), index, zones, 'workbench');
-  let answer = '圆';
+  const ws = loadWorkspace(root), { pdf, index } = await installProseBook(ws, file);
+  let answer = '圆', calls = 0;
   const ctx = createContext(ws, { env: { ...process.env, COTUTOR_BRAIN_ENDPOINT: chat.baseURL }, now: () => now,
-    look: async o => { assert.equal(o.image!.mime, 'image/png'); return { ok: true, text: answer, ms: 1 }; } });
+    look: async o => { calls++; assert.equal(o.image!.mime, 'image/png'); return { ok: true, text: answer, ms: 1 }; } });
   const wait = async () => { for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise(r => setTimeout(r, 10)); };
   const { thread } = await ctx.runner.send(tutor, { from: 'kid', text: '我想看课本', newThread: true, activity: { name: '课本', params: {} } });
   await wait();
@@ -112,6 +93,24 @@ try {
   const ink = [[[200, 200], [800, 800]]];
   assert.equal(((await call('PUT', w, { step: 'trace' })).json as any).step, 'trace');
   for (const cell of ['a', 'b']) assert.equal((await call('PUT', w, { cell, strokes: ink })).status, 200);
+  // 进门后家长临时配了模型，自学这一回仍只存本地。
+  const local = (await call('POST', { ...w, local: '1' })).json as any;
+  assert.equal(local.verdict, 'saved');
+  assert.equal(local.progress.done, false);
+  assert.deepEqual(local.progress.cells, { a: ink, b: ink });
+  assert.deepEqual(((await call('GET')).json as any)['6.w'].saved, ['a', 'b']);
+  assert.doesNotMatch(JSON.stringify(local), /review|feedback|answers|coach|勋章给你/);
+  assert.equal(calls, 0);
+  assert.equal((await call('PUT', w, { told: true })).status, 400);
+  assert.equal((await call('PUT', o, { told: true, sealed: '伪造' })).status, 400);
+  assert.deepEqual((await call('PUT', o, { told: true })).json, { ...blank, told: true });
+  assert.deepEqual(((await call('GET')).json as any)['8.o'], { ...blank, told: true });
+  const parent = async () => {
+    const res = await route('GET', '/api/parent/books/practice?' + new URLSearchParams({ file }), ctx);
+    assert.equal(res.status, 200);
+    return (res.json as any).rows.map(({ page, zone, practiced, checked, pending }: any) => [page, zone, practiced, checked, pending]);
+  };
+  assert.deepEqual(await parent(), [[6, 'w', 2, 0, 2], [8, 'o', 1, 0, 1]]);
   answer = '园\n元';
   const retry = (await call('POST', w)).json as any;
   assert.equal(retry.verdict, 'retry');
@@ -180,6 +179,7 @@ try {
   const told = await say('喜鹊在做窝，寒号鸟在睡觉', '8.o', { zone: 'o', phase: 'do' });
   assert.match(told, /不打分/);
   assert.equal(await stamped(), true);
+  assert.deepEqual(await parent(), [[6, 'w', 2, 2, 0], [7, 'l', 1, 1, 0], [8, 'o', 1, 1, 0]]);
   assert.equal(((await call('GET')).json as any)['6.w'].done, true, '几道题的进度一起取回');
   console.log('语文跟学的进度、交卷、配音、答案保护和盖印接口通过');
 } finally {

@@ -1,6 +1,7 @@
 /**
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
+ * GET /api/parent/books/practice?file：按题查看已动笔、已核对和待一起看的数量。只在家长点开时读。
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
  * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
  * POST /api/parent/books/grade-audio?file：只从会员同步已审字词录音，独立于分块与讲稿。
@@ -16,6 +17,7 @@ import { fetchGradeAudio, gradeAudioState } from '../member/grade-audio.ts';
 import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-install.ts';
 import { rollbackStatus } from '../../memory/textbook-update.ts';
 import { bookPreview, guidePreview, guideReadPreview } from './book-preview.ts';
+import { parentPractice } from './parent-practice.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -189,6 +191,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
   return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio,
+    practice: index.layout === 'math' || index.layout === 'prose',
     ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,
     title: titleOf(file),
@@ -358,6 +361,12 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
     catch (e) { return installError(e, '分块包未下载'); }
   }
   if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);
+  if (path === '/practice' && method === 'GET') {
+    const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file);
+    if (!index) return missing();
+    const rows = await parentPractice(ws, cacheOf(ws), index);
+    return { ...ok({ rows }), cacheControl: 'no-store' };
+  }
   if (path === '/result' && method === 'GET') {
     const book = await result(ws, file, ctx.now());
     if (!book) return missing();

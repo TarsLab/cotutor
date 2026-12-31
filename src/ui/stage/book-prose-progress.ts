@@ -7,7 +7,7 @@ import type { ProseProgress, ProseVerdict } from '../../schema/index.ts';
 import type { GradeResult } from './book-square-grade.ts';
 import type { GridSession } from './protocol.ts';
 
-export type ProseChange = { step: string } | { cell: string; strokes: [number, number][][] } | { links: [string, string][] };
+export type ProseChange = { step: string } | { cell: string; strokes: [number, number][][] } | { links: [string, string][] } | { told: true };
 const blank: ProseProgress = { cells: {}, links: [], passed: [], done: false };
 
 function store(query: string, refresh: () => void) {
@@ -23,11 +23,12 @@ function store(query: string, refresh: () => void) {
     for (const [slot, item] of [...unsent]) {
       if (unsent.get(slot) !== item) continue;
       const res = await fetch(url(item.key), { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item.change), keepalive: 'step' in item.change, signal: AbortSignal.timeout(8000) }).catch(() => undefined);
-      // 版本换了或内容不合，再报也不会成
-      if (!res || res.status >= 500) return;
+        body: JSON.stringify(item.change), keepalive: 'step' in item.change || 'told' in item.change, signal: AbortSignal.timeout(8000) }).catch(() => undefined);
+      // 只有读到家庭服务的回执才允许交卷，避免对版本已变的旧答案核对。
+      if (!res?.ok) continue;
+      const saved = await res.json() as ProseProgress;
       if (unsent.get(slot) === item) unsent.delete(slot);
-      if (res.ok && !waiting(item.key)) { progress[item.key] = await res.json() as ProseProgress; refresh(); }
+      if (!waiting(item.key)) { progress[item.key] = saved; refresh(); }
     }
   }).catch(() => {});
   const load = async () => {
@@ -44,18 +45,19 @@ function store(query: string, refresh: () => void) {
     save(key: string, change: ProseChange) {
       const old = progress[key] ?? blank;
       if ('step' in change) progress[key] = { ...old, step: change.step || undefined };
-      else if ('cell' in change) progress[key] = { ...old, done: false, passed: old.passed.filter(p => p !== change.cell), cells: { ...old.cells, [change.cell]: change.strokes } };
-      else progress[key] = { ...old, done: false, links: change.links,
+      else if ('cell' in change) progress[key] = { ...old, done: false, passed: old.passed.filter(p => p !== change.cell),
+        saved: old.saved?.filter(p => p !== change.cell), cells: { ...old.cells, [change.cell]: change.strokes } };
+      else if ('links' in change) progress[key] = { ...old, done: false, links: change.links,
         passed: old.passed.filter(p => change.links.some(([a, b]) => a === p && old.links.some(([c, d]) => c === a && d === b))) };
-      unsent.set(key + '/' + ('cell' in change ? change.cell : 'step' in change ? '#step' : '#links'), { key, change });
+      unsent.set(key + '/' + ('cell' in change ? change.cell : 'links' in change ? '#links' : '#step'), { key, change });
       refresh();
-      void flush();
+      return flush().then(() => !waiting(key));
     },
-    async submit(key: string): Promise<GradeResult> {
+    async submit(key: string, local: boolean): Promise<GradeResult> {
       const none: GradeResult = { passed: [], medal: false, verdict: 'unavailable' };
       await flush();
       if (waiting(key)) return none;
-      const res = await fetch(url(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(35000) }).catch(() => undefined);
+      const res = await fetch(url(key) + (local ? '&local=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(35000) }).catch(() => undefined);
       if (!res?.ok) return none;
       const { progress: now, verdict, feedback } = await res.json() as { progress: ProseProgress; verdict: ProseVerdict; feedback?: GradeResult['feedback'] };
       if (!waiting(key)) progress[key] = now;
@@ -64,7 +66,7 @@ function store(query: string, refresh: () => void) {
     },
   };
 }
-export type ProseStore = ReturnType<typeof store>;
+export type ProseStore = ReturnType<typeof store> & Pick<GridSession, 'oral' | 'vision'>;
 
 /** query 是这一课的定位，换课、换讲稿版本就重取 */
 export function useProseStore(session: GridSession | undefined, base: string | undefined, revision: string | undefined, on: boolean, generation?: string) {
@@ -73,5 +75,7 @@ export function useProseStore(session: GridSession | undefined, base: string | u
   const [, refresh] = useReducer(n => n + 1, 0);
   const s = useMemo(() => store(query, refresh), [query]);
   useEffect(() => { void s.load(); }, [s]);
-  return { store: s, query };
+  // 设备权限变化不重建本页队列，仍等原来的笔迹写完。
+  const state = useMemo(() => ({ ...s, oral: session?.oral, vision: session?.vision }), [s, session?.oral, session?.vision]);
+  return { store: state, query };
 }

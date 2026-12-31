@@ -2,7 +2,9 @@
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { createHash } from 'node:crypto';
-import type { PackedPage } from '../src/schema/index.ts';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { BookIndex, PackedPage, Workspace, ZonePage } from '../src/schema/index.ts';
 
 const sha256 = 'a'.repeat(64), zone = '3-2', method = '试一试';
 const page: PackedPage = {
@@ -58,3 +60,30 @@ const entries = hits.map((hit, i) => ({
 const stage = { v: 1, source: sha256, questions: [{ zone, anchor, entries }] };
 const compile = (q = source, s = stage) => compileGuideUnit(base, [{ name: '题稿', text: JSON.stringify(q) }], [], JSON.stringify(s));
 export { compile, entries, sha256, source, stage, zone };
+
+/** 家庭接口和浏览器探针共用一张有选择、手写两格的模拟原页。 */
+export async function installMathPractice(ws: Workspace, file: string, now: Date) {
+  const { PDFDocument } = await import('@napi-rs/canvas');
+  const { bookIndexOf, pages } = await import('./_book.ts');
+  const { vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
+  const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
+  const doc = new PDFDocument();
+  for (const pg of pages) {
+    const g = doc.beginPage(pg.w, pg.h);
+    g.font = '20px sans-serif';
+    g.fillText('图形', 100, 70);
+    doc.endPage();
+  }
+  const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  const index: BookIndex = { ...bookIndexOf(), sha, file, layout: 'math' };
+  index.lessons = [{ ...index.lessons[0], title: '图形', from: 6, to: 6, pages: [7, 7] }];
+  const cache = join(ws.root, '.cotutor', 'textbooks');
+  await mkdir(ws.paths.textbooks, { recursive: true });
+  await mkdir(cache, { recursive: true });
+  await writeFile(join(ws.paths.textbooks, file), pdf);
+  await writeFile(join(cache, sha + '.json'), JSON.stringify(index));
+  const sheets = compile().content.pages as ZonePage[];
+  await writeZonePages(vaultZonesDir(ws.paths.textbooks, sha), index, sheets, 'workbench');
+  await rememberBook(ws, file, '图形', now);
+  return { sheets, source: createHash('sha256').update(pdf).digest('hex') };
+}

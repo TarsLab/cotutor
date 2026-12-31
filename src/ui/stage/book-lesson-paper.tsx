@@ -152,10 +152,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const text = oralCells.has(id) && decodeOral(strokes);
     return text && !text.trim() ? [] : strokes;
   };
-  const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry, answer);
+  // 已保存待一起看的原笔随时可以改。重进时沿用这份记录，改过的格或整行才需要再交。
+  const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry.concat(grade.saved ?? []), answer);
   if (work && !at(work).length) missing.unshift(work);
   if (question && !oral.trim()) missing.unshift(question);
-  const ready = !!(items.length || waiting || question && oral.trim() && !grade.medal && !retry.length);
+  const ready = !!(items.length || waiting || question && oral.trim() && !grade.medal && !retry.length && !grade.saved?.length);
   const first = missing[0];
   const resume = () => {
     if (!first || pen.current || pending) return;
@@ -179,9 +180,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }
     onSubmit();
     const boxes = paperFieldIds(zone, groups);
-    const result = await submit('我在看你的答案…', () => grade.submitGroup(items,
+    const result = await submit(grade.local ? '正在保存…' : '我在看你的答案…', () => grade.submitGroup(items,
       boxes && capturePaper(root, boxes), work ? at(work) : undefined, oral || undefined));
     if (!result?.verdict || ['unavailable', 'pending'].includes(result.verdict)) return;
+    // 已保存的格不当作订正目标，接着写时留住原笔。
+    if (result.verdict === 'saved') {
+      setCorrection(undefined);
+      return;
+    }
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
     const next = review.next ?? nearby ?? first ?? review.retry[0];
@@ -292,6 +298,6 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     {zoom && current >= 0 && <BlankZoom key={zoom} {...slot(current, rows[current].indexOf(zoom))} input={input} pending={pending}/>}
     <div className="bk-page-note" role="status">{message}</div>
     {!pending && !readOnly && reply?.state !== 'confirm' && <PaperActions ready={ready} pencil={pencil}
-      onSubmit={grade.medal ? undefined : check}/>}
+      label={grade.local ? '写好了' : undefined} onSubmit={grade.medal || grade.saved?.length && !ready ? undefined : check}/>}
   </div>;
 });

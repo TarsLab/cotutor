@@ -9,10 +9,11 @@ import type { GridVoice } from './book-grid-voice.ts';
 import { usePaperFace } from './book-paper-face.ts';
 
 type Reply = {
-  state: 'confirm' | 'missing' | 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing';
+  state: 'confirm' | 'missing' | 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing' | 'saved';
   text: string;
 };
 function response({ verdict, medal, feedback }: GradeResult): Reply {
+  if (verdict === 'saved') return { state: 'saved', text: paperPrompt.saved };
   if (!verdict || verdict === 'pending' || verdict === 'unavailable')
     return { state: 'unavailable', text: paperPrompt.unavailable };
   const state = verdict === 'unclear' ? 'unclear' : verdict !== 'correct' ? 'retry' : medal ? 'complete' : 'partial';

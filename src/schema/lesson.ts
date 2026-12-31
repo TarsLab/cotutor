@@ -414,6 +414,10 @@ export const StoredBookInkSchema = BookInkSchema.extend({
   squareHelp: z.record(z.string(), z.enum(SQUARE_HELP)).optional(),
   acceptedHelp: z.record(z.string(), z.enum(['direct', ...SQUARE_HELP])).optional(),
   accepted: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+  // 未获通过凭据的格也要区分「已有核对结果」和「留给家人看」。与当前判据和原笔一起失效。
+  review: z.record(z.string(), z.object({
+    proof: z.string().regex(/^[a-f0-9]{64}$/), state: z.enum(['checked', 'pending']),
+  })).optional(),
   // 开放题的答句跟随这组已通过的原笔，换问或改答时与凭据一起撤回。
   openAnswers: z.record(z.string(), z.object({
     unit: z.string().regex(/^[\p{Script=Han}]{1,4}$/u), value: z.string().regex(/^\d{1,4}$/), handwrittenUnit: z.boolean().optional(),

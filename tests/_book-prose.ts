@@ -1,5 +1,12 @@
 /** 测试用的语文跟学小题：写字、连线、排序、口头、填标点、填词各一。字照教材的样子编，题区框和格子是造的。book-prose、book-prose-route 用。 */
-import type { BookProse, ZonePage, ZoneRegion } from '../src/schema/index.ts';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PDFDocument } from '@napi-rs/canvas';
+import { bookIndexOf, pages } from './_book.ts';
+import { vaultZonesDir } from '../src/memory/textbook-disk.ts';
+import { writeZonePages } from '../src/memory/textbook-zones.ts';
+import type { BookProse, Workspace, ZonePage, ZoneRegion } from '../src/schema/index.ts';
 
 const size = (w: number, h: number): [number, number] => [w, h];
 export const regions: ZoneRegion[] = [
@@ -96,3 +103,24 @@ const page = (n: number, id: string, prose: BookProse, extra: object = {}): Zone
 export const writePage = page(7, 'w', write, { regions });
 export const linkPage = page(8, 'l', link);
 export const oralPage = page(9, 'o', oral);
+
+/** 路由测试和浏览器探针使用同一份原件、分块和讲稿，避免临时家庭需要真实教材。 */
+export async function installProseBook(ws: Workspace, file: string) {
+  const cache = join(ws.root, '.cotutor', 'textbooks');
+  mkdirSync(ws.paths.textbooks, { recursive: true });
+  mkdirSync(cache, { recursive: true });
+  const doc = new PDFDocument();
+  for (const p of pages) {
+    const g = doc.beginPage(p.w, p.h);
+    for (const i of p.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
+    doc.endPage();
+  }
+  const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  const index = { ...bookIndexOf(), sha, file };
+  writeFileSync(join(ws.paths.textbooks, file), pdf);
+  writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
+  // 园地占 PDF 第 6 至 8 页，三页各放一道小题
+  const zones = [writePage, linkPage, oralPage].map((p, i): ZonePage => ({ ...p, page: 6 + i, name: String(5 + i), kind: '正文' }));
+  await writeZonePages(vaultZonesDir(ws.paths.textbooks, sha), index, zones, 'workbench');
+  return { index, pdf };
+}

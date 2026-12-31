@@ -2,8 +2,8 @@
  * 语文跟学的家庭接口。题目由课里正铺着的那一页和分块版本认定，孩子端只报题号、步骤和笔迹。
  *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision[&generation]  这一课几道题的进度，键为 <PDF 页>.<题>
  *   GET  同上&page&zone                                                   只取本题公开板书和作答任务
- *   PUT  同上&page&zone  {step} | {cell,strokes} | {links}                记下讲到哪一步、写了什么、连了什么
- *   POST 同上&page&zone                                                   交给老师看，回应带配音编号
+ *   PUT  同上&page&zone  {step} | {cell,strokes} | {links} | {told:true}   跟学、原笔、连线或自报已说给家人听
+ *   POST 同上&page&zone[&local=1]                                         只核对已存答卷，local 禁止识图，saved 表示仍有内容要一起看
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
  *   GET  /api/kid/textbook/prose-voice?tutor&feedback                    刚才那次交卷的回应
  * 孩子端不传要念的字，也不传音色。取音加 cached=1 只查已审配音和本地缓存，缺音回 204。
@@ -34,6 +34,10 @@ function prosesOf(zones: readonly ZonePage[]): Found[] {
   for (const p of zones) walkZones(p.zones, z => { if (z.prose) out.push({ page: p.page, zone: z.id, prose: z.prose }); });
   return out;
 }
+
+// 排序题的 passed 由标准次序推得，连线图本身已够画回孩子的答案。
+const kidProgress = (f: BookProse, p: ProseProgress): ProseProgress =>
+  f.task.kind === 'order' ? { ...p, passed: [] } : p;
 
 function line(f: BookProse, key: string): { say: string; sounds?: [string, string][] } | undefined {
   if (key === 'ask') return f.task.kind === 'oral' ? { say: f.task.ask } : undefined;
@@ -82,7 +86,7 @@ export async function bookProse(o: {
     const json: Record<string, ProseProgress> = {};
     for (const n of new Set(all.map(f => f.page))) {
       const saved = await readProse(ws.root, source, n);
-      for (const f of all) if (f.page === n) json[n + '.' + f.zone] = proseProgress(f.prose, saved[f.zone]);
+      for (const f of all) if (f.page === n) json[n + '.' + f.zone] = kidProgress(f.prose, proseProgress(f.prose, saved[f.zone]));
     }
     return { status: 200, json, cacheControl: 'no-store' };
   }
@@ -96,10 +100,11 @@ export async function bookProse(o: {
   if (method === 'PUT') {
     const change = ProseChangeSchema.safeParse(o.body);
     if (!change.success || !proseChangeOk(f.prose, change.data)) return invalid;
-    return { status: 200, json: await saveProse(ws.root, source, f.page, f.zone, f.prose, change.data), cacheControl: 'no-store' };
+    const saved = await saveProse(ws.root, source, f.page, f.zone, f.prose, change.data);
+    return { status: 200, json: kidProgress(f.prose, saved), cacheControl: 'no-store' };
   }
   if (method !== 'POST' || f.prose.task.kind === 'oral') return invalid;
-  const { text, ...graded } = await o.ctx.runner.proseGrade(source, f.page, f.zone, f.prose);
-  if (graded.progress.done) await noteMedal(ws, book.index, f.page, f.zone, o.now);
-  return { status: 200, json: { ...graded, ...(text ? { feedback: gridFeedback(ws, tutor, text) } : {}) }, cacheControl: 'no-store' };
+  const { text, progress, verdict } = await o.ctx.runner.proseGrade(source, f.page, f.zone, f.prose, q.get('local') === '1');
+  if (progress.done) await noteMedal(ws, book.index, f.page, f.zone, o.now);
+  return { status: 200, json: { verdict, progress: kidProgress(f.prose, progress), ...(text ? { feedback: gridFeedback(ws, tutor, text) } : {}) }, cacheControl: 'no-store' };
 }

@@ -58,16 +58,16 @@ type AnswerState = { answerBases?: AnswerBases; answerSaving?: Record<string, bo
 type Verdict = PaperVerdict | 'pending';
 export type GradeItem = { cell: string; strokes: Strokes };
 export type GradeResult = {
-  passed: string[]; medal: boolean; verdict?: Verdict;
+  passed: string[]; saved?: string[]; medal: boolean; verdict?: Verdict;
   feedback?: PaperFeedback; corrections?: string[]; openAnswers?: OpenAnswers;
 };
 const empty: GradeResult = { passed: [], medal: false };
 
 // 同一课可跨多页。保留各题的完成度和原笔对应的答句，讲评只归这次交卷的答卷。
-function gradeFor(zone: string, url: string, refresh: () => void, versions?: () => AnswerState | undefined) {
+function gradeFor(zone: string, url: string, refresh: () => void, versions?: () => AnswerState | undefined, local = false) {
   const gridRows = gridDiagram(zone)?.rows;
   let result = empty;
-  const setResult = ({ passed, medal, openAnswers }: GradeResult) => { result = { passed, medal, openAnswers }; refresh(); };
+  const setResult = ({ passed, saved, medal, openAnswers }: GradeResult) => { result = { passed, saved, medal, openAnswers }; refresh(); };
   let serial = 0;
   const seen = new Map<string, SquareHelp>();
   // 只合并同一轮画面更新里的通知，避免整张表揭晓时挤满 iPad 的请求队列。
@@ -102,10 +102,11 @@ function gradeFor(zone: string, url: string, refresh: () => void, versions?: () 
   };
   const invalidate = (cells: string[]) => {
     ++serial;
-    if (!result.passed.length && !result.openAnswers) return;
+    if (!result.passed.length && !result.saved?.length && !result.openAnswers) return;
     const openAnswers = result.openAnswers && { ...result.openAnswers };
     if (openAnswers) for (const id of cells) delete openAnswers[id];
-    setResult({ passed: result.passed.filter(id => !cells.includes(id)), medal: false, openAnswers });
+    setResult({ passed: result.passed.filter(id => !cells.includes(id)), saved: result.saved?.filter(id => !cells.includes(id)),
+      medal: false, openAnswers });
   };
   const submitGroup = async (items: GradeItem[], paper: HandInPaper | undefined, work?: Strokes, oral?: string): Promise<GradeResult> => {
     const submissions = items.map(item => ({ ...item, help: seen.get(url + '/' + item.cell) }));
@@ -143,18 +144,18 @@ function gradeFor(zone: string, url: string, refresh: () => void, versions?: () 
     } catch { /* 保留原笔，由孩子决定何时再交。 */ }
     return { ...empty, verdict: 'unavailable' };
   };
-  const snapshot = () => ({ ...result, submitGroup, remember, invalidate });
+  const snapshot = () => ({ ...result, local, submitGroup, remember, invalidate });
   return { restore, snapshot, stop: () => { serial++; } };
 }
 
 export type Grade = ReturnType<ReturnType<typeof gradeFor>['snapshot']>;
-export function pageGrades(url: string, questions: { zone: string }[], refresh: () => void, versions?: () => AnswerState | undefined) {
+export function pageGrades(url: string, questions: { zone: string }[], refresh: () => void, versions?: () => AnswerState | undefined, local = false) {
   const controllers = new Map<string, ReturnType<typeof gradeFor>>();
   let active = false;
   for (const { zone } of questions) {
     const enabled = bookPlan(zone)?.groups.length !== 0;
     if (enabled) active = true;
-    controllers.set(zone, gradeFor(zone, enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh, versions));
+    controllers.set(zone, gradeFor(zone, enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh, versions, local));
   }
   const load = () => {
     if (!url || !active) return;
@@ -178,13 +179,14 @@ export function pageGrades(url: string, questions: { zone: string }[], refresh: 
 
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
   questions: { zone: string }[], generation?: string, bases?: AnswerState) {
+  const local = session?.vision === false;
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({
     tutor: session.tutor, date: session.date, thread: session.thread, base, revision,
-    ...(generation ? { generation } : {}) }) : '';
+    ...(generation ? { generation } : {}), ...(local ? { local: '1' } : {}) }) : '';
   const [version, refresh] = useReducer(n => n + 1, 0);
   const versions = useRef(bases);
   versions.current = bases;
-  const grades = useMemo(() => pageGrades(url, questions, refresh, () => versions.current), [url, questions]);
+  const grades = useMemo(() => pageGrades(url, questions, refresh, () => versions.current, local), [url, questions, local]);
   useEffect(grades.load, [grades]);
   // 交卷、撤回和恢复会刷新版本。开收卷时原书的勋章和各题进度不变。
   return useMemo(() => grades.snapshot(), [grades, version]);

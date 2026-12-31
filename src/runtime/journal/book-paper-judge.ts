@@ -30,7 +30,10 @@ const result = z.strictObject({
   unit: z.string().regex(/^[\p{Script=Han}]{1,4}$/u).optional(),
   value: z.string().regex(/^\d{1,4}$/).optional(), handwrittenUnit: z.boolean().optional(),
 });
-export type RowResult = Omit<z.infer<typeof result>, 'corrections'> & { corrections?: string[] };
+// saved 只允许家庭服务按实际可用的能力给出，不能由随书脚本指定。
+export type RowResult = Omit<z.infer<typeof result>, 'corrections' | 'verdict'> & {
+  verdict: z.infer<typeof result>['verdict'] | 'saved'; corrections?: string[];
+};
 const unavailable = { verdict: 'unavailable' } as const;
 
 export async function transcript(zone: string, paper: AnswerSheet, ids: string[], model: string, look: Look, hints?: IndependentHints) {
@@ -57,7 +60,7 @@ export function paperFeedback(run: Judge, rule: SquareRule, joint: boolean, resu
 }
 
 export async function gradePaper(run: Judge, rule: SquareRule, groups: string[][],
-  joint: boolean, submitted: SquareSubmission[], model: string, look: Look,
+  joint: boolean, submitted: SquareSubmission[], model: string, look: Look | undefined,
   paper?: AnswerSheet, work?: SquareSubmission['strokes'], oral?: string): Promise<RowResult[]> {
   const { zone, sheetZone } = rule, plan = bookPlan(zone), teacher = sheetZone?.teacher;
   const failed = groups.map(() => unavailable);
@@ -83,6 +86,20 @@ export async function gradePaper(run: Judge, rule: SquareRule, groups: string[][
           used.add(id);
         }
       } else if (r.image === 'paper' ? !paper : !work || !!paper) return failed;
+    }
+    if (!look) {
+      // 首轮有请求时结果可能尚未生成。按整组保留需转写的格，剩下的组单独重跑，
+      // 只签收没有提出识图请求的那一轮。整卷请求没标格名，逐组询问判据。
+      const saved = { verdict: 'saved' } as const;
+      const local = groups.filter(group => !group.some(id => used.has(id)));
+      if (!local.length || groups.length === 1) return groups.map(() => saved);
+      const rows = new Map<string[], RowResult>();
+      const batches = requests.some(r => r.kind === 'look') ? local.map(g => [g]) : [local];
+      for (const batch of batches) {
+        const result = await gradePaper(run, rule, batch, joint, submitted, model, undefined, paper, work, oral);
+        batch.forEach((group, i) => rows.set(group, result[i]));
+      }
+      return groups.map(group => rows.get(group) ?? saved);
     }
     const replies = await Promise.all(requests.map(async r => {
       if (r.kind === 'rows') {

@@ -27,7 +27,8 @@ export function ProsePanel({ place, open, store, query, voice, paused, onOpen, o
   }, [paused, store]);
   const from = Math.max(0, proseSteps(prose).findIndex(s => s.id === open.step));
   if (open.phase === 'do') return <ProsePaper key="do" id={key} cell={open.cell} prose={prose} hanzi={hanzi} voice={voice} progress={progress} clips={clips.do}
-    heading={title} onSave={change => store.save(key, change)} onSubmit={() => store.submit(key)} onDesk={onDesk} onClose={onClose}/>;
+    heading={title} oral={store.oral} vision={store.vision} onSave={change => store.save(key, change)}
+    onSubmit={() => store.submit(key, store.vision === false)} onDesk={onDesk} onClose={onClose}/>;
   return voice ? <ProseGuide key={'guide' + from} id={key} prose={prose} hanzi={hanzi} voice={voice} clips={clips.guide} from={from}
     heading={title(progress.done)} onClose={onClose}
     onStep={step => {

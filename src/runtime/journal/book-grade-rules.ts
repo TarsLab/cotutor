@@ -44,7 +44,7 @@ export { linkPaper };
 export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[]; corrections?: string[]; reason?: string },
   submitted: SquareSubmission[] = []) {
   // 没拿到结果时不说内部原因，旧凭据也不触发讲评。
-  if (!result.verdict || result.verdict === 'pending') return;
+  if (!result.verdict || result.verdict === 'pending' || result.verdict === 'saved') return;
   if (result.verdict === 'unavailable') return paperPrompt.unavailable;
   const detail = paperNote(result.reason);
   if (detail) return detail;

@@ -493,15 +493,15 @@ export class Runner {
   }
 
   /** 课本交整张答卷和待批原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission: SquareSubmission | SquareSubmission[] | undefined, rule: SquareRule, work?: SquareSubmission['strokes'], oral?: string, paper?: AnswerSheet) {
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission: SquareSubmission | SquareSubmission[] | undefined, rule: SquareRule, work?: SquareSubmission['strokes'], oral?: string, paper?: AnswerSheet, local = false) {
     const ws = this.getWs();
-    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral, paper);
+    return gradeSquares(ws.root, page, ws.config.dictation.model, !local && this.canLook() ? this.look : undefined, submission, rule, work, oral, paper);
   }
 
   /** 语文跟学交卷。批的是已存下的笔迹，不收孩子端另传的图 */
-  proseGrade(source: string, page: number, zone: string, prose: BookProse) {
+  proseGrade(source: string, page: number, zone: string, prose: BookProse, local = false) {
     const ws = this.getWs();
-    return gradeProse(ws.root, source, page, zone, prose, ws.config.dictation.model, this.look);
+    return gradeProse(ws.root, source, page, zone, prose, ws.config.dictation.model, !local && this.canLook() ? this.look : undefined);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */

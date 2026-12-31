@@ -11,12 +11,12 @@ import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { gardenNotes } from '../src/runtime/context/book-explanation.ts';
 import { proseContext, proseNotes, prosePlace, saidEnough } from '../src/runtime/context/book-prose.ts';
-import { ProseChangeSchema, proseChangeOk, gradeProse, readProse, saveProse, sealProse, wordImage } from '../src/runtime/journal/book-prose.ts';
+import { ProseChangeSchema, proseChangeOk, gradeProse, proseReviews, readProse, saveProse, sealProse, wordImage } from '../src/runtime/journal/book-prose.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { BOOK_INDEX_VERSION, BookProseSchema, ProsePositionSchema, proseParts, proseProblems, proseSteps, kidProse, zonePageProblems, ZonePageSchema, zonesKidPage, type BookProse, type ProsePosition, type ZonePack, type ZonePage } from '../src/schema/index.ts';
 import { joined, routeAt, routeBox, routeFollow, routeOf, routeRest, type Point } from '../src/ui/stage/book-prose-path.ts';
-import { linkPage, marks, oral, order, regions, words, write, writePage } from './_book-prose.ts';
+import { linkPage, marks, oral, oralPage, order, regions, words, write, writePage } from './_book-prose.ts';
 
 const clone = <T>(v: T): T => structuredClone(v);
 const link = linkPage.zones[0].prose!;
@@ -156,6 +156,8 @@ const look: Look = async o => {
 };
 const put = (cell: string, strokes: [number, number][][]) => saveProse(root, source, page, zone, write, { cell, strokes });
 const grade = (say = '') => { reply = say; return gradeProse(root, source, page, zone, write, 'qwen-test', look); };
+const counts = async (p: ZonePage, id: string, practiced: number, checked: number, pending: number) =>
+  assert.deepEqual(await proseReviews(root, source, { ...p, page }), [{ zone: id, practiced, checked, pending }]);
 try {
   // 位置只能是这一题里有的
   for (const change of [{ step: '没有' }, { cell: 'c', strokes: [] }, { links: [['l2', 'r1']] }] as const)
@@ -172,6 +174,20 @@ try {
   assert.equal((await grade('园')).verdict, 'unavailable');
   assert.equal(seen.length, 0);
   await put('a', ink(0));
+  await counts(writePage, zone, 1, 0, 0);
+  const local = await gradeProse(root, source, page, zone, write, 'qwen-test');
+  assert.equal(local.verdict, 'saved');
+  assert.equal(local.progress.done, false);
+  assert.deepEqual(local.progress.saved, ['a']);
+  assert.equal(local.text, undefined);
+  assert.doesNotMatch(JSON.stringify(local), /checked|pending|review|answers|coach/);
+  await counts(writePage, zone, 1, 0, 1);
+  assert.equal((await put('a', ink(1))).saved, undefined);
+  await counts(writePage, zone, 1, 0, 0);
+  assert.deepEqual((await put('a', ink(0))).saved, ['a']);
+  const offline = await gradeProse(root, source, page, zone, write, 'qwen-test', async () => { throw new Error('断线'); });
+  assert.equal(offline.verdict, 'saved');
+  await counts(writePage, zone, 1, 0, 1);
   let r = await grade('园');
   assert.match(seen[0].prompt, /有 1 格/);
   assert.equal(r.verdict, 'correct');
@@ -179,9 +195,12 @@ try {
   assert.equal(r.progress.done, false);
   assert.match(r.text!, /还有空着的/);
   await put('b', ink(5));
+  assert.equal((await gradeProse(root, source, page, zone, write, 'qwen-test')).verdict, 'saved');
+  await counts(writePage, zone, 2, 1, 1);
   r = await grade('园');
   assert.match(seen[1].prompt, /有 1 格/);
   assert.equal(r.verdict, 'retry');
+  await counts(writePage, zone, 2, 2, 0);
   assert.equal(r.text, '再想一想，要说的是不是圆圆的样子。');
   assert.ok(!r.text!.includes('圆桌'));
   r = await grade('?');
@@ -189,7 +208,7 @@ try {
   r = await grade('圆\n圆');
   assert.equal(r.verdict, 'unclear', '行数对不上时不猜是哪一格');
   r = await grade('');
-  assert.equal(r.verdict, 'unavailable');
+  assert.equal(r.verdict, 'saved');
   assert.deepEqual(r.progress.passed, ['a'], '网络断了不丢已经做好的');
   r = await grade('圆');
   assert.equal(r.verdict, 'correct');
@@ -201,6 +220,7 @@ try {
 
   // 改了笔或换了答案，原来的凭据就不算
   assert.deepEqual((await put('a', ink(9))).passed, ['b']);
+  await counts(writePage, zone, 2, 1, 0);
   assert.equal((await put('a', ink(0))).done, true);
   const changed = clone(write);
   if (changed.task.kind === 'write') changed.task.answers!.b = ['元'];
@@ -213,6 +233,23 @@ try {
   await put('a', ink(1));
   const late = await gradeProse(root, source, page, zone, write, 'qwen-test', async () => { await put('a', ink(44)); return { ok: true, text: '园', ms: 1 }; });
   assert.deepEqual(late.progress.passed, ['b']);
+  await counts(writePage, zone, 2, 1, 0);
+
+  // 同张纸分批认汉字和标点。后一次没连上时，前一批仍保留核对结果。
+  const mixed = clone(write);
+  assert.ok(mixed.task.kind === 'write');
+  mixed.task.blanks[1].as = 'mark';
+  mixed.task.answers!.b = ['。'];
+  await saveProse(root, source, page, 'mixed', mixed, { cell: 'a', strokes: ink(3) });
+  await saveProse(root, source, page, 'mixed', mixed, { cell: 'b', strokes: ink(4) });
+  let calls = 0;
+  const half = await gradeProse(root, source, page, 'mixed', mixed, 'first', async () =>
+    ++calls === 1 ? { ok: true, text: '园', ms: 1 } : { ok: false, error: 'offline', ms: 2 });
+  assert.equal(calls, 2);
+  assert.equal(half.verdict, 'saved');
+  assert.deepEqual(half.progress.passed, ['a']);
+  assert.equal(half.progress.done, false);
+  await counts({ ...writePage, zones: [{ ...writePage.zones[0], id: 'mixed', prose: mixed }] }, 'mixed', 2, 1, 1);
 
   // 连线在本机核对，不调模型
   const line = (links: [string, string][]) => saveProse(root, source, page, 'l', link, { links });
@@ -221,6 +258,7 @@ try {
   await line([['l2', 'r1']]);
   const linked = await gradeProse(root, source, page, 'l', link, 'qwen-test', look);
   assert.equal(linked.progress.done, true);
+  await counts(linkPage, 'l', 1, 1, 0);
   assert.equal(seen.length, times);
   // 排序的线不分方向，连成一串，不绕圈。漏了哪一段就请孩子看哪一段
   const chain = (links: [string, string][]) => { assert.ok(proseChangeOk(order, { links }), JSON.stringify(links)); return saveProse(root, source, page, 'c', order, { links }); };
@@ -234,6 +272,7 @@ try {
   await chain([['worm', 'egg'], ['worm', 'moth'], ['moth', 'pupa']]);
   line2 = await sorted();
   assert.deepEqual([line2.verdict, line2.text], ['retry', '最后也排好了。看看哪一样最小。']);
+  await counts({ ...linkPage, zones: [{ ...linkPage.zones[0], id: 'c', prose: order }] }, 'c', 3, 3, 0);
   await chain([['worm', 'egg'], ['pupa', 'worm'], ['moth', 'pupa']]);
   assert.equal((await sorted()).progress.done, true);
   assert.equal(seen.length, times);
@@ -264,11 +303,21 @@ try {
 
   // 口头题没有对错，说过就盖印，日期只记第一次
   assert.equal((await gradeProse(root, source, page, 'o', oral, 'qwen-test', look)).verdict, 'unavailable');
+  assert.equal(proseChangeOk(write, { told: true }), false);
+  assert.equal(proseChangeOk(oral, { told: true }), true);
+  assert.equal(ProseChangeSchema.safeParse({ told: true, sealed: 'now' }).success, false);
+  await saveProse(root, source, page, 'o', oral, { step: 'do' });
+  const told = await saveProse(root, source, page, 'o', oral, { told: true });
+  assert.equal(told.told, true);
+  assert.equal(told.done, false);
+  assert.equal(told.step, undefined);
+  await counts(oralPage, 'o', 1, 0, 1);
   await sealProse(root, source, page, 'o', oral, new Date('2026-12-24T08:00:00Z'));
   await sealProse(root, source, page, 'o', oral, new Date('2026-12-25T08:00:00Z'));
   await sealProse(root, source, page, zone, write, new Date());
   const saved = await readProse(root, source, page);
   assert.equal(saved.o.sealed, '2026-12-24T08:00:00.000Z');
+  await counts(oralPage, 'o', 1, 1, 0);
   assert.equal(saved.w.sealed, undefined);
 
   // 同时写几格，一格都不丢

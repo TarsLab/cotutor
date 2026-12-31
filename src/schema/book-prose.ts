@@ -297,7 +297,11 @@ export interface ProseProgress {
   links: [string, string][];
   /** 仍和现在的笔迹、连线一致的几处 */
   passed: string[];
+  /** 已提交且笔迹未变的手写格。只让自学时不重复交卷，不带批改结果。 */
+  saved?: string[];
   /** 得了勋章或盖了印 */
   done: boolean;
+  /** 孩子自己记下已说给家人听，不能当作老师的印。 */
+  told?: true;
 }
-export type ProseVerdict = 'correct' | 'retry' | 'unclear' | 'unavailable';
+export type ProseVerdict = 'correct' | 'retry' | 'unclear' | 'unavailable' | 'saved';

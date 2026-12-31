@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { walkZones, zoneFile, zonePageProblems, type BookIndex, type MemberTextbook, type PackedZone, type Workspace, type ZoneBook, type ZonePage, type ZonePack } from '../schema/index.ts';
+import { pageScenes, walkZones, zoneFile, zonePageProblems, type BookIndex, type MemberTextbook, type PackedPage, type PackedZone, type Workspace, type ZoneBook, type ZonePage, type ZonePack } from '../schema/index.ts';
 import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
 import { activeZoneDir, guideObjectsDir, installedZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { jsonDigest, materializePack, parseZonePack } from './textbook-pack.ts';
@@ -17,8 +17,10 @@ export class ZoneMergeConflict extends ZoneInstallConflict {}
 export const conflict = (message = '本机分块已变化，请重新查看更新。'): never => { throw new ZoneInstallConflict(message); };
 export const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 export const hasGuide = (z: PackedZone): boolean => !!(z.teacher || z.explanation || z.prose || z.children?.some(hasGuide));
+// 一年级等仅配了动景的整册仍是讲稿，基础分块升级不能抹掉这些页上的分镜。
+export const hasPageGuide = (p: PackedPage | ZonePage): boolean => !!pageScenes(p).length || p.zones.some(hasGuide);
 export function wholeBasic(c: ZonePack['content']) {
-  return c.pages.length === c.source.pages && !c.pages.some(p => p.fallback || p.zones.some(hasGuide));
+  return c.pages.length === c.source.pages && !c.pages.some(p => p.fallback || hasPageGuide(p));
 }
 export function checkedBasic(data: string, book: MemberTextbook) {
   if (Buffer.byteLength(data) !== book.bytes || hash(data) !== book.sha256) conflict('分块包大小或校验值与目录不符。');
@@ -78,7 +80,7 @@ export async function loadBaseline(ws: Workspace, active: string, meta: ZoneBook
   for (const p of before.pages) {
     const n = p.page, local = current.pages[n], row = saved.index.pages[n - 1];
     if (!local?.name || meta.pages[local.name]?.pdf !== n || row?.n !== n || zonePageProblems(local).length ||
-        local.zones.some(hasGuide)) return conflict('存在无法核对的分块或讲稿，请保留现有内容。');
+        hasPageGuide(local)) return conflict('存在无法核对的分块或讲稿，请保留现有内容。');
     if (!equal(local, p) || !equal(row, before.index.pages[n - 1])) edited.add(n);
   }
   return { raw, pack, before, edited, local: current.pages, index: saved.index };

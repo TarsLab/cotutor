@@ -13,7 +13,8 @@ assert.deepEqual([...names, 'budtip', 'waterfall', 'tower'].sort(),
 const hash = 'b'.repeat(64), file = { sha256: hash, bytes: 29 };
 const resource = (kind: string) => ({ kind, ...file, assets: { ink: file, far: file, near: file },
   targets: [{ unit:'x', page:1, zone:'z', entry:'题名@1', anchor:hash }] });
-const animated = (kind: string) => ({ ...resource(kind), animation: 3 as const });
+const animated = (kind: string, page = 1) => ({ ...resource(kind), animation: 3 as const,
+  targets: [{ unit:'x', page:page+1, zone:'z'+page, entry:'题名@'+(page+1), anchor:hash }] });
 const release = { v:1, source:hash, extractor:20, revision:1, title:'动景', commit:'a'.repeat(40),
   minCotutor:'0.6.12', delivery:'batch', units:[{ id:'x', title:'第一单元', ...file }],
   resources:names.slice(0, 38).map(animated), programSignature:'A'.repeat(86) + '==' };
@@ -22,6 +23,16 @@ assert.equal(resourceMinimum(release.resources), '0.6.12');
 assert(GuideReleaseSchema.safeParse(release).success);
 assert(!GuideReleaseSchema.safeParse({ ...release, minCotutor:'0.6.11' }).success);
 assert(!GuideReleaseSchema.safeParse({ ...release, resources:names.slice(0, 39).map(animated) }).success);
+const [first, second] = release.resources;
+const samePage = { ...second, targets:[{ ...second.targets[0], page:1, entry:'次篇@1' }] };
+const paired = { ...release, resources:[first, samePage], minCotutor:'0.6.38' };
+assert.equal(resourceMinimum(paired.resources), '0.6.38');
+assert(GuideReleaseSchema.safeParse(paired).success);
+assert(!GuideReleaseSchema.safeParse({ ...paired, minCotutor:'0.6.37' }).success);
+for (const repeat of [{ entry:first.targets[0].entry }, { zone:first.targets[0].zone }]) {
+  const other = { ...samePage, targets:[{ ...samePage.targets[0], ...repeat }] };
+  assert(!GuideReleaseSchema.safeParse({ ...paired, resources:[first, other] }).success);
+}
 for (const unsupported of [resource('unknown'), resource('pebbles'), animated('tower')])
   assert(!GuideReleaseSchema.safeParse({ ...release, resources:[unsupported] }).success);
 assert(!SceneLayersSchema.safeParse({ v:2, renderer:'pebbles', speed:1, palette:[], paths:[], marks:[] }).success);

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { GuideResource } from '../../schema/textbook-guides.ts';
 import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
 import { CHINESE_2B } from '../textbook-known.ts';
-import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
+import { bookLessonKey, pageScenes, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
 const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3';
@@ -122,15 +122,13 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     sha === CHINESE_6A ? sixthAutumn : sha === CHINESE_6B ? sixthSpring : undefined;
   const part = bookReadTexts(pages, zoneBlocks(pages, garden ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
-  const scene = zones.find(p => p.page === part.line.n)?.scene;
+  const candidates = pageScenes(zones.find(p => p.page === part.line.n));
   let key: string;
   if (garden) {
     // 园地按题录音。题名是第一截，整题只用原页动景，不从栏目名或其它练习寻找影片。
-    if (entries !== firstTerm || !part.storyTitle || !part.label || scene?.entry !== bookLessonKey(entry) ||
-        scene.page < entry.pages[0] || scene.page > entry.pages[1] ||
-        scene.page !== part.line.n || !['sword', 'forest', 'plum', 'parcel', 'ducks', 'temple', 'fishing', 'nines', 'hometown', 'blossoms', 'courtyard'].includes(scene.design.renderer)) return null;
+    if (entries !== firstTerm || !part.storyTitle || !part.label ||
+        part.line.n < entry.pages[0] || part.line.n > entry.pages[1]) return null;
     key = part.sents[0].replace(/。$/, '') + '@' + part.line.n;
-    if (entries[scene.design.renderer] !== key) return null;
   } else {
     if (part.no !== 0 || part.label) return null;
     const lesson = index.lessons.find(l => (l === entry || (l.parent === entry.title && l.part)) &&
@@ -140,7 +138,10 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   }
   // 全屏影片和原页动景分别查找。只在已还原标题、所在页、印次与目录键一致时提供随书资源。
   const matchedEntry = garden ? bookLessonKey(entry) : key;
-  const resource = scene && entries && scene.entry === matchedEntry && scene.page === part.line.n && entries[scene.design.renderer] === key
+  // 同一张纸上可以有两首诗。先按实际朗读的作品选稿，不能取同页第一份，或借用另一首的资源。
+  const scene = candidates.find(s => s.entry === matchedEntry && s.page === part.line.n && entries?.[s.design.renderer] === key);
+  if (garden && (!scene || !['sword', 'forest', 'plum', 'parcel', 'ducks', 'temple', 'fishing', 'nines', 'hometown', 'blossoms', 'courtyard'].includes(scene.design.renderer))) return null;
+  const resource = scene
     ? resources?.find(r => r.kind === scene.design.renderer && r.targets.some(t => t.entry === matchedEntry &&
         t.zone === scene.zone && t.page === scene.page && t.anchor === scene.anchor)) : undefined;
   const bundled = resource ? { resource, scene } : null;
@@ -155,8 +156,7 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
   if (!st?.isFile() || !st.size) return bundled;
   const film = { video, ...bundled };
   // 本地画布只随全屏影片打开。没有随书分镜的独立影片仅有庐山这一份画布。
-  if (!entries || (scene ? scene.page !== part.line.n || scene.entry !== key || entries[scene.design.renderer] !== key
-    : key !== entries.waterfall)) return film;
+  if (!scene && (candidates.length || key !== entries?.waterfall)) return film;
   const canvas = join(dir, key + '.canvas.json');
   const pack = await lstat(canvas).catch(() => null);
   return pack?.isFile() && pack.size > 0 && pack.size <= CANVAS_LIMIT ? { ...film, canvas } : film;

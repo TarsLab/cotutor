@@ -9,7 +9,7 @@ import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withG
 import { materializePack, parseZonePack } from './textbook-pack.ts';
 import { combineGuideUnits } from './textbook-guide-pack.ts';
 import { checkedActivityIndex, interactiveMath } from './textbook-activity-index.ts';
-import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
+import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasPageGuide, hash, keepLocalPages,
   findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio.ts';
@@ -144,7 +144,7 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
   const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
   if (!release && !ws.sandbox && toolIds(pack).length) throw Error('随书教具需要签名的整册清单');
   // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
-  if (interactiveMath(c) && (release || c.pages.some(p => p.zones.some(hasGuide))))
+  if (interactiveMath(c) && (release || c.pages.some(hasPageGuide)))
     checkedActivityIndex(c, !!release);
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
@@ -308,7 +308,7 @@ async function guardReplacement(ws: Workspace, active: string, legacy: string, m
         }
       }
       if (!opts.backup && !opts.release && !wholeBasic(pack.content) && wholeBasic(next.content) &&
-          pack.content.pages.some(p => p.zones.some(hasGuide))) conflict('本机已有讲稿，不能用基础分块覆盖。');
+          pack.content.pages.some(hasPageGuide)) conflict('本机已有讲稿，不能用基础分块覆盖。');
     } catch(e) {
       if (e instanceof ZoneInstallConflict) throw e;
       return stop();

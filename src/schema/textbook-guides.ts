@@ -83,7 +83,14 @@ export type GuideProgram = z.infer<typeof GuideProgramSchema>;
 // 同册同一种动景只发一份。图层和三份二进制素材各自按摘要复用，题区和目录键都在签名内。
 export const RESOURCE_MIN_VERSION = '0.6.10';
 export const ANIMATION_MIN_VERSION = '0.6.12';
-export function resourceMinimum(resources:{kind:string;animation?:3}[]) {
+export const MULTI_SCENE_MIN_VERSION = '0.6.38';
+export function resourceMinimum(resources: { kind: string; animation?: 3; targets?: { page: number }[] }[]) {
+  // 同页两首诗即使分开发布图层，播放器也须认识一张纸上的多份分镜。
+  const pages = new Set<number>();
+  for (const r of resources) for (const { page } of r.targets ?? []) {
+    if (pages.has(page)) return MULTI_SCENE_MIN_VERSION;
+    pages.add(page);
+  }
   return resources.some(r => r.animation === 3) ? ANIMATION_MIN_VERSION : RESOURCE_MIN_VERSION;
 }
 const asset = z.strictObject({ sha256: hash, bytes: positive.max(4 * 1024 * 1024) });
@@ -152,8 +159,15 @@ export const GuideReleaseSchema = z
       if (!batch || !memberCompatible(b.minCotutor, resourceMinimum(b.resources)) ||
           new Set(b.resources.map(x => x.kind)).size !== b.resources.length) return false;
       const ids = new Set(b.units.map(u => u.id));
+      const zones = new Set<string>(), entries = new Set<string>();
       for (const r of b.resources) {
-        if (!valid(r) || !r.targets.every(t => ids.has(t.unit)) || !Object.values(r.assets).every(valid)) return false;
+        if (!valid(r) || !Object.values(r.assets).every(valid)) return false;
+        for (const t of r.targets) {
+          const zone = t.page + '/' + t.zone, part = t.page + '/' + t.entry;
+          if (!ids.has(t.unit) || zones.has(zone) || entries.has(part)) return false;
+          zones.add(zone);
+          entries.add(part);
+        }
       }
     }
     if (b.programs) {

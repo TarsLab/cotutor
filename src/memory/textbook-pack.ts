@@ -2,7 +2,7 @@
 import { indexContentProblems } from './textbook-index.ts';
 import { createHash } from 'node:crypto';
 import { exerciseRegions } from '../schema/book-regions.ts';
-import { ZoneRegionSchema, BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, bookLessonKey, bookPartBounds, walkZones, zonePageProblems, type BookIndex, type BookPage, type BookScene, type PackedPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
+import { ZoneRegionSchema, BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, bookLessonKey, bookPartBounds, pageScenes, validPageScenes, walkZones, zonePageProblems, type BookIndex, type BookPage, type BookScene, type PackedPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
 
 export const jsonDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const pageSource = (page: BookPage): string => page.lines.map(line => line.text).join('\n');
@@ -96,7 +96,10 @@ export function checkCoverage(content: ZonePack['content']): void {
   const selected = new Set(content.pages.map(p => p.page));
   if (selected.size !== content.pages.length || new Set(content.pages.map(p => p.name)).size !== selected.size ||
     content.pages.some(p => p.page > max) || content.toc.some(n => n > max)) throw new Error('分块包有重复或越界的页');
-  for (const page of content.pages) if (page.scene) checkScene(content, page, page.scene);
+  for (const page of content.pages) {
+    if (!validPageScenes(page)) throw new Error('同页动景的页码、篇目、题区或画法有误：' + page.page);
+    for (const scene of pageScenes(page)) checkScene(content, page, scene);
+  }
   const byTitle = new Map<string, typeof content.lessons[number]>();
   for (const lesson of content.lessons) if (!byTitle.has(lesson.title)) byTitle.set(lesson.title, lesson);
   const parents = new Set(content.lessons.map(l => l.parent));

@@ -3,6 +3,7 @@
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
 import { packAnswerMinimum } from '../../schema/book-answer.ts';
+import { MULTI_SCENE_MIN_VERSION } from '../../schema/textbook-guides.ts';
 import { STAGE_MIN_VERSION } from '../../schema/book-stage.ts';
 import { TEACHING_TOOL_MIN_VERSION } from '../../schema/book-teaching-tool.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
@@ -39,7 +40,7 @@ export function checkGuideRelease(pack: ZonePack, declaredMinimum?: string) {
   }
   for (const page of content.pages) page.zones.forEach(check);
   const audio = guideAudioObjects(content);
-  const minimum = packAnswerMinimum([pack]) ?? (hasGuideTool ? TEACHING_TOOL_MIN_VERSION
+  const minimum = content.pages.some(p => p.scenes) ? MULTI_SCENE_MIN_VERSION : packAnswerMinimum([pack]) ?? (hasGuideTool ? TEACHING_TOOL_MIN_VERSION
     : math ? STAGE_MIN_VERSION : audio.size ? '0.6.7'
     : content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6'
     : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : GUIDE_MIN_VERSION);

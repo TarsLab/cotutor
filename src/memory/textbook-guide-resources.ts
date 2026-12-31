@@ -7,7 +7,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkSceneLayers, SceneLayersSchema } from '../schema/scene-layers.ts';
-import type { BookScene, GuideRelease, ZonePack } from '../schema/index.ts';
+import { pageScenes, type BookScene, type GuideRelease, type ZonePack } from '../schema/index.ts';
 import type { GuideResource } from '../schema/textbook-guides.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { cacheFiles, object } from './textbook-guide-files.ts';
@@ -31,8 +31,9 @@ export function resourceTargets(kind: GuideResource['kind'], units: { id: string
   let scene: BookScene | undefined;
   for (const [i, pack] of packs.entries()) for (const sheet of pack.content.pages) {
     const unit = units[i].id, page = sheet.page;
-    if (sheet.scene?.design.renderer === kind) {
-      scene = sheet.scene;
+    for (const item of pageScenes(sheet)) {
+      if (item.design.renderer !== kind) continue;
+      scene = item;
       const { zone, anchor, entry } = scene;
       targets.push({ unit, page, zone, anchor, entry });
     }

@@ -6,9 +6,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildGuideUnit, combineGuideUnits, compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
+import { resourceTargets } from '../src/memory/textbook-guide-resources.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { wholeBasic } from '../src/memory/textbook-update.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
-import { BookSceneSchema, zonesKidPage, zonesReviewPage, type BookLesson, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
+import { BookSceneSchema, ZoneFileSchema, ZonePackSchema, pageScenes, pickBookZones, zonesKidPage, zonesReviewPage, type BookLesson, type BookScene, type LandscapeDesign } from '../src/schema/index.ts';
+import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { landscapeDepth, landscapeGain, landscapeTime } from '../src/ui/kid/landscape-clock.ts';
 import { readLandscape, sceneResource, waterfallDesign } from './_landscape.ts';
 import { bookFilm, readFilmCanvas } from '../src/app/http/book-film.ts';
@@ -74,6 +77,51 @@ try {
   }};
   const sourceTower = () => compileGuideUnit(raw, [], [file(tower)]).content.pages[1].scene;
   assert.deepEqual(sourceTower(), tower);
+
+  // 同页上、下各有一首。按相反顺序交稿，合读与单读都应按目录键回到本篇。
+  const upper = page.zones[1].children![1];
+  const road = { ...tower, entry:'山路@2', zone:upper.id, anchor:guideAnchor(page, upper) };
+  const paired = compileGuideUnit(raw, [], [source, file(road)]);
+  const downloaded = parseZonePack(JSON.stringify(paired));
+  const merged = combineGuideUnits([downloaded], content.source.sha256, content.extractor, content.revision);
+  assert.equal(wholeBasic(content), true);
+  assert.equal(wholeBasic(unit.content), false);
+  assert.equal(wholeBasic(merged.content), false);
+  assert.equal(checkGuideRelease(merged), '0.6.38');
+  assert.throws(() => checkGuideRelease(merged, '0.6.37'), /播放器版本/);
+  const sheet = materializePack(merged, index).pages[1];
+  assert.equal(sheet.scene, undefined);
+  assert.deepEqual(ZoneFileSchema.parse(sheet).scenes, [scene, road]);
+  assert.deepEqual(pageScenes(), []);
+  assert.deepEqual(pageScenes(zonesKidPage(sheet)), []);
+  assert.deepEqual(pageScenes(zonesReviewPage(sheet)), []);
+  for (const s of [scene, road]) {
+    const { entry, zone, anchor } = s;
+    const lesson = content.lessons.find(l => l.title + '@2' === entry)!;
+    const selected = pickBookZones({ lessons:content.lessons }, { vault:{ 2:sheet }, rules:{} }, [2], lesson).pages[0];
+    assert.deepEqual(pageScenes(selected), [s]);
+    assert.deepEqual(resourceTargets(s.design.renderer, [{ id:'poems' }], [downloaded]),
+      { scene:s, targets:[{ unit:'poems', page:2, entry, zone, anchor }] });
+  }
+  assert.throws(() => compileGuideUnit(JSON.stringify(paired), []), /底页夹带/);
+  assert.throws(() => combineGuideUnits([paired, unit], content.source.sha256, content.extractor, content.revision), /重复交付/);
+  for (const bad of [
+    { scene }, { scenes:[] }, { scenes:[scene] }, { scenes:[scene, scene] },
+    ...[{ page:3 }, { entry:scene.entry }, { zone:scene.zone }, { design:scene.design }]
+      .map(change => ({ scenes:[scene, { ...road, ...change }] })),
+  ]) {
+    assert.equal(ZoneFileSchema.safeParse({ ...sheet, ...bad }).success, false);
+    const broken = structuredClone(paired);
+    Object.assign(broken.content.pages[1], bad);
+    assert.equal(ZonePackSchema.safeParse(broken).success, false);
+    assert.throws(() => materializePack(broken, index), /同页动景/);
+  }
+  // 同一页内对调题区时，每份定位摘要各自合法，但越过了单篇边界。
+  const crossed = structuredClone(merged);
+  crossed.content.pages[1].scenes!.forEach((s, i) => { s.entry = i ? scene.entry : road.entry; });
+  assert.throws(() => materializePack(crossed, index), /超出单篇/);
+  merged.content.pages[1].scenes![1].anchor = digest('changed');
+  assert.throws(() => materializePack(merged, index), /核对定位/);
   const assets = {version:1, ink, far, near};
   await writeFile(path, JSON.stringify(assets));
   assert.equal(await readFilmCanvas(path), null);

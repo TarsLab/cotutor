@@ -39,6 +39,7 @@ import { rememberBook } from '../src/runtime/journal/book-last.ts';
 import { landscapeDepth, landscapeGain, landscapeTime } from '../src/ui/kid/landscape-clock.ts';
 import { upperReadings } from './_upper-readings.mjs';
 import { probeDir } from './_guard.mjs';
+import { pageScenes } from '../src/schema/zones.ts';
 import { sceneService } from './_scene-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -220,7 +221,8 @@ const lessons = upper ? upper.lessons : fifthWave ? [
 const tall = { width: 744, height: 1133 }, wide = { width: 1133, height: 744 };
 const temp = probeDir('cotutor-prose-scenes-');
 const resources = lessons.flatMap(l => l.back ? [l, l.back] : [l]);
-const media = new Map(resources.map(({ title, n }) => [n, join(assets, title + '@' + n + '.canvas.json')]));
+const media = new Map(resources.map(({ title, n, renderer }) => [renderer, join(assets, title + '@' + n + '.canvas.json')]));
+const byBrush = (n, renderer) => pageScenes(pages.find(p => p.page === n)).find(s => s.design.renderer === renderer);
 const service = await sceneService(temp, pdf, body, media);
 let browser, page;
 async function shot(name) {
@@ -380,7 +382,7 @@ async function run() {
     assert.ok(process.argv.includes('--second-term'));
     // 先在《雷雨》手动开画、关声，换新标签读《画杨桃》，再回《雷雨》核对手动关闭。
     for (const [i, task] of [lessons[0], lessons[1], lessons[0]].entries()) {
-      const scene = pages.find(p => p.page === task.n).scene;
+      const scene = byBrush(task.n, task.renderer);
       const { hold, play, animation, sound, pressed, loops, off, leaveBook } = await enterBook(context, ws, task.title, scene.entry);
       const loaded = [];
       page.on('request', r => { if (r.url().includes('play=landscape')) loaded.push(r.url()); });
@@ -445,7 +447,7 @@ async function run() {
     return upper || grade >= 3 ? rows.reduce((a,b) => area(a) >= area(b) ? a : b) : rows[0];
   };
   for (const { title, n, renderer, sides, sheets, y, read, turn, unit, back, top: inset = 0 } of lessons) {
-    const scene = pages.find(p => p.page === n).scene;
+    const scene = byBrush(n, renderer);
     assert.equal(scene.design.renderer, renderer);
     const task = upper?.lessons.find(v => v.renderer === renderer);
     const tracks = scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2;
@@ -464,7 +466,7 @@ async function run() {
       const zone = material.zones.find(p => p.page === n);
       const story = zone.zones.flatMap(z => z.children ?? []).find(z => z.storyTitle);
       assert.equal(story.id, scene.zone);
-      assert.equal(zone.scene, undefined);
+      assert.deepEqual(pageScenes(zone), []);
       const sheet = material.pages.find(p => p.n === n);
       const paper = stage.locator('canvas.bk-page').nth(material.pages.at(-1).n - n);
       assert.equal(sheet.n, n);
@@ -486,7 +488,7 @@ async function run() {
       // 老师签和原书题名都要能进入，孩子端的题区不能预先带出讲稿。
       await hold.tap();
       const zone = material.zones[0];
-      assert.equal(zone.scene, undefined);
+      assert.deepEqual(pageScenes(zone), []);
       const [l,t,r,b] = titleRow(zone,scene.zone);
       const sheet = material.pages[0], pos = await stage.locator('canvas.bk-page').last().boundingBox();
       await page.touchscreen.tap(pos.x + pos.width * (l+r)/2000, pos.y + pos.width * sheet.h/sheet.w * (t+b)/2000);
@@ -1455,7 +1457,7 @@ async function run() {
   // 从两组《古诗三首》的实际题名进入。第一页有两首，第二页只有末首，点读块号仍按整组计算。
   const poems = upper ? upper.groups : fifthWave ? [[97,97,1,'92-16.1']] : fifthAutumn ? [[97,98,5]] : fourthSpringWave ? [[7,7,3,'2-3.1']] : autumnWave ? [[12,12,1]] : fourthAutumn ? [[39,39,3,'34-3.1']] : springWave ? [[7,8,5]] : thirdAutumn ? [[89,89,3,'84-4.1']] : thirdWave ? [[19,19,1,'14-13.1'],[89,90,5]] : [];
   for (const [first,n,k,plain,group,blocks,nextBlock] of poems) {
-    const lesson = group ? group : fourthSpringWave ? '古诗词三首' : autumnWave ? '现代诗二首' : '古诗三首', scene = pages.find(p => p.page === n).scene;
+    const lesson = group ? group : fourthSpringWave ? '古诗词三首' : autumnWave ? '现代诗二首' : '古诗三首', scene = byBrush(n, lessons.find(l => l.n === n).renderer);
     const { stage, hold, play, animation, ink, loops, off, leaveBook, material } =
       await enterBook(context, ws, lesson, lesson+'@'+first);
     const tracks = scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2;

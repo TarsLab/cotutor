@@ -13,7 +13,8 @@ import { resourceTargets } from '../src/memory/textbook-guide-resources.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { guideProgramMessage } from '../src/schema/guide-programs.ts';
 import { animationRenderers } from '../src/schema/scene-renderers.ts';
-import { GuideReleaseSchema, resourceMinimum } from '../src/schema/textbook-guides.ts';
+import { pageScenes } from '../src/schema/zones.ts';
+import { GuideReleaseSchema, MULTI_SCENE_MIN_VERSION, resourceMinimum } from '../src/schema/textbook-guides.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const meta = raw => ({ sha256: createHash('sha256').update(raw).digest('hex'), bytes: raw.length });
@@ -29,9 +30,12 @@ export async function sceneService(temp, pdf, body, media) {
     return file;
   }
   const dir = resolve(process.env.COTUTOR_GUIDES ?? join(root, '..', 'cotutor-textbook-guides'), 'resources');
-  const resources = [...media].map(([page, file]) => {
-    const scene = pages.find(p => p.page === page)?.scene;
-    assert(scene, '第 ' + page + ' 张需要本册随书分镜');
+  const resources = [...media].map(([key, file]) => {
+    // 早期单景探针传张号。同页有多份时应传画法名，避免按张号去重。
+    const matches = typeof key === 'number' ? pageScenes(pages.find(p => p.page === key))
+      : pages.flatMap(pageScenes).filter(s => s.design.renderer === key);
+    assert.equal(matches.length, 1, key + ' 需要本册唯一随书分镜');
+    const [scene] = matches;
     const kind = scene.design.renderer;
     const { targets } = resourceTargets(kind, [unit], [pack]);
     const animated = Object.hasOwn(animationRenderers, kind);
@@ -43,7 +47,7 @@ export async function sceneService(temp, pdf, body, media) {
       assets: { ink: asset('ink'), near: asset('near'), far: asset('far') } };
   });
   const release = { v: 1, source, revision, extractor, title: '原页动景', units: [unit], resources,
-    delivery: 'batch', commit: unit.sha256.slice(0, 40), minCotutor: resourceMinimum(resources) };
+    delivery: 'batch', commit: unit.sha256.slice(0, 40), minCotutor: pages.some(p => p.scenes) ? MULTI_SCENE_MIN_VERSION : resourceMinimum(resources) };
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   release.programSignature = sign(null, guideProgramMessage(release), privateKey).toString('base64');
   const copy = join(temp, 'cotutor');

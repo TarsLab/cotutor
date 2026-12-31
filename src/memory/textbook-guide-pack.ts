@@ -5,7 +5,7 @@ import { exerciseRegions } from '../schema/book-regions.ts';
 import { unitStage } from './textbook-stage.ts';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { BookSceneSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { BookSceneSchema, GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, pageScenes, proseProblems, teachingProblems, validPageScenes, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, checkScene, guideAnchor, jsonDigest, parseZonePack } from './textbook-pack.ts';
 export { guideAnchor };
 
@@ -33,7 +33,7 @@ export async function buildGuideUnit(dir: string) {
 export function compileGuideUnit(base: string, questions: readonly SourceFile[], scenes: readonly SourceFile[] = [], stage?: string) {
   const pack = parseZonePack(base);
   const staging = stage === undefined ? undefined : unitStage(pack.content.source.sha256, stage);
-  if (pack.content.pages.some(p => p.scene)) throw new Error('底页夹带动景稿，请单独写入 scenes');
+  if (pack.content.pages.some(p => pageScenes(p).length)) throw new Error('底页夹带动景稿，请单独写入 scenes');
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
@@ -49,9 +49,15 @@ export function compileGuideUnit(base: string, questions: readonly SourceFile[],
       const scene = BookSceneSchema.parse(JSON.parse(text));
       const page = anchors.get(scene.zone)?.page;
       if (!page) throw new Error('动景题区不存在：' + scene.zone);
-      if (page.scene) throw new Error('同一页有两份动景稿：' + page.page);
       checkScene(pack.content, page, scene);
-      page.scene = scene;
+      const prior = pageScenes(page);
+      if (!prior.length) page.scene = scene;
+      else {
+        const scenes = [...prior, scene];
+        if (!validPageScenes({ page: page.page, scenes })) throw new Error('同页两份动景稿的篇目、题区或画法重复：' + page.page);
+        delete page.scene;
+        page.scenes = scenes;
+      }
     } catch (e) {
       throw new Error(name + '：' + (e as Error).message);
     }
@@ -128,7 +134,7 @@ export function combineGuideUnits(
     checkCoverage(content);
     for (const page of content.pages) {
       const old = pages.get(page.page);
-      if (old?.scene && page.scene) throw new Error('多个单元重复交付了同一页的动景稿：' + page.page);
+      if (pageScenes(old).length && pageScenes(page).length) throw new Error('多个单元重复交付了同一页的动景稿：' + page.page);
       if (!old || (old.fallback && !page.fallback)) pages.set(page.page, page);
       else if (!!old.fallback === !!page.fallback && jsonDigest(page) !== jsonDigest(old))
         throw new Error('多个单元交付了冲突的页：' + page.page);

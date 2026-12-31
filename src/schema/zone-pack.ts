@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { bookEdition } from './editions.ts';
-import { ZoneFieldsSchema, ZoneFileSchema, type Zone } from './zones.ts';
+import { validPageScenes, ZoneFieldsSchema, ZoneFileSchema, type Zone } from './zones.ts';
 
 const uint = z.int().nonnegative();
 const positive = z.int().positive();
@@ -28,11 +28,13 @@ const lesson = z.object({
   toc: z.object({ n: positive, box }).optional(),
   part: z.object({ heading: uint, top: uint.max(1000), bottom: uint.max(1000).optional(), prose: z.literal(true).optional() }).optional(),
 });
-const page = ZoneFileSchema.omit({ v: true, zones: true }).extend({
+const { v: _v, zones: _zones, ...pageFields } = ZoneFileSchema.shape;
+const page = z.object({
+  ...pageFields,
   zones: z.array(zone), base: hash, printed: z.int().nullable(), lines: z.array(z.union([uint, line])).optional(),
   /** 随整课补齐的底页。家庭已有该页的分块时沿用家庭稿。 */
   fallback: z.literal(true).optional(),
-});
+}).refine(validPageScenes, '同页动景的页码、篇目、题区或画法有误');
 export const ZonePackContentSchema = z.object({
   source: z.object({ sha256: hash, bytes: positive, pages: positive }),
   extractor: positive, revision: positive, layout: z.enum(['prose', 'math', 'science', 'english']),

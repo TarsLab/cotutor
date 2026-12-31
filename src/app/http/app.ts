@@ -52,7 +52,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, pickBookZones, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, pageScenes, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -1369,7 +1369,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/film' && method === 'GET') {
       const q = url.searchParams, k = q.get('k') ?? '';
       const book = /^\d+$/.test(k) && q.has('e') ? await kidBookMaterial(ws, q) : null;
-      const scenePages = book ? book.zones.filter(z => z.scene).map(z => z.page) : [];
+      const scenePages = book ? book.zones.filter(z => pageScenes(z).length).map(z => z.page) : [];
       const refs = book && scenePages.length ? await bookResources(ws, book.index, scenePages) : undefined;
       const film = book?.entry && await bookFilm(ws.root, book.index, book.entry, book.pages, book.zones, Number(k), refs);
       const play = q.get('play');

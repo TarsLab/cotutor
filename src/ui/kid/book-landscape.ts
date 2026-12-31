@@ -430,5 +430,9 @@ export const LANDSCAPE_JS = String.raw`
         document.hidden || LS.l?.at !== page.id || landscapeReadTitle() !== title || !info?.canvas || !kidPrefs.get('animation')) return;
     landscapeOpen(title, url + '&play=landscape');
   };
+  // 合篇共用一条录音。倍速或卡顿可能跳过题名，按实际到达的正文找下一幅画。
+  const landscapeAdvance = before => {
+    if (RD.byButton && before < RD.k && RD.nos.lastIndexOf(0, RD.k) > before) return landscapeRead();
+  };
   document.addEventListener('visibilitychange', () => { if (document.hidden) landscapeClose(); });
 `;

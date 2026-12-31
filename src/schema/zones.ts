@@ -24,8 +24,8 @@ import { exerciseRegions } from './book-regions.ts';
 import { activityProblems, GuideActivitySchema, GuidanceDiagramSchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
-import { BookSceneSchema } from './book-scene.ts';
-import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
+import { BookSceneSchema, type BookScene } from './book-scene.ts';
+import { bookLessonKey, bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
 
 /** 规则出分块的版本:规则改了就加一,旧的重出(同 BOOK_INDEX_VERSION) */
@@ -216,6 +216,23 @@ export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => ZoneFieldsSchema.extend(
 /** 跨册查字和按字词配图都只认一个字词，长度沿用田字格的总字数上限。 */
 export const TextbookWordSchema = z.string().regex(/^\p{Script=Han}{1,8}$/u);
 
+type SceneFields = { scene?: BookScene; scenes?: BookScene[] };
+
+/** 单篇保留旧字段及原摘要。同页合篇按作品取稿，数组顺序不代表朗读顺序。 */
+export function pageScenes(page?: SceneFields): BookScene[] {
+  return page?.scenes ?? (page?.scene ? [page.scene] : []);
+}
+
+/** 一张纸上每篇各有自己的题区和画法，园地不同页仍可共用目录键。 */
+export function validPageScenes(page: SceneFields & { page: number }): boolean {
+  if (!page.scenes) return !page.scene || page.scene.page === page.page;
+  const { scenes } = page;
+  return !page.scene && scenes.length >= 2 && scenes.every(s => s.page === page.page) &&
+    new Set(scenes.map(s => s.zone)).size === scenes.length &&
+    new Set(scenes.map(s => s.entry)).size === scenes.length &&
+    new Set(scenes.map(s => s.design.renderer)).size === scenes.length;
+}
+
 export const ZonePageSchema = z.object({
   /** 协议版本(课本的写 ZONE_FORMAT;练习册的不写) */
   v: z.literal(ZONE_FORMAT).optional(),
@@ -226,8 +243,9 @@ export const ZonePageSchema = z.object({
   /** 页的种类(课本的写) */
   kind: z.enum(PAGE_KINDS).optional(),
   zones: z.array(ZoneSchema),
-  /** 单篇朗读用的动景稿，只留在服务端，不随可见分块下发。 */
+  /** 只有一篇时写 scene，同页多篇写 scenes。两者只留在服务端，不随可见分块下发。 */
   scene: BookSceneSchema.optional(),
+  scenes: z.array(BookSceneSchema).min(2).optional(),
   /** 语文作业回想课文用的插图。独立于点读块，允许重叠。空数组表示这一页不取图，字词和框只留在服务端。 */
   illustrations: z.array(z.object({
     words: z.array(TextbookWordSchema).min(1).max(64),
@@ -237,11 +255,11 @@ export const ZonePageSchema = z.object({
   regions: z.array(ZoneRegionSchema).optional(),
   /** 候选里不是孩子要写的格(装饰的框、图里的格):列它们的 id,textbook-zone check 不再说漏了 */
   ignore: z.array(z.string().min(1)).optional(),
-});
+}).refine(validPageScenes, '同页动景的页码、篇目、题区或画法有误');
 export type ZonePage = z.infer<typeof ZonePageSchema>;
 
 /** 课本目录里的一页:协议版本、页名、种类都要写 */
-export const ZoneFileSchema = ZonePageSchema.extend({ v: z.literal(ZONE_FORMAT), name: pageName, kind: z.enum(PAGE_KINDS) });
+export const ZoneFileSchema = ZonePageSchema.safeExtend({ v: z.literal(ZONE_FORMAT), name: pageName, kind: z.enum(PAGE_KINDS) });
 
 /** 每页最后是谁写的:rules 规则出的、agent 为旧助手稿、workbench 工作台、pack 来自分块包 */
 export const ZONE_WRITERS = ['rules', 'agent', 'workbench', 'pack'] as const;
@@ -323,6 +341,7 @@ export function zonePageProblems(p: ZonePage): string[] {
 
 /** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐法、逐问或独立备课。 */
 function visiblePage(p: ZonePage, review: boolean): ZonePage {
+  const scenes = pageScenes(p);
   // 只把有单选绑定的勾框在显示页映射成可点空格，底稿、页码和区域标识仍照原样。
   const ticks = new Set<string>();
   walkZones(p.zones, z => {
@@ -337,7 +356,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
-    ...(!review && p.scene?.zone === z.id && z.role === 'exercise' && z.children?.[0]?.kind === 'title' ? { storyTitle: true } : {}),
+    ...(!review && z.role === 'exercise' && z.children?.[0]?.kind === 'title' && scenes.some(s => s.zone === z.id) ? { storyTitle: true } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {
@@ -413,7 +432,9 @@ function partZones(page: ZonePage, entry: BookLesson): ZonePage {
     const { say: _say, mathRead: _mathRead, teacher: _teacher, ...rest } = z;
     return [{ ...rest, box: [z.box[0], Math.max(top, z.box[1]), z.box[2], Math.min(bottom, z.box[3])], rows, children, regions, objects }];
   }
-  return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)),
+  const { scene: _scene, scenes: _scenes, ...sheet } = page;
+  const scene = pageScenes(page).find(s => s.entry === bookLessonKey(entry));
+  return { ...sheet, ...(scene && { scene }), zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)),
     ...(page.illustrations ? { illustrations: page.illustrations.filter(({ box }) => box[1] >= top && box[3] <= bottom) } : {}) };
 }
 

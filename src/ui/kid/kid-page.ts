@@ -3280,7 +3280,12 @@ ${libSource('table-reading')}
     let k = RD.k, s = RD.s;
     RD.times.forEach((x, kk) => x.forEach((ms, ss) => { if (ms <= t && (kk > k || (kk === k && ss > s))) { k = kk; s = ss; } }));
     const turn = readTurn(k, s, pos * 1000);
-    if (k !== RD.k || s !== RD.s || RD.turn !== turn) { RD.k = k; RD.s = s; RD.turn = turn; lsShow(); }
+    if (k !== RD.k || s !== RD.s || RD.turn !== turn) {
+      const before = RD.k;
+      RD.k = k; RD.s = s; RD.turn = turn;
+      landscapeAdvance(before);
+      lsShow();
+    }
   };
   const readQuiet = () => { clearInterval(RD.tick); RD.tick = 0; };
   /** 从第 sec 秒起看着放到哪了 */

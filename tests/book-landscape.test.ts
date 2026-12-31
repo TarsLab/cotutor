@@ -34,7 +34,11 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     ok:true, json:async () => ({version:1, page:45, design:waterfallDesign, layers:{v:1,renderer:'waterfall'}, ink:'data:image/png;base64,AA==', far:'data:audio/mpeg;base64,AA==', near:'data:audio/mpeg;base64,AA=='})
   })));
   ${LANDSCAPE_JS}
-  return { toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
+  return { advance:(k,byButton=true) => {
+      const before = RD.k;
+      RD = Object.freeze({...RD, nos:[0,0,1,0,1,0,1], k, byButton, one:false});
+      return landscapeAdvance(before);
+    }, title:()=>landscape?.title, toggle:landscapeToggle, close:landscapeClose, water:landscapeWater, follow:followButton.onclick,
     get:kidPrefs.get, read:(mode='normal') => {
       REEL=mode==='reel'; PREVIEW=mode==='preview'; available=mode!=='absent';
       RD=Object.freeze({...RD,one:mode==='single'});
@@ -100,6 +104,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
     },
     frame:(status='reading') => { LV.model.status=status; tick(now+=50); return count; } };
 `)(read, recording, requests, (m: typeof frames[number]) => frames.push(m), landscapeDepth, landscapeTime, waterfallDesign) as {
+  advance(k: number, byButton?: boolean): Promise<void>; title(): number | undefined;
   toggle(): void; close(): void; event(session: number, type: string): void;
   get(name: string): boolean | null; read(mode?: string): Promise<void>;
   sounds(bird?: boolean | 'whisker' | 'pangu'): [number[][],number];
@@ -231,5 +236,23 @@ try {
   await run.read();
   assert.equal(requests.length, 4);
   assert.equal(run.get('sound'), false);
+  // 总题起读，同页换诗，跳过题名，上一首的迟到画面不能覆盖后一首。
+  await run.advance(0);
+  await run.advance(1);
+  assert.equal(requests.length, 4);
+  run.toggle();
+  await run.advance(0);
+  await run.advance(1);
+  assert.equal(run.title(), 1);
+  await run.advance(2);
+  assert.equal(requests.length, 6);
+  await run.advance(4);
+  assert.equal(run.title(), 3);
+  requests[6](); requests[5](); requests[4]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(frames.filter(f => f.ink).at(-1)?.session, 7);
+  run.close();
+  await run.advance(5, false);
+  assert.equal(requests.length, 7);
   console.log('原页动景素材迟到、远近、水声、打断和退出通过');
 } finally { run.close(); }

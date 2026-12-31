@@ -7,7 +7,7 @@ import { ProseGuide } from './book-prose-guide.tsx';
 import { ProsePaper } from './book-prose-paper.tsx';
 import { useHanzi } from './book-prose-picture.tsx';
 
-export function ProsePanel({ place, open, store, query, voice, paused, onOpen, onPosition, onDesk, onClose, prose, title }:
+export function ProsePanel({ place, open, store, query, voice, paused, onOpen, onPosition, onDesk, onClose, prose, title, onward }:
   ProsePanelProps & { prose: BookProse; title(badge: boolean, fresh?: boolean): ReactNode }) {
   const { key, id, page } = place, t = prose.task;
   const hanzi = useHanzi(prose), progress = store.of(key);
@@ -34,6 +34,7 @@ export function ProsePanel({ place, open, store, query, voice, paused, onOpen, o
     onSubmit={() => store.submit(key, store.vision === false)} onDesk={onDesk} onClose={onClose}/>;
   return voice ? <ProseGuide key={'guide' + from} id={key} prose={prose} hanzi={hanzi} voice={voice} clips={clips.guide} from={from}
     heading={title(progress.done)} onClose={onClose}
+    onward={oral ? undefined : t.kind === 'oral' ? onward : { label: '自己做', go: () => onOpen({ key, phase: 'do' }) }}
     onStep={step => {
       store.save(key, { step });
       if (step) report.current({ zone: id, phase: 'guide', step });

@@ -86,6 +86,19 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     closeLesson, follow, squareAt, writingZone, paperCells, groupEl, selected, groupIds, writeInGroup,
     padPinyin, following
   } = answers;
+  // 先留在本课。第一课可以直接试一试，其余口头题优先接同课下一题，最后才翻课。
+  const unit = props.gridSession?.firstUnit;
+  const nextProse = proseAt && places[places.indexOf(proseAt) + 1];
+  const onward = nextProse && unit !== 'challenge'
+    ? { label: '下一题', go: () => openProse(proseEntry(nextProse, proseStore.of(nextProse.key))) }
+    : unit && page && props.onUnitNext ? {
+      label: unit === 'challenge' ? '自己试一试' : unit === 'next' ? '下一课' : '回目录',
+      go: () => {
+        closeProse();
+        // 等末步停点送达再翻课。外层仍须复核当前课页。
+        void proseStore.flush().then(() => props.onUnitNext?.(page.id));
+      },
+    } : undefined;
   const { paperN } = capture;
   const {
     writing, notebook, rubClick, pencil, isPen, down, move, up, cancelPen, leave, wheel, original, hasInk,
@@ -223,7 +236,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {proseAt && proseOpen && page && <ProseSheet key={proseQuery + '/' + proseAt.key} place={proseAt} open={proseOpen} store={proseStore} query={proseQuery} voice={voice}
+        {proseAt && proseOpen && page && <ProseSheet key={proseQuery + '/' + proseAt.key} place={proseAt} open={proseOpen} onward={onward} store={proseStore} query={proseQuery} voice={voice}
           paused={!!squarePaused} onOpen={setProseOpen} onDesk={setPaperDesk} onClose={closeProse}
           onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
             top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}

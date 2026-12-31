@@ -55,6 +55,8 @@ export async function sceneService(temp, pdf, body, media, { selfStudy = false }
   for (const name of ['assets', 'avatars', 'dist', 'grades', 'node_modules', 'skills', 'tests', 'themes'])
     symlinkSync(join(root, name), join(copy, name), 'dir');
   for (const name of ['scripts', 'src', 'package.json']) cpSync(join(root, name), join(copy, name), { recursive: true });
+  // 逐册换签名副本时仍共用探针进程的清理器，避免每一册重复注册退出监听。
+  writeFileSync(join(copy, 'scripts/_guard.mjs'), 'export * from ' + JSON.stringify(new URL('./_guard.mjs', import.meta.url).href) + ';\n');
   const path = join(copy, 'src/schema/guide-programs.ts');
   const local = publicKey.export({ type: 'spki', format: 'pem' });
   writeFileSync(path, readFileSync(path, 'utf8').replace(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/, local.trim()));
@@ -81,7 +83,8 @@ export async function sceneService(temp, pdf, body, media, { selfStudy = false }
     const dest = guideObjectsDir(ws.root, source);
     mkdirSync(dest, { recursive: true });
     writeFileSync(join(dest, unit.sha256 + '.zones.json'), body);
-    await installZonePack(ws, body, undefined, GuideReleaseSchema.parse(release), async ref => bytes.get(ref.sha256));
+    if (resources.length) await installZonePack(ws, body, undefined, GuideReleaseSchema.parse(release), async ref => bytes.get(ref.sha256));
+    else await installZonePack(ws, body);
     return { base: service.base, ws, close };
   } catch (error) {
     await close();

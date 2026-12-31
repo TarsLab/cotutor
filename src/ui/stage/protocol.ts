@@ -23,6 +23,7 @@ export interface GridSession {
   tutor: string; date: string; thread: string;
   /** 旧页只传定位。能否口述还取决于本次通话及设备，识图和合成由服务端再次检查。 */
   oral?: boolean; vision?: boolean; synthesize?: boolean;
+  firstUnit?: 'challenge' | 'next' | 'toc';
 }
 
 /**
@@ -143,6 +144,7 @@ export type FromStage =
   | ({ source: typeof STAGE_SOURCE; type: 'editInk'; page: string } & BookInkEdit)
   | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
   /** 语文跟学停在哪一步，孩子按住老师说话时带上。key 是 <PDF 页>.<题> */
+  | { source: typeof STAGE_SOURCE; type: 'unitNext'; page: string }
   | { source: typeof STAGE_SOURCE; type: 'proseProgress'; page: string; key: string; prose: ProsePosition; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
   /** 书上写字、语文答卷的白板开了、收了。开着时页面把字幕挪到上面，老师签让开白板 */

@@ -43,6 +43,8 @@ import { pageDomJs } from '../shared/page-dom.ts';
 import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
 import { CHOICES_JS } from './book-choices.ts';
 import { FILM_CSS, FILM_HTML, FILM_JS } from './book-film.ts';
+import { UNIT_ENTRY, UNIT_ENTRY_CSS, UNIT_ENTRY_JS } from './first-unit.ts';
+import { UNIT_GAME_CSS, UNIT_GAME_HTML, UNIT_GAME_JS } from './first-unit-game.ts';
 import { LANDSCAPE_CSS, LANDSCAPE_ENTRY, LANDSCAPE_ENTRY_JS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
@@ -490,6 +492,8 @@ __VOICE_CSS__
 ${READER_CSS}
 ${FILM_CSS}
 ${LANDSCAPE_CSS}
+${UNIT_ENTRY_CSS}
+${UNIT_GAME_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
@@ -508,7 +512,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button>${LANDSCAPE_ENTRY}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button>${LANDSCAPE_ENTRY}${UNIT_ENTRY}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${UNIT_GAME_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1481,6 +1485,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
     $('#stage').classList.toggle('lcp', Boolean(p && p.kind === 'lecture'));
     // 回放按当时的画面还原「给老师看」，不需要建立通话。
+    const firstUnit = unitPage(p);
     rdUi(d); motionShow(p); renderGo(d.give && (REEL || LV.on));
     if (!REEL) {
       const controls = JSON.stringify(d);
@@ -1496,7 +1501,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     const learned = lnStage(p);
     const gridSession = !REEL && !LS.opening && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
-      ? { tutor: S.tutor.name, date: S.date, thread: S.thread, synthesize: BP.synthesize,
+      ? { tutor: S.tutor.name, date: S.date, thread: S.thread, synthesize: BP.synthesize, ...(firstUnit && { firstUnit }),
           oral: LV.on && (TRIAL || deviceMedia().capture), vision: BP.vision } : undefined;
     // 课本自己挪的窗不必随下一次控件刷新发回。只从比较键略去，首次铺页和重连仍带完整位置。
     // 录像靠位置推进，照片和课件重排还要用保存的坐标系。
@@ -1534,7 +1539,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { motionJump = motionOffer = null; motionButton.hidden = true; $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { unitClear(); motionJump = motionOffer = null; motionButton.hidden = true; $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1574,7 +1579,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
     if ((m.type === 'view' || m.type === 'shot') && m.page && m.page !== LS.l?.at) return;
-    if (m.type === 'landscapeReady' || m.type === 'landscapeSlide' || m.type === 'landscapeOff') { landscapeMessage(m); return; }
+    if (m.type === 'unitNext') { unitNext(m.page); return; }
+    if (m.type === 'landscapeReady' || m.type === 'landscapeSlide' || m.type === 'landscapeOff') {
+      if (landscapeMessage(m)) void unitViewed(m.page);
+      return;
+    }
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
     if ((m.type === 'squareProgress' || m.type === 'proseProgress') && m.page === LS.l?.at && !REEL) {
       LS.square = m;
@@ -2870,7 +2879,7 @@ __REEL_DOCK_JS__
   };
   const micWarm = () => {
     let ok = false; try { ok = localStorage.getItem('kid-mic-ok') === '1'; } catch {}
-    if (!ok || !LV.on || !S.tutor || !canSend() || document.hidden || micLive()) return;
+    if (unitGameActive() || !ok || !LV.on || !S.tutor || !canSend() || document.hidden || micLive()) return;
     micOpen().catch(() => {});
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!mic.opening) micDrop(); } else micWarm(); });
@@ -3300,6 +3309,12 @@ ${libSource('table-reading')}
     if (LV.model.status !== 'reading' || RD.k < 0) return;
     if (RD.end - RD.seen > READ_EARLY_S) readOdd('early');
     const kind = readKind(RD.k), single = RD.one;
+    // 看图识字拆成多段独立录音。只听末组、单点某一截不算完整听读。
+    const whole = RD.byButton && !single && !RD.clause;
+    if (pictureLesson()) {
+      RD.pictureHeard = whole && (RD.k === 0 || RD.pictureHeard === RD.k) ? RD.k + 1 : 0;
+      if (RD.pictureHeard === readCount()) void unitViewed(RD.at);
+    } else if (whole && !kind && RD.from === 0) void unitViewed(RD.at);
     readReport(true);
     // 自然换组不退出 reading，也不打开气泡。下一组重新计时、记录像，沿用当前倍速。
     const nextPicture = pictureLesson() && RD.byButton && !single && RD.k + 1 < readCount();
@@ -3452,7 +3467,7 @@ ${libSource('table-reading')}
     clearEnglish();
     const preference = readingPreference();
     RD.rate = preference ? kidPrefs.get(preference) : 1;
-    readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
+    readerReset(); RD.pictureHeard = 0; RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.revision = revision; RD.generation = generation; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
@@ -3628,6 +3643,8 @@ ${libSource('landscape-clock')}
 ${LANDSCAPE_JS}
 ${READER_JS}
 ${LANDSCAPE_ENTRY_JS}
+${UNIT_GAME_JS}
+${UNIT_ENTRY_JS}
 ${EXAMPLE_JS}
 ${CHOICES_JS}
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿),whole = 这一块整块读完了(整块淡淡铺着);

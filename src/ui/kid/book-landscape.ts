@@ -375,6 +375,7 @@ export const LANDSCAPE_JS = String.raw`
     clearTimeout(p.timer);
     p.ready = true;
     landscapeControls();
+    return true;
   };
   // 暂停后保留画面位置，读完全诗才走完收镜。
   const landscapePosition = p => {

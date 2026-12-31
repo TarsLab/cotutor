@@ -27,6 +27,7 @@ function fixture(page: PageSource = book, reel = false) {
     const classList = { toggle:(k,on)=>{ if (k === 'book-squares') focused = on; }, remove:noop, contains:()=>false };
     const document = { body:{ classList } }, $ = () => ({ classList });
     const tcOpen = () => null, tcSync = noop, pickHide = noop, cwShow = noop, hwMenu = noop;
+    const unitPage = noop, motionShow = noop;
     const lnBook = noop, lnStage = noop, rdUi = noop, renderGo = give => controls.push(give), tutorColor = () => 'blue';
     const choiceView = () => ({}), choiceClear = noop, penInk = () => !focused && lsInk() > LS.inkAt;
     const readView = () => RD.menu ? { reader:{ preview:LS.readWindow?.[1] ? 1 : 0 } } : null;

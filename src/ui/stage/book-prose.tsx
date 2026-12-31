@@ -141,6 +141,7 @@ export function drawProseInk(ctx: CanvasRenderingContext2D, places: readonly Pro
 const usePanel = moduleLoader(() => import('./book-prose-sheet.tsx'));
 export interface ProsePanelProps {
   place: ProsePlace; open: ProseOpen; store: ProseStore; query: string; voice?: GridVoice; paused: boolean;
+  onward?: { label: string; go(): void };
   onOpen(open: ProseOpen): void; onPosition(position: ProsePosition): void; onDesk(open: boolean): void; onClose(): void;
 }
 

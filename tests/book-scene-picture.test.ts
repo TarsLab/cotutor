@@ -85,6 +85,7 @@ const fixture = new Function('parts','design','times','joined',`
   const deviceMedia = () => ({playback:true}), kidPrefs = { get:()=>true, rateKey:()=>null, rates:[] };
   const choiceClear = noop, clearVoiceHint = noop, cvGhost = noop, tcOpen = noop, unlock = noop, lsShow = noop;
   const bookAudioContext = noop, postStage = noop, units = [], pictures = [];
+  const views = [], unitViewed = page => views.push(page);
   const audioEl = { pause:noop, play() {
     units.push(Number(new URL(this.src).searchParams.get('unit')));
     this.currentTime = 0; this.onplaying?.();
@@ -107,7 +108,7 @@ const fixture = new Function('parts','design','times','joined',`
   ${KID_PAGE.slice(KID_PAGE.indexOf('  const filmBox ='),KID_PAGE.indexOf("  $('#local-play').addEventListener"))}
   const m = { parts:parts.map(t=>t.sents.length), nos:parts.map(t=>t.no), info:parts.map(t=>t.info) };
   readPartsSet(m);
-  return { open:readerOpen, action:readerAction, state:readerState, filmTitle, units, pictures, document, RD,
+  return { open:readerOpen, action:readerAction, state:readerState, filmTitle, units, pictures, views, document, RD,
     tap:(k,s)=>readTap({...m,k,s}), finish:()=>{ RD.seen = audioEl.currentTime = RD.end; audioEl.onended(); },
     tick:ms=>{ audioEl.currentTime=ms/1000; readTick(); }, picture:()=>landscape?.title,
     position:sec=>{ audioEl.currentTime=sec; return landscapePosition(landscape); } };
@@ -126,6 +127,7 @@ for (let k=0;k<4;k++) {
   lesson.finish();
 }
 assert.deepEqual(lesson.units,[0,1,2,3]);
+assert.deepEqual(lesson.views,['课'],'整组播完只报一次看过');
 assert.deepEqual(lesson.pictures,[0],'整课只拉起一次动景');
 assert.equal(lesson.state(),'done');
 lesson.action('reader-again');
@@ -142,6 +144,7 @@ single.finish();
 await settle();
 assert.deepEqual(single.units,[1],'单点组末只读一截');
 assert.deepEqual(single.pictures,[]);
+assert.deepEqual(single.views,[],'点读一截不算听过课文');
 const normal = fixture(readPartsOf(pages,sheets,plain),scene.design,times);
 normal.open(0);
 assert.equal(normal.RD.menu,null);
@@ -151,6 +154,7 @@ normal.finish();
 await settle();
 assert.deepEqual(normal.units,[0],'普通练习仍逐题停');
 assert.deepEqual(normal.pictures,[]);
+assert.deepEqual(normal.views,[],'单题不记整课');
 
 const groups = fixture(parts,scene.design,times);
 groups.open(0);

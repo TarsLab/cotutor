@@ -128,6 +128,7 @@ export const READER_HTML = `
       <button type="button" id="reader-animation" aria-pressed="false">动画</button>
       <button type="button" id="reader-water" aria-pressed="false" hidden>水声</button>
     </div>
+    <button class="bubble-action" id="reader-unit" type="button" hidden>自己试一试</button>
     <button class="bubble-action" id="reader-film" type="button" hidden></button>
   </div>
   <div id="st-choice" class="book-bubble action-bubble" role="group" aria-label="老师给的选择" hidden>
@@ -324,6 +325,7 @@ export const READER_JS = String.raw`
     const p = $('#reader-prev'), n = $('#reader-next'), play = $('#reader-play'), again = $('#reader-again');
     if (!REEL && !wait && RD.menu && !RD.intent) void filmOffer(RD.menu);
     landscapeMenu(!REEL && !wait && !!RD.menu?.landscape);
+    $('#reader-unit').hidden = !done || unitAt?.action !== 'challenge';
     $('#reader-film').hidden = REEL || wait || !RD.menu?.film;
     $('#reader-stop').hidden = !wait;
     p.hidden = play.hidden = $('#reader-speeds').hidden = !controls;
@@ -381,6 +383,7 @@ export const READER_JS = String.raw`
     if (!b || b.disabled || !RD.menu || !readerPage() || !readReady() || performance.now() < e.currentTarget.blockedUntil) return;
     if (b.id === 'reader-animation') { landscapeToggle(); return; }
     if (b.id === 'reader-water') { landscapeWater(); return; }
+    if (b.id === 'reader-unit') { unitNext(LS.l?.at); return; }
     if (b.id === 'reader-film') { filmOpen(); return; }
     if (b.dataset.r) { chooseRate(Number(b.dataset.r)); return; }
     readerAction(b.id);

@@ -41,7 +41,7 @@ function store(query: string, refresh: () => void) {
   };
   return {
     of: (key: string) => progress[key] ?? blank,
-    load,
+    load, flush,
     save(key: string, change: ProseChange) {
       const old = progress[key] ?? blank;
       if ('step' in change) progress[key] = { ...old, step: change.step || undefined };

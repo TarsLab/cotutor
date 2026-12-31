@@ -65,6 +65,8 @@
   .kt-hand-left :is(.bk-page-guide.bk-prose,.bk-page-pad.bk-prose-paper) { padding-left:0; padding-right:84px; }
   .kt-hand-left .bk-prose-paper > .bk-roll-heading { padding-left:84px; }
   :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { font-size:16px; min-height:60px; }
+  .bk-prose > .bk-roll-heading:has(.bk-prose-continue) { gap:6px; }
+  .bk-prose-continue { padding-inline:10px; }
   .bk-prose-room > .bk-paper-line { padding-left:14px; }
   .bk-roll-heading .bk-prose-badge { width:30px; }
 }

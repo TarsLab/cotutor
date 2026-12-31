@@ -15,8 +15,9 @@ const PAUSE = 1600;
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 export const held = { onPointerDown: stop, onPointerMove: stop, onPointerUp: stop, onPointerCancel: stop, onWheel: stop };
 
-export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onStep, onEnd, onClose }: {
+export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onStep, onEnd, onClose, onward }: {
   id: string; prose: BookProse; hanzi: HanziMap; voice: GridVoice; clips: VoiceClip[]; from: number; heading: ReactNode;
+  onward?: { label: string; go(): void };
   onStep(step: string): void; onEnd?(): void; onClose(): void;
 }) {
   const steps = useMemo(() => proseSteps(prose), [prose]);
@@ -65,20 +66,23 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
     });
   }, [prose, at, hanzi, hanzi.size]);
   const next = final ? onEnd : () => setIndex(index + 1);
+  // 跟学末页让孩子自己选。不要把手动入口交给会定时翻页的 GuideRoll。
+  const offer = settled && final && !onEnd && onward;
   return <section className="bk-page-guide bk-answer-paper bk-prose" data-roll data-map={!!prose.map || undefined} data-paused={paused}
     data-step={step.id} data-done={acted === index || undefined} aria-label="跟老师做"
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()} {...held}>
-    <div className="bk-roll-heading">{caption
-      ? <><span role="status" className="bk-prose-caption">{step.say}</span>
-        <button type="button" className="bk-prose-continue" onClick={next ?? onClose}>{final ? onEnd ? '自己说' : '回课本' : '继续'}</button></>
-      : heading}</div>
+    <div className="bk-roll-heading">
+      {caption ? <span role="status" className="bk-prose-caption">{step.say}</span> : heading}
+      {offer ? <button type="button" className="bk-prose-continue" onClick={offer.go}>{offer.label}</button>
+        : caption && <button type="button" className="bk-prose-continue" onClick={next ?? onClose}>{final ? onEnd ? '自己说' : '回课本' : '继续'}</button>}
+    </div>
     <GuideRoll current={at} voice={voice} past={past} onReview={() => {}} ready={settled && last && !caption} onNext={next}
       overview={prose.map && <ProseMap views={prose.map} scene={{ done, now: step.id, at: 0 }} parts={prose.parts} hanzi={hanzi}/>}>
       <ProseBoard key={at} views={board} step={step} done={done} acted={acted === index} told={acted === index && spoken === index} paused={paused} parts={prose.parts} hanzi={hanzi}
         label={step.say} onMotion={say} onDone={() => { setActed(index); say(); }}/>
     </GuideRoll>
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>
-      {settled && final && !caption && !onEnd && prose.task.kind === 'oral' ? '回课本' : '收起'}
+      {offer || (settled && final && !caption && !onEnd && prose.task.kind === 'oral') ? '回课本' : '收起'}
     </button>
   </section>;
 }

@@ -79,6 +79,7 @@ export interface BookStageProps {
   gridSession?: GridSession;
   squarePaused?: boolean;
   onSquareProgress?(frame: Omit<Extract<StageEvent, { type: 'squareProgress' }>, 'source' | 'type'>): void;
+  onUnitNext?(page: string): void;
   onProseProgress?(frame: Omit<Extract<StageEvent, { type: 'proseProgress' }>, 'source' | 'type'>): void;
   onSquareFocus?(page: string, active: boolean): void;
   /** 书上写字、语文答卷的白板开了、收了 */

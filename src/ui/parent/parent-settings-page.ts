@@ -10,6 +10,7 @@ import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
 import { SETTINGS_CSS, SETTINGS_HEADER, MEMBER_ICON } from './settings-shell.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
+import { STAND_CSS, STAND_JS } from '../shared/teacher-stand.ts';
 import { TEXTBOOK_BADGE_CSS, TEXTBOOK_BADGE_JS } from './parent-textbook-notice.ts';
 
 export const PARENT_SETTINGS_PAGE = String.raw`<!doctype html>
@@ -22,7 +23,7 @@ ${faviconLinks()}
 <style>
 ${SETTINGS_CSS}
 ${TEXTBOOK_BADGE_CSS}
-${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
+${STAND_CSS}${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
   .acts { display:flex; flex-wrap:wrap; gap:8px; padding:0 3px 12px; }
   .act { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border:0; border-radius:10px; background:var(--paper, transparent); box-shadow:0 0 0 1px var(--line); color:inherit; font-size:15px; text-decoration:none; cursor:pointer; }
   .act[disabled] { opacity:.5; }
@@ -38,7 +39,7 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
   .member-entry .arrow { margin-left:auto; color:var(--dim); font-size:22px; }
   .hands { --w:min(212px,34vw); display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .hand { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 10px 12px; border:2px solid var(--line); border-radius:14px; background:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-  .side-face img { width:100%; height:100%; object-fit:cover; }
+  .side-face > img { width:100%; height:100%; object-fit:cover; }
   .hand .lb { font-size:15px; color:var(--dim); }
   .hand.on { border-color:var(--accent); }
   .hand.on .lb { color:var(--ink); font-weight:600; }
@@ -100,9 +101,9 @@ ${BRAND_JS}
 ${pageDomJs(3200)}
 ${TEXTBOOK_BADGE_JS}
   const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
-${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:right(缺省)= 左边
+${STAND_JS}${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:right(缺省)= 左边
   const CHOICES = [{ hand: 'right', side: 'left', label: '左边' }, { hand: 'left', side: 'right', label: '右边' }];
-  const face = () => { const t = S && S.tutor; return !t ? '' : /[.](png|jpe?g|webp|svg)$/i.test(t.avatar) ? h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '' }) : t.avatar; };
+  const face = () => { const t = S && S.tutor; return !t ? '' : hasTurn(t) ? dollEl(t) : /[.](png|jpe?g|webp|svg)$/i.test(t.avatar) ? h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '' }) : t.avatar; };
   let S = null; let busy = false;
   const draw = () => {
     const box = $('#hands');

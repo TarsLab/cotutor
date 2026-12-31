@@ -51,6 +51,7 @@ import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
+import { STAND_CSS, STAND_JS } from '../shared/teacher-stand.ts';
 import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
@@ -497,6 +498,7 @@ ${UNIT_GAME_CSS}
 ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
+${STAND_CSS}  body.hand-left { --turn:1; }
 ${SIDE_ART_CSS}${MINE_CSS}</style>
 <div id="home">
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
@@ -611,13 +613,14 @@ ${BACK_CAPSULE_JS}
   };
   // 缺课本封面时，底下纸封上的学科字随老师的设置变化。
 ${BOARD_MARK_JS}
-  /** 老师头像:学科色的 C 形开口环 + 白底圆里的图或字(样子见 .av 的样式);cls 'draw' = 一笔画出来,delay 是错开的秒数 */
+${STAND_JS}  /** 老师头像:学科色的 C 形开口环 + 白底圆里的图或字(样子见 .av 的样式);cls 'draw' = 一笔画出来,delay 是错开的秒数;'stand' = 站在书边的那位,脸和环朝着书 */
   const AV_RING = '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"></circle></svg>';
   const avatarEl = (t, cls, delay) => {
     const el = h('span', { class: 'av ' + (cls || ''), style: 'color:' + colorOf(t) + (delay ? ';--d:' + delay + 's' : '') });
     el.innerHTML = AV_RING;
     const face = h('span', { class: 'face' });
-    if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) face.append(h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '', draggable: 'false' }));
+    if ((cls || '').split(' ').includes('stand') && hasTurn(t)) face.append(dollEl(t));
+    else if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) face.append(h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '', draggable: 'false' }));
     else face.textContent = t.avatar || (t.subject || t.display || '?').slice(0, 1);
     el.append(face);
     return el;
@@ -1601,7 +1604,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       const face = $('#stage .paper-face');
       if (!m.active) face?.remove();
       else if (!face && S.tutor) {
-        const picture = avatarEl(S.tutor, 'paper-face');
+        const picture = avatarEl(S.tutor, 'stand paper-face');
         picture.setAttribute('aria-hidden', 'true');
         $('#stage').append(picture);
       }
@@ -3789,7 +3792,7 @@ ${CHOICES_JS}
   const liveFace = (t) => {
     document.body.classList.add('live');
     $('#tutor').style.setProperty('--tc', colorOf(t));
-    teacherButton.avatar(avatarEl(t));
+    teacherButton.avatar(avatarEl(t, 'stand'));
   };
   const liveOpen = (intent) => {
     if (LV.ws) liveClose();

@@ -995,7 +995,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     // 老师头像:现在用的,或 ?a= 指定的那张(avatars.ts)。emoji、越界、不是图、不在都 404,孩子端退回显示 emoji / 首字。no-cache:figshot 换了脸孩子端要马上见到
     const av = /^\/api\/kid\/avatar\/([a-z0-9][a-z0-9-]*)$/.exec(p);
     if (av && method === 'GET') {
-      const img = await avatarFile(ws, av[1], url.searchParams.get('a'));
+      const img = await avatarFile(ws, av[1], url.searchParams.get('a'), url.searchParams.get('turn') === '1');
       return img ? { status: 200, ...img, cacheControl: 'no-cache' } : { status: 404, json: { error: 'not_found' } };
     }
     // 听写的写字卡、孩子端田字格和舞台的笔顺:一个汉字一份 JSON,数据包里现读;不是汉字 / 没有这个字 404(页面只显示字形不动)

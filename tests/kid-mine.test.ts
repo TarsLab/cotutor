@@ -5,6 +5,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { check, done } from './_check.ts';
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-mine-')));
@@ -61,6 +62,22 @@ check('搭好回来:人仔亮着,🔬 还在', on(built) === 'avatars/science-tu
 // ---- 每张图各有地址 ----
 const pic = (name: string, shown: string) => call('GET', `/api/kid/avatar/${name}?a=${encodeURIComponent(shown)}`);
 check('没换上的也取得到图:娃娃、人仔', (await pic('chinese-tutor', 'factory:chinese.webp')).contentType === 'image/webp' && (await pic('science-tutor', 'avatars/science-tutor.png')).file === join(root, 'avatars', 'science-tutor.png'));
+for (const subject of ['chinese', 'math', 'english']) {
+  const turn = await call('GET', `/api/kid/avatar/${subject}-tutor?a=factory:${subject}.webp&turn=1`);
+  const strip = turn.file ? await loadImage(readFileSync(turn.file)) : null;
+  const c = createCanvas(320, 320).getContext('2d');
+  // 头发盖着半边，露出额头的那半边就是脸朝的方向
+  const brow = (frame: number): number => {
+    c.clearRect(0, 0, 320, 320);
+    c.drawImage(strip!, -320 * frame, 0);
+    const { data } = c.getImageData(0, 105, 320, 30);
+    let sum = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] > 175 && data[i + 2] > 120 && data[i] > data[i + 2] + 25) { sum += (i / 4) % 320; n++; }
+    return sum / n;
+  };
+  check(subject + ' 的转身图：九格，第一格脸朝右，最后一格脸朝左', turn.contentType === 'image/webp' && strip?.width === 2880 && strip.height === 320 && brow(0) > 175 && brow(8) < 145, `${strip?.width}×${strip?.height} ${strip && brow(0)} ${strip && brow(8)}`);
+}
+check('没有两面的头像取不到转身图', (await call('GET', '/api/kid/avatar/science-tutor?a=avatars/science-tutor.png&turn=1')).status === 404 && (await call('GET', '/api/kid/avatar/science-tutor?turn=1')).status === 404);
 writeFileSync(join(root, 'avatars', 'secret.png'), 'x');
 check('不在可挑里的图、别位老师的、越界的都 404', (await Promise.all([pic('chinese-tutor', 'avatars/secret.png'), pic('chinese-tutor', 'avatars/science-tutor.png'), pic('chinese-tutor', 'factory:../../package.json'), pic('chinese-tutor', '../x.png'), pic('nobody-tutor', '🐼')])).every((r) => r.status === 404));
 

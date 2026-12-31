@@ -8,6 +8,12 @@
     blender -b $FIGSHOT/blender/scene.blend --python peg.py -- --who ma --preset peg --faces /tmp --out /tmp/ma.png --final
     magick /tmp/ma.png -resize 384x384 -quality 90 ../../avatars/math.webp      # zh → chinese、en → english
 
+老师站在书边时脸朝着书，换边时转身，用的是一条九格的 <学科>-turn.webp：第一格朝右(站左边)，最后一格朝左(站右边)。
+娃娃绕竖轴转，灯和相机不动，发簪、眼镜、耳麦不会换边，镜像做不到。下半身按头像的白圆裁好，头从圆上探出来：
+
+    mkdir -p /tmp/turn; blender -b $FIGSHOT/blender/scene.blend --python peg.py -- --who ma --turn --faces /tmp --out /tmp/turn
+    python3 turn_strip.py /tmp/turn ma ../../avatars/math-turn.webp
+
 FIGSHOT 缺省 ~/Projects/github-tarslab/figshot。--preset bust 是 figshot 那种带半截身子的取景,peg 是头像用的近景。
 尺寸沿用 LDraw 单位(LDU,0.4mm),h 是往上的高度(= -LDraw y),好套 figshot 的取景:
 头心 h=19、半径 11.5;身子顶 h=8,往下是桶形的身子。脸从正面(-Y)平投到头上。
@@ -156,6 +162,17 @@ def head(who):
     ln.new(img.outputs["Alpha"], k.inputs[0])
     ln.new(front.outputs[0], k.inputs[1])
     ln.new(k.outputs[0], mix.inputs["Factor"])
+    # 眉眼是哑光墨：转向侧灯时高光会把墨洗淡。没印墨的地方仍是漆面
+    dry = n.new("ShaderNodeMath")
+    dry.operation = "SUBTRACT"
+    dry.inputs[0].default_value = 1.0
+    ln.new(k.outputs[0], dry.inputs[1])
+    for name in ("Coat Weight", "Specular IOR Level"):
+        amount = n.new("ShaderNodeMath")
+        amount.operation = "MULTIPLY"
+        amount.inputs[0].default_value = bsdf.inputs[name].default_value
+        ln.new(dry.outputs[0], amount.inputs[1])
+        ln.new(amount.outputs[0], bsdf.inputs[name])
     ln.new(img.outputs["Color"], mix.inputs["B"])
     ln.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
     return put(ob, m)
@@ -244,6 +261,29 @@ def en(col):
     put(sphere(P(3.0, HC - 7.6, -R + 0.2), 1.1, seg=24), dark)
 
 
+# 转身的角度，正的朝画面右。中间密一点，正脸前后变化最快
+TURN = (34, 27, 18, 9, 0, -9, -18, -27, -34)
+
+
+def turn(scene, args, parts):
+    pivot = bpy.data.objects.new("pivot", None)
+    bpy.context.collection.objects.link(pivot)
+    bpy.context.view_layer.update()
+    for o in parts:
+        if o.parent is None:
+            o.parent = pivot
+    fs.PRESETS["turn"] = {"centre_y": -18.6, "half": 18.6, "yaw": 0.0, "pitch": 4.0}
+    fs.place_camera("turn")
+    fs.set_look(scene, "film")
+    fs.use_cycles(scene, 64)
+    scene.render.resolution_x = scene.render.resolution_y = 400
+    for i, a in enumerate(TURN):
+        pivot.rotation_euler = (0, 0, math.radians(a))
+        scene.render.filepath = os.path.join(os.path.abspath(args.out), f"{args.who}-{i}.png")
+        bpy.ops.render.render(write_still=True)
+    print(f"RENDERED: {args.out}")
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:]
     ap = argparse.ArgumentParser()
@@ -251,17 +291,21 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--final", action="store_true")
     ap.add_argument("--preset", default="bust")
+    ap.add_argument("--turn", action="store_true", help="渲转身的九格，--out 是目录")
     ap.add_argument("--faces", default=FACES, help="face-<who>.png 所在的目录")
     args = ap.parse_args(argv)
     globals()["FACES"] = args.faces
     col = SUBJECT[args.who]
 
+    before = set(bpy.data.objects)
     body(col)
     badge(plastic("badge", "#fbfaf6", rough=0.25))
     head(args.who)
     {"zh": zh, "ma": ma, "en": en}[args.who](col)
 
     scene = bpy.context.scene
+    if args.turn:
+        return turn(scene, args, [o for o in bpy.data.objects if o not in before])
     # 头像近景:头心在画面正中、上下装下发髻到下巴下一点(bust 带了半截身子,裁进圆里脸太小)
     fs.PRESETS["peg"] = {"centre_y": -18.0, "half": 16.5, "yaw": -14.0, "pitch": 4.0}
     fs.place_camera(args.preset)

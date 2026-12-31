@@ -4,10 +4,11 @@ import { inlineScript } from '../shared/inline-lib.ts';
 import { SUBJECT_COLORS } from '../shared/tutor-color.ts';
 import { DEV_CSS } from './dev-theme.ts';
 import { VOICE_CSS, VOICE_JS } from '../kid/voice-ui.ts';
+import { STAND_CSS } from '../shared/teacher-stand.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 
 const portraits = Object.fromEntries(['chinese', 'english'].map(subject => [
-  subject, 'data:image/webp;base64,' + readFileSync(new URL(`../../../avatars/${subject}.webp`, import.meta.url)).toString('base64'),
+  subject, 'data:image/webp;base64,' + readFileSync(new URL(`../../../avatars/${subject}-turn.webp`, import.meta.url)).toString('base64'),
 ]));
 
 export const VOICE_GALLERY_PAGE = `<!doctype html>
@@ -37,7 +38,7 @@ select,form button { font:inherit; padding:6px; }
 #caption.cut { color:#ffffff66; }
 #caption[hidden] { display:none; }
 ${VOICE_CSS}
-</style></head><body><h1>老师签</h1>
+${STAND_CSS}</style></head><body><h1>老师签</h1>
 <form onsubmit="return false"><label>通话状态 <select id="scene"></select></label><label><input type="checkbox" id="mirror">签在右边</label><button type="button" id="again">重看此状态</button></form>
 <div id="sample"><article id="paper"><small>语文　／　读一读</small><h2>溪边的柳树</h2><p>风从水面走过，柳条低下了头。<br>柳梢点着水，溪水画了一个圆。</p><p>读一读，找出写柳条动作的词。</p></article><button type="button" id="give" hidden>给老师看</button><button type="button" id="teacher"></button><div id="caption" hidden>柳条碰到水时，你看见了什么？</div></div>
 <p id="note"></p><p>按住头像试试:轻点 = 让老师停下,按住 = 说,松手老师就听到了。</p><script>
@@ -50,8 +51,8 @@ const teacher = byId('teacher'), scene = byId('scene'), give = byId('give'), cap
 const button = voiceButton(teacher);
 const portraits = ${JSON.stringify(portraits)};
 const av = document.createElement('span');
-av.className = 'av';
-av.innerHTML = '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/></svg><span class="face"><img alt="" draggable="false"></span>';
+av.className = 'av stand';
+av.innerHTML = '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/></svg><span class="face"><span class="doll"><img alt="" draggable="false"></span></span>';
 button.avatar(av);
 for (const [index, s] of VOICE_SCENES.entries()) scene.add(new Option(s.group + ' · ' + s.name, index));
 let finger = null, ghostTimer = 0, timer = 0, levelTimer = 0, shown = {};
@@ -86,6 +87,7 @@ function preview() {
   const right = byId('mirror').checked;
   button.side(right ? 'right' : 'left');
   give.classList.toggle('right', right);
+  av.style.setProperty('--turn', right ? 1 : 0);
   av.style.color = s.tutor === 'english' ? '${SUBJECT_COLORS.英语}' : '${SUBJECT_COLORS.语文}';
   byId('sample').style.setProperty('--tc', av.style.color);
   av.querySelector('img').src = portraits[s.tutor];

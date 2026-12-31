@@ -158,7 +158,7 @@ export const MINE_JS = `
     minePart(faces, JSON.stringify([t.name, t.color, t.faces.map((f) => f.shown)]), () => t.faces.map((f) => h('button', { type: 'button', 'data-face': f.shown, 'aria-label': f.label || f.shown, on: { click: () => mineFace(f) } }, avatarEl({ ...t, avatar: f.shown }))));
     for (const [i, b] of [...faces.children].entries()) b.setAttribute('aria-pressed', String(t.faces[i].on));
     const side = $('#mine-side');
-    minePart(side, JSON.stringify([t.name, t.avatar, t.color]), () => [['right', 'left', '左边'], ['left', 'right', '右边']].map(([hand, where, label]) => h('button', { type: 'button', 'data-hand': hand, on: { click: () => mineSide(hand) } }, sideArt(where, avatarEl(t)), label, h('span', { class: 'ck', html: ICON.check }))));
+    minePart(side, JSON.stringify([t.name, t.avatar, t.color]), () => [['right', 'left', '左边'], ['left', 'right', '右边']].map(([hand, where, label]) => h('button', { type: 'button', 'data-hand': hand, on: { click: () => mineSide(hand) } }, sideArt(where, hasTurn(t) ? dollEl(t) : avatarEl(t)), label, h('span', { class: 'ck', html: ICON.check }))));
     for (const b of side.children) b.setAttribute('aria-pressed', String(b.dataset.hand === S.home.hand));
     const build = $('#mine-build');
     build.hidden = !MINE.figshot;

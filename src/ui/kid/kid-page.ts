@@ -43,7 +43,7 @@ import { pageDomJs } from '../shared/page-dom.ts';
 import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
 import { CHOICES_JS } from './book-choices.ts';
 import { FILM_CSS, FILM_HTML, FILM_JS } from './book-film.ts';
-import { LANDSCAPE_CSS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts';
+import { LANDSCAPE_CSS, LANDSCAPE_ENTRY, LANDSCAPE_ENTRY_JS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
@@ -508,7 +508,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button>${LANDSCAPE_ENTRY}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1481,7 +1481,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
     $('#stage').classList.toggle('lcp', Boolean(p && p.kind === 'lecture'));
     // 回放按当时的画面还原「给老师看」，不需要建立通话。
-    rdUi(d); renderGo(d.give && (REEL || LV.on));
+    rdUi(d); motionShow(p); renderGo(d.give && (REEL || LV.on));
     if (!REEL) {
       const controls = JSON.stringify(d);
       const changed = controls !== LS.deskKey;
@@ -1534,7 +1534,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { motionJump = motionOffer = null; motionButton.hidden = true; $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1693,6 +1693,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (REEL || m.page !== LS.l?.at || !Array.isArray(m.box) || m.box.length !== 4) return;
       LS.readWindow = m.box;
       if (RD.menu && RD.menu.title === undefined) lsShow(true);
+      else if (LS.l && !landscape) motionShow(lessonPage(LS.l));
       return;
     }
     // 点读:这一课切好了、轻点了一截
@@ -3626,6 +3627,7 @@ ${FILM_JS}
 ${libSource('landscape-clock')}
 ${LANDSCAPE_JS}
 ${READER_JS}
+${LANDSCAPE_ENTRY_JS}
 ${EXAMPLE_JS}
 ${CHOICES_JS}
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿),whole = 这一块整块读完了(整块淡淡铺着);

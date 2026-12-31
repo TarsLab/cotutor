@@ -1,8 +1,44 @@
 /**
- * 语文朗读气泡的「动画」开关和常驻远近尺。内联进孩子页，只管原书上的动景。
+ * 语文原页动景的目录和课内入口、朗读气泡的「动画」偏好和常驻远近尺。内联进孩子页。
  * 纸上的图和手势留在舞台，声音和进度归持有课堂 AudioContext、点读播放器的这一页。
  */
 export const LANDSCAPE_CSS = String.raw`
+  #st-motion:not([hidden]) {
+    display:flex; align-items:center; gap:6px; min-width:0; max-width:100%; padding:0 15px 0 12px;
+    background:#e8f3e9; border:1px solid #c4dac9; color:#205540; height:44px; border-radius:24px;
+    box-shadow:0 2px 9px #213f2f1a; font:600 16px system-ui,sans-serif; cursor:pointer; touch-action:manipulation;
+  }
+  #st-motion svg { flex:none; width:22px; height:22px; }
+  #st-motion span { flex:none; }
+  #st-motion small { font-size:inherit; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #st-motion:active { scale:.97; }
+  #st-motion[aria-pressed="true"] { background:#345e4d; color:white; border-color:transparent; }
+  #st-motion[aria-pressed="true"] .motion-start, #st-motion:not([aria-pressed="true"]) .motion-stop,
+  #st-motion small:empty, #stage.bp.bk:is(.book-squares,.book-cell) #st-motion { display:none; }
+  #stage.bp.bk #st-nav.on ~ #st-motion { flex:none; }
+  @media (max-width:560px), (orientation:portrait) and (max-width:944px) {
+    #stage.bp.bk .top:has(#st-motion:not([hidden])) { gap:6px; }
+    #stage.bp.bk .top:has(#st-motion:not([hidden])) #st-toc { padding-inline:8px; }
+    #stage.bp.bk .top:has(#st-motion:not([hidden])) #st-toc svg { display:none; }
+    #stage.bp.bk #st-nav.on ~ #st-motion { padding-inline:10px; font-size:15px; }
+    #stage.bp.bk #st-nav.on ~ #st-motion svg { display:none; }
+  }
+  /* 窄屏仍保留翻课、目录和完整触点，回首页只留箭头。 */
+  @media (max-width:389px) {
+    #stage.bp.bk .top:has(#st-nav.on ~ #st-motion:not([hidden])) {
+      padding-inline:calc(env(safe-area-inset-left) + 8px) calc(env(safe-area-inset-right) + 8px);
+      gap:4px;
+    }
+    #stage.bp.bk #st-nav.on ~ #st-motion:not([hidden]) ~ #st-x { width:44px; justify-content:center; padding:0; }
+    #stage.bp.bk #st-nav.on ~ #st-motion:not([hidden]) ~ #st-x .ct-logo { display:none; }
+    #stage.bp.bk #st-nav.on ~ #st-motion { padding-inline:8px; }
+    #stage.bp.bk .top:has(#st-motion:not([hidden])) .ttl { font-size:15px; }
+  }
+  @media (orientation:landscape) and (min-width:870px) {
+    #stage.bp.bk:has(#landscape-bar:not([hidden])) .top:has(#st-motion:not([hidden])) {
+      right:calc(min(448px,45vw) + 10px + env(safe-area-inset-right)); gap:6px;
+    }
+  }
   #reader-effects { display:flex; gap:10px; }
   #reader-effects button {
     display:flex; flex:1; align-items:center; justify-content:center; gap:10px; min-height:46px;
@@ -114,6 +150,15 @@ export const LANDSCAPE_CSS = String.raw`
   }
 `;
 
+export const LANDSCAPE_ENTRY = `
+  <button type="button" id="st-motion" hidden aria-controls="landscape-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true">
+      <rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 5-5 4 4 5-7 5 6"/>
+      <circle cx="9" cy="8" r="2" fill="currentColor" stroke="none"/>
+    </svg>
+    <span class="motion-start">看动画</span><span class="motion-stop">收起</span><small></small>
+  </button>`;
+
 export const LANDSCAPE_HTML = `
   <div id="landscape-bar" role="group" aria-label="课本动画" hidden>
     <button type="button" id="landscape-mute" aria-label="关闭水声" aria-pressed="true">
@@ -133,7 +178,18 @@ export const LANDSCAPE_JS = String.raw`
   const landscapeBar = $('#landscape-bar'), landscapeRange = $('#landscape-distance');
   const followButton = $('#landscape-follow'), waterButton = $('#landscape-mute');
   const landscapeStops = $('#landscape-stops');
+  const motionButton = $('#st-motion');
   let landscape = null, landscapeSession = 0, landscapePending = null;
+  // 从课本直接看只影响这次打开的课。换页时读音块重建，连读同一课里的几首诗仍沿用。
+  let motionChoice = null;
+  const motionHere = () => motionChoice && motionChoice.parts === RD.parts ? motionChoice.on : null;
+  const motionWanted = () => motionHere() ?? kidPrefs.get('animation');
+  const motionUrl = (page, title, generation) => {
+    const q = new URLSearchParams(bookQuery(page));
+    q.set('k', title);
+    if (generation) q.set('generation', generation);
+    return '/api/kid/textbook/film?' + q;
+  };
 
   // 按钮直达有辨识度的一帧。字形、故事和昆虫都沿同一条尺回看，选段不改朗读时间。
   const landscapeChapters = p => {
@@ -171,6 +227,9 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeControls = () => {
     const p = landscape;
+    motionButton.setAttribute('aria-pressed', String(!!p));
+    if (p) motionButton.setAttribute('aria-label', '收起动画');
+    else motionButton.removeAttribute('aria-label');
     landscapeBar.hidden = !p?.design;
     landscapeMenu(!$('#reader-effects').hidden);
     if (!p) return;
@@ -369,7 +428,7 @@ export const LANDSCAPE_JS = String.raw`
     const design = p.design = data.design;
     const {slider, sound} = design;
     // 没选过环境声时，比较高度、面积或同一段时间内的路程这两课先只听朗读。
-    p.sound = kidPrefs.get('sound') ?? (design.renderer !== 'pyramid' && design.renderer !== 'speed');
+    p.sound = kidPrefs.get('sound') ?? (!motionHere() && design.renderer !== 'pyramid' && design.renderer !== 'speed');
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
     landscapeChapters(p);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
@@ -450,6 +509,7 @@ export const LANDSCAPE_JS = String.raw`
     const menu = RD.menu;
     if (REEL || PREVIEW || !menu?.landscape || !readerTapOk() || film) return;
     const enable = landscape?.title !== menu.filmTitle;
+    motionChoice = null;
     kidPrefs.set('animation', enable);
     if (enable) landscapeOpen(menu.filmTitle, menu.landscape);
     else landscapeClose(true);
@@ -461,7 +521,7 @@ export const LANDSCAPE_JS = String.raw`
   };
   // 孩子按朗读、接着读或前后段，播放器真正开始时才尝试恢复。按录音所在的篇题查，不能借视窗里另一篇的画。
   const landscapeRead = async () => {
-    if (REEL || PREVIEW || RD.one || RD.k < 0 || document.hidden || film || !kidPrefs.get('animation')) return;
+    if (REEL || PREVIEW || RD.one || RD.k < 0 || document.hidden || film || !motionWanted()) return;
     const page = lessonPage(LS.l);
     if (page?.kind !== 'book' || page.layout !== 'prose' || !page.entry) return;
     const title = landscapeReadTitle();
@@ -470,14 +530,11 @@ export const LANDSCAPE_JS = String.raw`
     if (landscape?.title === title) return;
     landscapeClose();
     if (title < 0) return;
-    const q = new URLSearchParams(bookQuery(page));
-    q.set('k', title);
-    if (RD.generation) q.set('generation', RD.generation);
-    const url = '/api/kid/textbook/film?' + q;
+    const url = motionUrl(page, title, RD.generation);
     const req = RD.req, pending = landscapePending = {};
     const info = await api('GET', url).catch(() => null);
     if (landscapePending !== pending || RD.req !== req || RD.mode !== 'playing' || !readerTapOk() ||
-        document.hidden || LS.l?.at !== page.id || landscapeReadTitle() !== title || !info?.canvas || !kidPrefs.get('animation')) return;
+        document.hidden || LS.l?.at !== page.id || landscapeReadTitle() !== title || !info?.canvas || !motionWanted()) return;
     landscapeOpen(title, url + '&play=landscape');
   };
   // 合篇共用一条录音。倍速或卡顿可能跳过题名，按实际到达的正文找下一幅画。
@@ -485,4 +542,48 @@ export const LANDSCAPE_JS = String.raw`
     if (RD.byButton && before < RD.k && RD.nos.lastIndexOf(0, RD.k) > before) return landscapeRead();
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) landscapeClose(); });
+`;
+
+/** 目录只问首篇，课内只问当前篇。先查安装代是否提供原页动景，孩子按下按钮后再取画和声音。 */
+export const LANDSCAPE_ENTRY_JS = String.raw`
+  let motionOffer = null, motionJump = null;
+  const motionShow = p => {
+    if (motionJump && motionJump !== p?.entry) motionJump = null;
+    const toc = p?.kind === 'book' && p.title === '目录' && BP.toc?.page.src === p.src ? BP.toc : null;
+    const first = toc?.opening && toc.entries.find(e => e.page.entry === toc.opening);
+    const page = first ? first.page : p;
+    const canLook = !REEL && !PREVIEW && !film && page?.kind === 'book' && page.layout === 'prose' &&
+      page.entry && (first || (RD.generation && readerTapOk()));
+    const title = !canLook ? -1 : first ? 0 : landscape?.title ??
+      (RD.mode === 'playing' && !RD.one ? landscapeReadTitle() : filmTitle());
+    const url = title < 0 ? '' : motionUrl(page, title, first ? undefined : RD.generation);
+    if (motionOffer?.url === url) return;
+    motionButton.hidden = true;
+    const offer = motionOffer = { url, first, title };
+    if (!url) return;
+    api('GET', url).catch(() => null).then(info => {
+      if (motionOffer !== offer || LS.l?.at !== p.id) return;
+      const jump = motionJump;
+      motionJump = null;
+      if (!info?.canvas) return;
+      motionButton.querySelector('small').textContent = first ? '《' + first.title + '》' : '';
+      motionButton.hidden = false;
+      if (jump && !first && !document.hidden && !landscape && !RD.mode && readerTapOk()) motionStart(offer);
+    });
+  };
+  const motionStart = offer => {
+    motionChoice = { parts:RD.parts, on:true };
+    landscapeOpen(offer.title, offer.url + '&play=landscape');
+  };
+  motionButton.onclick = () => {
+    if (!motionOffer || motionButton.hidden || document.hidden || !LS.on || !S.stage || REEL || PREVIEW || film) return;
+    if (motionOffer.first) {
+      motionJump = motionOffer.first.page.entry;
+      bpGo(motionOffer.first);
+    } else if (landscape) {
+      motionChoice = { parts:RD.parts, on:false };
+      landscapeClose(true);
+      motionShow(lessonPage(LS.l));
+    } else if (readerTapOk()) motionStart(motionOffer);
+  };
 `;

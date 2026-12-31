@@ -150,7 +150,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides, practiceOnly }, brainHome, offlineRoot) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson, offlineOnly, autoGuides, practiceOnly, selfStudy }, brainHome, offlineRoot) {
   delete process.env.COTUTOR_WORKSPACE;
   if (offlineRoot || offlineOnly || autoGuides) {
     // 冷启动仅保留本机替身。不能让回环地址通过重定向把请求转到外网。
@@ -199,7 +199,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     if (teacher) cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
     if (guideFile) {
       const { writeKeys } = await import('../tests/_keys.ts');
-      writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
+      if (!selfStudy) writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
       const who = mathTextbook ? 'math-tutor' : 'chinese-tutor';
       cfg.tutors[who].book = basename(guideFile);
       if (scienceTextbook) cfg.tutors[who].subject = '科学';

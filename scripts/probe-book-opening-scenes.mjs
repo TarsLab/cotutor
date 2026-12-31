@@ -4,6 +4,7 @@
  * 朗读默认用静音替身，--readings 可指定本机朗读审校库。合篇中连续选中的子篇另走一遍连读，核对题名切换与退课清理。
  * PLAYWRIGHT_CORE=<含 node_modules 的目录> CHROME_BIN=<Chrome 可执行文件> node scripts/probe-book-opening-scenes.mjs
  *   [--browser chromium|webkit] [--out <截图目录>] [--only springswifts,peachducks] [--assets <按原件指纹分目录的素材库>]
+ *   --entry 从空书签、未配老师的家庭进目录，验首篇直达、收起、翻到下一课和重访。--only 选一册的首篇。
  * 原书从相邻 cotutor-textbook 读取。讲稿仓默认 ../cotutor-textbook-guides，可用 COTUTOR_GUIDES 指定。
  */
 import assert from 'node:assert/strict';
@@ -23,8 +24,9 @@ import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 import { sceneService } from './_scene-service.mjs';
 
-const { values: { browser: engine, out, only, assets, readings } } = parseArgs({ options: {
+const { values: { browser: engine, out, only, assets, readings, entry: selfStudy } } = parseArgs({ options: {
   browser:{type:'string',default:'chromium'}, out:{type:'string'}, only:{type:'string'}, assets:{type:'string'}, readings:{type:'string'},
+  entry:{type:'boolean'},
 } });
 assert.ok(process.env.PLAYWRIGHT_CORE && ['chromium','webkit'].includes(engine), '请设置 PLAYWRIGHT_CORE 并选择 chromium 或 webkit');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE,'package.json'))('playwright-core');
@@ -33,14 +35,18 @@ const books = join(project,'cotutor-textbook');
 const guides = resolve(process.env.COTUTOR_GUIDES ?? join(project,'cotutor-textbook-guides'));
 const canvas = resolve(assets ?? join(guides,'.local/first-unit-scenes'));
 const json = file => JSON.parse(readFileSync(file,'utf8'));
-const selected = new Set(only ? only.split(',').map(name=>name.trim()) : Object.keys(openingRenderers));
+const selected = new Set(only ? only.split(',').map(name=>name.trim()) : selfStudy ? ['willow'] : Object.keys(openingRenderers));
 const tall = {width:744,height:1133}, wide = {width:1133,height:744};
 if (out) mkdirSync(out,{recursive:true});
 
 // 终端静音，仍需实际启动、停止每一段 Web Audio 循环。朗读和合篇切换都观察同一个播放器。
 function watchAudio() {
   localStorage.setItem('kid-mic-ok','1');
-  MediaDevices.prototype.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+  window.micRequests = 0;
+  MediaDevices.prototype.getUserMedia = async () => {
+    window.micRequests++;
+    return new AudioContext().createMediaStreamDestination().stream;
+  };
   window.tracks = new Set();
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(dest,...args) {
@@ -428,6 +434,94 @@ async function lesson(browser,service,pdf,entry,rows) {
   } finally { await context.close(); }
 }
 
+// 此处不预写书签，第一步必须能从书架的日常入口到达。有画不等于有朗读，先只看再单独按朗读。
+async function entrance(browser, service, entry, row, pdf) {
+  const tag = engine + '-' + row.design.renderer;
+  const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  const page = await context.newPage(), errors = [], media = [];
+  page.setDefaultTimeout(14000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',request=>{
+    const u = new URL(request.url());
+    if (u.pathname.endsWith('/textbook/read') || u.searchParams.has('play')) media.push(u);
+  });
+  await page.addInitScript(watchAudio);
+  if (readings) await useReadings(page,pdf,entry,['sunglyphs','seasons'].includes(row.design.renderer));
+  const button = page.locator('#st-motion'), toc = page.locator('#st-toc');
+  const stage = page.frameLocator('#st-frame'), art = stage.locator('canvas.bk-landscape').first();
+  const cover = page.locator('.pc.front[data-tutor="chinese-tutor"] .bt-tile[data-tile="textbook"]').first();
+  const shot = name=>out && page.screenshot({path:join(out,tag+'-入口-'+name+'.png')});
+  const check = async name=>{
+    await button.waitFor();
+    await page.waitForTimeout(220);
+    if (await toc.isVisible()) assert.ok(await page.locator('#st-ttl').evaluate(el=>
+      el.clientWidth >= 2 * parseFloat(getComputedStyle(el).fontSize)),name+' 标题要能读到开头');
+    for (const control of await page.locator('.top #st-motion:visible, #st-prev:visible, #st-next:visible, #st-toc:visible, #st-x:visible, #landscape-follow:visible, #landscape-mute:visible').all())
+      assert.ok(await control.evaluate(el=>{
+        const {x,y,width:w,height:h} = el.getBoundingClientRect();
+        return x>=0 && x+w<=innerWidth+.1 && el.contains(document.elementFromPoint(x+w/2, y+h/2));
+      }),name+' 按钮可点 '+await control.getAttribute('id'));
+    await shot(name);
+  };
+  try {
+    await page.goto(service.base);
+    await page.locator('#tabs .tab[data-tutor="chinese-tutor"]').tap();
+    await cover.tap();
+    await check('目录');
+    assert.match(await button.innerText(),/看动画/);
+    assert.ok((await button.innerText()).includes(entry.title));
+    assert.equal(media.length,0);
+    await button.tap();
+    await page.locator('#local-play').waitFor();
+    await page.locator('#landscape-bar[aria-busy="false"]').waitFor();
+    await art.waitFor();
+    assert.equal(media.length,1);
+    assert.equal(media[0].searchParams.get('play'),'landscape');
+    assert.equal(media[0].searchParams.get('e'),row.entry);
+    assert.equal(await page.locator('#landscape-mute').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.evaluate(()=>window.tracks.size),0);
+    for (const viewport of [null, {width:320,height:568}, {width:568,height:320}, tall, wide]) {
+      if (viewport) await page.setViewportSize(viewport);
+      await check(String(page.viewportSize().width));
+    }
+    await button.tap();
+    await art.waitFor({state:'detached'});
+    await check('课内');
+    await button.tap();
+    await art.waitFor();
+    await page.locator('#st-x').tap();
+    await cover.tap();
+    await check('重进');
+    assert.equal(await button.getAttribute('aria-pressed'),'false');
+    assert.ok((await page.locator('#st-ttl').innerText()).includes(entry.title));
+    assert.deepEqual(await page.evaluate(()=>['animation','sound'].map(k=>localStorage.getItem('cotutor.kid.preference.'+k))),[null,null]);
+    if (readings) {
+      await button.tap();
+      await art.waitFor();
+      await page.locator('#local-play').tap();
+      await page.waitForFunction(()=>window.started);
+      await button.tap();
+      await art.waitFor({state:'detached'});
+      assert.ok(await page.evaluate(()=>!window.reading.paused),'收画不打断朗读');
+    }
+    // 只装首篇图声，下一项即使有原稿也不能借用这份资源。
+    const [info] = await Promise.all([
+      page.waitForResponse(r=>r.url().includes('/textbook/film?') && new URL(r.url()).searchParams.get('e')!==row.entry),
+      page.locator('#st-next').tap(),
+    ]);
+    assert.ok(!(await info.json()).canvas);
+    await button.waitFor({state:'hidden'});
+    await toc.tap();
+    await button.waitFor();
+    assert.equal(await page.evaluate(()=>window.micRequests),0);
+    assert.deepEqual(errors,[]);
+    console.log(tag,'自学入口通过',row.entry);
+  } catch (error) {
+    await shot('失败')?.catch(()=>{});
+    throw error;
+  } finally { await context.close(); }
+}
+
 const registry = json(join(guides,'resources/books.json'));
 const browser = await playwright[engine].launch(engine==='chromium'?{executablePath:process.env.CHROME_BIN,args:QUIET_ARGS}:{});
 try {
@@ -439,12 +533,14 @@ try {
     const rows = units[0].content.pages.flatMap(pageScenes).filter(s=>selected.has(s.design.renderer));
     const media = new Map(rows.map(s=>[s.design.renderer,join(canvas,pdf.sha256,s.entry+'.canvas.json')]));
     assert.ok(rows.length,book.title+' 第一单元没有相应动景');
-    const service = await sceneService(probeDir('cotutor-opening-'),join(books,pdf.file),JSON.stringify(pack),media);
+    const service = await sceneService(probeDir('cotutor-opening-'),join(books,pdf.file),JSON.stringify(pack),media,{selfStudy});
     try {
       const {lessons} = pack.content;
+      if (selfStudy) assert.equal(rows.length,1,'入口验收每册只选首篇');
       for (const row of rows) {
         const entry = lessons.find(l=>bookLessonKey(l)===row.entry);
-        await lesson(browser,service,pdf,entry,[row]);
+        if (selfStudy) await entrance(browser,service,entry,row,pdf);
+        else await lesson(browser,service,pdf,entry,[row]);
         selected.delete(row.design.renderer);
       }
       const unitPages = new Set(units[0].content.pages.map(p=>p.page));

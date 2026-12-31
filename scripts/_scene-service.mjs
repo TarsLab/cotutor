@@ -19,7 +19,7 @@ import { GuideReleaseSchema, MULTI_SCENE_MIN_VERSION, resourceMinimum } from '..
 const root = fileURLToPath(new URL('../', import.meta.url));
 const meta = raw => ({ sha256: createHash('sha256').update(raw).digest('hex'), bytes: raw.length });
 
-export async function sceneService(temp, pdf, body, media) {
+export async function sceneService(temp, pdf, body, media, { selfStudy = false } = {}) {
   const pack = parseZonePack(body);
   const { source: { sha256: source }, revision, extractor, pages } = pack.content;
   const unit = { id: 'book', title: '语文整册', ...meta(Buffer.from(body)) };
@@ -62,7 +62,7 @@ export async function sceneService(temp, pdf, body, media) {
   const { pageService } = await load('scripts/_page-service.mjs');
   const { installZonePack } = await load('src/memory/textbook-install.ts');
   const { loadWorkspace } = await load('src/app/workspace.ts');
-  const service = await pageService(temp, { chineseTextbook: resolve(pdf), textbookPreset: false });
+  const service = await pageService(temp, { chineseTextbook: resolve(pdf), textbookPreset: false, selfStudy, offlineOnly:selfStudy });
   const close = async () => {
     rmSync(copy, { recursive: true, force: true });
     await service.close();

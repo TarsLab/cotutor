@@ -76,10 +76,7 @@ export const FILM_JS = String.raw`
     menu.film = null;
     menu.landscape = null;
     if (k < 0) return;
-    const q = new URLSearchParams(bookQuery(page));
-    q.set('k', k);
-    if (RD.generation) q.set('generation', RD.generation);
-    const url = '/api/kid/textbook/film?' + q;
+    const url = motionUrl(page, k, RD.generation);
     const info = await api('GET', url).catch(() => null);
     if ((!info?.available && !info?.canvas) || RD.menu !== menu || menu.filmTitle !== k || LS.l?.at !== page.id) return;
     if (info.canvas) menu.landscape = url + '&play=landscape';

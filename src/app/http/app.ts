@@ -5,6 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/cover?b[&shelf=书架图版本] 默认取原封面，指定 shelf 时只取该册匹配的书架图。PUT {book,image} 只存 PDF 原封面。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
+ * GET /api/kid/textbook/base?tutor[&date&thread] 取课页和目录。语文目录可带 opening（第一课首篇的目录键），动景有无仍按 film 核对。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
  * GET /api/kid/textbook/paper?b&generation&page&id&key 按本课公开摘要取一道题的卷面或逐问参数。
@@ -52,7 +53,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, pickBookZones, pageScenes, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookLessonKey, bookPartPage, pickBookZones, pageScenes, walkZones, zonesKidPage, TextbookWordSchema, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -120,7 +121,7 @@ import { toolStarts } from '../../schema/book-teaching-tool.ts';
 import { checkGuideFiles, programHealth } from './guide-recovery.ts';
 import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
 import { generationId, guideObjectsDir, indexGeneration, installedZonesDir } from '../../memory/textbook-disk.ts';
-import { readSceneResources } from '../../memory/textbook-guide-resources.ts';
+import { readSceneResources, sceneFilesPresent } from '../../memory/textbook-guide-resources.ts';
 import { installedResourceRefs, readGuideProgram, readTeachingTool } from '../../memory/textbook-guide-programs.ts';
 import { isGuideBlocked } from '../../memory/textbook-guide-safety.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
@@ -466,11 +467,22 @@ async function kidBookMaterial(ws: Workspace, q: URLSearchParams, linesOnly = fa
  * 课本做底:这本书的目录当一页(一节课还没开始时孩子端先铺它,窗停在上次翻到的那一课那一行),和目录上能点的那几项(tocEntries:印在哪一行、点了铺哪一页;
  * 孩子端点了就自己先翻过去、在一课里按「目录」回来,不等服务端)。读不出、没有目录 → null
  */
-async function bookBase(ws: Workspace, name: string): Promise<{ lesson: Lesson; toc: ReturnType<typeof tocEntries> } | null> {
+async function bookBase(ws: Workspace, name: string) {
   const book = await bookOpen(ws, name);
   if (!book) return null;
   const l = lessonOpen(lessonInit(), book, await lastSpot(ws, name));
-  return l.at ? { lesson: l, toc: tocEntries(book) } : null;
+  if (!l.at) return null;
+  const toc = tocEntries(book);
+  // 一上目录先列入学篇，合篇则先列总题。只推荐第 1 课本身或这一课下的第一首。
+  const { index } = book;
+  if (toc && index.layout === 'prose' && generationId(index)) {
+    const first = index.lessons.find(l => l.kind === 'lesson' && l.no === '1');
+    if (first) {
+      const part = index.lessons.find(l => l.part && l.parent === first.title && l.pages[0] >= first.pages[0] && l.pages[1] <= first.pages[1]);
+      return { lesson:l, toc:{ ...toc, opening:bookLessonKey(part ?? first) } };
+    }
+  }
+  return { lesson:l, toc };
 }
 
 /** 这一天实时老师的通话录像(<日期>.live/<时分秒>.reel.json,src/runtime/live/call.ts 落的)里有这几轮的;声音是同名的 .wav。坏的、没声音的跳过 */
@@ -1373,10 +1385,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const refs = book && scenePages.length ? await bookResources(ws, book.index, scenePages) : undefined;
       const film = book?.entry && await bookFilm(ws.root, book.index, book.entry, book.pages, book.zones, Number(k), refs);
       const play = q.get('play');
-      if (play !== '1' && play !== 'canvas' && play !== 'landscape') return { status: 200, json: {
-        available: Boolean(film?.video), ...(film?.resource ? { canvas: true } : {}),
-        ...(film?.video && film.canvas ? { filmCanvas: true } : {}),
-      } };
+      if (play !== '1' && play !== 'canvas' && play !== 'landscape') {
+        const source = book?.index.sha256;
+        const canvas = source && film?.resource && await sceneFilesPresent(guideObjectsDir(ws.root, source), film.resource);
+        if (source && film?.resource && !canvas) void checkGuideFiles(ws, source);
+        return { status: 200, cacheControl:'no-store', json: {
+          available: Boolean(film?.video), ...(canvas ? { canvas: true } : {}),
+          ...(film?.video && film.canvas ? { filmCanvas: true } : {}),
+        } };
+      }
       if (play === 'canvas' || play === 'landscape') {
         if (play === 'landscape' && book?.index.sha256 && film?.resource && film.scene) {
           const source = book.index.sha256;

@@ -76,6 +76,19 @@ export function checkGuideResources(release: GuideRelease, packs: ZonePack[], re
   }
 }
 
+/** 目录、课名旁只看文件是否齐全，不提前读取图声。播放时仍由 loadResourceFiles 核对每个摘要。 */
+export async function sceneFilesPresent(objects: string, resource: GuideResource): Promise<boolean> {
+  const dir = join(objects, 'resources');
+  try {
+    if (!(await lstat(dir)).isDirectory()) return false;
+    const checks = await Promise.all([...resourceFiles([resource])].map(async ([name, ref]) => {
+      const st = await lstat(join(dir, name));
+      return st.isFile() && st.size === ref.bytes;
+    }));
+    return checks.every(Boolean);
+  } catch { return false; }
+}
+
 export async function loadResourceFiles(objects: string, resources: GuideResource[]) {
   const dir = join(objects, 'resources');
   if (!(await lstat(dir)).isDirectory()) throw Error('随书资源目录无效');

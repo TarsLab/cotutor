@@ -15,7 +15,7 @@ import { lectureDid, lecturePage, readLecture, storedMarks, type IncomingMark, t
 import { access, appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { buildContextPack } from './context/context-pack.ts';
-import { addMessage, applyRun, jobId, sameRuntime, sessionFor } from './journal/conversation.ts';
+import { addMessage, applyRun, nextJobId, sameRuntime, sessionFor } from './journal/conversation.ts';
 import { localDate, localMinute } from '../shared/time.ts';
 import { conversationFiles, HOMEWORK_TITLE, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
@@ -57,13 +57,13 @@ import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } f
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
 import { missingMathText, missingPhotoSections, readWords, startWords } from '../scenes/photo-words/store.ts';
-import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
+import { activityKey, canResume, resumableThreads, resumeAt, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { gardenNotes, oralPractice } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { AnswerEditSchema, type AnswerEdit } from '../schema/book-answer.ts';
-import { isBookCellId, BookInkEditSchema, type BookProse, type BookPracticePosition } from '../schema/index.ts';
+import { isBookCellId, BookInkEditSchema, type BookSave, type BookProse, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -491,12 +491,12 @@ export class Runner {
    *  - 点字 {k:'pick', text}:回这个字词的念法(照片上认字时模型写好的「傍,傍晚的傍」,嘴照念;没有就念它自己);揭开 {k:'reveal', text}:嘴不念
    *  - 自己翻页 {k:'open', title}:目录上点了一课(title 是目录上那一项,tocEntries),在一课里按「目录」回去(title = 目录,窗停在刚才那一课那一行),或翻到上一课、下一课(目录上的另一项)。
    *    照这本书的目录翻过去、记进板的日志;点的是一课就记下这本书翻到哪了(book-last)。不叫老师:下一轮「孩子做的」说他自己翻到了哪
-   *  - 数学课本原页按原笔擦除、撤回、清空、恢复 {k:'editInk', target, op, strokes?}，不叫老师
+   *  - 课本原页按原笔擦除、撤回、清空、恢复 {k:'editInk', target, op, strokes?}，不叫老师
    *  - 点读了一回 {k:'read', from, to, done?, rate?}(rate = 不是 1× 的倍速)(课本上点了标题或段首,孩子端放的配音;读到停下才报):记一笔,不叫老师
    *  作业本是连着滚的一整本:孩子滚到哪天、在目录上点了哪天都是挪窗(view),窗停下来说成「11月20日第 1 张:第 3 题」
    * 话题不是今天的一节课、东西不对:回 null,什么都不记
    */
-  async boardEvent(tutor: string, date: string, body: unknown): Promise<BoardDone | null> {
+  async boardEvent(tutor: string, date: string, body: unknown, receipt?: BookSave): Promise<BoardDone | null> {
     const ws = this.getWs();
     if (!body || typeof body !== 'object') return null;
     const b = body as Record<string, unknown>;
@@ -514,11 +514,11 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'example', base: b.base, printed: act.printed, name: act.name, done: b.done === true });
       return null;
     }
-    return this.boardStep(ws, tutor, date, thread, b.base, b);
+    return this.boardStep(ws, tutor, date, thread, b.base, b, receipt);
   }
 
   /** boardEvent 的后半:话题与页已经验过 */
-  private async boardStep(ws: Workspace, tutor: string, date: string, thread: string, base: string, b: Record<string, unknown>): Promise<BoardDone | null> {
+  private async boardStep(ws: Workspace, tutor: string, date: string, thread: string, base: string, b: Record<string, unknown>, receipt?: BookSave): Promise<BoardDone | null> {
     const at = (this.opts.now ?? (() => new Date()))().toISOString();
     /** 落进这节课的状态,回落完的样子;那一页不是现在的就不落(回 null) */
     const step = async (ev: LessonEvent, crop?: { id: string; jpeg: Buffer }, edit?: AnswerEdit): Promise<Lesson | null> => {
@@ -532,8 +532,13 @@ export class Runner {
           after = lessonStep(l, { ...ev, ring: undefined });
         } else after = lessonStep(l, ev);
         if (ev.t === 'editInk' && after === l) { after = null; return l; }
+        if (receipt && after !== l) after = { ...after, lastBookSave: receipt };
         return after;
       }, crop, edit);
+      // updateLesson 写不进文件时返回原状态。原页保存需要明确回执，让 HTTP 重试时能区分过期操作和写盘故障。
+      if (after && after !== before && saved === before && lessonPage(saved)?.kind === 'book' &&
+        (ev.t === 'stroke' || ev.t === 'wipe' || ev.t === 'editInk' || (ev.t === 'cell' && !edit)))
+        throw Error('课本笔迹未能保存');
       if (ev.t === 'cell') {
         if (!after || (after !== before && saved === before)) return null;
         const kid = lessonPage(saved)?.kid;
@@ -561,13 +566,14 @@ export class Runner {
       if (!page) return null;
       const back = toc ? entries.find((e) => e.title === cur.title)?.box : undefined;
       let ok = false;
-      await updateLesson(ws, tutor, date, thread, (l) => {
+      const saved = await updateLesson(ws, tutor, date, thread, (l) => {
         if (l.at !== base) return l;
         ok = true;
         const s = lessonStep(l, { t: 'act', act: { k: '翻', page } });
         return back ? lessonStep(s, { t: 'view', box: back }) : s;
       });
       if (!ok) return null;
+      if (saved.at !== page.id) throw Error('课本翻页未能保存');
       await appendBoard(ws, tutor, date, thread, { at, k: 'open', text: page.title, base: page.id });
       if (!toc) await rememberBook(ws, book.file, page.title, now, undefined, page.entry, book.index.sha256);
       return { thread, say: null };
@@ -1076,7 +1082,7 @@ export class Runner {
   /**
    * 进门先找今天可续的话题，找到就记下离开了几分钟，保留页的状态。新话题进门时，孩子点了首页的砖(activity eval 也先进门)。不请脑:记一条「进门」(话题第一条,带 via、activity、base、listen;text 是按钮上的字),
    * 把页铺好(课本:家长填的「范围」那一课 → 上次翻到的那一课 → 目录;练习册:按钮挂的那一册;作业本:整本,最后一张白纸;照片页:白纸)就回。
-   * 孩子开口那条接着这个话题(kidInput 照进门那条补上按钮的讲法)。今天这位老师只进了门的旧话题(没开口就走了、页面没来得及说)先扫掉。
+   * 孩子开口那条接着这个话题(kidInput 照进门那条补上按钮的讲法)。先清理只进了门的旧话题，保留另一台设备仍在看的课本。
    * 老师正在回上一条 → BusyError(收尾时要整份重写索引,这时插一条会被盖掉;孩子端过一会儿再进)
    */
   async enter(tutor: string, input: SendInput): Promise<{ tutor: string; date: string; thread: string; resumed?: true }> {
@@ -1092,16 +1098,23 @@ export class Runner {
     this.active.set(tutor, { job: '(进门)', date, partial: null, done: new Promise<never>(() => {}) });
     try {
       await Promise.all(this.writing.get(tutor) ?? []);
-      for (const th of quietThreads(await readIndex(ws, tutor, date))) await deleteThread(ws, tutor, date, th).catch(() => undefined);
-      const index = await readIndex(ws, tutor, date);
-      const job = jobId(now, index.messages.length + 1);
+      let index = await readIndex(ws, tutor, date);
+      const runtime = input.runtime ?? t.runtime ?? ws.config.runtimes.default;
+      for (const th of quietThreads(index)) {
+        const first = index.messages.find(m => m.thread === th);
+        // 另一台设备可能正在自学。它自己的离开和再次进门照常清理，续课超时后其他设备也能清理。
+        if (first?.base === 'textbook' && first.deviceId && input.deviceId && first.deviceId !== input.deviceId &&
+          await resumeAt(ws, index, th, [first], now, runtime) !== null) continue;
+        index = (await deleteThread(ws, tutor, date, th).catch(() => null))?.index ?? index;
+      }
+      const job = nextJobId(now, index.messages);
       const actDef = await readActivity(ws, tutor, input.activity.name);
       if (!actDef) throw new UsageError(`${t.display} 家里没有「${input.activity.name}」这个 activity`);
       const base = activityBase(actDef);
       const bookTitle = base === 'textbook' ? input.textbook ?? (await tutorBooks(ws, tutor, now)).active ?? undefined : actDef.book;
       if (!input.eval && !input.lecture && canResume(actDef)) {
         const key = activityKey(input.activity, { base, book: bookTitle });
-        const match = (await resumableThreads(ws, index, now, new Set([key]), input.runtime ?? t.runtime)).get(key);
+        const match = (await resumableThreads(ws, index, now, new Set([key]), runtime)).get(key);
         if (match) {
           if (base === 'courseware') await openedCourse(ws, String(input.activity.params.课件), now);
           if (activityBase(actDef) === 'homework') await resumePhotoBook(ws, tutor, date, match.thread, actDef.answers === 'direct');
@@ -1282,7 +1295,7 @@ export class Runner {
   private async begin(ws: Workspace, tutor: string, input: SendInput, prep: { t: Workspace['config']['tutors'][string]; now: Date; date: string; photos: string[]; seen: string[]; text: string }, active: Active): Promise<SendStarted> {
     const { t, now, date, photos, seen, text } = prep;
     const index = await readIndex(ws, tutor, date);
-    const job = jobId(now, index.messages.length + 1);
+    const job = nextJobId(now, index.messages);
     // 话题:新开(newThread / 没指定话题的系统消息 / 今天第一条)= 自己的 job;指定的要在这天的索引里;缺省接当前话题。会话按话题 resume
     const known = threads(index.messages);
     let thread: string;

@@ -98,10 +98,10 @@ export function bookPageOf(book: Pick<LessonBook, 'file' | 'index'>, name: strin
   const { entry, pages } = at;
   const cut = bookCut(book.index.pages);
   // 从子目录进课也能翻同一单元的手写作品，不把单元的其他题和原页笔迹一同带进来。
-  const unitStart = entry?.parent && book.index.lessons.find(l => !l.parent && l.title === entry.parent &&
+  const unitStart = book.index.layout === 'math' && entry?.parent && book.index.lessons.find(l => !l.parent && l.title === entry.parent &&
     l.pages[0] < pages[0].n && l.pages[1] >= pages.at(-1)!.n)?.pages[0];
   return { id: `${book.file}#${at.title}`, kind: 'book', src: book.file, title: at.title, pages: pages.map((p) => p.n),
-    ...(entry && book.index.layout === 'math' && book.index.sha256
+    ...(entry && book.index.sha256
       ? { notebook: { source: book.index.sha256, tops: bookSheets(pages, undefined, cut).map(s => s.top),
         ...(unitStart && { unitStart }) } } : {}),
     ...(entry ? { entry: bookLessonKey(entry) } : {}), ...(entry?.part ? { startY: r1(entry.part.top * pages[0].h / pages[0].w) } : {}),

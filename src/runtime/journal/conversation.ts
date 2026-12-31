@@ -7,9 +7,17 @@ import type { Transcript } from '../../brain/transcript.ts';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
-/** HHMM-<序号>,同一天里和现有的不重复(删掉的话题的号可能再用上:它的文件按 <日期>.<job>.* 一起删了) */
+/** HHMM-<序号> */
 export function jobId(d: Date, seq: number): string {
   return `${pad(d.getHours())}${pad(d.getMinutes())}-${seq}`;
+}
+
+/** 同一分钟两台设备先后进课，较早进来的先走，消息条数加一仍可能是另一台正在用的话题。 */
+export function nextJobId(d: Date, messages: readonly Pick<ConversationMessage, 'job'>[]): string {
+  const used = new Set(messages.map(m => m.job));
+  let n = messages.length + 1;
+  while (used.has(jobId(d, n))) n++;
+  return jobId(d, n);
 }
 
 export function emptyIndex(tutor: string, date: string): ConversationIndex {

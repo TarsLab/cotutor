@@ -1,5 +1,5 @@
 /**
- * 数学课本的原页笔迹、写字格。孩子没叫过老师也要能找回，独立于话题存入 book-ink/<原件指纹>/<PDF 页>.json。
+ * 课本的原页笔迹、写字格。孩子没叫过老师也要能找回，独立于话题存入 book-ink/<原件指纹>/<PDF 页>.json。
  * 课里坐标是几张纸连起来的，落盘时减掉页顶。只写动过的纸和格，几节课同时写同一页时保留另一节课追加的笔。
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
 import { withAnswerActivities, withWritingActivities } from '../../memory/textbook-activities.ts';
 import { projectCell } from '../../schema/book-explore-work.ts';
-import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
+import { StoredBookInkSchema, type StoredBookInk, type BookInk, type BookSave, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 import { answerBases, answerGeneration, answerScopes, editAnswer, withAnswerGeneration } from './book-answer.ts';
 import type { AnswerEdit } from '../../schema/book-answer.ts';
 import { receiptCells } from './book-grade-rules.ts';
@@ -100,7 +100,7 @@ function revise(stored: BookInk['ink'], before: BookInk['ink'], after: BookInk['
   return result.concat(after.filter(stroke => !was.has(stroke)));
 }
 
-async function writeChanges(root: string, old: Paper, page: Paper, edit?: AnswerEdit) {
+async function writeChanges(root: string, old: Paper, page: Paper, edit?: AnswerEdit, receipt?: BookSave) {
   const book = page.notebook!, a = old.kid, b = page.kid;
   if (a.ink === b.ink && a.cells === b.cells) return;
   const bases = { ...a.answerBases };
@@ -131,8 +131,17 @@ async function writeChanges(root: string, old: Paper, page: Paper, edit?: Answer
     if (!cells.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
     const save = async () => {
       const generation = cells.length && page.layout === 'math' ? await answerGeneration(root, book.source) : undefined;
-      const scopes = cells.length ? answerScopes(book.source, n, generation) : undefined;
+      const scopes = cells.length && page.layout === 'math' ? answerScopes(book.source, n, generation) : undefined;
       return updateSheet(root, book.source, n, stored => {
+        // 重试时临时话题还在上一笔，但这一页可能已写成。整组跨页擦除也逐页确认。
+        if (receipt) {
+          const previous = stored.recentSaves?.find(r => r.id === receipt.id);
+          if (previous) {
+            if (previous.digest !== receipt.digest) throw Error('原页保存编号与笔迹不符');
+            return false;
+          }
+          stored.recentSaves = [...(stored.recentSaves ?? []), receipt].slice(-8);
+        }
         stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
         for (const key of cells) {
           const value = b.cells?.[key];
@@ -156,7 +165,7 @@ async function writeChanges(root: string, old: Paper, page: Paper, edit?: Answer
     };
     const write = () => withWritingActivities(root, book.source, n, save);
     if (edit && cells.length) await withAnswerGeneration(root, book.source, write);
-    else if (cells.length) await write();
+    else if (cells.length && page.layout === 'math') await write();
     else await save();
   }));
   return edit ? bases : undefined;
@@ -171,7 +180,8 @@ export async function syncBookInk(root: string, before: Lesson, after: Lesson, e
     const kid = { ...p.kid, ...notes, noted: true, rings: [], inkRingIds: undefined, erased: undefined };
     return { ...after, pages: after.pages.map(x => x === p ? { ...p, kid } : x) };
   }
-  const answerBases = await writeChanges(root, old, p, edit);
+  const receipt = after.lastBookSave?.id === before.lastBookSave?.id ? undefined : after.lastBookSave;
+  const answerBases = await writeChanges(root, old, p, edit, receipt);
   if (answerBases) return { ...after, pages: after.pages.map(x => x === p ? { ...p, kid: { ...p.kid, answerBases } } : x) };
   return after;
 }

@@ -147,7 +147,7 @@ export type PageSource =
     title: string;
     /** 铺 PDF 的哪几页 */
     pages: number[];
-    /** 数学课本的笔迹按原件、物理页保存。tops 与 pages 对齐，同一张纸可以从不同目录项进入。 */
+    /** 课本的笔迹按原件、物理页保存。tops 与 pages 对齐，同一张纸可以从不同目录项进入。 */
     notebook?: { source: string; tops: number[]; unitStart?: number };
     /** 目录项的键；旧课记录只有课名、页号。startY 是作品题名距第一页顶的场景坐标。 */
     entry?: string;
@@ -234,6 +234,8 @@ export interface Lesson {
   courseInk?: Record<string, [number, number][][]>;
   /** 课本窗中央的 PDF 物理页码，供首页直接画原页。翻到另一课时清空。 */
   pdfPage?: number;
+  /** 正在等回执的原页操作最多一条。服务重启后重发也能确认，不能把一次撤回做两次。 */
+  lastBookSave?: BookSave;
   /** 开着的白纸条(Strip.key);没开 = null */
   strip: string | null;
   /** 落进来过的那几轮(老师那一节的 job,最近的 LESSON_JOBS_MAX 个):孩子端回到这节课时照它知道哪几节已经在里面,不再落一遍 */
@@ -400,9 +402,13 @@ export const SquareGradeSchema = z.union([
 export const VersionedGradeSchema = z.strictObject({
   version: z.literal(1), bases: AnswerBasesSchema, grade: SquareGradeSchema,
 });
+const BookSaveSchema = z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), digest: z.string().regex(/^[a-f0-9]{64}$/) });
+export type BookSave = z.infer<typeof BookSaveSchema>;
 /** 批改凭据只留在原页文件中。下发的 BookInk 不带判题凭据、识别结果或参考答案。
  * 旧文件里还有孩子写在题下草稿纸上的笔迹，草稿纸已经没有了，这份笔迹原样留在盘上，不下发也不抹掉。 */
 export const StoredBookInkSchema = BookInkSchema.extend({
+  // 原页和课状态分两次写。后一次失败时，允许几台设备穿插补交，不能重复追加已经入册的笔。
+  recentSaves: z.array(BookSaveSchema).optional(),
   answerEdits: z.record(z.string(), AnswerEditSchema).optional(),
   // 当时的帮助和后来重听分开记。旧凭据没有记录，不能推断孩子是直接作答。
   squareHelp: z.record(z.string(), z.enum(SQUARE_HELP)).optional(),
@@ -440,7 +446,7 @@ const Layers = {
   }),
   open: z.array(AskSchema),
 };
-// 数学原页随书保存，不能用课堂临时笔迹的上限截掉较早写的题。
+// 课本原页随书保存，不能用课堂临时笔迹的上限截掉较早写的题。
 const BookLayers = { ...Layers, kid: Layers.kid.extend({
   ink: BookInkSchema.shape.ink,
   inkRingIds: z.array(RingIdSchema.nullable()).optional(),
@@ -457,6 +463,7 @@ export const LessonSchema = z.object({
   viewSpace: PhotoSpaceSchema.optional(),
   courseInk: z.record(z.string(), z.array(StrokeSchema).max(LESSON_INK_MAX)).optional(),
   pdfPage: z.number().int().positive().optional(),
+  lastBookSave: BookSaveSchema.optional(),
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),

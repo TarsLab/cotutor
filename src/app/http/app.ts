@@ -27,6 +27,7 @@ import { enabledBookFiles } from '../textbook-shelf.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookFilm, readFilmCanvas } from './book-film.ts';
 import { proseOutline, type ProseOutline } from '../../schema/book-prose.ts';
+import { bookBoard } from './book-board.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -1014,17 +1015,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const tutor = url.searchParams.get('tutor') ?? '', date = localDate(ctx.now());
       if (!ws.config.tutors[tutor] || url.searchParams.get('date') !== date || !isObj(body) ||
         typeof body.thread !== 'string' || !/^\d{4}-\d+$/.test(body.thread)) return { status: 400, json: { error: 'bad_request' } };
-      const page = lessonPage(await readLesson(ws, tutor, date, body.thread));
-      if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
-      const saved = Boolean(await ctx.runner.boardEvent(tutor, date, body));
-      if (!saved && body.k === 'cell' && isObj(body.edit) && typeof body.id === 'string' &&
-          page.kid.answerBases?.[body.id]?.scope === body.edit.scope) {
-        const ink = await readBookInk(ws.root, page);
-        const base = ink.answerBases?.[body.id];
-        if (base && base.scope === body.edit.scope)
-          return { status: 200, json: { saved, current: { base, strokes: ink.cells[body.id] ?? [] } } };
-      }
-      return { status: 200, json: { saved } };
+      return await bookBoard(ctx, tutor, date, { ...body, thread: body.thread }, url.searchParams.get('save'));
     }
     if (p === '/api/kid/learned') return await learnedRoute(ws, method, url.searchParams, body, ctx.now());
     // 目录预览可取在学册，查学过的课文须绑定孩子打开的课本。
@@ -1192,14 +1183,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           if (!book || !(await bookFile(ws.paths.textbooks, book))) return home;
           lesson = await resumeAnswerInk(ws.root, lesson);
         }
-        return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
+        return lessonPage(lesson) ? { status: 200, json: { lesson: publicLesson(lesson), base: first.base, listen: first.listen } } : home;
       }
       const l = await readLesson(ws, tutor, date, thread);
       if (l.pages.some(p => p.kind === 'courseware')) {
         const state = await courseLesson(ws, tutor, date, thread);
         return { status: 200, json: { lesson: state ? publicLesson(state.lesson) : null } };
       }
-      return { status: 200, json: { lesson: lessonPage(l) ? l : null } };
+      return { status: 200, json: { lesson: lessonPage(l) ? publicLesson(l) : null } };
     }
     // 孩子或老师翻到另一课时单独取这一课的笔迹，避免整册笔迹随目录下发。
     if (p === '/api/kid/textbook/ink' && method === 'GET') {

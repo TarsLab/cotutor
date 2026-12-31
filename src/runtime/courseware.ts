@@ -78,4 +78,4 @@ export async function courseLesson(ws: Workspace, tutor: string, date: string, t
   return { lesson, pages: c.pages };
 }
 
-export function publicLesson({ courseInk: _hidden, ...lesson }: Lesson): Lesson { return lesson; }
+export function publicLesson({ courseInk: _hidden, lastBookSave: _receipt, ...lesson }: Lesson): Lesson { return lesson; }

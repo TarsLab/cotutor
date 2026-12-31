@@ -1061,7 +1061,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     kidLog.offline(off);
     document.body.classList.toggle('offline', off);
     homeAccess();
-    if (off && S.tutor) closeTutor();
+    if (off && S.tutor && !bookInkSave) closeTutor();
   };
 
   // ---- 老师页 ----
@@ -1401,7 +1401,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
-      if (!REEL && p?.notebook && !p.kid.noted) void loadBookInk(p, inkLoad);
+      if (!REEL && p?.notebook && !p.kid.noted) {
+        // 恢复旧笔排在前一课写入之后，也排在这课新笔提交之前。重读时不会再取到正在画的笔。
+        const request = inkLoad;
+        bookBoardQueue = bookBoardQueue.then(() => loadBookInk(p, request));
+      }
     }
     // 老师「看」了别处、翻了页:点字的卡收起来
     const lookKey = (LS.l.look ? LS.l.look.n : 0) + '|' + LS.l.at;
@@ -1495,7 +1499,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const answer = ev.t === 'cell' && lessonPage(before)?.kid.answerBases?.[ev.id];
     if (answer && report && LS.l !== before) {
       // 预排同一格的下一笔。网络重试复用原编号，家庭服务只认实际写入的版本。
-      const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+      const nonce = inkNonce();
       report = { ...report, edit: { version: 1, ...answer, nonce } };
       const kid = lessonPage(LS.l).kid;
       kid.answerBases = { ...kid.answerBases, [ev.id]: { ...answer, revision: answer.revision + 1, parent: nonce } };
@@ -1732,7 +1736,15 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   });
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
   const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#e9e4d7' : '#faf9f4'; };
-  const closeTutor = () => {
+  const closeTutor = async () => {
+    // 写完就按返回时，先留在原页。排队期间又写了新笔也要等，不能提前清理只进门的话题。
+    const visit = tutorVisit;
+    while (bookInkSave) {
+      const hint = setTimeout(() => { if (visit === tutorVisit) toast('正在保存…'); }, 800);
+      await bookInkSave;
+      clearTimeout(hint);
+      if (visit !== tutorVisit) return;
+    }
     const folder = BP.base === 'courseware' && S.tutor?.name;
     cwReset();
     playLeave(); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
@@ -2797,7 +2809,8 @@ __REEL_DOCK_JS__
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
   let bookBoardQueue = Promise.resolve(), bookInkSave = null;
-  // 写格子是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
+  // 局域网 HTTP 也可取随机字节。原笔重送沿用首次编号，不能把丢回执当成没落笔。
+  const inkNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
   // 只确认仍在这节课、这格的最后一笔。冲突时取回家庭原笔，答卷上的草稿留给孩子改画。
   const confirmAnswer = (body, result) => {
     if (!LS.on || REEL || S.thread !== body.thread || LS.l?.at !== body.base) return;
@@ -2816,15 +2829,24 @@ __REEL_DOCK_JS__
     lsShow();
   };
   const postBookBoard = async (url, body) => {
-    for (const delay of body.k === 'cell' ? [0, 250, 750, 1500] : [0]) {
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const ink = ['stroke', 'editInk', 'wipe'].includes(body.k);
+    if (ink) url += '&save=' + inkNonce();
+    // 后续动作依赖这一笔所在的页。原笔、整格和翻页遇到短暂掉线要按序重送，
+    // 过期页等永久拒绝不重试。窗图、听读等临时事件只发一次。
+    const ordered = ink || body.k === 'cell' || body.k === 'open';
+    for (let delay = 250; ; delay = Math.min(8000, delay * 2)) {
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), 12000);
       try {
-        const result = await api('POST', url, body);
+        const result = await api('POST', url, body, { signal: timeout.signal });
+        if (ordered && typeof result?.saved !== 'boolean') throw Error('missing receipt');
         if (body.edit) confirmAnswer(body, result);
         return;
       } catch (e) {
-        if (e.status && e.status < 500 && e.status !== 408 && e.status !== 429) break;
-      }
+        if (!ordered || (body.k === 'open' && body.thread !== S.thread) || (e.status && e.status < 500 && e.status !== 408 && e.status !== 429)) break;
+      } finally { clearTimeout(timer); }
+      if (delay === 2000 && bookInkSave) toast('等家里的电脑连上后，接着保存。');
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
     // 响应丢失时先回读，不能拿本地预测的版本接着交。断线期间保留原草稿。
     if (body.edit && LS.l?.at === body.base && S.thread === body.thread) {
@@ -2841,7 +2863,7 @@ __REEL_DOCK_JS__
     if ((S.gated || LV.ws?.readyState !== 1 || bookInkSave || o.body?.edit) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
       bookBoardQueue = bookBoardQueue.then(() => postBookBoard(url, o.body));
-      if (['stroke', 'editInk', 'cell', 'wipe'].includes(o.body.k)) {
+      if (['stroke', 'editInk', 'cell', 'wipe', 'open'].includes(o.body.k)) {
         const saving = bookInkSave = bookBoardQueue;
         saving.then(() => { if (bookInkSave === saving) bookInkSave = null; });
       }
@@ -4240,7 +4262,7 @@ ${CHOICES_JS}
   /** 服务换了新代码:孩子手上没事时重载,回到原来那位老师。正按着、在打字、在等老师、老师正在念、舞台或发照片屏开着,都先不动 */
   const staleReload = () => {
     if (!stale || document.hidden || REEL) return;
-    if (press || S.pending || S.stage || S.bar !== 'idle' || !mineEl.hidden || psEl.classList.contains('on')) return;
+    if (bookInkSave || press || S.pending || S.stage || S.bar !== 'idle' || !mineEl.hidden || psEl.classList.contains('on')) return;
     location.reload();
   };
   setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(); if (S.gated) gateCheck(); } else loadHome(); }, 5000);

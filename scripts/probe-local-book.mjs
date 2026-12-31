@@ -1,0 +1,137 @@
+/**
+ * 用临时家庭和合成课本检查无 Key 自学。回环和普通域名指向同一个临时端口，
+ * 后者必须真的缺少安全上下文。故意丢一次请求和一次回执，检查最后一笔恰好写一次。
+ * 先 pnpm run build:stage，再设 PLAYWRIGHT_CORE 为本机 playwright-core 包目录并运行本文件。
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { PDFDocument } from '@napi-rs/canvas';
+
+const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const temp = mkdtempSync(join(tmpdir(), 'cotutor-local-book-'));
+process.env.HOME = process.env.USERPROFILE = temp;
+for (const k of Object.keys(process.env)) if (k.startsWith('COTUTOR_')) delete process.env[k];
+const external = [], errors = [], calls = [];
+const fetchLocal = globalThis.fetch;
+globalThis.fetch = (input, ...args) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (url.hostname === '127.0.0.1') return fetchLocal(input, ...args);
+  external.push(url.hostname);
+  return Promise.reject(Error('只允许访问临时服务'));
+};
+
+let server, browser;
+try {
+  const { initWorkspace } = await import('../src/app/cli/init.ts');
+  const { loadWorkspace } = await import('../src/app/workspace.ts');
+  const { createContext, createHandler } = await import('../src/app/http/app.ts');
+  const { bookIndexOf, pages } = await import('../tests/_book.ts');
+  const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
+  const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
+  const { writeZonePages, vaultZonesDir } = await import('../src/memory/textbook-zones.ts');
+  const { QUIET_ARGS } = await import('./_quiet.mjs');
+  const { root } = await initWorkspace({ slug: 'probe', name: '小明', dir: join(temp, 'home') });
+  const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
+  const file = cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
+  writeFileSync(config, JSON.stringify(cfg));
+  const ctx = createContext(loadWorkspace(root));
+  assert.ok(!ctx.ws.sandbox && !ctx.bailian.status().ready);
+
+  const doc = new PDFDocument();
+  for (const pg of pages) {
+    const g = doc.beginPage(pg.w, pg.h);
+    for (const i of pg.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
+    doc.endPage();
+  }
+  const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  const index = { ...bookIndexOf(), sha, file };
+  const cache = join(root, '.cotutor', 'textbooks');
+  mkdirSync(cache, { recursive: true });
+  mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
+  writeFileSync(join(ctx.ws.paths.textbooks, file), pdf);
+  writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
+  await writeZonePages(vaultZonesDir(ctx.ws.paths.textbooks, sha), index, ruleZones(index).filter(p => [2, 3].includes(p.page)), 'workbench');
+  await rememberBook(ctx.ws, file, '小鱼吹泡泡', new Date());
+
+  const handler = createHandler(ctx), saves = [];
+  server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/kid/textbook/board' && url.searchParams.has('save')) {
+      saves.push(url.searchParams.get('save'));
+      if (saves.length === 1) { res.writeHead(503).end(); return; }
+      if (saves.length === 2) res.end = () => res.destroy();
+    }
+    handler(req, res);
+  });
+  server.on('upgrade', (req, socket) => { calls.push(req.url); socket.destroy(); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const local = 'http://127.0.0.1:' + port, lan = 'http://family.test:' + port;
+  ctx.listen = () => ({ https: false, name: lan, ip: local });
+  browser = await chromium.launch({ channel: 'chrome', args: [...QUIET_ARGS, '--no-proxy-server', '--host-resolver-rules=MAP family.test 127.0.0.1'] });
+  for (const [iteration, origin] of [local, lan].entries()) {
+    saves.length = 0;
+    const p = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    p.setDefaultTimeout(10000);
+    p.on('pageerror', e => errors.push(e.message));
+    await p.route('**/*', r => {
+      const url = new URL(r.request().url());
+      if (url.origin === origin) return r.continue();
+      external.push(url.hostname);
+      return r.abort();
+    });
+    await p.addInitScript(() => {
+      window.micRequests = 0;
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { window.micRequests++; throw Error('不应开麦'); };
+    });
+    await p.goto(origin + '/');
+    assert.equal(await p.evaluate(() => isSecureContext), origin === local);
+    await p.locator('#tabs [data-tutor=chinese-tutor]').tap();
+    await p.locator('.pc.front .home-learned').tap();
+    await p.locator('#ln-back').tap();
+    const stage = p.frameLocator('#st-frame');
+    const open = async () => {
+      await p.locator('.pc.front .home-textbook').first().tap();
+      await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+      await stage.locator('.bk-page').first().waitFor();
+    };
+    await open();
+    const lines = stage.locator('.bk-ink path');
+    assert.equal(await lines.count(), iteration);
+    const pen = await p.context().newCDPSession(p);
+    for (let i = 0; i < 12; i++) {
+      await pen.send('Input.dispatchMouseEvent', {
+        type: i === 0 ? 'mousePressed' : i === 11 ? 'mouseReleased' : 'mouseMoved', pointerType: 'pen',
+        button: 'left', buttons: i < 11 ? 1 : 0, clickCount: 1, x: 245 + i * 13, y: 440 + iteration * 70 + i * 4,
+      });
+    }
+    await lines.nth(iteration).waitFor({ state: 'attached' });
+    const leave = p.waitForResponse(r => r.url().includes('/api/kid/leave?'));
+    await p.locator('#st-x').tap();
+    assert.ok((await leave).ok());
+    assert.equal(saves.length, 3);
+    assert.equal(new Set(saves).size, 1);
+    await open();
+    await lines.nth(iteration).waitFor({ state: 'attached' });
+    assert.equal(await lines.count(), iteration + 1);
+    await p.setViewportSize({ width: 768, height: 1024 });
+    await lines.nth(iteration).waitFor({ state: 'visible' });
+    assert.equal(await p.evaluate(() => window.micRequests), 0);
+    const done = p.waitForResponse(r => r.url().includes('/api/kid/leave?'));
+    await p.locator('#st-x').tap();
+    assert.equal((await (await done).json()).gone, true);
+    await p.close();
+    console.log(origin, '进课、保存重试、重进和转屏通过');
+  }
+  assert.deepEqual({ calls, external, errors }, { calls: [], external: [], errors: [] });
+} finally {
+  await browser?.close();
+  server?.closeAllConnections();
+  if (server) await new Promise(resolve => server.close(resolve));
+  rmSync(temp, { force: true, recursive: true });
+}

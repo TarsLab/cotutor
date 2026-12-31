@@ -44,6 +44,14 @@ ${TEXTBOOK_BADGE_CSS}
 #textbook-link span { color:var(--dim); font-weight:400; font-size:13px; }
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
 .first-book{padding:20px;background:#fff;border-left:4px solid var(--accent)}.first-book p{margin-top:6px;font-size:14px}
+.first-unit .head{justify-content:space-between}.first-unit .tags{margin-top:5px}
+.first-unit .recent{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center;padding:12px 18px}
+.first-unit .talk{background:var(--warm);border-radius:10px;padding:11px 14px;font-size:15px;line-height:1.6}
+.first-unit .talk h3,.first-unit summary{color:var(--accent);font-size:14px}.first-unit .talk h3{margin-bottom:4px}
+.first-unit details{border-top:1px solid var(--line)}.first-unit summary{padding:11px 18px;cursor:pointer;min-height:44px}
+.first-unit details .line{align-items:flex-start;border-top:1px solid var(--line);font-size:14px}
+.first-unit details .meta{margin-top:6px}.first-unit .key{background:var(--soft);font-size:13px;color:var(--dim)}
+@media(max-width:640px){.first-unit .recent{grid-template-columns:1fr;gap:10px;padding:12px}.first-unit summary{padding-inline:12px}.first-unit details .line .grow{min-width:100%}}
 #modalBody .line{padding-inline:0;flex-wrap:wrap}#modalBody .grow{min-width:min(230px,100%)}.resources .actions{max-width:100%}
 .inbox .meta,.resources .meta,.first-book p{line-height:1.6}.resources .head{background:var(--soft)}.resources .line{flex-wrap:wrap}.resources .grow{min-width:min(240px,100%)}
 .chip.active{background:var(--ink);color:#fff}.semester{background:var(--soft);padding-block:8px;font-size:14px}.other .cover{width:36px;height:51px;font-size:9px;padding:3px}.other .actions{gap:10px}.other .meta{margin-bottom:0}.other b{font-size:15px}
@@ -547,6 +555,33 @@ function shelfPage(data) {
     );
   return elements;
 }
+// 只讲实际留下的活动。首课的挑战另计，和下面按课本原题统计的练习记录分开。
+function firstUnitCard(unit) {
+  const heading = h('h2', {}, '第一单元学习小结');
+  if (!unit) return block('card first-unit', block('head', heading), block('line', note('暂时读不到小结，稍后会自动重试。')));
+  const { lessons, challenge, next } = unit;
+  const recent = lessons.filter(l => l.last).sort((a, b) => b.last.localeCompare(a.last))[0];
+  const lesson = l => {
+    const game = l === lessons[0] && challenge.status !== 'new';
+    return block('grow', h('b', {}, l.title),
+      block('tags', l.viewed && chip('看过'), l.guided > 0 && chip('跟着做过 ' + l.guided + ' 题'),
+        game && chip(l.independent ? '独立完成挑战' : l.assisted ? '提示后完成挑战' : '挑战进行中',
+          l.independent ? 'ok' : l.assisted ? 'warm' : ''),
+        !l.last && note('暂无记录')),
+      game && block('meta', '挑战「' + challenge.title + '」 · ' + challenge.recall));
+  };
+  const details = h('details', { 'data-section':'first-unit' },
+    h('summary', {}, '逐课看记录和提问'),
+    ...lessons.map(l => block('line', lesson(l), block('grow', l.ask))),
+    block('line key', '打开动景或听完朗读记为「看过」。跟学只记做完的题，重复不累加。第一课的挑战按最好的一轮记录，没用提示就完成的记为独立完成。'));
+  return block('card first-unit',
+    block('head', heading, recent && note('最近活动 ' + when(recent.last))),
+    recent ? block('recent', lesson(recent),
+      block('talk', h('h3', {}, '和孩子聊一聊'), h('p', {}, recent.ask),
+        next && block('meta', '接下来可以读《' + next + '》')))
+      : block('line', '还没有学习记录。先读《' + lessons[0].title + '》吧。'),
+    details);
+}
 // 一次只读这本的作答摘要，详情页的定时刷新不能反复核对整本讲稿。
 async function showPractice(book) {
   const status = h('p', { role:'status' }, '正在读练习记录…');
@@ -690,6 +725,7 @@ function resultPage(b) {
       )
     )
   ];
+  if (b.firstUnit !== undefined) els.push(firstUnitCard(b.firstUnit));
   els.push(resourceCard(b));
   if (b.practice) els.push(block('card', fileLine('孩子的练习', b.learned || '查看每道题练过的部分和需要一起看的地方。', btn('查看练习记录', () => showPractice(b)))));
   const report = b.reportHtml && card('助手的报告', linkedReport(b));

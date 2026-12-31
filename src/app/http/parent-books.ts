@@ -1,6 +1,6 @@
 /**
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
- * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
+ * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果。只在单册详情读语文第一单元学习小结。
  * GET /api/parent/books/guide-status?file&generation：课本详情单独核对本代数学题稿和随稿录音，不随书架轮询。
  * GET /api/parent/books/practice?file：按题查看已动笔、已核对和待一起看的数量。只在家长点开时读。
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
@@ -21,6 +21,7 @@ import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-inst
 import { rollbackStatus } from '../../memory/textbook-update.ts';
 import { bookPreview, guidePreview, guideReadPreview } from './book-preview.ts';
 import { parentPractice } from './parent-practice.ts';
+import { firstUnitAvailable, firstUnitSummary } from '../../runtime/journal/first-unit.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -191,10 +192,13 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   else if (working && lessons.length) state = activityAt && now.getTime() - Date.parse(activityAt) > 3600_000 ? 'stalled' : 'working';
   const health = bookHealth(index);
   const source = index.sha256;
+  // 小结读不到时单独提示，不能误报为没有学习记录，也不影响家长管理这本书。
+  const firstUnit = withReport && source && firstUnitAvailable(source)
+    ? await firstUnitSummary(ws.root, source).catch(() => null) : undefined;
   const gradeAudio = withReport && source ? await gradeAudioState(ws, source).catch(() => null) : null;
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
-  return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio,
+  return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio, firstUnit,
     knownTitle: knownBook(source),
     layout: index.layout, generation: generationId(index),
     practice: index.layout === 'math' || index.layout === 'prose',

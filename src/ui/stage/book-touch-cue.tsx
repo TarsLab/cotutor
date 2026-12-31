@@ -18,7 +18,7 @@ export const TouchHand = () => <g className="bk-touch-finger">
   <rect x="0" y="42" width="28" height="9" rx="3.5" fill="#ffbc42" stroke="#183e51" strokeWidth="2.8"/>
 </g>;
 
-export function TouchCue(props: Gesture) {
+export function TouchCue(props: Gesture & { ring?: boolean }) {
   const { gesture, from: [x, y] } = props;
   const [end, bottom] = gesture === 'tap' ? [x, y] : props.to;
   const rise = gesture === 'tap' ? 0 : props.rise ?? 0;
@@ -42,6 +42,16 @@ export function TouchCue(props: Gesture) {
   const angle = Math.atan2(dy + 4 * rise, dx) * 180 / Math.PI;
   // 折算成当前 SVG 坐标。短距离也要让孩子看得出起点和箭尖分开。
   const u = gesture === 'tap' ? unit : Math.min(unit, Math.hypot(dx, dy) / 32);
+  // 动景里孩子要先看清手指下面的数和运算符号。空心圈跟随卡片缩放，只改变提示，不改变命中区。
+  if (gesture === 'tap' && props.ring) {
+    return <g ref={ref} className="bk-touch-cue" data-gesture={gesture} aria-hidden="true" fill="none">
+      <circle cx={x} cy={y} r="23" stroke="white" strokeWidth="8"/>
+      <circle className="bk-touch-origin" cx={x} cy={y} r="23" stroke="#e45b0b" strokeWidth="4.5"/>
+      <g transform={`translate(${x} ${y})`}>
+        <circle className="bk-touch-pulse" r="25" stroke="#e45b0b" strokeWidth="3"/>
+      </g>
+    </g>;
+  }
   // 数轴的相邻刻度在小屏上只隔三十多像素。掌心留在已经走过的一侧，空出下一跳和刻度数。
   const mirror = rise ? dx > 0 : dx < 0;
   const motion = { '--touch-dx': dx + 'px', '--touch-dy': dy + 'px', '--touch-rise': rise + 'px' } as CSSProperties;

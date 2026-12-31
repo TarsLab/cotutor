@@ -57,11 +57,13 @@ export function watchGesture(cancel: () => void) {
 }
 
 // 点按默认立即落定。只有明确提供时长的教具才在松手后走完这一拍，不能用题稿拖长等待。
+export function tapDuration(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 1000 ? value : 0;
+}
+
 export function landingDuration(tap: boolean, tapMotionMs: unknown, reduced: boolean) {
   if (reduced) return 0;
-  if (!tap) return 180;
-  return typeof tapMotionMs === 'number' && Number.isInteger(tapMotionMs) && tapMotionMs > 0 && tapMotionMs <= 1000
-    ? tapMotionMs : 0;
+  return tap ? tapDuration(tapMotionMs) : 180;
 }
 
 export function useGuideGesture(action: Action | undefined, area: GuideArea | undefined,

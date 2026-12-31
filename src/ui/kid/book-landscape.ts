@@ -338,6 +338,7 @@ export const LANDSCAPE_JS = String.raw`
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
       'cosmos', 'seasons', 'schoolyard', 'willow', 'springswifts', 'peachducks', 'plumfield', 'thatched', 'mulberry',
       'frogpond', 'flowerschool', 'mooncourt',
+      'calfmeadow', 'mistmoor', 'palacewillow', 'starloom',
       'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
       'tide', 'xilin', 'creeper', 'yihe',
       'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart',

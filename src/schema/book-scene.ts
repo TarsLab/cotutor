@@ -1133,7 +1133,7 @@ const gecko = z.strictObject({
 }).refine(({art:a}) => inOrder(0,a.wall,a.bite,a.break,a.lost,a.bank,a.fish,a.paddle,a.tree,a.ox,.5,a.fly,a.roof,a.swallow,a.steer,a.sad,a.mother,a.turn,a.tail,1),
   '挣脱、拨水、赶蝇、掌握方向、转身看到新尾巴分别卡在原句');
 
-// 首课的原图图集和朗读切分都与印次绑定。合篇的时标不能跨入下一首。
+// 第一单元的原图图集和朗读切分都与印次绑定。合篇的时标不能跨入下一首。
 function opening<K extends string>(renderer: K, width: number, height: number, marks: number) {
   return z.strictObject({
     renderer: z.literal(renderer), ...controls, sound,
@@ -1171,6 +1171,8 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   opening('willow', 727, 1016, 6), opening('springswifts', 215, 217, 6), opening('peachducks', 717, 335, 6),
   opening('plumfield', 367, 336, 6), opening('thatched', 367, 336, 10), opening('mulberry', 715, 250, 6),
   opening('frogpond', 713, 947, 8), opening('flowerschool', 754, 1060, 34), opening('mooncourt', 558, 191, 6),
+  opening('calfmeadow', 465, 648, 10), opening('mistmoor', 630, 516, 6),
+  opening('palacewillow', 697, 256, 6), opening('starloom', 697, 256, 12),
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

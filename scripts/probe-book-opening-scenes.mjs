@@ -342,10 +342,14 @@ try {
         await lesson(browser,service,pdf,entry,[row]);
         selected.delete(row.design.renderer);
       }
-      const first = lessons.find(l=>l.no==='1');
-      const group = lessons.filter(l=>l.parent===first.title && l.pages[0]<=first.pages[1])
-        .map(l=>rows.find(s=>s.entry===bookLessonKey(l)));
-      if (group[0] && group[1]) await lesson(browser,service,pdf,first,group.slice(0,group.includes(undefined)?group.indexOf(undefined):group.length));
+      const unitPages = new Set(units[0].content.pages.map(p=>p.page));
+      for (const parent of lessons.filter(l=>l.no && unitPages.has(l.pages[0]))) {
+        const group = lessons.filter(l=>l.parent===parent.title && l.pages[0]>=parent.pages[0] && l.pages[0]<=parent.pages[1])
+          .map(l=>rows.find(s=>s.entry===bookLessonKey(l)));
+        const gap = group.indexOf(undefined);
+        const prefix = gap<0 ? group : group.slice(0,gap);
+        if (prefix.length>=2) await lesson(browser,service,pdf,parent,prefix);
+      }
     } finally { await service.close(); }
   }
   assert.deepEqual([...selected],[],'指定的画法尚未登记');

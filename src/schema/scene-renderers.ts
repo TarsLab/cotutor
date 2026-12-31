@@ -8,6 +8,7 @@ export const openingRenderers = {
   cosmos: true, seasons: true, schoolyard: true, willow: true, springswifts: true,
   peachducks: true, plumfield: true, thatched: true, mulberry: true,
   frogpond: true, flowerschool: true, mooncourt: true,
+  calfmeadow: true, mistmoor: true, palacewillow: true, starloom: true,
 } as const;
 export const animationRenderers: Record<AnimationRenderer, true> = {
   afterrain: true, amber: true, apricot: true, avenue: true, bamboodoll: true, birch: true,

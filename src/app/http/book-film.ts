@@ -29,11 +29,14 @@ const fifthSpring: Bindings = {
   gondola:'威尼斯的小艇@99', honeybee:'祖父的园子@9', racehorse:'田忌赛马@90', oxbow:'村晚@8',
 };
 const sixthAutumn: Bindings = {
+  mistmoor:'宿建德江@13',
   lilac:'丁香结@10', nightpath:'西江月·夜行黄沙道中@14', palace:'故宫博物院@45', planet:'只有一个地球@87',
   fieldgate:'书湖阴先生壁@97', gears:'表里的生物@105', melon:'少年闰土@115', reflections:'好的故事@119',
   grassland:'草原@7', lakesquall:'六月二十七日望湖楼醉书@13', bamboodoll:'竹节人@37', draftmark:'曹冲称象@104',
 };
 const sixthSpring: Bindings = {
+  palacewillow:'寒食@16',
+  starloom:'迢迢牵牛星@16',
   mooncourt:'十五夜望月@17',
   newyear:'北京的春节@7', porridge:'腊八粥@13', shipwreck:'鲁滨逊漂流记（节选）@25', sunday:'那个星期天@51',
   rockbamboo:'竹石@64', homeward:'采薇（节选）@116', fishers:'江上渔者@120', apricot:'游园不值@122',
@@ -64,6 +67,7 @@ const fifthAutumn: Bindings = {
   tunnel:'冀中的地道战@19', speed:'什么比猎豹的速度更快@27', solar:'太阳@71', sewing:'慈母情深@81',
 };
 const fourthAutumn: Bindings = {
+  calfmeadow:'花牛歌@13',
   tide:'观潮@7', xilin:'题西林壁@39', creeper:'爬山虎的脚@41', yihe:'颐和园@82',
   stargaze:'繁星@10', egrets:'秋晚的江上@12', echo:'夜间飞行的秘密@24', burrow:'蟋蟀的住宅@44',
   pangu:'盘古开天地@53', jingwei:'精卫填海@55', sparrow:'麻雀@67', rampart:'长城@79',

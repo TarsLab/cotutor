@@ -39,6 +39,10 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   frogpond:[{ top:82, bottom:1414, anchor:930, below:[300,1210] }],
   flowerschool:[{ bottom:1414, anchor:698 }],
   mooncourt:[{ bottom:544, anchor:260, avoid:(x,y) => x > 612 && y > 263 }],
+  calfmeadow:[{ top:76, bottom:1046, anchor:d => 360 + 405*d }],
+  mistmoor:[{ bottom:669, anchor:337, avoid:(x,y) => y < 177 || x > 592 && y > 457 }],
+  palacewillow:[{ top:82, bottom:644, anchor:347, avoid:(x,y) => x > 652 && y > 235 }],
+  starloom:[{ top:646, bottom:1414, anchor:1020, avoid:(x,y) => x > 652 && y > 788 && y < 1260 }],
   // 五下第一批
   gondola:[
     { anchor:688, below:[418,1309], avoid:(x,local) => x < 652 && local > 1175, fold:(_local,lower) => 1-ease(968,1212,lower) },

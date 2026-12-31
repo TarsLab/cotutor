@@ -1,7 +1,7 @@
 /**
- * 百炼(src/app/machine/bailian.ts):孩子端要它才打得开,家长端配。
+ * 百炼(src/app/machine/bailian.ts):家长端可选开启 AI 老师，不影响本地自学。
  * 只认 ~/.config/cotutor/ 的文件(环境变量不看)、配的接口(先试连,通了才存;Token Plan 的 key、坏的业务空间 id 不收;没设 PIN 时别的设备不让配)、
- * 孩子端首页与家长记录带 ready、假端点当配好了、doctor 的 bailian 是必需项、token-plan 那条只在有文件(或还 export 着旧环境变量)时出。
+ * 孩子端首页与家长记录带 ready、假端点当配好了、doctor 只有 --live 才要求百炼、token-plan 那条只在有文件(或还 export 着旧环境变量)时出。
  */
 import { mkdtempSync, readFileSync, realpathSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,10 +89,23 @@ try {
   // ---- doctor ----
   const d1 = await doctorWorkspace(root, { probeEnv: false, env });
   const c1 = d1.checks.find((c) => c.name === 'bailian');
-  check('doctor:配了 → bailian 绿、必需', c1?.ok === true && c1.required === true && c1.detail.includes('…0123'), JSON.stringify(c1));
+  check('doctor:已配百炼只报告状态', c1?.ok === true && !c1.required && !c1.inactive && c1.detail.includes('…0123'), JSON.stringify(c1));
   const d0 = await doctorWorkspace(root, { probeEnv: false, env: { HOME: join(home, 'nobody') } });
   const c0 = d0.checks.find((c) => c.name === 'bailian');
-  check('doctor:没配 → bailian 红、必需、说去家长端配', c0?.ok === false && c0.required === true && /家长端/.test(c0.fix ?? ''), JSON.stringify(c0));
+  check('doctor:没配不阻断自学', d0.ok && c0?.ok === false && !c0.required && c0.inactive && /本地课本/.test(c0.detail), JSON.stringify(c0));
+  const live = await doctorWorkspace(root, { probeEnv: false, live: true, env: { HOME: join(home, 'nobody') } });
+  check('doctor --live:没配明确失败，不能报已接通', !live.ok && live.checks.some(c => c.name === 'bailian' && c.required && !c.ok && !c.inactive && c.human && c.fix?.includes('家长端')));
+  const { startFakeRealtime } = await import('./_fake-realtime.ts');
+  const { startFakeTts } = await import('./_fake-tts.ts');
+  const realtime = await startFakeRealtime(), tts = await startFakeTts();
+  try {
+    const test = { HOME: join(home, 'nobody'), COTUTOR_LIVE_ENDPOINT: realtime.endpoint, COTUTOR_TTS_ENDPOINT: tts.url };
+    await doctorWorkspace(root, { probeEnv: false, env: test });
+    check('普通检查不会连老师或合成', realtime.conns.length === 0 && tts.requests.length === 0);
+    const result = await doctorWorkspace(root, { probeEnv: false, live: true, env: test });
+    check('显式 --live 实际试连和合成', result.ok && result.checks.some(c => c.name === 'live.bailian' && c.ok && c.required) &&
+      result.checks.some(c => c.name === 'live.tts' && c.ok) && realtime.conns.length === 1 && tts.requests.length === 1);
+  } finally { realtime.close(); await tts.close(); }
   check('doctor:没有 token-plan.json → 不提 Token Plan', !d1.checks.some((c) => c.name === 'token-plan'));
   const stale = await doctorWorkspace(root, { probeEnv: false, env: { HOME: join(home, 'nobody'), DASHSCOPE_API_KEY: 'sk-old', QWENCLOUD_TOKEN_PLAN_API_KEY: 'sk-sp-old' } });
   check('doctor:shell 里还 export 着旧的 → 说不读了、Token Plan 写进文件', /DASHSCOPE_API_KEY 已经不读了/.test(stale.checks.find((c) => c.name === 'bailian')?.detail ?? '') && /token-plan\.json/.test(stale.checks.find((c) => c.name === 'token-plan')?.fix ?? ''), JSON.stringify(stale.checks.filter((c) => /bailian|token-plan/.test(c.name))));

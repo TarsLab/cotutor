@@ -266,7 +266,7 @@ export async function main(argv: string[]): Promise<void> {
         if (flags.fix === true) {
           const { runArgv, runFixes } = await import('./doctor-fix.ts');
           const r = await runFixes({ doctor: () => doctorWorkspace(workspace, {}), run: runArgv, print: (l) => process.stdout.write(`${l}\n`) });
-          const left = r.checks.filter((c) => !c.ok);
+          const left = r.checks.filter((c) => !c.ok && !c.inactive);
           const manual = left.filter((c) => c.human);
           const stuck = left.filter((c) => c.cmd);
           if (manual.length) {
@@ -282,8 +282,8 @@ export async function main(argv: string[]): Promise<void> {
         if (json) process.stdout.write(`${JSON.stringify(redactDeep(r), null, 2)}\n`);
         else {
           for (const c of r.checks) {
-            process.stdout.write(`${c.ok ? '✓' : c.required ? '✗' : '!'} ${c.name.padEnd(28)} ${c.detail}\n`);
-            if (!c.ok && c.fix) process.stdout.write(`    修复:${c.fix}\n`);
+            process.stdout.write(`${c.ok ? '✓' : c.inactive ? '·' : c.required ? '✗' : '!'} ${c.name.padEnd(28)} ${c.inactive ? '可选 · ' : ''}${c.detail}\n`);
+            if (!c.ok && !c.inactive && c.fix) process.stdout.write(`    修复:${c.fix}\n`);
           }
           process.stdout.write(r.ok ? '体检通过\n' : '体检不过(✗ 是必需项)\n');
         }
@@ -326,7 +326,7 @@ export async function main(argv: string[]): Promise<void> {
         if (r.ws.sandbox) process.stdout.write(`  试用:从 ${redactHome(r.ws.sandbox.from)} 分出来,对话、照片、vault 的写入都留在这里,不进孩子的记录;--sandbox --fresh 重新分\n`);
         for (const note of r.notes) process.stdout.write(`  ${note}\n`);
         for (const w of r.warnings) process.stdout.write(`  ! ${w}\n`);
-        if (!r.https) process.stdout.write('  ! HTTP:平板、手机上按住说话要 HTTPS;cotutor cert 建证书后重启即走 HTTPS\n');
+        if (!r.https) process.stdout.write('  HTTP 自学请用可信家庭网络。平板语音通话需要 HTTPS。\n');
         // 只给家长端一个入口:孩子的平板扫码、排首页、记录都在里面,工作台从它的右上角进
         printOpen('家长端', r.parentPage, '在这台电脑上打开:孩子的平板扫码、排首页、看记录都在里面;--open 顺手打开', wantsOpen(flags));
         return;
@@ -335,8 +335,10 @@ export async function main(argv: string[]): Promise<void> {
         // 不用记端口:读 cotutor.json 打开家长端;--sandbox 开试用的那个(上面已经换了 workspace),--print 只打印不开
         const ws = loadWorkspace(workspace);
         const port = ws.config.server.port;
-        const page = siteUrl(httpsFiles(ws) ? 'https' : 'http', 'localhost', port, '/parent/home');
-        const running = Boolean(await probeHealth(port));
+        // 刚签证书未重启、或 serve --http 时，磁盘配置与正在运行的服务可能不同。
+        const health = await probeHealth(port);
+        const page = siteUrl(health?.scheme ?? (httpsFiles(ws) ? 'https' : 'http'), 'localhost', port, '/parent/home');
+        const running = Boolean(health);
         if (json) process.stdout.write(`${JSON.stringify({ url: page, running }, null, 2)}\n`);
         else if (running) process.stdout.write(`${page}\n`);
         else process.stderr.write(`${page} 没在跑(端口 ${port}):${ws.sandbox ? 'cotutor serve --sandbox 起试用的' : 'cotutor service start,或在终端里 cotutor serve'}\n`);
@@ -389,7 +391,7 @@ export async function main(argv: string[]): Promise<void> {
         const root = ws.root;
         const port = ws.config.server.port;
         const scheme = httpsFiles(ws) ? 'https' : 'http';
-        const parentPage = siteUrl(scheme, 'localhost', port, '/parent/home');
+        const parentPage = (h: Health | null) => siteUrl(h?.scheme ?? scheme, 'localhost', port, '/parent/home');
         const when = (iso: string): string => { const d = new Date(iso); const ago = Math.round((Date.now() - d.getTime()) / 60_000); return `${localDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}(${ago < 60 ? `${ago} 分钟` : ago < 2880 ? `${Math.round(ago / 60)} 小时` : `${Math.round(ago / 1440)} 天`}前)`; };
         // 后台读不到 vault(macOS 拦着后台进程读「文稿」、iCloud 云盘)、版本对不上:装完、起完、看状态都提
         const notes = (h: Health | null): string[] => {
@@ -439,7 +441,7 @@ export async function main(argv: string[]): Promise<void> {
           if (tray === 'started' || tray === 'later') process.stdout.write(`  ${platform === 'darwin' ? '菜单栏' : '任务栏'}多了 cotutor 图标:不用开终端就能看状态、打开家长端${tray === 'later' ? '(这个会话里没起来,下次登录出现)' : platform === 'win32' ? '(新图标先收在右下角的 ^ 里)' : ''};不要它:cotutor tray off\n`);
           else if (tray === 'failed') process.stdout.write('  ! 图标没装上,服务不受影响;cotutor tray on 再试\n');
           const opening = opensAfterInstall({ firstTime: !had, open: wantsOpen(flags), noOpen: flags['no-open'] === true, platform, env: process.env });
-          if (h) { printOpen('家长端', parentPage, `${opening ? '刚帮你打开了:' : ''}孩子的平板扫码、排首页、看记录都在里面`, opening); for (const n of notes(h)) process.stdout.write(`${n}\n`); }
+          if (h) { printOpen('家长端', parentPage(h), `${opening ? '刚帮你打开了:' : ''}选年级、放课本，再用孩子的平板扫码`, opening); for (const n of notes(h)) process.stdout.write(`${n}\n`); }
           else { process.stdout.write(`! 装上了,但 20 秒内没答应(端口 ${port})。cotutor service logs 看看:\n`); await tellLog(r.spec.logDir); process.exitCode = 1; }
           return;
         }
@@ -470,7 +472,7 @@ export async function main(argv: string[]): Promise<void> {
           const holder = st.health ? null : await portHolder(host, port);
           // 地址按实际走的协议算:签了证书还没重起时仍是 http
           const served = st.health?.scheme ?? scheme;
-          const page = siteUrl(served, 'localhost', port, '/parent/home');
+          const page = parentPage(st.health);
           if (json) {
             // 一次答清「装好没有」(INSTALL.md 靠它):服务、平板地址、证书、百炼、图标、版本
             const name = localName();

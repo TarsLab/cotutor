@@ -95,11 +95,21 @@ try {
   const dir = process.env.HOME!;
   const init = await run(['init', 'ming', '--name', '小明', '--grade', '2', '--dir', join(dir, 'ming')]);
   check('init --grade 2 建得起来', init.code === 0 && init.out.includes('cotutor init →') && existsSync(join(dir, 'ming', 'cotutor.json')), init.err || init.out.slice(0, 300));
+  // 空书架，家里还没填任何模型凭据。去掉测试注入的假端点，否则试连会走替身。
+  delete process.env.COTUTOR_LIVE_ENDPOINT;
+  delete process.env.COTUTOR_TTS_ENDPOINT;
+  const ws = join(dir, 'ming');
+  const ordinary = await run(['doctor', '--workspace', ws]);
+  check('自学家庭普通检查通过，凭据和证书只作可选说明', ordinary.code === 0 && ordinary.out.includes('体检通过') &&
+    ['bailian', 'https', 'tts'].every(name => ordinary.out.includes('· ' + name + ' ')) && ordinary.out.includes('已有录音'), ordinary.err || ordinary.out);
+  const live = await run(['doctor', '--workspace', ws, '--live', '--json']);
+  const checks = JSON.parse(live.out);
+  check('显式检查实时老师时，缺少百炼凭据以 1 退出', live.code === 1 && !checks.ok &&
+    checks.checks.some((c: { name: string; required: boolean; ok: boolean }) => c.name === 'bailian' && c.required && !c.ok));
   const badGrade = await run(['init', 'ming', '--grade', '9', '--dir', join(dir, 'x')]);
   check('init --grade 9 报用法错误', badGrade.code === 2 && badGrade.err.includes('--grade 要是 1–6 的整数'), badGrade.err);
 
   // ---- update / refresh / reset:「升级」只有 update 一条;upgrade 是旧名,不进帮助但一直认 ----
-  const ws = join(dir, 'ming');
   const vaultFile = join(dir, 'ming-vault', '第二份.md');
   writeFileSync(vaultFile, '---\ncotutor: profile\n---\n测试正文不应出现在报告里\n');
   const vaultRun = (...args: string[]) => run(['vault', 'check', ...args, '--workspace', ws]);

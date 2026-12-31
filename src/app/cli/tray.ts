@@ -113,8 +113,7 @@ export function issuesOf(p: TrayProbe, o: { platform: NodeJS.Platform; version: 
   if (h.configError) out.push({ text: 'cotutor.json 写坏了:改的没生效', fix: { kind: 'open', target: p.root } });
   if (h.vault === 'denied') out.push(o.platform === 'darwin' ? { text: '读不到 vault:要给 node 开磁盘权限', fix: { kind: 'open', target: MAC_FULL_DISK } } : { text: '读不到 vault:看看这个目录的权限', fix: { kind: 'open', target: p.vault } });
   else if (h.vault === 'missing') out.push({ text: 'vault 不在了:看看 cotutor.json 的 paths.vault', fix: { kind: 'open', target: p.root } });
-  if (h.bailian === false) out.push({ text: '还没填百炼:老师们到不了', fix: { kind: 'open', target: url } });
-  else if (h.bailianTrouble) out.push({ text: h.bailianTrouble.message, fix: { kind: 'open', target: url } });
+  if (h.bailian !== false && h.bailianTrouble) out.push({ text: h.bailianTrouble.message, fix: { kind: 'open', target: url } });
   if (h.version && h.version !== o.version) out.push({ text: `在跑的是 ${h.version},装的是 ${o.version}:重启一下`, fix: { kind: 'restart' } });
   return out;
 }

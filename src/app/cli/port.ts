@@ -70,7 +70,7 @@ export async function choosePort(taken: Iterable<number>, probe: (port: number) 
 export function choiceNote(c: PortChoice): string {
   const WHY = { busy: '被占着', denied: '这个系统不让普通用户用', taken: '留给了另一个孩子', free: '' };
   const first = c.skipped[0];
-  const head = c.port === 443 ? '端口 443,地址里不用写端口' : `端口 ${c.port}${first ? `(${first.port} ${WHY[first.why]})` : ''}`;
+  const head = c.port === 443 ? '端口 443，HTTP 地址要带 :443，HTTPS 地址不用写端口' : `端口 ${c.port}${first ? `(${first.port} ${WHY[first.why]})` : ''}`;
   return `${head};选定了就不再变,改了平板要重新扫码`;
 }
 

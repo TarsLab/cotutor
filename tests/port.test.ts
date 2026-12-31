@@ -1,6 +1,6 @@
 /**
  * 端口的规矩(src/app/cli/port.ts):init 选一次写进 cotutor.json,以后不变;运行时被占只报错。
- * 选端口、被占的判断、谁占着、绑不上时那句话、地址里不写 443、电脑名从哪来、cotutor open、doctor 的那一项。
+ * 选端口、被占的判断、谁占着、绑不上时那句话、HTTP 与 HTTPS 地址、电脑名从哪来、cotutor open、doctor 的那一项。
  */
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ check('sandbox 是 +1;65535 没有 +1 就 -1', sandboxPort(443) === 444 && sandb
 
 const fresh = await choosePort([], allFree);
 check('都空着:443', fresh.port === 443 && fresh.skipped.length === 0, JSON.stringify(fresh));
-check('443 的说明:地址里不用写端口,选定不变', choiceNote(fresh).includes('不用写端口') && choiceNote(fresh).includes('不再变'), choiceNote(fresh));
+check('443 只有 HTTPS 才能省略端口，选定不变', /HTTP .*:443.*HTTPS .*不用写端口/.test(choiceNote(fresh)) && choiceNote(fresh).includes('不再变'), choiceNote(fresh));
 
 const linux = await choosePort([], async (p) => (p < 1024 ? 'denied' : 'free'));
 check('系统不让绑 443(Linux):自己落到 8443,说得出为什么', linux.port === 8443 && linux.skipped[0].why === 'denied' && choiceNote(linux).includes('8443') && choiceNote(linux).includes('不让'), choiceNote(linux));
@@ -126,6 +126,8 @@ check('http 的 443 要写,http 的 80 不写', siteUrl('http', 'localhost', 443
 const info = listenInfo(true, 443);
 check('扫码页的两条:443 都不写端口', info.name.endsWith('.local/') && !info.name.includes(':443') && (info.ip === null || !info.ip.includes(':443')), JSON.stringify(info));
 check('扫码页的两条:8443 都写', listenInfo(true, 8443).name.endsWith(':8443/'));
+const plain = listenInfo(false, 443);
+check('普通 HTTP 扫码必须保留 :443', plain.name.startsWith('http://') && plain.name.endsWith(':443/') && (!plain.ip || plain.ip.endsWith(':443/')));
 
 // ---- 电脑名 ----
 check('macOS:读本地主机名,不看 os.hostname', computerName('darwin', () => 'ae86s-Mac\n', 'dhcp-10-0-0-9.lan') === 'ae86s-Mac');
@@ -185,10 +187,17 @@ const cli = (args: string[]): Promise<{ code: number; out: string; err: string }
   check('doctor:端口空着', free.checks.find((c) => c.name === 'server.port')?.ok === true, JSON.stringify(free.checks.find((c) => c.name === 'server.port')));
 
   const r = await serveWorkspace({ workspace: root, http: true, awake: false });
+  check('自学启动不把未配百炼、合成和证书当故障', !r.warnings.some(line => /^(bailian|tts|https):/.test(line)), JSON.stringify(r.warnings));
+  // 服务已启动，此时家长配上了证书但还没重启。
+  const file = join(root, 'cotutor.json'), config = readConfig(root);
+  const cert = join(import.meta.dirname, 'fixtures', 'tls', 'cert.pem');
+  const key = join(import.meta.dirname, 'fixtures', 'tls', 'key.pem');
+  writeFileSync(file, JSON.stringify({ ...config, server: { port, https: { cert, key } } }));
   const on = await cli(['open', '--workspace', root, '--print']);
-  check('在跑:打印家长端地址,以 0 退', on.code === 0 && on.out.trim() === `http://localhost:${port}/parent/home`, JSON.stringify(on));
+  check('证书已配但服务仍是 HTTP，open 用正在运行的协议', on.code === 0 && on.out.trim() === `http://localhost:${port}/parent/home`, JSON.stringify(on));
   const onJson = await cli(['open', '--workspace', root, '--json']);
-  check('--json:在跑', onJson.code === 0 && JSON.parse(onJson.out).running === true, onJson.out);
+  check('--json:与 open 输出一致', onJson.code === 0 && JSON.parse(onJson.out).running === true && JSON.parse(onJson.out).url === on.out.trim(), onJson.out);
+  writeFileSync(file, JSON.stringify(config));
   const up = await doctorWorkspace(root);
   check('doctor:cotutor 自己在答应,不算被占', up.checks.find((c) => c.name === 'server.port')?.ok === true && (up.checks.find((c) => c.name === 'server.port')?.detail ?? '').includes('cotutor 在答应'));
   await new Promise<void>((resolve) => r.server.close(() => resolve()));

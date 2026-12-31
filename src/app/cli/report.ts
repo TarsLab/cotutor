@@ -110,7 +110,7 @@ export async function buildReport(ws: Workspace, o: ReportOptions): Promise<stri
   ]);
 
   const doc = await doctorWorkspace(ws.root, { probeEnv: true, firewall: false, now, env }).catch(() => null);
-  section('体检没过的', doc ? doc.checks.filter((c) => !c.ok).map((c) => `${c.required ? '必需' : '建议'} ${c.name}:${cut(c.detail, 140)}`) : ['体检没跑成']);
+  section('体检没过的', doc ? doc.checks.filter((c) => !c.ok && !c.inactive).map((c) => `${c.required ? '必需' : '建议'} ${c.name}:${cut(c.detail, 140)}`) : ['体检没跑成']);
 
   const backups = await listBackups(ws.root).catch(() => []);
   section('备份', backups[0] ? [`最近一份 ${backups[0].at}(${backups[0].why}),共 ${backups.length} 份`] : ['还没有']);

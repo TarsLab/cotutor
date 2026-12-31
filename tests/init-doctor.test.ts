@@ -8,7 +8,7 @@ const PACKAGE_SKILLS_DIR = join(import.meta.dirname, '..', 'skills');
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-init-home-')));
 process.env.HOME = home;
-// 这台电脑配好了百炼(没配时 doctor 的 bailian 是红的必需项)
+// 已配百炼与自学家庭都要验。这里只测配置，不连接模型。
 mkdirSync(join(home, '.config', 'cotutor'), { recursive: true });
 writeFileSync(join(home, '.config', 'cotutor', 'bailian.json'), JSON.stringify({ apiKey: 'sk-test0000000000000000', workspaceId: 'llm-test' }));
 delete process.env.COTUTOR_WORKSPACE;
@@ -23,6 +23,7 @@ try {
   const ws = join(home, 'cotutor', 'ming');
   const vault = join(home, 'cotutor', 'ming-vault');
   check('缺省建在 ~/cotutor/<slug>', r1.root === ws && existsSync(ws), r1.root);
+  check('首次先指引放书扫码，自学无需百炼', r1.suggestions.some(s => /年级.*课本 PDF.*扫码.*HTTP.*无需百炼/.test(s)));
   check('vault 和 workspace 分开(2026-11-09):缺省建在旁边的 <slug>-vault,paths.vault 写成 ~/…;档案、参考在 vault 里,不在 workspace 根', existsSync(join(vault, '孩子.md')) && existsSync(join(vault, '参考', 'README.md')) && !existsSync(join(ws, '孩子.md')) && !existsSync(join(ws, '参考')) && (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { paths: Record<string, string> }).paths.vault === '~/cotutor/ming-vault', readFileSync(join(ws, 'cotutor.json'), 'utf8').slice(0, 400));
   check('init 说 vault 在哪、不用装 Obsidian', r1.steps.some((s) => s.item.endsWith('cotutor/ming-vault') && s.action === 'created') && r1.suggestions.some((l) => l.includes('ming-vault') && l.includes('不用装 Obsidian')), JSON.stringify(r1.suggestions));
   check('骨架目录齐(.qwen/ 退役,不建)', ['agents', 'ledger', 'conversations', 'bundles'].every((d) => existsSync(join(ws, d))) && !existsSync(join(ws, 'scenes')) && !existsSync(join(ws, 'snaps')) && !existsSync(join(ws, '.qwen')));
@@ -300,12 +301,17 @@ try {
   const bailianText = existsSync(bailianFile) ? readFileSync(bailianFile, 'utf8') : null;
   rmSync(bailianFile, { force: true });
   try {
-    const r = await doctorWorkspace(ws, { probeEnv: true, firewall: false });
+    // _check.ts 默认注入防外发的假配音端点，这里模拟没有任何模型配置的家庭。
+    const r = await doctorWorkspace(ws, { probeEnv: true, firewall: false,
+      env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined, COTUTOR_TTS_ENDPOINT: undefined } });
     const by = (name: string) => r.checks.find((c) => c.name === name);
     const failed = r.checks.filter((c) => !c.ok);
     check('每条不过的:有 cmd 或 human,不会两个都有', failed.length > 0 && failed.every((c) => Boolean(c.cmd) !== Boolean(c.human)), JSON.stringify(failed.filter((c) => Boolean(c.cmd) === Boolean(c.human))));
     check('过了的:没有 cmd 也没有 human', r.checks.filter((c) => c.ok).every((c) => !c.cmd && !c.human));
-    check('百炼要人填:human,没有 cmd(不能让 agent 碰 key)', by('bailian')?.required === true && by('bailian')?.human === true && !by('bailian')?.cmd);
+    check('自学无需凭据、合成和证书，自动修复也不替家长开启', ['bailian', 'tts', 'https'].every(name => {
+      const c = by(name);
+      return c?.inactive && !c.required && c.human && !c.cmd;
+    }));
     check('PIN 家长定:human', by('server.access')?.human === true);
     check('老师的家没了:补缺的 init,带年级,缺省位置不写 --dir', /^cotutor init agentcheck --grade \d$/.test(by('tutor.math-tutor.home')?.cmd ?? ''), by('tutor.math-tutor.home')?.cmd);
     check('机器件技能没了:同一条 init', by('skill.cotutor-analyze')?.cmd === by('tutor.math-tutor.home')?.cmd, by('skill.cotutor-analyze')?.cmd);
@@ -342,18 +348,12 @@ try {
     if (bailianText !== null) writeFileSync(bailianFile, bailianText);
     rmSync(ws, { recursive: true, force: true });
   }
-  // 证书:mkcert -install 是人的事,做过了(根证书在)才能交给 agent 跑 cotutor cert
-  const { mkcertReady, mkcertUntrusted } = await import('../src/app/cli/cert.ts');
+  // 家长主动签证书后，还要判断根证书是否受信任。
+  const { mkcertUntrusted } = await import('../src/app/cli/cert.ts');
   // mkcert 真实的 stderr。2026-11-07 Windows 上没人跑过 -install,cotutor cert 照样成功,这台电脑的浏览器却不信任
   check('没进系统信任:看得出来', mkcertUntrusted('Note: the local CA is not installed in the system trust store.\nRun "mkcert -install" for certificates to be trusted automatically ⚠️\n'));
   check('只差 Firefox、Java 的信任库:不算', !mkcertUntrusted('Note: the local CA is not installed in the Firefox trust store.\nRun "mkcert -install" for certificates to be trusted automatically ⚠️\n'));
   check('都信任了:不提', !mkcertUntrusted('Created a new certificate valid for the following names 📜\n'));
-  const ca = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-caroot-')));
-  check('mkcert 在、还没建根证书:不能自己签', await mkcertReady(async () => ca) === false);
-  writeFileSync(join(ca, 'rootCA.pem'), 'x');
-  check('根证书建过了:能自己签', await mkcertReady(async () => ca) === true);
-  check('mkcert 不在:不能自己签,不抛', await mkcertReady(async () => { throw new Error('ENOENT'); }) === false);
-  rmSync(ca, { recursive: true, force: true });
 }
 
 // ---- 证书的提示按系统说装法(2026-11-02:Windows 上原来也说 brew)----

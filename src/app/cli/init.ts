@@ -214,12 +214,12 @@ export async function initWorkspace(opts: InitOptions): Promise<InitResult> {
   }
 
   const suggestions: string[] = [];
+  suggestions.push('运行 cotutor service install 装成后台服务。首次安装会打开家长端，以后用 cotutor open。调试用 cotutor serve。');
+  suggestions.push('在家长端首页确认年级，放入一本课本 PDF，再用同一家庭网络里的平板扫码。自学可用 HTTP，无需百炼 Key。');
   if (!(await exists(join(root, '.git')))) suggestions.push('git init(建议:老师记忆、账本、政策都是不可再生状态,git 是破坏后的兜底)');
-  if (opts.grade === undefined) suggestions.push('档案里填 school_start(读一年级的年月,如 2025-09),老师才知道现在是几年级哪个学期');
   if (vaultAt && vaultSeparate(root, vaultAt)) suggestions.push(`孩子的档案、日记、老师的记忆在笔记文件夹(${redactHome(vaultAt)}):普通 markdown,不用装 Obsidian;想用 Obsidian 看,就把这个目录当库打开`);
-  suggestions.push('cotutor service install 装成后台服务(登录后自己起来、关了终端照样跑;在终端里调试用 cotutor serve),第一次装会打开家长端(以后 cotutor open),在「首页」填百炼的按量 API Key 与业务空间 ID(老师的嘴和脑都用它;没填孩子端只出「老师们还没到」)');
-  suggestions.push('在平板、手机上用:cotutor cert 签证书(要 mkcert),根证书装到设备上并打开信任,iPad / iPhone 的步骤见 README 里的《iPad 与 iPhone》');
-  suggestions.push('可选:课本朗读、跟学、听写的配音用百炼(和老师的嘴同一把 key),到家长端首页点老师的「样子与声音」挑声音;cotutor pin 给家长端与工作台加锁');
+  suggestions.push('可选的 AI 老师在家长端首页配置百炼按量 API Key 和业务空间 ID。平板语音通话还需 HTTPS，见 README 里的《iPad 与 iPhone》。');
+  suggestions.push('运行 cotutor pin 可以给家长端和工作台加锁');
   suggestions.push('cotutor doctor 逐项体检');
   return { root, steps, suggestions };
 }

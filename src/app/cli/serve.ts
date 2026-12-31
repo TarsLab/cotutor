@@ -1,7 +1,7 @@
 /**
  * cotutor serve:一 workspace 一进程,端口读 cotutor.json(--port 覆盖)。
  * 启动打印解析结果与体检警告(配置坏了直接不起,骨架缺失只警告)。
- * 扫码页:/qr 现画一张二维码(编 <电脑名>.local 那条,不随 Wi-Fi 变),iPad 用相机扫;listen 之后把真端口交给 ctx.listen。端口是 443 时地址里不写端口(siteUrl)。
+ * 扫码页:/qr 现画一张二维码(编 <电脑名>.local 那条,不随 Wi-Fi 变),iPad 用相机扫;listen 之后把真端口交给 ctx.listen。只有对应协议的默认端口才省略(siteUrl)。
  * HTTPS(iPad 上录音要):server.https 指了证书就用它(单个 workspace 的例外);没指就看机器级 ~/.config/cotutor/certs/(cotutor cert 用 mkcert 建);都没有走 HTTP。
  * 有通话开着、或有老师在写,就拦着这台电脑闲置睡眠(macOS caffeinate -i,Windows SetThreadExecutionState);闲着不拦(家长定)。网络流量挡不住闲置睡眠,上着课没人碰电脑也会睡过去。
  */
@@ -203,7 +203,7 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
   // 体检要看到刚装好的教案。不探 CLI，仍查平板连不上时家长需要知道的防火墙设置。
   const report = await doctorWorkspace(ws.root, { ...opts, probeEnv: false, firewall: true })
     .catch(err => { server.close(); throw err; });
-  for (const c of report.checks) if (!c.ok) warnings.push(`${c.name}:${c.detail}${c.fix ? `(${c.fix})` : ''}`);
+  for (const c of report.checks) if (!c.ok && !c.inactive) warnings.push(`${c.name}:${c.detail}${c.fix ? `(${c.fix})` : ''}`);
   // 自动记账(cotutor.json vault.autoBookkeep,缺省关;src/runtime/auto-bookkeep.ts):隔一阵看一次,开关跟着 cotutor.json 热重载;上一次没跑完不叠
   let booking = false;
   const timer = setInterval(() => {

@@ -139,7 +139,7 @@ export function stableNode(execPath: string, exists: (p: string) => boolean = ex
 }
 
 /**
- * service install 之后开不开家长端:只有这个孩子第一次装时开,下一步就是填百炼、扫码。
+ * service install 之后开不开家长端:只有这个孩子第一次装时开,下一步就是选年级、放书、扫码。
  * 别的启动都不开:登录、崩溃重起、升级、重启都不是人要看页面;放进 serve 的话,一直崩就隔 10 秒开一个标签页。
  * ssh 进来的不开:没人看,macOS 的 open 还会开到那台电脑的屏幕上。Linux 要有图形会话。--open 是人明说的,重装也开;--no-open 最大
  */
@@ -425,7 +425,7 @@ export interface Health {
   vault?: string;
   /** 现在开着几通电话(托盘:退出前要不要问一声) */
   calls?: number;
-  /** 百炼配了没有(托盘:没配算有事要处理) */
+  /** 实时老师是否已配置。未配置时仍可自学。 */
   bailian?: boolean;
   /** 跑起来以后百炼出的问题(欠费、key 失效、连不上);没有 → null(machine/bailian.ts) */
   bailianTrouble?: { kind: string; message: string; fix: string; why?: string; blocked?: boolean } | null;

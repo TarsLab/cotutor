@@ -67,12 +67,12 @@ check('跑了多久', t.uptimeText(NOW - 10 * 60_000, NOW) === '不到 1 小时'
   check('vault 不在、配置写坏了:开 cotutor 文件夹(改 cotutor.json 在那)', (texts({ vault: 'missing' }, 'win32')[0].fix as { target: string }).target === '/w/ray' && (texts({ configError: 'bad json' }, 'win32')[0].fix as { target: string }).target === '/w/ray');
   check('vault 不在', texts({ vault: 'missing' })[0].text.includes('不在了'));
   check('配置写坏了', texts({ configError: 'bad json' })[0].text.includes('写坏了'));
-  check('没填百炼:开家长端,地址里不写 443', texts({ bailian: false })[0].text.includes('百炼') && (texts({ bailian: false })[0].fix as { target: string }).target === 'https://localhost/parent/home');
+  check('没填百炼也能自学，不算故障', texts({ bailian: false }).length === 0);
   check('版本不对:修法是重启', texts({ version: '0.2.0' })[0].text.includes('0.2.0') && texts({ version: '0.2.0' })[0].fix.kind === 'restart');
-  check('几件事一起:都算', texts({ vault: 'denied', bailian: false }).length === 2);
+  check('自学也要报告真正的故障', texts({ vault: 'denied', configError: 'broken', bailian: false }).length === 2);
   const trouble = { kind: 'money', message: '百炼欠费或没开通按量付费', fix: '到百炼控制台充值' };
   check('配好了但跑起来坏了(欠费):有事,开家长端', texts({ bailianTrouble: trouble })[0].text === trouble.message && (texts({ bailianTrouble: trouble })[0].fix as { target: string }).target.endsWith('/parent/home'));
-  check('还没配就不说坏了:只说没配', texts({ bailian: false, bailianTrouble: trouble }).length === 1 && texts({ bailian: false, bailianTrouble: trouble })[0].text.includes('还没填'));
+  check('百炼关掉后不显示旧故障', texts({ bailian: false, bailianTrouble: trouble }).length === 0);
   check('服务没答应:不算有事(是另一种状态)', t.issuesOf(probe({ health: null }), { platform: 'darwin', version: VERSION }).length === 0);
 }
 
@@ -101,7 +101,7 @@ check('跑了多久', t.uptimeText(NOW - 10 * 60_000, NOW) === '不到 1 小时'
 }
 {
   const m = model();
-  const a = m.update([probe({ health: healthy({ bailian: false }) })], NOW);
+  const a = m.update([probe({ health: healthy({ configError: 'bad json' }) })], NOW);
   check('第一眼看到就有事:不通知(每次登录都弹太烦),菜单里看得到', a.rows[0].level === 'warn' && a.notes.length === 0);
 }
 {
@@ -118,8 +118,8 @@ check('跑了多久', t.uptimeText(NOW - 10 * 60_000, NOW) === '不到 1 小时'
 {
   const m = model();
   m.update([probe({ health: null })], NOW);
-  const a = m.update([probe({ health: healthy({ bailian: false }) })], NOW + 5000);
-  check('启动中变成有事:也不通知', a.rows[0].level === 'warn' && a.notes.length === 0);
+  const a = m.update([probe({ health: healthy({ bailian: false, scheme: 'http' }) })], NOW + 5000);
+  check('自学家庭启动正常，HTTP 用实际端口', a.rows[0].level === 'ok' && a.notes.length === 0 && a.rows[0].url === 'http://localhost:443/parent/home');
 }
 {
   const m = model();

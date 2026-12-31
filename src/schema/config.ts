@@ -184,7 +184,7 @@ export type VaultPolicy = z.infer<typeof VaultPolicySchema>;
 
 /**
  * 实时老师:老师用 realtime 模型开口(嘴),脑(应用直连百炼)在后面写讲稿;讲稿不配音,交给嘴照念。
- * 老师都走实时,没有开关;要百炼按量 key 与业务空间 id,没配孩子端打不开。
+ * 实时老师需要百炼按量 Key 和业务空间 ID。没有配置时孩子仍可用本地课本。
  */
 /** 嘴的缺省音色:出厂三位各一个(Ray 那里用着的),别的老师用 MOUTH_VOICE。不进 voices 的缺省值:voices 的键要是在的老师 */
 export const MOUTH_VOICE = 'Serena';

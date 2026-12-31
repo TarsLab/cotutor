@@ -46,6 +46,8 @@ export interface DoctorCheck {
   ok: boolean;
   required: boolean;
   detail: string;
+  /** 未启用的可选能力。保留实际配置状态供家长页读取，不算启动告警或待修故障。 */
+  inactive?: true;
   /** 给人看的修法 */
   fix?: string;
   /** 不过时能直接跑的修复命令:幂等、不碰孩子的数据、不用人输东西(INSTALL.md 让 agent 照跑) */
@@ -96,7 +98,7 @@ async function probeLive(ws: Workspace, push: (c: DoctorCheck) => number, env: N
   if (runtime && typeof runtime !== 'string') push({ name: `live.${runtimeName}`, ok: true, required: false, detail: `API 运行时(百炼 ${runtime.model}),不起老师;真跑一轮用 cotutor send` });
   const voiced = tutors.find((x) => x.voice);
   if (!voiced) {
-    push({ name: 'live.tts', ok: true, required: false, detail: '没有老师配 voice,不探配音(课本朗读、跟学、听写没有声音)' });
+    push({ name: 'live.tts', ok: true, required: false, detail: '没有老师配 voice，跳过合成测试' });
     return;
   }
   // 缓存放临时目录:真合成一次,不拿 workspace 里存着的那份充数
@@ -233,9 +235,9 @@ export async function doctorWorkspace(
       const home = join(ws.dirs.agents, name);
       const there = (await statOrNull(home))?.isDirectory() ?? false;
       push({ name: `tutor.${name}.home`, ok: there, required: true, detail: there ? `agents/${name}/ 在(会话 cwd)` : `agents/${name}/ 不在`, fix: there ? undefined : 'cotutor init 补建', cmd: there ? undefined : initCmd() });
-      // 音色:一老师一音色走 API 是正路;没配的孩子端只剩浏览器合成声(只该在测试里);hidden 的老师不对孩子说话,不用音色
+      // 点读按老师音色匹配。随数学讲稿提供的录音另按原文取。
       const tc = ws.config.tutors[name];
-      if (tc.enabled && !tc.hidden && !cardVoice(ws.config.tutors, name)) push({ name: `tutor.${name}.voice`, ok: false, required: false, detail: `${tc.display} 没配音色(cotutor.json tutors.${name}.voice),课本朗读、跟学、听写没有声音——只适合测试`, fix: '家长端「首页」点这位老师的「样子与声音」挑一个' });
+      if (tc.enabled && !tc.hidden && !cardVoice(ws.config.tutors, name)) push({ name: `tutor.${name}.voice`, ok: false, required: false, detail: `${tc.display} 没配音色(cotutor.json tutors.${name}.voice),无法匹配点读音色或合成新配音`, fix: '家长端「首页」点这位老师的「样子与声音」挑一个' });
       // 头像是图片路径时(figshot 写的 avatars/<name>.png)查文件在不在、在不在根以内;emoji 不查
       if (tc.avatar && /\.(png|jpe?g|webp|gif|svg)$/i.test(tc.avatar)) {
         const file = resolve(root, tc.avatar);
@@ -433,31 +435,37 @@ export async function doctorWorkspace(
     const pin = await readPin();
     push({ name: 'server.access', ok: pin !== null, required: false, detail: pin ? '已设 PIN' : '家长端、工作台没上锁，笔记只在本机可读', fix: pin ? undefined : 'cotutor pin' });
 
-    // ---- HTTPS:iPad 上录音要;没有只提醒 ----
+    // 证书一签好，下次启动就会更换全家使用的协议。自学家庭不替家长决定，--fix 也不签。
     const tls = httpsFiles(ws);
-    const { mkcertHint, mkcertReady } = await import('./cert.ts');
-    // 根证书建过了,签证书就不用人了;这台电脑信任根证书(trustCommand)要人输密码或点弹窗,不在这里
-    const canSign = !tls && probeEnv && await mkcertReady();
-    push({ name: 'https', ok: tls !== null, required: false, detail: tls ? `${redactHome(tls.cert)}` : '没有证书,serve 走 HTTP(平板、手机上按住说话不可用)', fix: tls ? undefined : `cotutor cert(需要 mkcert:${mkcertHint()}),签完 cotutor service restart`, cmd: canSign ? 'cotutor cert' : undefined });
+    push({ name: 'https', ok: tls !== null, required: false, inactive: tls ? undefined : true,
+      detail: tls ? redactHome(tls.cert) : '可用 HTTP 在可信家庭网络自学。平板语音通话需要 HTTPS。',
+      fix: tls ? undefined : '需要平板通话时运行 cotutor cert，按提示信任根证书，再运行 cotutor service restart' });
 
-    // ---- 百炼:老师靠实时模型开口,没配孩子端打不开;--live 真试连一次(握手就挂,不花钱) ----
+    // 只有显式 --live 才要求能接通实时老师。测试端点和服务端一致，不拿家庭凭据去试。
     // key 只认 ~/.config/cotutor/;shell 里还 export 着旧的,说一句免得以为配了
     const bl = dashscopeAuth(env);
+    const endpoint = env.COTUTOR_LIVE_ENDPOINT || undefined;
+    const configured = Boolean(bl || endpoint);
     const oldEnv = env.DASHSCOPE_API_KEY ? '(环境变量 DASHSCOPE_API_KEY 已经不读了)' : '';
-    push({ name: 'bailian', ok: Boolean(bl), required: true, detail: bl ? `百炼按量 key …${bl.key.slice(-4)}、业务空间 ${bl.workspaceId}` : `没有百炼按量的 key 或业务空间 id:孩子端打不开(只出「老师们还没到」)${oldEnv}`, fix: bl ? undefined : '家长端「首页」里配(在这台电脑上开,或者先 cotutor pin 设家长密码),存在 ~/.config/cotutor/bailian.json' });
+    push({ name: 'bailian', ok: configured, required: opts.live === true, inactive: configured || opts.live ? undefined : true,
+      detail: endpoint ? '实时老师使用测试端点' : bl ? `百炼按量 key …${bl.key.slice(-4)}、业务空间 ${bl.workspaceId}`
+        : `未配置百炼按量 Key 或业务空间 ID，无法连接 AI 老师。孩子仍可使用本地课本。${oldEnv}`,
+      fix: configured ? undefined : '需要 AI 老师时，在家庭电脑打开家长端「首页」填写百炼按量 API Key 和业务空间 ID' });
     // Token Plan 只有开发机有,没有就不提
     const plan = tokenPlanKey(env.HOME || homedir());
     if (plan) push({ name: 'token-plan', ok: isPlanKey(plan), required: false, detail: isPlanKey(plan) ? `Token Plan key …${plan.slice(-4)}:Token Plan 有的模型先走它` : 'token-plan.json 里的 key 不是 sk-sp- 开头,不认', fix: isPlanKey(plan) ? undefined : '换成千问 Token Plan 的 key,或删掉 ~/.config/cotutor/token-plan.json' });
     else if (env.QWENCLOUD_TOKEN_PLAN_API_KEY) push({ name: 'token-plan', ok: false, required: false, detail: '环境变量 QWENCLOUD_TOKEN_PLAN_API_KEY 已经不读了,全走百炼按量', fix: '写进 ~/.config/cotutor/token-plan.json:{"apiKey": "sk-sp-…"}' });
-    if (bl && opts.live) {
+    if (configured && opts.live) {
       const { probeRealtime } = await import('../../realtime/preview.ts');
       const { probeMessage } = await import('../machine/bailian.ts');
-      const why = await probeRealtime({ env, model: ws.config.live.model });
+      const why = await probeRealtime({ env, model: ws.config.live.model, endpoint });
       push({ name: 'live.bailian', ok: why === null, required: true, detail: why === null ? '试连百炼实时模型:通' : probeMessage(why), fix: why === null ? undefined : '家长端「首页」里换一把 key,或查百炼控制台的余额与业务空间' });
     }
     // 配音(听写念的词、课包):应用直连百炼合成,看 key 与业务空间齐不齐;--live 真合成一句(live.tts)
     const tt = ttsTarget(TTS_MODEL, env);
-    push({ name: 'tts', ok: !('error' in tt), required: false, detail: 'error' in tt ? `不配音(课本朗读、跟学、听写没有声音):${tt.error}` : `配音走${tt.plan ? ' Token Plan' : '百炼按量'};老师配了 voice 的,课本朗读、跟学、听写会配音`, fix: 'error' in tt ? '家长端「首页」里填百炼' : undefined });
+    push({ name: 'tts', ok: !('error' in tt), required: false, inactive: 'error' in tt && !opts.live ? true : undefined,
+      detail: 'error' in tt ? `可播放已有录音。暂不能合成新配音，${tt.error}` : `合成新配音走${tt.plan ? ' Token Plan' : '百炼按量'}`,
+      fix: 'error' in tt ? '需要合成新配音时，在家长端「首页」填写百炼' : undefined });
 
     // ---- 实时老师的嘴:音色写错了连接照样连得上,第一次开口才报错,孩子那边嘴一直不出声 ----
     const lv = ws.config.live;
@@ -472,8 +480,9 @@ export async function doctorWorkspace(
       const usedRuntimes = new Set([ws.config.runtimes.default, ...Object.values(ws.config.tutors).filter((t) => t.enabled).map((t) => t.runtime ?? ws.config.runtimes.default)]);
       for (const [runtime, p] of Object.entries(ws.config.runtimes)) {
         if (typeof p === 'string') continue;
-        const via = compatibleLine(p.model, env)?.plan ? '走 Token Plan' : '走百炼按量';
-        push({ name: `runtime.${runtime}`, ok: true, required: usedRuntimes.has(runtime), detail: `API 运行时(${p.model},${via});凭证看 bailian 那条` });
+        const line = compatibleLine(p.model, env);
+        const via = !line ? '未配置凭据' : line.plan ? '走 Token Plan' : '走百炼按量';
+        push({ name: `runtime.${runtime}`, ok: true, required: usedRuntimes.has(runtime), detail: `API 运行时(${p.model},${via})` });
       }
     }
   }

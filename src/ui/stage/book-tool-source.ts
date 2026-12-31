@@ -3,6 +3,7 @@
  * 每个新位置和用途仍须各自取得许可。脚本标识只是已知摘要的提示，不能作为授权。
  */
 import { sharedTool, TOOL_START_LIMIT } from '../../schema/book-teaching-tool.ts';
+import { bookDigest } from './book-digest.ts';
 
 // 制稿审稿页只使用内存快照，构建时去掉家庭取件和故障上报。
 declare const __BOOK_PREVIEW_ONLY__: boolean;
@@ -61,8 +62,7 @@ async function request(scope: ToolScope, item: ToolRequest, signal: AbortSignal,
   if (typeof source !== 'string' || source.length > bytes) throw Error('教具长度不符');
   const data = new TextEncoder().encode(source);
   if (data.length !== bytes) throw Error('教具长度不符');
-  const actual = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-  if (Array.from(actual, v => v.toString(16).padStart(2, '0')).join('') !== sha256) throw Error('教具摘要不符');
+  if (await bookDigest(data) !== sha256) throw Error('教具摘要不符');
   if (!signal.aborted) {
     files.set(sha256, { source, bytes });
     latest.set(item.id, sha256);

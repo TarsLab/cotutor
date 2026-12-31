@@ -4,6 +4,7 @@
  */
 import type { BookActivities, CompiledActivity } from '../../schema/book-activity.ts';
 import type { IndependentPaper } from '../../schema/book-independent.ts';
+import { bookDigest } from './book-digest.ts';
 
 export type LoadPaper = (id: string, references: boolean) => Promise<void>;
 
@@ -11,9 +12,8 @@ async function fill(plan: CompiledActivity, query: URLSearchParams, current: () 
   const response = await fetch('/api/kid/textbook/paper?' + query, { cache: 'no-store' });
   if (!response.ok) throw Error('答卷未就绪');
   const data = await response.json();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(data)));
-  if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') !== plan.paperKey)
-    throw Error('答卷摘要不符');
+  const digest = await bookDigest(new TextEncoder().encode(JSON.stringify(data)));
+  if (digest !== plan.paperKey) throw Error('答卷摘要不符');
   if (!current()) return;
   if (plan.layout === 'mathLesson') {
     const params: Record<string, unknown>[] = data.params;

@@ -3,9 +3,11 @@ Copyright 2026 tarslab
 
 This product includes code adapted from hanzi-writer 3.7.2
 (https://github.com/chanind/hanzi-writer), the stroke matching in
-src/dictation/lib/match.ts, under the MIT License:
+src/dictation/lib/match.ts, and the stage bundles @noble/hashes 2.5.1
+(https://github.com/paulmillr/noble-hashes), both under the MIT License:
 
   Copyright (c) 2014 David Chanin
+  Copyright (c) 2022 Paul Miller (https://paulmillr.com)
 
   Permission is hereby granted, free of charge, to any person obtaining a
   copy of this software and associated documentation files (the

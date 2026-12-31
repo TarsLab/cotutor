@@ -65,7 +65,12 @@ function watchAudio() {
   };
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function() {
-    if (this.src.includes('/textbook/read?')) window.reading = this;
+    if (this.src.includes('/textbook/read?')) {
+      window.reading = this;
+      // 带 #t 的音轨在真正出声前 currentTime 就可能非零，等播放器进入 playing 后再跳读。
+      window.started = false;
+      this.addEventListener('playing', () => { window.started = true; }, {once:true});
+    }
     this.muted = true;
     return play.call(this);
   };
@@ -205,7 +210,7 @@ async function lesson(browser,service,pdf,entry,rows) {
     await page.locator('#reader-speeds [data-r="0.5"]').tap();
     const [timing] = await Promise.all([page.waitForResponse(isTiming),play.tap()]);
     const { times,end } = await timing.json();
-    await page.waitForFunction(()=>!window.reading?.paused && window.reading?.currentTime>.08);
+    await page.waitForFunction(()=>window.started && !window.reading?.paused && window.reading?.currentTime>.08);
     for (const [i,scene] of rows.entries()) {
       const k = titles[i], clock = scene.design.clock;
       const next = blocks.findIndex((b,j)=>j>k && b.no===0 && !b.label);

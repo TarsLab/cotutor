@@ -36,6 +36,9 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   plumfield:[{ bottom:698, anchor:345 }],
   thatched:[{ bottom:600, anchor:295 }],
   mulberry:[{ bottom:686, anchor:337 }],
+  frogpond:[{ top:82, bottom:1414, anchor:930, below:[300,1210] }],
+  flowerschool:[{ bottom:1414, anchor:698 }],
+  mooncourt:[{ bottom:544, anchor:260, avoid:(x,y) => x > 612 && y > 263 }],
   // 五下第一批
   gondola:[
     { anchor:688, below:[418,1309], avoid:(x,local) => x < 652 && local > 1175, fold:(_local,lower) => 1-ease(968,1212,lower) },

@@ -1,4 +1,4 @@
-/** 随书动景的 176 个连页入口和三份逐笔图层必须覆盖全部分镜，清单与实际编排的格式一致。 */
+/** 随书动景的 179 个连页入口和三份逐笔图层必须覆盖全部分镜，清单与实际编排的格式一致。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { animationRenderers, openingRenderers } from '../src/schema/scene-renderers.ts';
@@ -7,7 +7,7 @@ import { GuideReleaseSchema, resourceMinimum } from '../src/schema/textbook-guid
 import { LandscapeDesignSchema } from '../src/schema/book-scene.ts';
 
 const names = Object.keys(animationRenderers);
-assert.equal(names.length, 176);
+assert.equal(names.length, 179);
 assert.deepEqual([...names, 'budtip', 'waterfall', 'tower'].sort(),
   LandscapeDesignSchema.options.map(s => s.shape.renderer.value).sort());
 const hash = 'b'.repeat(64), file = { sha256: hash, bytes: 29 };

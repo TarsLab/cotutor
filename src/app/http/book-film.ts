@@ -34,6 +34,7 @@ const sixthAutumn: Bindings = {
   grassland:'草原@7', lakesquall:'六月二十七日望湖楼醉书@13', bamboodoll:'竹节人@37', draftmark:'曹冲称象@104',
 };
 const sixthSpring: Bindings = {
+  mooncourt:'十五夜望月@17',
   newyear:'北京的春节@7', porridge:'腊八粥@13', shipwreck:'鲁滨逊漂流记（节选）@25', sunday:'那个星期天@51',
   rockbamboo:'竹石@64', homeward:'采薇（节选）@116', fishers:'江上渔者@120', apricot:'游园不值@122',
   gander:'骑鹅旅行记（节选）@32', dayflow:'匆匆@49', springnight:'春夜喜雨@118', distantgrass:'早春呈水部张十八员外@119',
@@ -45,6 +46,7 @@ const firstAutumn: Bindings = {
   pebbles:'乌鸦喝水@102', lotusfish:'江南@67', sunshadow:'影子@91', gooseline:'秋天@65',
 };
 const firstSpring: Bindings = {
+  frogpond:'小青蛙@11',
   seasons:'春夏秋冬@7',
   budtip:'小池@67', sandfoam:'浪花@69', insectyard:'动物儿歌@53', fireflywalk:'夜色@45',
   moonlight:'静夜思@44', monkeytrail:'小猴子下山@95', papaya:'咕咚@107', gecko:'小壁虎借尾巴@110',
@@ -73,6 +75,7 @@ const thirdSpring: Bindings = {
   lotuspond:'荷花@11', deepsea:'海底世界@39', zhaozhou:'赵州桥@55', sunset:'火烧云@89',
 };
 const thirdAutumn: Bindings = {
+  flowerschool:'花的学校@10',
   schoolyard:'大青树下的小学@7',
   cricket:'在牛肚子里旅行@54', kingfisher:'搭船的鸟@65', meadow:'金色的草地@67', tianmen:'望天门山@89',
   dongting:'望洞庭@19', avenue:'铺满金色巴掌的水泥道@21', palette:'秋天的雨@24', geese:'听听，秋的声音@27',

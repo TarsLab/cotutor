@@ -1170,6 +1170,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   opening('cosmos', 746, 1060, 4), opening('seasons', 504, 874, 17), opening('schoolyard', 747, 2120, 49),
   opening('willow', 727, 1016, 6), opening('springswifts', 215, 217, 6), opening('peachducks', 717, 335, 6),
   opening('plumfield', 367, 336, 6), opening('thatched', 367, 336, 10), opening('mulberry', 715, 250, 6),
+  opening('frogpond', 713, 947, 8), opening('flowerschool', 754, 1060, 34), opening('mooncourt', 558, 191, 6),
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

@@ -16,6 +16,7 @@ import { ease } from './garden-art.ts';
 const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   cosmos:1, seasons:2, schoolyard:2, willow:1, springswifts:1,
   peachducks:1, plumfield:1, thatched:1, mulberry:1,
+  frogpond:1, flowerschool:1, mooncourt:1,
   waterfall:1, tower:1, peaks:2, well:1, haze:2, grass:1, stars:2, sword:1, gifts:2, forest:1,
   pond:3, weather:2, seeds:2, plum:1, parcel:1,
   vine:2, snow:1, ducks:1, river:2,

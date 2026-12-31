@@ -60,7 +60,7 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   const action = !paused && !finished ? frame.action : undefined;
   const cue = frame.presentation?.gestures?.[beat];
   const area = cue?.area;
-  const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
+  const { surface, preview, handlers } = useGuideGesture(action, area, count, complete, frameTool(frame)?.params.tapMotionMs);
   const plan = mathLessonPlan(zone);
   const part = plan?.parts[plan.starts.indexOf(start)];
   const trial = frame.demo && part?.sheet.scratch

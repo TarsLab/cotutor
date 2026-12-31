@@ -56,8 +56,16 @@ export function watchGesture(cancel: () => void) {
   };
 }
 
+// 点按默认立即落定。只有明确提供时长的教具才在松手后走完这一拍，不能用题稿拖长等待。
+export function landingDuration(tap: boolean, tapMotionMs: unknown, reduced: boolean) {
+  if (reduced) return 0;
+  if (!tap) return 180;
+  return typeof tapMotionMs === 'number' && Number.isInteger(tapMotionMs) && tapMotionMs > 0 && tapMotionMs <= 1000
+    ? tapMotionMs : 0;
+}
+
 export function useGuideGesture(action: Action | undefined, area: GuideArea | undefined,
-  count: (fraction: number) => void, complete: () => void) {
+  count: (fraction: number) => void, complete: () => void, tapMotionMs?: unknown) {
   const surface = useRef<HTMLSpanElement>(null);
   const contact = useRef<Contact>();
   const animation = useRef(0);
@@ -132,11 +140,14 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
     const { fraction, accepted } = d.read(e.clientX, e.clientY);
     if (!accepted) return cancel();
     // 快划或中途松手时补到终点，计数仍按经过顺序入队。系统取消不会走到这里。
-    if (action.gesture === 'tap' || fraction === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return complete();
+    const tap = action.gesture === 'tap';
+    const ms = landingDuration(tap, tapMotionMs, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!ms || fraction === 1) return complete();
     const begin = performance.now();
     const land = (now: number) => {
-      const t = Math.max(0, Math.min(1, (now - begin) / 180));
-      const f = 1 - (1 - fraction) * (1 - t) ** 2;
+      const t = Math.max(0, Math.min(1, (now - begin) / ms));
+      // 落多张卡时每张分到相同时间。划动松手后仍按原来的减速曲线收尾。
+      const f = tap ? t : 1 - (1 - fraction) * (1 - t) ** 2;
       setPreview(f);
       count(f);
       if (t < 1) animation.current = requestAnimationFrame(land);

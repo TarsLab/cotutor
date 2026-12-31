@@ -3,7 +3,18 @@
  * 不因中途离开一行或从弧顶接上就失效。原生翻页另用整页探针验证。
  */
 import assert from 'node:assert/strict';
-import { guideMotion } from '../src/ui/stage/book-guide-gesture.ts';
+import { guideMotion, landingDuration } from '../src/ui/stage/book-guide-gesture.ts';
+
+// 只有声明了时长的点按逐帧落位。旧题、减少动态效果以及非法时长都直接落位。
+for (const ms of [undefined, null, false, '540', -1, 0, 1.5, NaN, Infinity, 1001]) {
+  assert.equal(landingDuration(true, ms, false), 0);
+}
+for (const ms of [540, 840, 1000]) {
+  assert.equal(landingDuration(true, ms, false), ms);
+  assert.equal(landingDuration(false, ms, false), 180);
+  assert.equal(landingDuration(true, ms, true), 0);
+  assert.equal(landingDuration(false, ms, true), 0);
+}
 
 const point = (x: number, y = 0) => ({ x, y });
 for (const span of [36, 74, 148, 222]) {

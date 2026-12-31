@@ -12,7 +12,7 @@ type WindowOnPaper = {
   keep?: [number, number];
   anchor: number | ((distance: number) => number);
   /** 上页页脚最多可留下的高度。 */
-  carry?: number;
+  carry?: number | ((start: number) => number);
   /** 从哪一行开始，尽量把下面的插图放进同一窗。一页有多幅插图时按句子所在行取画面底边。 */
   below?: [number, number | ((start: number) => number)];
   avoid?: (x: number, local: number) => boolean;
@@ -43,6 +43,14 @@ export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPap
   mistmoor:[{ bottom:669, anchor:337, avoid:(x,y) => y < 177 || x > 592 && y > 457 }],
   palacewillow:[{ top:82, bottom:644, anchor:347, avoid:(x,y) => x > 652 && y > 235 }],
   starloom:[{ top:646, bottom:1414, anchor:1020, avoid:(x,y) => x > 652 && y > 788 && y < 1260 }],
+  insectnotes:[
+    { top:324, bottom:746, anchor:541, avoid:(x,y) => x > 520 || x > 338 && y > 463 },
+    { bottom:1014, anchor:d => d < .5 ? 191 : 907, carry:84,
+      avoid:(x,y) => y < 363 ? x < 692 || y < 39 : y < 811 },
+    // 独角仙拉车的两行续文在下一张纸的页首，读到蚂蚱才放开上一页。
+    { top:191, bottom:1100, anchor:349, carry:y => y < 191 ? 690 : 0,
+      avoid:(x,y) => y > 528 || x < 449 || x < 679 && y > 409 },
+  ],
   // 五下第一批
   gondola:[
     { anchor:688, below:[418,1309], avoid:(x,local) => x < 652 && local > 1175, fold:(_local,lower) => 1-ease(968,1212,lower) },
@@ -252,10 +260,26 @@ export function upperReading(page: WindowOnPaper, start: number, end: number, he
     const bottom = typeof edge === 'number' ? edge : edge(start);
     return Math.max(low, Math.min(start - 65, bottom - height * .96));
   }
-  if (page.carry && !low) return -Math.min(page.carry, height * .938 - end);
+  const carry = typeof page.carry === 'function' ? page.carry(start) : page.carry;
+  if (carry && !low) return -Math.min(carry, height * .938 - end);
   if (page.top && start >= page.top && height < full)
     return Math.max(low, Math.min(page.top, start - 66));
   return low;
+}
+
+/** 四个观察位置均分滑杆。瓢虫和独角仙在同页，转屏时保留选中那一幅的中心。 */
+export function insectFocus(distance: number) {
+  const index = distance < .25 ? 0 : distance < .75 ? 1 : 2;
+  const { anchor } = upperPaper.insectnotes![index];
+  return { index, center: typeof anchor === 'number' ? anchor : anchor(distance) };
+}
+
+/** 直接在插图上拖动只走本段，以免翻页把手指下的画移走。跨页用滑杆或点名字。 */
+export function insectSlide(sheet: number, y: number, distance: number, delta: number) {
+  const part = sheet === 0 ? 0 : sheet === 2 ? 3 : y < 724 ? 1 : 2;
+  const start = part / 4, end = part === 3 ? 1 : start + .249;
+  const bound = (d: number) => Math.min(end, Math.max(start, d));
+  return bound(bound(distance) + delta / 4);
 }
 
 /**

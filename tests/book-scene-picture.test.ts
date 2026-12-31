@@ -68,7 +68,7 @@ assert.equal(pictureLandscapeTime(times.slice(1),1,5200,2000,clock),0);
 const fixture = new Function('parts','design','times','joined',`
   const noop = () => {}, setInterval = noop, setTimeout = noop, requestAnimationFrame = noop, cancelAnimationFrame = noop;
   const document = { addEventListener:noop, querySelectorAll:()=>[] }, location = {href:'http://localhost/'};
-  const $ = () => ({ dataset:{}, classList:{contains:()=>false,toggle:noop}, addEventListener:noop, setAttribute:noop, toggleAttribute:noop, append:noop });
+  const $ = () => ({ children:[], removeAttribute:noop, dataset:{}, classList:{contains:()=>false,toggle:noop}, addEventListener:noop, setAttribute:noop, toggleAttribute:noop, append:noop });
   const S = { tutor:{name:'老师',hasVoice:true} }, LV = {on:false,model:{status:'quiet'}}, LS = { on:true, l:{at:'课'} };
   const title = joined ? '古诗三首' : '春夏秋冬';
   const lessonPage = () => ({kind:'book',layout:'prose',id:'课',title,pages:[7,8],entry:title+'@7'});

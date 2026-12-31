@@ -87,10 +87,7 @@ function sample(c) {
   return { a, color };
 }
 
-async function slide(page,target) {
-  const range = page.locator('#landscape-distance'), box = await range.boundingBox();
-  const x = box.x+12+(box.width-24)*Number(await range.inputValue())/1000, y = box.y+box.height/2;
-  const to = box.x+(target ? box.width-4 : 4);
+async function drag(page,x,y,to) {
   if (engine === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type,x) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y}] : []});
@@ -105,6 +102,12 @@ async function slide(page,target) {
     await page.mouse.move(to,y,{steps:8});
     await page.mouse.up();
   }
+}
+
+async function slide(page,target) {
+  const range = page.locator('#landscape-distance'), box = await range.boundingBox();
+  const x = box.x+12+(box.width-24)*Number(await range.inputValue())/1000, y = box.y+box.height/2;
+  await drag(page,x,y,box.x+(target ? box.width-4 : 4));
   await page.waitForFunction(n=>Number(document.querySelector('#landscape-distance').value)===n,target);
   await page.locator('#landscape-follow[aria-pressed="false"]').waitFor();
   await page.waitForTimeout(250);
@@ -140,6 +143,7 @@ async function useReadings(page,pdf,entry,picture) {
 async function lesson(browser,service,pdf,entry,rows) {
   const first = rows[0], combined = rows.length > 1;
   const picture = first.design.renderer==='seasons';
+  const insects = first.design.renderer==='insectnotes';
   const tag = engine+'-'+first.design.renderer+(combined?'-合读':'');
   console.log(tag,entry.title);
   await rememberBook(service.ws,basename(pdf.file),entry.title,new Date(),[0,0,1000,Math.round(1000*tall.height/tall.width)],bookLessonKey(entry),pdf.sha256);
@@ -159,6 +163,34 @@ async function lesson(browser,service,pdf,entry,rows) {
     new URL(r.url()).searchParams.get('k')===String(k));
   const unlocked = ()=>page.waitForFunction(()=>performance.now()>=(document.querySelector('#st-reader').blockedUntil ?? 0));
   const active = k=>stage.locator('.bk-say g[data-say^="'+k+'."]:not(.bk-gone)').first();
+  // 四个观察位置跨三张纸。取画布的真实屏幕坐标，不能只验滑杆数值。
+  async function checkInsect(part) {
+    await page.locator('#landscape-stops button').nth(part).and(page.locator('[aria-pressed="true"]')).waitFor();
+    const sheet = stage.locator('canvas.bk-landscape').nth([0,1,1,2][part]);
+    const height = page.viewportSize().height;
+    await page.waitForTimeout(530);
+    const {y,width} = await sheet.boundingBox();
+    const center = y + [541,191,907,349][part] * width / 1000;
+    assert.ok(center>65 && center<height-20, '昆虫应在视口中 '+part+' '+center);
+  }
+  async function chooseInsects() {
+    const buttons = page.locator('#landscape-stops button');
+    assert.deepEqual(await buttons.allTextContents(),['蜻蜓','瓢虫','独角仙','蚂蚱']);
+    for (const i of [0,1,2,3,2,1,0]) {
+      await buttons.nth(i).tap();
+      await checkInsect(i);
+      await shot('点选-'+i);
+      if (i===3) {
+        const sheet = stage.locator('canvas.bk-landscape').nth(2);
+        const box = await sheet.boundingBox(), before = await sheet.evaluate(sample);
+        await drag(page,box.x+.81*box.width,box.y+.34*box.width,box.x+.15*box.width);
+        await page.waitForFunction(()=>document.querySelector('#landscape-distance').value==='750');
+        await checkInsect(3);
+        assert.notEqual((await sheet.evaluate(sample)).color,before.color);
+        assert.deepEqual(await sheet.boundingBox(),box,'横滑插图应停在当前页');
+      }
+    }
+  }
   async function ready(response,scene) {
     const data = await response.json();
     assert.equal(data.page,scene.page);
@@ -206,7 +238,7 @@ async function lesson(browser,service,pdf,entry,rows) {
     await active(0).waitFor();
     await page.waitForFunction(()=>!window.reading.paused && new URL(window.reading.src).searchParams.get('unit')==='0');
   }
-  async function readProse(blocks,titles) {
+  async function readProse(pages,blocks,titles) {
     await page.locator('#reader-speeds [data-r="0.5"]').tap();
     const [timing] = await Promise.all([page.waitForResponse(isTiming),play.tap()]);
     const { times,end } = await timing.json();
@@ -223,13 +255,37 @@ async function lesson(browser,service,pdf,entry,rows) {
         await page.waitForFunction(t=>window.reading.currentTime>t && !window.reading.paused,at);
       }
       // 让播放器正常跨过题名，再在正文中段停表，逐帧等待镜头跟到字幕。
-      const ms = lines[Math.floor(lines.length*.63)]+50;
-      await page.evaluate(t=>{ window.reading.pause(); window.reading.currentTime=t/1000; },ms);
-      const depth = landscapeDepth(landscapeTime(times,k,end,ms,clock),clock);
-      await page.waitForFunction(d=>Math.abs(Number(document.querySelector('#landscape-distance').value)/1000-d)<.025,depth);
-      const line = times.findLastIndex(t=>t[0]<=ms);
-      await active(line+'.'+times[line].findLastIndex(at=>at<=ms)).waitFor();
-      await shot('随读-'+scene.design.renderer);
+      const samples = insects ? [[6,0],[26,1],[65,2],[71,2],[83,3]] : [[Math.floor(lines.length*.63)+1]];
+      for (const [cue,part] of samples) {
+        const ms = lines[cue-1]+50;
+        await page.evaluate(t=>{ window.reading.pause(); window.reading.currentTime=t/1000; },ms);
+        const depth = landscapeDepth(landscapeTime(times,k,end,ms,clock),clock);
+        await page.waitForFunction(d=>Math.abs(Number(document.querySelector('#landscape-distance').value)/1000-d)<.025,depth);
+        const line = times.findLastIndex(t=>t[0]<=ms);
+        const highlight = active(line+'.'+times[line].findLastIndex(at=>at<=ms));
+        await highlight.waitFor();
+        if (insects) {
+          await checkInsect(part);
+          const box = await highlight.boundingBox();
+          assert.ok(box.y>=0 && box.y+box.height<tall.height,'读到的句子应与昆虫同窗');
+        }
+        await shot('随读-'+scene.design.renderer+(insects?'-'+cue:''));
+      }
+      if (insects) {
+        // 播放时倒回要点原句。单改媒体时间不会让播放器把高亮往回挪。
+        await page.locator('#landscape-stops button').nth(1).tap();
+        await checkInsect(1);
+        const line = blocks[5].line, sheet = pages.find(p=>p.n===line.n);
+        const box = await stage.locator('canvas.bk-page').nth(pages.at(-1).n-line.n).boundingBox();
+        const { x1,x2,y1,y2 } = sheet.lines[line.i];
+        await page.touchscreen.tap(box.x+box.width*(x1+.12*(x2-x1))/sheet.w,box.y+box.width*(y1+y2)/(2*sheet.w));
+        await active('5.0').waitFor();
+        await page.waitForFunction(()=>!window.reading.paused);
+        if (await page.locator('#landscape-follow').getAttribute('aria-pressed')==='false')
+          await page.locator('#landscape-follow').tap();
+        await checkInsect(1);
+        await shot('倒回瓢虫');
+      }
       await page.evaluate(()=>window.reading.play());
     }
   }
@@ -274,14 +330,18 @@ async function lesson(browser,service,pdf,entry,rows) {
       await page.locator('#st-reader').waitFor({state:'hidden'});
       await slide(page,1000);
       await slide(page,0);
+      if (insects) await chooseInsects();
       const text = await ink.evaluate(sample), before = await art.evaluate(sample);
       assert.ok(text.a);
       const box = await ink.boundingBox();
       await shot('左端');
       await slide(page,1000);
       assert.deepEqual(await ink.evaluate(sample),text);
-      assert.deepEqual(await ink.boundingBox(),box);
-      assert.notEqual((await art.evaluate(sample)).color,before.color);
+      if (insects) await checkInsect(3);
+      else {
+        assert.deepEqual(await ink.boundingBox(),box);
+        assert.notEqual((await art.evaluate(sample)).color,before.color);
+      }
       await shot('右端');
       for (const size of [wide,tall]) {
         await page.setViewportSize(size);
@@ -289,23 +349,25 @@ async function lesson(browser,service,pdf,entry,rows) {
         await page.waitForTimeout(680);
         assert.equal(await page.locator('#landscape-distance').inputValue(),'1000');
         await art.waitFor();
+        if (insects) await checkInsect(3);
         if (size===wide) await shot('横屏');
       }
       await page.locator('#landscape-follow').tap();
       await page.locator('#landscape-follow[aria-pressed="true"]').waitFor();
+      if (insects) await checkInsect(0);
       // 转屏后画框可能落在第二页，重新把题名移回窗口。
       const pageTop = (await stage.locator('canvas.bk-page').last().boundingBox()).y;
       if (pageTop < -5) {
         await stage.locator('.bk-view').dispatchEvent('wheel',{deltaY:pageTop});
         await page.waitForTimeout(500);
       }
-      if (picture) await tapTitle();
+      if (picture || insects) await tapTitle();
       else await menu.tap();
       await page.locator('#reader-animation[aria-pressed="true"]').waitFor();
     }
     await unlocked();
     if (picture) await readGroups(blocks);
-    else await readProse(blocks,titles);
+    else await readProse(pages,blocks,titles);
     const [home] = await Promise.all([
       page.waitForResponse(r=>r.ok() && new URL(r.url()).pathname==='/api/kid/home'),
       page.locator('#st-x').tap(),

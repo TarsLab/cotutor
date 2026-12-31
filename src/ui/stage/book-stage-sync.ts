@@ -56,6 +56,26 @@ export function useBookSync({
     });
     return () => { active = false; };
   }, [pendingFollow, geoKey]);
+  // 从手动观察回到朗读时，音轨常在第一句起点前几十毫秒。以原书已经点亮的句子取景。
+  const focusReading = () => {
+    const { on, read:r } = readNow.current;
+    if (!on || !r || r.k < 0) return false;
+    const say = speakingBoxes(r);
+    if (!say.length) return false;
+    const vb = viewBox(), h = vb[3] - vb[1];
+    const top = Math.min(...say.map(b=>b[1])), bottom = Math.max(...say.map(b=>b[3]));
+    const withArt = zoom.current === 1 ? landscape.current?.readingTop(top, bottom, h) : undefined;
+    if (withArt !== undefined) {
+      if (Math.abs(vb[1] - withArt) > 1) moveTo(clamp({ ...cam.current, cy: withArt + h / 2 }), true);
+      return true;
+    }
+    if (top >= vb[1] && bottom <= vb[3] - h * 0.2) return true;
+    const c = cam.current, [, vh] = vsize();
+    // 末段在下一页页首时把高亮放在视口下半部，上面留给井口或城镇。
+    const ending = zoom.current === 1 && landscape.current?.ending(top);
+    moveTo(clamp({ ...c, cy: ending ? bottom - h * .19 : top - (vh * 0.15) / c.s + vh / 2 / c.s }), true);
+    return true;
+  };
   const readKey = JSON.stringify([readOn, hearOn, read ?? null]);
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -66,20 +86,8 @@ export function useBookSync({
     if (readonly || !readOn || !r || r.k < 0 || now === prev || r.mode === 'paused') return;
     // 主动从题名开读或换段要带到起点。播放中自己滚动仍留给孩子看。
     if (r.reader && r.mode === 'loading') lastHand.current = -Infinity;
-    const say = speakingBoxes(r);
-    if (!say.length || performance.now() - lastHand.current < READ_IDLE_MS) return;
-    const top = Math.min(...say.map((b) => b[1])), bottom = Math.max(...say.map((b) => b[3]));
-    const vb = viewBox(), h = vb[3] - vb[1];
-    const withArt = zoom.current === 1 ? landscape.current?.readingTop(top, bottom, h) : undefined;
-    if (withArt !== undefined) {
-      if (Math.abs(vb[1] - withArt) > 1) moveTo(clamp({ ...cam.current, cy: withArt + h / 2 }), true);
-      return;
-    }
-    if (top >= vb[1] && bottom <= vb[3] - h * 0.2) return;
-    const c = cam.current, [, vh] = vsize();
-    // 末段在下一页页首时把高亮放在视口下半部，上面留给井口或城镇。
-    const ending = zoom.current === 1 && landscape.current?.ending(top);
-    moveTo(clamp({ ...c, cy: ending ? bottom - h * .19 : top - (vh * 0.15) / c.s + vh / 2 / c.s }), true);
+    if (performance.now() - lastHand.current < READ_IDLE_MS || landscape.current?.observation() !== undefined) return;
+    focusReading();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readKey, phase]);
 
@@ -284,5 +292,5 @@ export function useBookSync({
     return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(reportTimer.current); window.clearTimeout(lastTap.current?.timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readonly]);
-  return markInk;
+  return { markInk, focusReading };
 }

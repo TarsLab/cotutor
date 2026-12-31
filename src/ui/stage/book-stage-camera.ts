@@ -64,9 +64,12 @@ export function useBookCamera({
   /** 窗现在看着的那一块(场景坐标) */
   const viewBox = (c = cam.current): Box => { const [vw, vh] = vsize(); return [c.cx - vw / 2 / c.s, c.cy - vh / 2 / c.s, c.cx + vw / 2 / c.s, c.cy + vh / 2 / c.s]; };
   // 横屏读到正文时同时看见诗句和楼顶。只在进入该分镜、转屏时取景，放大或自己滚动仍可自由看。
-  const landscapeCam = (): Cam | undefined => {
+  const landscapeCam = (resume = false): Cam | undefined => {
+    if (zoom.current !== 1) return;
+    const center = landscape.current?.observation(resume);
+    if (center !== undefined) return clamp({ ...cam.current, cy:center });
     const band = landscape.current?.framing();
-    if (!band || zoom.current !== 1) return;
+    if (!band) return;
     const [w, h] = vsize(), [top, bottom] = band, s = viewScale(w);
     if (w <= h || (bottom - top) * s > h || cam.current.cy > bottom) return;
     // 给页顶一排按钮留出空间，不压住第一句的拼音。

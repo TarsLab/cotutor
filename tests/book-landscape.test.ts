@@ -12,7 +12,7 @@ const recording = Object.freeze({ currentTime: 11.52 });
 const requests: Array<() => void> = [];
 const frames: { session: number; time: number; distance: number; ink?: string; off?: boolean }[] = [];
 const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDepth', 'landscapeTime', 'waterfallDesign', `
-  const nodes = {}, $ = id => nodes[id] ??= { setAttribute() {}, toggleAttribute() {} }, readerTapOk = () => true;
+  const nodes = {}, $ = id => nodes[id] ??= { children:[], setAttribute() {}, removeAttribute() {}, toggleAttribute() {} }, readerTapOk = () => true;
   const document = { addEventListener() {} }, S = { stage:true }, LS = { on:true, l:{ at:'page' } };
   let REEL = false, PREVIEW = false, available = true;
   const film = null, readKind = () => '', zrOn = () => false;

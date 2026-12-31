@@ -24,6 +24,7 @@ const SHOT_MS = 1200;
 export const visibleDrawn = (g: Geo, b: Box): boolean => g.sheets.every((sh) => sh.top >= b[3] || sh.top + sh.height <= b[1] || g.drawn.has(sh.n));
 
 export function useBookCapture({
+  focusReading,
   props: { onShot, readonly, onPreview, lesson, paper: requestPaper, onPaper, onLandscape, onSubmit },
   scene: { latest, geo, latestStrip, page, geoKey, whiteH, phase },
   canvas: { sharp, svg, landscape },
@@ -35,6 +36,7 @@ export function useBookCapture({
   layers: { ink, sInk, teacherKey, stripKeyRef, pastRef },
   answers: { part, selected, squareKey, viewed, squareIndexNow, groupEl },
 }: {
+  focusReading: () => boolean;
   props: Pick<BookStageProps, 'onShot' | 'readonly' | 'onPreview' | 'lesson' | 'paper' | 'onPaper'
     | 'onLandscape' | 'onSubmit'>;
   scene: Pick<BookScene, 'latest' | 'geo' | 'latestStrip' | 'page' | 'geoKey' | 'whiteH' | 'phase'>;
@@ -214,9 +216,15 @@ export function useBookCapture({
     landscape(frame) {
       if (landscape.current) {
         const previous = landscape.current.framing();
+        const before = landscape.current.observation();
         landscape.current.update(frame);
-        if (!frame.off && frame.frame && !previous && !gesture.current && performance.now() - lastHand.current >= READ_IDLE_MS) {
-          const target = landscapeCam();
+        const observation = landscape.current.observation();
+        // 只在换观察对象或恢复随读时挪一次窗。拖动同一段时不抢走孩子手下的纸。
+        const focus = before !== observation;
+        if (!frame.off && !gesture.current && (focus || (frame.frame && !previous && performance.now() - lastHand.current >= READ_IDLE_MS))) {
+          const resume = focus && observation === undefined;
+          if (resume && focusReading()) return;
+          const target = landscapeCam(resume);
           if (target) moveTo(target, true);
         }
       }

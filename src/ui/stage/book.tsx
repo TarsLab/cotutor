@@ -59,8 +59,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   });
   const answers = useBookAnswers({ props, scene, contacts, desk, camera, practice, cells }, scheduleShot);
   const taps = useBookTaps({ props, scene, canvas, nav, contacts, desk, camera, practice, cells, reading, answers });
-  const markInk = useBookSync({ props, scene, canvas, nav, contacts, camera, cells, layers, reading, answers, pages }, scheduleShot);
-  const capture = useBookCapture({ props, scene, canvas, contacts, desk, camera, practice, cells, layers, answers }, ref);
+  const { markInk, focusReading } = useBookSync({ props, scene, canvas, nav, contacts, camera, cells, layers, reading, answers, pages }, scheduleShot);
+  const capture = useBookCapture({ props, scene, canvas, contacts, desk, camera, practice, cells, layers, answers, focusReading }, ref);
   const pointer = useBookPointer({
     props, scene, canvas, nav, contacts, desk, camera, practice, cells, layers, reading, answers, taps, capture,
   });

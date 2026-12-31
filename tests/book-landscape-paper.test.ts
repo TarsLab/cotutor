@@ -1,9 +1,23 @@
 /** 原页动景读到续页时，检验文字、相邻画面和练习区的取景边界。只用纸面坐标，和显示器分辨率无关。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { upperPaper, upperReading, upperSpread } from '../src/ui/stage/upper-paper.ts';
+import { insectFocus, insectSlide, upperPaper, upperReading, upperSpread } from '../src/ui/stage/upper-paper.ts';
 
 const full = 1365, wide = 657;
+// 昆虫可跨页点选，横滑插图则留在手指下这一段。含跨页的独角仙续文。
+for (const [d,index,center] of [[0,0,541],[.25,1,191],[.5,1,907],[.75,2,349],[1,2,349],[.749,1,907],[.249,0,541]]) {
+  assert.deepEqual(insectFocus(d), {index,center});
+}
+for (const [part, [page,y]] of [[0,520],[1,170],[1,851],[2,344]].entries()) {
+  const min = insectSlide(page,y,1,-1), max = insectSlide(page,y,0,1);
+  assert.equal(min,part/4);
+  assert.equal(max,part===3?1:part/4+.249);
+  assert.equal(insectFocus(min).index,page);
+  assert.equal(insectFocus(max).index,page);
+}
+const last = upperPaper.insectnotes![2];
+assert.ok(upperReading(last,118,184,1450,full) < -650, '拉车时留住上一页的独角仙');
+assert.ok(upperReading(last,418,458,1450,full) >= 0, '读到蚂蚱后放开上一页');
 const [bank, night] = upperPaper.gondola!;
 const onWater = upperReading(bank, 820, 845, wide, full);
 assert.ok(onWater < 820 && onWater + wide > 1230);

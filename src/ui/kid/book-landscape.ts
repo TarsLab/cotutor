@@ -59,6 +59,15 @@ export const LANDSCAPE_CSS = String.raw`
     background:#355f54; box-shadow:0 1px 5px #17322552;
   }
   #landscape-distance::-moz-range-thumb { width:18px; height:18px; border:3px solid white; border-radius:50%; background:#355f54; }
+  /* 观察一只昆虫时仍能慢慢拖过它的动作。四个名字各占四分之一，与下方滑杆同宽。 */
+  #landscape-scale { display:contents; }
+  #landscape-stops { display:none; }
+  #landscape-bar[data-notes] #landscape-scale { display:block; flex:1; min-width:0; }
+  #landscape-bar[data-notes] #landscape-stops { display:grid; grid-template-columns:repeat(4,1fr); }
+  #landscape-bar[data-notes] #landscape-stops button { height:29px; min-width:0; font-size:13px; }
+  #landscape-stops button[aria-pressed="true"] { color:#fff; background:#416b5d; }
+  #landscape-bar[data-notes] label span { display:none; }
+  #landscape-bar[data-notes] #landscape-distance { height:28px; margin:0; }
   /* 横屏下第四句常贴在窗底，随目录放在上沿，不压住最后一行字。 */
   @media (orientation:landscape) and (min-width:870px) {
     #landscape-bar:not([hidden]) {
@@ -113,15 +122,31 @@ export const LANDSCAPE_HTML = `
         <path class="quiet" d="m16 10 5 5m0-5-5 5"/>
       </svg>
     </button>
-    <label><span id="landscape-left"></span><span id="landscape-middle"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
+    <div id="landscape-scale">
+      <div id="landscape-stops" role="group" aria-label="选择昆虫">
+        <button type="button" data-at="85">蜻蜓</button><button type="button" data-at="290">瓢虫</button>
+        <button type="button" data-at="724">独角仙</button><button type="button" data-at="890">蚂蚱</button>
+      </div>
+      <label><span id="landscape-left"></span><span id="landscape-middle"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
+    </div>
     <button type="button" id="landscape-follow" aria-pressed="true">随朗读</button>
   </div>`;
 
 export const LANDSCAPE_JS = String.raw`
   const landscapeBar = $('#landscape-bar'), landscapeRange = $('#landscape-distance');
   const followButton = $('#landscape-follow'), waterButton = $('#landscape-mute');
+  const insectStops = Array.from($('#landscape-stops').children);
   let landscape = null, landscapeSession = 0, landscapePending = null;
 
+  const landscapeScale = p => {
+    landscapeRange.value = String(Math.round(p.distance * 1000));
+    if (p.design?.renderer !== 'insectnotes') return;
+    const i = Math.min(3, Math.floor(p.distance * 4));
+    if (p.insect === i) return;
+    p.insect = i;
+    insectStops.forEach((button, n) => button.setAttribute('aria-pressed', String(n === i)));
+    landscapeRange.setAttribute('aria-valuetext', insectStops[i].textContent);
+  };
   const landscapeMenu = visible => {
     $('#reader-effects').hidden = !visible;
     const on = !!landscape && RD.menu?.filmTitle === landscape.title;
@@ -140,7 +165,7 @@ export const LANDSCAPE_JS = String.raw`
     const label = p.design?.sound.label ?? '水声';
     $('#reader-water').textContent = label;
     waterButton.setAttribute('aria-label', (p.sound ? '关闭' : '打开') + label);
-    landscapeRange.value = String(Math.round(p.distance * 1000));
+    landscapeScale(p);
   };
   const landscapePost = (p, extra) => postStage({ type:'landscape', page:p.page, session:p.session, ...extra });
   const landscapeQuiet = (p, fade) => {
@@ -261,9 +286,12 @@ export const LANDSCAPE_JS = String.raw`
     landscapeControls();
   };
   landscapeRange.oninput = () => landscapeMove(Number(landscapeRange.value) / 1000);
+  for (const button of insectStops) button.onclick = () => landscapeMove(Number(button.dataset.at) / 1000);
   followButton.onclick = () => {
     if (!landscape) return;
     landscape.manual = null;
+    // 直接回到正在读的段落，别让镜头依次经过中间几页。
+    if (landscape.design?.renderer === 'insectnotes') landscape.distance = landscapeDepth(landscape.time, landscape.design.clock);
     landscapeControls();
   };
   const landscapeMessage = m => {
@@ -313,7 +341,7 @@ export const LANDSCAPE_JS = String.raw`
     p.sentFrame = frame;
     p.sentTime = p.time;
     p.sentDistance = p.distance;
-    landscapeRange.value = String(Math.round(p.distance * 1000));
+    landscapeScale(p);
     landscapePost(p, { time:p.time, distance:p.distance, frame, manual });
   };
   const landscapeLoad = async (p, url) => {
@@ -329,6 +357,8 @@ export const LANDSCAPE_JS = String.raw`
     // 没选过环境声时，比较高度、面积或同一段时间内的路程这两课先只听朗读。
     p.sound = kidPrefs.get('sound') ?? (design.renderer !== 'pyramid' && design.renderer !== 'speed');
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
+    landscapeBar.toggleAttribute('data-notes', design.renderer === 'insectnotes');
+    landscapeRange.removeAttribute('aria-valuetext');
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
@@ -338,7 +368,7 @@ export const LANDSCAPE_JS = String.raw`
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
       'cosmos', 'seasons', 'schoolyard', 'willow', 'springswifts', 'peachducks', 'plumfield', 'thatched', 'mulberry',
       'frogpond', 'flowerschool', 'mooncourt',
-      'calfmeadow', 'mistmoor', 'palacewillow', 'starloom',
+      'calfmeadow', 'mistmoor', 'palacewillow', 'starloom', 'insectnotes',
       'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
       'tide', 'xilin', 'creeper', 'yihe',
       'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart',

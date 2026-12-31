@@ -73,6 +73,7 @@ const fourthAutumn: Bindings = {
   pangu:'盘古开天地@53', jingwei:'精卫填海@55', sparrow:'麻雀@67', rampart:'长城@79',
 };
 const thirdSpring: Bindings = {
+  insectnotes:'昆虫备忘录@13',
   springswifts:'绝句@7', peachducks:'惠崇春江晚景@7',
   sanqu:'三衢道中@8', swallows:'燕子@9', millpond:'池子与河流@28', prawns:'小虾@43',
   whisker:'胡萝卜先生的长胡子@63', soap:'肥皂泡@77', gust:'暴风雨来临之前@92', wonders:'我们奇妙的世界@94',

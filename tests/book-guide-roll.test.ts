@@ -5,7 +5,7 @@
 import { PAGE_STARTS, guides, lessonFrames } from './_book-current.ts';
 import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { manualGuideTurn, nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
@@ -69,3 +69,22 @@ for (const zone of ['84-1', '85-2', '85-3', '85-4']) {
 assert.equal(route('85-1').length, 12);
 for (const reverse of PAGE_STARTS['85-1'].slice(12)) assert.deepEqual(route('85-1', reverse), [reverse]);
 console.log(pages.size + ' 页 ' + Object.keys(PAGE_STARTS).length + ' 个条目，' + total + ' 个入口，' + chains + ' 题接讲，共 ' + boards + ' 张板书');
+
+// 从算式进入也要给下一问留出思考时间。旧讲稿和没有本题编排时保持原节奏。
+const example = structuredClone(guides['34-3']);
+for (const e of example.entries) if (e.kind === 'lesson') delete e.stage!.instrument!.params.manualNext;
+assert.equal(manualGuideTurn(), false);
+assert.equal(manualGuideTurn(example), false);
+const scene = example.entries.at(-1)!;
+assert.ok(scene.kind === 'lesson' && scene.stage?.instrument);
+const ref = scene.stage.instrument;
+ref.params.manualNext = 'true';
+assert.equal(manualGuideTurn(example), false);
+ref.params.manualNext = true;
+assert.equal(manualGuideTurn(example), true);
+delete scene.stage.instrument;
+scene.stage.picture = { kind: 'mathLesson', instrument: ref, tool: { kind: 'tiles' } };
+assert.equal(manualGuideTurn(example), true);
+ref.params.manualNext = false;
+assert.equal(manualGuideTurn(example), false);
+assert.equal(manualGuideTurn(guides['42-1']), false);

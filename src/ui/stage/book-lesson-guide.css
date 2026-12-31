@@ -112,6 +112,18 @@
   display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid #dce5e3;
   font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
 }
+/* 逐问跟学也能停在示范，不依赖探究题的试做区样式。 */
+.bk-roll-heading .bk-explore-next {
+  flex:none; white-space:nowrap; margin-inline-start:8px; color:white; background:#08786e;
+  border:1px solid #97c5c9; border-radius:13px; min-height:44px; min-width:46px;
+  font:600 clamp(16px,2vw,24px)/1.3 -apple-system,sans-serif;
+  padding:.32em .61em; touch-action:manipulation; cursor:pointer;
+}
+.bk-roll-heading .bk-explore-next:disabled { opacity:.6; }
+@media (max-width:640px) {
+  .bk-roll-heading:has(.bk-explore-next) { flex-wrap:wrap; gap:4px; }
+  .bk-roll-heading .bk-explore-next { padding:3px 7px; margin-inline-start:0; }
+}
 .bk-explore-choose {
   margin-inline-start:auto; max-width:40%; min-width:80px; min-height:42px; padding:5px;
   color:#176869; background:#eef9f5; font:500 clamp(15px,1.7vw,22px)/1.3 -apple-system,sans-serif;

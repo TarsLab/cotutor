@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { ScratchContent, ScratchDemo } from './book-lesson-scratch.tsx';
 import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
-import { nextGuideStart } from '../../schema/book-guide-roll.ts';
+import { manualGuideTurn, nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { lessonEntry } from './book-lesson-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
@@ -193,7 +193,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
-  const manual = !!explore;
+  const manual = !!explore || manualGuideTurn(script);
   const lesson = mathLessonPlan(zone);
   const listen = lesson?.parts[lesson.starts.indexOf(start)]?.sheet.listen;
   const cumulative = !!frame.views?.overview;
@@ -243,7 +243,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
     <GuideRoll current={start} voice={voice} past={roll.past} onReview={onReview}
       overview={overview && frame.views?.overview && <BookView id={frame.views.overview} slot="overview"
         start={start} data={overview.picture} paused/>}
-      ready={!!ready} onNext={manual ? undefined : advance}>
+      ready={!!ready && !(manual && advance)} onNext={manual ? undefined : advance}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
         <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>

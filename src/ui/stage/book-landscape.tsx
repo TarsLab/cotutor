@@ -9,7 +9,7 @@ import type { LandscapeDesign } from '../../schema/index.ts';
 import type { SceneLayers } from '../../schema/scene-layers.ts';
 import { loadLib } from './pdf.ts';
 import type { LandscapeEvent, LandscapeFrame } from './protocol.ts';
-import { insectFocus, insectSlide, upperPaper, upperReading, upperSpread } from './upper-paper.ts';
+import { chapterFocus, chapterSlide, hasChapters, upperPaper, upperReading, upperSpread } from './upper-paper.ts';
 import { ease } from './garden-art.ts';
 
 // 已核对过的连续画页数。只铺正文所在的纸，后面的题目继续用原书。
@@ -18,7 +18,7 @@ const sheetCounts: Record<LandscapeDesign['renderer'], number> = {
   peachducks:1, plumfield:1, thatched:1, mulberry:1,
   frogpond:1, flowerschool:1, mooncourt:1,
   calfmeadow:1, mistmoor:1, palacewillow:1, starloom:1,
-  insectnotes:3,
+  insectnotes:3, sunglyphs:1, plumsoul:3,
   waterfall:1, tower:1, peaks:2, well:1, haze:2, grass:1, stars:2, sword:1, gifts:2, forest:1,
   pond:3, weather:2, seeds:2, plum:1, parcel:1,
   vine:2, snow:1, ducks:1, river:2,
@@ -221,8 +221,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
     },
     observation(resume) {
       const scene = active.current;
-      if (!scene?.ready || scene.design.renderer !== 'insectnotes' || (!scene.manual && !resume)) return;
-      const { index, center } = insectFocus(scene.distance);
+      if (!scene?.ready || !hasChapters(scene.design.renderer) || (!scene.manual && !resume)) return;
+      const { index, center } = chapterFocus(scene.design.renderer, scene.distance);
       if (pages[index]) return pages[index].top + center;
     },
     manualTop(center, height) {
@@ -230,8 +230,8 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       if (!scene?.ready || !scene.manual) return;
       // 园地题名靠近页底。原竖窗的中心可能已经在下一张纸上，优先留住手指横滑过的画。
       const kind = scene.design.renderer;
-      // 观察昆虫时按选中的图居中，转屏后中心可能在另一张纸上。
-      if (kind === 'insectnotes') return;
+      // 按选中的图居中，转屏后中心可能在另一张纸上。
+      if (hasChapters(kind)) return;
       if (sheet && (kind === 'nines' || kind === 'hometown')) {
         const visible = (y: number) => Math.abs(center - y) <= height / 2;
         const first = visible(sheet.top + (kind === 'nines' ? 1080 : 1120));
@@ -569,7 +569,7 @@ export const BookLandscape = forwardRef<LandscapeHandle, Props>(function BookLan
       return dx => {
         if (active.current !== scene) return;
         const delta = dx / (BOOK_W * scale * dragWidth);
-        const distance = kind === 'insectnotes' ? insectSlide(i, local, start, delta) : Math.min(1, Math.max(0, start + delta));
+        const distance = hasChapters(kind) ? chapterSlide(kind, i, x, local, start, delta) : Math.min(1, Math.max(0, start + delta));
         if (distance === scene.distance) return;
         scene.dragSheet = hit.n;
         scene.distance = distance;

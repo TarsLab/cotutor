@@ -14,8 +14,10 @@ export function landscapeTime(times: readonly number[][], title: number, endMs: 
   return landscapeInterpolate(marks, cues, positionMs);
 }
 
-/** 《春夏秋冬》没有题名音轨。四组录音各从零计时，在相邻两组的交界处共用一个分镜点。 */
+/** 看图识字省略题名音轨。《日月山川》八字连续读，《春夏秋冬》的四组录音各从零计时。 */
 export function pictureLandscapeTime(times: readonly number[], group: number, endMs: number, positionMs: number, clock: LandscapeDesign['clock']): number {
+  if (clock.marks.length === 9 && times.length === 8 && group === 0)
+    return landscapeInterpolate([...times, endMs], clock.marks, positionMs);
   if (!Number.isInteger(group) || group < 0 || group >= 4 || times.length !== 4 || clock.marks.length !== 17) return 0;
   const start = group * 4;
   return landscapeInterpolate([...times, endMs], clock.marks.slice(start, start + 5), positionMs);

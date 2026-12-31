@@ -34,7 +34,9 @@ async function locate(request, b, generation, lesson, title, { page, zone }) {
     ? target.storyTitle && t.storyTitle && t.label
     : target.pictureTitle ? !!t.pictureTitle : !t.label && t.no === 0 && t.sents[0] === title) ? [k] : []);
   assert.equal(hits.length, 1, q.e + ' 对应的题名块不唯一 ' + zone);
-  const wrong = parts.findIndex(t => !t.storyTitle && !t.pictureTitle && (t.label || t.no !== 0));
+  // 《日月山川》只有一组八个字，连线题没有朗读块。请求不存在的第二组也必须拿不到图声。
+  const wrong = parts.length === 1 && target.pictureTitle ? 1 :
+    parts.findIndex(t => !t.storyTitle && !t.pictureTitle && (t.label || t.no !== 0));
   assert.ok(wrong >= 0, q.e + ' 缺少可用于错题测试的正文或练习');
   return { e: q.e, p: q.p, k: hits[0], wrong };
 }

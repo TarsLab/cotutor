@@ -22,6 +22,17 @@ type WindowOnPaper = {
 export const upperPaper: Partial<Record<LandscapeDesign['renderer'], WindowOnPaper[]>> = {
   // 第一单元。合篇上下两首各守自己的原画边界，保留行间注释和练习点读。
   cosmos:[{ top:82, bottom:1414, anchor:692 }],
+  sunglyphs:[{
+    top:212, bottom:1276, anchor:d => glyphRows[Math.min(3, Math.floor(d*4))],
+    avoid:(x,y) => glyphAt(x,y) < 0,
+  }],
+  plumsoul:[
+    { top:45, bottom:1364, anchor:d => d < .2 ? 287 : 1253, below:[718,1364],
+      avoid:(x,y) => y < 389 ? x < 567 : y < 1194 || x < 468 },
+    { top:621, bottom:1229, anchor:863, below:[310,1229], avoid:x => x < 423 },
+    { top:951, bottom:1414, anchor:1161, carry:y => y < 312 ? 610 : 0,
+      below:[510,1414], avoid:(x,y) => x < 140 && y > 1285 },
+  ],
   seasons:[
     { top:82, bottom:1284, anchor:679, avoid:(_x,y) => y < 317 },
     { bottom:710, anchor:311, avoid:(x,y) => x < 144 || x > 886 || y > 509 },
@@ -267,19 +278,37 @@ export function upperReading(page: WindowOnPaper, start: number, end: number, he
   return low;
 }
 
-/** 四个观察位置均分滑杆。瓢虫和独角仙在同页，转屏时保留选中那一幅的中心。 */
-export function insectFocus(distance: number) {
-  const index = distance < .25 ? 0 : distance < .75 ? 1 : 2;
-  const { anchor } = upperPaper.insectnotes![index];
+// 图和右边的楷体字分别响应横拖和点读，行间的白纸仍可翻页。
+const glyphRows = [366,630,900,1156];
+function glyphAt(x: number, y: number) {
+  const row = glyphRows.findIndex(center => Math.abs(y-center) < 94);
+  const column = Math.abs(x-271) < 97 ? 0 : Math.abs(x-662) < 97 ? 1 : -1;
+  return row < 0 || column < 0 ? -1 : row * 2 + column;
+}
+
+type Observed = 'sunglyphs' | 'plumsoul' | 'insectnotes';
+export function hasChapters(kind: LandscapeDesign['renderer']): kind is Observed {
+  return kind === 'sunglyphs' || kind === 'plumsoul' || kind === 'insectnotes';
+}
+
+/** 按滑杆位置找到纸和观察中心。相邻的两段也可能印在同一张纸上。 */
+export function chapterFocus(kind: Observed, distance: number) {
+  const index = kind === 'sunglyphs' ? 0 : kind === 'plumsoul' ? (distance < .4 ? 0 : distance < .8 ? 1 : 2) :
+    distance < .25 ? 0 : distance < .75 ? 1 : 2;
+  const { anchor } = upperPaper[kind]![index];
   return { index, center: typeof anchor === 'number' ? anchor : anchor(distance) };
 }
 
 /** 直接在插图上拖动只走本段，以免翻页把手指下的画移走。跨页用滑杆或点名字。 */
-export function insectSlide(sheet: number, y: number, distance: number, delta: number) {
-  const part = sheet === 0 ? 0 : sheet === 2 ? 3 : y < 724 ? 1 : 2;
-  const start = part / 4, end = part === 3 ? 1 : start + .249;
+export function chapterSlide(kind: Observed, sheet: number, x: number, y: number, distance: number, delta: number) {
+  const count = kind === 'sunglyphs' ? 8 : kind === 'plumsoul' ? 5 : 4;
+  const part = kind === 'sunglyphs' ? glyphAt(x,y) :
+    kind === 'plumsoul' ? (sheet === 0 ? (y < 600 ? 0 : 1) : sheet === 1 ? (distance >= .4 && distance < .6 ? 2 : 3) : 4) :
+    sheet === 0 ? 0 : sheet === 2 ? 3 : y < 724 ? 1 : 2;
+  if (part < 0) return distance;
+  const start = part / count, end = part === count-1 ? 1 : (part+1)/count - .001;
   const bound = (d: number) => Math.min(end, Math.max(start, d));
-  return bound(bound(distance) + delta / 4);
+  return bound(bound(distance) + delta / count);
 }
 
 /**

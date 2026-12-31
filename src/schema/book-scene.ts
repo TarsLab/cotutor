@@ -1136,7 +1136,7 @@ const gecko = z.strictObject({
 // 第一单元的原图图集和朗读切分都与印次绑定。合篇的时标不能跨入下一首。
 function opening<K extends string>(renderer: K, width: number, height: number, marks: number) {
   return z.strictObject({
-    renderer: z.literal(renderer), ...controls, sound,
+    renderer: z.literal(renderer), ...controls, clock: readingClock(marks), sound,
     art: z.strictObject({ width: z.literal(width), height: z.literal(height) }),
   }).refine(v => v.clock.marks.length === marks, '分镜须对齐本篇的逐句朗读');
 }
@@ -1174,6 +1174,7 @@ export const LandscapeDesignSchema = z.discriminatedUnion('renderer', [
   opening('calfmeadow', 465, 648, 10), opening('mistmoor', 630, 516, 6),
   opening('palacewillow', 697, 256, 6), opening('starloom', 697, 256, 12),
   opening('insectnotes', 373, 848, 95),
+  opening('sunglyphs', 140, 1309, 9), opening('plumsoul', 543, 751, 139),
 ]);
 export type LandscapeDesign = z.infer<typeof LandscapeDesignSchema>;
 

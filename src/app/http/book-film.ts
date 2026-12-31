@@ -23,6 +23,7 @@ const CHINESE_1A = 'f8a9bba537d1925c16eced2ff79c6a2ae28804a12caf3ea362c5bbe51062
 const CHINESE_1B = 'a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269';
 type Bindings = Partial<Record<BookScene['design']['renderer'], string>>;
 const fifthSpring: Bindings = {
+  plumsoul:'梅花魂@15',
   mulberry:'四时田园杂兴（其三十一）@7',
   icedisc:'稚子弄冰@7', reedmoon:'月是故乡明@13', mistfleet:'草船借箭@23', curtainfall:'猴王出世@33',
   silkites:'红楼春趣@36', mast:'跳水@92', polder:'牧场之国@102', nile:'金字塔夕照@104',
@@ -43,6 +44,7 @@ const sixthSpring: Bindings = {
   gander:'骑鹅旅行记（节选）@32', dayflow:'匆匆@49', springnight:'春夜喜雨@118', distantgrass:'早春呈水部张十八员外@119',
 };
 const firstAutumn: Bindings = {
+  sunglyphs:'日月山川@18',
   cosmos:'天地人@13',
   moonboat:'小小的船@89', snowprints:'雪地里的小画家@69', rainpair:'雨点儿@104', seasonwheel:'四季@71',
   tails:'比尾巴@100', couplets:'对韵歌@78', groves:'日月明@79', dayarc:'金木水火土@14',
@@ -135,8 +137,9 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     sha === CHINESE_4A ? fourthAutumn : sha === CHINESE_4B ? fourthSpring :
     sha === CHINESE_5A ? fifthAutumn : sha === CHINESE_5B ? fifthSpring :
     sha === CHINESE_6A ? sixthAutumn : sha === CHINESE_6B ? sixthSpring : undefined;
-  const seasons = entries === firstSpring && bookLessonKey(entry) === firstSpring.seasons;
-  const part = bookReadTexts(pages, zoneBlocks(pages, garden || seasons ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
+  const picture = (entries === firstSpring && bookLessonKey(entry) === firstSpring.seasons) ||
+    (entries === firstAutumn && bookLessonKey(entry) === firstAutumn.sunglyphs);
+  const part = bookReadTexts(pages, zoneBlocks(pages, garden || picture ? zones.map(zonesKidPage) : zones, index.layout), index.layout)[k];
   if (!part) return null;
   const candidates = pageScenes(zones.find(p => p.page === part.line.n));
   let key: string;
@@ -145,8 +148,8 @@ export async function bookFilm(root: string, index: BookIndex, entry: BookLesson
     if (entries !== firstTerm || !part.storyTitle || !part.label ||
         part.line.n < entry.pages[0] || part.line.n > entry.pages[1]) return null;
     key = part.sents[0].replace(/。$/, '') + '@' + part.line.n;
-  } else if (seasons && k === 0 && part.pictureTitle) {
-    // 《春夏秋冬》印有题名，原声从第一组词语起读。题名和四组共用一幅跨页动景。
+  } else if (picture && k === 0 && part.pictureTitle) {
+    // 看图识字的原声从第一组字词起读，题名只占原页位置。
     key = bookLessonKey(entry);
   } else {
     if (part.no !== 0 || part.label) return null;

@@ -9,7 +9,7 @@ export const openingRenderers = {
   peachducks: true, plumfield: true, thatched: true, mulberry: true,
   frogpond: true, flowerschool: true, mooncourt: true,
   calfmeadow: true, mistmoor: true, palacewillow: true, starloom: true,
-  insectnotes: true,
+  insectnotes: true, sunglyphs: true, plumsoul: true,
 } as const;
 export const animationRenderers: Record<AnimationRenderer, true> = {
   afterrain: true, amber: true, apricot: true, avenue: true, bamboodoll: true, birch: true,

@@ -59,11 +59,11 @@ export const LANDSCAPE_CSS = String.raw`
     background:#355f54; box-shadow:0 1px 5px #17322552;
   }
   #landscape-distance::-moz-range-thumb { width:18px; height:18px; border:3px solid white; border-radius:50%; background:#355f54; }
-  /* 观察一只昆虫时仍能慢慢拖过它的动作。四个名字各占四分之一，与下方滑杆同宽。 */
+  /* 分段按钮等分滑杆，点选以后仍能在插图上慢慢回拖。 */
   #landscape-scale { display:contents; }
   #landscape-stops { display:none; }
   #landscape-bar[data-notes] #landscape-scale { display:block; flex:1; min-width:0; }
-  #landscape-bar[data-notes] #landscape-stops { display:grid; grid-template-columns:repeat(4,1fr); }
+  #landscape-bar[data-notes] #landscape-stops { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; }
   #landscape-bar[data-notes] #landscape-stops button { height:29px; min-width:0; font-size:13px; }
   #landscape-stops button[aria-pressed="true"] { color:#fff; background:#416b5d; }
   #landscape-bar[data-notes] label span { display:none; }
@@ -123,10 +123,7 @@ export const LANDSCAPE_HTML = `
       </svg>
     </button>
     <div id="landscape-scale">
-      <div id="landscape-stops" role="group" aria-label="选择昆虫">
-        <button type="button" data-at="85">蜻蜓</button><button type="button" data-at="290">瓢虫</button>
-        <button type="button" data-at="724">独角仙</button><button type="button" data-at="890">蚂蚱</button>
-      </div>
+      <div id="landscape-stops" role="group" aria-label="选择观察段落"></div>
       <label><span id="landscape-left"></span><span id="landscape-middle"></span><input id="landscape-distance" type="range" min="0" max="1000" value="0"><span id="landscape-right"></span></label>
     </div>
     <button type="button" id="landscape-follow" aria-pressed="true">随朗读</button>
@@ -135,17 +132,35 @@ export const LANDSCAPE_HTML = `
 export const LANDSCAPE_JS = String.raw`
   const landscapeBar = $('#landscape-bar'), landscapeRange = $('#landscape-distance');
   const followButton = $('#landscape-follow'), waterButton = $('#landscape-mute');
-  const insectStops = Array.from($('#landscape-stops').children);
+  const landscapeStops = $('#landscape-stops');
   let landscape = null, landscapeSession = 0, landscapePending = null;
 
+  // 按钮直达有辨识度的一帧。字形、故事和昆虫都沿同一条尺回看，选段不改朗读时间。
+  const landscapeChapters = p => {
+    const kind = p.design.renderer;
+    const stops = kind === 'insectnotes' ? [['蜻蜓',85],['瓢虫',290],['独角仙',724],['蚂蚱',890]] :
+      kind === 'sunglyphs' ? Array.from('日月山川水火田禾', (ch,i)=>[ch, i*125+93]) :
+      kind === 'plumsoul' ? [['读诗',132],['惜画',327],['思乡',556],['赠画',693],['手绢',960]] : [];
+    landscapeBar.toggleAttribute('data-notes', !!stops.length);
+    landscapeRange.removeAttribute('aria-valuetext');
+    if (!stops.length) return;
+    p.buttons = stops.map(([label,at]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = () => landscapeMove(at / 1000);
+      return b;
+    });
+    landscapeStops.replaceChildren(...p.buttons);
+  };
   const landscapeScale = p => {
     landscapeRange.value = String(Math.round(p.distance * 1000));
-    if (p.design?.renderer !== 'insectnotes') return;
-    const i = Math.min(3, Math.floor(p.distance * 4));
-    if (p.insect === i) return;
-    p.insect = i;
-    insectStops.forEach((button, n) => button.setAttribute('aria-pressed', String(n === i)));
-    landscapeRange.setAttribute('aria-valuetext', insectStops[i].textContent);
+    if (!p.buttons) return;
+    const i = Math.min(p.buttons.length-1, Math.floor(p.distance * p.buttons.length));
+    if (p.chapter === i) return;
+    p.chapter = i;
+    p.buttons.forEach((button, n) => button.setAttribute('aria-pressed', String(n === i)));
+    landscapeRange.setAttribute('aria-valuetext', p.buttons[i].textContent);
   };
   const landscapeMenu = visible => {
     $('#reader-effects').hidden = !visible;
@@ -286,12 +301,11 @@ export const LANDSCAPE_JS = String.raw`
     landscapeControls();
   };
   landscapeRange.oninput = () => landscapeMove(Number(landscapeRange.value) / 1000);
-  for (const button of insectStops) button.onclick = () => landscapeMove(Number(button.dataset.at) / 1000);
   followButton.onclick = () => {
     if (!landscape) return;
     landscape.manual = null;
     // 直接回到正在读的段落，别让镜头依次经过中间几页。
-    if (landscape.design?.renderer === 'insectnotes') landscape.distance = landscapeDepth(landscape.time, landscape.design.clock);
+    if (landscape.buttons) landscape.distance = landscapeDepth(landscape.time, landscape.design.clock);
     landscapeControls();
   };
   const landscapeMessage = m => {
@@ -332,7 +346,7 @@ export const LANDSCAPE_JS = String.raw`
     if (p.manual === null) {
       const target = landscapeDepth(p.time, clock);
       p.distance = Math.abs(target - p.distance) < .0005 ? target :
-        p.distance + (target - p.distance) * (1 - Math.exp(-dt / .16));
+        p.distance + (target - p.distance) * (1 - Math.exp(-dt / (p.design.renderer === 'sunglyphs' ? .035 : .16)));
     }
     landscapeMix(p);
     const manual = p.manual !== null, frame = clock.frame && (manual || p.time >= clock.frame.at);
@@ -357,8 +371,7 @@ export const LANDSCAPE_JS = String.raw`
     // 没选过环境声时，比较高度、面积或同一段时间内的路程这两课先只听朗读。
     p.sound = kidPrefs.get('sound') ?? (design.renderer !== 'pyramid' && design.renderer !== 'speed');
     landscapeBar.toggleAttribute('data-framed', !!design.clock.frame);
-    landscapeBar.toggleAttribute('data-notes', design.renderer === 'insectnotes');
-    landscapeRange.removeAttribute('aria-valuetext');
+    landscapeChapters(p);
     landscapeBar.toggleAttribute('data-coast', ['haze', 'grass', 'sword', 'gifts', 'pond', 'seeds', 'weather',
       'plum', 'parcel', 'vine', 'river', 'snow', 'ducks', 'fields', 'lake', 'homes', 'grove', 'grapes', 'thaw',
       'rainbow', 'counters', 'nines', 'hillside', 'hometown', 'clap', 'blossoms', 'praise', 'lamplight', 'festival', 'courtyard',
@@ -368,7 +381,7 @@ export const LANDSCAPE_JS = String.raw`
       'zhaozhou', 'lotuspond', 'deepsea', 'sunset',
       'cosmos', 'seasons', 'schoolyard', 'willow', 'springswifts', 'peachducks', 'plumfield', 'thatched', 'mulberry',
       'frogpond', 'flowerschool', 'mooncourt',
-      'calfmeadow', 'mistmoor', 'palacewillow', 'starloom', 'insectnotes',
+      'calfmeadow', 'mistmoor', 'palacewillow', 'starloom', 'insectnotes', 'sunglyphs', 'plumsoul',
       'sanqu', 'swallows', 'millpond', 'prawns', 'whisker', 'soap', 'gust', 'wonders',
       'tide', 'xilin', 'creeper', 'yihe',
       'stargaze', 'egrets', 'echo', 'burrow', 'pangu', 'jingwei', 'sparrow', 'rampart',

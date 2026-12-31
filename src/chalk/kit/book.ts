@@ -494,8 +494,10 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       out.push(...readUnit(b, out.length));
     });
     appendProse(blocks.length);
-    // 《春夏秋冬》四组各四截，题名不占一句。原页或分组对不上时仍按独立习题点读。
-    if (blocks[0]?.pictureTitle && out.length === 4 && out.every(t => t.label && !t.list && t.sents.length === 4)) {
+    // 《春夏秋冬》四组各四截，《日月山川》一组八截。只给完整匹配的原声补题名触点。
+    if (blocks[0]?.pictureTitle && out.every(t => t.label && !t.list) &&
+        ((out.length === 4 && out.every(t => t.sents.length === 4)) ||
+         (out.length === 1 && out[0].sents.length === 8))) {
       const title = readTitle([blocks[0]])[0];
       if (title && title.line.n === out[0].line.n) out[0].pictureTitle = title.line;
     }

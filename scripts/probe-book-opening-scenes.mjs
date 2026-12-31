@@ -120,7 +120,7 @@ async function useReadings(page,pdf,entry,picture) {
   const tracks = json(join(readings,'volumes',volume+'.json')).tracks.filter(t=>
     t.kind===(picture?'逐题朗读':'正文朗读') && t.lesson.replace(/^\d+\s+/,'')===entry.title &&
     t.page>=entry.pages[0] && t.page<=(picture?entry.pages[1]:entry.pages[0]));
-  assert.equal(tracks.length,picture?4:1,entry.title);
+  assert.equal(tracks.length,picture && entry.title==='春夏秋冬'?4:1,entry.title);
   const audio = tracks.map(t=>{
     assert.match(t.file,/^audio\/[a-f0-9]{2}\/[a-f0-9]{64}\.mp3$/);
     const body = readFileSync(join(readings,t.file));
@@ -142,7 +142,8 @@ async function useReadings(page,pdf,entry,picture) {
 
 async function lesson(browser,service,pdf,entry,rows) {
   const first = rows[0], combined = rows.length > 1;
-  const picture = first.design.renderer==='seasons';
+  const glyphs = first.design.renderer==='sunglyphs', plum = first.design.renderer==='plumsoul';
+  const picture = glyphs || first.design.renderer==='seasons';
   const insects = first.design.renderer==='insectnotes';
   const tag = engine+'-'+first.design.renderer+(combined?'-合读':'');
   console.log(tag,entry.title);
@@ -202,8 +203,47 @@ async function lesson(browser,service,pdf,entry,rows) {
     await ink.waitFor();
     await waitTracks(scene.design.sound.woods ? 8 : scene.design.sound.second ? 4 : 2);
   }
+  async function chooseChapter() {
+    const buttons = page.locator('#landscape-stops button');
+    const labels = glyphs ? [...'日月山川水火田禾'] : ['读诗','惜画','思乡','赠画','手绢'];
+    assert.deepEqual(await buttons.allTextContents(),labels);
+    for (const i of [...labels.keys(),1,0]) {
+      await buttons.nth(i).tap();
+      await buttons.nth(i).and(page.locator('[aria-pressed="true"]')).waitFor();
+      await page.waitForTimeout(450);
+      const sheet = stage.locator('canvas.bk-landscape').nth(glyphs ? 0 : [0,0,1,1,2][i]);
+      const { y,width } = await sheet.boundingBox();
+      const center = y + (glyphs ? [366,630,900,1156][i>>1] : [287,1253,863,863,1161][i]) * width / 1000;
+      assert.ok(center>65 && center<page.viewportSize().height-20, labels[i]+' 应在视口中 '+center);
+      assert.equal(await page.locator('#landscape-distance').getAttribute('aria-valuetext'),labels[i]);
+      await shot('点选-'+labels[i]);
+      if (glyphs && i===2) {
+        // 在第三幅山形上回拖，不得滑进前一幅月亮。八幅之间只能用滑杆或段名切换。
+        const box = await sheet.boundingBox();
+        await drag(page,box.x+.31*width,center,box.x+.08*width);
+        await page.waitForFunction(()=>document.querySelector('#landscape-distance').value==='250');
+        assert.equal(await page.locator('#landscape-distance').getAttribute('aria-valuetext'),'山');
+      }
+    }
+  }
   const isTiming = r=>r.url().includes('/textbook/read?') && !r.url().includes('audio=1');
   async function readGroups(blocks) {
+    if (glyphs) {
+      assert.deepEqual(blocks.map(b=>b.line.n),[18]);
+      assert.equal(blocks[0].pictureTitle?.n,18);
+      assert.equal(blocks[0].sents.join('').replace(/[、。]/g,''),'日月山川水火田禾');
+      const [timing] = await Promise.all([page.waitForResponse(isTiming),play.tap()]);
+      const {times,end} = await timing.json();
+      assert.equal(times[0].length,8);
+      await page.waitForFunction(()=>window.started);
+      const ms = (times[0][6]+times[0][7]) / 2;
+      await page.evaluate(t=>{window.reading.pause();window.reading.currentTime=t/1000;},ms);
+      await page.waitForFunction(()=>document.querySelector('#landscape-distance').getAttribute('aria-valuetext')==='田');
+      await active(0).waitFor();
+      assert.ok(end>ms);
+      await shot('随读-田');
+      return;
+    }
     // 四组分开计时。整次只点一次播放，检查每组播放、高亮以及第二页自动入窗。
     assert.deepEqual(blocks.map(b=>b.line.n),[7,7,8,8]);
     assert.equal(blocks[0].pictureTitle?.n,7);
@@ -255,7 +295,7 @@ async function lesson(browser,service,pdf,entry,rows) {
         await page.waitForFunction(t=>window.reading.currentTime>t && !window.reading.paused,at);
       }
       // 让播放器正常跨过题名，再在正文中段停表，逐帧等待镜头跟到字幕。
-      const samples = insects ? [[6,0],[26,1],[65,2],[71,2],[83,3]] : [[Math.floor(lines.length*.63)+1]];
+      const samples = insects ? [[6,0],[26,1],[65,2],[71,2],[83,3]] : plum ? [[22],[50],[82],[90],[101],[129]] : [[Math.floor(lines.length*.63)+1]];
       for (const [cue,part] of samples) {
         const ms = lines[cue-1]+50;
         await page.evaluate(t=>{ window.reading.pause(); window.reading.currentTime=t/1000; },ms);
@@ -269,7 +309,7 @@ async function lesson(browser,service,pdf,entry,rows) {
           const box = await highlight.boundingBox();
           assert.ok(box.y>=0 && box.y+box.height<tall.height,'读到的句子应与昆虫同窗');
         }
-        await shot('随读-'+scene.design.renderer+(insects?'-'+cue:''));
+        await shot('随读-'+scene.design.renderer+(insects || plum?'-'+cue:''));
       }
       if (insects) {
         // 播放时倒回要点原句。单改媒体时间不会让播放器把高亮往回挪。
@@ -303,7 +343,7 @@ async function lesson(browser,service,pdf,entry,rows) {
     const titles = picture ? [0] : rows.map(scene=>blocks.findIndex(b=>b.no===0 && !b.label && b.sents[0]+'@'+b.line.n===scene.entry));
     assert.ok(titles.every(k=>k>=0), '课文应有相应的单篇朗读块');
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();
-    // 《春夏秋冬》只印题名，第一段声音直接从“春风”开始。合篇则要点第一首的题名，不能点总题。
+    // 看图识字只印题名，第一段声音直接从字词开始。合篇则要点第一首的题名，不能点总题。
     async function tapTitle() {
       const sheet = pages.find(p=>p.n===first.page);
       const block = blocks[titles[0]], title = picture ? block.pictureTitle : block.line;
@@ -331,6 +371,7 @@ async function lesson(browser,service,pdf,entry,rows) {
       await slide(page,1000);
       await slide(page,0);
       if (insects) await chooseInsects();
+      if (plum || glyphs) await chooseChapter();
       const text = await ink.evaluate(sample), before = await art.evaluate(sample);
       assert.ok(text.a);
       const box = await ink.boundingBox();
@@ -338,7 +379,9 @@ async function lesson(browser,service,pdf,entry,rows) {
       await slide(page,1000);
       assert.deepEqual(await ink.evaluate(sample),text);
       if (insects) await checkInsect(3);
-      else {
+      else if (plum || glyphs) {
+        assert.equal(await page.locator('#landscape-distance').getAttribute('aria-valuetext'),glyphs ? '禾' : '手绢');
+      } else {
         assert.deepEqual(await ink.boundingBox(),box);
         assert.notEqual((await art.evaluate(sample)).color,before.color);
       }
@@ -361,7 +404,7 @@ async function lesson(browser,service,pdf,entry,rows) {
         await stage.locator('.bk-view').dispatchEvent('wheel',{deltaY:pageTop});
         await page.waitForTimeout(500);
       }
-      if (picture || insects) await tapTitle();
+      if (picture || insects || plum) await tapTitle();
       else await menu.tap();
       await page.locator('#reader-animation[aria-pressed="true"]').waitFor();
     }

@@ -64,6 +64,15 @@ for (let group=0;group<4;group++) {
 }
 assert.equal(pictureLandscapeTime(times.slice(1),1,5200,2000,clock),0);
 
+// 一组八字没有单独题名音轨，直接按八个独立起点走到收尾。
+const eight = {...clock, marks:Array.from({length:9},(_,i)=>i),end:9};
+const cues = [170,480,770,1100,1520,2030,2410,2820];
+assert.equal(pictureLandscapeTime(cues,0,3264,2615,eight),6.5);
+assert.equal(pictureLandscapeTime(cues,0,3264,3264,eight),8);
+assert.equal(pictureLandscapeTime(cues,1,3264,2410,eight),0);
+assert.equal(pictureLandscapeTime(cues,0,3264,2410,clock),0);
+assert.equal(pictureLandscapeTime(cues.slice(1),0,3264,2410,eight),0);
+
 // 取孩子页的播放器和朗读气泡，替换浏览器的声音和网络，让每次自然结束由测试触发。
 const fixture = new Function('parts','design','times','joined',`
   const noop = () => {}, setInterval = noop, setTimeout = noop, requestAnimationFrame = noop, cancelAnimationFrame = noop;

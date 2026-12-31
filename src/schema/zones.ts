@@ -359,7 +359,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
     ...(!review && z.role === 'exercise' && z.children?.[0]?.kind === 'title' && scenes.some(s => s.zone === z.id) ? { storyTitle: true } : {}),
-    ...(!review && z.kind === 'title' && scenes.some(s => s.zone === z.id && s.design.renderer === 'seasons') ? { pictureTitle: true } : {}),
+    ...(!review && z.kind === 'title' && scenes.some(s => s.zone === z.id && (s.design.renderer === 'seasons' || s.design.renderer === 'sunglyphs')) ? { pictureTitle: true } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {

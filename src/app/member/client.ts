@@ -69,6 +69,7 @@ export async function memberSession(version: string) {
     return MemberTextbooksSchema.parse(data).books;
   }
   const textbookPreview = (sha256: string) => request('/v1/textbooks/' + sha256 + '/preview');
+  const cover = (source: string) => request('/v1/covers/v1/' + source + '.json');
   const zoneRelease = (key: string) => request('/v1/zones/' + key);
   const guidePath = (key: string) => '/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version);
   // 只有旧服务明确拒绝新参数时才重试不带 current 的目录。普通旧版清单从不表示撤回。
@@ -82,5 +83,5 @@ export async function memberSession(version: string) {
     }
   };
   const guideFiles = (key: string, revision: number, sha256: string[]) => request(guidePath(key), { revision, sha256 });
-  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease, guideFiles };
+  return { catalog, pull, textbooks, textbookPreview, cover, zoneRelease, guideRelease, guideFiles };
 }

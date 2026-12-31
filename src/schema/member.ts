@@ -73,6 +73,11 @@ export const GuideWithdrawalSchema = z.strictObject({
   extractor: z.int().positive(), revision: z.int().positive(),
   withdrawn: z.array(z.int().positive()).min(1).max(1000),
 }).refine(r => r.withdrawn.includes(r.revision) && new Set(r.withdrawn).size === r.withdrawn.length);
+/** GET /v1/covers/v1/<PDF SHA-256>.json。书架封面登录就给，不看会员期限和开通的册。 */
+export const MemberCoverSchema = z.strictObject({
+  v: z.literal(1), source: z.string().regex(/^[0-9a-f]{64}$/), sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  bytes: z.int().positive().max(1024 * 1024), url: z.url({ protocol: /^https?$/ }),
+});
 export const MemberErrorSchema = z.strictObject({
   reason: z.string(), message: z.string().min(1).optional(), minCotutor: MemberVersion.optional(), retryAt: timestamp.optional(),
 });

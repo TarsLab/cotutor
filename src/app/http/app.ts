@@ -1002,7 +1002,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       const book = url.searchParams.get('b') ?? '', shelf = url.searchParams.get('shelf');
       if (shelf !== null) {
-        const art = await shelfCover(ws.paths.textbooks, book);
+        const art = await shelfCover(ws.root, ws.paths.textbooks, book);
         const file = art?.key === shelf ? await art.read() : null;
         return file ? { status: 200, file, contentType: 'image/webp' } : { status: 404, json: { error: 'not_found' } };
       }

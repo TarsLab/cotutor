@@ -57,6 +57,8 @@ try {
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
+    // 书架封面另有 member-covers.test.ts，这里当云端没有。
+    if (url.pathname.includes('/v1/covers/')) return Response.json({ reason: 'cover_missing' }, { status: 404 });
     requests.push(req);
     if (url.hostname !== '127.0.0.1') throw Error('仅允许回环请求');
     if (req.url.startsWith(manifest + '?') && response && url.searchParams.has('current'))

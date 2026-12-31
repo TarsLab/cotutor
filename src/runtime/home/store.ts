@@ -45,7 +45,7 @@ async function bookCover(ws: Workspace, tutor: string, book: string): Promise<Ki
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
   const [original, art] = await Promise.all([
     readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book),
-    shelfCover(ws.paths.textbooks, book),
+    shelfCover(ws.root, ws.paths.textbooks, book),
   ]);
   const url = '/api/kid/textbook/cover?b=' + encodeURIComponent(book);
   return { kind: 'book', book, ...coverText(book, subject ?? null),

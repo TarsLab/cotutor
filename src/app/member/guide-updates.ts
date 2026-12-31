@@ -11,6 +11,7 @@ import { hash } from '../../memory/textbook-update.ts';
 import { cleanupGuideHistory } from '../../memory/textbook-guide-cleanup.ts';
 import { isGuideBlocked, recoverGuide } from '../../memory/textbook-guide-safety.ts';
 import { enabledBooks } from '../textbook-shelf.ts';
+import { day, retry, syncShelfCovers, type Schedule } from './covers.ts';
 import { syncBookAudio } from './grade-audio.ts';
 import { readZoneBook } from '../../memory/textbook-zones.ts';
 import { PACKAGE_VERSION } from '../cli/skeleton.ts';
@@ -18,15 +19,7 @@ import { downloadGuideUnits } from '../textbook-download.ts';
 import { GuideWithdrawn, memberCacheScope, MemberRequestError } from './auth.ts';
 import { memberSession } from './client.ts';
 
-const day = 24 * 60 * 60_000;
-const retry = 15 * 60_000;
-type Options = {
-  workspace?: () => Workspace;
-  selected?: (sources: Set<string>) => void;
-  idle?: () => boolean;
-  due?: (scope: string, source: string) => boolean;
-  checked?: (scope: string, source: string, delay: number) => void;
-};
+type Options = Schedule & { workspace?: () => Workspace };
 
 async function installed(ws: Workspace, source: string) {
   const root = installedZonesDir(ws.root, source);
@@ -124,9 +117,23 @@ export async function syncInstalledGuides(ws: Workspace, options: Options = {}) 
 
 /** 每个家庭服务一份，合并并发打开首页和课本的请求。换账号不继承上次的检查时间。 */
 export function guideUpdates(workspace: () => Workspace, busy: () => boolean, now = Date.now) {
-  const next = new Map<string, { scope: string; at: number }>();
   let running: Promise<void> | undefined, stopped = false;
   const idle = () => !stopped && !busy();
+  const schedule = (): Schedule => {
+    const next = new Map<string, { scope: string; at: number }>();
+    return {
+      idle,
+      selected(sources) {
+        for (const source of next.keys()) if (!sources.has(source)) next.delete(source);
+      },
+      due(scope, source) {
+        const saved = next.get(source);
+        return !saved || saved.scope !== scope || now() >= saved.at;
+      },
+      checked(scope, source, delay) { next.set(source, { scope, at: now() + delay }); },
+    };
+  };
+  const covers = schedule(), guides = schedule();
   let maintenanceDue = 0;
   const maintain = async () => {
     if (now() < maintenanceDue) return;
@@ -137,17 +144,9 @@ export function guideUpdates(workspace: () => Workspace, busy: () => boolean, no
   const run = async () => {
     await maintain();
     const ws = workspace();
-    await syncInstalledGuides(ws, {
-      idle, workspace,
-      selected(sources) {
-        for (const source of next.keys()) if (!sources.has(source)) next.delete(source);
-      },
-      due(scope, source) {
-        const saved = next.get(source);
-        return !saved || saved.scope !== scope || now() >= saved.at;
-      },
-      checked(scope, source, delay) { next.set(source, { scope, at: now() + delay }); },
-    });
+    // 封面小，先取完各册再下讲稿，孩子下次打开首页就能看到。
+    await syncShelfCovers(ws, covers);
+    await syncInstalledGuides(ws, { ...guides, workspace });
   };
   let rescan = false;
   const check = (changed = false) => {

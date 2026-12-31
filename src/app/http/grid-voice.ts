@@ -18,7 +18,8 @@ import { followCues } from '../../schema/book-voice-cues.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
-import type { RouteResult } from './app.ts';
+import type { AppContext, RouteResult } from './app.ts';
+import { speechOptions } from '../machine/model-capabilities.ts';
 
 // 家庭内短时保留选中的讲稿原句，不留笔迹和识图原文。语文跟学（./book-prose.ts）的交卷回应也存在这里。只在孩子端来取声音时合成。
 const comments = new Map<string, { root: string; tutor: string; text: string; until: number }>();
@@ -68,7 +69,7 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   return text;
 }
 
-export async function gridVoice(ws: Workspace, q: URLSearchParams): Promise<RouteResult> {
+export async function gridVoice(ws: Workspace, q: URLSearchParams, ctx?: AppContext): Promise<RouteResult> {
   const id = q.get('tutor') ?? '', tutor = ws.config.tutors[id];
   const text = tutor?.enabled && canonicalSubject(tutor.subject) === '数学' && await voiceText(ws, id, q);
   if (!text) return { status: 404, json: { error: 'not_found' } };
@@ -76,7 +77,7 @@ export async function gridVoice(ws: Workspace, q: URLSearchParams): Promise<Rout
     ? { status: 200, body: text.clip.data, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
   const voice = cardVoice(ws.config.tutors, id);
-  const result = voice && await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, timeoutMs: 8000 });
+  const result = voice && await synthesize({ text, voice }, { ...(ctx ? speechOptions(ctx, voice) : { cacheDir: ws.dirs.tts }), timeoutMs: 8000 });
   return result && result.file
     ? { status: 200, file: result.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };

@@ -18,7 +18,7 @@
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
- *   语文三表的 unit 可带 cached=1 只查预制录音。整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
+ *   点读、朗读可带 cached=1 只查已审录音与本机的精确缓存，未命中不合成。语文三表整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
@@ -28,6 +28,7 @@ import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { bookFilm, readFilmCanvas } from './book-film.ts';
 import { proseOutline, type ProseOutline } from '../../schema/book-prose.ts';
 import { bookBoard } from './book-board.ts';
+import { canUsePayg, modelCapabilities, speechOptions, type ModelCapabilities } from '../machine/model-capabilities.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -190,7 +191,7 @@ export interface AppContext {
   reload(): Promise<void>;
   /** 家长端与工作台的锁(access.ts):机器级 PIN，测试可注入。未设时笔记接口仅本机可读 */
   access: Access;
-  /** 百炼(bailian.ts):孩子端要它才打得开,家长端配;测试可注入 */
+  /** 百炼(bailian.ts)由家长配置。与本机书架、笔迹和已装内容分开判断 */
   bailian: Bailian;
   /** 嘴的连接好了 / 坏了(call.ts 报上来) */
   mouthHealth(why: string | null, midCall?: boolean): Promise<void>;
@@ -200,7 +201,7 @@ export function createContext(ws: Workspace, opts: { now?: () => Date; env?: Nod
   let configText: string | null = null;
   const ctx: AppContext = {
     ws,
-    runner: new Runner(() => ctx.ws, opts),
+    runner: new Runner(() => ctx.ws, { ...opts, canUsePayg: () => canUsePayg(ctx.bailian) }),
     now: opts.now ?? (() => new Date()),
     configError: null,
     listen: null,
@@ -263,6 +264,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof
 
 /** 孩子端看到的老师:enabled 且不 hidden */
 export interface KidTutor {
+  capabilities: ModelCapabilities;
   name: string;
   display: string;
   avatar: string | null;
@@ -287,7 +289,7 @@ export async function kidTutors(ctx: AppContext): Promise<KidTutor[]> {
   const out: KidTutor[] = [];
   const colors = tutorColors(ctx.ws.config.tutors);
   for (const t of listTutors(ctx.ws.config, { kidOnly: true })) {
-    out.push({ name: t.name, display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: Boolean(cardVoice(ctx.ws.config.tutors, t.name)), extras: t.extras, listen: ctx.ws.config.live.listen,
+    out.push({ name: t.name, capabilities: modelCapabilities(ctx, t.name), display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: Boolean(cardVoice(ctx.ws.config.tutors, t.name)), extras: t.extras, listen: ctx.ws.config.live.listen,
       faces: avatarChoices(ctx.ws, t.name).map(({ value, shown, label }) => ({ value, shown, label, on: shown === currentAvatar(t) })) });
   }
   return out;
@@ -302,7 +304,7 @@ export interface KidHome {
   figshot: { port: number } | null;
   /** 哪只手写字(cotutor.json 的 kid.hand):缺省 right,课页上老师站左边;left 站右边。家长端设置页和孩子首页「我的」都能改 */
   hand: 'right' | 'left';
-  /** 百炼配好了:没配孩子端只出「老师们还没到」,家长端配 */
+  /** 保留给旧页面的百炼配置标记。新页面按老师取 capabilities */
   ready: boolean;
 }
 
@@ -315,6 +317,7 @@ export async function kidHome(ctx: AppContext, now: Date): Promise<KidHome> {
 }
 
 export interface KidDay {
+  capabilities: ModelCapabilities;
   receivedAt: number;
   serverAt: number;
   tutor: string;
@@ -343,7 +346,7 @@ export async function kidDay(ctx: AppContext, tutor: string, date: string): Prom
     const m = messages.find((x) => x.job === active!.job);
     if (m) m.section = partial;
   }
-  return { receivedAt, serverAt: ctx.now().getTime(), tutor, date, messages, pending: active && active.date === date ? active.job : null, thread: currentThread(index) };
+  return { receivedAt, serverAt: ctx.now().getTime(), tutor, capabilities: modelCapabilities(ctx, tutor), date, messages, pending: active && active.date === date ? active.job : null, thread: currentThread(index) };
 }
 
 /** 家长端「记录」的一天:形状同 KidDay;答案不剥,系统发的也在 */
@@ -744,7 +747,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const got = await readDevWorkbook(ws, url.searchParams.get('w') ?? '');
       return got ? { status: 200, json: got } : { status: 404, json: { error: 'no_such_workbook' } };
     }
-    if (p === '/api/parent/books/say' && method === 'POST') return await sayBookPreview(ws, isObj(body) ? body : null);
+    if (p === '/api/parent/books/say' && method === 'POST') return await sayBookPreview(ctx, isObj(body) ? body : null);
     if (p === '/api/dev/zones/lesson' && method === 'GET') {
       const ref = await devZoneLesson(ws, url.searchParams.get('b') ?? '', url.searchParams.get('l') ?? '');
       return ref ? { status: 200, json: await readDevZoneLesson(ws, ref) } : { status: 404, json: { error: 'no_such_lesson' } };
@@ -907,11 +910,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         return { status: 200, json, cacheControl: 'no-store' };
       }, source);
     }
-    if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
+    if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams, ctx);
     if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice')
-      return bookProse({ ws, runner: ctx.runner, now: ctx.now(), method, url, body, material: q => kidBookMaterial(ws, q) });
+      return bookProse({ ctx, now: ctx.now(), method, url, body, material: q => kidBookMaterial(ws, q) });
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
-    if (p === '/api/kid/trial/voice' && method === 'POST') return trialVoice(ws, body);
+    if (p === '/api/kid/trial/voice' && method === 'POST') return trialVoice(ctx, body);
     // 按住说话的诊断:真机上出错是静默的,哪一步断了只有页面自己知道;只收事件码与毫秒,不收字也不收声音
     if (p === '/api/kid/voice-diag' && method === 'POST') {
       if (!isObj(body) || JSON.stringify(body).length > 4000) return { status: 400, json: { error: 'bad_request' } };
@@ -1057,7 +1060,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         let text = '';
         for (const zp of workbookLayer(got.wb).zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
         if (!voice || !text) return { status: 404, json: { error: 'not_found' } };
-        const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+        const r = await synthesize({ text, voice }, speechOptions(ctx, voice));
         if (!r.file) { console.error(`点读一块(练习册):「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
         if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
@@ -1104,7 +1107,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const voice = cardVoice(ws.config.tutors, tutor);
         if (!voice) return empty;
         const texts = [{ no: 1, line: { n: clip.zonePage.page, i: -1 }, rows: [], sents: guide.methods[0].steps.map(s => s.say) }];
-        const r = await synthesizeTimed({ text: readLessonText(texts), voice }, { cacheDir: ws.dirs.tts, env: process.env });
+        const r = await synthesizeTimed({ text: readLessonText(texts), voice }, speechOptions(ctx, voice));
         return r.file ? { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') }, cacheControl: 'no-store' } : empty;
       }
       if (p === '/api/kid/homework/illustration' && method === 'GET') {
@@ -1386,7 +1389,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!part || !part.label || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
         if (chinese && listReadingHint(part.list)) {
           const selected = item === null ? null : Number(item), cached = q.get('cached') === '1';
-          const table = await tableReading(ws, book.index.sha256, part, voice, selected, cached);
+          const table = await tableReading(ws, book.index.sha256, part, voice, selected, cached, speechOptions(ctx, voice, cached));
           if (table === null) return { status: 404, json: { error: cached ? 'not_cached' : 'no_audio' } };
           if (table) return q.get('audio') === '1'
             ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
@@ -1415,13 +1418,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
             : { status: 200, json, cacheControl: 'no-store' };
         }
       }
-      if (q.get('cached') === '1') return { status: 404, json: { error: 'not_cached' } };
+      const opts = speechOptions(ctx, voice, q.get('cached') === '1');
       const text = readLessonText(texts);
       const prose = chinese && !q.has('unit') && !texts[0].label && !Object.keys(pronunciation).length;
       const instruction = chinese ? listReadingHint(texts[0].list) : undefined;
       const r = prose
-        ? await synthesizeReading({ text, voice }, { cacheDir: ws.dirs.tts })
-        : await synthesizeTimed({ text, voice, pronunciation, instruction }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english && q.has('item') });
+        ? await synthesizeReading({ text, voice }, opts)
+        : await synthesizeTimed({ text, voice, pronunciation, instruction }, { ...opts, englishTap: english && q.has('item') });
+      if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };
@@ -1440,7 +1444,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!part || (item !== null && (!part.list || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
       const texts = [{ ...part, sents: item === null ? part.sents : [part.sents[Number(item)]] }];
       const text = readLessonText(texts);
-      const r = await synthesizeTimed({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+      const r = await synthesizeTimed({ text, voice }, speechOptions(ctx, voice));
       if (!r.file) { console.error(`朗读照片:${rel} 第 ${Number(unit) + 1} 块没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       return { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') } };
@@ -1467,9 +1471,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const reviewed = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文'
         ? await approvedTrack(ws, book.index.sha256, voice, 'say', characters ? [id, text, 'characters'] : [id, text]) : undefined;
       if (reviewed === null) return { status: 404, json: { error: 'no_audio' } };
+      const opts = speechOptions(ctx, voice, q.get('cached') === '1');
       const r = reviewed ? { file: reviewed.file, error: null } : chars
-        ? await characterAudio(ws, book.index.sha256, voice, chars, characterGroup(book.source, book.entry, chars))
-        : await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english });
+        ? await characterAudio(ws, book.index.sha256, voice, chars, characterGroup(book.source, book.entry, chars), opts)
+        : await synthesize({ text, voice }, { ...opts, englishTap: english });
+      if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
@@ -1481,7 +1487,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
       if (!voice || !(/^\p{Script=Han}$/u.test(t) || /^[A-Za-z][A-Za-z'’-]{0,29}$/.test(t))) return { status: 404, json: { error: 'not_found' } };
       const tone = py && /^\p{Script=Han}$/u.test(t) ? numberedPinyin(py) : null;
-      const r = await synthesizeTimed({ text: t, voice, ...(tone ? { pronunciation: { [t]: tone } } : {}) }, { cacheDir: ws.dirs.tts, env: process.env });
+      const opts = speechOptions(ctx, voice, q.get('cached') === '1');
+      const r = await synthesizeTimed({ text: t, voice, ...(tone ? { pronunciation: { [t]: tone } } : {}) }, opts);
+      if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`念一个字:「${t}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };

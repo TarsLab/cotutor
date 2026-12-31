@@ -45,7 +45,7 @@ import type { Retrieved } from '../memory/retrieval.ts';
 import { memoryCount, textHash, tidyMemoryPrompt } from '../memory/vault-notes.ts';
 import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
-import { compatibleLine } from '../shared/qianwen.ts';
+import { compatibleLine, qianwenKeys, qianwenLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { paperEvents } from './journal/book-paper-location.ts';
 import { paperPoint, paperWorkCell } from '../schema/book-squares.ts';
@@ -421,6 +421,14 @@ export function vaultPack(paths: Workspace['paths']): NonNullable<ContextPack['v
   return out;
 }
 
+interface RunnerOptions {
+  now?: () => Date;
+  env?: NodeJS.ProcessEnv;
+  look?: Look;
+  /** 服务端已发现按量凭证或连接故障时暂停这条线。开发机的 Token Plan 独立判断。 */
+  canUsePayg?: () => boolean;
+}
+
 export class Runner {
   private readonly active = new Map<string, Active>();
   // 关闭通话和点回首页走两条连接。等已收到的落笔写完，才可清掉没开口的话题。
@@ -435,7 +443,7 @@ export class Runner {
   /** 还在后台跑的资产生成(测试与关服前 flush) */
   private readonly background = new Set<Promise<void>>();
   private readonly getWs: () => Workspace;
-  private readonly opts: { now?: () => Date; env?: NodeJS.ProcessEnv; look?: Look };
+  private readonly opts: RunnerOptions;
   private readonly listeners = new Set<(e: RunEventEnvelope) => void>();
   /** noteEvent 每个事件文件一条追加链 */
   private readonly notes = new Map<string, Promise<void>>();
@@ -449,20 +457,39 @@ export class Runner {
   get ws(): Workspace {
     return this.getWs();
   }
-  /** 认照片上的字词交给谁看(测试注入假的);COTUTOR_VISION_ENDPOINT:测试与探针指到假百炼 */
-  private readonly look: Look;
-  constructor(getWs: () => Workspace, opts: { now?: () => Date; env?: NodeJS.ProcessEnv; look?: Look } = {}) {
+  /** 认照片、听写、批改共用，直到确实需要看图时才检查凭据。 */
+  readonly look: Look;
+  constructor(getWs: () => Workspace, opts: RunnerOptions = {}) {
     this.getWs = getWs;
     this.opts = opts;
-    const env0 = opts.env ?? process.env;
-    const vision = env0.COTUTOR_VISION_ENDPOINT || undefined;
-    // 脑指到了假百炼(测试、探针)而看图没指:不连真的,当没认成
-    const offline = Boolean(env0.COTUTOR_BRAIN_ENDPOINT) && !vision;
-    this.look = opts.look ?? (offline ? async () => ({ ok: false as const, error: 'no_endpoint', ms: 0 }) : (o) => lookAt({ ...o, env: opts.env, ...(vision ? { endpoint: vision } : {}) }));
+    const env = opts.env ?? process.env;
+    this.look = opts.look ?? (async o => {
+      if (!this.canLook(o.model)) return { ok: false, error: 'no_endpoint', ms: 0 };
+      return lookAt({ ...o, env, endpoint: env.COTUTOR_VISION_ENDPOINT || undefined });
+    });
     // API 运行时的 key 与配音、画图同一套选法(~/.config/cotutor/):Token Plan 有这个模型就走它,否则百炼按量;只有按量 key、没有业务空间 id 也能用(走公网域名)。
     // COTUTOR_BRAIN_ENDPOINT:测试与探针指到假百炼
-    const env = opts.env ?? process.env;
-    this.brain = createBrain({ workspace: () => { const ws = this.getWs(); return { config: ws.config, root: ws.root }; }, line: (model) => compatibleLine(model, env), endpoint: env.COTUTOR_BRAIN_ENDPOINT || undefined });
+    this.brain = createBrain({ workspace: () => { const ws = this.getWs(); return { config: ws.config, root: ws.root }; }, line: model => this.brainLine(model), endpoint: env.COTUTOR_BRAIN_ENDPOINT || undefined });
+  }
+
+  private brainLine(model: string) {
+    const line = compatibleLine(model, this.env);
+    return line?.plan || this.opts.canUsePayg?.() !== false ? line : null;
+  }
+
+  canLook(model = this.ws.config.dictation.model): boolean {
+    if (this.opts.look) return true;
+    const env = this.env ?? process.env;
+    // 脑指到了假百炼而看图没指时，不连真正的看图接口。
+    if (env.COTUTOR_BRAIN_ENDPOINT && !env.COTUTOR_VISION_ENDPOINT) return false;
+    const line = qianwenLine(model, qianwenKeys(env));
+    return Boolean(line && (line.plan || env.COTUTOR_VISION_ENDPOINT || this.opts.canUsePayg?.() !== false));
+  }
+
+  canBookkeep(tutor: string): boolean {
+    const { tutors, runtimes } = this.ws.config;
+    const runtime = tutors[tutor] && runtimes[tutors[tutor].runtime ?? runtimes.default];
+    return Boolean(runtime && typeof runtime !== 'string' && ((this.env ?? process.env).COTUTOR_BRAIN_ENDPOINT || this.brainLine(runtime.model)));
   }
 
   /** 课本交整张答卷和待批原笔，和拍照认字共用视觉模型及离线保护。 */
@@ -1510,12 +1537,14 @@ export class Runner {
     const queued: string[] = [];
     const skipped: { thread: string; why: string; oldRuntime?: string }[] = [];
     const runtimeName = t.runtime ?? ws.config.runtimes.default;
+    const canBookkeep = this.canBookkeep(tutor);
     for (const th of only ?? all) {
       if (!all.includes(th)) skipped.push({ thread: th, why: `${date} 没有这个话题` });
       else if (index.booked[th]) skipped.push({ thread: th, why: `记过了(${index.booked[th]})` });
       // 换过运行时:老师接不上那时的对话,硬记就是编(2026-10-31 副本上试过,还被整理进了记忆)
       else if (!sameRuntime(index, th, runtimeName)) skipped.push({ thread: th, why: `这个话题是在「${index.sessions[th].runtime}」下聊的,老师现在用「${runtimeName}」,接不上那时的对话,不记账`, oldRuntime: index.sessions[th].runtime });
       else if (!only && !kidQuestions(index.messages, th).length && index.ratings[th] === undefined) skipped.push({ thread: th, why: '没有孩子的话也没打分' });
+      else if (!canBookkeep) skipped.push({ thread: th, why: '老师暂时不能记账，已保留原记录' });
       else {
         const first = index.messages[ids.indexOf(th)];
         if (first.base === 'courseware') {
@@ -1575,6 +1604,7 @@ export class Runner {
    * 起不来(老师忙)就抛,前面整理完的照算
    */
   async tidyMemory(tutor: string, date: string): Promise<string[]> {
+    if (!this.canBookkeep(tutor)) return [];
     const ws = this.getWs();
     const index = await readIndex(ws, tutor, date);
     const used = [...new Set(index.messages.flatMap((m) => (m.activity ? [m.activity.name] : [])))];

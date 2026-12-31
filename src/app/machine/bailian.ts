@@ -1,5 +1,5 @@
 /**
- * 百炼:孩子端的老师靠实时模型开口,没配百炼孩子端打不开,家长在家长端「首页」里配。
+ * 百炼:孩子端的老师靠实时模型开口，没配时仍能在本地自学，家长在家长端「首页」里配。
  * 配的是按量的 key + 业务空间 id(Token Plan 的 `sk-sp-` 没有 realtime;端点要业务空间 id 的域名)。
  * 存机器级 ~/.config/cotutor/bailian.json(0600,同 PIN、证书,几个孩子的 workspace 共用),不进 cotutor.json:
  * workspace 是 git 仓,工作台的 PATCH /api/config 也能改它。cotutor 的 key 只认这里(开发机另有 token-plan.json),见 src/shared/qianwen.ts。
@@ -12,7 +12,7 @@
  * 测试与探针指了假的实时端点(COTUTOR_LIVE_ENDPOINT)就当配好了,试连也连那个。
  *
  * 跑起来以后也会坏(欠费、key 失效、这台电脑断网):ready 只说「填过」,看不出来。嘴和脑出错时记一笔(note),/api/health 带给图标和家长端;
- * 要家长动手的那几类,孩子端显示「叫爸爸妈妈」(blocked)。错误码照官方错误码表(help.aliyun.com/zh/model-studio/error-code);欠费没法真测,是照表写的,假 key 是真跑过的。
+ * 实时老师遇到要家长动手的故障时，停止新通话(blocked)。错误码照官方错误码表(help.aliyun.com/zh/model-studio/error-code);欠费没法真测,是照表写的,假 key 是真跑过的。
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -29,7 +29,7 @@ export interface BailianAuth {
 }
 
 export interface BailianStatus {
-  /** 孩子端能用:按量 key 与业务空间 id 都有(或指了假端点) */
+  /** 实时老师已配置:按量 key 与业务空间 id 都有(或指了假端点) */
   ready: boolean;
   /** key 的末四位(不回显整把) */
   keyTail: string | null;
@@ -48,7 +48,7 @@ export interface BailianTrouble {
   fix: string;
   /** 百炼的原话(错误码),排查用 */
   why: string;
-  /** 孩子端要显示「叫爸爸妈妈」 */
+  /** 实时老师需家长处理 */
   blocked: boolean;
 }
 
@@ -72,7 +72,7 @@ export interface Bailian {
   save(auth: BailianAuth): Promise<void>;
   /** 跑起来以后的故障;没有 → null */
   trouble(): BailianTrouble | null;
-  /** 孩子端该灰着:嘴连不上,而且要家长动手 */
+  /** 嘴连不上，而且要家长动手 */
   blocked(): boolean;
   /** 出错了:记一笔;「连不上」这种说不清的先问清原因 */
   note(source: TroubleSource, why: string): Promise<void>;
@@ -85,11 +85,11 @@ export interface Bailian {
 export function createBailian(opts: { env?: NodeJS.ProcessEnv; probe?: (auth?: BailianAuth) => Promise<string | null>; ask?: () => Promise<string | null>; now?: () => number } = {}): Bailian {
   const env = opts.env ?? process.env;
   const home = env.HOME || homedir();
-  const fake = env.COTUTOR_LIVE_ENDPOINT || undefined;
+  const fake = () => env.COTUTOR_LIVE_ENDPOINT || undefined;
   const now = opts.now ?? Date.now;
-  const ask = opts.ask ?? (() => askRealtime({ env, endpoint: fake }));
+  const ask = opts.ask ?? (() => askRealtime({ env, endpoint: fake() }));
   const notes = new Map<TroubleSource, { why: string; kind: TroubleKind; count: number; at: number }>();
-  const probe = opts.probe ?? ((auth?: BailianAuth) => probeRealtime({ auth, env, endpoint: fake }));
+  const probe = opts.probe ?? ((auth?: BailianAuth) => probeRealtime({ auth, env, endpoint: fake() }));
   const counted = (source: TroubleSource) => {
     const n = notes.get(source);
     if (!n) return null;
@@ -99,7 +99,7 @@ export function createBailian(opts: { env?: NodeJS.ProcessEnv; probe?: (auth?: B
   const bailian: Bailian = {
     status() {
       const auth = dashscopeAuth(env);
-      if (!auth) return { ready: Boolean(fake), keyTail: null, workspaceId: null };
+      if (!auth) return { ready: Boolean(fake()), keyTail: null, workspaceId: null };
       return { ready: true, keyTail: auth.key.slice(-4), workspaceId: auth.workspaceId };
     },
     probe,

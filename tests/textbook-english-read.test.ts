@@ -27,6 +27,10 @@ try {
   const unit = { generation, revision, unit: '0' };
   const sentence = { ...unit, item: '1' };
   const figure = { generation, revision, z: '1-1.4', meta: '1' };
+  // 已配置合成时，自学页的只读请求也不得触发模型。检查命中和未命中两种情况。
+  assert.equal((await get('read', { ...sentence, cached: '1' })).status, 404);
+  assert.equal((await get('say', { ...figure, cached: '1' })).status, 404);
+  assert.equal(fake.requests.length, 0);
   const [tap, duplicate] = await Promise.all([get('read', sentence), get('read', sentence)]);
   assert.equal(tap.status, 200);
   assert.deepEqual(duplicate.json, tap.json);
@@ -42,6 +46,8 @@ try {
   assert.equal(whole.times[0].length, sents.length);
   const picture = await get('say', figure);
   assert.equal(picture.status, 200);
+  assert.deepEqual((await get('read', { ...sentence, cached: '1' })).json, tap.json);
+  assert.deepEqual((await get('say', { ...figure, cached: '1' })).json, picture.json);
   assert.deepEqual(fake.requests.map(r => r.text), [sents[1], sents.join(' '), 'teacher']);
   for (const item of ['-1', '', '0.5', String(sents.length)]) {
     assert.equal((await get('read', { ...unit, item })).status, 404);

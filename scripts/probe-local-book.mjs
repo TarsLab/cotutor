@@ -1,5 +1,5 @@
 /**
- * 用临时家庭和合成课本检查无 Key 自学。回环和普通域名指向同一个临时端口，
+ * 用临时家庭、合成课本和已审静音样例检查无 Key 自学。回环和普通域名指向同一个临时端口，
  * 后者必须真的缺少安全上下文。故意丢一次请求和一次回执，检查最后一笔恰好写一次。
  * 先 pnpm run build:stage，再设 PLAYWRIGHT_CORE 为本机 playwright-core 包目录并运行本文件。
  */
@@ -30,7 +30,11 @@ try {
   const { initWorkspace } = await import('../src/app/cli/init.ts');
   const { loadWorkspace } = await import('../src/app/workspace.ts');
   const { createContext, createHandler } = await import('../src/app/http/app.ts');
-  const { bookIndexOf, pages } = await import('../tests/_book.ts');
+  const { bookIndexOf, blocksOf, pages } = await import('../tests/_book.ts');
+  const { bookReadTexts } = await import('../src/chalk/index.ts');
+  const { cardVoice } = await import('../src/schema/index.ts');
+  const { audioDigest } = await import('../src/app/grade-audio.ts');
+  const { readManifest, writeManifest } = await import('../src/app/cli/shipped.ts');
   const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
   const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
   const { writeZonePages, vaultZonesDir } = await import('../src/memory/textbook-zones.ts');
@@ -39,7 +43,8 @@ try {
   const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
   const file = cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(config, JSON.stringify(cfg));
-  const ctx = createContext(loadWorkspace(root));
+  const env = { HOME: temp };
+  const ctx = createContext(loadWorkspace(root), { env });
   assert.ok(!ctx.ws.sandbox && !ctx.bailian.status().ready);
 
   const doc = new PDFDocument();
@@ -49,7 +54,7 @@ try {
     doc.endPage();
   }
   const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
-  const index = { ...bookIndexOf(), sha, file };
+  const index = { ...bookIndexOf(), sha, sha256: audioDigest(pdf), file };
   const cache = join(root, '.cotutor', 'textbooks');
   mkdirSync(cache, { recursive: true });
   mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
@@ -57,6 +62,26 @@ try {
   writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
   await writeZonePages(vaultZonesDir(ctx.ws.paths.textbooks, sha), index, ruleZones(index).filter(p => [2, 3].includes(p.page)), 'workbench');
   await rememberBook(ctx.ws, file, '小鱼吹泡泡', new Date());
+
+  // 给第一课装一条真实可解码的静音 MP3。测试从手指点正文走到浏览器 playing 事件。
+  const voice = cardVoice(ctx.ws.config.tutors, 'chinese-tutor');
+  const first = index.pages.filter(p => [2, 3].includes(p.n));
+  const sentences = bookReadTexts(first, blocksOf(first), index.layout).map(t => t.sents);
+  const requestSha256 = audioDigest(JSON.stringify([[2, 3], null, null, null, sentences, []]));
+  let ms = 0;
+  const times = sentences.map(line => line.map(() => (ms += 500)));
+  const silence = Buffer.alloc(480 * 250);
+  for (let i = 0; i < silence.length; i += 480) silence.set([0xff, 0xf3, 0xe4, 0xc4], i);
+  const sha256 = audioDigest(silence);
+  const manifest = JSON.stringify({ version: 1, grade: 2, revision: 1, bookSha256: index.sha256, voice,
+    reviewedAt: '2026-12-31T10:00:00+08:00', items: [{ scene: 'read', requestSha256, sha256, times }] });
+  const hash = audioDigest(manifest), dir = join(root, '.cotutor', 'grade-audio', hash);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'manifest.json'), manifest);
+  writeFileSync(join(dir, sha256 + '.mp3'), silence);
+  await writeManifest(root, { ...await readManifest(root), gradeAudio: [
+    { name: 'probe', hash, bookSha256: index.sha256, voice, revision: 1, count: 1 },
+  ] });
 
   const handler = createHandler(ctx), saves = [];
   server = createServer((req, res) => {
@@ -88,10 +113,19 @@ try {
     await p.addInitScript(() => {
       window.micRequests = 0;
       if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { window.micRequests++; throw Error('不应开麦'); };
+      window.Audio = class extends Audio {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('playing', () => { window.playing = this.currentSrc; });
+        }
+      };
     });
     await p.goto(origin + '/');
     assert.equal(await p.evaluate(() => isSecureContext), origin === local);
     await p.locator('#tabs [data-tutor=chinese-tutor]').tap();
+    assert.ok(await p.locator('#mine-btn').isEnabled());
+    await p.locator('#mine-btn').tap();
+    await p.locator('#mine-x').tap();
     await p.locator('.pc.front .home-learned').tap();
     await p.locator('#ln-back').tap();
     const stage = p.frameLocator('#st-frame');
@@ -103,6 +137,31 @@ try {
     await open();
     const lines = stage.locator('.bk-ink path');
     assert.equal(await lines.count(), iteration);
+    // 舞台逐页 prepend，第一张纸在最后。点测试课本「小鱼在水里吹泡泡」这一行。
+    const page = await stage.locator('.bk-page').last().boundingBox();
+    const meta = p.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
+    await p.touchscreen.tap(page.x + page.width * 135 / first[0].w, page.y + page.width * 177 / first[0].w);
+    const response = await meta;
+    assert.equal(new URL(response.url()).searchParams.get('cached'), '1');
+    assert.equal((await response.json()).audio, sha256.slice(0, 24));
+    await p.waitForFunction(() => window.playing?.includes('/textbook/read?'));
+    assert.equal(new URL(await p.evaluate(() => window.playing)).searchParams.get('cached'), '1');
+    // 服务端模拟配置变动。每次都触发页面原有的切回前台检查，不额外调用 UI 内部函数。
+    const poll = async state => {
+      const response = p.waitForResponse(r => r.url().endsWith('/chinese-tutor/today'));
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      assert.equal((await (await response).json()).capabilities.state, state);
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await p.locator('#cv-hold').isVisible(), false);
+      assert.equal(await p.locator('#st-ttl').innerText(), '小鱼吹泡泡');
+    };
+    env.COTUTOR_LIVE_ENDPOINT = 'ws://127.0.0.1:' + port + '/should-not-open';
+    await poll('ready');
+    await ctx.bailian.note('mouth', 'InvalidApiKey');
+    await poll('blocked');
+    ctx.bailian.fine();
+    delete env.COTUTOR_LIVE_ENDPOINT;
+    await poll('unconfigured');
     const pen = await p.context().newCDPSession(p);
     for (let i = 0; i < 12; i++) {
       await pen.send('Input.dispatchMouseEvent', {
@@ -126,7 +185,7 @@ try {
     await p.locator('#st-x').tap();
     assert.equal((await (await done).json()).gone, true);
     await p.close();
-    console.log(origin, '进课、保存重试、重进和转屏通过');
+    console.log(origin, '进课、本地点读、保存重试、重进和转屏通过');
   }
   assert.deepEqual({ calls, external, errors }, { calls: [], external: [], errors: [] });
 } finally {

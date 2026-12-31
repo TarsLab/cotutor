@@ -16,10 +16,10 @@ import { kidBookLines } from '../../memory/textbook-zones.ts';
 import { ProseChangeSchema, proseChangeOk, proseProgress, readProse, saveProse } from '../../runtime/journal/book-prose.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { noteMedal } from '../../runtime/learned.ts';
-import type { Runner } from '../../runtime/runner.ts';
-import { DATE_RE, canonicalSubject, cardVoice, kidProse, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
+import { DATE_RE, canonicalSubject, cardVoice, kidProse, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type ZonePage } from '../../schema/index.ts';
 import { approvedTrack } from '../grade-audio.ts';
-import type { RouteResult } from './app.ts';
+import type { AppContext, RouteResult } from './app.ts';
+import { speechOptions } from '../machine/model-capabilities.ts';
 import { proseRequest } from './grade-reading.ts';
 import { feedbackLine, gridFeedback } from './grid-voice.ts';
 
@@ -40,8 +40,9 @@ function line(f: BookProse, key: string): { say: string; sounds?: [string, strin
   return proseSteps(f).find(s => s.id === key) ?? (f.task.kind === 'oral' ? f.task.words?.find(w => w.id === key) : undefined);
 }
 
-async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?: [string, string][] },
+async function voice(ctx: AppContext, tutor: string, text?: { say: string; sounds?: [string, string][] },
   at?: { book: string | undefined; page: number; zone: string; key: string }): Promise<RouteResult> {
+  const { ws } = ctx;
   const id = cardVoice(ws.config.tutors, tutor);
   if (!text) return missing;
   const pronunciation = Object.fromEntries((text.sounds ?? []).map(([word, py]) => [word, py.split(' ').map(numberedPinyin).join(' ')]));
@@ -52,21 +53,21 @@ async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?
     if (track === null) return { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
     if (track) return { status: 200, file: track.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
   }
-  const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env }) : undefined;
+  const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, speechOptions(ctx, id)) : undefined;
   return r?.file ? { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
 }
 
 export async function bookProse(o: {
-  ws: Workspace; runner: Pick<Runner, 'proseGrade'>; now: Date; method: string; url: URL; body: unknown;
+  ctx: AppContext; now: Date; method: string; url: URL; body: unknown;
   material(q: URLSearchParams): Promise<Material>;
 }): Promise<RouteResult> {
-  const { ws, method } = o, q = o.url.searchParams, tutor = q.get('tutor') ?? '', teacher = ws.config.tutors[tutor];
+  const { ctx: { ws }, method } = o, q = o.url.searchParams, tutor = q.get('tutor') ?? '', teacher = ws.config.tutors[tutor];
   const speaking = o.url.pathname.endsWith('-voice');
   if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '语文' || (speaking && method !== 'GET')) return missing;
   if (speaking && q.has('feedback')) {
     const text = feedbackLine(ws, tutor, q.get('feedback')!);
-    return voice(ws, tutor, text ? { say: text } : undefined);
+    return voice(o.ctx, tutor, text ? { say: text } : undefined);
   }
   const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
   if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
@@ -89,7 +90,7 @@ export async function bookProse(o: {
   if (!f) return missing;
   if (speaking) {
     const key = q.get('line') ?? '';
-    return voice(ws, tutor, line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
+    return voice(o.ctx, tutor, line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
   }
   if (method === 'GET') return { status: 200, json: kidProse(f.prose), cacheControl: 'no-store' };
   if (method === 'PUT') {
@@ -98,7 +99,7 @@ export async function bookProse(o: {
     return { status: 200, json: await saveProse(ws.root, source, f.page, f.zone, f.prose, change.data), cacheControl: 'no-store' };
   }
   if (method !== 'POST' || f.prose.task.kind === 'oral') return invalid;
-  const { text, ...graded } = await o.runner.proseGrade(source, f.page, f.zone, f.prose);
+  const { text, ...graded } = await o.ctx.runner.proseGrade(source, f.page, f.zone, f.prose);
   if (graded.progress.done) await noteMedal(ws, book.index, f.page, f.zone, o.now);
   return { status: 200, json: { ...graded, ...(text ? { feedback: gridFeedback(ws, tutor, text) } : {}) }, cacheControl: 'no-store' };
 }

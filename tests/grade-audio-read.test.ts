@@ -183,8 +183,8 @@ try {
 
   // 同一页的朗读和单块点读独立匹配，时标只跟着本次验收的录音走。
   const p = { b: index.file, tutor, p: '3-3', e: bookLessonKey(index.lessons.find(l => l.pages[0] === 3)!) };
-  const listen = (args: Record<string, string> = {}) => route('GET', '/api/kid/textbook/read?' +
-    new URLSearchParams({ ...p, unit: '0', cached: '1', ...args }), ctx);
+  const listen = (args: Record<string, string> = {}, context = ctx) => route('GET', '/api/kid/textbook/read?' +
+    new URLSearchParams({ ...p, unit: '0', cached: '1', ...args }), context);
   const tap = () => route('GET', '/api/kid/textbook/say?' + new URLSearchParams({ ...p, z: garden.id }), ctx);
   const long = frames(700, 9), short = frames(26, 10), times = [[80, 1200, 4600, 7800, 10800]];
   const request = [[3], '0', null, null, [['比较每组词的意思。', '推开、', '合上。', '拿起、', '放下。']], []];
@@ -192,6 +192,10 @@ try {
   const block = { scene: 'say' as const, requestSha256: digest(JSON.stringify([garden.id, garden.say])), sha256: digest(short) };
   const installed = await install([long, short], { items: [spoken, block] });
   await readAudioPack(installed.dir, 2);
+  const local = createContext(ws, { env: { HOME: home } });
+  assert.equal(local.bailian.status().ready, false);
+  assert.deepEqual(await readFile((await listen({ audio: '1' }, local)).file!), long, '没有百炼和测试配音服务也能取已审录音');
+  assert.equal((await listen({ unit: '1' }, local)).status, 404, '本地没有该段时只报缺音');
   assert.deepEqual((await listen()).json, { audio: id(long), times, end: 16800 }, '旧包没有翻页点时保持原响应');
   assert.deepEqual(await readFile((await listen({ audio: '1' })).file!), long);
   assert.deepEqual(await stream(id(long)), long);

@@ -198,7 +198,7 @@ export const LANDSCAPE_JS = String.raw`
     const previous = p.lastCue ?? p.time;
     // 调速或定位后的短暂时钟回摆不能重复击中同一声。真正回读仍从新位置算。
     p.lastCue = previous - p.time > .12 ? p.time : Math.max(previous, p.time);
-    const quiet = LV.model.open || LV.model.hearing || S.pending || S.gated || zrOn() ||
+    const quiet = LV.model.open || LV.model.hearing || S.pending || zrOn() ||
       (LV.model.status !== 'quiet' && LV.model.status !== 'reading');
     if (!p.ready || !p.sound || !p.buffers || quiet) {
       if (p.water.length) landscapeQuiet(p, !quiet);

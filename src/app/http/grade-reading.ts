@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { numberedPinyin, readTimes, type ReadText } from '../../chalk/index.ts';
-import { cachedTimed, synthesizeTimed, type TtsResult } from '../../media/tts.ts';
+import { cachedTimed, synthesizeTimed, type TtsOptions, type TtsResult } from '../../media/tts.ts';
 import { readingFrames, independentFrames, listReadingHint } from '../../media/tts-reading.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import { approvedClips, approvedTrack, audioDigest, storePlayback as store } from '../grade-audio.ts';
@@ -64,7 +64,7 @@ async function calibratedGroup(dir: string, base: TableAudio, clips: Map<number,
 }
 
 /** 没有整组校准时，只为未覆盖的连续区间取音。混合组不公布未经校准的单字边界。 */
-async function assemble(dir: string, part: ReadText, voice: string, clips: Map<number, Buffer>, cached: boolean): Promise<Playback | null> {
+async function assemble(dir: string, part: ReadText, voice: string, clips: Map<number, Buffer>, cached: boolean, opts: TtsOptions): Promise<Playback | null> {
   const chunks: Buffer[] = [], starts: number[] = [], items = [];
   let offset = 0;
   for (let i = 0; i < part.sents.length;) {
@@ -83,7 +83,7 @@ async function assemble(dir: string, part: ReadText, voice: string, clips: Map<n
     const run = { ...part, sents: part.sents.slice(first, i), readings: part.readings?.slice(first, i) };
     const say = tableSpeech(run, voice);
     if (!say) return null;
-    const speech = cached ? await cachedTimed(say, dir) : await synthesizeTimed(say, { cacheDir: dir });
+    const speech = cached ? await cachedTimed(say, dir) : await synthesizeTimed(say, opts);
     if (!speech?.file) return null;
     const bytes = readingFrames(await readFile(speech.file));
     if (!bytes) return null;
@@ -99,7 +99,7 @@ async function assemble(dir: string, part: ReadText, voice: string, clips: Map<n
 
 /** null 表示已审项不可用，不能退回旧音。undefined 才允许按课本合成。 */
 export async function tableReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined, part: ReadText,
-  voice: string, item: number | null, cached: boolean): Promise<Playback | null | undefined> {
+  voice: string, item: number | null, cached: boolean, opts: TtsOptions = { cacheDir: ws.dirs.tts }): Promise<Playback | null | undefined> {
   const dir = ws.dirs.tts;
   const local = async () => await cachedTable(part, voice, dir, item) ?? undefined;
   if (!part.list || !part.label || !bookSha256) return local();
@@ -116,18 +116,17 @@ export async function tableReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha
     const result = await calibratedGroup(dir, { ...base, items: base.items }, clips);
     if (result) return result;
   }
-  return assemble(dir, part, voice, clips, cached);
+  return assemble(dir, part, voice, clips, cached, opts);
 }
 
 /** 认字栏和识字表共用整组原声。分块里的顿号常在换行处丢失，合成时从单字重新排。 */
 export async function characterAudio(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
-  voice: string, chars: string[], group?: ReadText): Promise<TtsResult> {
+  voice: string, chars: string[], group?: ReadText, opts: TtsOptions = { cacheDir: ws.dirs.tts }): Promise<TtsResult> {
   if (group) {
-    const table = await tableReading(ws, bookSha256, group, voice, null, false);
+    const table = await tableReading(ws, bookSha256, group, voice, null, false, opts);
     if (table === null) return { file: null, error: '已审录音不可用' };
     if (table) return { file: join(ws.dirs.tts, table.audio + '.mp3'), error: null };
   }
   const say = group && tableSpeech(group, voice);
-  return synthesizeTimed(say ?? { text: chars.join('、'), voice, instruction: listReadingHint('识字表') },
-    { cacheDir: ws.dirs.tts, env: process.env });
+  return synthesizeTimed(say ?? { text: chars.join('、'), voice, instruction: listReadingHint('识字表') }, opts);
 }

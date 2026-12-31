@@ -28,7 +28,8 @@ import {
   type ZonePage
 } from '../../schema/index.ts';
 import { loadBook, previewLessons } from '../textbook-editor.ts';
-import type { RouteResult } from './app.ts';
+import type { AppContext, RouteResult } from './app.ts';
+import { speechOptions } from '../machine/model-capabilities.ts';
 import { guideTrack } from './guide-track.ts';
 
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });
@@ -55,7 +56,8 @@ async function pickedLesson(ws: Workspace, file: string, key: string | null) {
   return { book, title: group.title, pages, picked, version, start: group.entry.part?.top };
 }
 
-export async function sayBookPreview(ws: Workspace, body: Record<string, unknown> | null): Promise<RouteResult> {
+export async function sayBookPreview(ctx: AppContext, body: Record<string, unknown> | null): Promise<RouteResult> {
+  const { ws } = ctx;
   if (!body) return error(400, '请给要念的块或文字');
   let text = '';
   let file = body.b;
@@ -96,7 +98,7 @@ export async function sayBookPreview(ws: Workspace, body: Record<string, unknown
     voice = voices.map((t) => cardVoice(tutors, t)).find(Boolean);
   }
   if (!voice) return error(404, '没有配点读的声音');
-  const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+  const r = await synthesize({ text, voice }, speechOptions(ctx, voice));
   return r.file ? { status: 200, file: r.file, contentType: 'audio/mpeg' } : error(404, r.error ?? '没合成出来');
 }
 
@@ -243,7 +245,8 @@ export async function guidePreview(ws: Workspace, file: string, lesson: string |
 }
 
 /** 整种讲法一条配音，回每一步从第几毫秒起。有随题录音时只读本地，旧题仍用老师的点读声。 */
-export async function guideReadPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
+export async function guideReadPreview(ctx: AppContext, file: string, q: URLSearchParams): Promise<RouteResult> {
+  const { ws } = ctx;
   const got = await pickedLesson(ws, file, q.get('lesson'));
   if (!got) return error(404, '找不到这一课');
   if (q.has('version') && q.get('version') !== got.version) return error(409, '讲稿已更新，请重新打开再试听');
@@ -263,7 +266,7 @@ export async function guideReadPreview(ws: Workspace, file: string, q: URLSearch
   const voice = tutor && cardVoice(ws.config.tutors, tutor);
   if (!voice) return error(404, '没有配点读的声音');
   const read = [{ no: 1, line: { n: at.page, i: -1 }, rows: [], sents: preset.steps.map((s) => s.say) }];
-  const r = await synthesizeTimed({ text: readLessonText(read), voice }, { cacheDir: ws.dirs.tts, env: process.env });
+  const r = await synthesizeTimed({ text: readLessonText(read), voice }, speechOptions(ctx, voice));
   if (!r.file) return error(404, r.error ?? '没合成出来');
   if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
   const { times, end } = readTimes(read, r.words, pages);

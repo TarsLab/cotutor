@@ -20,7 +20,7 @@ function fixture(page: PageSource = book, reel = false) {
     const noop = () => {}, TRIAL = false, PREVIEW = false;
     const S = { stage:{ id:'stage' }, thread:'0800-1', date:'2026-12-30', tutor:{ name:'老师' } };
     const BP = { base:'textbook' }, RD = { rate:1 }, ZR = {};
-    const LV = { model: { status:'idle' } }, dispatches = [], controls = [];
+    const LV = { on: true, model: { status:'idle' } }, dispatches = [], controls = [];
     const liveDispatch = e => dispatches.push(e.type), cvGhost = noop, syncSquareVoice = noop;
     let focused = false;
     const classList = { toggle:(k,on)=>{ if (k === 'book-squares') focused = on; }, remove:noop, contains:()=>false };
@@ -44,7 +44,7 @@ function fixture(page: PageSource = book, reel = false) {
   `)(lessonPage, lessonStep, initial, reel) as {
     LS: { l: Lesson; readWindow: Box | null };
     RD: { menu?: { title?: number } };
-    LV: { model: { status: string } };
+    LV: { on: boolean; model: { status: string } };
     controls: boolean[];
     dispatches: string[];
     sent: { type: string; lesson: Lesson; readonly: boolean; read?: { reader: { preview: number } } }[];
@@ -109,6 +109,9 @@ assert.equal(math.timers.size, 0);
 math.receive({ type: 'stroke', pts: [[1, 2], [3, 4]] });
 for (const active of [true, false]) math.receive({ type: 'squareFocus', page: book.id, active });
 assert.deepEqual(math.controls.slice(-3), [true, false, true], '待交的新笔在收卷后仍能给老师看');
+math.LV.on = false;
+math.show();
+assert.equal(math.controls.at(-1), false, '独立书写时不显示给老师看');
 const reading = fixture();
 reading.LV.model.status = 'reading';
 reading.receive({ type: 'squareFocus', page: book.id, active: true });

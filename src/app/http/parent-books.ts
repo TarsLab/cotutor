@@ -286,7 +286,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const path = url.pathname.slice('/api/parent/books'.length);
   const file = url.searchParams.get('file') ?? '';
   if (path === '/guides' && method === 'GET') return guidePreview(ws, file, url.searchParams.get('lesson'));
-  if (path === '/guide-read' && method === 'GET') return guideReadPreview(ws, file, url.searchParams);
+  if (path === '/guide-read' && method === 'GET') return guideReadPreview(ctx, file, url.searchParams);
   if (path === '/legacy' && method === 'GET') {
     const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file);
     if (!index) return missing();

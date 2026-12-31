@@ -141,7 +141,7 @@ export const READER_JS = String.raw`
 
   // 一直听的老师签只开关麦。数学保留轻点听题，不给朗读入口。
   const readerPage = () => {
-    if (!readOk() || S.gated || LV.model.open || $('#stage').classList.contains('book-squares')) return false;
+    if (!readOk() || LV.model.open || $('#stage').classList.contains('book-squares')) return false;
     const p = lessonPage(LS.l);
     return p.kind === 'photo' || (p.kind === 'book' && p.layout !== 'math');
   };
@@ -216,7 +216,7 @@ export const READER_JS = String.raw`
     const direct = RD.wait === 'direct';
     RD.wait = '';
     if (direct) voiceSync();
-    if (!source || !readOk() || S.gated || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
+    if (!source || !readOk() || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
     const req = source.req, english = englishBook(), button = !!RD.intent;
     const waiting = () => source.req === req && source.mode === 'loading' && readOk() && !LV.model.open && LV.model.status === 'reading';
     const notice = () => {

@@ -32,7 +32,8 @@ import type { AppContext, RouteResult } from '../http/app.ts';
 import { tianzigeData } from '../../ui/kid/tianzige.ts';
 import { synthesize } from '../../media/tts.ts';
 import { judgeChar, type CharJudge, type InkPoint } from '../../scenes/dictation/match.ts';
-import { photoPromptFrom, recognizePhoto, type Recognize } from './recognize.ts';
+import { photoPromptFrom, recognizeWith, type Recognize } from './recognize.ts';
+import { speechOptions } from '../machine/model-capabilities.ts';
 import { readFile } from 'node:fs/promises';
 import { tutorTiles } from '../../schema/index.ts';
 import { bookFile, bookIndex, cachedPdfIdentity } from '../../memory/textbook-pdf.ts';
@@ -123,7 +124,7 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
     async say(text, tutor) {
       const voice = tutor ? cardVoice(ws().config.tutors, tutor) : undefined;
       if (!voice) return null;
-      const r = await synthesize({ text, voice }, { cacheDir: ws().dirs.tts, env: process.env });
+      const r = await synthesize({ text, voice }, speechOptions(ctx, voice));
       // 孩子端只说「叫爸爸妈妈来看一下」;原因只在这里说
       if (r.error) console.error(`dictation: 「${text}」没合成(${r.error});孩子端提示叫家长`);
       return r.file;
@@ -134,7 +135,7 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
     // 每次现读(家长改了要求不用重起服务):老师家里听写.md 的「认字收到什么」;没有这份文件照出厂的要求
     recognize: async (image, onProgress, lang) => {
       const tpl = await dictationTemplate(ws().root, lang ?? 'zh');
-      return recognizePhoto(image, onProgress, { model: ws().config.dictation.model, lang, ...(tpl ? { text: photoPromptFrom(tpl, lang) } : {}) });
+      return recognizeWith(ctx.runner.look, image, onProgress, { model: ws().config.dictation.model, lang, ...(tpl ? { text: photoPromptFrom(tpl, lang) } : {}) });
     },
     async book(tutor, file) {
       const t = tutor ? ws().config.tutors[tutor] : undefined;

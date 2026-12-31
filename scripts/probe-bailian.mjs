@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 百炼没配的手动验收(不进 pnpm test,要本机 Chrome;不连百炼、不花钱):
- * 临时 HOME(没有任何 key)+ HTTP serve → 孩子端首页灰着、写「老师们还没到」→ 家长「记录」顶上一行叫去「首页」配 →
+ * 临时 HOME(没有任何 key)+ HTTP serve → 孩子端提示家长加课本→ 家长「记录」顶上一行叫去「首页」配 →
  * 「首页」右栏最上面是配百炼那块 → 填 Token Plan 的 key 被拒、说为什么 → 在临时 HOME 里写一份 bailian.json(假装配上了)→
  * 「首页」那块挪到下面写「配好了 …末四位」→ 开着的孩子端首页几秒内自己亮起来;截图。
  * 「试连通了才存」那一下要真 key,这里不走(tests/bailian.test.ts 用假的试连验过)。
@@ -68,7 +68,7 @@ try {
 
   // ---- 孩子端首页:灰着 ----
   await send('Page.navigate', { url: `${base}/` });
-  ok('孩子端首页:灰着,写「老师们还没到」', await until(`document.body.classList.contains('gated') && getComputedStyle(document.querySelector('#gate')).display === 'block' && document.querySelector('#gate').textContent.includes('老师们还没到')`));
+  ok('孩子端空书架:提示请家长放一本课本', await until(`document.body.classList.contains('gated') && getComputedStyle(document.querySelector('#gate')).display === 'block' && document.querySelector('#gate').textContent.includes('放一本课本')`));
   ok('孩子端首页:老师的签和牌点不进去', await evaluate(`[...document.querySelectorAll('#deck .pc, #tabs .tab')].every((el) => getComputedStyle(el).pointerEvents === 'none')`));
   ok('孩子端首页:没有「错误」「key」这类字', await evaluate(`!/错误|key|百炼/.test(document.body.innerText)`));
   console.log('  ', await shot('kid-gated.png'));

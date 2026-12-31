@@ -4,7 +4,7 @@
  * 存的时候 5 秒一次的轮询可能带回换之前的首页,loadHome 照 MINE.jobs / MINE.turn 丢掉。
  * 「使用习惯」翻到纸的第二面。只读写本机 kidPrefs，不随首页轮询重画，恢复默认也不动老师。
  * 入口不放在左上的名字上:那是招牌(2026-12-13 家长定)。小纸往上翻,页签露着,换了脸马上看得见。
- * 老师们没到、连不上电脑、录像和家长端的预览里,「我的」灰着(homeAccess → mineAccess)。
+ * 连不上家庭电脑、录像和家长端的预览里,「我的」灰着(homeAccess → mineAccess)。
  */
 export const MINE_CSS = `
   /* 「我的」高 44:从纸的下沿(这一行上面 7)到桌面底(下面至少 8) */
@@ -265,7 +265,7 @@ export const MINE_JS = `
   };
   const mineAccess = () => {
     mineBtn.hidden = !K.names.length;
-    mineBtn.disabled = Boolean(REEL || PREVIEW || S.offline || S.gated);
+    mineBtn.disabled = Boolean(REEL || PREVIEW || S.offline);
     if (mineBtn.hidden || mineBtn.disabled) mineToggle(false); else mineDraw();
   };
   mineBtn.addEventListener('click', () => mineToggle(mineEl.hidden));

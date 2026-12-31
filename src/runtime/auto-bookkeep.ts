@@ -53,7 +53,7 @@ export async function autoBookkeep(runner: Runner, ws: Workspace, now: Date): Pr
   const out: { tutor: string; date: string; threads: string[]; tidied: boolean }[] = [];
   if (!ws.config.vault.autoBookkeep) return out;
   for (const [tutor, t] of Object.entries(ws.config.tutors)) {
-    if (t.enabled === false) continue;
+    if (t.enabled === false || !runner.canBookkeep(tutor)) continue;
     for (const [date, past] of [[dayBefore(now), true], [localDate(now), false]] as const) {
       if (runner.running(tutor)) break;
       const index = await readIndex(ws, tutor, date);

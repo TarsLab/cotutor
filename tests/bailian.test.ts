@@ -104,7 +104,7 @@ try {
   check('doctor:token-plan.json 里不是 sk-sp- → 黄', tp2?.ok === false && tp2.required === false, JSON.stringify(tp2));
 
   // ---- 页面 ----
-  check('孩子端页面:有「老师们还没到」那一行,首页读到 ready false 就灰', KID_PAGE.includes('id="gate"') && KID_PAGE.includes('setGated('));
+  check('孩子端页面:无老师时给出自学入口或加书提示', KID_PAGE.includes('id="gate"') && KID_PAGE.includes('选一本课本，自己学') && KID_PAGE.includes('放一本课本'));
   check('家长首页:有配百炼那块,走 /api/parent/bailian', PARENT_HOME_PAGE.includes("'/api/parent/bailian'") && PARENT_HOME_PAGE.includes('bl-key'));
 } catch (e) {
   // done() 在 finally 里会 process.exit:抛的异常要记成失败,不然悄悄过了

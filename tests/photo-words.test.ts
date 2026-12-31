@@ -178,7 +178,7 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   const now = new Date(2026, 10, 13, 19, 5);
   asked.length = 0;
   let look = fakeLook();
-  const ctx = createContext(loadWorkspace(root), { now: () => now, look: o => look(o) });
+  const ctx = createContext(loadWorkspace(root), { now: () => now, look: o => look(o), env: { HOME: home, COTUTOR_BRAIN_ENDPOINT: teacher.baseURL } });
   const wait = async (tutor: string): Promise<void> => { for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25)); };
   const upload = async (tutor: string): Promise<string> => ((await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: `data:image/jpeg;base64,${JPG.toString('base64')}` })).json as { path: string }).path;
   const words = async (path: string): Promise<{ status: number; json: import('../src/scenes/photo-words/store.ts').KidWords }> => route('GET', `/api/kid/photo-words?p=${encodeURIComponent(path)}`, ctx) as never;

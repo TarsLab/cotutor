@@ -9,7 +9,7 @@ export const CHOICES_JS = String.raw`
   const choiceKey = () => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.page, LS.material?.revision, LS.material?.generation]);
   const choiceClear = () => { choices.turn = choices.card = null; choices.open = false; };
   const choiceClose = () => { choices.open = false; lsShow(); };
-  const choiceAvailable = () => !REEL && LV.on && !S.gated && !LV.model.open && LV.model.status === 'quiet'
+  const choiceAvailable = () => !REEL && LV.on && !LV.model.open && LV.model.status === 'quiet'
     && LS.on && LS.l && !S.pending && !RD.menu && !press && tcOpen() === null;
   const choiceCurrent = () => {
     if (!choiceAvailable()) return null;
@@ -25,7 +25,7 @@ export const CHOICES_JS = String.raw`
     const turn = choices.turn;
     if (!section || section.partial || !turn || turn.job !== section.job || turn.key !== choiceKey()) return;
     const act = [section, ...section.lines].flatMap(x => lsActs(x.acts)).find(a => a.do.k === '气泡')?.do;
-    if (!act || !Array.isArray(act.actions) || LV.model.open || S.gated || REEL) return;
+    if (!act || !Array.isArray(act.actions) || LV.model.open || !LV.on || REEL) return;
     const { text, char, py } = act, wants = a => act.actions.includes(a);
     if (!char) return;
     const page = lessonPage(LS.l);

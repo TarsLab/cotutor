@@ -39,6 +39,8 @@ export interface TtsOptions {
   /** 缓存目录(workspace 的 dirs.tts) */
   cacheDir: string;
   env?: NodeJS.ProcessEnv;
+  /** 只查本机已完成的配音。未命中不发请求，也不等待其他人正在进行的合成。 */
+  cacheOnly?: boolean;
   timeoutMs?: number;
   /** 英语课本独立点读的单词、句子才检查过短的音频。 */
   englishTap?: boolean;
@@ -99,7 +101,7 @@ async function withEnglishTap<S extends Say, R extends TtsResult>(
   if (!ms || ms >= SHORT_ENGLISH_MS || failedEnglishTaps.has(original.file)) return original;
   const clear = await load({ ...say, instruction: '用英语慢一点读，读清每个词的尾音。' },
     { ...opts, timeoutMs: Math.min(3000, opts.timeoutMs ?? 3000) }, 1);
-  if (!clear.file) failedEnglishTaps.add(original.file);
+  if (!clear.file && !opts.cacheOnly) failedEnglishTaps.add(original.file);
   return clear.file && (await englishDuration(clear.file) ?? 0) >= SHORT_ENGLISH_MS ? clear : original;
 }
 
@@ -120,6 +122,7 @@ async function plainAudio(say: Say, opts: TtsOptions, attempts: number): Promise
   const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice })).digest('hex');
   const cached = join(opts.cacheDir, `${key.slice(0, 24)}.${FORMAT}`);
   if ((await stat(cached).catch(() => null))?.size) return { file: cached, error: null };
+  if (opts.cacheOnly) return { file: null, error: '本机没有这句配音' };
   let p = inflight.get(cached);
   if (!p) {
     p = fetchAudio(model, say, cached, opts, attempts).finally(() => inflight.delete(cached));
@@ -235,6 +238,7 @@ export async function synthesizeTimed(say: TimedSay, opts: TtsOptions): Promise<
 async function timedAudio(say: TimedSay, opts: TtsOptions, attempts: number): Promise<TimedResult> {
   const had = await cachedTimed(say, opts.cacheDir);
   if (had) return had;
+  if (opts.cacheOnly) return { file: null, words: [], error: '本机没有这段配音' };
   const key = timedKey(say, opts.cacheDir);
   let p = timedInflight.get(key);
   if (!p) {

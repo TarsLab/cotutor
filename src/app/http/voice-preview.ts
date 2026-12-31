@@ -10,16 +10,20 @@ import { synthesize } from '../../media/tts.ts';
 import { previewVoice } from '../../realtime/preview.ts';
 import { isRealtimeVoice } from '../../realtime/voices.ts';
 import type { Workspace } from '../../schema/index.ts';
-import type { RouteResult } from './app.ts';
+import type { AppContext, RouteResult } from './app.ts';
+import { liveState, speechOptions } from '../machine/model-capabilities.ts';
 
 const VOICE_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 
-export async function mouthPreview(ws: Workspace, voice: string, text: string): Promise<RouteResult> {
+export async function mouthPreview(ctx: AppContext, voice: string, text: string): Promise<RouteResult> {
+  const { ws } = ctx;
   if (!isRealtimeVoice(voice)) return { status: 400, json: { error: 'bad_voice', message: `这个模型不认「${voice}」这个音色` } };
   const dir = join(ws.root, '.cotutor', 'live-preview');
   const file = join(dir, `${createHash('sha1').update(`${ws.config.live.model}\n${voice}\n${text}`).digest('hex').slice(0, 20)}.wav`);
   if (!(await stat(file).catch(() => null))?.isFile()) {
-    const r = await previewVoice({ voice, text, model: ws.config.live.model, env: process.env, endpoint: process.env.COTUTOR_LIVE_ENDPOINT });
+    if (liveState(ctx.bailian) !== 'ready') return { status: 503, json: { error: 'realtime_unavailable', message: '实时老师暂时不能试听' } };
+    const env = ctx.runner.env ?? process.env;
+    const r = await previewVoice({ voice, text, model: ws.config.live.model, env, endpoint: env.COTUTOR_LIVE_ENDPOINT });
     if ('error' in r) return { status: 502, json: { error: 'realtime_failed', voice, message: r.error } };
     await mkdir(dir, { recursive: true });
     await writeFile(file, r.wav);
@@ -27,9 +31,9 @@ export async function mouthPreview(ws: Workspace, voice: string, text: string): 
   return { status: 200, file, contentType: 'audio/wav' };
 }
 
-export async function cardPreview(ws: Workspace, voice: string, text: string): Promise<RouteResult> {
+export async function cardPreview(ws: Workspace, voice: string, text: string, ctx?: AppContext): Promise<RouteResult> {
   if (!VOICE_ID_RE.test(voice)) return { status: 400, json: { error: 'bad_voice', message: '音色 id 只能是字母数字与 . _ : -' } };
-  const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+  const r = await synthesize({ text, voice }, ctx ? speechOptions(ctx, voice) : { cacheDir: ws.dirs.tts });
   if (!r.file) return { status: 502, json: { error: 'tts_failed', voice, message: r.error } };
   return { status: 200, file: r.file, contentType: 'audio/mpeg' };
 }

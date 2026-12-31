@@ -100,6 +100,8 @@ export async function synthesizeReading(say: Request, opts: TtsOptions): Promise
   if (!original.file || ttsModelOf(say.voice) !== 'qwen-audio-3.1-tts-plus' || !needsReadingRepair(say.text, original.words)) return original;
   const key = join(opts.cacheDir, hash(JSON.stringify(['reading-v3', basename(original.file), say.text, say.voice])) + '.reading.json');
   if (failed.has(key)) return original;
+  // 只查缓存不能等待联网修音，也不能把暂缺录音记成修音失败。
+  if (opts.cacheOnly) return assemble(say.text, original.file, key, load, opts.cacheDir).catch(() => original);
   let result = pending.get(key);
   if (!result) {
     result = assemble(say.text, original.file, key, load, opts.cacheDir).catch(() => {

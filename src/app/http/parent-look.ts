@@ -84,7 +84,7 @@ export async function parentLookRoute(method: string, p: string, url: URL, ctx: 
   if (sub === 'preview') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
     const voice = url.searchParams.get('voice')?.trim() ?? '';
-    return url.searchParams.get('kind') === 'card' ? cardPreview(ctx.ws, voice, CARD_SAMPLE[subject] ?? CARD_SAMPLE.语文) : mouthPreview(ctx.ws, voice, MOUTH_SAMPLE[subject] ?? MOUTH_SAMPLE.语文);
+    return url.searchParams.get('kind') === 'card' ? cardPreview(ctx.ws, voice, CARD_SAMPLE[subject] ?? CARD_SAMPLE.语文, ctx) : mouthPreview(ctx, voice, MOUTH_SAMPLE[subject] ?? MOUTH_SAMPLE.语文);
   }
   if (method === 'GET') return { status: 200, json: look(ctx, name) };
   if (method !== 'PUT') return { status: 405, json: { error: 'method_not_allowed' } };

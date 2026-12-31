@@ -5,7 +5,7 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，recorded 表示有随题录音。附 audio=1 取这段的步骤时间和点读缓存编号。
  * GET /api/kid/textbook/cover?b[&shelf=书架图版本] 默认取原封面，指定 shelf 时只取该册匹配的书架图。PUT {book,image} 只存 PDF 原封面。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册学过的、含这个字的课文，回 {lessons:[{entry,title}]}。
- * GET /api/kid/textbook/base?tutor[&date&thread] 取课页和目录。语文目录可带 opening（第一课首篇的目录键），动景有无仍按 film 核对。
+ * GET /api/kid/textbook/base?tutor[&date&thread] 取课页和目录。语文目录可带 opening（第一课首篇的目录键）和 firstUnit（按课分组的目录键），动景有无仍按 film 核对。
  * GET /api/kid/textbook/lines?b&p[&e&generation&summary=1] 返回本课文字、题区与已核对的公开题面 activities，revision 包含题面参数。
  * GET /api/kid/textbook/film?b&p&e&k[&generation] 查题名块 k 有没有成片和动画，回 {available,canvas?,filmCanvas?}。play=1 取 MP4，play=canvas 取全屏素材，play=landscape 取随书原页插图、环境声和动景编排。
  * GET /api/kid/textbook/paper?b&generation&page&id&key 按本课公开摘要取一道题的卷面或逐问参数。
@@ -32,6 +32,7 @@ import { bookFilm, readFilmCanvas } from './book-film.ts';
 import { proseOutline, type ProseOutline } from '../../schema/book-prose.ts';
 import { bookBoard } from './book-board.ts';
 import { canUsePayg, modelCapabilities, speechOptions, type ModelCapabilities } from '../machine/model-capabilities.ts';
+import { firstUnitEntries } from '../../runtime/journal/first-unit.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -473,16 +474,18 @@ async function bookBase(ws: Workspace, name: string) {
   const l = lessonOpen(lessonInit(), book, await lastSpot(ws, name));
   if (!l.at) return null;
   const toc = tocEntries(book);
+  const unit = book.index.layout === 'prose' && firstUnitEntries(book.index.sha256 ?? '');
+  const directory = toc && unit ? { ...toc, firstUnit: unit } : toc;
   // 一上目录先列入学篇，合篇则先列总题。只推荐第 1 课本身或这一课下的第一首。
   const { index } = book;
   if (toc && index.layout === 'prose' && generationId(index)) {
     const first = index.lessons.find(l => l.kind === 'lesson' && l.no === '1');
     if (first) {
       const part = index.lessons.find(l => l.part && l.parent === first.title && l.pages[0] >= first.pages[0] && l.pages[1] <= first.pages[1]);
-      return { lesson:l, toc:{ ...toc, opening:bookLessonKey(part ?? first) } };
+      return { lesson:l, toc:{ ...directory, opening:bookLessonKey(part ?? first) } };
     }
   }
-  return { lesson:l, toc };
+  return { lesson:l, toc:directory };
 }
 
 /** 这一天实时老师的通话录像(<日期>.live/<时分秒>.reel.json,src/runtime/live/call.ts 落的)里有这几轮的;声音是同名的 .wav。坏的、没声音的跳过 */
@@ -948,7 +951,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }, source);
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams, ctx);
-    if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice')
+    if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice' || p === '/api/kid/textbook/first-unit')
       return bookProse({ ctx, now: ctx.now(), method, url, body, material: q => kidBookMaterial(ws, q) });
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
     if (p === '/api/kid/trial/voice' && method === 'POST') return trialVoice(ctx, body);

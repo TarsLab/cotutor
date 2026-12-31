@@ -57,6 +57,13 @@ try {
   const base = { tutor, date, thread, base: page.id, revision };
   const call = (method: string, params: object = {}, body?: unknown, voice = false) =>
     route(method, '/api/kid/textbook/prose' + (voice ? '-voice' : '') + '?' + new URLSearchParams({ ...base, ...params } as Record<string, string>), ctx, body);
+  // 自制课本即使同名同年级，也不能靠传入一本书的指纹或标题冒领挑战。
+  const challenge = (params: Record<string, string>, body: unknown) =>
+    route('POST', '/api/kid/textbook/first-unit?' + new URLSearchParams({ ...base, ...params }), ctx, body);
+  assert.equal((await challenge({ base: '另一页' }, { op: 'view' })).status, 409);
+  assert.equal((await challenge({ tutor: 'math-tutor' }, { op: 'open' })).status, 404);
+  assert.equal((await challenge({ entry: '春夏秋冬@7' }, { op: 'open' })).status, 400);
+  assert.equal((await challenge({}, { op: 'view', guided: 2 })).status, 400);
   const w = { page: '6', zone: 'w' }, l = { page: '7', zone: 'l' }, o = { page: '8', zone: 'o' };
   const brief = await route('GET', '/api/kid/textbook/lines?' + new URLSearchParams({
     b: page.src, p: page.pages[0] + '-' + page.pages.at(-1), e: page.entry ?? '', summary: '1',

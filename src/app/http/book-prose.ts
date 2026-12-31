@@ -6,6 +6,7 @@
  *   POST 同上&page&zone[&local=1]                                         只核对已存答卷，local 禁止识图，saved 表示仍有内容要一起看
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
  *   GET  /api/kid/textbook/prose-voice?tutor&feedback                    刚才那次交卷的回应
+ *   POST /api/kid/textbook/first-unit?tutor&date&thread&base[&generation]  {op:'view'|'open'} 或 {op:'save'|'check',deal,picks}
  * 孩子端不传要念的字，也不传音色。取音加 cached=1 只查已审配音和本地缓存，缺音回 204。
  */
 import { lessonPage } from '../../board/lesson.ts';
@@ -14,6 +15,7 @@ import { numberedPinyin } from '../../chalk/kit/book.ts';
 import { synthesizeTimed } from '../../media/tts.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import { ProseChangeSchema, proseChangeOk, proseProgress, readProse, saveProse } from '../../runtime/journal/book-prose.ts';
+import { firstUnitPlay, noteFirstUnit } from '../../runtime/journal/first-unit.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { noteMedal } from '../../runtime/learned.ts';
 import { DATE_RE, canonicalSubject, cardVoice, kidProse, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type ZonePage } from '../../schema/index.ts';
@@ -80,6 +82,15 @@ export async function bookProse(o: {
   const book = await o.material(new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
     ...(q.has('generation') ? { generation: q.get('generation')! } : {}),
     ...(page.entry ? { e: page.entry } : { l: page.title }) }));
+  if (o.url.pathname.endsWith('/first-unit')) {
+    if (!book?.index.sha256 || !page.entry) return changed;
+    if (method !== 'POST') return invalid;
+    const source = book.index.sha256, body = o.body;
+    const view = body && typeof body === 'object' && 'op' in body && body.op === 'view' && Object.keys(body).length === 1;
+    const json = view ? await noteFirstUnit(ws.root, source, page.entry, 'view', o.now)
+      : await firstUnitPlay(ws.root, source, page.entry, body, o.now);
+    return json ? { status: 200, json, cacheControl: 'no-store' } : invalid;
+  }
   if (!book || kidBookLines(book.index.sha, book.pages, book.zones).revision !== q.get('revision')) return changed;
   const source = book.index.sha256 ?? book.index.sha, all = prosesOf(book.zones);
   if (!speaking && method === 'GET' && !q.has('page') && !q.has('zone')) {
@@ -101,6 +112,10 @@ export async function bookProse(o: {
     const change = ProseChangeSchema.safeParse(o.body);
     if (!change.success || !proseChangeOk(f.prose, change.data)) return invalid;
     const saved = await saveProse(ws.root, source, f.page, f.zone, f.prose, change.data);
+    // 末步手势和讲词都结束才清停点，转入口述则存 do。重看同一题只更新日期。
+    if (page.entry && 'step' in change.data && (change.data.step === '' || change.data.step === 'do'))
+      await noteFirstUnit(ws.root, source, page.entry, { guide: f.page + '.' + f.zone }, o.now)
+        .catch(() => {}); // 小结损坏不影响已经存好的课内进度
     return { status: 200, json: kidProgress(f.prose, saved), cacheControl: 'no-store' };
   }
   if (method !== 'POST' || f.prose.task.kind === 'oral') return invalid;

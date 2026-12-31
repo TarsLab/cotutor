@@ -19,7 +19,9 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramI
       const sheet = 'api' in data.input && data.input.api === 3;
       ctx.runtime.setMemoryLimit((sheet ? 14 : tree ? 8 : 4) * 1024 * 1024);
       ctx.runtime.setMaxStackSize((tree ? 512 : 256) * 1024);
-      const until = performance.now() + (sheet ? 160 : tree ? 100 : 80);
+      // 试做要从上一帧复核动作再重画。2026-12-31 iPad mini 6 Safari 拨钟约需 200 ms。
+      const paper = 'api' in data.input && data.input.api === 2 && data.input.mode === 'paper';
+      const until = performance.now() + (sheet ? 160 : paper ? 320 : tree ? 100 : 80);
       ctx.runtime.setInterruptHandler(() => performance.now() > until);
       // 教具由宿主传入固定种子。独立探究程序沿用原来的环境。
       const setup = 'api' in data.input ? 'delete globalThis.Date; delete Math.random; ' : '';

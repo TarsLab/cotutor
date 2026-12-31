@@ -60,6 +60,12 @@ const trialSource = `({picture,part,event,state,params}) => {
   const n = (state.n || 0) + Number(event.type === 'click');
   return {state:{n},tree:['button',{onClick:'again'},'再试'+n]};
 }`;
+// 首帧和按下都正常，拖动时模拟解释器运行失败，避免依赖机器速度。
+const interruptedTrial = `({event}) => {
+  if (event.type === 'pointermove') throw Error();
+  return {state:{},tree:['svg',{'aria-label':'拨一拨',width:100,height:100,onPointerDown:'start',onPointerMove:'move'},
+    ['rect',{width:100,height:100,fill:'#123'}]]};
+}`;
 const sheetSource = `({blanks,ink,trial,event}) => {
   const pick = event?.type === 'click' ? Number(event.target.slice(4)) : 0;
   const selected = pick || ink[0]?.[0]?.[0]?.[0];
@@ -82,6 +88,7 @@ const { outputFiles } = await build({
     import { createRoot } from 'react-dom/client';
     import { bindBookActivities } from './src/schema/book-activity.ts';
     import { LessonGuide } from './src/ui/stage/book-lesson-entry.tsx';
+    import { ExploreStart } from './src/ui/stage/book-explore-start.tsx';
     import { BookResources } from './src/ui/stage/book-resources.tsx';
     import { InstrumentHost } from './src/ui/stage/book-instrument.tsx';
     const root = createRoot(document.getElementById('app'));
@@ -131,6 +138,11 @@ const { outputFiles } = await build({
         at={id=>ink[id]??[]} change={(id,data)=>set(prev=>({...prev,[id]:data}))}/>;
     }
     window.mixed = () => root.render(<BookResources query="b=sample&generation=rev&page=9&id=mixed"><Mixed/></BookResources>);
+    window.explore = () => root.render(<BookResources query="b=sample&generation=rev&page=8&id=clock">
+      <ExploreStart zone="clock" start={0} trial="trial-clock" voice={{...voice,peek:noop}} draft={{}} change={noop}
+        plan={{badge:'1',starts:[0],parts:[{prompt:'一时等于几分？',tool:{kind:'clock'}}]}} peek="看看分针"
+        onProgress={noop} onClose={()=>root.render(null)} onWrite={()=>root.render('开始作答')}/>
+    </BookResources>);
     window.events = [];
     const running = new Set(), terminate = Worker.prototype.terminate;
     window.guideCount = () => running.size;
@@ -175,7 +187,8 @@ try {
     const starts = q.get('starts')?.split(',').map(Number);
     const n = starts?.[0] ?? Number(q.get('start'));
     if (n === 7 || (q.get('generation') === 'rev2' && q.get('slot') === 'notes')) return route.fulfill({ status: 403 });
-    const code = q.get('mode') === 'answer' ? sheetSource : n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
+    const code = q.get('id') === 'clock' ? interruptedTrial :
+      q.get('mode') === 'answer' ? sheetSource : n >= 18 ? trialSource : n >= 15 ? lessonSource : n === 14 ? '()=>({state:{},tree:["img",{src:"https://example.test"}]})' :
       n >= 12 ? treeSource : n === 8 ? '()=>({state:{},shapes:[{kind:"html"}]})' : n === 9 ? '()=>{for(;;){}}' : source;
     const sha256 = createHash('sha256').update(code).digest('hex');
     const json = { sha256, bytes: Buffer.byteLength(code), ...(starts
@@ -336,6 +349,19 @@ try {
   assert.equal(calls.length, oldCount);
   assert.equal(await art.count(), 0);
   assert.deepEqual(await page.evaluate(() => window.panels), []);
+  await page.evaluate(() => window.explore());
+  const dial = page.getByLabel('拨一拨');
+  await dial.hover();
+  await page.mouse.down();
+  await page.mouse.move(0, 0);
+  await dial.waitFor({ state:'detached' });
+  await page.mouse.up();
+  assert.deepEqual((await events()).slice(-3), ['open','pointerdown','pointermove']);
+  await page.getByText('一时等于几分？').waitFor();
+  await page.getByRole('button', { name:'给点提示' }).click();
+  await page.getByText('看看分针').waitFor();
+  await page.getByRole('button', { name:'我来写' }).click();
+  await page.getByText('开始作答').waitFor();
   assert.deepEqual(failures, []);
   console.log(engine, '随书教具跟学、回拖、试做、点选、回看、随书答卷与试做隔离、按需加载、复用、撤权、非法帧和超时通过');
 } finally {

@@ -97,7 +97,8 @@ export function ExploreStart({ zone, start, trial, promptRows, voice, plan, reco
             saved={decodeOral(records?.ink?.[play])} label={work.program.label} paused={paused} open={() => open('work')}/>}
           {question}
         </div>
-        {trial && <BookView id={trial} slot="trial" start={start} paused={paused || !!sheet} onFailure={onClose}
+        {/* 试做缺件或执行超时时，BookView 自行收起，保留读题、提示和独立作答。 */}
+        {trial && <BookView id={trial} slot="trial" start={start} paused={paused || !!sheet}
           data={{ tool: item.tool, prompt, lines, crop: !!crop }}
           initialState={draft.model} onState={model => change({ ...draft, model })}/>}
       </div>

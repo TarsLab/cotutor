@@ -54,8 +54,12 @@ check('没有局域网地址:仍编主机名,不给退路', offline.includes('>h
 const parent = qrPage('t', info, 'name', 'parent');
 check('?to=parent 编家长端,能换回孩子那张', parent.includes('>https://ae86s-Mac.local:5180/parent</p>') && parent.includes(qrSvg('https://ae86s-Mac.local:5180/parent') as string) && parent.includes('家长看') && parent.includes('href="/parent/qr"') && parent.includes('href="/parent/qr?via=ip&to=parent"'));
 check('孩子那张页脚有家长那张;IP 那张换过去仍是 IP', qrPage('t', info).includes('href="/parent/qr?to=parent"') && byIp.includes('href="/parent/qr?via=ip&to=parent"') && !offline.includes('via=ip'));
-check('HTTP 的说明', qrPage('t', { ...info, name: 'http://a.local:80/', https: false }).includes('听已有录音'));
-check('家长码不引导远程传密钥', qrPage('t', { ...info, name: 'http://a.local:80/', https: false }, 'name', 'parent').includes('未加密'));
+const plain = { name: 'http://a.local:443/', ip: 'http://192.168.1.9:443/', https: false };
+for (const via of ['name', 'ip'] as const) {
+  const kid = qrPage('t', plain, via), refused = qrPage('t', plain, via, 'parent');
+  check('HTTP 只打印孩子码，' + via, kid.includes(qrSvg(plain[via])!) && kid.includes('听已有录音') && kid.includes('未加密') && !kid.includes('to=parent'));
+  check('即使直接调用也不生成 HTTP 家长码，' + via, refused.includes('家庭电脑') && !refused.includes(plain[via]) && !refused.includes('aria-label="二维码"'));
+}
 check('没有脚本,打印只留卡面', !page.includes('<script') && page.includes('@media print'));
 check('在 /parent 下:页脚带品牌标记(LICENSE 附加条件第 2 条)', page.includes('data-cotutor-brand') && parent.includes('data-cotutor-brand'));
 
@@ -73,6 +77,11 @@ ctx.listen = () => info;
 const r = await get('/parent/qr');
 check('/parent/qr 200', r.status === 200 && (r.html ?? '').includes('>https://ae86s-Mac.local:5180/</p>') && !(r.html ?? '').includes('localhost'));
 check('/parent/qr?via=ip', ((await get('/parent/qr?via=ip')).html ?? '').includes('>https://192.168.1.9:5180/</p>'));
+check('HTTPS 家长端仍可打印', (await get('/parent/qr?via=ip&to=parent')).html?.includes('>https://192.168.1.9:5180/parent</p>') === true);
+ctx.listen = () => plain;
+check('家庭电脑用 HTTP 可以打印孩子码', (await get('/parent/qr')).html?.includes('>http://a.local:443/</p>') === true);
+for (const query of ['to=parent', 'via=ip&to=parent'])
+  check('家庭电脑用 HTTP 也不能打印家长码，' + query, (await get('/parent/qr?' + query)).status === 403);
 const li = listenInfo(true, 5180);
 check('listenInfo:主机名那条带 .local 与真端口', li.name === `https://${localName()}:5180/` && (li.ip === null || /^https:\/\/\d+\.\d+\.\d+\.\d+:5180\/$/.test(li.ip)), JSON.stringify(li));
 check('孩子端不露扫码页的入口', !((await get('/')).html ?? '').includes('/qr'));

@@ -70,7 +70,9 @@ export async function setupSteps(ctx: AppContext): Promise<SetupStep[]> {
     book,
     {
       id: 'tablet', done: Object.keys(devices).length > 0, required: true, title: '打开孩子端',
-      detail: '平板和电脑连同一个家庭 Wi-Fi，用平板相机扫码。', link: { href: '#kidqr', text: '查看二维码' },
+      detail: https ? '平板和电脑连同一个家庭 Wi-Fi，用平板相机扫孩子码。'
+        : '只在可信的家庭网络使用 HTTP。在家庭电脑上完成设置，平板只扫孩子码。',
+      link: { href: '#kidqr', text: '查看二维码' },
     },
     { id: 'bailian', done: ctx.bailian.status().ready, required: false, title: '开启 AI 老师', detail: '老师对话、识图和合成新语音需要百炼。' },
     {
@@ -81,7 +83,11 @@ export async function setupSteps(ctx: AppContext): Promise<SetupStep[]> {
     },
   ];
   const access = by('server.access');
-  if (access) steps.push({ id: 'pin', done: access.ok, required: false, title: '给家长端设个密码', detail: '现在连上家里网络的设备都能打开家长端。家长在旁边可以不设。', commands: [cliLine('cotutor pin')] });
+  if (https && access) steps.push({
+    id: 'pin', done: access.ok, required: false, title: '给家长端设个密码',
+    detail: '给家长端和工作台上锁，防止同一网络的其他人查看家庭记录。',
+    commands: [cliLine('cotutor pin')],
+  });
   const sleep = by('mac.sleep') ?? by('windows.sleep');
   if (sleep) steps.push({ id: 'sleep', done: sleep.ok, required: false, title: '别让这台电脑睡着', detail: sleep.ok ? sleep.detail : sleep.fix ?? sleep.detail });
   return steps;

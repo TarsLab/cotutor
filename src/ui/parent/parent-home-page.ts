@@ -373,16 +373,19 @@ ${pageDomJs(3200)}
         h('span', { style: 'flex:none;display:flex', html: QR_ICON }), h('span', { class: 'tx' }, h('b', {}, '扫码打开'), h('small', {}, seen)), h('span', { class: 'lnk', style: 'font-size:14px' }, '展开'))));
       return;
     }
-    if (QR.to === null) QR.to = d.ca && !d.devices ? 'ca' : 'kid';
-    if (QR.to === 'ca' && !d.ca) QR.to = 'kid';
-    const kid = QR.to === 'kid', ca = QR.to === 'ca', c = kid ? d : ca ? d.ca : (d.parent || d);
+    // 切回 HTTP 后，即使之前选过「我的手机」，也只能绘制和打印孩子码。
+    const tabs = [['kid', '孩子的平板']];
+    if (d.https && d.parent) tabs.push(['parent', '我的手机']);
+    if (d.https && d.ca) tabs.push(['ca', '装证书']);
+    if (QR.to === null && d.ca && !d.devices) QR.to = 'ca';
+    if (!tabs.some(([key]) => key === QR.to)) QR.to = 'kid';
+    const kid = QR.to === 'kid', ca = QR.to === 'ca', c = kid ? d : ca ? d.ca : d.parent;
     // 「装证书」缺省编 IP:Safari 把域名的 http 自动升成 https(这时还不信任证书,打不开,再去试 www.),IP 不升(2026-11-10 iPad 真机)
     const useIp = Boolean(c.ip) && (ca ? !QR.caName : QR.ip);
     // 装证书(serve.ts 的 http 那一面给根证书):平板第一次用之前扫一次;有证书、找得到根证书才有这一格
-    const tabs = [['kid', '孩子的平板'], ['parent', '我的手机']].concat(d.ca ? [['ca', '装证书']] : []);
-    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': '给谁扫' }, ...tabs.map(([k, l]) =>
+    const seg = tabs.length === 1 ? null : h('div', { class: 'seg', role: 'group', 'aria-label': '给谁扫' }, ...tabs.map(([k, l]) =>
       h('button', { type: 'button', class: (QR.to === k ? 'on' : '') + (k === 'ca' && !d.devices ? ' new' : ''), 'aria-pressed': QR.to === k ? 'true' : 'false', on: { click: () => { QR.to = k; qrDraw(); } } }, l)));
-    const flip = ca
+    const flip = !c.ip ? null : ca
       ? { label: useIp ? '换成 ' + host(c.url) : '换回 ' + host(c.ip), click: () => { QR.caName = !QR.caName; qrDraw(); } }
       : { label: useIp ? '换回 ' + host(c.url) : '扫了打不开?换成 ' + host(c.ip), click: () => { QR.ip = !QR.ip; qrDraw(); } };
     const print = '/parent/qr?' + new URLSearchParams(Object.assign({}, useIp ? { via: 'ip' } : {}, kid ? {} : { to: 'parent' })).toString();
@@ -390,12 +393,12 @@ ${pageDomJs(3200)}
       h('div', { class: 'gh' }, h('span', {}, '扫码打开'), h('button', { type: 'button', class: 'x', 'aria-expanded': 'true', on: { click: () => qrToggle(false) } }, '收起')),
       h('div', { class: 'grp' }, h('div', { class: 'box' }, seg,
         h('div', { class: 'qrrow' }, h('div', { class: 'qrimg', html: (useIp ? c.svgIp : c.svg) || '' }),
-          h('b', { style: 'font-weight:600' }, kid ? '用孩子平板的相机扫一下' : ca ? '平板第一次用:先扫这张装证书' : '用你自己的手机扫一下'),
+          h('b', { style: 'font-weight:600' }, kid ? '用孩子的平板扫码' : ca ? '平板第一次用:先扫这张装证书' : '用你自己的手机扫一下'),
           h('span', { class: 'lbl', style: 'line-height:1.5' }, kid ? '和电脑连同一个家庭 Wi-Fi，扫码打开孩子首页，点课本封面就能翻书。' : ca ? '扫了点「允许」下载描述文件。到「设置」最上面点「已下载描述文件」装上，再到「设置 › 通用 › 关于本机 › 证书信任设置」把开关打开。装好再扫「孩子的平板」那张。每台平板做一次。' : '打开家长端，查看记录、安排孩子的首页。')),
         h('div', { class: 'qrurl' }, useIp ? c.ip : c.url),
         d.https ? null : h('div', { class: 'lbl' }, c.notes[0] || ''),
         h('div', { class: 'row2', style: 'font-size:14px' },
-          c.ip ? h('button', { type: 'button', class: 'x', style: 'height:auto;padding:0;font-size:14px;text-align:left', on: { click: flip.click } }, flip.label) : h('span'),
+          flip ? h('button', { type: 'button', class: 'x', style: 'height:auto;padding:0;font-size:14px;text-align:left', on: { click: flip.click } }, flip.label) : h('span'),
           h('span', { style: 'display:flex;gap:14px;flex:none' },
             h('a', { class: 'lnk kidl', style: 'font-size:14px', href: '/', target: '_blank' }, '孩子端 ↗'),
             ca ? null : h('a', { class: 'lnk', style: 'font-size:14px', href: print, target: '_blank' }, '打印 ›'))))),

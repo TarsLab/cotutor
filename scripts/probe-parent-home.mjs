@@ -2,7 +2,7 @@
 /**
  * 家长端「首页」(/parent/home)的手动验收(不进 pnpm test,要本机 Chrome;假老师、假百炼,不花钱):
  * 临时 workspace 中收起和恢复一堂课，拖动老师顺序，检查孩子首页和两个尺寸的预览。
- * 去工作台的链接、「扫码打开」(还没有平板连过 → 开着;孩子的平板 / 我的手机两张;能收起展开)、「样子与声音」(宽屏在右栏:挑头像;「换一个」开弹窗挑声音:筛、搜、试听、用;手机整屏、弹窗从底下升起)→
+ * 去工作台的链接、「扫码打开」(还没有平板连过 → 开着;HTTP 只给孩子码;能收起展开)、「样子与声音」(宽屏在右栏:挑头像;「换一个」开弹窗挑声音:筛、搜、试听、用;手机整屏、弹窗从底下升起)→
  * 「记录」有两个标签,时间线上有这次听写;截图。
  *
  * 用法:node scripts/probe-parent-home.mjs [--out <截图目录>] [--keep]
@@ -146,10 +146,12 @@ try {
   ok('导航右边有「工作台 ↗」,新窗口开 /dev', await evaluate(`(() => { const a = document.querySelector('.top .devl'); return !!a && a.getAttribute('href') === '/dev' && a.target === '_blank'; })()`));
   ok('宽屏:二维码在右栏最上面;还没有平板连过 → 开着,码画出来了(220 宽)、地址是这台的,旁边有「孩子端 ↗」', await until(`!!document.querySelector('#body #kidqr .qrimg svg') && !document.querySelector('#qrtop').children.length && document.querySelector('#kidqr .qrurl').textContent.endsWith(':${port}/') && document.querySelector('#kidqr .qrimg').getBoundingClientRect().width >= 200 && document.querySelector('#kidqr .kidl')?.getAttribute('href') === '/' && document.querySelector('#kidqr .kidl').target === '_blank'`));
   console.log('  ', await shot('parent-home-qr.png'));
-  const kidSvg = await evaluate(`document.querySelector('#kidqr .qrimg').innerHTML`);
-  await tap(`[...document.querySelectorAll('#kidqr .seg button')].find((b) => b.textContent === '我的手机')`);
-  ok('切到「我的手机」:码换成家长端 /parent 的,打印也带 to=parent', await until(`document.querySelector('#kidqr .qrurl').textContent.endsWith(':${port}/parent') && document.querySelector('#kidqr .qrimg').innerHTML !== ${JSON.stringify(kidSvg)} && [...document.querySelectorAll('#kidqr a')].some((a) => a.getAttribute('href').includes('to=parent'))`));
-  await tap(`[...document.querySelectorAll('#kidqr .seg button')].find((b) => b.textContent === '孩子的平板')`);
+  ok('HTTP 只给孩子码，保留孩子码打印，家长设置在家庭电脑', await evaluate(`(() => {
+    const box = document.querySelector('#kidqr');
+    return !box.querySelector('.seg') && !box.textContent.includes('我的手机') &&
+      box.textContent.includes('家庭电脑') && box.textContent.includes('未加密') &&
+      !!box.querySelector('a[href^="/parent/qr"]') && !box.querySelector('a[href*="to=parent"]');
+  })()`));
   await tap(`[...document.querySelectorAll('#kidqr .gh .x')].find((b) => b.textContent === '收起')`);
   ok('收起:剩一行,写着还没有平板连过', await until(`document.querySelector('#kidqr .it')?.textContent.includes('还没有平板连过')`));
   await tap(`document.querySelector('#kidqr .it')`);

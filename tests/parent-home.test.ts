@@ -74,18 +74,20 @@ try {
   // 一直听不再是常驻入口:孩子端没有入口,家长端也开不了
   check('一直听不是常驻入口:extras 写 listen 回 400', (await call('PATCH', '/api/parent/settings', { tutors: { 'chinese-tutor': { extras: ['dictation', 'listen'] } } })).status === 400);
 
-  // 孩子的平板怎么打开:服务没在听 → ready false;听着 → 两张码、HTTPS 与否、设备几台
+  // 家长页按运行协议给设备扫码。HTTP 只给孩子码，HTTPS 另有家长手机和可选的证书码。
   check('二维码:测试走 route 没起端口 → ready false', ((await call('GET', '/api/parent/qr')).json as { ready: boolean }).ready === false);
   ctx.listen = () => ({ name: 'http://ming.local:5180/', ip: 'http://192.168.1.23:5180/', https: false });
-  type QR = { ready: boolean; https: boolean; url: string; svg: string; ip: string | null; svgIp: string | null; parent: { url: string; svg: string; ip: string | null; svgIp: string | null }; notes: string[]; devices: number; last: string | null };
+  type Code = { url: string; svg: string; ip: string | null; svgIp: string | null };
+  type QR = Code & { ready: boolean; https: boolean; parent: Code | null; ca: Code | null; notes: string[]; devices: number; last: string | null };
   const q0 = (await call('GET', '/api/parent/qr')).json as QR;
   check('二维码:主机名一张、IP 一张，HTTP 提示可以自学', q0.ready && q0.url === 'http://ming.local:5180/' && q0.svg.startsWith('<svg') && q0.svgIp?.startsWith('<svg') === true && !q0.https && q0.notes[0].includes('翻书') && q0.devices === 0 && q0.last === null, JSON.stringify({ ...q0, svg: q0.svg.slice(0, 20), svgIp: null }));
-  check('二维码:家长自己的手机另有一张,编的是家长端 /parent(主机名、IP 各一张)', q0.parent.url === 'http://ming.local:5180/parent' && q0.parent.ip === 'http://192.168.1.23:5180/parent' && q0.parent.svg.startsWith('<svg') && q0.parent.svg !== q0.svg && q0.parent.svgIp?.startsWith('<svg') === true, JSON.stringify({ url: q0.parent.url, ip: q0.parent.ip }));
-  ctx.listen = () => ({ name: 'https://ming.local/', ip: null, https: true });
+  check('HTTP 不提供远程家长码、证书码，提醒回家庭电脑设置', q0.parent === null && q0.ca === null && q0.notes[0].includes('家庭电脑') && !JSON.stringify(q0).includes('/parent'));
+  ctx.listen = () => ({ name: 'https://ming.local/', ip: 'https://192.168.1.23/', https: true });
   mkdirSync(join(root, '.cotutor'), { recursive: true });
   writeFileSync(join(root, '.cotutor', 'devices.json'), JSON.stringify({ aaaaaaaaaaaa: { first: '2026-10-01T01:00:00.000Z', last: '2026-10-20T01:00:00.000Z', opens: 3 }, bbbbbbbbbbbb: { first: '2026-10-02T01:00:00.000Z', last: '2026-10-22T09:12:00.000Z', opens: 1 } }));
   const q1 = (await call('GET', '/api/parent/qr')).json as QR;
   check('二维码:已用 HTTPS 的家庭保留原协议、证书说明', q1.https && q1.url === 'https://ming.local/' && q1.notes[0].includes('信任'));
+  check('HTTPS 家长码编 /parent，主机名和 IP 各一张', q1.parent?.url === 'https://ming.local/parent' && q1.parent.ip === 'https://192.168.1.23/parent' && q1.parent.svg.startsWith('<svg') && q1.parent.svg !== q1.svg && q1.parent.svgIp?.startsWith('<svg') === true);
   check('二维码:连过的设备几台、最近一次', q1.devices === 2 && q1.last === '2026-10-22T09:12:00.000Z', JSON.stringify({ devices: q1.devices, last: q1.last }));
   ctx.listen = null;
 

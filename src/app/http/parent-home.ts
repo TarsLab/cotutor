@@ -1,11 +1,11 @@
 /**
- * 家长端「首页」:家长在 iPad / 手机上设孩子的首页。
+ * 家长端「首页」供家长在家庭电脑上安排孩子的首页。远程管理需要 HTTPS。
  * 设置写回 cotutor.json，刷新后孩子端能看到新的入口。
  *   GET   /api/parent/home                          老师、册、小课堂、常驻入口与方砖
  *   PUT   /api/parent/home/lecture                  {id, owner} 指定老师或收起小课堂
  *   PUT   /api/parent/home/order                    {tutors: [老师…]} 老师的先后(排第一的进首页时在最前)
  *   PATCH /api/parent/settings                      {tutors?: {<老师>: {extras?: [..] | null, hidden?, tiles?}}, kid?: {hand}}
- *   GET   /api/parent/qr                            孩子端与家长端地址的二维码(各有主机名一张、局域网 IP 一张)、是不是 HTTPS、孩子的设备连过几台、上次什么时候;服务没在听(测试走 route)→ {ready: false}
+ *   GET   /api/parent/qr                            孩子端地址、二维码和已连接的设备数。HTTP 下 parent 和 ca 为空，HTTPS 才提供家长码和可选的证书码。未监听时返回 {ready: false}
  */
 import type { DictationLang } from '../../schema/dictation.ts';
 import { existsSync } from 'node:fs';
@@ -120,19 +120,19 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
   };
 }
 
-/** 首页上「扫码打开」那块:孩子的平板一张(孩子端 /)、家长自己的手机一张(家长端 /parent);编什么地址由服务端定(同 /parent/qr,不看请求的 Host);连过的设备拿来定这块缺省开着还是收着 */
+/** 二维码供其他设备扫码。按服务实际协议和端口编地址，不看打开家长页的 Host。 */
 async function kidQr(ctx: AppContext): Promise<Record<string, unknown>> {
   const info = ctx.listen?.() ?? null;
   if (!info) return { ready: false };
   const devices = Object.values(await readDevices(ctx.ws));
   const last = devices.map((d) => d.last).sort().at(-1) ?? null;
-  const parent = { url: `${info.name}parent`, ip: info.ip ? `${info.ip}parent` : null };
+  const parent = info.https ? { url: `${info.name}parent`, ip: info.ip ? `${info.ip}parent` : null } : null;
   // 装根证书:走同一个端口的 http 那一面(serve.ts 的 plainHandler),平板这时还不信任 https;端口照写,http 缺省是 80
   const caUrl = (u: string): string => { const x = new URL(u); return `http://${x.hostname}:${x.port || '443'}/ca.crt`; };
   const ca = info.https && (await rootCaFile()) ? { url: caUrl(info.name), ip: info.ip ? caUrl(info.ip) : null } : null;
   return {
     ready: true, https: info.https, url: info.name, svg: qrSvg(info.name), ip: info.ip, svgIp: info.ip ? qrSvg(info.ip) : null,
-    parent: { ...parent, svg: qrSvg(parent.url), svgIp: parent.ip ? qrSvg(parent.ip) : null, notes: qrNotes(info.https, true).slice(1) },
+    parent: parent ? { ...parent, svg: qrSvg(parent.url), svgIp: parent.ip ? qrSvg(parent.ip) : null, notes: qrNotes(info.https).slice(1) } : null,
     ca: ca ? { ...ca, svg: qrSvg(ca.url), svgIp: ca.ip ? qrSvg(ca.ip) : null } : null,
     notes: qrNotes(info.https).slice(1), devices: devices.length, last,
   };

@@ -1,12 +1,11 @@
 /**
  * 家长端与工作台的锁:一个机器级 PIN,孩子端永远不要。
- * - 没设 PIN：笔记接口仅本机可读，其他家长端页面与工作台在局域网开放。家长在旁边、用完收回 iPad 的家可以不设;doctor 的 server.access 提一句,不算错。
- * - 设了:孩子端的路径(下面的白名单)照旧开;其余页面与接口要凭证。**本机(127.0.0.1 / ::1)免密**,所以电脑上开工作台、
- *   探针脚本、测试都不用改;别的设备在 /parent、/dev 上输一次 PIN,拿一枚 HttpOnly cookie:HMAC 签的过期时间(90 天),不存会话表,重启 serve 还在。
+ * - 本机回环免密。其他设备的 HTTP 只给孩子页，不收 PIN、不认家长 cookie。以连接的真实对端和 TLS 状态为准。
+ * - HTTPS 沿用家庭权限。没设 PIN 时家长页和工作台可打开，笔记、家长课件、会员操作、凭据仍限本机。
+ * - 设 PIN 后，远端 HTTPS 设备要先登录才能访问孩子入口以外的内容。HttpOnly cookie 用 HMAC 签过期时间，重启后仍有效。
  * - PIN 存 ~/.config/cotutor/pin.json(scrypt 哈希,不存明文),签 cookie 的密钥在同目录 secret;**改 PIN 换密钥**,所有设备重输。连错 5 次锁 60 秒(挡孩子的好奇心够了)。
  * - 白名单而不是黑名单:漏一条孩子端坏,马上看得见;黑名单漏一条就是又一个洞。
  * - PIN 不放 cotutor.json:它能被工作台的 PATCH /api/config 改;放机器级和证书一样,几个孩子的 workspace 共用一个。
- * 想想为什么不是「只许 loopback」:家长的主设备是 iPad(扫码进 /parent,打星、记账、删话题都在上面),工作台在手机上也要能开(侧栏收成顶上一条)。
  */
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -35,9 +34,20 @@ interface PinRecord {
 }
 
 /** 孩子端的路径:设了 PIN 也开;别的都要凭证。改孩子端加了新接口要来这里登记(tests/access.test.ts 盯着孩子端页面源码里用到的每条) */
-const KID_EXACT = new Set(['/', '/sw.js', '/manifest.webmanifest', '/favicon.svg', '/favicon-32.png', '/favicon.ico', ...APPLE_TOUCH_ICON_PATHS, '/api/health', '/api/auth', '/dictation', '/dictation/', '/api/dictation']);
-const KID_PREFIX = ['/kid/', '/stage/', '/api/kid/', '/api/audio/', '/api/bundles/', '/api/dictation/', '/api/live/'];
-export function isKidPath(p: string): boolean {
+const KID_EXACT = new Set(['/', '/sw.js', '/manifest.webmanifest', '/favicon.svg', '/favicon-32.png', '/favicon.ico', ...APPLE_TOUCH_ICON_PATHS, '/api/health']);
+const KID_PREFIX = ['/kid/', '/stage/', '/api/kid/', '/api/bundles/'];
+export function isKidPath(p: string, method = 'GET', query?: URLSearchParams): boolean {
+  // 听写和家长录像共用页面与报词接口。列表、完整答卷、文字和录像只给家长。
+  if (p === '/dictation' || p === '/dictation/') return method === 'GET' && !query?.has('reel');
+  if (p === '/api/dictation' || p === '/api/dictation/photos') return method === 'POST';
+  if (p.startsWith('/api/dictation/')) {
+    if (method === 'GET' && /^\/api\/dictation\/(?:resume|book|wordbook|photos\/[^/]+(?:\/image)?)$/.test(p)) return true;
+    const action = /^\/api\/dictation\/[^/]+\/(.+)$/.exec(p)?.[1];
+    if (!action) return false;
+    if (method === 'GET') return action === 'kid' || (/^say\/\d{1,2}$/.test(action) && !query?.has('text'));
+    if (method === 'PUT') return /^first\/\d{1,2}$/.test(action);
+    return method === 'POST' && /^(?:check|events|done|(?:rewrites|reveal)\/\d{1,2})$/.test(action);
+  }
   return KID_EXACT.has(p) || KID_PREFIX.some((x) => p.startsWith(x)) || /^\/icon-\d{2,4}\.png$/.test(p);
 }
 
@@ -101,6 +111,9 @@ export function cookieOf(header: string | undefined, name = COOKIE_NAME): string
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 export const isLoopback = (addr: string | undefined): boolean => LOOPBACK.has(addr ?? '');
 
+type Peer = { remoteAddress?: string; encrypted?: boolean };
+export const remoteHttp = (socket: Peer) => !isLoopback(socket.remoteAddress) && socket.encrypted !== true;
+
 export interface LoginResult {
   ok: boolean;
   /** ok 时 Set-Cookie 的值 */
@@ -112,7 +125,7 @@ export interface LoginResult {
 export interface Access {
   pinSet(): Promise<boolean>;
   login(pin: string, opts?: { secure?: boolean }): Promise<LoginResult>;
-  whoOf(req: { headers: { cookie?: string }; socket: { remoteAddress?: string } }): Promise<Who>;
+  whoOf(req: { headers: { cookie?: string }; socket: Peer }): Promise<Who>;
 }
 
 export function createAccess(opts: { now?: () => Date; files?: { pin?: string; secret?: string } } = {}): Access {
@@ -142,6 +155,7 @@ export function createAccess(opts: { now?: () => Date; files?: { pin?: string; s
     },
     async whoOf(req) {
       if (isLoopback(req.socket.remoteAddress)) return 'local';
+      if (remoteHttp(req.socket)) return 'anon';
       const token = cookieOf(req.headers.cookie);
       if (!token) return 'anon';
       const key = await secret();

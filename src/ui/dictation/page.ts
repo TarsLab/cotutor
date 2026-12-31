@@ -596,7 +596,6 @@ ${BTN_JS}
   // ---------- 拍照开始:拍 → 传 → 一项一项认出来 → 点选 → 开始 ----------
   var P = { id: null, items: [], full: [], extra: [], on: {}, edits: {}, timer: 0, img: null, url: null };
   /** 今天这位老师没写完(没点「对好了」)的拍照听写,拍照屏最上面给「接着写」;会话先读好,点下去在手势里直接念 */
-  var ymdOf = function (d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
   var R = { v: null };
   var showResume = function (v) {
     R.v = v;
@@ -607,11 +606,9 @@ ${BTN_JS}
     $('#snap-resume-sub').textContent = v.checked || wrote === v.sizes.length ? '写完了,还没对一对' : '写到第' + cn(wrote + 1) + '个了 · 一共' + cn(v.sizes.length) + '个';
   };
   var findResume = function () {
-    var today = ymdOf(new Date());
-    api('GET', '/api/dictation').then(function (j) {
-      var x = (j.sessions || []).filter(function (s) { return s.photo && !s.done && !s.lang && (!TUTOR || s.tutor === TUTOR) && ymdOf(new Date(s.startedAt)) === today; })[0];
-      if (!x) return;
-      return api('GET', '/api/dictation/' + x.id + '/kid').then(function (v) { if ($('#v-snap').classList.contains('on')) showResume(v); });
+    api('GET', '/api/dictation/resume?' + new URLSearchParams(TUTOR ? { tutor: TUTOR } : {})).then(function (j) {
+      if (!j.resume) return;
+      return api('GET', '/api/dictation/' + j.resume + '/kid').then(function (v) { if ($('#v-snap').classList.contains('on') && !v.done) showResume(v); });
     }).catch(function () {});
   };
   $('#snap-resume-go').addEventListener('click', function () { var v = R.v; if (!v) return; showResume(null); setView(v); if (v.checked) openCheck(); else openListen(); });

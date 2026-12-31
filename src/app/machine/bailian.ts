@@ -8,7 +8,7 @@
  *   PUT  /api/parent/bailian        {key, workspaceId}:先试连,通了才存;回 GET 那份 + ms
  *   POST /api/parent/bailian/test   拿现在用的那份试连一次:{ok, ms, message?}
  *
- * 改 key 要么在这台电脑上(本机免密),要么设了家长密码:没设 PIN 时局域网谁都进得了家长端,不让别的设备往这台电脑写 key。
+ * 家庭电脑用本机地址可直接改 Key。其他设备须通过 HTTPS 并用 PIN 解锁，app.ts 在进入本路由前检查连接和登录状态。
  * 测试与探针指了假的实时端点(COTUTOR_LIVE_ENDPOINT)就当配好了,试连也连那个。
  *
  * 跑起来以后也会坏(欠费、key 失效、这台电脑断网):ready 只说「填过」,看不出来。嘴和脑出错时记一笔(note),/api/health 带给图标和家长端;
@@ -171,7 +171,7 @@ export async function bailianRoute(method: string, p: string, ctx: AppContext, b
   }
   if (method === 'GET') return { status: 200, json: view() };
   if (method !== 'PUT') return { status: 405, json: { error: 'method_not_allowed' } };
-  if (!canEdit) return { status: 403, json: { error: 'need_pin', message: '先设家长密码(在电脑上跑 cotutor pin),或者在这台电脑上打开家长端来配' } };
+  if (!canEdit) return { status: 403, json: { error: 'need_pin', message: '请在家庭电脑上打开家长端配置百炼。要在其他设备上修改，请先在家庭电脑运行 cotutor pin，再通过 HTTPS 解锁家长端。' } };
   if (!isObj(body)) return bad('要 {key, workspaceId}');
   const key = typeof body.key === 'string' ? body.key.trim() : '';
   const workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : '';

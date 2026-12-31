@@ -77,6 +77,6 @@ check('方法不对 405', (await call('GET', '/api/kid/mine')).status === 405 &&
 
 // ---- 设了 PIN ----
 await setPin('1234');
-check('设了 PIN:孩子的平板照样能换,家长端的设置要凭证', (await route('PUT', '/api/kid/mine', ctx, { hand: 'left' }, 'anon')).status === 200 && (await route('PATCH', '/api/parent/settings', ctx, { kid: { hand: 'right' } }, 'anon')).status === 401 && cfg().kid.hand === 'left');
+check('设了 PIN:孩子的平板照样能换,家长端的设置要凭证', (await route('PUT', '/api/kid/mine', ctx, { hand: 'left' }, 'anon')).status === 200 && (await route('PATCH', '/api/parent/settings', ctx, { kid: { hand: 'right' } }, 'anon', { secure: true })).status === 401 && cfg().kid.hand === 'left');
 
 done();

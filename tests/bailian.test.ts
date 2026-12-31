@@ -37,7 +37,7 @@ try {
   const now = new Date(2026, 9, 22, 20, 0);
   const access = createAccess({ now: () => now });
   const ctx = createContext(loadWorkspace(root), { now: () => now, access, env, bailian: createBailian({ env, probe }) });
-  const as = (who: 'local' | 'anon' | 'parent') => (method: string, p: string, body?: unknown) => route(method, p, ctx, body, who);
+  const as = (who: 'local' | 'anon' | 'parent') => (method: string, p: string, body?: unknown) => route(method, p, ctx, body, who, { secure: true });
   const local = as('local'), anon = as('anon');
 
   // ---- 读的先后 ----

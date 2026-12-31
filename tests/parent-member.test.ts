@@ -56,20 +56,20 @@ try {
   assert(page.includes('保留我的') && page.includes('采用新版') && page.includes('确认安装'));
   assert(page.includes('会发出去什么') && page.includes('打开登录页') && !page.includes('type="password"'));
   assert(page.includes('24 小时内最多换机 3 次') && page.includes('30 天内最多 10 次'));
-  assert.equal((await route('POST','/api/parent/member/login/start',ctx,{},'anon')).status,403);
+  assert.equal((await route('POST','/api/parent/member/login/start',ctx,{},'anon',{secure:true})).status,403);
   for (const origin of ['https://untrusted.invalid', 'null', undefined]) {
     const r = await fetch(base + '/api/parent/member/login/start', {method:'POST',headers:{'content-type':'application/json',...(origin ? {origin} : {})},body:'{}'});
     assert.equal(r.status,400);
   }
   assert.equal(member.calls.length,0);
   await setPin('5680');
-  assert.equal((await route('GET','/parent/member',ctx,undefined,'anon')).status,401);
-  assert.equal((await route('POST','/api/parent/member/catalog',ctx,{},'anon')).status,401);
+  assert.equal((await route('GET','/parent/member',ctx,undefined,'anon',{secure:true})).status,401);
+  assert.equal((await route('POST','/api/parent/member/catalog',ctx,{},'anon',{secure:true})).status,401);
   for (const path of ['/textbooks','/textbooks/install','/textbooks/preview','/textbooks/check','/textbooks/compare','/textbooks/update','/textbooks/rollback']) {
-    assert.equal((await route('POST','/api/parent/member'+path,ctx,{},'anon')).status,401);
+    assert.equal((await route('POST','/api/parent/member'+path,ctx,{},'anon',{secure:true})).status,401);
     assert.equal((await fetch(base+'/api/parent/member'+path,{method:'POST',body:'{}'})).status,400);
   }
-  assert.equal((await route('GET','/api/parent/member',ctx,undefined,'parent')).status,200);
+  assert.equal((await route('GET','/api/parent/member',ctx,undefined,'parent',{secure:true})).status,200);
 
   assert.equal((await api('GET')).session.active,false);
   await api('PUT','/activation',{},404);

@@ -69,7 +69,7 @@ import type { Workspace } from '../../schema/index.ts';
 import { configGapsOf, upgradeConfig } from '../cli/migrate.ts';
 import { APPLE_TOUCH_ICON_PATHS, ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
 import { faviconResponse } from '../../ui/shared/favicon.ts';
-import { cookieOf, createAccess, gatePage, isKidPath, type Access, type Who } from './access.ts';
+import { cookieOf, createAccess, gatePage, isKidPath, remoteHttp, type Access, type Who } from './access.ts';
 import { avatarChoices, avatarFile, currentAvatar, shownAvatar } from './avatars.ts';
 import { IMAGE_EXT, IMAGE_TYPES } from './image-types.ts';
 import { kidMineRoute } from './kid-mine.ts';
@@ -658,6 +658,8 @@ async function uploadPhoto(ws: Workspace, body: unknown, now: Date): Promise<Rou
 
 /** 请求从哪来(createHandler 从请求头取):设备 cookie、来源地址 */
 export interface RouteClient {
+  /** 网络请求取自实际 TLS 套接字。直接调用 route 时按监听协议判定。 */
+  secure?: boolean;
   upload?: IncomingMessage;
   device?: string | null;
   ip?: string;
@@ -669,16 +671,29 @@ function isMemberRequest({ pathname, searchParams }: URL) {
     pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
 }
 
+function familyOnly(method: string, path: string): RouteResult {
+  const message = '请在家庭电脑上打开家长端，或使用已信任的 HTTPS 地址。';
+  if (method !== 'GET' || path.startsWith('/api/')) return { status: 403, json: { error: 'secure_required', message } };
+  return { status: 403, html: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>请在家庭电脑上打开</title>
+    <main style="font:17px/1.7 system-ui;max-width:26em;margin:15vh auto;padding:20px"><h2>这里可以打开孩子首页</h2><p>${message}</p><a href="/">打开孩子首页</a></main></html>` };
+}
+
 /** who:请求是谁发的(createHandler 按来源地址与 cookie 算);直接调 route 的测试与 CLI 缺省 local = 本机免密 */
 export async function route(method: string, path: string, ctx: AppContext, body?: unknown, who: Who = 'local', client: RouteClient = {}): Promise<RouteResult> {
-  await ctx.reload();
-  const ws = ctx.ws;
   const url = new URL(path, 'http://x');
   const p = url.pathname;
+  const secure = client.secure ?? ctx.listen?.().https ?? false;
+  const plain = who !== 'local' && !secure;
+  const kidPath = isKidPath(p, method, url.searchParams);
+  if (plain && !kidPath) return familyOnly(method, p);
+  await ctx.reload();
+  const ws = ctx.ws;
   try {
     // 服务起来的时刻、版本、跑的是哪个提交;仓里的提交变了 = 代码更新了,重起才用上(build.ts)。
     // pid、mode(后台服务 service / 终端里 foreground)、vault 读不读得到(macOS 上后台服务读「文稿」、iCloud 云盘里的 vault 会被系统拦,没有弹窗):cotutor service status 看
     if (p === '/api/health') {
+      // 孩子只用状态码判断家庭服务是否恢复。诊断可能有配置路径、模型故障和家庭运行信息。
+      if (plain || (who === 'anon' && await ctx.access.pinSet())) return { status: 200, json: { ok: true } };
       const head = await headNow();
       const vault = await readdir(ws.paths.vault).then(() => 'ok', (err: NodeJS.ErrnoException) => (err.code === 'EPERM' || err.code === 'EACCES' ? 'denied' : 'missing'));
       return { status: 200, json: { ok: true, configError: ctx.configError, started: BUILD.started, version: BUILD.version, commit: shortCommit(BUILD.commit), dirty: BUILD.dirty, head: shortCommit(head), changed: codeChanged(BUILD.commit, head), pid: process.pid, mode: process.env.COTUTOR_SERVICE ? 'service' : 'foreground', vault, calls: ctx.openCalls?.() ?? 0, bailian: ctx.bailian.status().ready, bailianTrouble: ctx.bailian.trouble(), latest: isNewer(knownLatest(), BUILD.version) ? knownLatest() : null, latestNotes: isNewer(knownLatest(), BUILD.version) ? knownNotes() : [] } };
@@ -687,13 +702,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/auth') {
       if (method === 'GET') return { status: 200, json: { who, pin: await ctx.access.pinSet() } };
       if (method !== 'POST') return { status: 405, json: { error: 'method_not_allowed' } };
-      const r = await ctx.access.login(isObj(body) && typeof body.pin === 'string' ? body.pin : '', { secure: Boolean(ctx.listen?.().https) });
+      const r = await ctx.access.login(isObj(body) && typeof body.pin === 'string' ? body.pin : '', { secure });
       if (r.ok) return { status: 200, json: { ok: true }, setCookie: r.cookie };
       return { status: r.retryMs ? 429 : 401, json: { error: r.retryMs ? 'locked' : 'pin', ...(r.retryMs ? { retryMs: r.retryMs } : {}) } };
     }
     const vaultRequest = p === '/api/parent/vault' || p.startsWith('/api/parent/vault/');
     const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware') || isMemberRequest(url);
-    if (who !== 'local' && !isKidPath(p) && (who === 'anon' || privateRequest)) {
+    if (who !== 'local' && !kidPath && (who === 'anon' || privateRequest)) {
       const pin = await ctx.access.pinSet();
       if (privateRequest && !pin) return { status: 403, json: { error: 'local_only' } };
       if (pin && who === 'anon') return method === 'GET' && !p.startsWith('/api/') ? { status: 401, html: gatePage(ws.config.title) } : { status: 401, json: { error: 'auth', message: '要家长 PIN:在 /parent 或 /dev 上输一次' } };
@@ -829,7 +844,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
 
     // ---- 孩子端:过滤在服务端做,永远不带工具 / 错误 / 评判 ----
-    if (p === '/api/kid/home' && method === 'GET') return { status: 200, json: await kidHome(ctx, ctx.now()) };
+    if (p === '/api/kid/home' && method === 'GET') {
+      const home = await kidHome(ctx, ctx.now());
+      if (plain) {
+        home.ready = false;
+        for (const tutor of home.tutors) tutor.capabilities.live = false;
+      }
+      return { status: 200, json: home };
+    }
     const mine = await kidMineRoute(method, p, ctx, body); if (mine) return mine;
     // 孩子端的流水:一次打开、页面脚本出错;没有设备 cookie 就种一枚
     if (p === '/api/kid/log' && method === 'POST') {
@@ -938,7 +960,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       // 作业照片(R5):先传图拿 path,再连 path 一起发消息;不起老师、不计上限
       if (tail === 'photos') return method === 'POST' ? uploadPhoto(ws, body, ctx.now()) : { status: 405, json: { error: 'method_not_allowed' } };
       if (tail === 'today' && method === 'GET') {
-        return { status: 200, json: await kidDay(ctx, tutor, date) };
+        const day = await kidDay(ctx, tutor, date);
+        if (plain) day.capabilities.live = false;
+        return { status: 200, json: day };
       }
       // 话题的预览图(首页续着的册):PUT {thread, page, pdfPage} 记课本页码，其他页交 {thread, image}(只收今天的话题);GET ?thread=&date= 取
       if (tail === 'preview' && method === 'PUT') {
@@ -1736,7 +1760,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/parent/settings') return { status: 200, html: PARENT_SETTINGS_PAGE };
     if (p === '/parent/member') return { status: 200, html: PARENT_MEMBER_PAGE };
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)
-    if (p === '/parent/qr') return ctx.listen ? { status: 200, html: qrPage(ws.config.title, ctx.listen(), url.searchParams.get('via') === 'ip' ? 'ip' : 'name', url.searchParams.get('to') === 'parent' ? 'parent' : 'kid') } : { status: 404, json: { error: 'not_listening' } };
+    if (p === '/parent/qr') {
+      const info = ctx.listen?.();
+      if (!info) return { status: 404, json: { error: 'not_listening' } };
+      const parent = url.searchParams.get('to') === 'parent';
+      if (parent && !info.https) return familyOnly(method, p);
+      return { status: 200, html: qrPage(ws.config.title, info, url.searchParams.get('via') === 'ip' ? 'ip' : 'name', parent ? 'parent' : 'kid') };
+    }
     // 录像里孩子的屏幕:家长端录像时开在 iframe 里;直接打开也能看(调试),?tutor=&date=&thread=[&at=时:分:秒]
     if (p === '/reel') return { status: 200, html: kidPage(esc(ws.config.title), { reel: true, trial: Boolean(ws.sandbox) }, await stageVersion(), (await themeFiles(ws.root, ws.config.kid.theme)).version) };
     if (p === '/preview') return { status: 200, html: kidPage(esc(ws.config.title), { preview: true }, await stageVersion(), (await themeFiles(ws.root, ws.config.kid.theme)).version) };
@@ -1781,36 +1811,45 @@ export function createHandler(ctx: AppContext, checkGuides?: (changed?: boolean)
       try {
         const url = new URL(req.url ?? '/', 'http://x');
         const { pathname } = url;
-        if (isMemberRequest(url)) {
-          const { host, origin } = req.headers;
-          const info = ctx.listen?.();
-          const scheme = info?.https ? 'https' : 'http';
-          const addr = req.socket.localAddress?.replace(/^::ffff:/, '');
-          const hosts = ['127.0.0.1', 'localhost', '[::1]', info && new URL(info.name).hostname, addr?.includes(':') ? '[' + addr + ']' : addr];
-          const here = new URL(scheme + '://' + (host || 'invalid'));
-          const writing = req.method !== 'GET' && req.method !== 'HEAD';
-          if (!host || !hosts.includes(here.hostname) || here.host !== host.toLowerCase() ||
-              Number(here.port || (info?.https ? 443 : 80)) !== req.socket.localPort ||
-              ((origin || writing) && origin !== here.origin) || req.headers['sec-fetch-site'] === 'cross-site' ||
-              (writing && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
-            throw new UsageError('请从家长端的会员页面操作。');
+        const method = req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET');
+        const secure = 'encrypted' in req.socket && req.socket.encrypted === true;
+        // 先判连接，再读请求体、会员会话或 PIN。拒绝时连上传流也不交给各业务入口。
+        if (remoteHttp(req.socket) && !isKidPath(pathname, method, url.searchParams)) {
+          r = familyOnly(method, pathname);
+        } else {
+          if (isMemberRequest(url)) {
+            const { host, origin } = req.headers;
+            const info = ctx.listen?.();
+            const scheme = secure ? 'https' : 'http';
+            const addr = req.socket.localAddress?.replace(/^::ffff:/, '');
+            const hosts = ['127.0.0.1', 'localhost', '[::1]', info && new URL(info.name).hostname, addr?.includes(':') ? '[' + addr + ']' : addr];
+            const here = new URL(scheme + '://' + (host || 'invalid'));
+            const writing = req.method !== 'GET' && req.method !== 'HEAD';
+            if (!host || !hosts.includes(here.hostname) || here.host !== host.toLowerCase() ||
+                Number(here.port || (secure ? 443 : 80)) !== req.socket.localPort ||
+                ((origin || writing) && origin !== here.origin) || req.headers['sec-fetch-site'] === 'cross-site' ||
+                (writing && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
+              throw new UsageError('请从家长端的会员页面操作。');
+            }
           }
+          const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import' || pathname === '/api/parent/courseware/upload' || pathname === '/api/kid/courseware/upload') ? req : undefined;
+          const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+          // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
+          r = await route(method, req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { secure, upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
+          // 只在家庭实际使用后唤醒后台，不让检查讲稿拖慢首屏、登录或打开课本。
+          if (checkGuides && r.status === 200 && req.headers['sec-fetch-site'] !== 'cross-site' &&
+              (req.method === 'GET' && (pathname === '/api/kid/home' || pathname === '/api/parent/books' ||
+                pathname === '/api/kid/textbook/lines' && !url.searchParams.has('generation')) ||
+               req.method === 'PUT' && ['/api/parent/books/use', '/api/parent/books/auto', '/api/parent/books/shelf'].includes(pathname) ||
+               req.method === 'POST' && pathname === '/api/parent/member/login/poll'))
+            res.once('finish', () => checkGuides(req.method !== 'GET'));
         }
-        const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import' || pathname === '/api/parent/courseware/upload' || pathname === '/api/kid/courseware/upload') ? req : undefined;
-        const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
-        // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
-        r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
-        // 只在家庭实际使用后唤醒后台，不让检查讲稿拖慢首屏、登录或打开课本。
-        if (checkGuides && r.status === 200 && req.headers['sec-fetch-site'] !== 'cross-site' &&
-            (req.method === 'GET' && (pathname === '/api/kid/home' || pathname === '/api/parent/books' ||
-              pathname === '/api/kid/textbook/lines' && !url.searchParams.has('generation')) ||
-             req.method === 'PUT' && ['/api/parent/books/use', '/api/parent/books/auto', '/api/parent/books/shelf'].includes(pathname) ||
-             req.method === 'POST' && pathname === '/api/parent/member/login/poll'))
-          res.once('finish', () => checkGuides(req.method !== 'GET'));
       } catch (err) {
         r = err instanceof UsageError ? { status: 400, json: { error: 'usage', message: err.message } } : { status: 500, json: { error: 'internal', message: err instanceof Error ? err.message : String(err) } };
         if (r.status === 500) console.error(err);
       }
+      // 进程错误可能包含课本绝对路径、配置或模型诊断，不能当作孩子端响应传到另一台设备。
+      if (r.status >= 500 && remoteHttp(req.socket)) r = { status: r.status, json: { error: 'unavailable' } };
       if (r.file !== undefined) await sendFile(req, res, r as RouteResult & { file: string });
       else if (r.body !== undefined) {
         res.writeHead(r.status, { 'content-type': r.contentType ?? 'application/octet-stream', 'cache-control': r.cacheControl ?? 'private, max-age=86400', ...(r.download ? { 'content-disposition': `attachment; filename="homework.pdf"; filename*=UTF-8''${encodeURIComponent(r.download)}` } : {}) });

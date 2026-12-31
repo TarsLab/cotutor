@@ -120,6 +120,8 @@ export async function doctorWorkspace(
     firewall?: boolean;
     /** 防火墙按哪个端口查:缺省 cotutor.json 的 server.port,serve --port 换了就传进来 */
     port?: number;
+    /** serve --http 启动时即使磁盘上有证书，也不对其他设备开放家长端。 */
+    http?: boolean;
   } = {},
 ): Promise<DoctorReport> {
   const probeEnv = opts.probeEnv ?? true;
@@ -258,6 +260,8 @@ export async function doctorWorkspace(
       }
     }
 
+    const tls = httpsFiles(ws);
+    let https = !opts.http && tls !== null;
     if (probeEnv) {
       // 端口起不起得来:被别的程序占了,后台服务只在日志里写一句就不起了(serve 自己要绑,它起来时不查这项)
       const { probeHealth, realHost } = await import('./service.ts');
@@ -266,6 +270,7 @@ export async function doctorWorkspace(
       const fix = '腾出这个端口;或改 cotutor.json 的 server.port,平板要重新扫码、重加主屏幕图标';
       const running = await probeHealth(port);
       if (running) {
+        if (running.scheme) https = running.scheme === 'https';
         push({ name: 'server.port', ok: true, required: false, detail: `端口 ${port} 上 cotutor 在答应` });
         // 配好了不等于用得了:欠费、key 失效是跑起来才知道的,问在跑的那个服务
         if (running.bailianTrouble) push({ name: 'bailian.runtime', ok: false, required: false, detail: `${running.bailianTrouble.message}(${running.bailianTrouble.why ?? ''})`, fix: running.bailianTrouble.fix });
@@ -431,14 +436,17 @@ export async function doctorWorkspace(
       push({ name: 'timetable', ok: true, required: false, detail: `没有课程表(${redactHome(ws.paths.timetable)});孩子端「今天」只画老师,不画时段` });
     }
 
-    // ---- 家长端与工作台的锁(src/app/http/access.ts):机器级 PIN;没设不算错,提一句 ----
+    // 保留 PIN 的配置状态供家长页读取。只有 HTTPS 允许其他设备打开家长端，才提醒家长设密码。
     const pin = await readPin();
-    push({ name: 'server.access', ok: pin !== null, required: false, detail: pin ? '已设 PIN' : '家长端、工作台没上锁，笔记只在本机可读', fix: pin ? undefined : 'cotutor pin' });
+    const accessDetail = https
+      ? pin ? '已设 PIN，其他设备通过 HTTPS 解锁家长端和工作台' : 'HTTPS 下家长端和工作台没上锁。查看笔记、管理课件、会员操作和修改百炼 Key 仅限本机。'
+      : 'HTTP 下其他设备只能打开孩子端，家长端和工作台限本机。' + (pin ? '已设 PIN。' : '未设 PIN，切换到 HTTPS 后家长端和工作台没上锁。');
+    push({ name: 'server.access', ok: pin !== null, required: false, inactive: !https && !pin ? true : undefined,
+      detail: accessDetail, fix: pin ? undefined : 'cotutor pin' });
 
     // 证书一签好，下次启动就会更换全家使用的协议。自学家庭不替家长决定，--fix 也不签。
-    const tls = httpsFiles(ws);
     push({ name: 'https', ok: tls !== null, required: false, inactive: tls ? undefined : true,
-      detail: tls ? redactHome(tls.cert) : '可用 HTTP 在可信家庭网络自学。平板语音通话需要 HTTPS。',
+      detail: tls ? redactHome(tls.cert) : 'HTTP 明文传输，只在可信家庭网络自学。平板语音通话需要 HTTPS。',
       fix: tls ? undefined : '需要平板通话时运行 cotutor cert，按提示信任根证书，再运行 cotutor service restart' });
 
     // 只有显式 --live 才要求能接通实时老师。测试端点和服务端一致，不拿家庭凭据去试。

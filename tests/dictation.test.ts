@@ -111,6 +111,16 @@ try {
   // ---- 开始 ----
   const st = await call('POST', '/api/dictation', source);
   const id = st.json.id as string;
+  const resume = async (tutor = '') => (await call('GET', '/api/dictation/resume' + (tutor ? '?tutor=' + tutor : ''))).json;
+  const snap = (await call('GET', '/dictation')).html ?? '';
+  check('拍照屏按老师取编号，不请求家长的听写列表', snap.includes("api('GET', '/api/dictation/resume?") && !snap.includes("api('GET', '/api/dictation')"));
+  check('拍照接着写只回一个编号，换老师不串', JSON.stringify(await resume()) === JSON.stringify({ resume: id }) &&
+    (await resume('chinese-tutor')).resume === id && (await resume('math-tutor')).resume === null);
+  check('接着写只读', (await call('POST', '/api/dictation/resume')).status === 405);
+  const started = now;
+  now = new Date(2026, 9, 11, 0, 1);
+  check('家庭电脑过了午夜，昨天拍的听写不再显示接着写', (await resume()).resume === null);
+  now = started;
   check('开始:201,id 是日期-时分;只给几个字一个词,没有字;语文老师念', st.status === 201 && id === '2026-10-10-1930' && st.json.sizes.join() === '2,2,1,1' && st.json.tutor === '语文老师' && st.json.voice === true && !JSON.stringify(st.json).includes('春') && st.json.answers === null, JSON.stringify(st.json));
   // 老版本首页听写与照片听写共用此文件格式。读旧记录时保留练习内容，丢掉发布编号。
   const file = join(root, 'dictation', id + '.json');
@@ -150,7 +160,9 @@ try {
   check('再写一遍:这个词不再问,标 rewrote,笔迹换成新写的', rw.answers[1].ask === false && rw.answers[1].rewrote === true && rw.answers[1].ink[0].length === 13);
   const self = (await call('POST', `/api/dictation/${id}/rewrites/0`, { chars: [cell(await write('春')), cell(await write('天'))], self: true })).json;
   check('自己说「我想再写」:照样记下', self.answers[0].rewrote === true);
+  check('交卷后还没点对好了，可以接着对', (await resume()).resume === id);
   check('对好了', (await call('POST', `/api/dictation/${id}/done`)).status === 200 && (await call('GET', `/api/dictation/${id}/kid`)).json.done === true);
+  check('点了对好了就不再接着写', (await resume()).resume === null);
 
   // ---- 家长 ----
   const list = (await call('GET', '/api/dictation')).json.sessions;
@@ -313,6 +325,7 @@ try {
     const running = await hx('GET', `/api/dictation/photos/${pid}`);
     await photosIdle();
     const done = await hx('GET', `/api/dictation/photos/${pid}`);
+    check('拍照进度只回选词材料，不下发模型信息', Object.keys(done.json).sort().join() === 'full,items,lesson,state');
     check('拍照:201 回 id,后台认;认的时候 running,认完 done、课名、三项与全文都在', up.status === 201 && pid.length >= 15 && running.json.state === 'running' && done.json.state === 'done' && done.json.lesson === '小蝌蚪找妈妈' && done.json.items.map((i: J) => i.text).join() === '脑袋,宽大,皮' && done.json.full.join() === '池塘 里 有 一群 小蝌蚪', JSON.stringify(done.json));
     const img = await hx('GET', `/api/dictation/photos/${pid}/image`);
     check('照片原样存在 dictation/photos/,取得回来', img.status === 200 && readFileSync(img.file!).equals(jpg) && img.file!.includes(join('dictation', 'photos')));
@@ -328,7 +341,9 @@ try {
     const up2 = await hx('POST', '/api/dictation/photos', { image: `data:image/jpeg;base64,${jpg.toString('base64')}` });
     await photosIdle();
     const f2 = (await hx('GET', `/api/dictation/photos/${up2.json.id}`)).json;
-    check('没认完(超时):failed、带原因,已经认出的留着能用', f2.state === 'failed' && f2.error === 'timeout' && f2.items.length === 1, JSON.stringify(f2));
+    const { readPhotoRecord } = await import('../src/scenes/dictation/store.ts');
+    const record = await readPhotoRecord(root, up2.json.id);
+    check('没认完时保留已认出的词，超时原因只在家庭电脑', f2.state === 'failed' && !('error' in f2) && record?.error === 'timeout' && f2.items.length === 1, JSON.stringify(f2));
     check('页面:拍照那几屏在,内联脚本能解析(上面查过);不带 home 是拍照开始', ((await hx('GET', '/dictation')).html ?? '').includes('拍语文书上要写的词'));
   }
 
@@ -350,6 +365,7 @@ try {
     const page = (await call('GET', '/dictation?lang=en')).html;
     check('GET /dictation?lang=en 是英文那页(四线三格),内联脚本能解析;家长页、录像页也能解析', parses(page) && (page ?? '').includes('单词听写') && (page ?? '').includes('EN_LINES') && parses((await call('GET', '/parent/dictation')).html) && parses((await call('GET', '/parent/dictation/reel')).html));
     const st = await call('POST', '/api/dictation', { photo: photo.id, tutor: 'english-tutor', words: [{ chars: 'red' }, { chars: 'yellow', say: 'yellow, a yellow bus', emoji: '🟡' }] });
+    check('拍照听写不会接上英文单词本', (await resume('english-tutor')).resume === null);
     const id = st.json.id as string;
     check('开始:lang en、一个单词一格、交卷前没有字也没有 emoji(只在对一对出)', st.status === 201 && st.json.lang === 'en' && st.json.sizes.join() === '1,1' && !JSON.stringify(st.json).includes('red') && !JSON.stringify(st.json).includes('🟡'), JSON.stringify(st.json));
     const stroke = [[100, 300, 10], [400, 320, 50]];

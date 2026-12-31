@@ -326,7 +326,7 @@ export async function main(argv: string[]): Promise<void> {
         if (r.ws.sandbox) process.stdout.write(`  试用:从 ${redactHome(r.ws.sandbox.from)} 分出来,对话、照片、vault 的写入都留在这里,不进孩子的记录;--sandbox --fresh 重新分\n`);
         for (const note of r.notes) process.stdout.write(`  ${note}\n`);
         for (const w of r.warnings) process.stdout.write(`  ! ${w}\n`);
-        if (!r.https) process.stdout.write('  HTTP 自学请用可信家庭网络。平板语音通话需要 HTTPS。\n');
+        if (!r.https) process.stdout.write('  HTTP 明文传输，只在可信家庭网络使用。其他设备只能打开孩子端，家长端和工作台请在本机打开。平板语音通话需要 HTTPS。\n');
         // 只给家长端一个入口:孩子的平板扫码、排首页、记录都在里面,工作台从它的右上角进
         printOpen('家长端', r.parentPage, '在这台电脑上打开:孩子的平板扫码、排首页、看记录都在里面;--open 顺手打开', wantsOpen(flags));
         return;
@@ -744,7 +744,7 @@ export async function main(argv: string[]): Promise<void> {
           let pin = typeof flags.pin === 'string' ? flags.pin : '';
           if (!pin && arg === undefined && interactive(json)) {
             const rl = createInterface({ input: process.stdin, output: process.stdout });
-            try { pin = (await rl.question('家长 PIN(4 到 8 位数字;iPad 上开 /parent、/dev 时输一次,留空只看现状):')).trim(); } finally { rl.close(); }
+            try { pin = (await rl.question('设置家长 PIN（4 到 8 位数字，供其他设备通过 HTTPS 解锁家长端和工作台，留空只看现状） ')).trim(); } finally { rl.close(); }
           }
           if (pin) {
             if (!PIN_RE.test(pin)) throw new UsageError('PIN 要 4 到 8 位数字:cotutor pin --pin 2468');
@@ -753,7 +753,12 @@ export async function main(argv: string[]): Promise<void> {
         }
         const rec = await readPin();
         if (json) process.stdout.write(`${JSON.stringify({ pin: rec !== null, at: rec?.at ?? null, file: redactHome(USER_PIN_FILE) }, null, 2)}\n`);
-        else process.stdout.write(rec ? `设了 PIN(${rec.at.slice(0, 10)},${redactHome(USER_PIN_FILE)}):iPad 上开 /parent、/dev 要输一次,这台电脑免密;刚改过的话以前登录过的设备要重输。撤掉:cotutor pin off\n` : '没设 PIN。笔记只在这台电脑上可读，其他家长端页面与工作台在局域网开放。运行 cotutor pin 可设置密码。\n');
+        else {
+          process.stdout.write(rec
+            ? `设了 PIN（${rec.at.slice(0, 10)}，${redactHome(USER_PIN_FILE)}）。其他设备通过 HTTPS 打开家长端或工作台时需输入 PIN，改过后要重新输入。运行 cotutor pin off 可撤掉密码。\n`
+            : '没设 PIN。HTTPS 下其他设备可以打开家长端和工作台，查看笔记、管理课件、会员操作和修改百炼 Key 仅限本机。运行 cotutor pin 可设置密码。\n');
+          process.stdout.write('本机用 cotutor open 免密打开家长端。其他设备通过 HTTP 只能打开孩子端，设了 PIN 也一样。\n');
+        }
         return;
       }
       case 'cert': {

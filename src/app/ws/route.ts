@@ -7,7 +7,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { LiveCall, type LiveApp } from '../../runtime/live/call.ts';
 import { acceptWebSocket, isUpgrade } from './ws.ts';
-import { cookieOf } from '../http/access.ts';
+import { cookieOf, remoteHttp } from '../http/access.ts';
 import { DEVICE_COOKIE } from '../../schema/kid-device.ts';
 import type { Bailian } from '../machine/bailian.ts';
 import { liveState } from '../machine/model-capabilities.ts';
@@ -42,6 +42,8 @@ export function makeLiveUpgrade(deps: LiveRouteDeps = {}): LiveUpgrade {
     const tutor = m[1];
     const cfg = ctx.runner.ws.config;
     const refuse = (status: number, why: string): boolean => { socket.end(`HTTP/1.1 ${status} ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); return true; };
+    // upgrade 不经过普通 HTTP 路由。局域网明文连接不能开通话或录像。
+    if (remoteHttp(req.socket)) return refuse(403, 'Forbidden');
     const t = cfg.tutors[tutor];
     if (!t || !t.enabled || t.hidden) return refuse(404, 'not live');
     // 只有测试能显式注入端点来模拟故障恢复。家庭请求一律在升级前检查，不新建通话和录像。

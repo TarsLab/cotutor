@@ -4,6 +4,7 @@
  *
  *   GET  /dictation?tutor=<老师>              孩子的听写页，英语加 lang=en 打开单词本，语文先翻书后词语表，没有课本就拍照
  *   GET  /api/dictation/wordbook?tutor=<老师> 英语单词本。每张照片一行，含当时选的词和今天未完成的听写进度
+ *   GET  /api/dictation/resume?tutor=<老师>   中文拍照听写。只回今天这位老师尚未完成的听写编号 {resume: id|null}
  *   GET  /api/dictation/book?tutor=<老师>&file=<册>    默认在学，可选首页摆出的册。回可选册、未完成的听写 id、词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
  *   GET  /parent/dictation                   家长看结果(家长端)
  *   GET  /parent/dictation/reel?id=<id>      家长看录像(家长端;上半 iframe 开 /dictation?reel=<id>)
@@ -16,7 +17,7 @@
  *   GET  /api/dictation                      全部听写(家长)
  *   GET  /api/dictation/<id>                 一次听写的全部(家长)
  *   GET  /api/dictation/<id>/kid             孩子端的样子(交卷前没有字)
- *   GET  /api/dictation/<id>/say/<i>         第 i 个词念的音频;没有音色 / 合成失败 404(页面直接提示叫家长,不念浏览器合成声),?text=1 给要念的字
+ *   GET  /api/dictation/<id>/say/<i>         第 i 个词念的音频;没有音色 / 合成失败 404(页面直接提示叫家长,不念浏览器合成声),?text=1 仅家长可取报词
  *   PUT  /api/dictation/<id>/first/<i>       {chars: [{strokes, undos, gone?}]} 第一遍写的(交卷前可以改);gone 是擦掉的笔,录像用
  *   POST /api/dictation/<id>/check           交卷:逐字比对,回字与「再写一遍?」
  *   POST /api/dictation/<id>/rewrites/<i>    {chars, self, trace?} 再写一遍(交卷后);trace = 照课本那样描红写的一遍
@@ -411,9 +412,20 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
     const rec = await readPhotoRecord(root, ph[1]);
     if (!rec) return { status: 404, json: { error: 'no_such_photo' } };
     if (ph[2]) return { status: 200, file: photoFile(root, rec.id), contentType: 'image/jpeg' };
-    return { status: 200, json: rec };
+    // 两种听写页都只需选词材料。识图服务的诊断保留在家庭电脑。
+    const { state, items, lesson, full } = rec;
+    return { status: 200, json: { state, items, lesson, full } };
   }
 
+  if (p === '/api/dictation/resume') {
+    if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
+    const tutor = deps.reader(url.searchParams.get('tutor') ?? undefined);
+    const today = localDate(now);
+    // 家长列表含全部词和笔迹。孩子只要一份编号，接下来照常取 kidView。
+    const resume = (await listSessions(root)).find(s => s.tutor === tutor && s.photo && !s.lang && !s.doneAt &&
+      localDate(new Date(s.startedAt)) === today);
+    return { status: 200, json: { resume: resume?.id ?? null } };
+  }
   if (p === '/api/dictation/wordbook') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
     const tutor = deps.reader(url.searchParams.get('tutor') ?? undefined);

@@ -15,18 +15,16 @@ const coord = z.number().min(0).max(CELL_UNIT);
 const Strokes = z.array(z.array(z.tuple([coord, coord])).min(1).max(LESSON_INK_POINTS)).max(LESSON_CELL_STROKES);
 const key = z.string().min(1).max(40);
 const Links = z.array(z.tuple([key, key])).max(32);
-/** 孩子端每次只报一件事。自报口述只记练过，不能代替老师听到后的盖印。 */
+/** 孩子端每次只报一件事。口头题的印只能由老师盖。 */
 export const ProseChangeSchema = z.union([
   z.strictObject({ step: z.string().max(40) }),
   z.strictObject({ cell: key, strokes: Strokes }),
   z.strictObject({ links: Links }),
-  z.strictObject({ told: z.literal(true) }),
 ]);
 export type ProseChange = z.infer<typeof ProseChangeSchema>;
 const RecordSchema = z.object({
   step: z.string().optional(), cells: z.record(key, Strokes).default({}), links: Links.default([]),
   passed: z.record(key, z.string()).default({}), sealed: z.string().optional(),
-  told: z.literal(true).optional(),
   // 只给家长统计核对状态。孩子只能知道哪些手写格已经交过。
   review: z.record(z.string(), z.enum(['checked', 'pending'])).optional(),
 });
@@ -97,7 +95,6 @@ export function proseProgress(f: BookProse, entry: Entry = blank()): ProseProgre
     cells: entry.cells, links: entry.links, passed,
     ...(saved.length ? { saved } : {}),
     done: t.kind === 'oral' ? !!entry.sealed : passed.length === parts.length,
-    ...(t.kind === 'oral' && entry.told ? { told: true } : {}),
   };
 }
 
@@ -122,7 +119,7 @@ export async function proseReviews(root: string, source: string, page: ZonePage)
     const e = saved[zone];
     if (!prose || !e) return;
     if (prose.task.kind === 'oral') {
-      if (e.told || e.sealed) out.push({ zone, practiced: 1, checked: e.sealed ? 1 : 0, pending: e.sealed ? 0 : 1 });
+      if (e.sealed) out.push({ zone, practiced: 1, checked: 1, pending: 0 });
       return;
     }
     const work = practice(prose.task, e);
@@ -137,7 +134,6 @@ export async function proseReviews(root: string, source: string, page: ZonePage)
 /** 位置须是这一题里有的。印好的线不能改，同一头只留一条。 */
 export function proseChangeOk(f: BookProse, change: ProseChange): boolean {
   const t = f.task;
-  if ('told' in change) return t.kind === 'oral';
   if ('step' in change) return change.step === '' || change.step === 'do' || proseSteps(f).some(s => s.id === change.step);
   if ('cell' in change) return t.kind === 'write' && t.blanks.some(b => b.id === change.cell);
   if (t.kind === 'order') {
@@ -160,7 +156,6 @@ export function proseChangeOk(f: BookProse, change: ProseChange): boolean {
 export async function saveProse(root: string, source: string, page: number, zone: string, f: BookProse, change: ProseChange) {
   const entry = await update(root, source, page, zone, e => {
     if ('step' in change) { if (change.step) e.step = change.step; else delete e.step; }
-    else if ('told' in change) { e.told = true; delete e.step; }
     else if ('links' in change) e.links = change.links;
     else if (change.strokes.length) e.cells[change.cell] = change.strokes;
     else delete e.cells[change.cell];

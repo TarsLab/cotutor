@@ -4,7 +4,7 @@
  */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
@@ -301,21 +301,23 @@ try {
   assert.equal((await readProse(root, source, page)).w.links.length, 0);
   assert.deepEqual(await readProse(root, 'b'.repeat(64), page), {});
 
-  // 口头题没有对错，说过就盖印，日期只记第一次
+  // 旧记录里的自报字段读时丢弃，不算练过，保留同页笔迹和跟学进度。
   assert.equal((await gradeProse(root, source, page, 'o', oral, 'qwen-test', look)).verdict, 'unavailable');
-  assert.equal(proseChangeOk(write, { told: true }), false);
-  assert.equal(proseChangeOk(oral, { told: true }), true);
-  assert.equal(ProseChangeSchema.safeParse({ told: true, sealed: 'now' }).success, false);
   await saveProse(root, source, page, 'o', oral, { step: 'do' });
-  const told = await saveProse(root, source, page, 'o', oral, { told: true });
-  assert.equal(told.told, true);
-  assert.equal(told.done, false);
-  assert.equal(told.step, undefined);
-  await counts(oralPage, 'o', 1, 0, 1);
+  const path = join(root, 'book-prose', source, page + '.json');
+  const zones = await readProse(root, source, page);
+  const legacy = JSON.stringify({ v: 1, zones: { ...zones, o: { ...zones.o, told: true } } });
+  writeFileSync(path, legacy);
+  assert.deepEqual(await readProse(root, source, page), zones);
+  assert.deepEqual(await proseReviews(root, source, { ...oralPage, page }), []);
+  assert.equal(readFileSync(path, 'utf8'), legacy, '只读不迁移');
+
+  // 老师听到口头题的回答才盖印，日期只记第一次。
   await sealProse(root, source, page, 'o', oral, new Date('2026-12-24T08:00:00Z'));
   await sealProse(root, source, page, 'o', oral, new Date('2026-12-25T08:00:00Z'));
   await sealProse(root, source, page, zone, write, new Date());
   const saved = await readProse(root, source, page);
+  assert.doesNotMatch(readFileSync(path, 'utf8'), /"told"/);
   assert.equal(saved.o.sealed, '2026-12-24T08:00:00.000Z');
   await counts(oralPage, 'o', 1, 1, 0);
   assert.equal(saved.w.sealed, undefined);

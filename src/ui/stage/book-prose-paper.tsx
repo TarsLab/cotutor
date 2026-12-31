@@ -1,5 +1,5 @@
 /**
- * 语文的「自己做」。写字留原笔，连线和排序由家庭电脑核对，口头题收不到声音时可以说给家人听。
+ * 语文的「自己做」。写字留原笔，连线和排序由家庭电脑核对，口头题按住老师说。
  * 不画对错，也不替孩子改。勋章和印都由家庭服务认定，这里只负责落下来的那一下。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
@@ -38,7 +38,7 @@ interface Common {
   onDesk?(open: boolean): void;
 }
 
-export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): Promise<boolean>; onSubmit(): Promise<GradeResult> }) {
+export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult> }) {
   const t = p.prose.task;
   return t.kind === 'write' ? <WritePaper {...p} task={t}/> : t.kind === 'oral' ? <OralPaper {...p} task={t}/> : <LinkPaper {...p} task={t}/>;
 }
@@ -237,8 +237,8 @@ function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, on
   </Sheet>;
 }
 
-function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose, task, oral, onSave }: Common & {
-  id: string; clips: VoiceClip[]; task: Task<'oral'>; onSave(change: ProseChange): Promise<boolean>;
+function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose, task }: Common & {
+  id: string; clips: VoiceClip[]; task: Task<'oral'>;
 }) {
   const { ref, picture, scale } = useFit(task, ROOM);
   const paused = useSyncExternalStore(voice?.subscribe ?? none, voice?.isPaused ?? no);
@@ -247,19 +247,14 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
   const [swipe, setSwipe] = useState<{ id: string; at: number }>();
   const touch = useRef<{ id: number; x: number }>();
   const [fresh, setFresh] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [silent, setSilent] = useState<string>();
-  const family = oral === false;
-  // 保留原题的具体要求。不能开麦时，不播放催孩子按住老师说话的那句。
-  const ask = family ? task.ask.replace(/按住我[，。]?/g, '').replace(/给我听/g, '给家人听').replace(/告诉我/g, '告诉家人') : task.ask;
   const was = useRef(progress.done);
   const turn = useRef(0);
   useEffect(() => {
-    if (family && task.ask.includes('按住我')) return;
     voice?.open(id + '/ask', clips.filter(c => c.query?.line === 'ask'));
     void voice?.speak(task.ask);
-  }, [voice, id, family]);
-  useEffect(() => () => { turn.current++; voice?.stop(); }, [voice, family]);
+  }, [voice, id]);
+  useEffect(() => () => { turn.current++; voice?.stop(); }, [voice]);
   // 孩子一开口，老师的字幕就接手，不再重复开场的一句
   useEffect(() => { if (paused) { voice?.stop(); setAsking(false); setWord(undefined); } }, [paused]);
   useEffect(() => {
@@ -280,7 +275,7 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
     });
   };
   const scene = useMemo((): Scene => ({ done: new Set(), now: word, at: 1 }), [word]);
-  return <Sheet kind="oral" heading={family && !progress.done ? '说给家人听' : heading(progress.done, fresh)} voice={voice} onClose={onClose}>
+  return <Sheet kind="oral" heading={heading(progress.done, fresh)} voice={voice} onClose={onClose}>
     <div ref={ref} className="bk-prose-room">
       <div className="bk-prose-picture" style={{ width: picture.size[0] * scale, height: picture.size[1] * scale }}>
         <ProseArt picture={picture} scale={scale} scene={scene} parts={prose.parts} hanzi={hanzi} label={prose.title}/>
@@ -301,17 +296,10 @@ function OralPaper({ id, clips, prose, hanzi, voice, progress, heading, onClose,
             onPointerCancel={() => { touch.current = undefined; setSwipe(undefined); }}/>;
         })}
       </div>
-      {(family || asking || silent) && <div className="bk-paper-line bk-paper-feedback" role="status">
-        <span>{silent ?? (family && progress.told ? '说过啦，还可以再说一遍。' : ask || '说给家人听吧。')}</span>
+      {(asking || silent) && <div className="bk-paper-line bk-paper-feedback" role="status">
+        <span>{silent ?? task.ask}</span>
       </div>}
     </div>
-    {family && !progress.done && !progress.told && <footer className="bk-paper-actions">
-      <button type="button" disabled={saving} onClick={async () => {
-        setSaving(true);
-        await onSave({ told: true });
-        setSaving(false);
-      }}>{saving ? '记一下' : '我说完了'}</button>
-    </footer>}
   </Sheet>;
 }
 const none = () => () => {}, no = () => false;

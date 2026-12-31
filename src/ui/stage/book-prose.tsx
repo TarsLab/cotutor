@@ -50,7 +50,7 @@ export function proseBlank(places: readonly ProsePlace[], hit: (cell: ProseCell)
 /** 接着上次的那一步。讲完了、又做过了的从头讲。 */
 export function proseEntry(place: ProsePlace, progress: ProseProgress): ProseOpen {
   const { key } = place;
-  if (progress.step === 'do' && !progress.done && !progress.told) return { key, phase: 'do' };
+  if (progress.step === 'do' && !progress.done && place.prose.task.kind === 'oral') return { key, phase: 'do' };
   return { key, phase: 'guide', step: progress.step };
 }
 

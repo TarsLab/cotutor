@@ -7,7 +7,7 @@ import type { ProseProgress, ProseVerdict } from '../../schema/index.ts';
 import type { GradeResult } from './book-square-grade.ts';
 import type { GridSession } from './protocol.ts';
 
-export type ProseChange = { step: string } | { cell: string; strokes: [number, number][][] } | { links: [string, string][] } | { told: true };
+export type ProseChange = { step: string } | { cell: string; strokes: [number, number][][] } | { links: [string, string][] };
 const blank: ProseProgress = { cells: {}, links: [], passed: [], done: false };
 
 function store(query: string, refresh: () => void) {
@@ -23,7 +23,7 @@ function store(query: string, refresh: () => void) {
     for (const [slot, item] of [...unsent]) {
       if (unsent.get(slot) !== item) continue;
       const res = await fetch(url(item.key), { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item.change), keepalive: 'step' in item.change || 'told' in item.change, signal: AbortSignal.timeout(8000) }).catch(() => undefined);
+        body: JSON.stringify(item.change), keepalive: 'step' in item.change, signal: AbortSignal.timeout(8000) }).catch(() => undefined);
       // 只有读到家庭服务的回执才允许交卷，避免对版本已变的旧答案核对。
       if (!res?.ok) continue;
       const saved = await res.json() as ProseProgress;
@@ -47,11 +47,11 @@ function store(query: string, refresh: () => void) {
       if ('step' in change) progress[key] = { ...old, step: change.step || undefined };
       else if ('cell' in change) progress[key] = { ...old, done: false, passed: old.passed.filter(p => p !== change.cell),
         saved: old.saved?.filter(p => p !== change.cell), cells: { ...old.cells, [change.cell]: change.strokes } };
-      else if ('links' in change) progress[key] = { ...old, done: false, links: change.links,
+      else progress[key] = { ...old, done: false, links: change.links,
         passed: old.passed.filter(p => change.links.some(([a, b]) => a === p && old.links.some(([c, d]) => c === a && d === b))) };
       unsent.set(key + '/' + ('cell' in change ? change.cell : 'links' in change ? '#links' : '#step'), { key, change });
       refresh();
-      return flush().then(() => !waiting(key));
+      void flush();
     },
     async submit(key: string, local: boolean): Promise<GradeResult> {
       const none: GradeResult = { passed: [], medal: false, verdict: 'unavailable' };

@@ -301,7 +301,5 @@ export interface ProseProgress {
   saved?: string[];
   /** 得了勋章或盖了印 */
   done: boolean;
-  /** 孩子自己记下已说给家人听，不能当作老师的印。 */
-  told?: true;
 }
 export type ProseVerdict = 'correct' | 'retry' | 'unclear' | 'unavailable' | 'saved';

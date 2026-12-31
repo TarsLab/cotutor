@@ -50,7 +50,7 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
   useLayoutEffect(() => {
     if (settled && !last && !caption) return voice.after(PAUSE, () => setIndex(index + 1));
   }, [settled, last, caption, index, voice]);
-  // 写在纸上的题讲完停在末页，下次从头讲。口头题接着交给孩子。
+  // 只有能和老师通话的口头题接着口述。其余跟学停在末页，下次从头讲。
   useEffect(() => { if (settled && final && !call.current.onEnd) call.current.onStep(''); }, [settled, final]);
 
   const before = useMemo(() => new Set(steps.slice(0, index).map(s => s.id)), [steps, index]);
@@ -77,6 +77,8 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
       <ProseBoard key={at} views={board} step={step} done={done} acted={acted === index} told={acted === index && spoken === index} paused={paused} parts={prose.parts} hanzi={hanzi}
         label={step.say} onMotion={say} onDone={() => { setActed(index); say(); }}/>
     </GuideRoll>
-    <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
+    <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>
+      {settled && final && !caption && !onEnd && prose.task.kind === 'oral' ? '回课本' : '收起'}
+    </button>
   </section>;
 }

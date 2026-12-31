@@ -238,7 +238,7 @@ export function useBookAnswers({
   const closeProse = () => {
     setProseOpen(undefined);
     // 刚说完就收起时，印已经盖好，还没取回来
-    if (proseAt?.prose.task.kind === 'oral') void proseStore.load();
+    if (proseOpen?.phase === 'do' && proseStore.oral && proseAt?.prose.task.kind === 'oral') void proseStore.load();
     scheduleShot();
   };
   // 互动题配齐以后,哪些格归答卷才定下来

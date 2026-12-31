@@ -2,7 +2,7 @@
  * 语文跟学的家庭接口。题目由课里正铺着的那一页和分块版本认定，孩子端只报题号、步骤和笔迹。
  *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision[&generation]  这一课几道题的进度，键为 <PDF 页>.<题>
  *   GET  同上&page&zone                                                   只取本题公开板书和作答任务
- *   PUT  同上&page&zone  {step} | {cell,strokes} | {links} | {told:true}   跟学、原笔、连线或自报已说给家人听
+ *   PUT  同上&page&zone  {step} | {cell,strokes} | {links}                 跟学、原笔或连线
  *   POST 同上&page&zone[&local=1]                                         只核对已存答卷，local 禁止识图，saved 表示仍有内容要一起看
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
  *   GET  /api/kid/textbook/prose-voice?tutor&feedback                    刚才那次交卷的回应

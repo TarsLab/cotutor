@@ -1,9 +1,10 @@
 /**
- * 普通家庭不开老师，进合成的语文园地，从原格写字、连线、缺音跟学到说给家人听。
+ * 普通家庭不开老师，进合成的语文园地，验原格写字、连线和跟学。口头题讲完可以直接回课本。
  * 先 pnpm run build:stage，再设 PLAYWRIGHT_CORE 为本机 playwright-core 包目录并运行本文件。
  * Chrome 和 --webkit 都用普通 HTTP 域名，书、答案和进度全在临时家庭。
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -24,14 +25,17 @@ try {
   const { loadWorkspace } = await import('../src/app/workspace.ts');
   const { createContext, createHandler, route } = await import('../src/app/http/app.ts');
   const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-  const { installProseBook } = await import('../tests/_book-prose.ts');
+  const { installProseBook, oral } = await import('../tests/_book-prose.ts');
+  const { saveProse } = await import('../src/runtime/journal/book-prose.ts');
   const { root } = await initWorkspace({ slug: 'prose', name: '小明', dir: join(temp, 'ws') });
   const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
   const file = cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(config, JSON.stringify(cfg));
   const ctx = createContext(loadWorkspace(root), { env: { HOME: temp } });
   assert.ok(!ctx.ws.sandbox && !ctx.bailian.status().ready);
-  await installProseBook(ctx.ws, file);
+  const { pdf } = await installProseBook(ctx.ws, file);
+  // 上次在能和老师通话的设备上停在口述，换到自学平板应回到跟学。
+  await saveProse(root, createHash('sha256').update(pdf).digest('hex'), 8, 'o', oral, { step: 'do' });
   await rememberBook(ctx.ws, file, '语文园地一', new Date());
   server = createServer(createHandler(ctx));
   server.on('upgrade', (_, socket) => { errors.push('不应开通话'); socket.destroy(); });
@@ -44,10 +48,22 @@ try {
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push(e.message));
+  const changes = [];
+  let recorded = false;
   await page.route('**/*', async r => {
     const url = new URL(r.request().url());
     if (url.origin !== lan) { errors.push(url.hostname); return r.abort(); }
-    if (url.pathname.endsWith('/prose-voice')) requests.push(url.searchParams);
+    if (url.pathname.endsWith('/prose') && url.searchParams.get('zone') === 'o' && r.request().method() === 'PUT')
+      changes.push(r.request().postDataJSON());
+    if (url.pathname.endsWith('/prose-voice')) {
+      requests.push(url.searchParams);
+      if (recorded && url.searchParams.get('line') === 'fly') {
+        // 第二遍用短静音模拟随书录音，覆盖配音播完自动进入下一步的情形。
+        const silence = Buffer.alloc(480 * 20);
+        for (let i = 0; i < silence.length; i += 480) silence.set([0xff, 0xf3, 0xe4, 0xc4], i);
+        return r.fulfill({ contentType: 'audio/mpeg', body: silence });
+      }
+    }
     if (safari) return r.fulfill({ response: await r.fetch({ url: local + url.pathname + url.search }) });
     return r.continue();
   });
@@ -57,9 +73,11 @@ try {
   const marks = zone => stage.locator('.bk-prose-marks[data-zone="' + zone + '"]');
   const entry = zone => marks(zone).locator('.bk-prose-entry');
   const open = async () => {
+    const progress = page.waitForResponse(r => r.url().includes('/textbook/prose?') && r.request().method() === 'GET');
     await page.locator('#tabs [data-tutor=chinese-tutor]').tap();
     await page.locator('.pc.front .home-textbook').first().tap();
     await entry('w').waitFor();
+    return (await (await progress).json())['8.o'];
   };
   const leave = async () => {
     const response = page.waitForResponse(r => r.url().includes('/api/kid/leave?'));
@@ -84,7 +102,7 @@ try {
     return (await result).json();
   };
   const close = () => paper.locator('.bk-page-close').tap();
-  await open();
+  assert.equal((await open()).step, 'do');
   // 格心相对题号偏移 94、20 个千分点，和合成书的视口一起缩放。
   const desk = paper.locator('.bk-blank-window');
   const openBlank = async () => {
@@ -116,29 +134,37 @@ try {
   const checked = await submit('核对一下');
   assert.ok(checked.progress.done);
   await close();
-  await show('o');
-  await entry('o').tap();
-  await drag(await stage.locator('.bk-prose-cue > path').first().evaluate(el => {
-    const off = window.frameElement.getBoundingClientRect(), m = el.getScreenCTM();
-    return Array.from({ length: 25 }, (_, i) => {
-      const p = el.getPointAtLength(el.getTotalLength() * i / 24).matrixTransform(m);
-      return [off.x + p.x, off.y + p.y];
-    });
-  }));
-  await stage.getByText('喜鹊飞过去劝它。', { exact: true }).waitFor();
-  await stage.getByRole('button', { name: '自己说' }).tap();
-  await paper.getByText('说给家人听', { exact: true }).waitFor();
+  const learn = async () => {
+    await show('o');
+    await entry('o').tap();
+    const guide = stage.locator('.bk-prose');
+    const finished = page.waitForResponse(r => r.url().includes('/textbook/prose?') &&
+      r.request().method() === 'PUT' && r.request().postDataJSON().step === '');
+    await drag(await guide.locator('.bk-prose-cue > path').first().evaluate(el => {
+      const off = window.frameElement.getBoundingClientRect(), m = el.getScreenCTM();
+      return Array.from({ length: 25 }, (_, i) => {
+        const p = el.getPointAtLength(el.getTotalLength() * i / 24).matrixTransform(m);
+        return [off.x + p.x, off.y + p.y];
+      });
+    }));
+    assert.equal((await finished).status(), 200);
+    if (recorded) await guide.locator('.bk-guide-roll[data-finished]').waitFor();
+    else await guide.getByText('喜鹊飞过去劝它。', { exact: true }).waitFor();
+    assert.equal(await paper.count(), 0);
+    await guide.getByRole('button', { name: '回课本' }).tap();
+    await guide.waitFor({ state: 'detached' });
+    assert.equal(await marks('o').locator('.bk-prose-badge').count(), 0);
+    assert.deepEqual(changes.splice(0), [{ step: 'fly' }, { step: '' }]);
+  };
+  await learn();
   await page.setViewportSize({ width: 768, height: 1024 });
-  await paper.getByRole('button', { name: '我说完了' }).tap();
-  await paper.getByText('说过啦，还可以再说一遍。').waitFor();
-  assert.equal(await paper.locator('.bk-prose-badge').count(), 0);
-  await close();
   await leave();
 
-  await open();
+  recorded = true;
+  assert.equal((await open()).step, undefined);
   await marks('w').locator('.bk-prose-written path').first().waitFor({ state: 'attached' });
   await marks('l').locator('.bk-prose-badge').waitFor({ state: 'attached' });
-  assert.equal(await marks('o').locator('.bk-prose-badge').count(), 0);
+  await learn();
   await openBlank();
   assert.equal(await paper.locator('.bk-page-submit').count(), 0);
   await line(.6);
@@ -147,7 +173,7 @@ try {
   await close();
   await leave();
   const parent = await route('GET', '/api/parent/books/practice?' + new URLSearchParams({ file }), ctx);
-  assert.deepEqual(parent.json.rows.map(r => [r.zone, r.practiced, r.checked, r.pending]), [['w',1,0,1], ['l',1,1,0], ['o',1,0,1]]);
+  assert.deepEqual(parent.json.rows.map(r => [r.zone, r.practiced, r.checked, r.pending]), [['w',1,0,1], ['l',1,1,0]]);
   // 返回首页会再取一次书架，等 WebKit 正在转发的请求返回再关页。
   await page.unrouteAll({ behavior: 'wait' });
   await page.close();
@@ -164,16 +190,16 @@ try {
   await family.goto(local + '/parent/books?' + new URLSearchParams({ file }));
   await family.getByRole('button', { name: '查看练习记录' }).click();
   const summary = family.locator('#modalBody');
-  await summary.getByText('练过 3 道题，共 3 处。已核对 1 处，待一起看 2 处。').waitFor();
+  await summary.getByText('练过 2 道题，共 2 处。已核对 1 处，待一起看 1 处。').waitFor();
   const rows = summary.locator('.line');
-  assert.equal(await rows.count(), 3);
+  assert.equal(await rows.count(), 2);
   assert.ok((await rows.allTextContents()).every(text => text.includes('语文园地一')));
   assert.equal(await rows.last().locator('.chip').count(), 0);
   assert.ok(await summary.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await family.close();
   assert.ok(requests.length && requests.every(q => q.get('cached') === '1' && q.get('line') !== 'ask'));
   assert.deepEqual(errors, []);
-  console.log(safari ? 'WebKit' : 'Chrome', 'HTTP 自学语文写字、连线、缺音继续、口述、转屏、重进和家长记录通过');
+  console.log(safari ? 'WebKit' : 'Chrome', 'HTTP 语文自学、跟学结束回课本、转屏、重进和家长记录通过');
 } finally {
   await browser?.close();
   server?.closeAllConnections();

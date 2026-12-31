@@ -101,16 +101,15 @@ try {
   assert.deepEqual(((await call('GET')).json as any)['6.w'].saved, ['a', 'b']);
   assert.doesNotMatch(JSON.stringify(local), /review|feedback|answers|coach|勋章给你/);
   assert.equal(calls, 0);
-  assert.equal((await call('PUT', w, { told: true })).status, 400);
-  assert.equal((await call('PUT', o, { told: true, sealed: '伪造' })).status, 400);
-  assert.deepEqual((await call('PUT', o, { told: true })).json, { ...blank, told: true });
-  assert.deepEqual(((await call('GET')).json as any)['8.o'], { ...blank, told: true });
+  assert.equal((await call('PUT', o, { told: true })).status, 400);
+  assert.equal((await call('PUT', o, { sealed: '伪造' })).status, 400);
+  assert.deepEqual(((await call('GET')).json as any)['8.o'], blank);
   const parent = async () => {
     const res = await route('GET', '/api/parent/books/practice?' + new URLSearchParams({ file }), ctx);
     assert.equal(res.status, 200);
     return (res.json as any).rows.map(({ page, zone, practiced, checked, pending }: any) => [page, zone, practiced, checked, pending]);
   };
-  assert.deepEqual(await parent(), [[6, 'w', 2, 0, 2], [8, 'o', 1, 0, 1]]);
+  assert.deepEqual(await parent(), [[6, 'w', 2, 0, 2]]);
   answer = '园\n元';
   const retry = (await call('POST', w)).json as any;
   assert.equal(retry.verdict, 'retry');

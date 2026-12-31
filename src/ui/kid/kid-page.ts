@@ -1167,7 +1167,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const bpLeave = () => {
     const t = S.tutor, th = S.door;
     S.door = null;
-    if (t && th) bookBoardQueue.then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
+    // 只进门的话题会被删除，最后一张课本书签必须趁话题还在时交。
+    if (t && th) Promise.all([bookBoardQueue, BP.base === 'textbook' && previewFlush()])
+      .then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
   };
   /** 拍照 / 相册:一个现做的 file input(和选照片的单子同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
   const bpPick = (camera) => {
@@ -1306,7 +1308,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, square: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
+  const LS = { on: false, l: null, opening: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, square: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1493,7 +1495,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
     }
     const learned = lnStage(p);
-    const gridSession = !REEL && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
+    const gridSession = !REEL && !LS.opening && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
       ? { tutor: S.tutor.name, date: S.date, thread: S.thread, synthesize: BP.synthesize,
           oral: LV.on && (TRIAL || deviceMedia().capture), vision: BP.vision } : undefined;
     // 课本自己挪的窗不必随下一次控件刷新发回。只从比较键略去，首次铺页和重连仍带完整位置。
@@ -1520,7 +1522,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   /** 进一节课:回到的(有话题)照服务端记的,新开的铺目录(课本)、照片页或白纸(作业);没有课本就空着,老师会说 */
   const lsStart = (l, jobs) => {
     LS.on = true; LS.l = l; LS.seen = new Set(jobs || (l && l.jobs) || []); LS.job = null; LS.lead = 0; LS.lines = 0; LS.key = '';
-    LS.inkPage = null;
+    LS.inkPage = null; LS.opening = null;
     if (!l) return;
     if (BP.base === 'textbook' && !REEL && S.thread && S.date && !BP.toc) {
       const visit = tutorVisit, thread = S.thread;
@@ -1753,11 +1755,16 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (pv < 0) pv = i - 1;
     return { prev: pv >= 0 ? es[pv] : null, next: n >= 0 ? es[n] : null };
   };
-  /** 翻到目录上的另一项(上一课、下一课、一课最后那一行):自己先翻过去,再报给服务端(它照样翻、记下,不叫老师) */
-  const bpGo = (e) => {
+  /** 目录和相邻课共用一次翻课。先排好服务端翻课，再铺新纸，原笔和答卷才能对应同一课。 */
+  const bpGo = (e, box) => {
     if (!e || !LS.on || !LS.l || REEL || !S.thread) return;
+    const base = LS.l.at;
+    if (!base || e.page.id === base) return;
     pickHide();
-    lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title, entry: e.page.entry });
+    LS.l = lessonStep(LS.l, { t: 'act', act: { k: '翻', page: e.page } });
+    if (box) LS.l = lessonStep(LS.l, { t: 'view', box });
+    lvSend({ t: 'board', body: { k: 'open', title: e.title, entry: e.page.entry, thread: S.thread, base } });
+    lsShow();
   };
   $('#st-prev').innerHTML = ICON.prev; $('#st-next').innerHTML = ICON.next;
   $('#st-prev').addEventListener('click', () => bpGo(BP.nb && BP.nb.prev));
@@ -1772,11 +1779,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const p = lessonPage(LS.l), base = LS.l.at;
     if (!p || p.kind !== 'book' || p.title === '目录' || !base) return;
     const back = BP.toc.entries.find((x) => x.title === p.title);
-    pickHide();
-    LS.l = lessonStep(LS.l, { t: 'act', act: { k: '翻', page: BP.toc.page } });
-    if (back) LS.l = lessonStep(LS.l, { t: 'view', box: back.box });
-    lsShow();
-    lvSend({ t: 'board', body: { k: 'open', title: '目录', thread: S.thread, base } });
+    bpGo({ title: '目录', page: BP.toc.page }, back?.box);
   });
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
   const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#e9e4d7' : '#faf9f4'; };
@@ -2183,7 +2186,7 @@ __PHONICS_JS__
   let frame = null;
   const postStage = (m, transfer = []) => { try { frame?.contentWindow?.postMessage({ source: STAGE_SOURCE, ...m }, '*', transfer); } catch {} };
   // 首页预览只需要停稳后的 PDF 页码。老师的视窗、窗图与原笔走各自的上报，不等预览。
-  const PV = { timer: 0, bookmark: 0, pending: null, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
+  const PV = { timer: 0, bookmark: 0, pending: null, last: '', threadKey: '', tries: 0, books: Promise.resolve(), photos: Promise.resolve() };
   const PV_BOOK_MS = 750;
   const PV_HAND_MS = 1500;
   const previewSoon = (ms) => {
@@ -2203,7 +2206,18 @@ __PHONICS_JS__
     PV.threadKey = key; PV.last = value;
     // 标签页离场时允许小书签继续发送。图片可能超过浏览器的 keepalive 配额。
     const body = pdfPage ? { thread, page, pdfPage } : { thread, image };
-    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', body, { keepalive: !!pdfPage })).then(() => {
+    const queue = pdfPage ? 'books' : 'photos';
+    // 排队时固定本次翻课的回执。连续翻课时，下一次翻课正等这张书签，不能反过来等它。
+    const opening = pdfPage && LS.opening;
+    PV[queue] = PV[queue].then(async () => {
+      if (!pdfPage) return api('PUT', CONV + tutor + '/preview', body);
+      if (opening && !(await opening)) return;
+      // 只在实际发送时开始计时，网络故障不能让翻课一直等预览。
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), 3000);
+      try { await api('PUT', CONV + tutor + '/preview', body, { keepalive: true, signal: timeout.signal }); }
+      finally { clearTimeout(timer); }
+    }).then(() => {
       if (!S.tutor) loadHome();
     }, () => { if (PV.threadKey === key && PV.last === value) PV.last = ''; });
   };
@@ -2211,6 +2225,7 @@ __PHONICS_JS__
     clearTimeout(PV.bookmark);
     if (PV.pending) previewSave(PV.pending);
     PV.pending = null;
+    return PV.books;
   };
   const previewGot = ({ page, image, pdfPage }) => {
     if ((!image && !pdfPage) || !S.tutor || REEL || PREVIEW) return;
@@ -2899,7 +2914,7 @@ __REEL_DOCK_JS__
         const result = await api('POST', url, body, { signal: timeout.signal });
         if (ordered && typeof result?.saved !== 'boolean') throw Error('missing receipt');
         if (body.edit) confirmAnswer(body, result);
-        return;
+        return result?.saved;
       } catch (e) {
         if (!ordered || (body.k === 'open' && body.thread !== S.thread) || (e.status && e.status < 500 && e.status !== 408 && e.status !== 429)) break;
       } finally { clearTimeout(timer); }
@@ -2917,10 +2932,39 @@ __REEL_DOCK_JS__
       } catch { /* 再进课时恢复原笔。 */ }
     }
   };
+  // 翻课已落盘但回执丢失时，重发会因起点已过期而被拒绝。按原话题回读，只认排队时的目标页。
+  const bookOpenReceipt = (pending, url, at) => {
+    let current;
+    const opening = pending.then(async saved => {
+      if (saved) return true;
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), 12000);
+      try { current = (await api('GET', url, undefined, { signal: timeout.signal }))?.lesson; }
+      catch { return false; }
+      finally { clearTimeout(timer); }
+      return current?.at === at;
+    });
+    LS.opening = opening;
+    opening.then(saved => {
+      if (LS.opening !== opening || (!saved && !current?.at)) return;
+      LS.opening = null;
+      if (!saved && LS.l?.at === at) LS.l = current;
+      lsShow();
+    });
+    return opening;
+  };
   const lvSend = (o) => {
     if ((!LV.on || LV.ws?.readyState !== 1 || bookInkSave || o.body?.edit) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
-      bookBoardQueue = bookBoardQueue.then(() => postBookBoard(url, o.body));
+      // 书签和答卷都按服务端当前课校验。只在翻课处汇合两个队列，同一课的落笔不等书签。
+      const open = o.body.k === 'open';
+      const before = open ? Promise.all([bookBoardQueue, previewFlush()]) : bookBoardQueue;
+      bookBoardQueue = before.then(() => postBookBoard(url, o.body));
+      if (open) {
+        // 快速翻回同一课时，中间那一课可能还没来得及送出第一张书签。
+        PV.threadKey = '';
+        bookBoardQueue = bookOpenReceipt(bookBoardQueue, lessonUrl(S.tutor.name, S.date, o.body.thread), LS.l.at);
+      }
       if (['stroke', 'editInk', 'cell', 'wipe', 'open'].includes(o.body.k)) {
         const saving = bookInkSave = bookBoardQueue;
         saving.then(() => { if (bookInkSave === saving) bookInkSave = null; });

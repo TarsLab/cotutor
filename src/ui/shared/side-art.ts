@@ -1,6 +1,6 @@
 /**
  * 「老师站哪边」的示意图:一台横着的平板,老师的头像贴在左边或右边,另一边是写字的纸。现画的,不是截图。
- * 孩子首页「我的」(kid/mine.ts)和家长端「设置」(parent/parent-settings-page.ts)用同一张,头像由各页自己给，出厂娃娃给两面的那条(teacher-stand.ts)，脸朝着纸。
+ * 家长端「设置」用(parent/parent-settings-page.ts),头像由页面给，出厂娃娃给两面的那条(teacher-stand.ts)，脸朝着纸。
  * 图宽由页面的 --w 定。脚本靠页面的 h(page-dom.ts);会插进模板字符串,不写反斜杠、反引号。
  */
 export const SIDE_ART_CSS = `

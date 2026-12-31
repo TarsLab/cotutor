@@ -177,20 +177,19 @@ const ix = bookIndexOf();
   const pick = await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '泡', base });
   const view = await ctx.runner.boardEvent(T, date, { k: 'view', thread, base, box: [0, 1385, 1000, 1985] });
   check('点字:嘴念这个字;挪窗:不念', pick?.say === '泡' && view?.say === null, JSON.stringify([pick, view]));
-  // 旧话题只有窗和低清截图，也能直接找到 PDF 页；新舞台回报实际停下来的物理页。
+  // 首页只要课名。舞台回报实际停下来的物理页，「学到这儿」照它算。
   const previewPath = `/api/kid/conversations/${T}/preview`;
   const textbookLive = async () => {
     const home = (await route('GET', '/api/kid/home', ctx)).json as typeof h;
     return home.pages.find((c) => c.tutor === T)?.tiles?.find((x) => x.id === 'textbook')?.live;
   };
   await route('PUT', previewPath, ctx, { thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
-  const legacy = await textbookLive();
-  check('旧截图上的课本按窗的位置取 PDF 第 3 页', legacy?.pdf?.book === '语文一年级下册.pdf' && legacy.pdf.page === 3 && !legacy.image, JSON.stringify(legacy));
-  const inClass = lessonPage(l2);
-  check('首页沿用课本页已经算好的页脚裁剪量', inClass?.kind === 'book' && inClass.cut > 0 && legacy?.pdf?.cut === inClass.cut, JSON.stringify(legacy?.pdf));
+  const onHome = await textbookLive();
+  check('课本续着只报续到哪一课，首页照旧用整张封面', onHome?.thread === thread && onHome.lesson === base.split('#')[1] && onHome.image === null, JSON.stringify(onHome));
+  const stopped = async () => (await readLesson(ctx.ws, T, date, thread)).pdfPage;
   const savePage = (page: string, pdfPage: number) => route('PUT', previewPath, ctx, { thread, page, pdfPage });
-  check('舞台停回 PDF 第 2 页，首页跟着换页', (await savePage(base, 2)).status === 200 && (await textbookLive())?.pdf?.page === 2);
-  check('别课迟到的页码和本课以外的页码不覆盖当前页', (await savePage('目录', 3)).status === 400 && (await savePage(base, 1)).status === 400 && (await textbookLive())?.pdf?.page === 2);
+  check('舞台停回 PDF 第 2 页，记在这节课里', (await savePage(base, 2)).status === 200 && await stopped() === 2);
+  check('别课迟到的页码和本课以外的页码不覆盖当前页', (await savePage('目录', 3)).status === 400 && (await savePage(base, 1)).status === 400 && await stopped() === 2);
   const bad = await Promise.all([
     ctx.runner.boardEvent(T, date, { k: 'view', thread, base, box: [0, 1] }),
     ctx.runner.boardEvent(T, date, { k: 'view', thread, base: '没有.pdf#小鱼吹泡泡', box: [0, 0, 1, 1] }),

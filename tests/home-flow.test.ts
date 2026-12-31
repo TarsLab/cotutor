@@ -2,16 +2,60 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { homePaperFrame } from '../src/ui/kid/home-panels.ts';
-import { panelSpread } from '../src/shared/panels.ts';
+import { homeSheet, type HomeEntry, type HomeFrame } from '../src/ui/kid/home-panels.ts';
+import { HOME_SCENES, homeScene, sceneFit } from '../src/ui/kid/home-scene.ts';
 import { check, done } from './_check.ts';
 import { kidSend as liveSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
 
-for (const [width, height] of [[522, 174], [798, 215], [905, 240], [344, 320], [644, 848]]) {
-  const paper = homePaperFrame(width, height);
-  const book = panelSpread([{ id: '二下', tier: '大', shape: '常竖', minShort: 76 }], paper).groups[0]?.cells[0]?.rect;
-  check('本地课本的题签留在首屏 ' + width + '×' + height, !!book && book.w >= 76 && book.h <= height + .01);
+// 首页的摆法：每样入口都摆上、不叠、不出屏；大书探进景里，首屏看得全；要滚的那几屏，下一排露一截
+{
+  const entry = (id: string, shape: HomeEntry['shape'], tier: HomeEntry['tier'] = '中', section?: HomeEntry['section']): HomeEntry => ({ id, shape, tier, section, stamp: '', make: () => null as never });
+  const zh = [entry('课本', '常竖', '大'), entry('作业', '常竖', '大'), entry('看图', '常横'), entry('学到', '常横'), entry('听写', '常横'), entry('课件', '常横')];
+  const shelves: Record<string, HomeEntry[]> = {
+    语文: zh, 英语: zh.filter(e => e.id !== '看图'), 只有课本: zh.slice(0, 1), 没有课本: zh.slice(1),
+    别的学期: [...zh, ...['一上', '一下', '二下'].map(id => entry(id, '常竖', '中', 'shelf'))],
+    小课堂多: [...zh.slice(0, 2), entry('练习册', '常竖'), ...zh.slice(3), ...Array.from({ length: 12 }, (_, i) => entry('课' + i, '长横', '中', 'lecture'))],
+  };
+  const screens: [string, number, number, HomeFrame['kind']][] = [['横', 1180, 820, 'landscape'], ['横带地址栏', 1180, 746, 'landscape'], ['mini 横', 1133, 658, 'landscape'], ['大屏', 1366, 1024, 'landscape'],
+    ['竖', 820, 1180, 'portrait'], ['mini 竖', 744, 1047, 'portrait'], ['手机', 390, 844, 'phone'], ['小手机', 375, 667, 'phone'], ['手机横', 844, 390, 'phone']];
+  for (const [screen, width, height, kind] of screens) {
+    const frame = (side: HomeFrame['side'], notch = 0): HomeFrame => ({ width, height, kind, side, top: kind === 'phone' && height > width ? 124 : 76, foot: 52, left: notch, right: notch });
+    const bad: string[] = [];
+    for (const [name, entries] of Object.entries(shelves)) for (const side of ['left', 'right'] as const) {
+      const sheet = homeSheet(entries, frame(side)), cells = sheet.cells, floor = height - 52, at = name + ' ' + side;
+      if (cells.length !== entries.length || new Set(cells.map(c => c.id)).size !== entries.length) bad.push(at + ' 缺件');
+      if (cells.some(({ rect: a }, i) => a.x < 0 || a.x + a.w > width + 1 || Math.min(a.w, a.h) < 50 || cells.slice(i + 1).some(({ rect: b }) =>
+        a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1))) bad.push(at + ' 出屏或叠着');
+      const book = cells[0].rect;
+      if (book.y > sheet.edge - 40 * Math.min(1, width / 390) || book.y + book.h > floor || book.y < 60) bad.push(at + ' 大书没立在纸边 ' + JSON.stringify([sheet.edge, book]));
+      if (sheet.height > height) {
+        if (!cells.some(({ rect }) => rect.y <= floor - 24 && rect.y + rect.h > floor + 10)) bad.push(at + ' 看不出下面还有');
+        if (sheet.height < Math.max(...cells.map(({ rect }) => rect.y + rect.h)) + 52) bad.push(at + ' 推到底还被那条纸挡着');
+      } else if (cells.some(({ rect }) => rect.y + rect.h > floor + 9)) bad.push(at + ' 不能滚却被挡着');
+      const who = side === 'left' ? [0, sheet.av + 5] : [width - sheet.av - 5, width];
+      if (cells.some(({ rect: r }) => r.x < who[1] && r.x + r.w > who[0] && r.y < height / 2 + sheet.av / 2 && r.y + r.h > height / 2 - sheet.av / 2)) bad.push(at + ' 压着老师');
+    }
+    check('首页摆法 ' + screen + ' ' + width + '×' + height, !bad.length, bad.join('；'));
+  }
+  const ipad: HomeFrame = { width: 1180, height: 820, kind: 'landscape', side: 'left', top: 76, foot: 52, left: 0, right: 0 };
+  check('平常六样一屏放得下，九样要滚', homeSheet(zh, ipad).height === 820 && homeSheet(shelves.别的学期, ipad).height > 820);
+  const a = homeSheet(zh, ipad).cells, b = homeSheet(zh, { ...ipad, side: 'right' }).cells;
+  check('老师换边只是整块横移', a.every((c, i) => Math.abs(c.rect.x - b[i].rect.x - 120) < 1 && c.rect.y === b[i].rect.y && c.rect.w === b[i].rect.w));
+}
+// 景：四科各有一张，课里画过的用那一课的，图都在包里
+{
+  check('学科的景、没画过的学科和画过的课', homeScene('shuxue').name === 'math' && homeScene('english').name === 'sea' && homeScene(null).name === 'plain' &&
+    homeScene('yuwen', '小蝌蚪找妈妈').name === 'water' && homeScene('yuwen', '12 坐井观天').name === 'well' && homeScene('shuxue', '坐井观天').lesson === null);
+  const ids = Object.values(HOME_SCENES).flatMap(s => [...s.layers, ...(s.turn ? [s.turn] : [])].map(l => l.id));
+  const files = readdirSync(new URL('../assets/scenery/', import.meta.url)).map(f => f.replace('.webp', ''));
+  check('景的图都在，没有多余的', [...new Set(ids)].sort().join() === files.sort().join(), JSON.stringify([ids, files]));
+  // 近景错开得最多，挪到头也不露边
+  for (const [name, scene] of Object.entries(HOME_SCENES)) for (const [view, w, edge] of [[0, 1180, 462], [0, 1133, 370], [0, 1366, 577], [0, 844, 172], [1, 820, 620], [2, 390, 416]] as const) {
+    const fit = sceneFit(scene, w, edge, view);
+    const gap = scene.layers.filter(l => l.x + l.w >= 1560).filter(l => fit.x + (l.x + l.w - l.c) * fit.s < w - 1 || (l.x === 0 && fit.x > 1));
+    if (gap.length) check('景铺满 ' + name + ' ' + w, false, gap.map(l => l.id).join());
+  }
 }
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-home-flow-')));
@@ -54,9 +98,12 @@ try {
   check('旧话题能读出当时的按钮文字，丢弃旧首页编号', old.via?.label === '学分数' && old.via.button === 2 && !('home' in old.via));
   const picture = h0.pages.find(p => p.tutor === 'chinese-tutor')?.buttons.find(b => b.id === 'activity/看图说话');
   check('首页按配置生成，空的看图说话本也能打开', h0.pages.length === 3 && picture?.label === '看图说话本');
+  const scenery = await route('GET', '/kid/scenery/water-far.webp', ctx);
+  check('景的图有地址，没有的和越界的 404', scenery.status === 200 && scenery.contentType === 'image/webp' && !!scenery.file &&
+    (await route('GET', '/kid/scenery/no-such.webp', ctx)).status === 404 && (await route('GET', '/kid/scenery/..%2Fhome.css', ctx)).status === 404);
   check('孩子端页面:不是预览', ((await route('GET', '/', ctx)).html ?? '').includes('const MODE = {};'));
 
-  // 「我的」里「自己搭一个」(figshot):cotutor.json 没配就没有;配了首页带端口(缺省 8477),页面自己探它开没开
+  // 点老师「换个样子」里的「自己搭一个」(figshot):cotutor.json 没配就没有;配了首页带端口(缺省 8477),页面自己探它开没开
   check('没配 figshot:首页不带入口', h0.figshot === null, JSON.stringify(h0.figshot));
   const withFigshot = (patch: unknown): void => {
     const c = JSON.parse(readFileSync(cfgFile, 'utf8')) as Record<string, unknown>;
@@ -68,7 +115,7 @@ try {
   check('配了 figshot 没写端口:缺省 8477', (await kidHome()).figshot?.port === 8477);
   withFigshot({ port: 8490 });
   check('配了端口就用那个', (await kidHome()).figshot?.port === 8490);
-  check('孩子端页面有「自己搭一个」,缺省藏着(探到 figshot 开着才露)', /<a id="mine-build" hidden>/.test((await route('GET', '/', ctx)).html ?? ''));
+  check('孩子端页面有「自己搭一个」,缺省藏着(探到 figshot 开着才露)', /<a class="bubble-action" id="hb-build" hidden>/.test((await route('GET', '/', ctx)).html ?? ''));
   withFigshot(undefined);
   check('去掉配置入口就没了', (await kidHome()).figshot === null);
 

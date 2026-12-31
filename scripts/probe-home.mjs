@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/** 首页页签本的验收。走临时 workspace 的真实服务，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
-import { panelSpread } from '../src/shared/panels.ts';
+/** 首页的验收。走临时 workspace 的真实服务，用原生点击和横滚验三档尺寸的景、纸和入口，点老师、换边、换样子，天黑和自己学，转屏、册的续页和进门。--out 指定截图目录。 */
+import { homeSheet } from '../src/ui/kid/home-panels.ts';
 import { typeOnLesson } from './_kid-controls.mjs';
 import { probeDir } from './_guard.mjs';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -43,29 +43,28 @@ try {
   };
   const home = await (await fetch(base + '/api/kid/home')).json();
   function expected(tutor, page) {
-    const books = [], actions = [], lessons = [];
+    const books = [], actions = [], shelf = [], lessons = [];
     for (const [type, list] of [['tile', page.tiles], ['button', page.buttons]]) for (const e of list) {
       if (e.courseware) continue;
       const id = type + '/' + e.id;
-      if (e.kind === 'lecture') lessons.push({ id, shape: '长横', tier: '中' });
-      else if (type === 'tile' && e.id === 'talk') actions.push({ id, shape: '长横', tier: '中' });
+      if (e.kind === 'lecture') lessons.push({ id, shape: '长横', tier: '中', section: 'lecture' });
+      else if (type === 'tile' && e.id === 'talk') actions.push({ id, shape: '常横', tier: '中' });
+      else if (type === 'button' && e.cover?.kind === 'book') shelf.push({ id, shape: '常竖', tier: '中', section: 'shelf' });
       else if (e.cover) books.push({ id, shape: type === 'button' && e.cover.kind === 'homework' ? '常横' : '常竖', tier: e.cover.kind === 'book' || (type === 'tile' && e.cover.kind === 'homework') ? '大' : '中' });
       else actions.push({ id, shape: '方', tier: '小' });
     }
-    if (page.learned) books.push({ id: 'extra/learned', shape: '长横', tier: '中' });
+    if (page.learned) books.push({ id: 'extra/learned', shape: '常横', tier: '中' });
     if (tutor.extras.includes('dictation')) actions.push({ id: 'extra/dictation', shape: '常横', tier: '中' });
-    const full = page.buttons.some(b => b.courseware);
-    const folder = full || page.album ? [{ id: 'extra/courseware', shape: '常横', tier: full ? '中' : '小' }] : [];
-    return full ? [...books, ...actions, ...folder, ...lessons] : [...books, ...actions, ...lessons, ...folder];
+    const folder = page.album || page.buttons.some(b => b.courseware) ? [{ id: 'extra/courseware', shape: '常横', tier: '中' }] : [];
+    return [...books, ...actions, ...folder, ...shelf, ...lessons];
   }
-  const geometry = (sheet, items) => {
-    const w = sheet.width;
-    const layout = panelSpread(items.map(x => ({ ...x, minShort: Math.min(76, w / 2) })), { width: w, height: sheet.height, margin: 0, gap: 18,
-      sizes: w < 500 ? [120,145,195] : w < 840 ? [120,190,275] : [120,250,325] });
-    return layout.groups.flatMap(g => g.cells).every(({ item, rect }, i) => {
-      const cell = sheet.cells[i];
-      return cell?.id === item.id && ['x','y','w','h'].every(k => Math.abs(rect[k] - cell[k]) < 1);
-    }) && sheet.cells.length === items.length;
+  const kindOf = (w, h) => Math.min(w, h) < 600 ? 'phone' : w > h ? 'landscape' : 'portrait';
+  const geometry = (sheet, items, side = 'left') => {
+    const kind = kindOf(sheet.width, sheet.height), want = homeSheet(items, { width: sheet.width, height: sheet.height, kind, side, top: kind === 'phone' && sheet.height > sheet.width ? 124 : 76, foot: 52, left: 0, right: 0 });
+    return sheet.cells.length === items.length && sheet.cells.every((cell, i) => cell.id === items[i].id) && want.cells.every(({ id, rect }) => {
+      const cell = sheet.cells.find(c => c.id === id);
+      return cell && ['x','y','w','h'].every(k => Math.abs(rect[k] - cell[k]) < 1);
+    });
   };
   for (const [file, w, h, who] of [
     ['ipad-landscape', 1180, 820, 'chinese-tutor'], ['ipad-portrait', 820, 1180, 'math-tutor'], ['phone', 390, 844, 'english-tutor'],
@@ -75,12 +74,12 @@ try {
     await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0");
     const metrics = await evaluate(`(() => {
       const pages = document.querySelector('#pages'), sheets = [...pages.children];
-      const bounds = (s) => document.querySelector(s).getBoundingClientRect();
+      const bounds = (s) => document.querySelector(s).getBoundingClientRect(), front = document.querySelector('.pc.front');
+      const at = (s) => front.querySelector(s).getBoundingClientRect(), who = at('.home-who button'), book = at('.bt'), paper = at('.home-paper'), next = at('.bt:nth-of-type(2)');
       return { snap: getComputedStyle(pages).scrollSnapType, native: getComputedStyle(pages).overflowX, page: getComputedStyle(sheets[0]).overflowY,
-        active: document.querySelector('#tabs [aria-selected=true]')?.dataset.tutor, tabBottom: bounds('#tabs').bottom, top: sheets[0].getBoundingClientRect().top,
-        titleBottom: bounds('#ttl').bottom, right: bounds('#pages').right, nextLeft: sheets[1].getBoundingClientRect().left,
-        sheets: sheets.map(el => ({ tutor: el.dataset.tutor, width: el.querySelector('.home-panels').clientWidth,
-          height: el.clientHeight - parseFloat(getComputedStyle(el).paddingTop) - parseFloat(getComputedStyle(el).paddingBottom),
+        active: document.querySelector('#tabs [aria-selected=true]')?.dataset.tutor, tabBottom: bounds('#tabs').bottom, titleRight: bounds('#ttl').right, tabLeft: bounds('#tabs').left, titleBottom: bounds('#ttl').bottom, tabTop: bounds('#tabs').top,
+        who: { x: who.x, mid: who.y + who.height / 2, bottom: who.bottom }, book: { x: book.x, y: book.y }, paper: paper.top, right: bounds('#pages').right, nextLeft: sheets[1].getBoundingClientRect().left,
+        sheets: sheets.map(el => ({ tutor: el.dataset.tutor, width: el.clientWidth, height: el.clientHeight,
           cells: [...el.querySelectorAll('.bt')].map(bt => ({ id:bt.dataset.entry,
             x:bt.offsetLeft, y:bt.offsetTop, w:bt.offsetWidth, h:bt.offsetHeight })) })),
         bound: [...pages.querySelectorAll('.bt')].every(bt => {
@@ -93,87 +92,165 @@ try {
           return ['left','right','top','bottom'].every(k => Math.abs(face[k] - frame[k]) < .1) && getComputedStyle(bt).boxShadow.includes('inset') === false &&
             bt.title.includes(bt.querySelector('.btx').textContent) && bt.querySelectorAll('.home-caption').length === 1 && !bt.querySelector('.home-number');
         }),
+        scenes: sheets.map(el => [...el.querySelectorAll('.home-scene img')].map(i => i.getAttribute('src').split('/').pop())),
         resumes: sheets.every(el => el.querySelector('[data-tile=check] .resume-mark') && el.querySelector('[data-tile=check] .home-ribbon')),
         bodyW: document.scrollingElement.scrollWidth, bodyH: document.scrollingElement.scrollHeight };
     })()`);
-    ok(file + ' 原生横翻和页内竖滚，一次露出一张纸', metrics.snap === 'x mandatory' && metrics.native === 'auto' && metrics.page === 'auto' && Math.abs(metrics.nextLeft - metrics.right) <= 1);
-    ok(file + ' 名牌和页签在纸上沿', metrics.active === 'chinese-tutor' && Math.abs(metrics.tabBottom - metrics.top) < 2 && metrics.titleBottom <= metrics.top);
+    ok(file + ' 原生横翻和页内竖滚，一次露出一张纸', metrics.snap === 'x mandatory' && metrics.native === 'auto' && metrics.page === 'auto' && Math.abs(metrics.nextLeft - metrics.right - 14) <= 1);
+    ok(file + ' 招牌和页签贴在景上、互不压着，大书探进景里', metrics.active === 'chinese-tutor' && (metrics.titleRight <= metrics.tabLeft || metrics.titleBottom <= metrics.tabTop) && metrics.tabBottom < metrics.book.y && metrics.book.y < metrics.paper - 40, JSON.stringify(metrics.book));
+    ok(file + ' 老师站在左边的纸边上、竖直居中，不压着书', Math.abs(metrics.who.mid - h / 2) < 1 && metrics.who.x < 20 && metrics.who.x + 74 < metrics.book.x && metrics.who.bottom > metrics.paper - 60, JSON.stringify([metrics.who, metrics.paper]));
+    ok(file + ' 三科各有各的景', metrics.scenes.map(list => list[0]).join() === 'water-far.webp,math-far.webp,sea-far.webp', JSON.stringify(metrics.scenes));
     ok(file + ' 三位老师每一格的读序、坐标与分格一致', metrics.sheets.every(sheet => geometry(sheet, expected(home.tutors.find(t => t.name === sheet.tutor), home.pages.find(p => p.tutor === sheet.tutor)))));
     ok(file + ' 件铺满整格、不描格框、没有序号，每格一张题签', metrics.edges);
     ok(file + ' 续册有书签和接着，题签是叠在左下角的角签', metrics.resumes && metrics.bound);
     ok(file + ' 屏幕自身没有溢出', metrics.bodyW === w && metrics.bodyH <= h + 1);
     if (who !== 'chinese-tutor') await pick(who);
     await evaluate(`Promise.all(document.querySelector('#ct-mark').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))`);
-    await evaluate(`Promise.all([...document.querySelectorAll('.pc.front img, #tabs img')].map((img) => img.decode().catch(() => {})))`);
+    await until("document.querySelector('.pc.front .home-scene.ready')");
+    await evaluate(`Promise.all([...document.querySelectorAll('.pc.front img')].map((img) => img.decode().catch(() => {})))`);
     console.log('  ', await shot(file + '.png'));
   }
-  // 右下角「我的」：三档尺寸各开一次，小纸在屏内、够按、页签露着；换脸、换边马上变，也写进了 cotutor.json。
   const kidTutor = async (name) => { const h = await (await fetch(base + '/api/kid/home')).json(); return { hand: h.hand, ...h.tutors.find((t) => t.name === name) }; };
-  const mineBox = () => evaluate(`(() => {
-    const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l:b.left, r:b.right, t:b.top, b:b.bottom, w:b.width, h:b.height }; };
-    const inner = document.querySelector('.mine-in');
-    const all = [...document.querySelectorAll('#mine button')].filter((el) => el.offsetWidth).map((el) => { const b = el.getBoundingClientRect(); return { id: el.id || el.dataset.who || el.dataset.face || el.dataset.hand, w: b.width, h: b.height }; });
-    return { btn: box('#mine-btn'), paper: box('#pages .pc.front'), slip: box('#mine'), tabs: box('#tabs'), scrolls: inner.scrollHeight - inner.clientHeight, wide: inner.scrollWidth - inner.clientWidth, small: all.filter((x) => x.w < 44 || x.h < 44), n: all.length,
-      cut: [...document.querySelectorAll('#mine-who button > span:last-child, #mine h2')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent) };
+  const who = '.pc.front .home-who button', shown = "!document.querySelector('#home-bubble').hidden";
+  const spot = () => evaluate(`(() => {
+    const box = (e) => { const b = e.getBoundingClientRect(); return { l:b.left, r:b.right, t:b.top, b:b.bottom, w:b.width, h:b.height }; };
+    const bubble = document.querySelector('#home-bubble'), f = document.querySelector('.pc.front');
+    const all = [...bubble.querySelectorAll('button, a')].filter((el) => el.offsetWidth).map((el) => ({ text: el.textContent.trim(), ...box(el) }));
+    return { bubble: box(bubble), tail: box(bubble.querySelector('.bubble-tail')), who: box(f.querySelector('.home-who button')), say: bubble.querySelector('.bubble-say').textContent,
+      first: f.querySelector('.bt').getBoundingClientRect().left, face: f.querySelector('.home-who .doll') ? Math.round(new DOMMatrix(getComputedStyle(f.querySelector('.home-who .doll img')).transform).e / f.querySelector('.home-who .doll').clientWidth) : null,
+      ring: Math.round(new DOMMatrix(getComputedStyle(f.querySelector('.home-who .ring')).transform).a), rows: all.map((x) => x.text), small: all.filter((x) => x.w < 44 || x.h < 44) };
   })()`);
+  // 点老师：三档尺寸各开一次，气泡在屏里、尖角对着老师；按钮够按
+  for (const [file, w, h] of [['landscape', 1180, 820], ['portrait', 820, 1180], ['phone', 390, 844], ['phone-small', 375, 667], ['phone-flat', 844, 390]]) {
+    await device(w, h, w === 820 || w === 1180 ? 1 : 2, w < 820 || h < 400);
+    await send('Page.navigate', { url: base });
+    await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0 && document.querySelector('.pc.front .home-scene.ready')");
+    await tap(who);
+    await sleep(350);
+    let m = await spot();
+    ok('点老师 ' + file + '：一句话、三个动作，气泡在屏里，尖角对着他', m.rows.join() === '接着学,站到那边,换个样子' && m.say.length > 0 && m.say.length <= 12 && !m.small.length &&
+      m.bubble.l >= m.who.r - 2 && m.bubble.r <= w && m.bubble.t >= 0 && m.bubble.b <= h && Math.abs(m.tail.t + m.tail.h / 2 - m.who.t - m.who.h / 2) < 24, JSON.stringify(m));
+    await tap('#hb-look');
+    await sleep(100);
+    m = await spot();
+    ok('换个样子 ' + file + '：八张脸都按得到，不出屏', m.rows.length >= 8 && !m.small.length && m.bubble.t >= 0 && m.bubble.b <= h && m.bubble.r <= w, JSON.stringify([m.bubble, m.small]));
+    console.log('  ', await shot('bubble-' + file + '.png'));
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: w - 6, y: h / 2, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: w - 6, y: h / 2, button: 'left', clickCount: 1 });
+    ok('点别处收起 ' + file, await until('!(' + shown + ')', 8));
+  }
+  await device(1180, 820, 1, false);
+  await send('Page.navigate', { url: base });
+  await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0 && document.querySelector('.pc.front .home-scene.ready')");
+  // 换样子：老师当时就变，气泡不收，写进 cotutor.json；连点两张按先后存；存不上退回
+  await tap(who);
+  await tap('#hb-look');
+  await tap('#home-bubble [data-face="🐼"]');
+  ok('换成小熊猫：老师当时就变，气泡不收', await until(`document.querySelector('.pc.front .home-who .face').textContent === '🐼' && ${shown} && document.querySelector('#home-bubble [aria-pressed=true]').dataset.face === '🐼'`, 4));
+  await sleep(500);
+  ok('样子存下了', (await kidTutor('chinese-tutor')).avatar === '🐼');
+  await tap('#home-bubble [data-face="⭐"]');
+  await tap('#home-bubble [data-face="factory:chinese.webp"]');
+  await sleep(600);
+  ok('连点两张，留下后点的', (await kidTutor('chinese-tutor')).avatar === 'factory:chinese.webp' && (await spot()).face === 0);
+  await evaluate(`(() => { const f = window.fetch; window.homeFetch = f; window.fetch = (url, opts) => opts?.method === 'PUT' ? Promise.resolve(Response.json({ error: 'x' }, { status: 500 })) : f(url, opts); })()`);
+  await tap('#home-bubble [data-face="🦉"]');
+  await sleep(400);
+  ok('没存上：退回原来那张，不出字', await evaluate("document.querySelector('#home-bubble [aria-pressed=true]').dataset.face === 'factory:chinese.webp' && !document.querySelector('#toast.on')"));
+  await evaluate('window.fetch = window.homeFetch');
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  ok('Esc 收起，焦点回到老师', await until(`!(${shown}) && document.activeElement === document.querySelector('${who}')`, 4));
+  // 站到那边：先走过去，站定再转身，入口整块让开
+  const from = await spot();
+  await tap(who);
+  await tap('#hb-side');
+  const steps = [];
+  for (let i = 0; i < 12; i++) { steps.push(await spot()); await sleep(60); }
+  ok('站到那边：先走，走的时候脸还没转', !(await evaluate(shown)) && steps.some((x) => x.who.l > 200 && x.who.l < 900 && x.face === 0), JSON.stringify(steps.map((x) => [Math.round(x.who.l), x.face])));
+  await sleep(1300);
+  const to = await spot();
+  ok('站定以后脸和 C 环都朝着书，入口整块左移', to.who.r > 1160 && to.face === -8 && to.ring === -1 && from.face === 0 && from.ring === 1 && Math.abs(from.first - to.first - 120) < 1, JSON.stringify([from, to]));
+  ok('站哪边存下了，课页也跟着', (await kidTutor('chinese-tutor')).hand === 'left' && await evaluate("document.body.classList.contains('hand-left')"));
+  console.log('  ', await shot('teacher-right.png'));
+  await tap(who);
+  await sleep(300);
+  const right = await spot();
+  ok('站右边时气泡开在左边', right.bubble.r <= right.who.l + 2 && right.tail.l > right.bubble.l + 200, JSON.stringify([right.bubble, right.tail]));
+  // 开着气泡转屏
+  for (const [w, h] of [[820, 1180], [1180, 820]]) {
+    await device(w, h, 1, false);
+    const m = await spot();
+    ok('开着气泡转到 ' + w + '：还在屏里、对着老师', m.bubble.l >= 0 && m.bubble.t >= 0 && m.bubble.r <= m.who.l + 2 && Math.abs(m.tail.t + m.tail.h / 2 - m.who.t - m.who.h / 2) < 24, JSON.stringify(m));
+  }
+  await tap('#hb-side');
+  await sleep(1800);
+  ok('站回左边', (await kidTutor('chinese-tutor')).hand === 'right' && (await spot()).who.l < 20);
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await tap(who);
+  await tap('#hb-side');
+  await sleep(120);
+  ok('减少动态效果：直接站过去', (await spot()).who.r > 1160 && (await spot()).face === -8);
+  await tap(who);
+  ok('减少动态效果：站在右边也点得开，再点站回来', await until(shown, 4));
+  await tap('#hb-side');
+  await sleep(120);
+  ok('减少动态效果：站回左边', (await spot()).who.l < 20);
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  await sleep(300);
+  // 电脑没开：天黑，都点不了；开了自己亮回来
+  await evaluate("window.fetch = (url, opts) => url === '/api/kid/home' ? Promise.reject(new Error('off')) : window.homeFetch(url, opts); document.dispatchEvent(new Event('visibilitychange'))");
+  ok('连不上电脑：天黑、贴告示，页签、入口、「我的」都点不了', await until("getComputedStyle(document.querySelector('#home-night')).display === 'block' && document.querySelector('#rest').offsetHeight > 0 && document.querySelector('#pages').inert && document.querySelector('#tabs').inert && document.querySelector('#mine-btn').disabled", 12));
+  console.log('  ', await shot('night.png'));
+  await evaluate("window.fetch = window.homeFetch; document.dispatchEvent(new Event('visibilitychange'))");
+  ok('连上了天亮，又能点', await until("getComputedStyle(document.querySelector('#home-night')).display === 'none' && !document.querySelector('#mine-btn').disabled && !document.querySelector('#pages').inert", 12));
+  // 老师没配好：课本照常，别的变灰；书架也空时只剩告示，老师还能点
+  const without = (empty) => evaluate(`window.fetch = async (url, opts) => {
+    const res = await window.homeFetch(url, opts);
+    if (url !== '/api/kid/home') return res;
+    const home = await res.json();
+    home.ready = false;
+    for (const t of home.tutors) t.capabilities = { live:false, tts:false, vision:false };
+    if (${empty}) for (const p of home.pages) { p.tiles = p.tiles.filter(t => t.cover?.kind !== 'book'); p.buttons = []; delete p.learned; }
+    return Response.json(home);
+  }; document.dispatchEvent(new Event('visibilitychange'))`);
+  await without(false);
+  ok('老师没配好：贴「选一本课本，自己学」，课本能点，检查作业变灰', await until(`(() => {
+    const f = document.querySelector('.pc.front'), gate = document.querySelector('#gate').getBoundingClientRect(), book = f.querySelector('.home-textbook'), check = f.querySelector('[data-tile=check]');
+    return document.querySelector('#gate').textContent === '选一本课本，自己学' && gate.height > 0 && Math.abs(gate.left + gate.width / 2 - innerWidth / 2) < 1 && gate.bottom < f.querySelector('.home-paper').getBoundingClientRect().top && !book.inert && check.inert && getComputedStyle(check).opacity === '1' && getComputedStyle(check).filter.includes('grayscale');
+  })()`, 12));
+  await tap(who);
+  ok('没配好时老师能点，说的是自己学', await until(`${shown} && document.querySelector('#home-bubble .bubble-say').textContent === '选一本课本，自己学' && !document.querySelector('#hb-go').hidden`, 4));
+  await tap('#home-scrim');
+  await without(true);
+  ok('书架空：纸上写着书架还是空的，没有入口', await until(`(() => {
+    const gate = document.querySelector('#gate').getBoundingClientRect(), f = document.querySelector('.pc.front');
+    return document.querySelector('#gate').textContent === '书架还是空的请爸爸妈妈放一本课本' && gate.top > f.querySelector('.home-paper').getBoundingClientRect().top && getComputedStyle(f.querySelector('.home-panels')).visibility === 'hidden';
+  })()`, 12));
+  await tap(who);
+  ok('书架空时点老师：没有「接着学」', await until(`${shown} && document.querySelector('#hb-go').hidden && document.querySelector('#home-bubble .bubble-say').textContent === '想让我站哪边？'`, 4));
+  await tap('#home-scrim');
+  await evaluate("window.fetch = window.homeFetch; document.dispatchEvent(new Event('visibilitychange'))");
+  await until("!document.body.classList.contains('gated')", 12);
+  // 右下角「我的」：只有使用习惯
   for (const [file, w, h] of [['landscape', 1180, 820], ['portrait', 820, 1180], ['phone', 390, 844], ['phone-small', 375, 667], ['phone-flat', 844, 390]]) {
     await device(w, h, w === 820 || w === 1180 ? 1 : 2, w < 820 || h < 400);
     await send('Page.navigate', { url: base });
     await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0 && !document.querySelector('#mine-btn').hidden");
     await tap('#mine-btn');
     await sleep(350);
-    const m = await mineBox();
-    ok('「我的」' + file + '：按钮在纸的右下、高 44，小纸贴着它往上翻、全在屏内', Math.abs(m.btn.r - m.paper.r) <= 1 && Math.abs(m.btn.t - m.paper.b) <= 1 && m.btn.h >= 44 && m.btn.b <= h + 1 &&
-      Math.abs(m.slip.r - m.btn.r) <= 1 && m.slip.b <= m.btn.t && m.slip.t >= 0 && m.slip.l >= 0, JSON.stringify(m));
-    ok('「我的」' + file + '：十几颗都按得到，字没截断，不横滚', m.n >= 13 && !m.small.length && !m.cut.length && m.wide <= 0, JSON.stringify([m.n, m.small, m.cut, m.wide]));
-    if (h > 800) ok('「我的」' + file + '：不用滚就看全', m.scrolls <= 0, String(m.scrolls));
+    const m = await evaluate(`(() => {
+      const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l:b.left, r:b.right, t:b.top, b:b.bottom, w:b.width, h:b.height }; };
+      const all = [...document.querySelectorAll('#mine button')].filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect());
+      return { btn: box('#mine-btn'), slip: box('#mine'), small: all.filter((x) => x.width < 44 || x.height < 44).length, n: all.length, wide: document.querySelector('#mine-pref-scroll').scrollWidth - document.querySelector('#mine-pref-scroll').clientWidth };
+    })()`);
+    ok('「我的」' + file + '：按钮在屏底右边、高 44，小纸往上翻、全在屏内，都按得到', w - m.btn.r <= 24 && m.btn.b <= h + 1 && m.btn.h >= 44 && m.slip.b <= m.btn.t && m.slip.t >= 0 && m.slip.l >= 0 && m.slip.r <= w && m.n > 10 && !m.small && m.wide <= 0, JSON.stringify(m));
     console.log('  ', await shot('mine-' + file + '.png'));
     await tap('#mine-x');
     ok('「我的」' + file + '：点 × 收起', await until("document.querySelector('#mine').hidden && document.querySelector('#mine-scrim').hidden && !document.querySelector('#deck').inert", 4));
   }
-  await device(1180, 820, 1, false);
-  await send('Page.navigate', { url: base });
-  await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0 && !document.querySelector('#mine-btn').hidden");
-  await pick('math-tutor');
-  await tap('#mine-btn');
-  ok('打开时选着正在看的那位老师，顺序同页签，下面那层点不到', await evaluate("document.querySelector('#mine-who [aria-pressed=true]').dataset.who === 'math-tutor' && [...document.querySelectorAll('#mine-who button')].map((b) => b.dataset.who).join() === [...document.querySelectorAll('#tabs [data-tutor]')].map((b) => b.dataset.tutor).join() && document.querySelector('#deck').inert && document.querySelector('#home-head').inert"));
-  await tap('#mine-who [data-who="chinese-tutor"]');
-  await tap('#mine-faces [data-face="🐼"]');
-  ok('换成小熊猫：页签当时就变，小纸不收', await until("document.querySelector('#tabs [data-tutor=chinese-tutor]').textContent.includes('🐼') && !document.querySelector('#mine').hidden && document.querySelector('#mine-faces [aria-pressed=true]').dataset.face === '🐼'", 4));
-  await tap('#mine-side [data-hand=left]');
-  ok('老师站右边：示意图换人，页面跟着换边', await until("document.body.classList.contains('hand-left') && document.querySelector('#mine-side [aria-pressed=true]').dataset.hand === 'left'", 4));
-  await sleep(500);
-  const saved = await kidTutor('chinese-tutor');
-  ok('两样都存下了', saved.avatar === '🐼' && saved.hand === 'left', JSON.stringify([saved.avatar, saved.hand]));
-  console.log('  ', await shot('mine-changed.png'));
-  // 开着小纸转屏
-  for (const [w, h] of [[820, 1180], [1180, 820]]) {
-    await device(w, h, 1, false);
-    const m = await mineBox();
-    ok('开着小纸转到 ' + w + '：还在屏内、贴着按钮，选的没变', m.slip.l >= 0 && m.slip.t >= 0 && Math.abs(m.slip.r - m.btn.r) <= 1 && await evaluate("document.querySelector('#mine-who [aria-pressed=true]').dataset.who === 'chinese-tutor' && document.querySelector('#mine-faces [aria-pressed=true]').dataset.face === '🐼'"), JSON.stringify(m.slip));
-  }
-  // 连点两下，按先后存；存不上的退回存好的那份，不出字
-  await tap('#mine-faces [data-face="⭐"]');
-  await tap('#mine-faces [data-face="factory:chinese.webp"]');
-  await sleep(600);
-  ok('连点两张，留下后点的', (await kidTutor('chinese-tutor')).avatar === 'factory:chinese.webp' && await evaluate("document.querySelector('#mine-faces [aria-pressed=true]').dataset.face === 'factory:chinese.webp'"));
-  await evaluate(`(() => { const f = window.fetch; window.mineFetch = f; window.fetch = (url, opts) => opts?.method === 'PUT' ? Promise.resolve(Response.json({ error: 'x' }, { status: 500 })) : f(url, opts); })()`);
-  await tap('#mine-faces [data-face="🦉"]');
-  await sleep(400);
-  ok('没存上：退回原来那张，不出字', await evaluate("document.querySelector('#mine-faces [aria-pressed=true]').dataset.face === 'factory:chinese.webp' && !document.querySelector('#toast.on')"));
-  await evaluate("window.fetch = (url, opts) => url === '/api/kid/home' ? Promise.reject(new Error('off')) : window.mineFetch(url, opts); document.dispatchEvent(new Event('visibilitychange'))");
-  ok('连不上电脑：小纸收起，「我的」灰着', await until("document.querySelector('#mine').hidden && document.querySelector('#mine-btn').disabled", 12));
-  await evaluate("window.fetch = window.mineFetch; document.dispatchEvent(new Event('visibilitychange'))");
-  ok('连上了又能点', await until("!document.querySelector('#mine-btn').disabled", 12));
-  await tap('#mine-btn');
-  await tap('#mine-side [data-hand=right]');
-  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  ok('Esc 收起，焦点回到「我的」', await until("document.querySelector('#mine').hidden && document.activeElement.id === 'mine-btn'", 4));
-  await sleep(400);
-  ok('站回左边', (await kidTutor('chinese-tutor')).hand === 'right');
   await send('Page.navigate', { url: base + '/preview' });
   await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0");
-  ok('家长端的预览里「我的」灰着', await evaluate("document.querySelector('#mine-btn').disabled && !document.querySelector('#mine-btn').hidden"));
+  ok('家长端的预览里「我的」灰着，点老师没反应', await evaluate("document.querySelector('.pc.front .home-who button').click(), document.querySelector('#mine-btn').disabled && !document.querySelector('#mine-btn').hidden && document.querySelector('#home-bubble').hidden"));
   await device(390, 844, 2, true);
   await send('Page.navigate', { url: base });
   await until("document.querySelector('#deck .pc.front .bt')?.offsetHeight > 0");
@@ -190,11 +267,11 @@ try {
     const pages = document.querySelector('#pages'), front = rect('#pages .pc.front');
     const desk = rect('#home'), title = rect('#ttl'), tab = rect('#tabs .front'), tabs = rect('#tabs');
     return { teacher: document.querySelector('#tabs .front').dataset.tutor,
-      deskLeft: desk.left, deskRight: desk.right, titleLeft: title.left, titleRight: title.right, titleBottom: title.bottom, paperTop: front.top,
+      deskLeft: desk.left, deskRight: desk.right, titleLeft: title.left, titleRight: title.right, tabsLeft: tabs.left, tabsRight: tabs.right,
       inset: pages.getBoundingClientRect().left, sheetLeft: front.left,
       tabVisible: tab.left >= tabs.left - 1 && tab.right <= tabs.right + 1 };
   })()`);
-  const onDesk = (m, w) => Math.abs(m.deskLeft) <= 1 && Math.abs(m.deskRight - w) <= 1 && m.titleLeft >= 0 && m.titleRight <= w && m.titleBottom <= m.paperTop + 1;
+  const onDesk = (m, w) => Math.abs(m.deskLeft) <= 1 && Math.abs(m.deskRight - w) <= 1 && m.titleLeft >= 0 && m.titleRight <= m.tabsLeft && m.tabsRight <= w;
   for (const [w, h] of [[1133, 658], [744, 1047], [1133, 658], [744, 1047]]) {
     await device(w, h, 2, true);
     const m = await miniLayout();
@@ -206,14 +283,14 @@ try {
     const four = await evaluate(`(() => {
       const tabs = document.querySelector('#tabs'), more = tabs.lastElementChild.cloneNode(true);
       more.removeAttribute('id'); tabs.append(more);
-      const r = { need: tabs.scrollWidth, room: tabs.clientWidth, title: document.querySelector('#ttl').offsetWidth };
+      const r = { need: tabs.scrollWidth, room: tabs.clientWidth, title: document.querySelector('#ttl').offsetWidth, row: getComputedStyle(document.querySelector('#home-head')).flexDirection };
       more.remove();
       return r;
     })()`);
     ok(w + ' 宽放得下四科页签，标题还看得见', four.need <= four.room && four.title >= 100, JSON.stringify(four));
   }
   // WebKit 换过页宽以后，还可能回送上一次的停靠位置。
-  await evaluate("document.querySelector('#pages').scrollTo({ left: 676, behavior: 'instant' })");
+  await evaluate("document.querySelector('#pages').scrollTo({ left: 758, behavior: 'instant' })");
   ok('迟到的旧滚动不会把书页带回中间一科', await until(`(() => {
     const page = document.querySelector('#pages [data-tutor="english-tutor"]');
     return page.classList.contains('front') && Math.abs(page.getBoundingClientRect().left - document.querySelector('#pages').getBoundingClientRect().left) <= 1;
@@ -271,8 +348,8 @@ try {
   await evaluate('moreLessons(2); redrawHome()');
   ok('同宽尾加入两节小课堂，按整份入口重排并保留阅读位置和已加载的节点', await until(`document.querySelectorAll('${dense} .bt-lecture').length === testPaper.buttons.filter(b => b.kind === 'lecture').length &&
     keptCell === ${boxOf(first)} && Math.abs(document.querySelector('${dense}').scrollTop - ${scrollToCard.scroll}) < 2`) && await (async () => {
-    const sheet = await evaluate(`(() => { const el = document.querySelector('${dense}'), s = getComputedStyle(el);
-      return { width:el.querySelector('.home-panels').clientWidth, height:el.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom),
+    const sheet = await evaluate(`(() => { const el = document.querySelector('${dense}');
+      return { width:el.clientWidth, height:el.clientHeight,
         cells:[...el.querySelectorAll('.bt')].map(b => ({id:b.dataset.entry,x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight})), page:testPaper }; })()`);
     return geometry(sheet, expected(home.tutors.find(t => t.name === 'math-tutor'), sheet.page));
   })());
@@ -295,7 +372,7 @@ try {
     const c = document.querySelector('${dense} [data-tile=check]');
     return Boolean(c?.querySelector('.home-ribbon') && c.querySelector('.resume-mark') && !c.querySelector('.open-book'));
   })()`));
-  await evaluate(`(() => { const src = document.querySelector('#tab-math-tutor img').getAttribute('src');
+  await evaluate(`(() => { const src = '/api/kid/avatar/math-tutor';
     testPaper.buttons.unshift({ kind: 'start', id: 'workbook/probe', label: '练习册', base: 'workbook', cover: { kind: 'workbook', image: src } });
     redrawHome();
   })()`);
@@ -407,10 +484,10 @@ try {
   const extra = '.pc.front .home-textbook[data-bid]';
   const folderAt = `(() => {
     const ids = [...document.querySelectorAll('.pc.front .bt')].map(b => b.dataset.entry);
-    return [ids.indexOf('extra/courseware'), ids.findIndex(id => id === document.querySelector('${extra}')?.dataset.entry), ids.length - 1];
+    return [ids.indexOf('extra/courseware'), ids.findIndex(id => id === document.querySelector('${extra}')?.dataset.entry)];
   })()`;
-  ok('空课件夹排在这一页最后', await until(`(([folder, cover, last]) => cover > 0 && folder === last)(${folderAt})`));
-  // 放进第一份课件，夹子回到其他学期的封面前面。
+  ok('课件夹排在其他学期的封面前面', await until(`(([folder, cover]) => folder > 0 && folder < cover)(${folderAt})`));
+  // 放进第一份课件，次序不变。
   const data = new FormData();
   data.append('tutor', 'chinese-tutor');
   data.append('files', new File([readFileSync(new URL('../grades/grade-2/agents/chinese-tutor/activities/例子图/借伞.jpg', import.meta.url))], '借伞.jpg', { type: 'image/jpeg' }));
@@ -419,7 +496,7 @@ try {
   ok('家长放进一份课件', (await fetch(base + '/api/parent/courseware', { method:'PUT', headers:{ 'content-type':'application/json' },
     body:JSON.stringify({ id, revision, name, tutor:'chinese-tutor', pages, draft:true }) })).ok, JSON.stringify(draft).slice(0, 200));
   await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
-  ok('有课件的夹子回到封面前面', await until(`(([folder, cover]) => folder > 0 && folder < cover)(${folderAt})`));
+  ok('有课件的夹子还在封面前面', await until(`(([folder, cover]) => folder > 0 && folder < cover)(${folderAt})`));
   ok('小封面按学期排在课件夹后，窄屏上年级和上下册同一行', await until(`(() => {
     const covers = [...document.querySelectorAll('${extra}')];
     const dictation = document.querySelector('.pc.front .bt-x-photo');

@@ -101,7 +101,7 @@ export interface StageRing {
 
 export interface StageLearned { page: number; y: number }
 
-/** 首页半开的内页取 PDF 页码或舞台窗图。 */
+/** 停在哪一页:课本报 PDF 页码,其他页交窗图。练习册的窗图是首页半开的内页。 */
 export type StagePreview = { page: string; pdfPage: number } | { page: string; image: string };
 
 /** 英语点读预备。只交给页面触点和场景坐标，实际念法由服务端按教材版本取。 */

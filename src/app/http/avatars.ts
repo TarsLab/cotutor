@@ -1,5 +1,5 @@
 /**
- * 老师的头像:有哪些可挑、图在哪、换一张往 cotutor.json 写什么。家长端「样子与声音」(parent-look.ts)和孩子首页「我的」(kid-mine.ts)挑的是同一份。
+ * 老师的头像:有哪些可挑、图在哪、换一张往 cotutor.json 写什么。家长端「样子与声音」(parent-look.ts)和孩子首页点老师「换个样子」(kid-mine.ts)挑的是同一份。
  *
  * - 出厂头像:三门主科各一个木钉娃娃(包根 avatars/<学科>.webp,出处与重渲见 scripts/avatars/peg.py)。cotutor.json 里没写 avatar 的主科老师用它,
  *   不拷进 workspace:图跟着包走,换了包就换了图。下发的是一个带后缀的名字(FACTORY_PREFIX 打头),页面按后缀判定是不是图。

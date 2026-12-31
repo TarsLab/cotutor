@@ -66,10 +66,13 @@ try {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 2, mobile: false });
 
-  // ---- 孩子端首页:灰着 ----
+  // ---- 孩子端首页:书架空 ----
   await send('Page.navigate', { url: `${base}/` });
   ok('孩子端空书架:提示请家长放一本课本', await until(`document.body.classList.contains('gated') && getComputedStyle(document.querySelector('#gate')).display === 'block' && document.querySelector('#gate').textContent.includes('放一本课本')`));
-  ok('孩子端首页:老师的签和牌点不进去', await evaluate(`[...document.querySelectorAll('#deck .pc, #tabs .tab')].every((el) => getComputedStyle(el).pointerEvents === 'none')`));
+  ok('孩子端首页:一件入口也看不见;点老师只能换边和换样子,没有「接着学」', await evaluate(`(() => {
+    const front = document.querySelector('.pc.front'); front.querySelector('.home-who button').click();
+    return getComputedStyle(front.querySelector('.home-panels')).visibility === 'hidden' && !document.querySelector('#home-bubble').hidden && document.querySelector('#hb-go').hidden && !document.querySelector('#hb-side').hidden;
+  })()`));
   ok('孩子端首页:没有「错误」「key」这类字', await evaluate(`!/错误|key|百炼/.test(document.body.innerText)`));
   console.log('  ', await shot('kid-gated.png'));
 

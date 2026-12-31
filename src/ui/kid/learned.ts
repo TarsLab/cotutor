@@ -92,7 +92,7 @@ export const LEARNED_JS = String.raw`
     }).observe(el);
     return el;
   };
-  const lnEntry = (t, learned) => ({ id: 'extra/learned', tier: '中', shape: '长横', stamp: JSON.stringify([learned, t.color]), make: () => lnTile(t, learned) });
+  const lnEntry = (t, learned) => ({ id: 'extra/learned', tier: '中', shape: '常横', stamp: JSON.stringify([learned, t.color]), make: () => lnTile(t, learned) });
 
   // ---- 平时看课本:线停在哪，交给舞台画。只在在学的那一册上，录像和预览里没有 ----
   const LB = { key: '', file: null, line: null };

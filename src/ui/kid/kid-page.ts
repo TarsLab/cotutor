@@ -50,7 +50,7 @@ import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
-import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
+import { HOME_BUBBLE_HTML, HOME_CSS, HOME_NIGHT_HTML, HOME_VIEW_JS } from './home-view.ts';
 import { STAND_CSS, STAND_JS } from '../shared/teacher-stand.ts';
 import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
 import { KID_LOG_JS } from './kid-log.ts';
@@ -63,6 +63,7 @@ const INLINE = {
   capabilities: new URL('./capabilities.ts', import.meta.url),
   panels: new URL('../../shared/panels.ts', import.meta.url),
   'home-panels': new URL('./home-panels.ts', import.meta.url),
+  'home-scene': new URL('./home-scene.ts', import.meta.url),
   'english-reading': new URL('./english-reading.ts', import.meta.url),
   'table-reading': new URL('./table-reading.ts', import.meta.url),
   'landscape-clock': new URL('./landscape-clock.ts', import.meta.url),
@@ -87,7 +88,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="__SHORT__">
-<meta name="theme-color" content="#e9e4d7">
+<meta name="theme-color" content="#c4e3ea">
 <link rel="manifest" href="/manifest.webmanifest">
 ${faviconLinks()}
 <link rel="stylesheet" href="/kid/theme.css">
@@ -98,7 +99,6 @@ ${faviconLinks()}
   body { margin:0; background:var(--paper); color:var(--ink); font:18px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif; -webkit-user-select:none; user-select:none; overscroll-behavior:none; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   .ic svg { display:block; }
-  /* ---- 首页 ---- */
   h1 { font-size:20px; font-weight:600; margin:0; color:var(--dim); }
   /* 标题前那颗 logo(src/ui/shared/brand.ts titleLogo):不在标题里面(#title 的字会整段换掉);孩子端跟标题同色(家长端各页是彩色的) */
   #ttl { display:flex; align-items:center; gap:10px; }
@@ -121,68 +121,6 @@ ${faviconLinks()}
   @media (prefers-reduced-motion:reduce) { .av .ring circle, .av .face { animation:none !important; transition:none; } }
   #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%); max-width:min(560px,calc(100% - 32px)); padding:12px 18px; border-radius:16px; background:#2b2b2bee; color:#fff; font-size:15px; line-height:1.5; white-space:pre-line; z-index:50; display:none; }
   #toast.on { display:block; }
-  #rest { display:none; text-align:center; color:var(--dim); font-size:16px; padding:12px 0; }
-  /* 自学提示只控制首页外观。入口各自根据老师和材料决定能否点开。 */
-  #gate { display:none; text-align:center; color:var(--dim); font-size:18px; padding:16px 0; line-height:1.6; }
-  #gate small { display:block; font-size:15px; }
-  body.gated #gate { display:block; }
-  body.gated #rest { display:none; }
-  /* 纸面宽度由桌面边距和纸内留白决定。横翻属于 #pages，每位老师的竖滚属于自己的 .pc。 */
-  #home { --sheet:#fdfaf1; --desk:#e9e4d7; --song:"Songti SC","STSong","Noto Serif CJK SC",serif; --paper-width:min(93.8%,1220px); --pad:clamp(24px,3.6vw,44px); position:fixed; inset:0 0 auto; display:flex; flex-direction:column; align-items:center; height:100vh; height:100svh; padding:env(safe-area-inset-top) env(safe-area-inset-right) max(8px,env(safe-area-inset-bottom)) env(safe-area-inset-left); overflow:clip; background:repeating-linear-gradient(5deg,transparent 0 3px,#71623d05 3px 4px),var(--desk); }
-  body:has(#home) { background:#e9e4d7; }
-  #home-head { width:var(--paper-width); padding:clamp(20px,4vw,48px) clamp(13px,2.1vw,25px) 0; display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
-  #ttl { min-width:0; margin:0 0 17px; gap:9px; color:#6b6253; }
-  #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:500 clamp(17px,1.8vw,21px)/1.2 var(--song); letter-spacing:.05em; }
-  #ttl #ct-mark { flex:none; color:#a44f31; }
-  #ttl .ct-logo { width:clamp(18px,1.9vw,23px); height:auto; }
-  /* 页签先占位，标题让着它，最少留 100px。iPad mini 竖屏的四科页签要 492px，曾限在七成宽，末一科被切掉 */
-  #tabs { position:relative; z-index:1; flex:none; display:flex; align-items:flex-end; gap:7px; max-width:calc(100% - 116px); min-width:0; padding-top:3px; overflow-x:auto; scrollbar-width:none; }
-  #tabs .tab { flex:none; display:flex; align-items:center; justify-content:center; gap:9px; min-width:96px; height:54px; padding:6px 16px; border:1px solid #514c391c; border-bottom:0; border-radius:11px 11px 0 0; background:color-mix(in srgb,var(--sc) 16%,var(--sheet)); color:color-mix(in srgb,var(--sc) 70%,#25362a); }
-  #tabs .tab.front { height:66px; background:var(--sheet); box-shadow:inset 0 3px var(--sc); }
-  #tabs .tab:focus-visible { outline-offset:-4px; }
-  #tabs .av { width:36px; height:36px; }
-  #tabs .av .ring { display:none; }
-  #tabs .av .face { inset:0; width:100%; height:100%; }
-  #tabs .sub { font-size:18px; font-weight:650; letter-spacing:.08em; white-space:nowrap; }
-  #deck { position:relative; isolation:isolate; width:var(--paper-width); flex:1; min-height:0; margin-bottom:7px; }
-  #deck[hidden], #home-dots[hidden] { display:none; }
-  #deck::before, #deck::after { content:""; position:absolute; inset:3px 3px -4px; z-index:-1; border:1px solid #c7bfae; border-radius:6px; background:#f5f0e3; box-shadow:0 3px 3px #51463315; }
-  #deck::after { inset:4px 6px -7px; z-index:-2; background:#eee7d7; }
-  #pages { position:absolute; inset:0; display:flex; gap:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; border-radius:6px; box-shadow:0 0 0 1px #342e241c,0 3px 14px #65503a0e; background:var(--sheet); }
-  #tabs::-webkit-scrollbar, #pages::-webkit-scrollbar, #deck .pc::-webkit-scrollbar { display:none; }
-  #deck .pc { position:relative; display:block; flex:0 0 100%; min-width:0; height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; overflow-anchor:none; scrollbar-width:none; scroll-snap-align:start; scroll-snap-stop:always; padding:var(--pad) var(--pad) 38px; border:0; border-radius:0; box-shadow:none; background:radial-gradient(#a18b6511 .6px,transparent .8px) 0 0/5px 5px,var(--sheet); }
-  #home-dots { display:flex; justify-content:center; align-items:center; gap:6px; }
-  #home-dots i { width:5px; height:5px; border-radius:6px; background:#b8af9b; }
-  #home-dots .on { width:16px; background:var(--sc); }
-  .home-empty { margin:0; min-height:200px; display:grid; place-items:center; color:#696559; font:500 clamp(16px,2vw,21px)/1.6 var(--song); }
-  .home-empty[hidden] { display:none; }
-  #home[data-dev="phone"] { --paper-width:calc(100% - 20px); --pad:13px; }
-  #home[data-dev="phone"] #home-head { display:block; padding:16px 3px 0; }
-  #home[data-dev="phone"] #ttl { margin:0 5px 10px; gap:7px; }
-  #home[data-dev="phone"] #ttl h1 { font-size:17px; }
-  #home[data-dev="phone"] #tabs { max-width:100%; gap:4px; }
-  #home[data-dev="phone"] #tabs .tab { min-width:76px; height:44px; gap:5px; padding:4px 8px; }
-  #home[data-dev="phone"] #tabs .tab.front { height:48px; }
-  #home[data-dev="phone"] #tabs .av { width:26px; height:26px; }
-  #home[data-dev="phone"] #tabs .sub { font-size:15px; }
-  #home[data-dev="phone"] #deck .pc { padding-block:17px 22px; }
-  /* 老师未连通时仍能打开本地课本。矮横屏把说明并成一行，书架留出能点到封面的高度。 */
-  @media (orientation:landscape) and (max-height:465px) {
-    body.gated.local-books #gate { margin:0; padding:2px 0; font-size:15px; }
-    body.gated.local-books #gate small { display:inline; margin-inline-start:1em; }
-    body.gated.local-books #home[data-dev="phone"] #home-head { display:flex; padding:3px 3px 0; }
-    body.gated.local-books #home[data-dev="phone"] #tabs { max-width:calc(100% - 116px); }
-    body.gated.local-books #home[data-dev="phone"] #deck .pc { padding-block:8px 12px; }
-  }
-  body.offline #deck .pc, body.gated:not(.local-books) #deck .pc, body.offline #tabs, body.gated:not(.local-books) #tabs { pointer-events:none; }
-  body.offline #rest { display:block; }
-  body.offline .c-tutor, body.gated:not(.local-books) .c { pointer-events:none; }
-  .home-panels > [inert] { filter:grayscale(1); opacity:.45; pointer-events:none; }
-  body.offline #tabs .tab, body.gated:not(.local-books) #tabs .tab { filter:grayscale(1); }
-  body.offline #tabs .av, body.gated:not(.local-books) #tabs .av { filter:grayscale(1); opacity:.4; }
-  body.offline #ct-mark, body.gated #ct-mark { filter:grayscale(1); opacity:.4; }
-  body.offline #ct-mark .ct-go, body.offline #ct-mark .ct-gi, body.gated #ct-mark .ct-go, body.gated #ct-mark .ct-gi { transform:rotate(90deg); }
-  body.offline .c-tutor .bt, body.gated:not(.local-books) .c-tutor .bt { color:var(--dim); }
   /* ---- 老师页 ---- */
   #tutor { position:fixed; inset:0; background:var(--paper); display:none; z-index:10; }
   #tutor.on { display:flex; }
@@ -499,15 +437,17 @@ ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
 ${STAND_CSS}  body.hand-left { --turn:1; }
-${SIDE_ART_CSS}${MINE_CSS}</style>
+${HOME_CSS}${MINE_CSS}</style>
 <div id="home">
+  <i id="home-safe" aria-hidden="true"></i>
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
   <div class="deck" id="deck" hidden><div id="pages"></div></div>
+  <p id="gate" role="status"><span></span><small></small></p>
   <div id="home-foot"><div id="home-dots" aria-hidden="true" hidden></div>
     ${MINE_HTML}</div>
   <div id="mine-scrim" hidden></div>
-  <p id="rest">老师们休息中</p>
-  <p id="gate"><span></span><small></small></p>
+  ${HOME_BUBBLE_HTML}
+  ${HOME_NIGHT_HTML}
 </div>
 <div id="toast"></div>
 <section id="tutor">
@@ -697,6 +637,7 @@ ${libSource('panels')}
 ${libSource('home-panels')}
     return HomePaper;
   })();
+${libSource('home-scene')}
   // ---- 常驻入口:听写、拍照听写一直在那位老师的卡上,按老师的设置显示(口语课是方砖) ----
   /** 语文听写进课本词语表，英语单词本列以前拍过的照片。 */
   const photoBtn = (t) => {
@@ -740,23 +681,19 @@ ${HOME_TILES_JS}
     if (img.complete && img.naturalWidth) box.classList.add('pic');
     return img;
   };
-  // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。照片册不翻开(服务端也不给续页的图)，续着只挂书签。
+  // 练习册续着就翻开，露出停在的那一页，图解出来再翻。课本和照片册不翻开(服务端也不给续页的图)，只挂书签，续到哪一课写在角签上。
   const entryFace = (t, b, art) => {
     const cover = art || coverArt(t, b.cover);
-    // 其他学期靠整张封面认书，续到哪一课只写在角签上。
+    // 其他学期另起一排，连书签也不挂。
     if (b.kind === 'start' && b.cover?.kind === 'book') return homeFace(cover);
     const live = b.live;
-    if (!live?.pdf && !live?.image) return homeFace(cover, live);
+    if (!live?.image) return homeFace(cover, live);
     const spread = h('span', { class: 'open-book' });
-    const img = h('img', { class: live.pdf ? 'pdf-page' : '', alt: '', decoding: 'async', on: {
+    const img = h('img', { alt: '', decoding: 'async', on: {
       load: () => spread.classList.add('has-page'), error: () => spread.classList.remove('has-page'),
     } });
     spread.append(h('span', { class: 'book-page' }, img), cover);
-    if (live.pdf) {
-      const pdf = live.pdf, revision = b.cover?.image?.startsWith('/') ? b.cover.image : '';
-      import('/stage/cover.js?v=' + STAGE_V).then(mod => mod.bookPage(pdf.book, pdf.page, revision, pdf.cut))
-        .then(src => { if (src || live.image) img.src = src || live.image; }).catch(() => { if (live.image) img.src = live.image; });
-    } else img.src = live.image;
+    img.src = live.image;
     return homeFace(spread, live);
   };
   const lecturePic = (b) => {
@@ -772,7 +709,7 @@ ${HOME_TILES_JS}
     const lecture = b.kind === 'lecture', oral = kind === 'oral';
     const cover = !oral && b.cover;
     const printed = cover?.kind === 'book' && cover.shelfImage && !b.live && (tile || label === cover.sub.replace(' ', ''));
-    // 课本的封面自己印着书名、学科在页签上，不再写；照片册的册名和入口名不同时才写
+    // 课本的封面自己印着书名、学科写在页签里，不再写；照片册的册名和入口名不同时才写
     const bookName = cover?.kind === 'homework' && cover.title !== label ? cover.title : null;
     const subtitle = lesson || bookName;
     const day = cover?.image && cover.day;
@@ -799,7 +736,7 @@ ${LEARNED_JS}
       const cover = b.cover?.kind;
       let group = other, kind = 'action', tier = '小', shape = '方';
       if (b.kind === 'lecture') { group = lectures; kind = 'lecture'; tier = '中'; shape = '长横'; }
-      else if (tile && b.id === 'talk') { kind = 'oral'; tier = '中'; shape = '长横'; }
+      else if (tile && b.id === 'talk') { kind = 'oral'; tier = '中'; shape = '常横'; }
       else if (!tile && cover === 'book') { group = shelf; kind = 'textbook'; tier = '中'; shape = '常竖'; }
       else if (cover) {
         group = books;
@@ -817,10 +754,9 @@ ${LEARNED_JS}
     for (const button of buttons) if (!button.courseware) add(button, false);
     if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '中', shape: '常横',
       stamp: t.lang, make: () => photoBtn(t) });
-    // 空夹子里只有「从相册加」，排在这一页最后，不把小课堂挤到下一屏
     const folder = courses.length || album ? [cwEntry(t, courses, album)] : [];
     if (learned) books.push(lnEntry(t, learned));
-    return courses.length ? [...books, ...other, ...folder, ...shelf, ...lectures] : [...books, ...other, ...shelf, ...lectures, ...folder];
+    return [...books, ...other, ...folder, ...shelf, ...lectures];
   };
 
   // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
@@ -855,7 +791,7 @@ ${LEARNED_JS}
     const byName = new Map(H.tutors.map((t) => [t.name, t]));
     return H.pages.filter(page => byName.has(page.tutor)).map(page => ({ t: byName.get(page.tutor), page }));
   };
-  /** 桌面的设备档位与老师页共用 deviceFor，格子按实际可用纸宽排 */
+  /** 首页的设备档位与老师页共用 deviceFor，摆法按实际屏宽算 */
   const homeDev = () => {
     const home = $('#home'), d = debug.get('device') || deviceFor(home.clientWidth, home.clientHeight);
     home.dataset.dev = d === 'phone' ? 'phone' : d === 'tablet-portrait' ? 'portrait' : 'landscape';
@@ -888,7 +824,7 @@ ${LEARNED_JS}
       else pvTell({ act: 'extra', tutor: pc.dataset.tutor, kind: 'dictation' });
     }, true);
   }
-  /** 每位老师一页，页签上放头像、学科。 */
+  /** 每位老师一页，页签上只写学科。 */
   const renderDeck = (list) => {
     const pages = $('#pages'), tabs = $('#tabs'), dots = $('#home-dots');
     for (const [n, paper] of K.papers) if (!K.names.includes(n)) {
@@ -902,7 +838,7 @@ ${LEARNED_JS}
       if (!paper) {
         const id = encodeURIComponent(n);
         const el = h('section', { class: 'c c-tutor pc', 'data-tutor': n, id: 'paper-' + id, role: 'tabpanel', 'aria-labelledby': 'tab-' + id });
-        paper = new HomePaper(el);
+        paper = new HomePaper(el, homeFrame, homePlace);
         tab = h('button', { type: 'button', class: 'tab', 'data-tutor': n, id: 'tab-' + id, role: 'tab', 'aria-controls': el.id,
           on: { click: () => scrollHome(n, reduced() ? 'instant' : 'smooth') } });
         dot = h('i');
@@ -914,16 +850,17 @@ ${LEARNED_JS}
         paper.set(homeEntries(t, page));
         paper.signature = sig;
       }
+      homeDress(paper, t, page);
       el.style.setProperty('--sc', colorOf(t));
       el.classList.toggle('front', active);
       el.inert = !active;
       for (const card of paper.cards.values()) card.inert = !card.hasAttribute('data-local-book') && !hasTeacher(t) && !REEL;
-      const tsig = JSON.stringify([t.avatar, t.display, t.subject, t.color]);
+      const tsig = JSON.stringify([t.display, t.subject, t.color]);
       if (tab.dataset.sig !== tsig) {
         tab.dataset.sig = tsig;
         tab.style.setProperty('--sc', colorOf(t));
         tab.setAttribute('aria-label', t.display);
-        tab.replaceChildren(avatarEl(t), h('span', { class: 'sub' }, t.subject || t.display));
+        tab.textContent = t.subject || t.display;
         dot.style.setProperty('--sc', colorOf(t));
       }
       tab.classList.toggle('front', active);
@@ -938,6 +875,7 @@ ${LEARNED_JS}
     }
     dots.hidden = list.length < 2;
     for (const paper of K.papers.values()) paper.arrange();
+    homePlace();
   };
   const pageStep = () => {
     const pages = $('#pages'), page = pages.firstElementChild;
@@ -946,7 +884,9 @@ ${LEARNED_JS}
   const selectHome = (n) => {
     if (n !== K.front) {
       K.front = n;
+      homeBubble(null);
       renderDeck(homeTutorsOf(S.home));
+      pageTheme(true);
       if (PREVIEW) pvTell({ act: 'front', tutor: n });
     }
     const tab = K.tabs.get(n), tabs = $('#tabs');
@@ -962,16 +902,20 @@ ${LEARNED_JS}
   };
   const alignHome = () => {
     homeDev();
+    homeMeasure();
     for (const paper of K.papers.values()) paper.arrange();
     if (K.front && pageStep() !== K.step) {
       scrollHome(K.front, 'instant');
       K.scrollMode = 'align';
     }
+    homePlace();
+    homeBubbleAt();
   };
   // 转屏时原生横滚可能先于 resize 到达，旧页宽的偏移不能拿来选学科。
   $('#pages').addEventListener('scroll', () => {
     const step = pageStep(), pages = $('#pages');
     if (!step || !S.home) return;
+    homePlace();
     if (step !== K.step) { alignHome(); return; }
     if (K.scrollMode) {
       // WebKit 转屏后仍可能送来上一趟停靠的位置。重新对准已经选好的页签。
@@ -1002,6 +946,8 @@ ${LEARNED_JS}
     const H = S.home;
     document.title = H.title; $('#title').textContent = H.title;
     homeDev();
+    homeMeasure();
+    if (!HV.walk) HV.cam = HV.turn = homeRight();
     const list = homeTutorsOf(H);
     const names = list.map((x) => x.t.name);
     $('#deck').hidden = !names.length;
@@ -1014,18 +960,21 @@ ${LEARNED_JS}
     homeAccess();
     if (CW.owner) cwOpen(CW.owner);
     if (reordered && K.front) scrollHome(K.front, 'instant');
+    homePlace();
+    if (HV.open) homeBubble(HV.open);
+    if (!S.tutor) pageTheme(true);
     if (back && back.tutor === K.front && back.id) {
       for (const [tutor, anchor] of back.positions || []) K.papers.get(tutor)?.restoreAnchor(anchor);
       K.papers.get(K.front).returnTo(back.id);
       K.entered = back;
     }
   };
-${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
+${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     const turn = MINE.turn;
     try {
       const home = await api('GET', '/api/kid/home');
       setOffline(false);
-      // 「我的」里刚换的还没存完:这一份可能是换之前的,存完会再读
+      // 刚给老师换的样子、站位还没存完:这一份可能是换之前的,存完会再读
       if (MINE.jobs || turn !== MINE.turn) return;
       S.home = MINE.saved = home; mineHand(); setGated(); renderHome(); coverSoon();
     } catch { setOffline(true); }
@@ -1064,8 +1013,10 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const homeAccess = () => {
     const books = Boolean($('#pages [data-local-book]'));
     document.body.classList.toggle('local-books', books);
-    $('#pages').inert = $('#tabs').inert = Boolean(S.offline || (!books && !S.home?.tutors.some(hasTeacher)));
-    $('#gate span').textContent = books ? '选一本课本，自己学' : '书架还是空的';
+    $('#pages').inert = $('#tabs').inert = Boolean(S.offline);
+    if (S.offline) homeBubble(null);
+    homePlace();
+    $('#gate span').textContent = books ? HOME_SAYS.solo : '书架还是空的';
     $('#gate small').textContent = books ? '' : '请爸爸妈妈放一本课本';
     mineAccess();
   };
@@ -1106,6 +1057,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     kidLog.offline(off);
     document.body.classList.toggle('offline', off);
     homeAccess();
+    if (!S.tutor) pageTheme(true);
     if (off && S.tutor && !bookInkSave) closeTutor();
   };
 
@@ -1542,7 +1494,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { unitClear(); motionJump = motionOffer = null; motionButton.hidden = true; $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { unitClear(); motionJump = motionOffer = null; motionHome = false; motionButton.hidden = true; $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1794,8 +1746,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const back = BP.toc.entries.find((x) => x.title === p.title);
     bpGo({ title: '目录', page: BP.toc.page }, back?.box);
   });
-  /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
-  const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#e9e4d7' : '#faf9f4'; };
+  /** 浏览器的主题色跟着这一页最上面的颜色:首页是景里的天,老师页纸色 */
+  const pageTheme = (home) => {
+    const m = document.querySelector('meta[name="theme-color"]'), color = !home ? '#faf9f4' : S.offline ? '#3f4f8c' : HOME_SCENES[K.papers.get(K.front)?.scene?.name || 'plain'].bar;
+    if (m && m.content !== color) m.content = color;
+  };
   const closeTutor = async () => {
     // 写完就按返回时，先留在原页。排队期间又写了新笔也要等，不能提前清理只进门的话题。
     const visit = tutorVisit;

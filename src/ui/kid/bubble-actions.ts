@@ -16,9 +16,14 @@ export const BUBBLE_ACTIONS = {
   看例题: ['', 'M7 4.5h14v19H7z M11 10h6 M11 14h6 M11 18h3'],
   听读音: ['M5 11.5v5h3.5l5 4.2V7.3l-5 4.2z', 'M17.5 11a4.5 4.5 0 0 1 0 6 M20.5 8a8.8 8.8 0 0 1 0 12'],
   看笔顺: ['', 'M6 22.5l1.3-5L18.8 6l3.7 3.7L11 21.2z M16 8.8l3.7 3.7'],
+  接着学: play,
+  站到那边: ['', 'M4.5 19.5C7 9 17.5 8 21.5 16.5M15 17l7 1.5 1.5-7'],
+  换个样子: ['', 'M4.5 14a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0M10.5 12v.5M17.5 12v.5M10 17c2.5 2.4 5.5 2.4 8 0'],
   学过的课文: ['', 'M14 8.5C11.5 6.5 8 6 4.5 6.5v14c3.5-.5 7 0 9.5 2 2.5-2 6-2.5 9.5-2v-14C20 6 16.5 6.5 14 8.5z M14 8.5v14'],
 } as const;
 
 export const READ_DONE = '读完啦！';
 export const EXAMPLE_OFFER = '课本里有一道像的。';
-export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), READ_DONE, EXAMPLE_OFFER, '一起认认这个字！', '段题栏块', '朗读中', '例题', '直接给答案', '作业'];
+/** 首页点老师，气泡上那一句。ask 是书架空着，或他还没配好、这页也没有课本 */
+export const HOME_SAYS = { look: '今天我是什么样？', new: '今天学什么？', solo: '选一本课本，自己学', ask: '想让我站哪边？', last: '上次学到', at: '学到', page: ['学到第', '页'], build: '自己搭一个' } as const;
+export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), ...Object.values(HOME_SAYS).flat(), '0123456789', READ_DONE, EXAMPLE_OFFER, '一起认认这个字！', '段题栏块', '朗读中', '例题', '直接给答案', '作业'];

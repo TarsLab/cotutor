@@ -39,7 +39,7 @@ const page = new Response('真的孩子端', { status: 200 });
   const off = await down('https://ming.local/');
   const text = off ? await off.text() : '';
   check('连不上:给离线页,说老师们休息中、叫爸爸妈妈', off?.status === 200 && text.includes('老师们休息中') && text.includes('叫爸爸妈妈'), text.slice(0, 80));
-  check('离线页和页面开着时断线是同一句(kid-page 的 #rest)', KID_PAGE.includes('<p id="rest">老师们休息中</p>') && text.includes('老师们休息中') && !text.includes('还没到'));
+  check('离线页和页面开着时断线是同一句(kid-page 的 #rest)', KID_PAGE.includes('<p id="rest">老师们休息中<') && text.includes('老师们休息中') && !text.includes('还没到'));
   check('离线页:不说错误、连接、服务器(孩子端永远没有错误)', !/错误|失败|连接|服务器|error/i.test(text.replace(/<script>[\s\S]*<\/script>/, '')));
   check('离线页:通了自己刷新回去', text.includes('/api/health') && text.includes('location.reload'));
   check('离线页:不缓存', off?.headers.get('cache-control') === 'no-store');

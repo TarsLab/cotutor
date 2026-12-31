@@ -36,6 +36,7 @@ import { firstUnitEntries } from '../../runtime/journal/first-unit.ts';
 import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { appendFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, extname, join } from 'node:path';
@@ -285,7 +286,7 @@ export interface KidTutor {
   extras: TutorExtra[];
   /** 实时老师页缺省怎么说话(live.listen):hold 按住说、open 一直听;孩子切过的记在设备上,以那个为准 */
   listen: 'hold' | 'open';
-  /** 孩子在「我的」里能给他挑的样子(avatars.ts);shown 就是换上以后的 avatar,on = 现在这张 */
+  /** 孩子点老师「换个样子」能挑的样子(avatars.ts);shown 就是换上以后的 avatar,on = 现在这张 */
   faces: { value: string | null; shown: string; label: string; on: boolean }[];
 }
 
@@ -304,9 +305,9 @@ export interface KidHome {
   date: string;
   tutors: KidTutor[];
   pages: Awaited<ReturnType<typeof kidHomeView>>;
-  /** 「我的」里「自己搭一个」去哪(figshot pick 在这台电脑的哪个端口);cotutor.json 没配 figshot 就是 null */
+  /** 「换个样子」里「自己搭一个」去哪(figshot pick 在这台电脑的哪个端口);cotutor.json 没配 figshot 就是 null */
   figshot: { port: number } | null;
-  /** 哪只手写字(cotutor.json 的 kid.hand):缺省 right,课页上老师站左边;left 站右边。家长端设置页和孩子首页「我的」都能改 */
+  /** 哪只手写字(cotutor.json 的 kid.hand):缺省 right,课页上老师站左边;left 站右边。家长端设置页能改,孩子在首页点老师「站到那边」也能改 */
   hand: 'right' | 'left';
   /** 保留给旧页面的百炼配置标记。新页面按老师取 capabilities */
   ready: boolean;
@@ -1721,6 +1722,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const t = await themeFiles(ws.root, ws.config.kid.theme);
       if (p === '/kid/theme.css') return { status: 200, html: t.css, contentType: 'text/css; charset=utf-8' };
       return { status: 200, json: { ...t.manifest, theme: ws.config.kid.theme, source: t.source, ...(t.error ? { error: t.error } : {}) } };
+    }
+    // 孩子首页的景(包根 assets/scenery/，哪张用在哪见 src/ui/kid/home-scene.ts)
+    const scenery = /^\/kid\/scenery\/([a-z0-9-]+\.webp)$/.exec(p);
+    if (method === 'GET' && scenery) {
+      const file = fileURLToPath(new URL('../../../assets/scenery/' + scenery[1], import.meta.url));
+      return existsSync(file) ? { status: 200, file, contentType: 'image/webp' } : { status: 404, json: { error: 'not_found' } };
     }
     // 舞台包(重卡在 iframe 里开)与课包文件:静态,越界 404
     if (method === 'GET' && p.startsWith('/stage/')) {

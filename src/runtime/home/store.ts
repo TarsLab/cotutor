@@ -6,7 +6,7 @@ import { activityKey, canResume, resumableThreads } from '../resume.ts';
 import { previewOf } from '../journal/preview.ts';
 import { readLesson } from '../journal/lesson-store.ts';
 import { lessonPage } from '../../board/lesson.ts';
-import { BOOK_TOC, bookPageAt, bookSheets } from '../../chalk/index.ts';
+import { BOOK_TOC } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { activityFile, lectureActivity, listActivities } from '../activities.ts';
 import { lintActivity, resolveParams } from '../activity.ts';
@@ -14,7 +14,6 @@ import { activityLook, type KidCover, type KidHomeButton, type KidHomeTile, type
 import { readIndex } from '../journal/store.ts';
 import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
-import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover, shelfCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
@@ -107,7 +106,7 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
   const index = await readIndex(ws, tutor, date).catch(() => null);
   if (!index) return;
   const matches = await resumableThreads(ws, index, now, new Set(entries.values()));
-  // 照片册续着只挂书签。课件用第一张许可页作封面，续页只报原页号。
+  // 照片册和课本续着只挂书签，课本另报续到哪一课。课件用第一张许可页作封面，续页只报原页号。
   const photoBooks = new Set([...entries].filter(([entry]) => entry.cover?.kind === 'homework').map(([, key]) => key));
   const live = new Map<string, KidHomeLive>();
   for (const [key, { thread, photo }] of matches) {
@@ -119,20 +118,7 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
       continue;
     }
     if (page?.kind === 'book') {
-      let n = lesson.pdfPage;
-      if (!n || !page.pages.includes(n)) {
-        // 旧话题只有这节课的窗或老师让看的框。用当时铺的各页尺寸把它换回 PDF 页码。
-        const box = lesson.view ?? lesson.look?.box;
-        n = page.pages[0];
-        if (box && page.pages.length > 1) {
-          const ix = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), page.src).catch(() => null);
-          if (ix) {
-            const sheets = bookSheets(ix.pages.filter((p) => page.pages.includes(p.n)), undefined, page.cut);
-            n = bookPageAt(sheets, (box[1] + box[3]) / 2) ?? n;
-          }
-        }
-      }
-      live.set(key, { thread, image: null, pdf: { book: page.src, page: n, cut: page.cut }, ...(page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
+      live.set(key, { thread, image: null, ...(page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
       continue;
     }
     const pv = await previewOf(ws, tutor, date, thread);

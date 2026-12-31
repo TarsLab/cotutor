@@ -1,6 +1,6 @@
 /**
  * 家长端「设置」(/parent/settings):设一次就不常动的。备份和诊断信息也放这(parent-setup.ts)。课页上老师站哪边(cotutor.json 的 kid.hand)。
- * 两张示意图和孩子首页「我的」里的是同一张(shared/side-art.ts),点一张就存,改的也是同一个设置:哪边改了,另一边都跟着变。
+ * 两张示意图是 shared/side-art.ts,点一张就存。孩子在首页点老师、「站到那边」改的是同一个设置:哪边改了,另一边都跟着变。
  * 孩子端首页的接口带着它(/api/kid/home 的 hand),孩子下次进课页就换过来。
  * 零依赖内联脚本,只走 /api/parent/settings(GET 读,PATCH {kid: {hand}} 改)。
  * 用 String.raw:脚本里的反斜杠原样留着;脚本里不写反引号和 ${。
@@ -60,7 +60,7 @@ ${STAND_CSS}${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8p
     <div class="grp">
       <div class="q" id="hand-q">老师站哪边</div>
       <div class="hands" id="hands" role="radiogroup" aria-labelledby="hand-q"></div>
-      <div class="note">上课的时候,老师的头像贴在这一边,孩子按着他说话,另一边留给写字。用右手写字的孩子,老师站左边顺手。孩子在首页右下角「我的」里也能换。下次进课页就换过来。</div>
+      <div class="note">上课的时候,老师的头像贴在这一边,孩子按着他说话,另一边留给写字。用右手写字的孩子,老师站左边顺手。孩子在首页点老师,也能让他站到另一边。下次进课页就换过来。</div>
     </div>
   </div>
   <div>

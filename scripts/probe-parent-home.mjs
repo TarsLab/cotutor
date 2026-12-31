@@ -131,7 +131,7 @@ try {
   ok('宽屏:两栏,预览在左、按 iPad 横屏的尺寸缩着', await until(`getComputedStyle(document.querySelector('.main')).display === 'grid' && document.querySelector('#pv').getBoundingClientRect().right < document.querySelector('#body').getBoundingClientRect().left && document.querySelector('#pvf').offsetWidth === 1180`));
   // 切到手机的样子:预览按手机的尺寸开,牌竖着叠
   await tap(`document.querySelector('#pvdev button[data-d="phone"]')`);
-  ok('切到手机:预览按手机的尺寸开,页签贴着纸的上沿', await until(`document.querySelector('#pvf').offsetWidth === 390`) && await until(pv(`(() => { const a = [...d.querySelectorAll('#tabs .tab')].map((x) => x.getBoundingClientRect()); const top = d.querySelector('#pages .pc').getBoundingClientRect().top; return a.length === 3 && a.every((r) => Math.abs(r.bottom - top) <= 4) && a[0].left < 60 && a[0].left < a[1].left && a[1].left < a[2].left; })()`)));
+  ok('切到手机:预览按手机的尺寸开,页签一排摆在景上、不出屏', await until(`document.querySelector('#pvf').offsetWidth === 390`) && await until(pv(`(() => { const a = [...d.querySelectorAll('#tabs .tab')].map((x) => x.getBoundingClientRect()); const paper = d.querySelector('.pc.front .home-paper').getBoundingClientRect().top; return a.length === 3 && a.every((r) => r.bottom < paper && Math.abs(r.top - a[0].top) < 1 && r.right <= 390) && a[0].left < a[1].left && a[1].left < a[2].left; })()`)));
   console.log('  ', await shot('parent-home-wide-phone.png'));
   await tap(`document.querySelector('#pvdev button[data-d="tablet"]')`);
   // 拖:按住语文往左拖到第一
@@ -163,7 +163,7 @@ try {
   ok('样子与声音:右栏换成面板;头像一格格(木钉娃娃亮着);声音只两行:苏瑶(女)、龙安灵心(女),各一个「换一个」', await until(`document.querySelectorAll('#body #look .lkopt').length >= 8 && document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '木钉娃娃' && document.querySelectorAll('#look .vcur').length === 2 && document.querySelector('#lk-mouth').textContent.includes('苏瑶') && document.querySelector('#lk-mouth .vface.g-f')?.textContent === '女' && document.querySelector('#lk-card').textContent.includes('龙安灵心') && document.querySelector('#lk-mouth .vchg').textContent.includes('56 个可选') && document.querySelector('#lk-card .vchg').textContent.includes('61 个可选')`));
   console.log('  ', await shot('parent-look-wide.png'));
   await tap(`[...document.querySelectorAll('#look .lkopt')].find((b) => b.getAttribute('aria-label') === '学科字')`);
-  ok('点学科字:那格亮了、写着存好了;cotutor.json 里头像是「语」;预览里语文那张换了', await until(`document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '学科字'`) && cfgNow().tutors['chinese-tutor'].avatar === '语' && await until(pv(`d.querySelector('#tabs .tab[data-tutor="chinese-tutor"] .face')?.textContent.includes('语')`)));
+  ok('点学科字:那格亮了、写着存好了;cotutor.json 里头像是「语」;预览里语文那张换了', await until(`document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '学科字'`) && cfgNow().tutors['chinese-tutor'].avatar === '语' && await until(pv(`d.querySelector('.pc.front .home-who .face')?.textContent.includes('语')`)));
 
   // 说话的声音:弹窗、筛男女与口音、搜、选、用
   const cards = `document.querySelectorAll('#vp .vcard')`;

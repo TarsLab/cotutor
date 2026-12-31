@@ -1,5 +1,5 @@
 /**
- * 孩子首页右下角「我的」(src/app/http/kid-mine.ts、src/ui/kid/mine.ts):能挑的样子随首页下发;换样子、换老师站哪边写进 cotutor.json,家长端跟着变;
+ * 孩子在首页点老师(src/app/http/kid-mine.ts、src/ui/kid/mine.ts):能挑的样子随首页下发;换样子、换老师站哪边写进 cotutor.json,家长端跟着变;
  * 家长自己填的头像换走了还在(avatarOwn),去 figshot 搭之前也记;别的一概不收;设了 PIN 孩子照样能换。页面上的点按走 scripts/probe-home.mjs。
  */
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';

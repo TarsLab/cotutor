@@ -222,7 +222,6 @@ try {
   await leave();
   await page.reload();
   await page.locator('#mine-btn').tap();
-  await page.locator('#mine-to-prefs').tap();
   const pref = page.locator('#mine-prefs [data-pref=directAnswers]');
   await pref.waitFor();
   assert.equal(await pref.getAttribute('aria-checked'), 'false', '使用习惯也显示预览里关掉的选择');

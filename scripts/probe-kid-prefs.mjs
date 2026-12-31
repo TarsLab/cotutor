@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 首页「我的 → 使用习惯」。在临时家庭里点按真按钮，验初值、刷新、转屏、恢复默认，以及老师的样子和站位不受影响。
+ * 首页「我的」里的使用习惯。在临时家庭里点按真按钮，验初值、刷新、转屏、恢复默认，以及老师的样子和站位不受影响。
  * PLAYWRIGHT_CORE=<有 node_modules/playwright-core 的目录> node scripts/probe-kid-prefs.mjs [--browser webkit|chromium] [--out 截图目录]
  */
 import assert from 'node:assert/strict';
@@ -29,7 +29,7 @@ try {
   const errors = [], writes = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', req => { if (req.method() === 'PUT' && req.url().endsWith('/api/kid/mine')) writes.push(req.postData()); });
-  const tap = selector => page.locator(selector).tap();
+  const tap = selector => page.locator(selector).tap(), teacher = '.pc.front .home-who button';
   const shot = async name => { if (out) await page.screenshot({ path: join(out, name + '.png') }); };
   const expectPrefs = async expected => {
     const prefs = await page.locator('#mine-prefs [data-pref]').evaluateAll(rows => Object.fromEntries(rows.map(el => [
@@ -46,8 +46,7 @@ try {
       if (rect.left < -1 || rect.top < -1 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1) bad.push('纸超出屏幕');
       for (const el of slip.querySelectorAll('button, h2, h3, .mine-in, #mine-pref-scroll, .mine-opts')) {
         if (!el.offsetWidth) continue;
-        // 左右站位的选中记号本来就压在按钮右上角。
-        if (!el.hasAttribute('data-hand') && el.scrollWidth > el.clientWidth + 1) bad.push('横向溢出 ' + (el.id || el.textContent));
+        if (el.scrollWidth > el.clientWidth + 1) bad.push('横向溢出 ' + (el.id || el.textContent));
         if (el.matches('button') && (el.offsetWidth < 44 || el.offsetHeight < 44)) bad.push('按键太小 ' + (el.id || el.textContent));
       }
       const scroll = slip.querySelector('#mine-pref-scroll');
@@ -57,16 +56,17 @@ try {
     assert.deepEqual(issues, [], name + ' ' + issues);
   };
   await page.goto(service.base);
-  await tap('#tabs [data-tutor=math-tutor]');
-  await tap('#mine-btn');
-  await layout('mine', 1133, 744);
-  await tap('#mine-who [data-who=chinese-tutor]');
-  for (const selector of ['#mine-faces [data-face="🐼"]', '#mine-side [data-hand=left]']) {
+  // 样子和站哪边点老师改，存到服务端
+  for (const steps of [['#hb-look', '#home-bubble [data-face="🐼"]'], ['#hb-side']]) {
+    await tap(teacher);
     const saved = page.waitForResponse(r => r.url().endsWith('/api/kid/mine') && r.request().method() === 'PUT');
-    await tap(selector);
+    for (const selector of steps) await tap(selector);
     assert.equal((await saved).status(), 200);
+    await page.keyboard.press('Escape');
   }
-  await tap('#mine-to-prefs');
+  await tap('#tabs [data-tutor=math-tutor]');
+  await page.locator('.pc.front[data-tutor=math-tutor]').waitFor();
+  await tap('#mine-btn');
   await expectPrefs(defaults);
   await layout('prefs', 1133, 744);
   for (const [key, value] of Object.entries(changed)) {
@@ -81,12 +81,7 @@ try {
   await layout('prefs-landscape', 1133, 744);
   await expectPrefs({ ...changed, directAnswers: 'true' });
   await tap('[data-pref=directAnswers]');
-  await tap('#mine-back');
-  assert.equal(await page.locator('#mine-who [aria-pressed=true]').getAttribute('data-who'), 'chinese-tutor');
   assert.equal(await page.locator('#tabs .front').getAttribute('data-tutor'), 'math-tutor');
-  await layout('mine-phone', 375, 667);
-  await tap('#mine-to-prefs');
-  await expectPrefs(changed);
   await layout('prefs-phone', 375, 667);
   // 连点同一处不能误恢复。
   const reset = page.locator('#mine-reset');
@@ -104,25 +99,20 @@ try {
   await page.keyboard.press('Escape');
   assert(await page.locator('#mine-reset').isVisible());
   await page.keyboard.press('Escape');
-  assert(await page.locator('#mine-to-prefs').isVisible());
-  await tap('#mine-to-prefs');
-  await tap('#mine-x');
-  await tap('#mine-btn');
-  assert(await page.locator('#mine-to-prefs').isVisible());
+  assert(await page.locator('#mine').isHidden());
   await page.setViewportSize(landscape);
   await page.reload();
   await tap('#mine-btn');
-  await tap('#mine-to-prefs');
   await expectPrefs(changed);
   await tap('#mine-reset');
   await tap('#mine-reset-yes');
   await expectPrefs(defaults);
   await page.reload();
+  await tap('#tabs [data-tutor=chinese-tutor]');
+  await page.locator('.pc.front[data-tutor=chinese-tutor]').waitFor();
+  assert.equal(await page.locator(teacher + ' .face').textContent(), '🐼');
+  assert.equal(await page.locator('body').evaluate(b => b.classList.contains('hand-left')), true);
   await tap('#mine-btn');
-  await tap('#mine-who [data-who=chinese-tutor]');
-  assert.equal(await page.locator('#mine-faces [aria-pressed=true]').getAttribute('data-face'), '🐼');
-  assert.equal(await page.locator('#mine-side [aria-pressed=true]').getAttribute('data-hand'), 'left');
-  await tap('#mine-to-prefs');
   await expectPrefs(defaults);
   assert.equal(writes.length, 2, '习惯仅保存在本机');
   assert.deepEqual(errors, []);

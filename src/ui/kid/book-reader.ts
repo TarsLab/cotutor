@@ -24,14 +24,14 @@ export const READER_CSS = String.raw`
   body.hand-left #local-options::after { rotate:225deg; order:-1; }
   #local-reader button:active { scale:.96; }
   #local-options[aria-expanded=true] { color:var(--bk,var(--accent)); }
-  #stage .book-bubble, #stage #st-pick.book-bubble {
+  :is(#stage,#home) .book-bubble, #stage #st-pick.book-bubble {
     --shift:0px; --anchor:50%; --edge:106px; position:absolute; z-index:5;
     left:calc(env(safe-area-inset-left) + var(--edge)); right:auto; top:var(--anchor);
     translate:0 calc(-50% + var(--shift)); background:#fff; color:#1f1f1f; box-sizing:border-box;
     border:3.5px solid #1f1f1f; border-radius:30px; box-shadow:4px 5px 0 #1f1f1f24;
     transform-origin:0 50%; animation:book-pop .22s ease-out;
   }
-  body.hand-left #stage .book-bubble, body.hand-left #stage #st-pick.book-bubble {
+  body.hand-left :is(#stage,#home) .book-bubble, body.hand-left #stage #st-pick.book-bubble {
     left:auto; right:calc(env(safe-area-inset-right) + var(--edge)); transform-origin:100% 50%;
   }
   .book-bubble > .bubble-tail {
@@ -40,7 +40,7 @@ export const READER_CSS = String.raw`
   }
   body.hand-left .book-bubble > .bubble-tail { right:auto; left:100%; transform:scaleX(-1); }
   @keyframes book-pop { from { transform:scale(.88); } 70% { transform:scale(1.03); } to { transform:scale(1); } }
-  @media (prefers-reduced-motion:reduce) { #stage .book-bubble, #stage #st-pick.book-bubble { animation:none; } }
+  @media (prefers-reduced-motion:reduce) { :is(#stage,#home) .book-bubble, #stage #st-pick.book-bubble { animation:none; } }
   #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av .face { opacity:1; }
   #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av .ring { opacity:0; }
   body.live:not(.gated) #stage.cv:has(.book-bubble:not([hidden])) :is(.vb-say,.vb-think) { display:none !important; }
@@ -49,13 +49,13 @@ export const READER_CSS = String.raw`
     content:attr(data-reader); position:absolute; bottom:-4px; font:400 17px/22px 'CotutorBubble','PingFang SC',sans-serif;
     color:#1f1f1f; white-space:nowrap;
   }
-  #stage .action-bubble {
+  :is(#stage,#home) .action-bubble {
     --size:58px; --icon:28px; --gap:14px; --action-font:22px; --say-font:26px; --rate-font:19px;
     display:flex; flex-direction:column; gap:14px; padding:18px; width:340px;
     max-width:calc(100% - var(--edge) - 10px - env(safe-area-inset-left) - env(safe-area-inset-right));
     font-family:'CotutorBubble','PingFang SC',sans-serif; font-weight:400;
   }
-  #stage .action-bubble[hidden], #stage .action-bubble [hidden] { display:none; }
+  :is(#stage,#home) .action-bubble[hidden], :is(#stage,#home) .action-bubble [hidden] { display:none; }
   .bubble-say { font-size:var(--say-font); line-height:36px; padding:0 4px; overflow-wrap:anywhere; }
   .bubble-say.system { font-family:system-ui,sans-serif; }
   .bubble-row { display:flex; gap:var(--gap); }
@@ -94,8 +94,8 @@ export const READER_CSS = String.raw`
   }
   #reader-speeds button[aria-pressed=true] { color:var(--bk,var(--accent)); background:white; box-shadow:0 1px 6px #0003; }
   @media (width < 600px) {
-    #stage .book-bubble, #stage #st-pick.book-bubble { --edge:98px; }
-    #stage .action-bubble {
+    :is(#stage,#home) .book-bubble, #stage #st-pick.book-bubble { --edge:98px; }
+    :is(#stage,#home) .action-bubble {
       width:280px; padding:15px; --size:52px; --icon:24px; --gap:10px;
       --action-font:20px; --say-font:23px; --rate-font:17px;
     }

@@ -1,5 +1,5 @@
 /**
- * 孩子首页右下角「我的」(src/ui/kid/mine.ts)能改的两样:老师的样子、老师站哪边。别的设置都在家长端。
+ * 孩子在首页点老师(src/ui/kid/home-view.ts 的气泡,存在 mine.ts)能改的两样:老师的样子、老师站哪边。别的设置都在家长端。
  *
  *   PUT  /api/kid/mine         {tutor, avatar}:avatar 是 /api/kid/home 里这位老师 faces 的 value;或 {hand: 'left' | 'right'}
  *   POST /api/kid/mine/build   {tutor}:要去 figshot 给这位老师搭一个。figshot 存盘直接改 avatar,先把家长自己填的那张记下(avatarOwn)

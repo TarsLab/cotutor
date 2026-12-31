@@ -9,7 +9,6 @@ export function buttonWorkbook(act: Pick<Activity, 'params'>, params: Readonly<R
 export interface KidHomeLive {
   thread: string;
   image: string | null;
-  pdf?: { book: string; page: number; cut: number };
   lesson?: string;
 }
 

@@ -547,7 +547,8 @@ export const LANDSCAPE_JS = String.raw`
 
 /** 目录只问首篇，课内只问当前篇。先查安装代是否提供原页动景，孩子按下按钮后再取画和声音。 */
 export const LANDSCAPE_ENTRY_JS = String.raw`
-  let motionOffer = null, motionJump = null;
+  // motionHome = 首页点了这一课的景，进来第一次能放就放
+  let motionOffer = null, motionJump = null, motionHome = false;
   const motionShow = p => {
     if (motionJump && motionJump !== p?.entry) motionJump = null;
     const toc = p?.kind === 'book' && p.title === '目录' && BP.toc?.page.src === p.src ? BP.toc : null;
@@ -564,8 +565,8 @@ export const LANDSCAPE_ENTRY_JS = String.raw`
     if (!url) return;
     api('GET', url).catch(() => null).then(info => {
       if (motionOffer !== offer || LS.l?.at !== p.id) return;
-      const jump = motionJump;
-      motionJump = null;
+      const jump = motionJump || motionHome;
+      motionJump = null; motionHome = false;
       if (!info?.canvas) return;
       motionButton.querySelector('small').textContent = first ? '《' + first.title + '》' : '';
       motionButton.hidden = false;

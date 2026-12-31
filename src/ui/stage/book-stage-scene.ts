@@ -105,7 +105,7 @@ export interface BookStageProps {
   onView?(box: Box, space?: PhotoSpace, page?: string): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
   onShot?(box: Box, image: string, space?: PhotoSpace, page?: string): void;
-  /** 首页半开的内页。课本交窗中央的物理页码，其他页交画好的窗图。 */
+  /** 停在哪一页。课本交窗中央的物理页码(「学到这儿」照它算)，其他页交画好的窗图(练习册在首页半开着露出来)。 */
   onPreview?(preview: StagePreview): void;
   onMaterial?(page: string, revision: string, generation?: string): void;
   onError(message: string): void;

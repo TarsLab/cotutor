@@ -38,7 +38,7 @@ const svg = qrSvg('https://ae86s-Mac.local:5180/') ?? '';
 check('SVG 连静区', svg.includes('viewBox="0 0 37 37"') && svg.includes('<path d="M'));
 check('装不下 → null', qrSvg('u'.repeat(214)) === null);
 check('HTTPS 说证书', qrNotes(true).some((n) => n.includes('证书信任设置')));
-check('HTTP 说 cotutor cert,不说信任', qrNotes(false).some((n) => n.includes('cotutor cert')) && !qrNotes(false).some((n) => n.includes('证书信任设置')));
+check('HTTP 说明自学和语音通话的区别，不催装证书', qrNotes(false).some(n => n.includes('翻书') && n.includes('语音通话')) && !qrNotes(false).some(n => n.includes('证书') || n.includes('cotutor cert')));
 
 // 扫码页
 const info = { name: 'https://ae86s-Mac.local:5180/', ip: 'https://192.168.1.9:5180/', https: true };
@@ -54,7 +54,8 @@ check('没有局域网地址:仍编主机名,不给退路', offline.includes('>h
 const parent = qrPage('t', info, 'name', 'parent');
 check('?to=parent 编家长端,能换回孩子那张', parent.includes('>https://ae86s-Mac.local:5180/parent</p>') && parent.includes(qrSvg('https://ae86s-Mac.local:5180/parent') as string) && parent.includes('家长看') && parent.includes('href="/parent/qr"') && parent.includes('href="/parent/qr?via=ip&to=parent"'));
 check('孩子那张页脚有家长那张;IP 那张换过去仍是 IP', qrPage('t', info).includes('href="/parent/qr?to=parent"') && byIp.includes('href="/parent/qr?via=ip&to=parent"') && !offline.includes('via=ip'));
-check('HTTP 的说明', qrPage('t', { ...info, name: 'http://a.local:80/', https: false }).includes('cotutor cert'));
+check('HTTP 的说明', qrPage('t', { ...info, name: 'http://a.local:80/', https: false }).includes('听已有录音'));
+check('家长码不引导远程传密钥', qrPage('t', { ...info, name: 'http://a.local:80/', https: false }, 'name', 'parent').includes('未加密'));
 check('没有脚本,打印只留卡面', !page.includes('<script') && page.includes('@media print'));
 check('在 /parent 下:页脚带品牌标记(LICENSE 附加条件第 2 条)', page.includes('data-cotutor-brand') && parent.includes('data-cotutor-brand'));
 

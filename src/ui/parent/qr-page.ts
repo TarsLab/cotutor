@@ -65,7 +65,7 @@ ${faviconLinks()}
   <h1>${esc(title)}${to === 'parent' ? '<small>家长看</small>' : ''}</h1>
   <div class="qr">${svg}</div>
   <p class="url">${esc(url)}</p>
-  <ul>${qrNotes(info.https).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+  <ul>${qrNotes(info.https, to === 'parent').map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
   <p class="other">${swap}</p>
   ${other ? `<p class="other">${other}</p>` : ''}
 </main>

@@ -181,7 +181,7 @@ const health = async () => (await route('GET', '/api/health', ctx)).json as { ba
   const view = (await route('GET', '/api/parent/bailian', ctx, undefined, 'local')).json as { ready: boolean; trouble: { kind: string } | null };
   check('家长端百炼接口:带上故障;ready 还是「填过」', view.ready === true && view.trouble?.kind === 'key');
   check('家长端首页:有故障条,带试连', PARENT_HOME_PAGE.includes('id="troublebar"') && PARENT_HOME_PAGE.includes('hh.bailianTrouble'));
-  check('家长端首页:key 或业务空间不对时,表单放最上面、展开(只自动展开一次,家长收起就收起)', PARENT_HOME_PAGE.includes("const blTop = BL.st && (!BL.st.ready || blFix)") && PARENT_HOME_PAGE.includes('!BL.opened'));
+  check('家长端首页:只有密钥或业务空间不对时才自动展开一次，缺 Key 时仍可先用课本', PARENT_HOME_PAGE.includes('blFix ? blEl : null') && PARENT_HOME_PAGE.includes('!BL.opened') && PARENT_HOME_PAGE.includes('仍能翻课本'));
   c.ws.close();
 
   const stillBad = (await route('POST', '/api/parent/bailian/test', ctx, undefined, 'local')).json as { ok: boolean; message: string };

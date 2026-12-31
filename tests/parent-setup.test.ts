@@ -1,5 +1,5 @@
 /**
- * 家长端「还差几步」(src/app/http/parent-setup.ts)、init --grade 自动算学期、cotutor doctor --fix(doctor-fix.ts)。
+ * 家长端自学引导(src/app/http/parent-setup.ts)、init --grade 自动算学期、cotutor doctor --fix(doctor-fix.ts)。
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,21 +49,18 @@ const { recordKidLog } = await import('../src/runtime/journal/kid-log.ts');
   check('再 init 一次:家长写的不动', readFileSync(join(`${root}-vault`, '孩子.md'), 'utf8').includes('2020-09'));
 }
 
-// ---- 还差几步 ----
+// ---- 从空书架到孩子打开 ----
 {
   const { root } = await initWorkspace({ slug: 'setup', name: '小步' });
   const envNoKey = { HOME: home };
-  const ctx = createContext(loadWorkspace(root), { env: envNoKey });
-  type Step = { id: string; done: boolean; required: boolean; title: string; detail: string; commands?: string[]; grades?: boolean };
+  const ctx = createContext(loadWorkspace(root), { env: envNoKey, now: () => new Date(2027, 0, 15) });
+  type Step = import('../src/app/http/parent-setup.ts').SetupStep;
   const steps = async (): Promise<Step[]> => ((await route('GET', '/api/parent/setup', ctx, undefined, 'local')).json as { steps: Step[] }).steps;
   const by = (list: Step[], id: string): Step | undefined => list.find((s) => s.id === id);
-  let s = await steps();
-  check('刚装好:百炼、证书、平板、年级都还没好,都是必需的', ['bailian', 'https', 'tablet', 'semester'].every((id) => by(s, id)?.done === false && by(s, id)?.required === true), JSON.stringify(s.map((x) => [x.id, x.done])));
-  const bookSteps = s.filter(x => x.id.startsWith('book-'));
-  check('铺课本的学科各有一步，点去课本页', bookSteps.length === 2 && bookSteps.every(x => (x as Step & { link?: { href: string } }).link?.href === '/parent/books') && bookSteps.some(x => x.id === 'book-数学'));
-  await route('PATCH', '/api/parent/settings', ctx, { tutors: { 'math-tutor': { tiles: { textbook: false } } } });
-  check('孩子首页关掉课本方砖时不催上传', !by(await steps(), 'book-数学'));
-  check('排得有先后:先填百炼', s[0].id === 'bailian');
+  const s = await steps();
+  check('刚装好只引导年级、一本书、孩子端', s.filter(x => x.required && !x.done).map(x => x.id).join() === 'semester,book,tablet', JSON.stringify(s));
+  check('百炼、证书均为可选项', ['bailian', 'https'].every(id => by(s, id)?.done === false && by(s, id)?.required === false));
+  check('空书架去放书，扫码定位孩子码', by(s, 'book')?.link?.href === '/parent/books' && by(s, 'book')?.link?.text === '去放课本' && by(s, 'tablet')?.link?.href === '#kidqr');
   check('证书:给要跑的命令,按系统带不带 .cmd,有说明的链接', by(s, 'https')?.commands?.includes(cliLine('cotutor cert')) === true && Boolean((by(s, 'https') as Step & { link?: { href: string } }).link?.href.includes('iPad')));
   check('密码是建议,不算必需', by(s, 'pin')?.required === false);
   check('说家长的话:没有 doctor 的字段名', s.every((x) => !/school_start|server\.access|vault\.profile/.test(`${x.title}${x.id === 'sleep' ? '' : x.detail}`)), JSON.stringify(s));
@@ -78,8 +75,37 @@ const { recordKidLog } = await import('../src/runtime/journal/kid-log.ts');
   const again = await route('POST', '/api/parent/setup/grade', ctx, { grade: 5 }, 'local');
   check('已经写了:不覆盖(家长可能手写过)', again.status === 409);
 
+  // 书架只认选书结果，不为检查首页重新解析 PDF。确认版本和文件校验另见 parent-books。
+  const dir = ctx.ws.paths.textbooks, inbox = join(dir, '待整理');
+  const book = async () => by(await steps(), 'book')!;
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, '书.pdf'), '%PDF');
+  const pending = await book();
+  check('仅上传尚未入册，引导回待整理', !pending.done && pending.link?.text === '查看待整理');
+  rmSync(join(inbox, '书.pdf'));
+  const next = '数学三年级下册-人教版.pdf';
+  writeFileSync(join(dir, next), '%PDF');
+  const ready = await book();
+  check('一月只有一科一本下册，孩子能先预习', ready.done && ready.title.includes('数学三年级下册'));
+  const config = (change: object) => route('PATCH', '/api/parent/settings', ctx, { tutors: { 'math-tutor': change } });
+  await config({ tiles: { textbook: false } });
+  const hidden = await book();
+  check('关闭课本时提醒打开入口，不催重新上传', !hidden.done && !hidden.link && hidden.title.includes('入口'));
+  await config({ tiles: { textbook: true }, hidden: true });
+  check('隐藏老师的课本不算在孩子首页', !(await book()).done);
+  await config({ hidden: false });
+  writeFileSync(join(dir, '数学一年级上册-人教版.pdf'), '%PDF');
+  const unchosen = await book();
+  check('当期缺书又有多册时引导去选择', !unchosen.done && unchosen.link?.text === '去选课本');
+  const query = new URLSearchParams({ tutor: 'math-tutor', file: next, on: '1' });
+  const select = await route('PUT', '/api/parent/books/shelf?' + query, ctx, undefined, 'local');
+  check('只把一册摆到孩子首页也算准备好', select.status === 200 && (await book()).done, JSON.stringify(select.json));
+
   await recordKidLog(ctx.ws, { k: 'open', page: 'kid', v: '1', ua: 'iPad', touch: 5, standalone: false, w: 1, h: 1, vw: 1, vh: 1, dpr: 2, lang: 'zh' } as never, { device: 'abc123abc123' }, new Date());
   check('平板连过了:这一步好了', by(await steps(), 'tablet')?.done === true);
+  check('自学完成无需百炼或证书', (await steps()).every(x => !x.required || x.done));
+  ctx.listen = () => ({ name: 'https://kid.local/', ip: null, https: true });
+  check('HTTPS 看正在运行的服务协议', by(await steps(), 'https')?.done === true);
   mkdirSync(join(home, '.config', 'cotutor'), { recursive: true });
   writeFileSync(join(home, '.config', 'cotutor', 'bailian.json'), JSON.stringify({ apiKey: 'sk-0123456789abcdef0123', workspaceId: 'llm-x' }));
   check('填了百炼:这一步好了', by(await steps(), 'bailian')?.done === true);

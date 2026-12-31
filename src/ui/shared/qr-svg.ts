@@ -23,8 +23,9 @@ export function qrSvg(text: string): string | null {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="二维码"><rect width="${n}" height="${n}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
 
-export function qrNotes(https: boolean): string[] {
-  const wifi = 'iPad / iPhone 和这台电脑连同一个 Wi-Fi,用相机扫';
-  if (!https) return [wifi, '现在是 HTTP:能打开页面,按住说话用不了;要用就在电脑上跑 cotutor cert,再重启服务'];
+export function qrNotes(https: boolean, parent = false): string[] {
+  const wifi = '让设备和这台电脑连同一个家庭 Wi-Fi，用相机扫码。';
+  if (!https) return [wifi, parent ? 'HTTP 传输未加密，请在家庭电脑上管理账号和密钥。'
+    : '在可信的家庭网络用 HTTP 就能翻书、听已有录音和做题。平板语音通话另需 HTTPS。'];
   return [wifi, '第一次用的设备先信任根证书:设置 › 通用 › 关于本机 › 证书信任设置(docs/iPad与iPhone.md)', '提示「不安全」:在电脑上重跑 cotutor cert,再重启服务'];
 }

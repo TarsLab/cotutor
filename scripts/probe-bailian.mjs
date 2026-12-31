@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * 百炼没配的手动验收(不进 pnpm test,要本机 Chrome;不连百炼、不花钱):
- * 临时 HOME(没有任何 key)+ HTTP serve → 孩子端提示家长加课本→ 家长「记录」顶上一行叫去「首页」配 →
- * 「首页」右栏最上面是配百炼那块 → 填 Token Plan 的 key 被拒、说为什么 → 在临时 HOME 里写一份 bailian.json(假装配上了)→
+ * 临时 HOME(没有任何 key)+ HTTP serve → 孩子端提示家长加课本→ 家长「记录」可去课本页看练习 →
+ * 家长「首页」选年级，打开可选的 AI 老师 → 填 Token Plan 的 key 被拒、说为什么 → 在临时 HOME 里写一份 bailian.json(假装配上了)→
  * 「首页」那块挪到下面写「配好了 …末四位」→ 开着的孩子端首页几秒内自己亮起来;截图。
  * 「试连通了才存」那一下要真 key,这里不走(tests/bailian.test.ts 用假的试连验过)。
  *
@@ -75,13 +75,17 @@ try {
 
   // ---- 家长「记录」:顶上一行 ----
   await send('Page.navigate', { url: `${base}/parent` });
-  ok('家长「记录」:顶上一行叫去「首页」配', await until(`(() => { const a = document.querySelector('#pnokey'); return a && !a.hidden && a.getAttribute('href') === '/parent/home'; })()`));
+  ok('家长「记录」可以去课本页看练习', await until(`(() => { const a = document.querySelector('#pnokey'); return a && !a.hidden && a.getAttribute('href') === '/parent/books' && a.textContent.includes('练习记录'); })()`));
   console.log('  ', await shot('parent-record-nokey.png'));
 
-  // ---- 家长「首页」:配百炼那块在最上面 ----
+  // ---- 家长「首页」先用课本，按需打开 AI 老师 ----
   await send('Page.navigate', { url: `${base}/parent/home` });
-  ok('家长「首页」:右栏最上面是配百炼那块,写还没配', await until(`(() => { const b = document.querySelector('#bailian'); return b && b.parentElement.firstElementChild === b && b.querySelector('.grp.warn') && b.textContent.includes('还没配'); })()`));
+  ok('家长「首页」先看自学三步，百炼和证书没有展开', await until(`[...document.querySelectorAll('#setupbar .sp')].map(el => el.dataset.step).join() === 'semester,book,tablet' && document.querySelector('#bailian .it')?.textContent.includes('开启 AI 老师') && !document.querySelector('#bl-key') && !document.body.innerText.includes('cotutor cert')`));
   console.log('  ', await shot('parent-home-nokey.png'));
+  await tap(`document.querySelector('#setupbar .gr button:nth-child(2)')`);
+  ok('选好年级引导去放课本', await until(`document.querySelector('#setupbar .next a')?.getAttribute('href') === '/parent/books'`));
+  await tap(`document.querySelector('#bailian .it')`);
+  ok('打开 AI 老师才能填百炼，给出平板语音的可选配置', await until(`document.querySelector('#bl-key') && document.querySelector('#bailian details')?.textContent.includes('cotutor cert')`));
   await typeInto('#bl-key', 'sk-sp-0123456789abcdef0123');
   await typeInto('#bl-ws', 'llm-probe');
   await tap(`document.querySelector('#bailian .go')`);

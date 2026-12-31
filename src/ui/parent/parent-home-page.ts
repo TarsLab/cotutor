@@ -111,7 +111,6 @@ ${BRAND_CSS}
   /* 「装证书」那格的红点:还没有平板连进来过 = 多半还没装,先扫它 */
   .seg > .new::after { content:''; flex:none; width:8px; height:8px; margin-left:6px; border-radius:50%; background:var(--red); }
   .qrurl { font:13px/1.4 ui-monospace,Menlo,monospace; background:#faf9f4; border-radius:8px; padding:8px 10px; overflow-wrap:anywhere; }
-  .qrwarn { font-size:13px; color:var(--accent); line-height:1.5; }
   .gh .x { height:auto; padding:2px 0; font-size:13px; }
   /* 样子与声音:头像一格格点;两种声音各一行(现在用的),「换一个」开弹窗;宽屏在右栏,窄屏整屏 */
   .lk { display:flex; flex-direction:column; gap:16px; }
@@ -199,9 +198,9 @@ ${BRAND_CSS}
     .vpno { flex:1; }
     .vpgo { flex:2; min-height:48px; }
   }
-  /* 百炼没配:孩子那边打不开,这块放在右栏最上面 */
-  .grp.warn { background:#fff3e8; }
-  .grp.warn .it, .grp.warn .box { background:transparent; }
+  #bailian summary { cursor:pointer; font-size:15px; }
+  #bailian summary + div { margin-top:8px; }
+  #setupbar:empty, #troublebar:empty, #updatebar:empty { display:none; }
   .lbl { font-size:13px; color:var(--dim); }
   .err { font-size:14px; color:var(--red); }
   #body > div { display:flex; flex-direction:column; gap:18px; }
@@ -216,16 +215,22 @@ ${BRAND_CSS}
   }
   .upd { position:relative; display:flex; flex-direction:column; gap:6px; margin:0 0 12px; padding:12px 14px; border-radius:14px; background:var(--card); box-shadow:0 0 0 1px var(--line); font-size:15px; }
   .upd.bad { box-shadow:0 0 0 1px var(--accent); }
-  .setup { position:relative; display:flex; flex-direction:column; gap:2px; margin:0 0 12px; padding:12px 14px; border-radius:14px; background:var(--card); box-shadow:0 0 0 1px var(--line); font-size:15px; }
+  .setup { position:relative; display:flex; flex-direction:column; gap:2px; padding:12px 16px; border-radius:14px; background:var(--card); box-shadow:0 0 0 1px var(--line); font-size:15px; }
   .setup > b { padding-right:64px; }
-  .setup .sp { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .setup .sp { display:flex; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .setup .sp:first-of-type { border-top:0; }
   .setup .mk { flex:none; width:20px; text-align:center; color:var(--dim); }
   .setup .sp.on .mk { color:var(--accent); }
   .setup .sp.on b { font-weight:500; color:var(--dim); }
-  .setup .tx { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1; }
+  .setup .tx { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1; overflow-wrap:anywhere; }
+  .setup .open { flex:none; display:inline-flex; align-items:center; min-height:42px; padding:0 14px; border-radius:12px; background:var(--paper); color:var(--accent); text-decoration:none; }
+  .setup .next .open { background:var(--accent); color:white; }
+  @media(max-width:540px) {
+    .setup .sp { flex-wrap:wrap; align-items:flex-start; }
+    .setup .open { margin-left:30px; flex:1 0 calc(100% - 30px); justify-content:center; }
+  }
   .setup small { color:var(--dim); font-size:14px; line-height:1.5; }
-  .setup pre { margin:2px 0 0; padding:10px 12px; border-radius:10px; background:var(--paper); font:13px/1.6 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
+  .setup pre, #bailian pre { margin:2px 0 0; padding:10px 12px; border-radius:10px; background:var(--paper); font:13px/1.6 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
   .setup .gr { display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
   .setup .gr button { min-height:44px; padding:0 12px; border:0; border-radius:10px; background:var(--paper); box-shadow:0 0 0 1px var(--line); color:inherit; font-size:15px; cursor:pointer; }
   .setup .hide { position:absolute; top:6px; right:6px; min-height:44px; padding:0 10px; border:0; background:transparent; color:var(--accent); font-size:15px; cursor:pointer; }
@@ -261,7 +266,7 @@ ${pageDomJs(3200)}
   // 学科色服务端定好随老师下发(src/ui/shared/tutor-color.ts)
   const avatar = (t) => { const el = h('span', { class: 'av', style: 'color:' + t.color }); el.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"></circle></svg>'; const f = h('span', { class: 'face' }); if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) f.append(h('img', { src: '/api/kid/avatar/' + t.name, alt: '' })); else f.textContent = t.avatar || (t.subject || t.display || '?').slice(0, 1); el.append(f); return el; };
   // 方砖在「每天都在」里的那句:点进去老师怎么带(参数都空着,老师先请孩子拍材料)
-  const TILE_NOTE = { learned: '这册课本学到哪道题。得了勋章、交了语文作业，线自己往后走，孩子也能点开改', textbook: '翻开这一科的课本:预习新课、复习学过的都在这里,孩子先说想看哪一课', englishTextbook: '在课本页选好一册英语 PDF，孩子就能点封面翻到一个单元', check: '作业写完拍给老师,一次看一处、改一处', talk: '孩子拍今天学的那页,看着页先跟读,再用英文一问一答' };
+  const TILE_NOTE = { learned: '这册课本学到哪道题。得了勋章、交了语文作业，线自己往后走，孩子也能点开改', textbook: '点封面就能翻开这科的课本，预习或复习。', englishTextbook: '在课本页选好一册英语 PDF，孩子就能点封面翻到一个单元', check: '作业写完拍给老师,一次看一处、改一处', talk: '孩子拍今天学的那页,看着页先跟读,再用英文一问一答' };
   const sw = (on, label, click, disabled) => h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, disabled: disabled || null, on: { click } });
   const md = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
   const WIDE = window.matchMedia('(min-width:1000px)');
@@ -295,7 +300,8 @@ ${pageDomJs(3200)}
   for (const b of document.querySelectorAll('#pvdev button')) b.addEventListener('click', () => { dev = picked = b.dataset.d; try { localStorage.setItem('parent-home-dev', dev); } catch (e) {} fit(); });
   window.addEventListener('resize', fit);
 
-  // ---- 百炼:老师开口靠它,没配孩子那边打不开。一块常驻的元素,重画只挪它的位置,输着的 key 不会被抹掉 ----
+  // ---- 百炼和语音是自选项。输入框常驻，重画不抹掉正在输入的内容 ----
+  let steps = [];
   const BL = { st: null, open: false, opened: false, busy: false, msg: '' };
   const blEl = h('div', { id: 'bailian' });
   // 不用 type=password:Safari 把「只有一个密码框」的表单当注册页,塞自动生成的强密码、或者干脆输不进去(2026-11-10 真机);只在家长自己的电脑上填,存完就清空,不用遮
@@ -303,7 +309,7 @@ ${pageDomJs(3200)}
   const blWs = h('input', { class: 'fld', id: 'bl-ws', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: '如 llm-xxxxxxxx' });
   const blSave = async () => {
     BL.busy = true; BL.msg = ''; blDraw();
-    try { BL.st = await api('PUT', '/api/parent/bailian', { key: blKey.value, workspaceId: blWs.value }); blKey.value = ''; BL.open = false; toast('连上了,存好了。孩子那边几秒内就能用'); BL.busy = false; await load(); pvSync(true); return; }
+    try { BL.st = await api('PUT', '/api/parent/bailian', { key: blKey.value, workspaceId: blWs.value }); blKey.value = ''; BL.open = false; toast('已连上百炼并保存。'); BL.busy = false; await load(); pvSync(true); return; }
     catch (e) { BL.msg = e.message; }
     BL.busy = false; blDraw();
   };
@@ -320,30 +326,48 @@ ${pageDomJs(3200)}
     if (st.ready) rows.push(h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '配好了'), h('small', {}, (st.keyTail ? 'key …' + st.keyTail + ' · 业务空间 ' + st.workspaceId : '测试用的假百炼'))),
       h('button', { type: 'button', class: 'x', disabled: BL.busy || null, on: { click: blTest } }, BL.busy && !BL.open ? '在试…' : '试连'),
       st.canEdit ? h('button', { type: 'button', class: 'x', on: { click: () => { BL.open = !BL.open; BL.msg = ''; blDraw(); } } }, BL.open ? '收起' : '换一把') : null));
-    else rows.push(h('div', { class: 'box' }, h('b', {}, '还没配,孩子那边打不开'), h('div', { class: 'note', style: 'padding:0' }, '老师开口和想讲稿都走百炼,要百炼「按量付费」的 API key(控制台「密钥管理」里创建)和业务空间 id(控制台的业务空间详情里看)。存在这台电脑上,不进孩子的 cotutor 文件夹。')));
-    if (!st.ready || BL.open) {
-      if (!st.canEdit) rows.push(h('div', { class: 'box' }, h('div', { class: 'note', style: 'padding:0' }, '先设家长密码:在电脑上跑 cotutor pin;或者在这台电脑上打开家长端来配。')));
+    else {
+      const ai = steps.find(s => s.id === 'bailian');
+      rows.push(h('button', { type: 'button', class: 'it', 'aria-expanded': String(BL.open), on: { click: () => { BL.open = !BL.open; blDraw(); } } },
+        h('span', { class: 'tx' }, h('b', {}, ai?.title || '开启 AI 老师'), h('small', {}, ai?.detail || '自学课本不需要开启。')),
+        h('span', { class: 'lnk' }, BL.open ? '收起' : '展开')));
+    }
+    if (BL.open) {
+      if (!st.canEdit) rows.push(h('div', { class: 'box' }, h('div', { class: 'note', style: 'padding:0' }, '请在家庭电脑上打开家长端来配置百炼。')));
       else rows.push(h('div', { class: 'box' }, h('label', { class: 'lbl', for: 'bl-key' }, 'API key'), blKey, h('label', { class: 'lbl', for: 'bl-ws' }, '业务空间 id'), blWs,
+        h('small', { class: 'lbl' }, '请用百炼「按量付费」的 API Key 和业务空间 ID，分别在控制台的密钥管理和业务空间详情里查看。保存在这台电脑上。'),
         BL.msg ? h('div', { class: 'err' }, BL.msg) : null,
         h('div', { class: 'btns' }, h('button', { type: 'button', class: 'go', disabled: BL.busy || null, on: { click: blSave } }, BL.busy ? '在试连…' : '试连,通了就存'))));
     }
-    blEl.replaceChildren(h('div', { class: 'gh' }, h('span', {}, '百炼 · 老师开口用的')), h('div', { class: 'grp' + (st.ready ? '' : ' warn') }, ...rows));
+    const tls = steps.find(s => s.id === 'https');
+    if (tls && !tls.done && (BL.open || st.ready)) {
+      rows.push(h('details', { class: 'box' }, h('summary', {}, tls.title),
+        h('div', { class: 'lbl' }, tls.detail, ' ', h('a', { href: tls.link.href, class: 'lnk', target: '_blank', rel: 'noopener' }, tls.link.text)),
+        h('pre', {}, tls.commands.map(c => h('div', {}, c)))));
+    }
+    blEl.replaceChildren(h('div', { class: 'gh' }, st.ready ? 'AI 老师 · 百炼' : '可选功能'), h('div', { class: 'grp' }, ...rows));
   };
 
-  // ---- 扫码打开:孩子的平板一张(孩子端)、家长自己的手机一张(家长端);服务端现画,地址同 /parent/qr。还没有孩子的设备连过就开着,连过收起;家长开合过就记住 ----
+  // 扫码地址由家庭服务按当前协议生成。课本页的 #kidqr 专门打开孩子码，即使家长以前收起过。
   // to 是 null 时第一次画再定(还没有平板连过、有证书 → 先给「装证书」);caName 是「装证书」那张换成电脑名
   const QR = { d: null, ip: false, caName: false, open: null, to: null };
   try { const v = localStorage.getItem('parent-home-qr'); if (v === 'open' || v === 'closed') QR.open = v === 'open'; } catch (e) {}
   const qrEl = h('div', { id: 'kidqr' });
   const qrToggle = (open) => { QR.open = open; try { localStorage.setItem('parent-home-qr', open ? 'open' : 'closed'); } catch (e) {} qrDraw(); };
+  let scanOnLoad = location.hash === '#kidqr';
+  const scan = () => {
+    if (!QR.d?.ready) { toast('暂时读不到孩子端地址，请刷新后再试。'); return; }
+    QR.to = 'kid'; QR.open = true; qrDraw();
+    qrEl.scrollIntoView({ block: 'center' });
+  };
   const qrWhen = (iso) => { const t = new Date(iso); if (Number.isNaN(t.getTime())) return ''; const day = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return (D && day === D.today ? '今天 ' : md(day) + ' ') + t.toTimeString().slice(0, 5); };
   const QR_ICON = '<svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="9" height="9" rx="1.5"></rect><rect x="18" y="3" width="9" height="9" rx="1.5"></rect><rect x="3" y="18" width="9" height="9" rx="1.5"></rect><path d="M18 18h3v3h-3zM24 24h3v3h-3zM24 18h3M18 24v3" stroke-linecap="round"></path></svg>';
   const host = (u) => u.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   const qrDraw = () => {
     const d = QR.d;
     if (!d || !d.ready) { qrEl.replaceChildren(); return; }
-    const open = QR.open === null ? d.devices === 0 : QR.open;
-    const seen = d.devices ? '孩子的平板 ' + d.devices + ' 台连过 · 上次' + qrWhen(d.last) : '还没有平板连过';
+    const open = QR.open === null ? !d.devices && (BL.st?.ready || steps.some(s => s.id === 'book' && s.done)) : QR.open;
+    const seen = d.devices ? '孩子端有 ' + d.devices + ' 台设备连过 · 上次' + qrWhen(d.last) : '还没有平板连过';
     if (!open) {
       qrEl.replaceChildren(h('div', { class: 'grp' }, h('button', { type: 'button', class: 'it', 'aria-expanded': 'false', on: { click: () => qrToggle(true) } },
         h('span', { style: 'flex:none;display:flex', html: QR_ICON }), h('span', { class: 'tx' }, h('b', {}, '扫码打开'), h('small', {}, seen)), h('span', { class: 'lnk', style: 'font-size:14px' }, '展开'))));
@@ -367,43 +391,58 @@ ${pageDomJs(3200)}
       h('div', { class: 'grp' }, h('div', { class: 'box' }, seg,
         h('div', { class: 'qrrow' }, h('div', { class: 'qrimg', html: (useIp ? c.svgIp : c.svg) || '' }),
           h('b', { style: 'font-weight:600' }, kid ? '用孩子平板的相机扫一下' : ca ? '平板第一次用:先扫这张装证书' : '用你自己的手机扫一下'),
-          h('span', { class: 'lbl', style: 'line-height:1.5' }, kid ? '打开的就是孩子的首页。在 Safari 里「添加到主屏幕」,以后点图标就进来。' : ca ? '扫了点「允许」下载描述文件;到「设置」最上面点「已下载描述文件」装上;再到「设置 › 通用 › 关于本机 › 证书信任设置」把开关打开。装好再扫「孩子的平板」那张。每台平板做一次。' : '打开的是家长端:看记录、排首页。也可以添加到主屏幕。')),
+          h('span', { class: 'lbl', style: 'line-height:1.5' }, kid ? '和电脑连同一个家庭 Wi-Fi，扫码打开孩子首页，点课本封面就能翻书。' : ca ? '扫了点「允许」下载描述文件。到「设置」最上面点「已下载描述文件」装上，再到「设置 › 通用 › 关于本机 › 证书信任设置」把开关打开。装好再扫「孩子的平板」那张。每台平板做一次。' : '打开家长端，查看记录、安排孩子的首页。')),
         h('div', { class: 'qrurl' }, useIp ? c.ip : c.url),
-        d.https ? null : h('div', { class: 'qrwarn' }, d.notes[0] || ''),
+        d.https ? null : h('div', { class: 'lbl' }, c.notes[0] || ''),
         h('div', { class: 'row2', style: 'font-size:14px' },
           c.ip ? h('button', { type: 'button', class: 'x', style: 'height:auto;padding:0;font-size:14px;text-align:left', on: { click: flip.click } }, flip.label) : h('span'),
           h('span', { style: 'display:flex;gap:14px;flex:none' },
             h('a', { class: 'lnk kidl', style: 'font-size:14px', href: '/', target: '_blank' }, '孩子端 ↗'),
             ca ? null : h('a', { class: 'lnk', style: 'font-size:14px', href: print, target: '_blank' }, '打印 ›'))))),
-      h('div', { class: 'note' }, d.https ? (d.notes[0] || '') : '', d.devices ? '' : (d.https ? ' ' : '') + '还没有平板连进来过,所以这块先开着;连过以后自动收起。'));
+      h('div', { class: 'note' }, d.https ? (d.notes[0] || '') : '', d.devices ? ' ' + seen : ''));
   };
+
+  // 等第一次扫码时只看设备记录，不重复执行整套安装检查。
+  setInterval(async () => {
+    const d = QR.d;
+    if (document.hidden || !d?.ready || d.devices || !qrEl.querySelector('.qrimg')) return;
+    const fresh = await api('GET', '/api/parent/qr', undefined, { signal: AbortSignal.timeout(4500) }).catch(() => null);
+    if (d !== QR.d || !fresh?.devices) return;
+    QR.d = fresh;
+    steps = steps.map(s => s.id === 'tablet' ? { ...s, done: true } : s);
+    qrDraw(); showSetup();
+  }, 5000);
 
   // 有新版本(服务每天问一次 npm,machine/update.ts):只在家长端说,孩子端不说;点「知道了」这个版本不再提,读不了 localStorage 就每次都说
   const UPGRADE_STEPS = ${JSON.stringify(upgradeSteps())};
-  // 还差几步(parent-setup.ts):第一次打开家长端,告诉家长接下来做什么。必需的都好了就只剩建议,「知道了」以后不再提
-  const showSetup = async () => {
+  // 自学只用年级、一本书和孩子端。机器建议等这几步做好以后再显示。
+  const showSetup = () => {
     const box = $('#setupbar');
-    const d = await api('GET', '/api/parent/setup').catch(() => null);
-    if (!d) { box.replaceChildren(); return; }
+    if (!steps.length) {
+      box.replaceChildren(h('div', { class: 'setup' }, '暂时读不到准备进度。', h('button', { class: 'hide', type: 'button', on: { click: load } }, '重试')));
+      return;
+    }
     let hidden = false;
     try { hidden = localStorage.getItem('cotutor.setupHidden') === '1'; } catch {}
-    const must = d.steps.filter((s) => s.required);
+    const must = steps.filter((s) => s.required);
     const left = must.filter((s) => !s.done);
-    const extra = d.steps.filter((s) => !s.required && !s.done);
+    const extra = steps.filter((s) => !s.required && !s.done && s.id !== 'bailian' && s.id !== 'https');
     if (!left.length && (hidden || !extra.length)) { box.replaceChildren(); return; }
     const pickGrade = async (g) => {
-      try { await api('POST', '/api/parent/setup/grade', { grade: g }); toast('记下了:' + g + ' 年级'); } catch (e) { toast(e.message); }
-      showSetup();
+      for (const b of box.querySelectorAll('.gr button')) b.disabled = true;
+      try { await api('POST', '/api/parent/setup/grade', { grade: g }); toast('记下了，' + g + ' 年级'); } catch (e) { toast(e.message); }
+      await load(); pvSync(true);
     };
-    const row = (s) => h('div', { class: 'sp' + (s.done ? ' on' : '') },
-      h('span', { class: 'mk' }, s.done ? '✓' : '○'),
+    const row = (s, i) => h('div', { class: 'sp' + (s.done ? ' on' : s === left[0] ? ' next' : ''), 'data-step': s.id },
+      h('span', { class: 'mk' }, s.done ? '✓' : s.required ? i + 1 : '○'),
       h('span', { class: 'tx' }, h('b', {}, s.title),
-        s.done ? null : h('small', {}, s.detail, s.link ? ' ' : null, s.link ? h('a', { class: 'lnk', href: s.link.href, target: s.link.href.startsWith('/') ? null : '_blank', rel: 'noopener' }, s.link.text) : null),
+        s.done ? null : h('small', {}, s.detail),
         !s.done && s.commands ? h('pre', {}, s.commands.map((c) => h('div', {}, c))) : null,
-        !s.done && s.grades ? h('span', { class: 'gr' }, [1, 2, 3, 4, 5, 6].map((g) => h('button', { type: 'button', on: { click: () => pickGrade(g) } }, g + ' 年级'))) : null));
+        !s.done && s.grades ? h('span', { class: 'gr' }, [1, 2, 3, 4, 5, 6].map((g) => h('button', { type: 'button', on: { click: () => pickGrade(g) } }, g + ' 年级'))) : null),
+      !s.done && s.link ? h('a', { class: 'open', href: s.link.href, on: s.link.href === '#kidqr' ? { click: e => { e.preventDefault(); scan(); } } : {} }, s.link.text) : null);
     box.replaceChildren(h('div', { class: 'setup' },
-      h('b', {}, left.length ? '还差 ' + left.length + ' 步,孩子就能用了' : '都好了,还有几件可以做的'),
-      ...(left.length ? must.concat(extra) : extra).map(row),
+      h('b', {}, left.length ? '用课本开始自学' : '家庭电脑使用建议'),
+      ...(left.length ? must : extra).map(row),
       left.length ? null : h('button', { type: 'button', class: 'hide', on: { click: () => { try { localStorage.setItem('cotutor.setupHidden', '1'); } catch {} box.replaceChildren(); } } }, '知道了')));
   };
   // 跑起来以后百炼出的问题(欠费、key 失效、连不上,machine/bailian.ts):配好了不等于用得了。试连通了就没了
@@ -413,7 +452,7 @@ ${pageDomJs(3200)}
     if (!t) { box.replaceChildren(); return; }
     box.replaceChildren(h('div', { class: 'upd bad' },
       h('b', {}, t.message),
-      h('span', { class: 'sub' }, t.fix + (t.blocked ? ' 现在孩子那边显示「老师们还没到」。' : '')),
+      h('span', { class: 'sub' }, t.fix + (t.blocked ? ' 孩子仍能翻课本、听已有录音和做题。' : '')),
       t.why ? h('small', { class: 'sub' }, '百炼说:' + t.why) : null,
       h('button', { type: 'button', on: { click: async () => {
         try { const r = await api('POST', '/api/parent/bailian/test'); toast(r.ok ? '通了' : '还是没通:' + r.message); } catch (e) { toast('没试成:' + e.message); }
@@ -436,17 +475,25 @@ ${pageDomJs(3200)}
       h('pre', {}, UPGRADE_STEPS.map((s) => h('div', {}, s))),
       h('button', { type: 'button', on: { click: () => { try { localStorage.setItem('cotutor.updateSeen', latest); } catch {} box.replaceChildren(); } } }, '知道了')));
   };
+  let loading = 0;
   const load = async () => {
+    const id = ++loading;
     showUpdate();
+    try {
+      const [home, st, d, setup] = await Promise.all([
+        api('GET', '/api/parent/home'), api('GET', '/api/parent/bailian').catch(() => null),
+        api('GET', '/api/parent/qr').catch(() => null), api('GET', '/api/parent/setup').catch(() => null),
+      ]);
+      if (id !== loading) return;
+      D = home; BL.st = st; QR.d = d; steps = setup?.steps || [];
+    } catch (e) { toast('读不到:' + e.message); return; }
     showSetup();
-    try { D = await api('GET', '/api/parent/home'); } catch (e) { toast('读不到:' + e.message); return; }
-    BL.st = await api('GET', '/api/parent/bailian').catch(() => null);
-    QR.d = await api('GET', '/api/parent/qr').catch(() => null);
     document.title = D.title + ' · 家长';
     $('#title').textContent = D.title;
     if (!cur || !D.tutors.some((t) => t.name === cur)) { const first = D.tutors.find((t) => !t.hidden) || D.tutors[0]; cur = first && first.name; }
     if (!$('#pvf').getAttribute('src')) $('#pvf').setAttribute('src', '/preview?front=' + encodeURIComponent(cur || ''));
     render();
+    if (scanOnLoad) { scanOnLoad = false; scan(); }
   };
   const save = async (method, path, body, ok) => {
     try { const r = await api(method, path, body); if (ok) toast(ok); return r; }
@@ -515,13 +562,13 @@ ${pageDomJs(3200)}
     // 预览下面可以调整老师顺序
     const under = [h('div', {}, h('div', { class: 'gh' }, h('span', {}, '老师的先后 · 按住左右拖,排第一的在最前')), orderRow())];
     $('#pv-under').replaceChildren(...under);
-    if (!t) { blDraw(); $('#body').replaceChildren(h('div', {}, blEl, h('p', { class: 'note' }, '还没有启用的老师'))); return; }
+    if (!t) { blDraw(); qrDraw(); $('#body').replaceChildren(h('div', {}, qrEl, blEl, h('p', { class: 'note' }, '还没有启用的老师'))); return; }
     const wide = WIDE.matches;
     // 每天都在
     const has = (k) => t.extras.includes(k);
     const daily = [];
     // 方砖:课本、检查作业、口语课,老师家里有那个 activity 文件的才列;关掉就是孩子牌上不出那一块;课本没放课本 PDF 时说去哪下载
-    for (const x of t.tiles || []) daily.push(h('div', { class: 'it', id: 'daily-tile-' + x.id }, h('span', { class: 'tx' }, h('b', {}, x.label), h('small', {}, !x.usable ? '「' + x.label + '」那份 activity 文件写坏了,孩子那边先不出(工作台看)' : (x.usingBook ? '在用《' + x.usingBook + '》。' : '') + (x.noBook || (x.usingBook ? '' : TILE_NOTE[x.id])), x.noBook ? h('a', { href: '/parent/books' }, ' 去传 ›') : null)), sw(x.on, x.label, () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { tiles: { [x.id]: !x.on } } } }))));
+    for (const x of t.tiles || []) daily.push(h('div', { class: 'it', id: 'daily-tile-' + x.id }, h('span', { class: 'tx' }, h('b', {}, x.label), h('small', {}, !x.usable ? '「' + x.label + '」那份 activity 文件写坏了,孩子那边先不出(工作台看)' : (x.usingBook ? '在用《' + x.usingBook + '》。' : '') + (x.noBook || (x.usingBook ? '' : TILE_NOTE[x.id])), x.noBook ? h('a', { href: '/parent/books' }, ' 去课本页 ›') : null)), sw(x.on, x.label, () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { tiles: { [x.id]: !x.on } } } }))));
     // 每本照片册各有一项，点开按天导出 PDF。
     for (const book of t.books) daily.push(h('button', { type: 'button', class: 'it', on: { click: () => exportHomework(t, book) } }, h('span', { class: 'tx' }, h('b', {}, book.title), h('small', {}, book.days.length ? book.days.length + ' 天,最近 ' + book.days[book.days.length - 1].title + ' · 点开导出 PDF' : '孩子拍进这本册的照片会按天攒在这里')), h('span', { class: 'chev', html: CHEV })));
     daily.push(h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', { id: 'daily-dictation' }, '听写'), h('small', {}, t.lang === 'en' ? '打开后有「单词本」，可以拍新词，也可以从拍过的一行再听写。' : '打开后可以选一课或拍照听写。')), sw(has('dictation'), '听写', () => setExtras(t, 'dictation', !has('dictation')))));
@@ -542,14 +589,14 @@ ${pageDomJs(3200)}
     });
     const interval = h('label', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '隔多久算新的一次'), h('small', {}, '同一天里，孩子和老师都停了这么久，再进来就开新话题。开启自动记账时，也按这个时间等。')), hours, '小时');
     const pane = wide && LOOK.open === t.name ? lookPanel() : null;
-    blDraw();
-    qrDraw();
-    // 没配、key 或业务空间不对:要改的就是这一块,放最上面、展开,别让家长往下翻
+    // 只有已经配置的密钥或业务空间出错才把编辑框置顶。
     const blFix = BL.st && BL.st.trouble && (BL.st.trouble.kind === 'key' || BL.st.trouble.kind === 'space');
     if (blFix && BL.st.canEdit && !BL.opened) { BL.opened = true; BL.open = true; }
-    const blTop = BL.st && (!BL.st.ready || blFix);
+    blDraw();
+    qrDraw();
     if (wide) $('#qrtop').replaceChildren(); else $('#qrtop').replaceChildren(qrEl);
-    $('#body').replaceChildren(h('div', {}, blTop ? blEl : null, wide ? qrEl : null, pane, extras, classroom, self, interval, blTop ? null : blEl));
+    $('#body').replaceChildren(h('div', {}, blFix ? blEl : null, wide ? qrEl : null,
+      !blFix && !BL.st?.ready ? blEl : null, pane, extras, classroom, self, interval, !blFix && BL.st?.ready ? blEl : null));
   };
 
   const openSheet = (...kids) => { $('#sheet-in').replaceChildren(...kids); $('#sheet').classList.add('on'); window.scrollTo(0, 0); };
@@ -740,6 +787,7 @@ ${pageDomJs(3200)}
   };
 
   load();
+  window.addEventListener('pageshow', e => { if (e.persisted) load().then(() => pvSync(true)); });
   WIDE.addEventListener('change', () => { if (!picked) dev = WIDE.matches ? 'tablet' : 'phone'; if (D) { closeSheet(); render(); pvSync(); } else fit(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet').classList.contains('on')) load(); });
 })();

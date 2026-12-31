@@ -1,5 +1,5 @@
 /**
- * 家长端「还差几步」、备份、诊断信息。第一次打开家长端,家长要知道接下来做什么,不用开终端跑 doctor。
+ * 家长端首次自学引导、备份和诊断。年级、课本和孩子端分开确认，百炼与平板语音放在可选的 AI 老师设置里。
  *
  *   GET  /api/parent/setup          {steps: [{id, done, required, title, detail, commands?, grades?}]}
  *   POST /api/parent/setup/grade    {grade: 1-6}:档案没写学期时,按年级算出 school_start 写进档案
@@ -7,7 +7,7 @@
  *   GET  /api/parent/backups        {dir, list: [...], commands}(给家长抄的命令,Windows 上带 .cmd)
  *   POST /api/parent/backups        现在备份一份
  *
- * 步骤用 doctor 的结果,不另查一遍;只挑家长要动手的那几项,说家长听得懂的话。别的(activity、技能)doctor --fix 能修,不打扰家长。
+ * 年级和机器设置取 doctor 的结果。课本按孩子首页能点开的封面算，寒假可先放下册，其他科不用等。
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,14 +19,14 @@ import { redactHome } from '../workspace.ts';
 import { BUILD } from '../build.ts';
 import { backupsOf, listBackups, makeBackup } from '../cli/backup.ts';
 import { doctorWorkspace } from '../cli/doctor.ts';
-import { bookNeeds } from '../cli/textbook-inbox.ts';
+import { bookNeeds, inboxNames } from '../cli/textbook-inbox.ts';
 import { buildReport } from '../cli/report.ts';
 import type { AppContext, RouteResult } from './app.ts';
 
 export interface SetupStep {
   id: string;
   done: boolean;
-  /** true = 不做孩子用不了;false = 建议 */
+  /** 首次用课本自学的步骤。其余是可选功能或建议。 */
   required: boolean;
   title: string;
   detail: string;
@@ -37,29 +37,49 @@ export interface SetupStep {
   link?: { href: string; text: string };
 }
 
+async function bookStep(ctx: AppContext, now: Date): Promise<SetupStep> {
+  const needs = await bookNeeds(ctx.ws, now);
+  const step = (done: boolean, title: string, detail: string, text?: string): SetupStep => ({
+    id: 'book', required: true, done, title, detail, ...(text ? { link: { href: '/parent/books', text } } : {}),
+  });
+  const shown = needs.find(t => t.onHome && t.choices.length)?.choices[0];
+  if (shown) return step(true, '《' + shown.file.replace(/\.pdf$/i, '') + '》已在孩子首页', '点封面就能翻书。');
+  if (needs.some(t => t.onHome && t.all.length))
+    return step(false, '选一本放到孩子首页', '已经有课本了。在课本页点「在学这本」或打开「首页摆出来」。', '去选课本');
+  if (needs.some(t => t.all.length))
+    return step(false, '打开课本入口', '课本已经放好了。请在下方选中对应的老师，打开「在孩子的首页上」和课本开关。');
+  if ((await inboxNames(ctx.ws)).length)
+    return step(false, '确认课本版本', '上传的 PDF 还在「待整理」。请到课本页核对版本，放好后再给孩子打开。', '查看待整理');
+  return step(false, '放一本课本', '请准备孩子使用的课本 PDF。寒假想预习，可以先放下册。', '去放课本');
+}
+
 export async function setupSteps(ctx: AppContext): Promise<SetupStep[]> {
-  const doc = await doctorWorkspace(ctx.ws.root, { probeEnv: true, firewall: false, now: ctx.now() });
+  const now = ctx.now();
+  const [doc, book, devices] = await Promise.all([
+    doctorWorkspace(ctx.ws.root, { probeEnv: true, firewall: false, now }), bookStep(ctx, now), readDevices(ctx.ws),
+  ]);
   const by = (name: string) => doc.checks.find((c) => c.name === name);
-  const devices = Object.keys(await readDevices(ctx.ws)).length;
   const https = Boolean(ctx.listen?.().https);
   const certOnDisk = by('https')?.ok === true;
   const profile = by('vault.profile');
   const steps: SetupStep[] = [
-    { id: 'bailian', done: ctx.bailian.status().ready, required: true, title: '填百炼的 key', detail: '老师开口和写讲稿都靠它。在这一页下面「百炼」那块填,保存前会先试连。' },
     {
-      id: 'https', done: https, required: true, title: '给平板签证书', detail: '平板上按住说话要 HTTPS。证书要在这台电脑上签一次,根证书还要装到平板上。',
+      id: 'semester', done: !!profile?.ok, required: true, title: '选择孩子现在的年级',
+      detail: '按学期选课本，换学期时会自动换册。', grades: !profile?.ok,
+    },
+    book,
+    {
+      id: 'tablet', done: Object.keys(devices).length > 0, required: true, title: '打开孩子端',
+      detail: '平板和电脑连同一个家庭 Wi-Fi，用平板相机扫码。', link: { href: '#kidqr', text: '查看二维码' },
+    },
+    { id: 'bailian', done: ctx.bailian.status().ready, required: false, title: '开启 AI 老师', detail: '老师对话、识图和合成新语音需要百炼。' },
+    {
+      id: 'https', done: https, required: false, title: '在平板上和老师说话',
+      detail: '平板语音通话需要 HTTPS。' + (certOnDisk ? '电脑上已有证书，请重启服务。' : '请在家庭电脑上签证书并重启服务。') + '再按说明让平板信任根证书。',
       link: { href: 'https://github.com/TarsLab/cotutor/blob/main/docs/iPad与iPhone.md', text: '一步步的说明' },
       commands: (certOnDisk ? ['cotutor service restart'] : ['cotutor cert', 'cotutor service restart']).map((c) => cliLine(c)),
     },
-    { id: 'tablet', done: devices > 0, required: true, title: '让孩子的平板连上', detail: '用平板的相机扫这一页上「扫码打开」的那张码。' },
   ];
-  if (profile) steps.push({ id: 'semester', done: profile.ok, required: true, title: '告诉老师孩子几年级', detail: profile.ok ? profile.detail : '老师要知道现在是几年级哪个学期,才讲得对。', grades: !profile.ok });
-  for (const n of await bookNeeds(ctx.ws, ctx.now())) {
-    if (!n.onHome || n.optionalBook || n.books.length || steps.some((s) => s.id === 'book-' + n.subject)) continue;
-    steps.push({ id: 'book-' + n.subject, done: false, required: true, title: '传这学期的' + (n.subject ?? '') + '课本',
-      detail: n.active ? '现在用的是《' + n.active.replace(/\.pdf$/i, '') + '》。' : '放好以后，孩子就能跟老师翻课本。',
-      link: { href: '/parent/books', text: '去传 ›' } });
-  }
   const access = by('server.access');
   if (access) steps.push({ id: 'pin', done: access.ok, required: false, title: '给家长端设个密码', detail: '现在连上家里网络的设备都能打开家长端。家长在旁边可以不设。', commands: [cliLine('cotutor pin')] });
   const sleep = by('mac.sleep') ?? by('windows.sleep');

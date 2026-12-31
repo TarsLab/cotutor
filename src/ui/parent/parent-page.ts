@@ -193,7 +193,7 @@ ${REEL_DOCK_CSS}
     <a class="devl" href="/dev" target="_blank" title="工作台:细调 activity(新窗口)">工作台<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 2h6v6"/><path d="M10 2 3 9"/></svg></a>
     <nav id="ptabs" class="ptabs"><a href="/parent/home">首页</a><a class="on" href="/parent">记录</a><a href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav>
   </div>
-  <a id="pnokey" href="/parent/home" hidden>孩子那边现在打不开:还没配百炼的 key。去「首页」配好就能用 ›</a>
+  <a id="pnokey" href="/parent/books" hidden>孩子自己翻课本、做题不会生成对话记录。去课本页查看练习记录 ›</a>
   <div id="pweek"></div>
   <div id="pcols"><div id="ptl"></div><aside id="pday" aria-label="这一天老师跟你说的"></aside></div>
   <p id="rest">老师们休息中</p>

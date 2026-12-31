@@ -36,9 +36,17 @@ for (const [what, word] of [['开机密码那步', 'mkcert -install'], ['百炼'
 }
 check('提醒家长:key 填在页面上,不贴进对话', doc.includes('不要贴到对话里'));
 
-// ---- 家长端最后再开:第 6 步切到 HTTPS 后,第 4 步开的 http 页面打不开 ----
+// ---- 家长端最后再开:第 6 步如果切到 HTTPS,第 4 步开的 http 页面打不开 ----
 check('第 4 步带 --no-open', doc.slice(doc.indexOf('## 4.'), doc.indexOf('## 5.')).includes('cotutor service install --no-open'));
 check('第 7 步再开', doc.slice(doc.indexOf('## 7.')).includes('跑 `cotutor open`'));
+
+const normal = doc.slice(doc.indexOf('## 5.'), doc.indexOf('## 6.'));
+check('普通体检区分未启用的能力和必需项，另列实时检查', ['inactive: true', 'required: true', 'cotutor doctor --live'].every(x => normal.includes(x)));
+check('平板自学跳过签证书', doc.slice(doc.indexOf('## 6.'), doc.indexOf('## 7.')).includes('默认跳到第 7 步'));
+for (const f of ['INSTALL.md', 'README.md']) {
+  const text = read(f);
+  check(f + ' 从自备原件到扫码，不要求先配 Key', ['确认入册', '摆到孩子首页', '回首页扫码', '开启 AI 老师'].every(x => text.includes(x)) && !text.includes('老师们还没到'));
+}
 
 // ---- Windows 上照做会出错的两处(2026-11-07 真机):脚本策略、cmd.exe 不认 $HOME ----
 check('说了 PowerShell 禁止运行脚本时用 .cmd,不改策略', doc.includes('`npm.cmd`') && doc.includes('`cotutor.cmd`') && doc.includes('不要改执行策略'));

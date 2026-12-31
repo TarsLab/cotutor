@@ -45,7 +45,7 @@ export interface ParentHomeTutor {
   extrasSet: string[] | null;
   /**
    * 常驻的方砖(HOME_TILES 的先后):家里有那个 activity 文件的才列;on = 没关掉,usable = 文件检查过得去(写坏了孩子端不出);
-   * noBook = 铺课本的那块 vault 里还没有这一科的课本 PDF(孩子端不出),提醒家长传当期课本；usingBook 是孩子实际在用的那本
+   * noBook = 这科还没放书或没有选出可见的册。usingBook 是孩子实际在用的那本，允许提前选下册。
    */
   tiles: { id: HomeSwitchId; label: string; on: boolean; usable: boolean; noBook?: string; usingBook?: string }[];
   /** 每本照片册有哪几天、每天几张，供家长选择日期导出 PDF。 */
@@ -78,8 +78,8 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
       const act = await usableActivity(ctx.ws, name, t.activity);
       const need = act?.base === 'textbook' ? needs.find((n) => n.tutor === name) : null;
       let noBook: string | null = null;
-      if (need && !need.books.length && !need.optionalBook) noBook = noBookNote(need.subject);
-      if (need?.optionalBook && !need.all.length) noBook = '放好英语 PDF 后，孩子就能从这里翻书。';
+      if (need && !need.choices.length) noBook = need.all.length ? '请先选一本放在孩子首页。'
+        : need.optionalBook ? '放好英语 PDF 后，孩子就能从这里翻书。' : noBookNote(need.subject);
       out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}), ...(need?.active ? { usingBook: need.active.replace(/\.pdf$/i, '') } : {}) });
     }
     if (await learnedBook(ctx.ws, name, ctx.now())) out.push({ id: 'learned', label: '学到这儿', on: on.includes('learned'), usable: true });
@@ -132,7 +132,7 @@ async function kidQr(ctx: AppContext): Promise<Record<string, unknown>> {
   const ca = info.https && (await rootCaFile()) ? { url: caUrl(info.name), ip: info.ip ? caUrl(info.ip) : null } : null;
   return {
     ready: true, https: info.https, url: info.name, svg: qrSvg(info.name), ip: info.ip, svgIp: info.ip ? qrSvg(info.ip) : null,
-    parent: { ...parent, svg: qrSvg(parent.url), svgIp: parent.ip ? qrSvg(parent.ip) : null },
+    parent: { ...parent, svg: qrSvg(parent.url), svgIp: parent.ip ? qrSvg(parent.ip) : null, notes: qrNotes(info.https, true).slice(1) },
     ca: ca ? { ...ca, svg: qrSvg(ca.url), svgIp: ca.ip ? qrSvg(ca.ip) : null } : null,
     notes: qrNotes(info.https).slice(1), devices: devices.length, last,
   };

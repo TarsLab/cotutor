@@ -114,7 +114,7 @@ const ix = bookIndexOf();
   check('还没放课本:语文、数学的牌上都不出「课本」,点了 400', h.pages.filter((c) => c.tutor === T || c.tutor === 'math-tutor').every((c) => !c.tiles?.some((x) => x.id === 'textbook')) && (await kidSend(ctx, T, { text: '', via: { button: 'textbook' } })).status === 400, JSON.stringify(h.pages.map((c) => c.tiles)));
   const parentTile = ((await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; tiles: { id: string; noBook?: string }[] }[] }).tutors.find((t) => t.name === T)?.tiles.find((x) => x.id === 'textbook');
   const parentPage = (await route('GET', '/parent/home', ctx)).html ?? '';
-  check('家长端的课本方砖提示缺本科教材，有上传入口', Boolean(parentTile?.noBook?.includes('这学期的语文课本')) && parentPage.includes("href: '/parent/books'") && parentPage.includes('去传 ›'), JSON.stringify(parentTile));
+  check('家长端缺书的方砖能去课本页上传或选册', Boolean(parentTile?.noBook?.includes('这学期的语文课本')) && parentPage.includes("href: '/parent/books'") && parentPage.includes('去课本页 ›'), JSON.stringify(parentTile));
 
   // 话题里课本不在了(终端 send、进来以后家长挪走了):老师的底说没有,家长端记一行
   const none = await ctx.runner.send(T, { from: 'kid', text: '我想看课本', newThread: true, activity: { name: '课本', params: {} } });

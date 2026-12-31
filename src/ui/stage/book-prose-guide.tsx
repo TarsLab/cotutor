@@ -23,6 +23,7 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
   const [index, setIndex] = useState(from);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
+  const [missing, setMissing] = useState(-1);
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const step = steps[index];
   const at = prose.boards.findIndex(b => b.steps.includes(step)), board = prose.boards[at];
@@ -40,13 +41,15 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
   const say = () => {
     if (said.current === index) return;
     said.current = index;
-    void voice.speak(step.say).then(() => { if (alive.current) setSpoken(index); });
+    void voice.speak(step.say, skipBeat => { setMissing(index); skipBeat(); })
+      .then(() => { if (alive.current) setSpoken(index); });
   };
   const settled = acted === index && spoken === index && !paused;
   const last = step === board.steps.at(-1), final = index === steps.length - 1;
+  const caption = settled && missing === index;
   useLayoutEffect(() => {
-    if (settled && !last) return voice.after(PAUSE, () => setIndex(index + 1));
-  }, [settled, last, index, voice]);
+    if (settled && !last && !caption) return voice.after(PAUSE, () => setIndex(index + 1));
+  }, [settled, last, caption, index, voice]);
   // 写在纸上的题讲完停在末页，下次从头讲。口头题接着交给孩子。
   useEffect(() => { if (settled && final && !call.current.onEnd) call.current.onStep(''); }, [settled, final]);
 
@@ -65,8 +68,11 @@ export function ProseGuide({ id, prose, hanzi, voice, clips, from, heading, onSt
   return <section className="bk-page-guide bk-answer-paper bk-prose" data-roll data-map={!!prose.map || undefined} data-paused={paused}
     data-step={step.id} data-done={acted === index || undefined} aria-label="跟老师做"
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()} {...held}>
-    <div className="bk-roll-heading">{heading}</div>
-    <GuideRoll current={at} voice={voice} past={past} onReview={() => {}} ready={settled && last} onNext={next}
+    <div className="bk-roll-heading">{caption
+      ? <><span role="status" className="bk-prose-caption">{step.say}</span>
+        <button type="button" className="bk-prose-continue" onClick={next ?? onClose}>{final ? onEnd ? '自己说' : '回课本' : '继续'}</button></>
+      : heading}</div>
+    <GuideRoll current={at} voice={voice} past={past} onReview={() => {}} ready={settled && last && !caption} onNext={next}
       overview={prose.map && <ProseMap views={prose.map} scene={{ done, now: step.id, at: 0 }} parts={prose.parts} hanzi={hanzi}/>}>
       <ProseBoard key={at} views={board} step={step} done={done} acted={acted === index} told={acted === index && spoken === index} paused={paused} parts={prose.parts} hanzi={hanzi}
         label={step.say} onMotion={say} onDone={() => { setActed(index); say(); }}/>

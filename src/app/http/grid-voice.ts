@@ -3,7 +3,7 @@
  * GET /api/kid/textbook/grid-voice?tutor&zone&start&peek=1&b&generation 只读本问观察句的随包录音。
  * GET /api/kid/textbook/grid-voice?tutor&feedback 取刚刚交卷时老师选中的一句，不能按题号遍历讲评。
  * 有逐句录音的题只读本机，旧题与课本点读共用老师的配音和家庭缓存，不让孩子端另传文本、音色。
- * 缓存键包含音色，页面地址不含音色，换老师声音后浏览器必须回家庭服务重取。
+ * 缓存键包含音色，页面地址不含音色，换老师声音后浏览器必须回家庭服务重取。加 cached=1 只查本机，缺音回 204。
  */
 import { enabledBookFiles } from '../textbook-shelf.ts';
 import { randomUUID } from 'node:crypto';
@@ -37,7 +37,7 @@ export function feedbackLine(ws: Workspace, tutor: string, id: string) {
 }
 
 async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
-  if (q.has('feedback')) return q.size === 2 ? feedbackLine(ws, tutor, q.get('feedback')!) : undefined;
+  if (q.has('feedback')) return q.size === (q.has('cached') ? 3 : 2) ? feedbackLine(ws, tutor, q.get('feedback')!) : undefined;
   const start = q.get('start') ?? '', cue = q.get('cue') ?? '';
   const peek = q.has('peek');
   if (!/^\d+$/.test(start)) return;
@@ -77,7 +77,10 @@ export async function gridVoice(ws: Workspace, q: URLSearchParams, ctx?: AppCont
     ? { status: 200, body: text.clip.data, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
   const voice = cardVoice(ws.config.tutors, id);
-  const result = voice && await synthesize({ text, voice }, { ...(ctx ? speechOptions(ctx, voice) : { cacheDir: ws.dirs.tts }), timeoutMs: 8000 });
+  const cached = q.get('cached') === '1';
+  const result = voice && await synthesize({ text, voice }, {
+    ...(ctx ? speechOptions(ctx, voice, cached) : { cacheDir: ws.dirs.tts, cacheOnly: cached }), timeoutMs: 8000,
+  });
   return result && result.file
     ? { status: 200, file: result.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };

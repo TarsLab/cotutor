@@ -35,6 +35,7 @@ const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { readManifest, writeManifest } = await import('../src/app/cli/shipped.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
+const { gradeAudioState } = await import('../src/app/member/grade-audio.ts');
 const fake = await startFakeTts({ mp3: original });
 try {
   process.env.COTUTOR_TTS_ENDPOINT = fake.url;
@@ -95,6 +96,7 @@ try {
   const first = partial.manifest.items[0];
   await writeFile(join(partial.dir, first.sha256 + '.mp3'), frames(25, 7));
   assert.equal((await read({ item: '0', cached: '1' })).status, 404, '同长损坏的包内录音不能作为已审项');
+  assert.equal((await gradeAudioState(ws, digest(pdf)))?.damaged, true);
   for (const mismatch of [
     { bookSha256: digest('另一本书') }, { voice: voice + '-other' },
     { items: [{ ...first, py: 'jiao1' }] },
@@ -106,6 +108,7 @@ try {
   await install([reviewed]);
   assert.equal((await read({ unit: '0', item: '0', cached: '1' })).status, 404, '另一课的「教」不能借用');
   assert.equal((await read({ cached: '1' })).status, 404, '未审齐且未预制时不能以一字冒充整组');
+  assert.equal((await gradeAudioState(ws, digest(pdf)))?.damaged, undefined, '未收录不是损坏，换包后不沿用旧提示');
   assert.equal((await read({ item: '1', cached: '1' })).status, 404);
   assert.deepEqual((await read({ item: '0', cached: '1' })).json, { audio: id(reviewed), times: [[0]], end: reviewed.length / 20 });
   assert.deepEqual(await readFile((await read({ item: '0', audio: '1' })).file!), reviewed);
@@ -195,6 +198,15 @@ try {
   const local = createContext(ws, { env: { HOME: home } });
   assert.equal(local.bailian.status().ready, false);
   assert.deepEqual(await readFile((await listen({ audio: '1' }, local)).file!), long, '没有百炼和测试配音服务也能取已审录音');
+  assert.equal((await listen({ audio: '1' }, local)).cacheControl, 'no-store');
+  assert.equal((await tap()).cacheControl, 'no-store');
+  const settings = join(root, 'cotutor.json'), originalConfig = await readFile(settings, 'utf8');
+  const changed = JSON.parse(originalConfig);
+  changed.tutors[tutor].voice = 'other-local-voice';
+  await writeFile(settings, JSON.stringify(changed));
+  assert.equal((await listen({}, local)).status, 404, '没有相应音色的录音不能套用已审版本');
+  await writeFile(settings, originalConfig);
+  assert.equal((await listen({}, local)).status, 200);
   assert.equal((await listen({ unit: '1' }, local)).status, 404, '本地没有该段时只报缺音');
   assert.deepEqual((await listen()).json, { audio: id(long), times, end: 16800 }, '旧包没有翻页点时保持原响应');
   assert.deepEqual(await readFile((await listen({ audio: '1' })).file!), long);
@@ -206,12 +218,17 @@ try {
   assert.equal(parse([{ ...spoken, times: [[9], [8]] }]), false);
   await rm(join(installed.dir, digest(short) + '.mp3'));
   assert.equal((await tap()).status, 404, '已审点读损坏不能取旧缓存');
+  assert.equal((await gradeAudioState(ws, digest(pdf)))?.damaged, true);
+  const detail = await route('GET', '/api/parent/books/result?file=' + encodeURIComponent(index.file), local);
+  assert.equal((detail.json as { gradeAudio: { damaged: boolean } }).gradeAudio.damaged, true, '课本详情提示家长修复');
+  assert.equal((await listen({}, local)).status, 200, '一段损坏不影响其他录音');
   await rm(join(installed.dir, digest(long) + '.mp3'));
   assert.equal((await listen({ cached: '0' })).status, 404);
   const wrong = await install([long], { items: [{ ...spoken, times: [[0, 16800]] }] });
   await assert.rejects(readAudioPack(wrong.dir, 2), /时间轴/);
   await install([long], { items: [{ ...spoken, times: [[0]] }] });
   assert.equal((await listen({ cached: '0' })).status, 404, '不允许错行高亮');
+  assert.equal((await gradeAudioState(ws, digest(pdf)))?.damaged, true);
   const oversize = await install([long, long], { items: [spoken, { ...first, sha256: digest(long) }] });
   await assert.rejects(readAudioPack(oversize.dir, 2), /大小/);
 

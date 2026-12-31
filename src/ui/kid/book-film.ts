@@ -108,7 +108,7 @@ export const FILM_JS = String.raw`
     const current = film;
     filmUnload();
     filmCaption('暂停');
-    const ctx = interactive && liveCtxEnsure();
+    const ctx = interactive && bookAudioContext();
     filmSwitch.hidden = !current.urls.canvas;
     if (ctx) {
       filmSwitch.textContent = '看影片';

@@ -19,7 +19,8 @@ function fixture(page: PageSource = book, reel = false) {
   return new Function('lessonPage', 'lessonStep', 'initial', 'REEL', `
     const noop = () => {}, TRIAL = false, PREVIEW = false;
     const S = { stage:{ id:'stage' }, thread:'0800-1', date:'2026-12-30', tutor:{ name:'老师' } };
-    const BP = { base:'textbook' }, RD = { rate:1 }, ZR = {};
+    const BP = { base:'textbook', synthesize:false, vision:false }, RD = { rate:1 }, ZR = {};
+    const deviceMedia = () => ({ capture:false });
     const LV = { on: true, model: { status:'idle' } }, dispatches = [], controls = [];
     const liveDispatch = e => dispatches.push(e.type), cvGhost = noop, syncSquareVoice = noop;
     let focused = false;
@@ -47,7 +48,7 @@ function fixture(page: PageSource = book, reel = false) {
     LV: { on: boolean; model: { status: string } };
     controls: boolean[];
     dispatches: string[];
-    sent: { type: string; lesson: Lesson; readonly: boolean; read?: { reader: { preview: number } } }[];
+    sent: { type: string; lesson: Lesson; readonly: boolean; gridSession?: { oral: boolean; vision: boolean; synthesize: boolean }; read?: { reader: { preview: number } } }[];
     recorded: Lesson[];
     board: { k: string; base: string; thread: string; box?: Box; image?: string }[];
     timers: Map<() => void, number>;
@@ -58,6 +59,9 @@ function fixture(page: PageSource = book, reel = false) {
 }
 
 const ui = fixture();
+assert.equal(ui.sent[0].gridSession?.oral, false, '没有麦克风时不要求口述给老师');
+assert.equal(ui.sent[0].gridSession?.vision, false);
+assert.equal(ui.sent[0].gridSession?.synthesize, false);
 for (const box of [first, last]) ui.receive({ type: 'view', page: book.id, box });
 assert.deepEqual(ui.LS.readWindow, last);
 assert.deepEqual(ui.LS.l.view, last);

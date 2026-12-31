@@ -128,7 +128,11 @@ try {
   assert.equal((await call('POST', o)).status, 400);
 
   // 配音只按编号取，念哪一句由服务端定
+  const beforeVoice = tts.requests.length;
+  assert.equal((await call('GET', { ...w, line: 'trace', cached: '1' }, undefined, true)).status, 204);
+  assert.equal(tts.requests.length, beforeVoice, '即使能合成，探测跟学配音也只查本地');
   assert.equal((await call('GET', { ...w, line: 'trace' }, undefined, true)).status, 200);
+  assert.equal((await call('GET', { ...w, line: 'trace', cached: '1' }, undefined, true)).status, 200);
   assert.equal(tts.requests.at(-1)!.text, '上面是口。');
   assert.match(JSON.stringify(tts.requests.at(-1)!.pronunciation), /kou3/);
   for (const [line, say] of [['ask', '按住我，说给我听。'], ['bird', '喜鹊']]) {

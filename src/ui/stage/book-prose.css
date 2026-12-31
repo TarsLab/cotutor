@@ -27,6 +27,11 @@
 }
 .bk-prose-hand[data-tap] { touch-action:manipulation; cursor:pointer; border-radius:50%; }
 .bk-prose-cue { pointer-events:none; }
+.bk-prose-caption { max-height:30vh; overflow:auto; touch-action:pan-y; text-align:start; padding-block:6px; }
+.bk-prose-continue {
+  flex:none; border:none; border-radius:2em; background:#087a74; color:#fff; font:inherit;
+  font-size:clamp(16px,2vw,21px); padding:.45em .9em; min-height:44px; cursor:pointer; touch-action:manipulation;
+}
 
 /* 答卷：题面靠上，讲评紧接在下面 */
 .bk-prose-room { min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; overflow:hidden; }

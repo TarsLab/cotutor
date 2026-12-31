@@ -594,9 +594,9 @@ function resultPage(b) {
   );
   els.push(facts);
   if (b.gradeAudio) {
-    const { revision, count } = b.gradeAudio;
-    const state = revision ? '第 ' + revision + ' 版 · ' + count + ' 处' : '未安装';
-    const label = revision ? '从会员同步' : '从会员下载';
+    const { revision, count, damaged, otherVoice, unavailable } = b.gradeAudio;
+    const state = otherVoice ? '音色已变' : revision ? '第 ' + revision + ' 版 · ' + count + ' 处' : '未安装';
+    const label = damaged ? '从会员修复' : revision ? '从会员同步' : '从会员下载';
     const sync = btn(label, async () => {
       sync.disabled = true;
       sync.textContent = '正在同步…';
@@ -612,8 +612,12 @@ function resultPage(b) {
         sync.textContent = label;
       }
     });
-    els.push(block('card', fileLine('已审配音　' + state,
-      '已审字词可离线点读。同步时只发送年级、教材指纹和音色指纹，补齐缺失或有变化的录音。', sync)));
+    const hint = damaged
+      ? '这册有录音缺失或损坏，已停用受影响的部分。' + (unavailable ? '请恢复备份或请助手检查教学包。' : '请同步修复后再听。')
+      : otherVoice ? '已装录音与老师当前的点读声音不匹配。' + (unavailable ? '换回原来的声音就能使用这份录音。' : '可以换回原来的声音，或下载当前声音的录音。')
+      : (revision ? '' : '安装后，') + '已收录的课文和字词可以离线听。';
+    els.push(block(damaged ? 'card warn' : 'card', fileLine('已审配音　' + state,
+      hint + (unavailable ? '' : '同步时只发送年级、教材指纹和音色指纹。'), unavailable ? null : sync)));
   }
   const rows = [
     fileLine(
@@ -652,7 +656,7 @@ function resultPage(b) {
       await refresh();
     } catch (e) { packError(e); }
   };
-  rows.push(fileLine('按 PDF 指纹查找分块包', (b.gradeAudio ? '从会员获取时也会同步已审配音。' : '只发送原件指纹和兼容版本。') + '手改过的分块可在课本中心对照更新。',
+  rows.push(fileLine('按 PDF 指纹查找分块包', (b.gradeAudio && !b.gradeAudio.unavailable ? '从会员获取时也会同步已审配音。' : '只发送原件指纹和兼容版本。') + '手改过的分块可在课本中心对照更新。',
     block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
   if (b.rollback) {
     const {source,token,revision} = b.rollback;

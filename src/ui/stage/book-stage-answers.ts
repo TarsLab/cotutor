@@ -84,10 +84,10 @@ export function useBookAnswers({
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
     const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined,
-      voicePath);
+      voicePath, gridSession?.synthesize);
     setVoice(player);
     return () => player.dispose();
-  }, [squareTutor, voicePath, geoKey, generation]);
+  }, [squareTutor, voicePath, geoKey, generation, gridSession?.synthesize]);
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
   const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, generation, page?.kid);
   const groupEl = useRef<HTMLDivElement>(null);

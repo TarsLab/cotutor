@@ -18,7 +18,8 @@
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
- *   点读、朗读可带 cached=1 只查已审录音与本机的精确缓存，未命中不合成。语文三表整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
+ *   点读、朗读和照片朗读可带 cached=1 只查已审录音与本机的精确缓存，未命中不合成。语文三表整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
+ *   原页取音地址没有音色和录音版本，浏览器每次回来取。按编号访问的 /api/kid/reading/<id>.mp3 仍可缓存。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
@@ -1392,7 +1393,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           const table = await tableReading(ws, book.index.sha256, part, voice, selected, cached, speechOptions(ctx, voice, cached));
           if (table === null) return { status: 404, json: { error: cached ? 'not_cached' : 'no_audio' } };
           if (table) return q.get('audio') === '1'
-            ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
+            ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg', cacheControl: 'no-store' }
             : { status: 200, json: table };
         }
         const sents = item === null ? part.sents : [part.sents[Number(item)]];
@@ -1427,7 +1428,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         : await synthesizeTimed({ text, voice, pronunciation, instruction }, { ...opts, englishTap: english && q.has('item') });
       if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
-      if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+      if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
       return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };
     }
     // 拍的英语书朗读(activity 头上 read: aloud,docs/dev/照片页.md):p = 哪张照片,unit = 那张的第几块(栏目),item = 单词表里的第几个词;
@@ -1444,9 +1445,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!part || (item !== null && (!part.list || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
       const texts = [{ ...part, sents: item === null ? part.sents : [part.sents[Number(item)]] }];
       const text = readLessonText(texts);
-      const r = await synthesizeTimed({ text, voice }, speechOptions(ctx, voice));
+      const opts = speechOptions(ctx, voice, q.get('cached') === '1');
+      const r = await synthesizeTimed({ text, voice }, opts);
+      if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`朗读照片:${rel} 第 ${Number(unit) + 1} 块没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
-      if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+      if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
       return { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') } };
     }
     // 点读一块(分块里有念法 say 的块,docs/dev/课本.md):用这位老师「点读的声音」合成那一块的念法(有缓存,同一块同一个音色只合成一次),回声音。
@@ -1478,7 +1481,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
-      return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+      return { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
     }
     // 长按一个字(英文是一个词)念一遍:用这位老师「点读的声音」;py = 这一处印的、借来的读音(带调号的拼音,一个汉字时照它念,多音字不念错)。
     // 只收一个汉字或一个英文词(孩子在页上按到的),合成有缓存;回 {audio}(meta=1)或那份声音
@@ -1492,7 +1495,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!r.file && opts.cacheOnly) return { status: 404, json: { error: 'not_cached' } };
       if (!r.file) { console.error(`念一个字:「${t}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
-      return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+      return { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
     }
     // 照片页的点字:这张作业照片上认出的字词与行框(认是 runner 在后台起的,流式落在照片旁边;舞台轮询)。只认 captures/ 里在的照片
     if (p === '/api/kid/photo-words' && method === 'GET') {

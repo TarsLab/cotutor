@@ -27,11 +27,12 @@ export function proseRequest(page: number, zone: string, line: string, text: str
 
 export async function approvedReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
   voice: string, pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
-  const track = await approvedTrack(ws, bookSha256, voice, 'read', readingRequest(pages, q, sentences, pronunciation));
+  const track = await approvedTrack(ws, bookSha256, voice, 'read', readingRequest(pages, q, sentences, pronunciation),
+    ({ times, turns }) => times.length === sentences.length && times.every((row, i) => row.length === sentences[i].length)
+      && !turns?.some(t => !pages.includes(t.n)));
   if (!track) return track;
   const { times, turns, audio, end, file } = track;
-  if (!times || times.length !== sentences.length || times.some((row, i) => row.length !== sentences[i].length)) return null;
-  if (turns?.some(t => !pages.includes(t.n))) return null;
+  if (!times) return null;
   return { audio, end, times, file, ...(turns ? { turns } : {}) };
 }
 

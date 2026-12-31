@@ -380,7 +380,7 @@ export const LANDSCAPE_JS = String.raw`
   };
   const landscapeOpen = (title, url) => {
     landscapeClose();
-    const ctx = liveCtxEnsure();
+    const ctx = bookAudioContext();
     ctx?.resume().catch(() => {});
     const story = !!RD.info[title]?.storyTitle;
     const next = story ? title + 1 : RD.nos.indexOf(0, title + 1);

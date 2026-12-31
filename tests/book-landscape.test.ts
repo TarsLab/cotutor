@@ -23,7 +23,7 @@ const run = new Function('RD', 'audioEl', 'requests', 'postStage', 'landscapeDep
   const LV = { model:{ status:'reading' } };
   let tick, count = 0, now = 0;
   const performance = { now:() => now }, requestAnimationFrame = fn => { tick = fn; }, cancelAnimationFrame = () => {};
-  const liveCtxEnsure = () => ({ state:'running', currentTime:0, resume:async () => {}, decodeAudioData:async () => ({ duration:20 }) });
+  const bookAudioContext = () => ({ state:'running', currentTime:0, resume:async () => {}, decodeAudioData:async () => ({ duration:20 }) });
   const startLushanWater = (_, water) => {
     count++;
     water.push({source:{ stop:() => count--, disconnect(){} },gain:{gain:{setTargetAtTime(){}},disconnect(){}}});

@@ -6,7 +6,7 @@
  *   POST 同上&page&zone                                                   交给老师看，回应带配音编号
  *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
  *   GET  /api/kid/textbook/prose-voice?tutor&feedback                    刚才那次交卷的回应
- * 孩子端不传要念的字，也不传音色。
+ * 孩子端不传要念的字，也不传音色。取音加 cached=1 只查已审配音和本地缓存，缺音回 204。
  */
 import { lessonPage } from '../../board/lesson.ts';
 import type { LessonBook } from '../../board/lesson-fit.ts';
@@ -40,7 +40,7 @@ function line(f: BookProse, key: string): { say: string; sounds?: [string, strin
   return proseSteps(f).find(s => s.id === key) ?? (f.task.kind === 'oral' ? f.task.words?.find(w => w.id === key) : undefined);
 }
 
-async function voice(ctx: AppContext, tutor: string, text?: { say: string; sounds?: [string, string][] },
+async function voice(ctx: AppContext, tutor: string, cached: boolean, text?: { say: string; sounds?: [string, string][] },
   at?: { book: string | undefined; page: number; zone: string; key: string }): Promise<RouteResult> {
   const { ws } = ctx;
   const id = cardVoice(ws.config.tutors, tutor);
@@ -53,7 +53,7 @@ async function voice(ctx: AppContext, tutor: string, text?: { say: string; sound
     if (track === null) return { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
     if (track) return { status: 200, file: track.file, contentType: 'audio/mpeg', cacheControl: 'no-store' };
   }
-  const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, speechOptions(ctx, id)) : undefined;
+  const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, speechOptions(ctx, id, cached)) : undefined;
   return r?.file ? { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
     : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
 }
@@ -67,7 +67,7 @@ export async function bookProse(o: {
   if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '语文' || (speaking && method !== 'GET')) return missing;
   if (speaking && q.has('feedback')) {
     const text = feedbackLine(ws, tutor, q.get('feedback')!);
-    return voice(o.ctx, tutor, text ? { say: text } : undefined);
+    return voice(o.ctx, tutor, q.get('cached') === '1', text ? { say: text } : undefined);
   }
   const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
   if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
@@ -90,7 +90,7 @@ export async function bookProse(o: {
   if (!f) return missing;
   if (speaking) {
     const key = q.get('line') ?? '';
-    return voice(o.ctx, tutor, line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
+    return voice(o.ctx, tutor, q.get('cached') === '1', line(f.prose, key), { book: book.index.sha256, page: f.page, zone: f.zone, key });
   }
   if (method === 'GET') return { status: 200, json: kidProse(f.prose), cacheControl: 'no-store' };
   if (method === 'PUT') {

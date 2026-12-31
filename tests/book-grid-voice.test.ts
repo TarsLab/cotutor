@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gridVoice } from '../src/app/http/grid-voice.ts';
+import { gridFeedback, gridVoice } from '../src/app/http/grid-voice.ts';
 import { installedZonesDir } from '../src/memory/textbook-disk.ts';
 import { pdfIdentity } from '../src/memory/textbook-pdf.ts';
 import { indexQuestions } from '../src/memory/textbook-questions.ts';
@@ -57,6 +57,9 @@ try {
   const noSource = new URLSearchParams({ tutor: 'math', zone: SQUARES_ZONE, start: '0', cue: '0' });
   assert.equal((await gridVoice(ws, noSource)).status, 404);
   for (const change of invalid) assert.equal((await load(change)).status, 404);
+  const feedback = gridFeedback(ws, 'math', '一起读一读。').voice!;
+  assert.equal((await gridVoice(ws, new URLSearchParams({ tutor: 'math', feedback, cached: '1' }))).status, 204);
+  assert.equal((await load({ cached: '1' })).status, 204, '查询本地讲稿声音不能合成');
   assert.equal(tts.requests.length, 0);
   for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     assert.deepEqual([...new Set(starts.flatMap(start => pageCues(zone, start, guides[zone])))], pageCues(zone, undefined, guides[zone]));
@@ -69,9 +72,12 @@ try {
   assert.equal(await readFile(first.file!, 'utf8'), 'fake-mp3:' + tutors.math.voice + ':一');
   assert.deepEqual(first, parallel);
   assert.deepEqual(first, await load());
+  assert.deepEqual(first, await load({ cached: '1' }));
   assert.equal(tts.requests.length, 1);
   assert.equal(tts.requests[0].voice, tutors.math.voice);
   assert.equal(tts.requests[0].model, 'qwen-audio-3.0-tts-plus');
+  assert.equal((await load({ tutor: 'math-tutor', cached: '1' })).status, 204, '不能用另一音色的缓存');
+  assert.equal(tts.requests.length, 1);
   const revoiced = await load({ tutor: 'math-tutor' });
   assert.notEqual(first.file, revoiced.file);
   assert.equal(tts.requests.at(-1)?.voice, cardVoice(tutors, 'math-tutor'));
@@ -382,3 +388,35 @@ expireTimers();
 await beat;
 assert.equal(timers.size, 0);
 silent.dispose();
+
+// 无合成权限时，预取、交卷反馈也只能查本地。缺失只通知当前句，旧句迟到不恢复播放。
+const cached = new GridVoice('chinese', undefined, 'prose-voice', false);
+const local: URL[] = [];
+Object.assign(globalThis, { fetch: async (url: string) => {
+  local.push(new URL(url, 'http://localhost'));
+  await wait;
+  return { status: 204 };
+} });
+const guide = [{ text: '公园是一块地方。', query: { line: 'read' } }];
+let missing = 0;
+cached.open('one', guide);
+await cached.speak(guide[0].text, skipBeat => { missing++; skipBeat(); });
+assert.equal(missing, 1);
+assert.equal(timers.size, 0);
+wait = new Promise(resolve => { release = resolve; });
+cached.open('two', guide);
+const late = cached.speak(guide[0].text, skipBeat => { missing++; skipBeat(); });
+expireTimers();
+await late;
+assert.equal(missing, 2);
+cached.open('three', guide);
+const leave = cached.speak(guide[0].text, () => missing++);
+cached.stop();
+release!();
+await leave;
+await tick();
+assert.equal(missing, 2);
+cached.feedback({ text: '看看。', voice: 'id' });
+assert.equal(local.length, 4);
+assert.ok(local.every(url => url.searchParams.get('cached') === '1' && url.pathname.endsWith('/prose-voice')));
+cached.dispose();

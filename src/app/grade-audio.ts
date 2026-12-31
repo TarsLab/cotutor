@@ -29,6 +29,16 @@ export async function audioManifest(dir: string, grade: number) {
 
 type Entry = GradeAudioManifest['items'][number];
 
+// 家长打开详情时每五秒轮询一次，不能每次都去读整册数百 MB。只记这次服务中实际核对失败的安装目录，
+// 不记孩子听过的内容。同步复核通过后消除提示，换册、换音色或换版本不沿用旧提示。
+const damaged = new Set<string>();
+export const audioNeedsRepair = (root: string, hash: string) => damaged.has(join(root, GRADE_AUDIO_DIR, hash));
+export const audioRepaired = (root: string, hash: string) => damaged.delete(join(root, GRADE_AUDIO_DIR, hash));
+function unavailable(dir: string) {
+  damaged.add(dir);
+  return null;
+}
+
 export async function verifiedClip(dir: string, item: Entry) {
   const hash = item.sha256;
   const bytes = await plainFile(join(dir, hash + '.mp3'), gradeAudioClipLimit(item));
@@ -82,23 +92,25 @@ async function installedAudio(root: string, bookSha256: string | undefined, voic
   const pack = packs[0];
   const dir = join(root, GRADE_AUDIO_DIR, pack.hash);
   const verified = await audioManifest(dir, pack.grade ?? installed.teachingPack.grade).catch(() => null);
-  if (!verified) return null;
+  if (!verified) return unavailable(dir);
   const { manifest, hash } = verified;
   if (hash !== pack.hash || manifest.bookSha256 !== bookSha256 || manifest.voice !== voice ||
-      manifest.revision !== pack.revision || manifest.items.length !== pack.count) return null;
+      manifest.revision !== pack.revision || manifest.items.length !== pack.count) return unavailable(dir);
   return { dir, manifest };
 }
 
 /** 未收录返回 undefined。命中但校验失败返回 null，避免重新取到被更正的旧配音。 */
 export async function approvedTrack(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
-  voice: string, scene: 'dictation' | 'say' | 'read' | 'prose', request: unknown[]) {
+  voice: string, scene: 'dictation' | 'say' | 'read' | 'prose', request: unknown[],
+  fitsReading?: (entry: Extract<Entry, { scene: 'read' }>) => boolean) {
   const pack = await installedAudio(ws.root, bookSha256, voice);
   if (!pack) return pack;
   const key = audioDigest(JSON.stringify(request));
   const item = pack.manifest.items.find(r => 'scene' in r && r.scene === scene && r.requestSha256 === key);
   if (!item || !('scene' in item)) return undefined;
+  if (item.scene === 'read' && fitsReading && !fitsReading(item)) return unavailable(pack.dir);
   const bytes = await verifiedClip(pack.dir, item).catch(() => null);
-  if (!bytes) return null;
+  if (!bytes) return unavailable(pack.dir);
   const audio = await storePlayback(ws.dirs.tts, bytes);
   return { file: join(ws.dirs.tts, audio + '.mp3'), audio, end: bytes.length / 480 * 24,
     ...(item.scene === 'read' && item.turns ? { turns: item.turns } : {}),
@@ -117,7 +129,7 @@ export async function approvedClips(root: string, bookSha256: string | undefined
     if ('scene' in r || r.groupSha256 !== group || r.table !== table || r.label !== label ||
         (only !== null && r.index !== only) || words[r.index]?.[0] !== r.text || words[r.index][1] !== r.py) continue;
     const bytes = await verifiedClip(dir, r).catch(() => null);
-    if (!bytes) return null;
+    if (!bytes) return unavailable(dir);
     matches.set(r.index, bytes);
   }
   return matches;

@@ -16,7 +16,7 @@ export class GridVoice {
   private readonly tutor: string;
   private readonly path: string;
   private readonly source?: { b: string; generation: string };
-  private readonly queue: { text: string; done(): void }[] = [];
+  private readonly queue: { text: string; done(): void; onMissing?(skipBeat: () => void): void }[] = [];
   private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
   private lesson?: { id: string; clips: VoiceClip[]; first: number; script?: BookFollow };
   private loading?: AbortController;
@@ -28,10 +28,12 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review' | 'notebook'>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(tutor: string, source?: { b: string; generation: string }, path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
+  private readonly synthesize: boolean;
+  constructor(tutor: string, source?: { b: string; generation: string }, path: 'grid-voice' | 'prose-voice' = 'grid-voice', synthesize = true) {
     this.tutor = tutor;
     this.source = source;
     this.path = path;
+    this.synthesize = synthesize;
   }
 
   /** 句子按同一原件和安装代次取音。缺音时只留画面节拍。 */
@@ -81,6 +83,7 @@ export class GridVoice {
     if (!ctx || this.clips.has(text)) return;
     const { signal } = this.loading ??= new AbortController();
     const query = new URLSearchParams({ tutor: this.tutor, ...params });
+    if (!this.synthesize) query.set('cached', '1');
     this.clips.set(text, fetch('/api/kid/textbook/' + this.path + '?' + query, { signal })
       .then(async res => res.status === 200 ? ctx.decodeAudioData(await res.arrayBuffer()) : undefined)
       .catch(() => undefined));
@@ -177,12 +180,13 @@ export class GridVoice {
     return cancel;
   }
 
-  speak(text: string): Promise<void> {
+  /** 只有公开讲词才提供缺音提示。孩子亲自点继续的页面可以跳过保底节拍。 */
+  speak(text: string, onMissing?: (skipBeat: () => void) => void): Promise<void> {
     if (this.disposed) return Promise.resolve();
     this.unlock();
     this.preload(this.lesson?.clips.findIndex(c => c.text === text) ?? -1);
     return new Promise(done => {
-      this.queue.push({ text, done });
+      this.queue.push({ text, done, onMissing });
       if (!this.cancel) this.play();
     });
   }
@@ -214,7 +218,10 @@ export class GridVoice {
     const stop = () => finish(true);
     this.cancel = stop;
     const ctx = this.ctx, clip = this.clips.get(text);
-    const beat = () => { cancelTimer = this.after(text.length === 1 ? 320 : text.length * 210, stop); };
+    const beat = () => {
+      cancelTimer = this.after(text.length === 1 ? 320 : text.length * 210, stop);
+      item.onMissing?.(stop);
+    };
     if (!clip || !ctx) { beat(); return; }
     const start = (buffer: AudioBuffer) => {
       if (this.cancel !== stop) return;
@@ -236,13 +243,17 @@ export class GridVoice {
     // 开场和交卷时没有提前取音的机会，留足服务端的 8 秒合成时间。
     // 已预取的后续短句仍然只等一小会，超时或离开后不在下一步补播。
     const opening = !this.lesson || this.lesson.clips[this.lesson.first]?.text === text;
-    cancelTimer = this.after(opening ? 8500 : 3200, stop);
+    let expired = false;
+    cancelTimer = this.after(opening && this.synthesize ? 8500 : 3200, () => {
+      expired = true;
+      if (item.onMissing) beat(); else stop();
+    });
     void clip.then(buffer => {
-      if (this.cancel !== stop) return;
+      if (expired || this.cancel !== stop) return;
       cancelTimer?.();
-      if (!buffer) beat();
-      else if (this.paused) cancelTimer = this.after(0, () => start(buffer));
-      else start(buffer);
+      const begin = () => buffer ? start(buffer) : beat();
+      if (this.paused) cancelTimer = this.after(0, begin);
+      else begin();
     });
   }
 

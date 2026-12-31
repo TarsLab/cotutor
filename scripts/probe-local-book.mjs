@@ -2,6 +2,7 @@
  * 用临时家庭、合成课本和已审静音样例检查无 Key 自学。回环和普通域名指向同一个临时端口，
  * 后者必须真的缺少安全上下文。故意丢一次请求和一次回执，检查最后一笔恰好写一次。
  * 先 pnpm run build:stage，再设 PLAYWRIGHT_CORE 为本机 playwright-core 包目录并运行本文件。
+ * 加 --webkit 用触屏 WebKit 验朗读和转屏。丢回执的手写测试需要 Chromium 的 CDP 笔事件。
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -12,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PDFDocument } from '@napi-rs/canvas';
 
-const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const { chromium, webkit } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const safari = process.argv.includes('--webkit');
 const temp = mkdtempSync(join(tmpdir(), 'cotutor-local-book-'));
 process.env.HOME = process.env.USERPROFILE = temp;
 for (const k of Object.keys(process.env)) if (k.startsWith('COTUTOR_')) delete process.env[k];
@@ -98,14 +100,18 @@ try {
   const port = server.address().port;
   const local = 'http://127.0.0.1:' + port, lan = 'http://family.test:' + port;
   ctx.listen = () => ({ https: false, name: lan, ip: local });
-  browser = await chromium.launch({ channel: 'chrome', args: [...QUIET_ARGS, '--no-proxy-server', '--host-resolver-rules=MAP family.test 127.0.0.1'] });
+  browser = safari ? await webkit.launch() : await chromium.launch({ channel: 'chrome', args: [...QUIET_ARGS, '--no-proxy-server', '--host-resolver-rules=MAP family.test 127.0.0.1'] });
   for (const [iteration, origin] of [local, lan].entries()) {
     saves.length = 0;
     const p = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
     p.setDefaultTimeout(10000);
     p.on('pageerror', e => errors.push(e.message));
-    await p.route('**/*', r => {
+    await p.route('**/*', async r => {
       const url = new URL(r.request().url());
+      if (safari && url.origin === lan) {
+        const response = await r.fetch({ url: local + url.pathname + url.search });
+        return r.fulfill({ response });
+      }
       if (url.origin === origin) return r.continue();
       external.push(url.hostname);
       return r.abort();
@@ -116,7 +122,7 @@ try {
       window.Audio = class extends Audio {
         constructor(...args) {
           super(...args);
-          this.addEventListener('playing', () => { window.playing = this.currentSrc; });
+          this.addEventListener('playing', () => { window.playing = this.currentSrc; window.readerAudio = this; });
         }
       };
     });
@@ -136,7 +142,11 @@ try {
     };
     await open();
     const lines = stage.locator('.bk-ink path');
-    assert.equal(await lines.count(), iteration);
+    assert.equal(await lines.count(), safari ? 0 : iteration);
+    const play = p.locator('#local-play'), menu = p.locator('#local-options');
+    await play.waitFor();
+    assert.equal(await play.innerText(), '朗读');
+    assert.equal(await p.locator('#cv-hold').isVisible(), false);
     // 舞台逐页 prepend，第一张纸在最后。点测试课本「小鱼在水里吹泡泡」这一行。
     const page = await stage.locator('.bk-page').last().boundingBox();
     const meta = p.waitForResponse(r => r.url().includes('/textbook/read?') && !r.url().includes('audio=1'));
@@ -146,9 +156,36 @@ try {
     assert.equal((await response.json()).audio, sha256.slice(0, 24));
     await p.waitForFunction(() => window.playing?.includes('/textbook/read?'));
     assert.equal(new URL(await p.evaluate(() => window.playing)).searchParams.get('cached'), '1');
+    // 从单句继续到整篇、暂停、开菜单换倍速、转屏后从原位置接着读。
+    const control = text => p.locator('#local-play[data-action="' + text + '"]');
+    await control('接着读').tap();
+    await control('停一下').tap();
+    const at = await p.evaluate(() => window.readerAudio.currentTime);
+    assert.ok(at > 0 && await p.evaluate(() => window.readerAudio.paused));
+    await menu.tap();
+    const speeds = p.locator('#reader-speeds');
+    await speeds.locator('button[data-r="0.75"]').tap();
+    await p.setViewportSize({ width: 768, height: 1024 });
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    const panel = await p.locator('#st-reader').boundingBox();
+    assert.ok(panel.x >= 0 && panel.x + panel.width <= 768 && panel.y >= 0 && panel.y + panel.height <= 1024);
+    await menu.tap();
+    await control('接着读').tap();
+    await p.waitForFunction(pos => !readerAudio.paused && readerAudio.currentTime > pos && readerAudio.playbackRate === 0.75, at);
+    // 模拟切后台。回前台不抢声，孩子仍能接着读。
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await control('接着读').waitFor();
+    assert.ok(await p.evaluate(() => window.readerAudio.paused));
+    await p.setViewportSize({ width: 1024, height: 768 });
     // 服务端模拟配置变动。每次都触发页面原有的切回前台检查，不额外调用 UI 内部函数。
     const poll = async state => {
-      const response = p.waitForResponse(r => r.url().endsWith('/chinese-tutor/today'));
+      // 切前台及定时轮询可能还有上一次配置的响应在途中。
+      const response = p.waitForResponse(async r => r.url().endsWith('/chinese-tutor/today') && (await r.json()).capabilities.state === state);
       await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       assert.equal((await (await response).json()).capabilities.state, state);
       await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -162,6 +199,20 @@ try {
     ctx.bailian.fine();
     delete env.COTUTOR_LIVE_ENDPOINT;
     await poll('unconfigured');
+    await control('接着读').tap();
+    await control('停一下').waitFor();
+    await stage.locator('.bk-say g:not(.bk-gone)').first().waitFor();
+    await control('停一下').tap();
+    if (safari) {
+      assert.equal(await p.evaluate(() => window.micRequests), 0);
+      const leave = p.waitForResponse(r => r.url().includes('/api/kid/leave?'));
+      await p.locator('#st-x').tap();
+      assert.equal((await (await leave).json()).gone, true);
+      await p.unrouteAll({ behavior: 'wait' });
+      await p.close();
+      console.log(origin, 'WebKit 朗读、暂停续播、倍速和转屏通过');
+      continue;
+    }
     const pen = await p.context().newCDPSession(p);
     for (let i = 0; i < 12; i++) {
       await pen.send('Input.dispatchMouseEvent', {
@@ -180,6 +231,15 @@ try {
     assert.equal(await lines.count(), iteration + 1);
     await p.setViewportSize({ width: 768, height: 1024 });
     await lines.nth(iteration).waitFor({ state: 'visible' });
+    // 在整课里丢失本应存在的一段，不能静默走合成或画「读完」。
+    writeFileSync(join(dir, sha256 + '.mp3'), Buffer.alloc(silence.length));
+    await control('朗读').tap();
+    await p.getByText('这一段，自己读一读吧', { exact: true }).waitFor();
+    assert.equal(await p.locator('#reader-again').isVisible(), false);
+    writeFileSync(join(dir, sha256 + '.mp3'), silence);
+    await control('朗读').tap();
+    await control('停一下').waitFor();
+    await control('停一下').tap();
     assert.equal(await p.evaluate(() => window.micRequests), 0);
     const done = p.waitForResponse(r => r.url().includes('/api/kid/leave?'));
     await p.locator('#st-x').tap();

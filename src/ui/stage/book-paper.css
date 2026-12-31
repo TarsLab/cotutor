@@ -6,6 +6,13 @@
   touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
   padding-bottom:calc(10px + env(safe-area-inset-bottom));
 }
+/* 只有跟学公开讲词能进字幕。单独听数只给孩子听，不能出现在这里。 */
+.bk-page-guide:has(> .bk-guide-caption) { box-sizing:border-box; padding-bottom:calc(14vh + env(safe-area-inset-bottom)); }
+.bk-guide-caption {
+  position:absolute; inset:auto 5% env(safe-area-inset-bottom); max-height:13vh; overflow:auto; touch-action:pan-y;
+  padding-inline:8px; font:500 clamp(16px,min(2.6vw,3.4vh),25px)/1.45 -apple-system,sans-serif;
+  color:#244d58; background:white; text-align:center; text-wrap:pretty;
+}
 .bk-page-exit, .bk-square-exit {
   position:absolute; right:16px; top:5px; width:44px; height:44px; border:none; border-radius:50%;
   display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;

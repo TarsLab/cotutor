@@ -134,6 +134,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const [index, setIndex] = useState(initial);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
+  const [silent, setSilent] = useState(-1);
   const [counted, setCounted] = useState(-1);
   const tally = useRef({ index: -1, n: 0 });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
@@ -171,7 +172,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
     if (!frame || waiting) return;
     let stopped = false, cancel: () => void;
     const hold = new Promise<void>(resolve => { cancel = voice.after(frame.ms, resolve); });
-    void Promise.all([voice.speak(frame.speech), hold]).then(() => {
+    void Promise.all([voice.speak(frame.speech, () => { if (!stopped) setSilent(index); }), hold]).then(() => {
       if (!stopped) setSpoken(index);
     });
     return () => { stopped = true; cancel(); };
@@ -193,6 +194,8 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
   const manual = !!explore;
+  const lesson = mathLessonPlan(zone);
+  const listen = lesson?.parts[lesson.starts.indexOf(start)]?.sheet.listen;
   const cumulative = !!frame.views?.overview;
   // 窄屏教具最窄约 224px。800 格中的最后 60 格已接近滚动条，同一问的图须从头到尾保持同一比例。
   const nearScroll = !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
@@ -244,6 +247,8 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
         <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
+    {!onPrompt && !listen && !paused && silent === index &&
+      <div className="bk-guide-caption" role="status">{frame.speech}</div>}
     {onPrompt && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>

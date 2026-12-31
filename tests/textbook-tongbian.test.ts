@@ -264,8 +264,13 @@ try {
     lines: [row('Hello! I am Mia.', 100), row('Nice to meet you.', 140), row('tall short', 400)],
     parts: [{ name: "Let's talk", box: [50, 50, 950, 300] }, { name: "Let's learn", box: [50, 380, 950, 600] }] }));
   const photoRead = (q: Record<string, string>) => get('/api/kid/photo/read', { tutor: 'english-tutor', p: shot, ...q });
+  const beforePhoto = fake.requests.length;
+  assert.equal((await photoRead({ unit: '0', cached: '1' })).status, 404);
+  assert.equal(fake.requests.length, beforePhoto, '查询照片朗读时不调用合成');
   const talk = await photoRead({ unit: '0' });
   assert.equal(talk.status, 200);
+  assert.deepEqual((await photoRead({ unit: '0', cached: '1' })).json, talk.json);
+  assert.equal((await photoRead({ unit: '0', cached: '1', audio: '1' })).cacheControl, 'no-store');
   assert.equal(fake.requests.at(-1)?.text, 'Hello! I am Mia. Nice to meet you.');
   assert.equal((talk.json as { times: number[][] }).times[0].length, 3);
   assert.equal((await photoRead({ unit: '1', item: '1' })).status, 200);

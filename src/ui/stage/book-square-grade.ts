@@ -178,7 +178,8 @@ export function pageGrades(url: string, questions: { zone: string }[], refresh: 
 
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
   questions: { zone: string }[], generation?: string, bases?: AnswerState) {
-  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision,
+  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({
+    tutor: session.tutor, date: session.date, thread: session.thread, base, revision,
     ...(generation ? { generation } : {}) }) : '';
   const [version, refresh] = useReducer(n => n + 1, 0);
   const versions = useRef(bases);

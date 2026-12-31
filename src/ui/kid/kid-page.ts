@@ -622,7 +622,7 @@ ${BOARD_MARK_JS}
 
   // ---- 状态 ----
   /** 铺页的话题:on = 这个话题的页面是板;base = 现在的底(照片路径,null 白板,undefined 还没定);label = 方砖上的字(不拍照直接开始时发它);workbook = 首页按钮挂的那一册练习册 */
-  const BP = { synthesize: false, base: null, toc: null, entering: false, nb: null, past: null, loading: null, jump: 0, dayView: '', go: null };
+  const BP = { synthesize: false, vision: false, base: null, toc: null, entering: false, nb: null, past: null, loading: null, jump: 0, dayView: '', go: null };
   const S = { home: null, tutor: null, day: null, date: null, sections: [], pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null, homeDraw: true };
   // 实时的老师这一次(连、发、收、画在下面「实时的老师」那一块):on = 这位老师这一次走实时;ready = 嘴连上了;
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
@@ -661,10 +661,13 @@ ${libSource('capabilities')}
     audio: mp3Playback,
   });
   const micPermissionChanged = state => {
+    const changed = state !== micPermission;
     micPermission = state;
-    if (state !== 'denied') return;
-    if (LV.on && LV.model.open) liveDispatch({ type: 'listen', open: false });
-    micDrop();
+    if (state === 'denied') {
+      if (LV.on && LV.model.open) liveDispatch({ type: 'listen', open: false });
+      micDrop();
+    }
+    if (changed && LV.on && LS.on) lsShow();
   };
   if (!REEL && !PREVIEW && navigator.permissions?.query && navigator.mediaDevices?.getUserMedia) {
     navigator.permissions.query({ name: 'microphone' }).then(status => {
@@ -1064,9 +1067,14 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     !REEL && (S.tutor ? !LV.on : !S.home?.tutors.some(hasTeacher)));
   const updateTeacher = capabilities => {
     if (!S.tutor || REEL || !capabilities) return;
+    const previous = S.tutor.capabilities;
     S.tutor.capabilities = capabilities;
     if (capabilities.tts === false) BP.synthesize = false;
-    if (!LV.on || capabilities.live) return;
+    if (capabilities.vision === false) BP.vision = false;
+    if (!LV.on || capabilities.live) {
+      if (LS.on && (previous?.vision !== capabilities.vision || previous?.tts !== capabilities.tts)) lsShow();
+      return;
+    }
     if (BP.base !== 'textbook') { closeTutor(); return; }
     liveDispatch({ type: 'reset' });
     liveClose();
@@ -1108,8 +1116,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     S.tutor = t; S.day = null; S.date = intent.date || null; S.sections = []; S.pending = false;
     S.thread = intent.thread || null; S.newThread = !S.thread;
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
-    // 本次只打开本地录音时，即使家长中途开通合成，也等下次进门再用。
+    // 本次只打开本地内容时，即使家长中途开通合成、识图，也等下次进门再用。
     BP.synthesize = t.capabilities?.tts ?? hasTeacher(t);
+    BP.vision = t.capabilities?.vision ?? hasTeacher(t);
     BP.base = intent.base; BP.listen = intent.listen; BP.toc = null; BP.entering = Boolean(intent.enter); BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null; S.door = intent.thread || null; lsReset();
     PLAY.active = true; PLAY.skew = null; PLAY.reelId = null;
     // 麦克风的自检和通话共用 liveOpen 建的 AudioContext。
@@ -1485,7 +1494,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     const learned = lnStage(p);
     const gridSession = !REEL && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
-      ? { tutor: S.tutor.name, date: S.date, thread: S.thread } : undefined;
+      ? { tutor: S.tutor.name, date: S.date, thread: S.thread, synthesize: BP.synthesize,
+          oral: LV.on && (TRIAL || deviceMedia().capture), vision: BP.vision } : undefined;
     // 课本自己挪的窗不必随下一次控件刷新发回。只从比较键略去，首次铺页和重连仍带完整位置。
     // 录像靠位置推进，照片和课件重排还要用保存的坐标系。
     const stageLesson = !REEL && p?.kind === 'book' ? { ...LS.l, view: undefined, viewSpace: undefined } : LS.l;
@@ -2768,6 +2778,15 @@ __REEL_DOCK_JS__
    *  所以实时那个切后台、离开实时就关(liveAudioDrop),回来先起一个新的再开麦克风(liveCtxEnsure) */
   const liveCtx = () => (LV.on && LV.audio && LV.audio.ctx) || null;
   const liveCtxEnsure = () => { if (!LV.on || !LV.audio) return null; if (!LV.audio.ctx) LV.audio.wake().catch(() => {}); return LV.audio.ctx; };
+  // 画里读和原页动景需要解码环境声。自学只建播放环境，不接通老师或申请麦克风。
+  let localSound = null;
+  const bookAudioContext = () => {
+    if (LV.on) return liveCtxEnsure();
+    if (document.hidden || REEL) return null;
+    try { return localSound ??= new (window.AudioContext || window.webkitAudioContext)(); }
+    catch { return null; }
+  };
+  const dropLocalSound = () => { localSound?.close().catch(() => {}); localSound = null; };
   const micDrop = () => { if (mic.stream) { for (const t of mic.stream.getTracks()) t.stop(); } if (mic.ac && mic.ac !== liveCtx()) { try { mic.ac.close(); } catch {} } mic.stream = mic.ac = mic.an = mic.buf = null; };
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   /** 这一路有没有声:600ms 里采样全是 0 = 哑的(安静也有底噪);没有分析器就当它有 */
@@ -3031,7 +3050,7 @@ __REEL_DOCK_JS__
   const ZR = { id: '', label: '', say: null, at: '', mode: '', req: 0 };
   /** 在念一块或一个字 */
   const zrOn = () => Boolean(ZR.id || ZR.say);
-  /** 这一页能不能点读:实时老师页、这位老师有点读的声音、课本的一课(不是目录)或能朗读的照片页(activity 头上 read: aloud,拍的英语书)。
+  /** 这一页能不能点读:这位老师有点读的声音、课本的一课(不是目录)或能朗读的照片页(activity 头上 read: aloud,拍的英语书)。
    *  切出来几块是舞台报的(readParts),一块都没有就不出「▶ 朗读」 */
   const canPlayVoice = () => !REEL && S.tutor?.hasVoice && deviceMedia().playback &&
     (LV.on || (LS.on && LS.l && lessonPage(LS.l)?.kind === 'book'));
@@ -3252,6 +3271,12 @@ ${libSource('table-reading')}
     if (LV.model.status !== 'reading') return;
     readQuiet();
     readReport(false);
+    // 整组缺音时仍能点单字或换组。只引导读原页，不从教师稿补读音。
+    if (!BP.synthesize && !S.offline) {
+      if (RD.menu || RD.byButton || RD.intent) RD.menu = { spot: RD.k, silent: true };
+      else toast('这一处，自己读一读吧');
+    }
+    RD.byButton = false;
     RD.one = false; RD.resume = false; RD.stopAt = null; RD.done = false;
     RD.k = -1; RD.s = 0; readMode('');
     liveDispatch({ type: 'readEnded' });
@@ -3322,6 +3347,15 @@ ${libSource('table-reading')}
     readReport(false);
     readMode('paused');
   };
+  // 切到后台时让出声音。取消还未到达的录音，回前台由孩子自己决定是否续播。
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || REEL || LV.model.status !== 'reading' || film || examplePlayer) return;
+    if (!zrOn()) {
+      RD.resume = RD.mode === 'playing' && !separateItem();
+      RD.one = false; RD.stopAt = null;
+    }
+    liveDispatch({ type: 'readStop' });
+  });
   /** 在响的点读先停下(换一处读、切段、点读一块、念一个字):记一笔读到哪,声音停,晚到的作废;停着的不动 */
   const readHalt = () => {
     if (zrOn()) hearHalt();
@@ -3430,6 +3464,7 @@ ${libSource('table-reading')}
   const readForget = () => {
     landscapeClose();
     filmClose();
+    dropLocalSound();
     tableReading.clear();
     clearEnglish();
     choiceClear(); readerReset(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
@@ -3471,9 +3506,16 @@ ${libSource('table-reading')}
     const meta = ZR.id && englishBook() ? await englishReading.load(englishUrl({ z: ZR.id }))
       : await api('GET', hearUrl() + '&meta=1').catch(() => null);
     if (req !== ZR.req) return;
-    if (!meta?.audio) { end(); return; }
+    if (!meta?.audio) {
+      if (!BP.synthesize && !S.offline && ZR.id) toast('这一处，自己读一读吧');
+      end(); return;
+    }
     a.onended = end; a.onerror = end;
-    a.onplaying = () => { if (req === ZR.req) { playReaderStart(meta.audio, 1); hearMode('playing'); } };
+    a.onplaying = () => {
+      if (req !== ZR.req || ZR.mode === 'playing') return;
+      if (S.thread && ZR.id && ZR.label.trim()) lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: ZR.at, text: ZR.label.trim().slice(0, 60) } });
+      playReaderStart(meta.audio, 1); hearMode('playing');
+    };
     readRate(1);
     a.src = readingAudio(meta.audio);
     const pr = a.play(); if (pr && pr.catch) pr.catch((e) => { if (!(e && e.name === 'AbortError')) end(); });
@@ -3488,7 +3530,6 @@ ${libSource('table-reading')}
     if (reading && !zrOn()) { readHalt(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.one = false; RD.done = false; }
     else if (zrOn()) hearHalt();
     ZR.id = m.id; ZR.label = m.label; ZR.say = null; ZR.at = LS.l.at; ZR.mode = '';
-    if (S.thread && m.label.trim()) lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: LS.l.at, text: m.label.trim().slice(0, 60) } });
     readGo();
   };
   /** 长按了一个字(舞台报 pick):在读的先停在这一秒(▶ 从这里接着读),再念这个字。py = 课本上印的、借来的读音(没有就照合成的) */
@@ -3741,6 +3782,7 @@ ${CHOICES_JS}
   };
   /** 实时那个 AudioContext 关掉(连着它的麦克风也放掉);下次要用(进实时、开麦克风、按住)再起新的 */
   const liveAudioDrop = () => {
+    dropLocalSound();
     if (!LV.audio || !LV.audio.ctx) return;
     if (mic.ac === LV.audio.ctx) micDrop();
     LV.audio.close();

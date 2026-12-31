@@ -60,8 +60,9 @@ function useTrace(played: number, duration: number, paused: boolean) {
 }
 
 type Current = NonNullable<ReturnType<typeof board>>;
-function LiveBoard({ item, zone, script, voice, paused, continuing, onPanel, onProgress, onClose }: Props & {
+function LiveBoard({ item, zone, script, voice, paused, continuing, onPanel, onProgress, onClose, onSilent }: Props & {
   item: Current; paused: boolean; continuing: boolean; onPanel(panel: PagePanel): void;
+  onSilent(text: string): void;
 }) {
   const [panel, setPanel] = useState<PagePanel>();
   const [played, play] = useState(0);
@@ -88,11 +89,13 @@ function LiveBoard({ item, zone, script, voice, paused, continuing, onPanel, onP
     if (!audio) return;
     let stopped = false, cancel: () => void;
     const hold = new Promise<void>(resolve => { cancel = voice.after(audio.ms, resolve); });
-    void Promise.all([voice.speak(lines[audio.cue]), hold]).then(() => {
+    onSilent('');
+    const line = lines[audio.cue];
+    void Promise.all([voice.speak(line, () => { if (!stopped) onSilent(line); }), hold]).then(() => {
       if (!stopped) play(played + 1);
     });
     return () => { stopped = true; cancel(); };
-  }, [voice, lines, audio?.ms, audio?.cue, played]);
+  }, [voice, lines, audio?.ms, audio?.cue, played, onSilent]);
 
   const gesture = !paused && synced ? panel.surface?.gesture : undefined;
   const complete = () => { if (gesture && !voice.isPaused()) advance(advanced + 1); };
@@ -119,6 +122,8 @@ function LiveBoard({ item, zone, script, voice, paused, continuing, onPanel, onP
 export function PageGuide(props: Props) {
   const { zone, start, voice, script, past, onNext, onReview, onClose } = props;
   const [state, setState] = useState<{ start: number; panel: PagePanel }>();
+  const [caption, setCaption] = useState('');
+  useLayoutEffect(() => { setCaption(''); }, [start]);
   const panel = state?.start === start ? state.panel : undefined;
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const item = useMemo(() => board(zone, start, script), [zone, start, script]);
@@ -138,8 +143,9 @@ export function PageGuide(props: Props) {
     <GuideRoll voice={voice} current={start} past={boards} ready={!!panel?.ready} onReview={onReview}
       onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
       <LiveBoard key={start} {...props} item={item} continuing={!!boards.length} paused={paused}
-        onPanel={panel => setState({ start, panel })}/>
+        onSilent={setCaption} onPanel={panel => setState({ start, panel })}/>
     </GuideRoll>
+    {caption && !paused && <div className="bk-guide-caption" role="status">{caption}</div>}
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
   </section>;
 }

@@ -19,7 +19,11 @@ export type ToExample =
 export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 
 /** 数学、语文课本的跟学与独立作答。只在当前孩子课页提供会话定位，不写进回放。 */
-export interface GridSession { tutor: string; date: string; thread: string }
+export interface GridSession {
+  tutor: string; date: string; thread: string;
+  /** 旧页只传定位。能否口述还取决于本次通话及设备，识图和合成由服务端再次检查。 */
+  oral?: boolean; vision?: boolean; synthesize?: boolean;
+}
 
 /**
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了;

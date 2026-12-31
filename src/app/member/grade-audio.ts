@@ -8,7 +8,7 @@ import { cardVoice, gradeAudioClipFits, GradeAudioReleaseSchema, type GradeAudio
 import { GRADE_AUDIO_DIR } from '../../schema/workspace.ts';
 import { bookSelection, enabledBooks } from '../textbook-shelf.ts';
 import { bookFile, pdfIdentity } from '../../memory/textbook-pdf.ts';
-import { audioDigest, audioManifest, readAudioPack, verifiedClip } from '../grade-audio.ts';
+import { audioDigest, audioManifest, audioNeedsRepair, audioRepaired, readAudioPack, verifiedClip } from '../grade-audio.ts';
 import { gradeAudioCatalog } from '../cli/grade-audio.ts';
 import { workspaceGradePack } from '../cli/grades.ts';
 import { readManifest, writeManifest, type GradeAudioRecord } from '../cli/shipped.ts';
@@ -21,16 +21,23 @@ async function dependencies(ws: Workspace) {
   const pack = await workspaceGradePack(ws.root);
   const voices = Object.keys(ws.config.tutors).filter(k => ws.config.tutors[k].subject === '语文' && ws.config.tutors[k].enabled && !ws.config.tutors[k].hidden)
     .map(k => cardVoice(ws.config.tutors, k));
-  return { grade: pack.grade, entries: (await gradeAudioCatalog(pack)).filter(d => voices.includes(d.voice)) };
+  return { grade: pack.grade, voices, entries: (await gradeAudioCatalog(pack)).filter(d => voices.includes(d.voice)) };
 }
 const matches = (d: GradeAudioDependency, a: GradeAudioRecord) => d.bookSha256 === a.bookSha256 && d.voice === a.voice;
 
 /** 无关的教材不显示按钮。即使退出登录或断网，也可查看本机记录。 */
 export async function gradeAudioState(ws: Workspace, bookSha256: string) {
-  const d = (await dependencies(ws)).entries.find(e => e.bookSha256 === bookSha256);
-  if (!d) return null;
-  const old = (await readManifest(ws.root)).gradeAudio?.find(r => matches(d, r));
-  return { revision: old?.revision ?? 0, count: old?.count ?? 0 };
+  const { entries, voices } = await dependencies(ws);
+  const d = entries.find(e => e.bookSha256 === bookSha256);
+  const installed = (await readManifest(ws.root)).gradeAudio?.filter(r => r.bookSha256 === bookSha256) ?? [];
+  const old = installed.find(r => d ? matches(d, r) : voices.includes(r.voice));
+  if (!d && !installed.length) return null;
+  return {
+    revision: old?.revision ?? 0, count: old?.count ?? 0,
+    ...(!d ? { unavailable: true } : {}),
+    ...(!old && installed.length ? { otherVoice: true } : {}),
+    ...(old && audioNeedsRepair(ws.root, old.hash) ? { damaged: true } : {}),
+  };
 }
 
 type Result = { revision: number; count: number; downloaded: number };
@@ -166,6 +173,7 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
       const gradeAudio = [...(latest.gradeAudio ?? []).filter(r => !matches(d, r)), record];
       await writeManifest(ws.root, { ...latest, gradeAudio });
     }
+    audioRepaired(ws.root, hash);
     return { revision, count, downloaded };
   } finally { await rm(stage, { recursive: true, force: true }); }
 }

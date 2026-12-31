@@ -1,6 +1,6 @@
 /**
  * 家长端「课本」收 PDF、看每本的结果。文件选择和拖放走同一个 XHR 队列，关弹层也能继续传。
- * 结果页地址带册名，五秒重读服务端的磁盘结果。助手由家长从 workspace 打开，页面只提供要复制的话。
+ * 已核对原件的册由家长确认入册，其他册保留助手入口。结果页五秒重读一次，整册录音另查。
  */
 import { faviconLinks } from '../shared/favicon.ts';
 import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
@@ -43,6 +43,9 @@ ${TEXTBOOK_BADGE_CSS}
 #textbook-link { display:inline-flex; gap:8px; align-items:center; color:var(--accent); font-size:15px; font-weight:600; text-decoration:none; min-height:44px; }
 #textbook-link span { color:var(--dim); font-weight:400; font-size:13px; }
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
+.first-book{padding:20px;background:#fff;border-left:4px solid var(--accent)}.first-book p{margin-top:6px;font-size:14px}
+#modalBody .line{padding-inline:0;flex-wrap:wrap}#modalBody .grow{min-width:min(230px,100%)}.resources .actions{max-width:100%}
+.inbox .meta,.resources .meta,.first-book p{line-height:1.6}.resources .head{background:var(--soft)}.resources .line{flex-wrap:wrap}.resources .grow{min-width:min(240px,100%)}
 .chip.active{background:var(--ink);color:#fff}.semester{background:var(--soft);padding-block:8px;font-size:14px}.other .cover{width:36px;height:51px;font-size:9px;padding:3px}.other .actions{gap:10px}.other .meta{margin-bottom:0}.other b{font-size:15px}
 .choice{margin:0 18px 12px;padding:6px 12px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:14px}.choice button{flex:none}.toggle{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;min-height:40px;white-space:nowrap}
 .toggle input{appearance:none;-webkit-appearance:none;cursor:pointer;width:44px;height:26px;border-radius:15px;background:#d9d4c9;margin:0;flex:none;padding:3px}.toggle input::before{display:block;content:"";height:20px;width:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}.toggle input:checked{background:var(--ok)}.toggle input:checked::before{transform:translateX(18px)}.toggle input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
@@ -68,6 +71,7 @@ let workspace = '',
   revision = 0,
   modalKind = '',
   uploads = [],
+  pendingBooks = [],
   sending = false;
 const btn = (label, fn, cl = '') =>
   h(
@@ -94,7 +98,7 @@ const when = (s) =>
     : '';
 const size = (n) => (n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 const path = (part, file) => base + '/' + part + '?file=' + encodeURIComponent(file);
-const resultLink = (file, label, tutor) => h('a', { class: 'btn', href: '/parent/books?' + new URLSearchParams({file, tutor}) }, label);
+const resultLink = (file, label, tutor) => h('a', { class: 'btn', href: '/parent/books?' + new URLSearchParams(tutor ? {file, tutor} : {file}) }, label);
 const progress = (value, max) => h('progress', { value, max: max || 1, 'aria-label': '完成进度' });
 const fileLine = (label, meta, ...actions) =>
   block('line', block('grow', h('b', {}, label), meta && h('span', { class: 'meta' }, meta)), ...actions);
@@ -190,11 +194,44 @@ function confirmDelete(part, file, label) {
     )
   );
 }
+// 上传回执只有文件名。版本和可用操作由新读到的收件箱决定，确认时服务端还会再验一次原件。
+function inboxItem(i, removable) {
+  const m = i.match;
+  const info = [i.file, size(i.size), i.pages ? i.pages + ' 页' : '', when(i.at)].filter(Boolean).join(' · ');
+  const del = removable && btn('删掉', () => confirmDelete('inbox', i.file, i.file), 'quiet');
+  if (!m) {
+    const why = i.problem ? 'PDF 读不出来，请换一份完整的原件。' :
+      '未匹配可直接入册的版本。请核对出版社和册次，或让助手整理。' + (i.hasText ? '' : '扫描本可能需要加一层字。');
+    return fileLine(i.file, why, !i.problem && btn('交给助手', () => handoff()), del);
+  }
+  if (m.existing) return fileLine(m.title, info + '。已有同一份原件，这份留在待整理。', resultLink(m.existing, '查看已入册的书'), del);
+  if (m.conflict) return fileLine(m.title, info + '。' + m.conflict, btn('交给助手', () => handoff()), del);
+  const put = btn('确认入册', async () => {
+    if (sending) return notice('请等这批 PDF 传完后再入册。');
+    put.disabled = true;
+    put.textContent = '正在整理…';
+    try {
+      const { file } = await api('PUT', path('adopt', i.file) + '&sha256=' + m.sha256);
+      location.assign('/parent/books?' + new URLSearchParams({ file }));
+    } catch (e) {
+      put.disabled = false;
+      put.textContent = '确认入册';
+      await refresh();
+      if (modalKind === 'upload') showUploads();
+      notice(e.message);
+    }
+  }, 'primary');
+  return fileLine(m.title, info, chip('原件匹配', 'ok'), put, del);
+}
 function showUploads() {
-  const busy = uploads.some((u) => u.state === '传送中' || u.state === '等着传');
+  const busy = sending || uploads.some((u) => u.state === '传送中' || u.state === '等着传');
   const received = uploads.filter((u) => u.state === '收下了');
-  const rows = uploads.map((u) =>
-    fileLine(
+  const rows = uploads.map((u) => {
+    if (!busy && u.state === '收下了') {
+      const item = pendingBooks.find(i => i.file === u.name);
+      return item ? inboxItem(item, false) : fileLine(u.name, '已上传，请回书架查看。', h('a', {class:'btn',href:'/parent/books'}, '查看待整理'));
+    }
+    return fileLine(
       u.name,
       u.state + (u.error ? ' · ' + u.error : ''),
       u.state === '传送中' ? progress(u.sent, u.size) : null,
@@ -209,8 +246,8 @@ function showUploads() {
             'quiet'
           )
         : null
-    )
-  );
+    );
+  });
   const kids = [
     ...rows,
     block(
@@ -220,20 +257,9 @@ function showUploads() {
     )
   ];
   if (received.length && !busy)
-    kids.push(
-      block(
-        'step',
-        h('b', {}, '收下了 ' + received.length + ' 本'),
-        h('p', {}, '在 ' + inboxPath + ' 里等助手。到 ' + workspace + ' 打开 Codex 或 Claude Code，把这段话发给它。'),
-        block('prompt', initPrompt()),
-        block(
-          'actions',
-          btn('复制这段话', () => copy(initPrompt()), 'primary'),
-          btn('助手会做什么、要多久 ›', () => handoff(), 'quiet')
-        )
-      )
-    );
-  else kids.unshift(block('step', h('p', {}, '不用改名，不用选学科或年级，一次可以传几本。传完前请保持这一页开着。')));
+    kids.unshift(block('step', h('p', {}, '请核对册名和版本。确认后可以先读原书，再按需补齐讲稿和录音。')));
+  else kids.unshift(block('step', h('p', {}, busy ? '正在上传和核对版本，请保持这一页开着。' :
+    '可一次选择多本 PDF，无需改名。文件只传到家庭电脑。')));
   modal('upload', '传课本', ...kids);
 }
 function sendOne(file, u) {
@@ -286,8 +312,14 @@ async function enqueue(files) {
       if (u.state !== '等着传') continue;
       await sendOne(u.file, u);
       if (modalKind === 'upload') showUploads();
-      await refresh();
     }
+    // 详情页也接受拖放。上传完才需要收件箱，不在这本书的定时刷新里反复读整架书。
+    if (new URLSearchParams(location.search).has('file')) {
+      pendingBooks = (await api('GET', base)).inbox;
+    } else await refresh();
+  } catch (e) {
+    pendingBooks = [];
+    toast(e.message);
   } finally {
     sending = false;
     if (modalKind === 'upload') showUploads();
@@ -308,7 +340,7 @@ $('#packPicker').onchange = async (event) => {
   } catch (e) { packError(e); }
 };
 function packError(e) {
-  modal('pack', '分块包未导入', h('p', {}, memberBookError(e)),
+  modal('pack', '课本资源未更新', h('p', {}, memberBookError(e)),
     h('p', {}, '要保留手改的页面，请在课本中心查看可用的分块更新。'),
     h('a', {class:'btn', href:'/parent/member#textbook-center'}, '前往课本中心'));
 }
@@ -371,36 +403,18 @@ function shelfPage(data) {
       btn('导入分块包', () => $('#packPicker').click())
     )
   ];
+  if (!books.length && !inbox.length) {
+    elements.push(block('card first-book', h('h2', {}, '放入第一本课本'),
+      h('p', {}, '准备好自己的教材 PDF，点「传课本」或把文件拖到这里。匹配后确认入册，就可以在孩子端翻书、写字。'),
+      h('p', {}, '目前支持直接确认统编版语文二年级下册和人教版数学二年级下册的指定原件。其他版本可交给助手整理。'),
+      h('p', {class:'sub'}, '分块和讲稿不含原书。没有匹配的 PDF 时，会员可先到课本中心试听已提供的样课。')));
+  }
   if (inbox.length)
-    elements.push(
-      block(
-        'card inbox',
-        block(
-          'head',
-          block('grow', h('h2', {}, '待整理 · ' + inbox.length + ' 本'), note('在 ' + inboxPath + ' 里等助手，孩子那边还看不到。')),
-          btn('交给助手', () => handoff(), 'primary')
-        ),
-        ...inbox.map((i) =>
-          block(
-            'line',
-            h('span', { class: 'paper-icon' }, 'PDF'),
-            block(
-              'grow',
-              h('b', {}, i.file),
-              h(
-                'span',
-                { class: 'meta' },
-                [size(i.size), i.pages != null ? i.pages + ' 页' : '', when(i.at)].filter(Boolean).join(' · ')
-              )
-            ),
-            note(i.problem ? 'PDF 读不出来' : i.hasText ? '有字' : '没有字，助手会先加一层字'),
-            chip('等助手', 'warm'),
-            btn('删掉', () => confirmDelete('inbox', i.file, i.file), 'quiet')
-          )
-        ),
-        block('drop', '还有别的课本，可以拖到这一页上。')
-      )
-    );
+    elements.push(block('card inbox',
+      block('head', block('grow', h('h2', {}, '待整理 · ' + inbox.length + ' 本'),
+        note('核对版本后确认入册。这里的文件还不会出现在孩子首页。'))),
+      ...inbox.map(i => inboxItem(i, true)),
+      block('drop', '还有别的课本，可以拖到这一页上。')));
   const oldLine = (s) =>
     fileLine(
       s.title || s.sha,
@@ -505,8 +519,9 @@ function shelfPage(data) {
           other.total ? lessonLink(file, '', '看一课', t.tutor) : null,
           other.problem && btn('删掉', () => confirmDelete('file', file, file), 'quiet'))));
     }
-    const missing = !t.optionalBook && !t.books.length && t.term ? '还没有' + (t.subject || '') + t.term + '册。' : '';
-    lines.push(block('line', block('grow', note(missing + (t.all.length ? '想加别的课本，把 PDF 传进来，再交给助手放好。' : '把课本 PDF 传进来，再交给助手放好。'))), btn('传课本', showUploads)));
+    const hint = t.all.length ? '想加别的课本，可以再传一本。' :
+      t.term && !t.optionalBook ? '这学期是' + t.term + '册，也可以先放下学期的课本。' : '上传教材 PDF 后核对版本。';
+    lines.push(block('line', block('grow', note(hint)), btn('传课本', showUploads)));
     for (const s of stale.filter((s) => t.subject && s.title?.includes(t.subject))) lines.push(oldLine(s));
     elements.push(block('card', ...lines));
   }
@@ -555,6 +570,102 @@ async function showPractice(book) {
     body.append(fileLine(label, details.join(' · '), row.pending ? chip('待一起看 ' + row.pending + ' 处', 'warm') : null));
   }
 }
+function homeStep(b, visible) {
+  const qr = h('a', { class:'btn primary', href:'/parent/home#kidqr' }, '回首页扫码');
+  if (visible) return fileLine('已在孩子首页', '现在就能翻书、写字。平板和电脑连同一个家庭网络，扫孩子端的码。', qr);
+  const tutors = b.teachers.filter(t => t.onHome && t.all.includes(b.file));
+  const t = tutors.find(t => t.tutor === new URLSearchParams(location.search).get('tutor')) || tutors[0];
+  if (!t) return fileLine('课本还没摆出来', '请在家长首页显示对应的老师和课本入口。',
+    h('a', {class:'btn primary', href:'/parent/home'}, '去设首页'));
+  const show = btn('摆到孩子首页', async () => {
+    show.disabled = true;
+    try {
+      const query = new URLSearchParams({file:b.file, tutor:t.tutor, on:'1'});
+      await api('PUT', base + '/shelf?' + query);
+      await refresh();
+    } finally { show.disabled = false; }
+  }, 'primary');
+  return fileLine('让孩子打开这本书', t.display + ' · ' + (t.active ?
+    '保留在学的《' + title(t.active) + '》和阅读位置，孩子可以另选这本预习。' : '把这册放到孩子的课本入口。'), show);
+}
+// 只在打开详情或重新安装时查当前代。核对本地对象不下载资源，不随五秒钟的列表刷新反复读录音。
+function mathRecording(b) {
+  const label = h('span', {}, '随稿录音');
+  const status = h('span', {role:'status'}, b.generation ? '正在核对本机讲稿和录音…' : '未安装录音。获取数学讲稿时会一并下载已收录的录音。');
+  if (b.generation) {
+    void api('GET', path('guide-status', b.file) + '&generation=' + encodeURIComponent(b.generation)).then(({stats}) => {
+      if (!stats) {
+        status.textContent = '本机讲稿或配套文件缺失或损坏，请重新获取这册的讲稿。';
+        return;
+      }
+      label.textContent = '随稿录音 · ' + stats.clips + ' 段';
+      status.textContent = '已核对本机 ' + stats.questions + ' 份数学题稿。' +
+        (stats.clips ? '只播放已收录的步骤。' : '这版未附录音。');
+    }).catch(() => { status.textContent = '暂时无法核对，请刷新这本课本。'; });
+  }
+  return fileLine(label, status);
+}
+function reviewedAudio(b) {
+  if (!b.gradeAudio) return b.layout === 'prose' && fileLine('已审配音', '未找到与本册和当前点读声音相符的配音，请核对教学包和音色。');
+  const { revision, count, damaged, otherVoice, unavailable } = b.gradeAudio;
+  const state = otherVoice ? '音色已变' : revision ? '第 ' + revision + ' 版 · ' + count + ' 处' : '未安装';
+  const label = damaged ? '从会员修复' : revision ? '从会员同步' : '从会员下载';
+  const sync = btn(label, async () => {
+    sync.disabled = true;
+    sync.textContent = '正在同步…';
+    try {
+      const r = await api('POST', path('grade-audio', b.file), {});
+      toast('已审配音第 ' + r.revision + ' 版 · ' + (r.downloaded ? '下载了 ' + r.downloaded + ' 段录音' : '已核对，无需下载'));
+      await refresh();
+    } catch (e) {
+      modal('audio', '已审配音未同步', h('p', {}, memberBookError(e)),
+        h('a', { class: 'btn', href: '/parent/member' }, '查看会员状态'));
+    } finally {
+      sync.disabled = false;
+      sync.textContent = label;
+    }
+  });
+  const hint = damaged
+    ? '这册有录音缺失或损坏，已停用受影响的部分。' + (unavailable ? '请恢复备份或请助手检查教学包。' : '请同步修复后再听。')
+    : otherVoice ? '已装录音与老师当前的点读声音不匹配。' + (unavailable ? '换回原来的声音就能使用这份录音。' : '可以换回原来的声音，或下载当前声音的录音。')
+    : (revision ? '' : '安装后，') + '已收录的课文和字词可以离线听。';
+  return fileLine('已审配音　' + (damaged ? '需要修复' : state),
+    hint + (unavailable ? '' : '同步时只发送年级、教材指纹和音色指纹。'), unavailable ? null : sync);
+}
+function resourceCard(b) {
+  const visible = b.teachers.some(t => t.onHome && t.choices.some(c => c.file === b.file));
+  const getPack = async source => {
+    const waiting = h('p', { role:'status' }, '正在按原件核对并下载，请保持这一页开着。');
+    modal('pack', '补齐课本资源', waiting);
+    try {
+      const r = await api('POST', path('fetch', b.file) + '&source=' + source, {});
+      if (waiting.isConnected && $('#modal').open)
+        modal('pack', '已更新课本资源', h('p', {}, '《' + title(r.file) + '》已更新 ' + r.pages + ' 页。'),
+          r.guide === 'locked' && h('p', {}, '这家还未开通本册讲稿，已安装基础分块。'),
+          r.gradeAudio?.note && h('p', {}, '已审配音　' + r.gradeAudio.note),
+          btn('查看这本书', () => $('#modal').close()));
+      void refreshTextbookBadge();
+      snapshot = '';
+      await refresh();
+    } catch (e) {
+      if (waiting.isConnected && $('#modal').open) packError(e);
+    }
+  };
+  const count = b.guideUnits?.length;
+  const match = b.knownTitle ? '原件匹配 · ' + b.knownTitle : '已入册 · ' + b.title;
+  return block('card resources',
+    block('head',h('h2', {}, '这本书怎么用')),
+    homeStep(b, visible),
+    fileLine(match, b.done ? '已分块 ' + b.done + ' / ' + b.total + ' 课。' : '可以按原页翻书，安装分块后能按课查看更细的内容。'),
+    fileLine(count ? '随书讲稿 · 已装 ' + count + ' 个单元' : '随书讲稿 · 未安装整册讲稿',
+      visible ? '会员下载按本册权益提供讲稿和配套资源。没有讲稿时只取基础分块。' : '现在只能获取基础分块。摆到孩子首页后，可从会员获取讲稿。'),
+    b.layout === 'math' && mathRecording(b),
+    reviewedAudio(b),
+    fileLine('补齐课本资源', '按原件指纹查找，不上传 PDF。要对照手改的分块，请去课本中心。', block('actions',
+      b.communityZones && btn('从社区获取',()=>getPack('community')),
+      btn('从会员获取',()=>getPack('member')),
+      h('a', {class:'btn',href:'/parent/member#textbook-center'}, '课本中心'))));
+}
 function resultPage(b) {
   const used = b.teachers.filter((t) => t.active === b.file);
   const shown = b.teachers.some(t => t.extra.includes(b.file));
@@ -574,11 +685,12 @@ function resultPage(b) {
         h('p', {}, b.health.pages + ' 页 · ' + b.total + ' 课 · ' + (used.length ? '孩子现在用这本' : shown ? '首页已摆出' : '这本没在用'))
       ),
       chip(
-        complete ? '✓ 分块完成' : b.done ? '部分课已分好' : '照规则',
+        complete ? '✓ 分块完成' : b.done ? '部分课已分好' : '可读原书',
         complete ? 'ok' : 'warm'
       )
     )
   ];
+  els.push(resourceCard(b));
   if (b.practice) els.push(block('card', fileLine('孩子的练习', b.learned || '查看每道题练过的部分和需要一起看的地方。', btn('查看练习记录', () => showPractice(b)))));
   const report = b.reportHtml && card('助手的报告', linkedReport(b));
   if (complete && report) els.push(report);
@@ -617,32 +729,6 @@ function resultPage(b) {
     )
   );
   els.push(facts);
-  if (b.gradeAudio) {
-    const { revision, count, damaged, otherVoice, unavailable } = b.gradeAudio;
-    const state = otherVoice ? '音色已变' : revision ? '第 ' + revision + ' 版 · ' + count + ' 处' : '未安装';
-    const label = damaged ? '从会员修复' : revision ? '从会员同步' : '从会员下载';
-    const sync = btn(label, async () => {
-      sync.disabled = true;
-      sync.textContent = '正在同步…';
-      try {
-        const r = await api('POST', path('grade-audio', b.file), {});
-        toast('已审配音第 ' + r.revision + ' 版 · ' + (r.downloaded ? '下载了 ' + r.downloaded + ' 段录音' : '已核对，无需下载'));
-        await refresh();
-      } catch (e) {
-        modal('audio', '已审配音未同步', h('p', {}, memberBookError(e)),
-          h('a', { class: 'btn', href: '/parent/member' }, '查看会员状态'));
-      } finally {
-        sync.disabled = false;
-        sync.textContent = label;
-      }
-    });
-    const hint = damaged
-      ? '这册有录音缺失或损坏，已停用受影响的部分。' + (unavailable ? '请恢复备份或请助手检查教学包。' : '请同步修复后再听。')
-      : otherVoice ? '已装录音与老师当前的点读声音不匹配。' + (unavailable ? '换回原来的声音就能使用这份录音。' : '可以换回原来的声音，或下载当前声音的录音。')
-      : (revision ? '' : '安装后，') + '已收录的课文和字词可以离线听。';
-    els.push(block(damaged ? 'card warn' : 'card', fileLine('已审配音　' + state,
-      hint + (unavailable ? '' : '同步时只发送年级、教材指纹和音色指纹。'), unavailable ? null : sync)));
-  }
   const rows = [
     fileLine(
       '分好 ' + b.done + ' / ' + b.total + ' 课',
@@ -670,18 +756,6 @@ function resultPage(b) {
       )
     );
   }
-  const getPack = async (source) => {
-    modal('pack','获取分块包',h('p', {role:'status'},'正在按 PDF 指纹查找…'));
-    try {
-      const r = await api('POST', path('fetch',b.file) + '&source=' + source, {});
-      modal('pack','已导入分块包', h('p', {}, '《'+title(r.file)+'》已更新 '+r.pages+' 页。'),
-        r.gradeAudio?.note ? h('p', {}, '已审配音　' + r.gradeAudio.note) : '');
-      void refreshTextbookBadge();
-      await refresh();
-    } catch (e) { packError(e); }
-  };
-  rows.push(fileLine('按 PDF 指纹查找分块包', (b.gradeAudio && !b.gradeAudio.unavailable ? '从会员获取时也会同步已审配音。' : '只发送原件指纹和兼容版本。') + '手改过的分块可在课本中心对照更新。',
-    block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
   if (b.rollback) {
     const {source,token,revision} = b.rollback;
     const rollback = btn('回退到第 ' + revision + ' 版',async()=>{
@@ -715,6 +789,7 @@ async function refresh() {
     if (id !== revision) return;
     workspace = data.workspace;
     inboxPath = data.inboxPath;
+    if (data.inbox) pendingBooks = data.inbox;
     $('#family').textContent = data.family;
     document.title = $('#family').textContent + ' · ' + (file ? data.title : '课本');
     const key = JSON.stringify(data);
@@ -738,7 +813,7 @@ async function refresh() {
   }
 }
 async function poll() {
-  if (!document.hidden) await refresh();
+  if (!document.hidden && !sending) await refresh();
   setTimeout(poll, 5000);
 }
 ${LESSON_JS}

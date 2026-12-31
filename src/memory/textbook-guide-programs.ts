@@ -213,14 +213,17 @@ export async function readGuideProgram(objects: string, active: string, source: 
   return { program, revision: release.revision };
 }
 
-export async function guideProgramsComplete(objects: string, dir: string) {
+export async function guideProgramsComplete(objects: string, dir: string, clips?: Set<string>) {
   try {
     const release = await installedGuidePrograms(dir);
     if (!release) return true;
     const units = new Set([...(release.programs ?? []).map(p => p.unit), ...(release.tools?.indexes ?? []).map(i => i.unit),
       ...(release.resources ?? []).flatMap(r => r.targets.map(t => t.unit))]);
     for (const u of release.units) if (units.has(u.id) && !await object(join(objects, u.sha256 + '.zones.json'), u)) return false;
-    for (const p of release.programs ?? []) await loadProgram(objects, p);
+    for (const p of release.programs ?? []) {
+      await loadProgram(objects, p);
+      for (const clip of p.clips) clips?.add(clip.sha256);
+    }
     if (release.resources) await loadResourceFiles(objects, release.resources);
     if (release.tools) await checkToolFiles(objects, release.tools);
     return true;

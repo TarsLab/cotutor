@@ -1,6 +1,6 @@
 /** 普通讲稿的原文和声音各自绑定。完整导入、分离下载、断点复用、旧代与损坏修复均只用临时对象。 */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { guideAudioSample } from './_guide-audio.ts';
@@ -8,6 +8,8 @@ import { guideAudioTexts } from '../src/schema/book-voice-cues.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { guideObjectsDir } from '../src/memory/textbook-disk.ts';
+import { guideGenerationStats } from '../src/memory/textbook-guide-safety.ts';
+import { indexQuestions } from '../src/memory/textbook-questions.ts';
 import { guideAudioObjects, prepareGuideAudio, readGuideClip } from '../src/memory/textbook-guide-audio.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { hash } from '../src/memory/textbook-update.ts';
@@ -68,13 +70,24 @@ try {
   assert.equal((await prepareGuideAudio(root, unit, release, receive))!.reused, 37);
   assert.deepEqual(requested, []);
   const file = join(guideObjectsDir(root, source), 'audio', key + '.mp3');
+  const generation = join(root, 'installed');
+  const stats = () => guideGenerationStats(guideObjectsDir(root, source), generation);
+  const index = () => indexQuestions(root, source, generation, [{ page: 81,
+    zones: [{ id: '76-1.3', kind: 'problem', label: '三图', box: [1, 2, 3, 4], explanation: script }] }]);
+  await mkdir(generation);
+  await index();
+  assert.deepEqual(await stats(), { questions: 1, clips: 37 });
   await writeFile(file, broken);
+  assert.equal(await stats(), null, '同样大小的坏录音也不能显示就绪');
   assert.equal(await read(words[0]), undefined);
   await assert.rejects(prepareGuideAudio(root, unit, release, async () => broken), /校验/);
   assert.equal((await prepareGuideAudio(root, unit, release, receive))!.reused, 36);
   assert.deepEqual(requested, [key]);
   assert.deepEqual((await read(words[0]))?.data, objects.get(key));
+  assert.deepEqual(await stats(), { questions: 1, clips: 37 });
   delete script.audio;
+  await index();
+  assert.deepEqual(await stats(), { questions: 1, clips: 0 }, '不把旧版遗留的录音算到新版');
   assert.equal(material().revision, first.revision, '仅录音变化不得重置作答版本');
   unit.sha256 = jsonDigest(unit.content);
   assert.equal(await prepareGuideAudio(root, parseZonePack(JSON.stringify(unit))), undefined);

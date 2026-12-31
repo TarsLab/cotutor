@@ -3,7 +3,7 @@
  * 逐页写入、还原分块，验证助手与工作台的改动都能在下一次读取时看见。
  */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bookIndexOf } from './_book.ts';
+import { guideAudioSample } from './_guide-audio.ts';
 
 const home = await realpath(await mkdtemp(join(tmpdir(), 'cotutor-parent-books-')));
 process.env.HOME = home;
@@ -221,6 +222,30 @@ try {
   assert.equal((await route('DELETE', base + '/stale?sha=' + sha, ctx)).status, 404);
   assert.equal((await api('DELETE', 'file', alternate)).status, 200);
   assert.equal((await route('DELETE', base + '/stale?sha=' + sha, ctx)).status, 200);
+
+  // 用独立的数学安装代模拟已下载的讲稿。切代后不能把旧版的段数显示在新版上。
+  const { installedZonesDir } = await import('../src/memory/textbook-disk.ts');
+  const { indexQuestions } = await import('../src/memory/textbook-questions.ts');
+  const { prepareGuideAudio } = await import('../src/memory/textbook-guide-audio.ts');
+  const { pack, script } = guideAudioSample();
+  const math = '数学二年级下册-人教版.pdf', generation = randomUUID();
+  const sha256 = createHash('sha256').update(pdf).digest('hex');
+  const installed = installedZonesDir(root, sha256), active = join(installed, '.packages', generation);
+  await writeFile(join(dir, math), pdf);
+  await mkdir(active, { recursive: true });
+  await writeFile(join(active, '.index.json'), JSON.stringify({ sha256, index: { ...index, layout: 'math' } }));
+  pack.content.source.sha256 = sha256;
+  await prepareGuideAudio(root, pack);
+  await indexQuestions(root, sha256, active, [{ page: 81,
+    zones: [{ id: '76-1.3', kind: 'problem', label: '三图', box: [1, 2, 3, 4], explanation: script }] }]);
+  await writeFile(join(installed, '.current'), generation);
+  const detail = (await api('GET', 'result', math)).json as { generation: string; layout: string };
+  assert.equal(detail.generation, generation);
+  assert.equal(detail.layout, 'math');
+  const check = () => route('GET', base + '/guide-status?' + new URLSearchParams({ file: math, generation }), ctx);
+  assert.deepEqual((await check()).json, { stats: { questions: 1, clips: 37 } });
+  await writeFile(join(installed, '.current'), randomUUID());
+  assert.equal((await check()).status, 409);
 } finally {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await rm(home, { recursive: true, force: true });

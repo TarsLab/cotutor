@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { GuideResource } from '../../schema/textbook-guides.ts';
 import { bookReadTexts, zoneBlocks } from '../../chalk/index.ts';
+import { CHINESE_2B } from '../textbook-known.ts';
 import { bookLessonKey, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookScene, type ZonePage } from '../../schema/index.ts';
 
 const CHINESE_2A = '0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a';
-const CHINESE_2B = '86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19';
 const CHINESE_3A = '35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3';
 const CHINESE_3B = 'af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141';
 const CHINESE_4A = 'a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981';

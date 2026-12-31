@@ -1,11 +1,11 @@
 /**
- * 家长的编程助手用 inbox 认待整理的 PDF，用 adopt 放好一本。收到时只翻前几页，
+ * 家长页和编程助手共用待整理的 PDF 和入册步骤。收到时只翻前几页，
  * 放好前用目标册名建索引；旧 PDF 和已改的分块在确认替换前都要留着。
  * 册名里的版本照 src/schema/editions.ts 认：一个简称对着几套书（英语人教版、外研社版）的不放，表里没有的放好后提醒核对。
  */
 import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SAFE, bookFingerprint, indexBookFile, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
+import { SAFE, bookFingerprint, indexBookFile, pdfIdentity, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
 import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textbook-zones.ts';
 import { bookNeeds, bookTeachers } from '../textbook-shelf.ts';
 export { bookNeeds };
@@ -29,18 +29,27 @@ export async function inboxDir(ws: Workspace): Promise<string> {
 
 const samples = new Map<string, { stamp: string; sample: ReturnType<typeof sampleBook> }>();
 
+/** 首页只数待整理的文件，不打开 PDF。 */
+export async function inboxNames(ws: Workspace) {
+  return names(await inboxDir(ws));
+}
+
+async function names(dir: string) {
+  const entries = await readdir(dir, { withFileTypes: true }).catch((e: unknown) => { if (missing(e)) return []; throw e; });
+  return entries.filter((e) => e.isFile() && sourceName(e.name)).map((e) => e.name).sort();
+}
+
 export async function inboxFiles(ws: Workspace) {
   const dir = await inboxDir(ws);
-  const entries = await readdir(dir, { withFileTypes: true }).catch((e: unknown) => { if (missing(e)) return []; throw e; });
   const files = [];
-  for (const file of entries.filter((e) => e.isFile() && sourceName(e.name)).map((e) => e.name).sort()) {
+  for (const file of await names(dir)) {
     const path = join(dir, file);
     const st = await statIfExists(path);
     if (!st?.isFile()) continue;
     const size = st.size;
     const at = st.mtime.toISOString();
     try {
-      const stamp = [size, st.mtimeMs, st.ino].join('|');
+      const stamp = [size, st.mtimeMs, st.ctimeMs, st.ino].join('|');
       let hit = samples.get(path);
       if (hit?.stamp !== stamp) {
         hit = { stamp, sample: sampleBook(path) };
@@ -79,7 +88,10 @@ async function collision(root: string, name: string) {
   return new UsageError(`已有《${name}》，${pages ? `有 ${pages} 页改过的分块` : '没有改过的分块'}。要换这本，先问家长，确认后再加 --replace；旧分块会保留`);
 }
 
-export async function adoptCommand(ws: Workspace, file: string, title: string, opts: { ocr?: boolean; replace?: boolean } = {}, now = new Date()) {
+type Adoption = { ocr?: boolean; replace?: boolean; expectedSha256?: never }
+  | { expectedSha256: string; ocr?: never; replace?: never };
+
+export async function adoptCommand(ws: Workspace, file: string, title: string, opts: Adoption = {}, now = new Date()) {
   if (!sourceName(file)) throw new UsageError('请给待整理里 PDF 的原文件名');
   const name = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   const parts = /^(.+?)(十一|十二|[一二三四五六七八九十])年级([上下])册-(\S(?:.*\S)?)$/u.exec(name.slice(0, -4));
@@ -100,11 +112,14 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
   if (old && !old.isFile()) throw new UsageError(`教材里的 ${name} 不是普通文件`);
   if (old && !opts.replace) throw await collision(root, name);
 
-  const index = await indexBookFile(source, join(ws.root, '.cotutor', 'textbooks'), name)
+  // 家长只确认了看到的那一份。入册时重读原件，不能沿用列表的指纹缓存。
+  const confirmed = opts.expectedSha256 !== undefined ? await pdfIdentity(source) : undefined;
+  if (confirmed && confirmed.sha256 !== opts.expectedSha256) throw new UsageError('待整理的文件刚变了，请刷新课本页后重新确认');
+  const index = await indexBookFile(source, join(ws.root, '.cotutor', 'textbooks'), name, false, confirmed?.sha)
     .catch((e: Error) => { throw new UsageError(`读不了《${file}》，已留在待整理：${e.message}`); });
   const latest = await statIfExists(source);
-  if (!latest || latest.ino !== incoming.ino || latest.size !== incoming.size || latest.mtimeMs !== incoming.mtimeMs) {
-    throw new UsageError('待整理的文件刚变了，请重新运行 inbox 核对');
+  if (!latest?.isFile() || latest.ino !== incoming.ino || latest.size !== incoming.size || latest.mtimeMs !== incoming.mtimeMs || latest.ctimeMs !== incoming.ctimeMs) {
+    throw new UsageError('待整理的文件刚变了，请重新核对');
   }
   const from = { file, ocr: !!opts.ocr, at: now.toISOString() };
   const dir = vaultZonesDir(root, index.sha);
@@ -121,14 +136,20 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
     // link 保证同时放同一本也不覆盖。来历写失败，原件仍在待整理。
     try { await link(source, dest); }
     catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw await collision(root, name); throw e; }
+    // 写来历可能等工作台放锁。这期间有人移走文件又上传了同名书，只清理本次入册的原件。
+    const removeOwnLink = async (path: string) => {
+      const current = await statIfExists(path);
+      if (current?.dev === incoming.dev && current.ino === incoming.ino) await unlink(path);
+    };
     try { await record(); }
-    catch (e) { await unlink(dest); throw e; }
-    await unlink(source);
+    catch (e) { await removeOwnLink(dest); throw e; }
+    await removeOwnLink(source);
   }
   // 表里没有的版本照样放(旧书、地方版),只请助手和家长核对一下写法。
   const editionNote = parts && edition?.kind === 'unknown'
     ? `版本「${parts[4]}」不在${canonicalSubject(subject)}的版本表里，照国家中小学智慧教育平台的写法核对：${edition.editions.map((e) => e.name).join('、')}`
     : null;
-  const gradeAudio = index.sha256 && await syncBookAudio(ws, index.sha256);
+  // 家长页入册只用本地文件，配音等家长另点同步。
+  const gradeAudio = !confirmed && index.sha256 && await syncBookAudio(ws, index.sha256);
   return { file: name, sha: index.sha, from, health: bookHealth(index), editionNote, ...(gradeAudio ? { gradeAudio } : {}) };
 }

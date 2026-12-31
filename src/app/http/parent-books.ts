@@ -1,17 +1,20 @@
 /**
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
+ * GET /api/parent/books/guide-status?file&generation：课本详情单独核对本代数学题稿和随稿录音，不随书架轮询。
  * GET /api/parent/books/practice?file：按题查看已动笔、已核对和待一起看的数量。只在家长点开时读。
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
  * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
  * POST /api/parent/books/grade-audio?file：只从会员同步已审字词录音，独立于分块与讲稿。
  * POST /api/parent/books/import：家长选择的分块包，按 PDF 指纹安装。
  * POST /api/parent/books/upload?file：原始 PDF 流，每次一本；同名保留两份
+ * PUT /api/parent/books/adopt?file&sha256：确认待整理里匹配的原件。只用服务端认出的册名，不替换已有文件。
  * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、设为在学
  * PUT /api/parent/books/auto?tutor、/api/parent/books/shelf?file&tutor&on=1|0：改回这学期、首页开关
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
-import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
+import { activeZoneDir, generationId, guideObjectsDir, indexGeneration } from '../../memory/textbook-disk.ts';
+import { guideGenerationStats } from '../../memory/textbook-guide-safety.ts';
 import { fetchZonePack } from '../textbook-download.ts';
 import { fetchGradeAudio, gradeAudioState } from '../member/grade-audio.ts';
 import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-install.ts';
@@ -31,7 +34,8 @@ import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../m
 import { canLearn, learnedView, learnedWhy, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { readLearned } from '../../memory/learned.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
-import { bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
+import { adoptCommand, bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
+import { knownBook, matchInboxBook } from '../textbook-known.ts';
 import { previewLessons } from '../textbook-editor.ts';
 import { isInside, patchConfig, redactHome, UsageError } from '../workspace.ts';
 import type { AppContext, RouteResult } from './app.ts';
@@ -191,6 +195,8 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
   return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio,
+    knownTitle: knownBook(source),
+    layout: index.layout, generation: generationId(index),
     practice: index.layout === 'math' || index.layout === 'prose',
     ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,
@@ -215,12 +221,18 @@ const claimed = (file: string, needs: Awaited<ReturnType<typeof bookNeeds>>) =>
   SAFE.test(file) && needs.some((n) => n.subject && file.includes(n.subject));
 
 async function shelf(ws: Workspace, now: Date) {
-  const [teachers, inbox, files, old] = await Promise.all([
+  const [teachers, incoming, files, old] = await Promise.all([
     bookNeeds(ws, now),
     inboxFiles(ws),
     textbookFiles(ws.paths.textbooks),
     staleZoneDirs(ws.paths.textbooks)
   ]);
+  const inbox = [];
+  const dir = await inboxDir(ws);
+  for (const item of incoming) {
+    const match = item.problem ? undefined : await matchInboxBook(ws.paths.textbooks, join(dir, item.file), item.size, files).catch(() => undefined);
+    inbox.push({ ...item, match });
+  }
   const books = [];
   for (const file of files.filter((f) => claimed(f, teachers) || teachers.some((t) => t.active === f))) {
     try {
@@ -339,6 +351,26 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
     return ok({ ok: true });
   }
   if (!sourceName(file)) return error(400, '请给一个 PDF 原文件名');
+  if (path === '/adopt' && method === 'PUT') {
+    const sha256 = url.searchParams.get('sha256') ?? '';
+    if (url.searchParams.size !== 2 || !knownBook(sha256)) return error(400, '请选择待整理里已认出版本的课本');
+    const incoming = join(await inboxDir(ws), file);
+    const st = await fileStat(incoming);
+    if (!st?.isFile()) return missing();
+    const root = ws.paths.textbooks;
+    try {
+      const match = await matchInboxBook(root, incoming, st.size, await textbookFiles(root));
+      if (match?.sha256 !== sha256) return error(409, '待整理的文件刚变了，请刷新课本页后重新确认');
+      if (match.existing) return error(409, '书架上已经有这份原件，请打开在架的课本。');
+      if (match.conflict) return error(409, match.conflict);
+      const book = await adoptCommand(ws, file, match.title, { expectedSha256: sha256 }, ctx.now());
+      return ok({ file: book.file });
+    } catch (e) {
+      if (e instanceof UsageError) return error(409, e.message);
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return missing();
+      throw e;
+    }
+  }
   if (path === '/inbox' && method === 'DELETE') {
     const dest = join(await inboxDir(ws), file);
     if (!(await fileStat(dest))?.isFile()) return missing();
@@ -361,6 +393,13 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
     catch (e) { return installError(e, '分块包未下载'); }
   }
   if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);
+  if (path === '/guide-status' && method === 'GET') {
+    const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file, 'installed');
+    if (!index?.sha256 || index.layout !== 'math' || !generationId(index) ||
+      generationId(index) !== url.searchParams.get('generation')) return error(409, '课本已变化，请刷新后再核对。');
+    const stats = await guideGenerationStats(guideObjectsDir(ws.root, index.sha256), indexGeneration.get(index)!).catch(() => null);
+    return { ...ok({ stats }), cacheControl: 'no-store' };
+  }
   if (path === '/practice' && method === 'GET') {
     const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file);
     if (!index) return missing();

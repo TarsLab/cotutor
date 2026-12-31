@@ -1,4 +1,4 @@
-/** 已装会员整册讲稿的后台更新。只在临时家庭使用自造 PDF 和回环会员服务，核对实际请求和本地生效的安装代。 */
+/** 家长首次领取整册讲稿和后台更新。只在临时家庭使用自造 PDF 和回环会员服务，核对实际请求和本地生效的安装代。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -71,6 +71,32 @@ try {
     requests.length = 0;
   };
   await login();
+  const { createContext, createHandler, route } = await import('../src/app/http/app.ts');
+  // 家长页确认原件后，来历记录不算手校。显式补齐讲稿要能在详情页读回，下载失败时仍用旧版。
+  {
+    const { adoptCommand, inboxDir } = await import('../src/app/cli/textbook-inbox.ts');
+    const family = loadWorkspace((await initWorkspace({ slug: 'manual-guide', grade: 2 })).root);
+    const pending = await inboxDir(family);
+    await mkdir(pending, { recursive: true });
+    await copyFile(join(shelf, file), join(pending, '教材.pdf'));
+    const lower = '数学二年级下册-试验版.pdf';
+    await adoptCommand(family, '教材.pdf', lower, { expectedSha256: source });
+    assert.equal(requests.length, 0);
+    const ctx = createContext(family);
+    const call = (method: string, part: string) => route(method, '/api/parent/books/' + part + '?file=' + encodeURIComponent(lower) +
+      (part === 'fetch' ? '&source=member' : ''), ctx);
+    const installed = await call('POST', 'fetch');
+    assert.equal(installed.status, 200, JSON.stringify(installed.json));
+    const detail = async () => (await call('GET', 'result')).json as { generation: string; guideUnits: { title: string }[] };
+    const before = await detail();
+    assert.ok(before.generation);
+    assert.equal(before.guideUnits[0].title, '观察');
+    offered = { ...next, units: [{ ...next.units[0], sha256: '0'.repeat(64) }] };
+    assert.ok((await call('POST', 'fetch')).status >= 400);
+    assert.equal((await detail()).generation, before.generation);
+    offered = first;
+    requests.length = 0;
+  }
   const { guideUpdates, syncInstalledGuides } = await import('../src/app/member/guide-updates.ts');
   const { bookNeeds } = await import('../src/app/textbook-shelf.ts');
   const blank = loadWorkspace((await initWorkspace({ slug: 'guide-first', grade: 2 })).root);
@@ -191,7 +217,6 @@ try {
   assert.equal(requests.length, 0, '失败后先等一段时间');
   now++;
   // 由真实首页触发，不显式调用检查或下载按钮。首屏响应不能等待云端更新。
-  const { createContext, createHandler } = await import('../src/app/http/app.ts');
   let done!: (value: void | PromiseLike<void>) => void;
   const finished = new Promise<void>(resolve => { done = resolve; });
   const server = createServer(createHandler(createContext(ws), () => { done(daily.check()); }));

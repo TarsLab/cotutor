@@ -70,23 +70,31 @@ async function validFile(file: string, expected: string) {
 
 // 每代的 JSON 摘要已经涵盖了题号和录音索引。共享对象另存在册目录中，回退前必须逐一核对。
 export async function guideGenerationComplete(objects: string, dir: string) {
+  return !!await guideGenerationStats(objects, dir);
+}
+
+/** 家长打开数学课本详情时复用恢复前的只读校验。只数本代题稿实际引用的对象，旧版残留的声音不算。 */
+export async function guideGenerationStats(objects: string, dir: string) {
   const entries = z.record(z.string(), digest).parse(JSON.parse(await readFile(join(dir, '.questions.json'), 'utf8')));
-  if (!await guideProgramsComplete(objects, dir)) return false;
-  if (!Object.keys(entries).length) return true;
-  const directory = async (path: string) => (await lstat(path).catch(e => { if (!missing(e)) throw e; }))?.isDirectory();
-  if (!await directory(dirname(objects)) || !await directory(objects) || !await directory(join(objects, 'questions'))) return false;
   const seen = new Set<string>();
+  if (!await guideProgramsComplete(objects, dir, seen)) return null;
+  const questions = Object.keys(entries).length;
+  if (!questions) return { questions, clips: seen.size };
+  const directory = async (path: string) => (await lstat(path).catch(e => { if (!missing(e)) throw e; }))?.isDirectory();
+  if (!await directory(dirname(objects)) || !await directory(objects) || !await directory(join(objects, 'questions'))) return null;
+  let checkedAudioDir = false;
   for (const sha of new Set(Object.values(entries))) {
     const question = await validFile(join(objects, 'questions', sha + '.json'), sha);
-    if (!question) return false;
+    if (!question) return null;
     for (const clip of JSON.parse(question.toString('utf8')).audio?.clips ?? []) {
-      if (!seen.size && !await directory(join(objects, 'audio'))) return false;
+      if (!checkedAudioDir && !await directory(join(objects, 'audio'))) return null;
+      checkedAudioDir = true;
       const id = digest.parse(clip.sha256);
-      if (!seen.has(id) && !await validFile(join(objects, 'audio', id + '.mp3'), id)) return false;
+      if (!seen.has(id) && !await validFile(join(objects, 'audio', id + '.mp3'), id)) return null;
       seen.add(id);
     }
   }
-  return true;
+  return { questions, clips: seen.size };
 }
 
 type Failure = {

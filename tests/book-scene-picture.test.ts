@@ -1,4 +1,4 @@
-/** 看图识字的题名没有自己的录音。用两页四组词测试原文切分、题名落点、独立音轨和跨页共用的分镜。 */
+/** 看图识字的四组录音共用一幅画，合篇的多幅画共用一条录音。用孩子页播放器测试连读和跳读。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { bookFilm } from '../src/app/http/book-film.ts';
@@ -65,12 +65,13 @@ for (let group=0;group<4;group++) {
 assert.equal(pictureLandscapeTime(times.slice(1),1,5200,2000,clock),0);
 
 // 取孩子页的播放器和朗读气泡，替换浏览器的声音和网络，让每次自然结束由测试触发。
-const fixture = new Function('parts','design','times',`
+const fixture = new Function('parts','design','times','joined',`
   const noop = () => {}, setInterval = noop, setTimeout = noop, requestAnimationFrame = noop, cancelAnimationFrame = noop;
   const document = { addEventListener:noop, querySelectorAll:()=>[] }, location = {href:'http://localhost/'};
   const $ = () => ({ dataset:{}, classList:{contains:()=>false,toggle:noop}, addEventListener:noop, setAttribute:noop, toggleAttribute:noop, append:noop });
   const S = { tutor:{name:'老师',hasVoice:true} }, LV = {on:false,model:{status:'quiet'}}, LS = { on:true, l:{at:'课'} };
-  const lessonPage = () => ({kind:'book',layout:'prose',id:'课',title:'春夏秋冬',pages:[7,8],entry:'春夏秋冬@7'});
+  const title = joined ? '古诗三首' : '春夏秋冬';
+  const lessonPage = () => ({kind:'book',layout:'prose',id:'课',title,pages:[7,8],entry:title+'@7'});
   const PLAY = {}, BP = {}, REEL = false, PREVIEW = false, press = false, VB_CLOUD = '';
   const deviceMedia = () => ({playback:true}), kidPrefs = { get:()=>true, rateKey:()=>null, rates:[] };
   const choiceClear = noop, clearVoiceHint = noop, cvGhost = noop, tcOpen = noop, unlock = noop, lsShow = noop;
@@ -80,8 +81,12 @@ const fixture = new Function('parts','design','times',`
     this.currentTime = 0; this.onplaying?.();
   }};
   const api = async (_,url) => {
-    if (url.includes('/film?')) { pictures.push(Number(new URL(url,location.href).searchParams.get('k'))); return {canvas:true}; }
-    return { times:[times], end:5200 };
+    if (url.includes('/film?')) {
+      const k = Number(new URL(url,location.href).searchParams.get('k'));
+      pictures.push(k);
+      return {canvas:!joined || k!==5};
+    }
+    return joined ? { times, end:19000 } : { times:[times], end:5200 };
   };
   const fetch = async () => ({ok:true,json:async()=>({version:1,page:7,ink:'data:image/png;base64,AA==',design,layers:{renderer:design.renderer,v:3}})});
   const liveDispatch = ({type}) => {
@@ -95,6 +100,7 @@ const fixture = new Function('parts','design','times',`
   readPartsSet(m);
   return { open:readerOpen, action:readerAction, state:readerState, filmTitle, units, pictures, document, RD,
     tap:(k,s)=>readTap({...m,k,s}), finish:()=>{ RD.seen = audioEl.currentTime = RD.end; audioEl.onended(); },
+    tick:ms=>{ audioEl.currentTime=ms/1000; readTick(); }, picture:()=>landscape?.title,
     position:sec=>{ audioEl.currentTime=sec; return landscapePosition(landscape); } };
 `);
 const settle = () => new Promise(resolve=>setImmediate(resolve));
@@ -136,3 +142,46 @@ normal.finish();
 await settle();
 assert.deepEqual(normal.units,[0],'普通练习仍逐题停');
 assert.deepEqual(normal.pictures,[]);
+
+const groups = fixture(parts,scene.design,times);
+groups.open(0);
+groups.action('reader-play');
+await settle();
+groups.tap(2,1);
+await settle();
+groups.finish();
+await settle();
+assert.deepEqual(groups.units,[0,2,3],'看图识字跳读再自然换组');
+assert.deepEqual(groups.pictures,[0]);
+
+// 总题、第一首题名和正文、第二首题名和正文、无动景的第三首。换首时可能已读过题名。
+const poemTimes = [[0],[1000,2200],[3000,4000,5000,6000],[7000,8000],[9000,10000,11000,12000],
+  [13000,14000],[15000,16000,17000,18000]];
+const poems = () => fixture(poemTimes.map((sents,k)=>({sents,no:[0,0,1,0,1,0,1][k],info:{}})),waterfallDesign,poemTimes,true);
+const joined = poems();
+joined.open(1);
+joined.action('reader-play');
+await settle();
+joined.tap(2,1);
+await settle();
+assert.equal(joined.picture(),1);
+assert.deepEqual(joined.pictures,[1],'同一首内跳读不重开画');
+joined.tick(9300);
+await settle();
+assert.equal(joined.picture(),3,'跳读后连读到下一首仍换画');
+joined.tap(2,0);
+await settle();
+assert.equal(joined.picture(),1,'跳回上一首的诗句时换回那一首');
+joined.tap(4,1);
+await settle();
+assert.equal(joined.picture(),3,'直接跳到下一首正文时跟着换画');
+joined.tap(6,0);
+await settle();
+assert.equal(joined.picture(),undefined,'跳到没有动景的一首收画');
+assert.equal(joined.state(),'reading');
+assert.deepEqual(joined.pictures,[1,3,1,3,5]);
+const verse = poems();
+verse.tap(4,1);
+await settle();
+assert.equal(verse.RD.one,true,'停着轻点仍只读一句');
+assert.deepEqual(verse.pictures,[]);

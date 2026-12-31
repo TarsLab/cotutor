@@ -264,7 +264,7 @@ export const READER_JS = String.raw`
       RD.byButton = true;
       landscapeRead();
       if (!RD.intent.stay) RD.menu = null;
-    } else if (m === 'playing' && RD.byButton && pictureLesson()) landscapeRead();
+    } else if (m === 'playing' && RD.byButton && readSeries(RD.k)) landscapeRead();
     RD.intent = null;
   };
   const readerReset = () => {

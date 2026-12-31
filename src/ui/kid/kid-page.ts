@@ -3127,6 +3127,8 @@ __REEL_DOCK_JS__
   /** 语文园地、课后附文的一题:有自己的音轨和读完停的地方，点一截的走法、提前量照课文 */
   const proseUnit = (k) => readKind(k) === 'unit' && lessonPage(LS.l)?.layout === 'prose';
   const pictureLesson = () => !!RD.info[0]?.pictureTitle;
+  // 合篇共用录音，看图识字分组录音。朗读中点正文跳读，两种都要接着按题名配画。
+  const readSeries = k => pictureLesson() || (!readKind(k) && RD.nos.some((no,i) => i > 0 && no === 0 && !readKind(i)));
   const wordTable = (k) => ['识字表', '写字表', '词语表'].includes(RD.info[k]?.list);
   const hasNextGroup = (k = RD.k) => !RD.one && wordTable(k) && k + 1 < readCount() &&
     RD.info[k + 1]?.list === RD.info[k].list;
@@ -3460,7 +3462,7 @@ ${libSource('table-reading')}
     if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
-    const keepReading = going && RD.byButton && pictureLesson();
+    const keepReading = going && RD.byButton && readSeries(m.k);
     readerReset();
     RD.byButton = keepReading;
     readHalt();

@@ -25,16 +25,16 @@ async function locate(request, b, generation, lesson, title, { page, zone }) {
   const q = { b, generation, p: lesson.pages.join('-'), e: bookLessonKey(lesson) };
   const { pages, zones } = await request('kid/textbook/lines', q);
   const sheet = zones.find(s => s.page === page);
-  assert.ok(sheet && !sheet.scene, q.e + ' 文字层应有题区且不预取动景');
+  assert.ok(sheet && !sheet.scene && !sheet.scenes, q.e + ' 文字层应有题区且不预取动景');
   let target;
   walkZones(sheet.zones, z => { if (z.id === zone) target = z; });
   assert.ok(target, q.e + ' 缺少动景题区 ' + zone);
   const parts = bookReadTexts(pages, zoneBlocks(pages, zones));
   const hits = parts.flatMap((t, k) => t.line.n === page && (lesson.kind === 'garden'
     ? target.storyTitle && t.storyTitle && t.label
-    : !t.label && t.no === 0 && t.sents[0] === title) ? [k] : []);
+    : target.pictureTitle ? !!t.pictureTitle : !t.label && t.no === 0 && t.sents[0] === title) ? [k] : []);
   assert.equal(hits.length, 1, q.e + ' 对应的题名块不唯一 ' + zone);
-  const wrong = parts.findIndex(t => !t.storyTitle && (t.label || t.no !== 0));
+  const wrong = parts.findIndex(t => !t.storyTitle && !t.pictureTitle && (t.label || t.no !== 0));
   assert.ok(wrong >= 0, q.e + ' 缺少可用于错题测试的正文或练习');
   return { e: q.e, p: q.p, k: hits[0], wrong };
 }

@@ -1,6 +1,6 @@
 /* 原图练习。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
 .bk-page-guide[data-illustration="fact"] { top:64px; }
-.bk-page-equation { display:block; color:#145e6d; }
+.bk-page-equation { display:block; color:var(--bk-pine); }
 .bk-page-equation > span { display:block; }
 .bk-page-equation b { color:#ac4709; font-weight:inherit; }
 .bk-page-box { display:inline-block; border:2px solid currentColor; width:1.12em; text-align:center; line-height:1.12; }
@@ -13,9 +13,9 @@
 }
 /* 口算、添减、数列的旧板书和当前步骤用同一版式。老师签一侧留给收起按钮。 */
 .bk-page-guide.bk-page-rows {
-  display:block; box-sizing:border-box; padding:0 8px env(safe-area-inset-bottom) 116px; touch-action:pan-y;
+  display:block; box-sizing:border-box; padding:0 8px env(safe-area-inset-bottom) var(--bk-margin); touch-action:pan-y;
 }
-.kt-hand-left .bk-page-guide.bk-page-rows { padding-inline:8px 116px; }
+.kt-hand-left .bk-page-guide.bk-page-rows { padding-inline:8px var(--bk-margin); }
 .bk-page-rows :is(.bk-roll-current,.bk-roll-past) { container-type:size; }
 .bk-page-rows .bk-page-art {
   width:min(98%,1024px); height:100%; display:grid; grid-template-columns:48% 52%; grid-template-rows:minmax(0,1fr);
@@ -33,8 +33,4 @@
   }
   .bk-page-rows .bk-page-art > svg { grid-row:1; height:94%; }
   .bk-page-rows .bk-page-caption { font-size:clamp(15px,5.5cqw,23px); }
-}
-@media (max-width:640px), (max-height:465px) {
-  .bk-page-guide.bk-page-rows { padding-left:88px; }
-  .kt-hand-left .bk-page-guide.bk-page-rows { padding-inline:8px 88px; }
 }

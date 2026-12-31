@@ -10,10 +10,45 @@ type Position = { x: number; y: number };
 type Pointer = PointerEvent<HTMLButtonElement>;
 export type GuideArea = { left: number; top: number; right: number; bottom: number };
 
+const routeRadius = (scale: number) => Math.min(42, Math.max(24, scale * 48));
+const tapRadius = (scale: number) => Math.max(44, scale * 60);
+
+/** 用屏幕像素比较字框。横箭头挪到字下，连词与落数只画原路线中间的一段。 */
+export function cueOnText(from: Position, to: Position | undefined, scale: number, text: GuideArea[]) {
+  const { x, y } = from;
+  const single = (box: GuideArea) => box.right - box.left <= (box.bottom - box.top) * 1.15;
+  if (to && y !== to.y) {
+    const length = Math.hypot(to.x - x, to.y - y);
+    // 短箭头要保留滑动距离。其余沿原线找出字边，起点和终点合计最多让出六成。
+    if (length < 42) return;
+    const boxAt = (p: Position) => text.find(b => b.left <= p.x && p.x <= b.right && b.top <= p.y && p.y <= b.bottom);
+    const a = boxAt(from), b = boxAt(to);
+    if (!a && !b) return;
+    const trim = (box: GuideArea | undefined, p: Position, q: Position) => {
+      if (!box) return 0;
+      const w = q.x > p.x ? box.right - p.x : p.x - box.left;
+      const h = q.y > p.y ? box.bottom - p.y : p.y - box.top;
+      return Math.min(.3, (w + 7) / Math.abs(q.x - p.x), (h + 7) / Math.abs(q.y - p.y));
+    };
+    const ring = !!a && single(a) && length > 80 * scale;
+    return { start: ring ? 24 * scale / length : trim(a, from, to), end: 1 - trim(b, to, from), ring };
+  }
+  const end = to?.x ?? x;
+  const labels = text.filter(b => b.left <= Math.max(x, end) && b.right >= Math.min(x, end) &&
+    b.top <= y && b.bottom >= y && b.bottom > b.top);
+  if (!labels.length) return;
+  // 竖式相邻的两行都可能有数字。圈住单字，不向下挪到另一行。
+  const first = labels[0];
+  if (!to && single(first)) return 'ring';
+  const edge = Math.max(...labels.map(b => b.bottom)) - y;
+  const room = (to ? routeRadius(scale) : tapRadius(scale)) - 5;
+  return Math.min(room, edge + (to ? 6 : 10)) / scale;
+}
+
 // 用一条两端圆头的窄带接住斜向连线，避免把包住斜线的整个矩形都变成不能翻页的区域。
 function guideRoute(a: Position, b: Position, scale: number) {
   const dx = b.x - a.x, dy = b.y - a.y;
-  const radius = Math.min(42, Math.max(24, scale * 48));
+  const radius = routeRadius(scale);
   return {
     width: Math.hypot(dx, dy) + 2 * radius, height: 2 * radius,
     left: a.x, top: a.y - radius,
@@ -118,7 +153,7 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
     const from = new DOMPoint(...action.from).matrixTransform(matrix);
     const down = { x: e.clientX, y: e.clientY };
     const dist = (x: number, y: number) => Math.hypot(x - down.x, y - down.y);
-    if (action.gesture === 'tap' && Math.hypot(down.x - from.x, down.y - from.y) > Math.max(44, matrix.a * 60)) return;
+    if (action.gesture === 'tap' && Math.hypot(down.x - from.x, down.y - from.y) > tapRadius(matrix.a)) return;
     const read = action.gesture === 'tap'
       ? (x: number, y: number) => ({ fraction: 0, accepted: dist(x, y) < 46 })
       : guideMotion(from, new DOMPoint(...action.to).matrixTransform(matrix), down);

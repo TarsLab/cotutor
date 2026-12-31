@@ -1,22 +1,22 @@
 /* 语文跟学和答卷。尺寸由讲稿的画布等比放进来，这里只管留边、分栏和盖在图上的起手区。 */
 .bk-page-guide.bk-prose {
-  inset:0; box-sizing:border-box; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 116px;
-  grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); background:#fffefa; touch-action:pan-y;
+  inset:0; box-sizing:border-box; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) var(--bk-margin);
+  grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); touch-action:pan-y;
 }
-.kt-hand-left .bk-page-guide.bk-prose { padding-left:0; padding-right:116px; }
+.kt-hand-left .bk-page-guide.bk-prose { padding-left:0; padding-right:var(--bk-margin); }
 .bk-page-pad.bk-prose-paper {
-  display:grid; grid-template-rows:auto minmax(0,1fr); background:#fffefa;
-  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 116px;
+  display:grid; grid-template-rows:auto minmax(0,1fr);
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) var(--bk-margin);
 }
-.kt-hand-left .bk-page-pad.bk-prose-paper { padding-left:0; padding-right:116px; }
+.kt-hand-left .bk-page-pad.bk-prose-paper { padding-left:0; padding-right:var(--bk-margin); }
 /* 返回总在左上角。老师站右边时题目挪到左边，题首让开这一块 */
-.kt-hand-left .bk-prose-paper > .bk-roll-heading { padding-left:116px; }
-:is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { justify-content:center; gap:16px; text-align:center; text-wrap:balance; padding-inline:8px; }
+.kt-hand-left .bk-prose-paper > .bk-roll-heading { padding-left:calc(var(--bk-margin) + 10px); }
+.kt-hand-left .bk-prose-paper > .bk-roll-heading::before { left:auto; right:10px; }
+:is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { justify-content:center; gap:16px; text-align:center; text-wrap:balance; padding-inline:clamp(39px,4.6vw,64px); }
 .bk-prose .bk-guide-roll > :is(.bk-roll-past,.bk-roll-current:not(:only-child)) { height:50%; }
-.bk-prose .bk-roll-past { background:#fbfcf9; }
 /* 图不多，翻回去时少留一点空 */
 .bk-prose .bk-guide-roll:has(> .bk-roll-past:nth-last-child(2):first-child)::before { height:0; }
-.bk-prose[data-map] .bk-roll-overview { height:43%; border-bottom:1.5px solid #d9e5e5; }
+.bk-prose[data-map] .bk-roll-overview { height:43%; border-bottom:1.5px solid var(--bk-rule); }
 .bk-prose[data-map] .bk-guide-roll > .bk-roll-current:not(:only-child) { height:calc(57% - 2px); }
 .bk-prose-fit { width:100%; height:100%; display:grid; place-items:center; overflow:hidden; }
 .bk-prose-picture { position:relative; flex:none; }
@@ -27,9 +27,9 @@
 }
 .bk-prose-hand[data-tap] { touch-action:manipulation; cursor:pointer; border-radius:50%; }
 .bk-prose-cue { pointer-events:none; }
-.bk-prose-caption { max-height:30vh; overflow:auto; touch-action:pan-y; text-align:start; padding-block:6px; }
+.bk-prose-caption { max-height:30vh; overflow:auto; touch-action:pan-y; text-align:start; padding-block:6px; font-weight:500; color:#16554e; }
 .bk-prose-continue {
-  flex:none; border:none; border-radius:2em; background:#087a74; color:#fff; font:inherit;
+  flex:none; border:none; border-radius:14px; background:var(--bk-pine); box-shadow:var(--bk-key-shadow); color:#fff; font:inherit;
   font-size:clamp(16px,2vw,21px); padding:.45em .9em; min-height:44px; cursor:pointer; touch-action:manipulation;
 }
 
@@ -61,10 +61,8 @@
 .bk-prose-picture > .bk-blank-target[aria-pressed=true]::after { display:none; }
 
 @media (max-width:640px), (max-height:465px) {
-  .bk-page-guide.bk-prose, .bk-page-pad.bk-prose-paper { padding-left:84px; }
-  .kt-hand-left :is(.bk-page-guide.bk-prose,.bk-page-pad.bk-prose-paper) { padding-left:0; padding-right:84px; }
-  .kt-hand-left .bk-prose-paper > .bk-roll-heading { padding-left:84px; }
-  :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { font-size:16px; min-height:60px; }
+  :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { font-size:16px; min-height:60px; padding-inline:25px 8px; }
+  .kt-hand-left .bk-prose-paper > .bk-roll-heading { padding-right:28px; }
   .bk-prose > .bk-roll-heading:has(.bk-prose-continue) { gap:6px; }
   .bk-prose-continue { padding-inline:10px; }
   .bk-prose-room > .bk-paper-line { padding-left:14px; }

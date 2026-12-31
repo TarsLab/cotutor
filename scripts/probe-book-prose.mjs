@@ -307,10 +307,16 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await shot('自己做');
       if (task.words) {
         const k = Math.min(7, task.words.length - 1), w = paper.locator('.bk-prose-word').nth(k), r = await w.boundingBox();
-        await drag(Array.from({ length: 12 }, (_, i) => [r.x + r.width * (.1 + i * .07), r.y + r.height / 2]));
-        await page.waitForTimeout(250);
+        // 跟学讲完后切到答卷，按这一次划词等对应的响应。截图耗时不等于取音耗时。
+        const [response] = await Promise.all([
+          page.waitForResponse(res => {
+            const url = new URL(res.url());
+            return url.pathname === '/api/kid/textbook/prose-voice' && url.searchParams.get('line') === task.words[k].id;
+          }),
+          drag(Array.from({ length: 12 }, (_, i) => [r.x + r.width * (.1 + i * .07), r.y + r.height / 2])),
+        ]);
+        assert.equal(response.status(), 200, '划过词要听到这个词');
         await shot('听一个词');
-        assert.ok(asked.some(([, path, line]) => path === 'prose-voice' && line === task.words[k].id), '划过词要听到这个词');
       }
       // 按住老师说一句，说到了题里的内容就盖印
       assert.equal(await medal.count(), 0, '还没说过不能有印');

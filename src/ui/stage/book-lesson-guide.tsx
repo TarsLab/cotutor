@@ -60,7 +60,8 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   const action = !paused && !finished ? frame.action : undefined;
   const cue = frame.presentation?.gestures?.[beat];
   const area = cue?.area;
-  const tapMotionMs = frameTool(frame)?.params.tapMotionMs;
+  const params = frameTool(frame)?.params;
+  const tapMotionMs = params?.tapMotionMs;
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete, tapMotionMs);
   const plan = mathLessonPlan(zone);
   const part = plan?.parts[plan.starts.indexOf(start)];
@@ -81,7 +82,8 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
     {!frame.presentation?.hideTitle && <span className="bk-lesson-title">{frame.title}</span>}
     <svg viewBox={viewport(frame)} aria-hidden="true" textAnchor="middle">
       {layer}
-      {action && preview === null && <TouchCue ring={tapDuration(tapMotionMs) > 0} {...(cue?.rise && action.gesture !== 'tap'
+      {action && preview === null && <TouchCue ring={tapDuration(tapMotionMs) > 0} clearText={!area && !params?.manualNext}
+        {...(cue?.rise && action.gesture !== 'tap'
         ? { ...action, rise: cue.rise } : action)}/>}
     </svg>
     {action && action.gesture !== 'tap' && <span ref={surface} className="bk-roll-origin" data-area={!!area || undefined}/>}

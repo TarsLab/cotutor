@@ -1,12 +1,12 @@
 /* 手势图示和示范答卷共用一张白纸。答卷先占位，不因得数出现而让图和指尖跳动。 */
 .bk-page-guide.bk-lesson-guide {
-  inset:0; padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom) 116px;
+  inset:0; padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom) var(--bk-margin);
   grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr);
 }
-.kt-hand-left .bk-page-guide.bk-lesson-guide { padding-left:8px; padding-right:116px; }
+.kt-hand-left .bk-page-guide.bk-lesson-guide { padding-left:8px; padding-right:var(--bk-margin); }
 .bk-lesson-guide .bk-page-art {
   width:min(100%, 980px); max-height:100%; white-space:normal; text-align:center;
-  gap:min(2.1vh,20px); color:#173e4b;
+  gap:min(2.1vh,20px); color:var(--bk-ink);
   font:600 clamp(21px,min(3.7vw,5.3vh),40px)/1.32 -apple-system,sans-serif;
   font-variant-numeric:tabular-nums;
 }
@@ -14,7 +14,10 @@
   display:block; flex:0 1 auto; width:100%; height:min(48vh,436px); min-height:0;
   font:600 32px -apple-system,sans-serif;
 }
-.bk-lesson-caption { color:#2d6870; font-size:.83em; }
+.bk-lesson-caption {
+  color:#195d56; font-size:.83em; text-wrap:balance;
+  background:linear-gradient(transparent 73%,#ffedbd 73%,#ffedbd 95%,transparent 95%);
+}
 .bk-lesson-answer {
   display:flex; flex-direction:column; justify-content:center; align-items:center;
   min-height:2.85em; font:500 .94em/1.4 'Kaiti SC',STKaiti,KaiTi,serif;
@@ -68,8 +71,6 @@
   @keyframes bk-lesson-show { from { opacity:0; transform:translateY(4px); } }
 }
 @media (max-width:640px), (max-height:465px) {
-  .bk-page-guide.bk-lesson-guide { padding-left:88px; }
-  .kt-hand-left .bk-page-guide.bk-lesson-guide { padding-right:88px; }
   .bk-lesson-guide .bk-page-art { gap:5px; font-size:clamp(17px,5.5vh,23px); }
 }
 @media (max-width:640px) and (orientation:portrait) {
@@ -83,7 +84,7 @@
 
 /* 跟学的纸面沿用答卷的页边和滚动方向。教具的有效区域接管滑动，其余位置可翻阅。 */
 .bk-page-guide.bk-lesson-guide[data-roll] {
-  grid-template-rows:auto minmax(0,1fr); touch-action:pan-y; background:#fffefa;
+  grid-template-rows:auto minmax(0,1fr); touch-action:pan-y;
 }
 /* 探究时只显示当前一步，静音也能把这句读完。窄屏长句能单独滚动，不遮教具。 */
 .bk-page-guide.bk-lesson-guide[data-roll][data-roll-layout="interactive"]:has(.bk-explore-speech) {
@@ -93,7 +94,7 @@
   box-sizing:border-box; width:100%; padding:clamp(6px,1.8vh,18px) 2vw;
   display:flex; align-items:center; justify-content:center; gap:clamp(8px,2vw,20px);
   font:500 clamp(16px,min(2.65vw,3.35vh),26px)/1.48 -apple-system,sans-serif;
-  border-top:1px solid #dce5e3; color:#244d58;
+  border-top:1px solid var(--bk-rule); color:var(--bk-ink); background:linear-gradient(#f2f9f4,transparent);
 }
 .bk-explore-speech > small {
   flex:none; font-size:.8em; font-variant-numeric:tabular-nums; color:#486e69; white-space:nowrap;
@@ -104,29 +105,31 @@
 }
 .bk-explore-speech > button {
   flex:none; border:0; border-radius:14px; padding:.4em .9em; min-height:46px;
-  background:#08776c; color:white; font:inherit; cursor:pointer; touch-action:manipulation;
+  background:var(--bk-pine); box-shadow:var(--bk-key-shadow); color:white; font:inherit; cursor:pointer; touch-action:manipulation;
 }
 .bk-explore-speech > button:disabled { opacity:.64; }
 .bk-roll-heading {
-  box-sizing:border-box; width:100%; padding:0 2vw;
-  display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid #dce5e3;
-  font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
+  position:relative; box-sizing:border-box; width:100%; padding:0 2vw 0 clamp(39px,4.6vw,64px);
+  display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid var(--bk-rule);
+  font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:var(--bk-ink);
 }
 /* 逐问跟学也能停在示范，不依赖探究题的试做区样式。 */
 .bk-roll-heading .bk-explore-next {
-  flex:none; white-space:nowrap; margin-inline-start:8px; color:white; background:#08786e;
-  border:1px solid #97c5c9; border-radius:13px; min-height:44px; min-width:46px;
+  flex:none; white-space:nowrap; margin-inline-start:8px; color:white; background:var(--bk-pine); box-shadow:var(--bk-key-shadow);
+  border:1px solid var(--bk-pine); border-radius:13px; min-height:44px; min-width:46px;
   font:600 clamp(16px,2vw,24px)/1.3 -apple-system,sans-serif;
   padding:.32em .61em; touch-action:manipulation; cursor:pointer;
 }
 .bk-roll-heading .bk-explore-next:disabled { opacity:.6; }
 @media (max-width:640px) {
+  .bk-roll-heading { padding-left:25px; }
+  .bk-roll-heading::before { left:6px; width:11px; height:26px; }
   .bk-roll-heading:has(.bk-explore-next) { flex-wrap:wrap; gap:4px; }
   .bk-roll-heading .bk-explore-next { padding:3px 7px; margin-inline-start:0; }
 }
 .bk-explore-choose {
   margin-inline-start:auto; max-width:40%; min-width:80px; min-height:42px; padding:5px;
-  color:#176869; background:#eef9f5; font:500 clamp(15px,1.7vw,22px)/1.3 -apple-system,sans-serif;
+  color:var(--bk-pine); background:var(--bk-mint); font:500 clamp(15px,1.7vw,22px)/1.3 -apple-system,sans-serif;
   text-overflow:ellipsis; border:1px solid #a8d6ce; border-radius:10px;
 }
 .bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
@@ -140,7 +143,7 @@
 .bk-lesson-guide .bk-side > svg { height:98%; width:100%; margin:0; max-height:420px; }
 .bk-side-notes { width:100%; padding-left:4%; display:flex; flex-direction:column; align-items:flex-start; gap:.32em; }
 .bk-side-notes .bk-lesson-title { font-size:.78em; color:#52696f; }
-.bk-roll-current .bk-lesson-title { color:#08766d; }
+.bk-roll-current .bk-lesson-title { color:var(--bk-pine); }
 .bk-side-notes .bk-column { color:#ad4a0c; }
 .bk-side-notes .bk-row { color:#08766d; }
 .bk-side-notes .bk-lesson-answer { align-items:flex-start; gap:.1em; min-height:0; font-size:.92em; }
@@ -220,6 +223,7 @@
 }
 /* 小屏仍给图和指引留足空间。长示范在纸内上下滑，题头和当前讲词不动。 */
 @media (max-width:640px), (max-height:465px) {
+  .bk-lesson-guide[data-roll-layout="interactive"] .bk-roll-heading::before { display:none; }
   .bk-lesson-guide[data-roll-layout="interactive"] .bk-roll-current { min-height:100%; }
   .bk-lesson-guide[data-roll-layout="interactive"] .bk-lesson-answer:empty { display:none; }
   .bk-lesson-guide[data-roll-layout="interactive"][data-demo] .bk-roll-current {

@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { pageGroups } from '../src/schema/book-squares.ts';
-import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { manualGuideTurn, nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { BookResources } from '../src/ui/stage/book-resources.tsx';
@@ -66,8 +66,13 @@ async function render(lesson, visit) {
   const where = zone + '/' + start;
   function checkButtons() {
     const exit = guide.querySelector('.bk-square-exit');
-    if (closed || !exit || exit.textContent !== '收起' || guide.querySelector('button:not(.bk-page-art,.bk-square-exit)'))
-      throw Error(where + ' 跟学只留教具和收起');
+    if (closed || !exit || exit.textContent !== '收起' || guide.querySelector('button:not(.bk-page-art,.bk-square-exit,.bk-explore-next)'))
+      throw Error(where + ' 收起缺失或多出未编排的按钮');
+    // 动景和普通题混排时沿用整题的换问方式。讲完前和末问都不应显示「下一问」。
+    const next = guide.querySelectorAll('button.bk-explore-next');
+    const manual = guide.dataset.demo === 'ready' && manualGuideTurn(script) && nextGuideStart(zone, start) !== undefined;
+    if (next.length !== Number(manual) || (manual && (next[0].disabled || next[0].textContent !== '下一问')))
+      throw Error(where + ' 手动换问的停点有误');
     return exit;
   }
   async function wait(ready, message) {

@@ -87,4 +87,6 @@ scene.stage.picture = { kind: 'mathLesson', instrument: ref, tool: { kind: 'tile
 assert.equal(manualGuideTurn(example), true);
 ref.params.manualNext = false;
 assert.equal(manualGuideTurn(example), false);
-assert.equal(manualGuideTurn(guides['42-1']), false);
+// 同一页的点阵要等孩子换问，篮子题沿用原来的接讲。
+assert.equal(manualGuideTurn(guides['42-1']), true);
+assert.equal(manualGuideTurn(guides['42-2']), false);

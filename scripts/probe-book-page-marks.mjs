@@ -60,6 +60,9 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     await prepareSquares(page);
     await page.route('**/api/kid/home*', async route => {
       const home = await (await route.fetch()).json();
+      // 功能验收下方逐条核对 HTTP 的视窗、窗图和翻课回执。逐师能力优先于旧版 ready，
+      // 留着 live 会让消息改走实时连接。内存组保持原来的临时家庭配置，方便与基线比较。
+      if (!memory) for (const t of home.tutors) if (t.capabilities) t.capabilities.live = false;
       await route.fulfill({ json: { ...home, ready: false } });
     });
     const errors = [], tools = [];

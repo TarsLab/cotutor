@@ -13,7 +13,8 @@ const digest = async name => createHash('sha256').update(await readFile(new URL(
 // 统计传给执行器的源码字符数，不把字符数当作分配字节数，也不读取孩子的输入或执行结果。
 async function observeWork(page) {
   await page.evaluate(() => {
-    window.bookWork = { elements: 0, svg: 0, canvases: 0, sharpDraws: 0, jobs: 0, show: 0, sourceChars: 0 };
+    window.bookWork = { elements: 0, svg: 0, canvases: 0, sharpDraws: 0, sharpFrames: 0, sharpResizes: 0,
+      jobs: 0, sourceSends: 0, show: 0, sourceChars: 0 };
   });
   await page.addInitScript(() => {
     if (window === parent || window.frameElement?.id !== 'st-frame') return;
@@ -31,17 +32,37 @@ async function observeWork(page) {
     };
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (job, ...rest) {
-      if (typeof job?.source === 'string' && job.input) {
+      if ((typeof job?.source === 'string' || Number.isInteger(job?.program)) && job.input) {
         work.jobs++;
         if (job.input.event?.type === 'show') work.show++;
-        work.sourceChars += job.source.length;
+        if (typeof job.source === 'string') {
+          work.sourceSends++;
+          work.sourceChars += job.source.length;
+        }
       }
       return post.call(this, job, ...rest);
     };
+    // 一次同步贴图可能横跨两页。区分贴了几片、换了几窗、重设了几次展示画布宽高。
+    const canvas = HTMLCanvasElement.prototype;
+    for (const name of ['width', 'height']) {
+      const prop = Object.getOwnPropertyDescriptor(canvas, name);
+      Object.defineProperty(canvas, name, { ...prop, set(value) {
+        if (this.classList.contains('bk-sharp')) work.sharpResizes++;
+        prop.set.call(this, value);
+      } });
+    }
+    const drawing = new WeakSet();
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (...args) {
       const result = draw.apply(this, args);
-      if (this.canvas.classList.contains('bk-sharp')) work.sharpDraws++;
+      if (this.canvas.classList.contains('bk-sharp')) {
+        work.sharpDraws++;
+        if (!drawing.has(this)) {
+          drawing.add(this);
+          work.sharpFrames++;
+          queueMicrotask(() => drawing.delete(this));
+        }
+      }
       return result;
     };
   });

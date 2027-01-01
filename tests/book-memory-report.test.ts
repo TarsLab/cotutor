@@ -20,10 +20,12 @@ try {
   const rounds = Array.from({ length: 16 }, (_, i) => [
     mem((i + 1) * 1000, i + 1),
     { ms: (i + 1) * 1000, type: 'round', index: i + 1, actions: [568], openMs: [40],
-      work: { canvases: 11 + i }, resources: { preview: 3 + i }, sourceBytes: 1900 },
+      work: { canvases: 11 + i, jobs: i + 4, sourceSends: 4, sharpDraws: 2 * i + 3, sharpFrames: i + 2, sharpResizes: 2 },
+      resources: { preview: 3 + i }, sourceBytes: 1900 },
   ]).flat();
   const rows = [{ type: 'start', epoch: 10000, ms: 0 }, mem(1, 999),
-    { ms: 10, type: 'ready', work: { canvases: 10 }, resources: { preview: 2 } }, ...rounds,
+    { ms: 10, type: 'ready', work: { canvases: 10, jobs: 3, sourceSends: 3, sharpDraws: 1, sharpFrames: 1, sharpResizes: 2 },
+      resources: { preview: 2 } }, ...rounds,
     mem(26000, 5), { ms: 26000, type: 'bookRest', index: 10 }, mem(36000, 1), { ms: 36000, type: 'homeRest', index: 10 }];
   const run = (extra: object[], before: object[] = rows) => {
     writeFileSync(file, [...before, ...extra].map(x => JSON.stringify(x)).join('\n'));
@@ -34,7 +36,7 @@ try {
   const result = run([{ type: 'end' }]);
   assert.deepEqual(result.total, { peak: 18, median: 10.5, p10: 4.5, first: 4.5, last: 16.5, delta: 12 });
   assert.equal(result.WebContent.delta, 24);
-  assert.equal(result.work.canvases, 16);
+  assert.deepEqual(result.work, { canvases: 16, jobs: 16, sourceSends: 1, sharpDraws: 32, sharpFrames: 16, sharpResizes: 0 });
   assert.equal(result.resources.preview, 16);
   assert.equal(result.sourceBytes, 1900);
   assert.equal(result.bookRest, 7);

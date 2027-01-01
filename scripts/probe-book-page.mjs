@@ -9,7 +9,7 @@
  *  四、手指拖着往下看:报 {k:'view', box};服务端说成一句(「第 55 页:…」)记进板的日志。
  *  五、孩子再说一句:那一轮的上下文包里有这一课分好段的全文、他点了什么、「孩子在看」。
  *  六、笔画一道:「擦掉」贴着屏幕边出现、「给老师看」出现;擦掉了都收起。
- *  七、顶栏「目录」:翻回目录,窗停在《坐井观天》那一行(中间);报 {k:'open', title:'目录'};目录上点字不弹田字格。
+ *  七、顶栏的课名:按了翻回目录,窗停在《坐井观天》那一行(中间);报 {k:'open', title:'目录'};目录上点字不弹田字格。
  *  八、鼠标移到《寒号鸟》那一行:浅浅铺上它的范围;拖着滚不算点。
  *  九、按下窗里的一项:按着的那一行深一点;松手翻到那一课、报 {k:'open'},不叫老师(下一轮「孩子做的」带上)。
  *  十、顶栏课名两边的一对箭头:点「›」翻到下一课、「‹」翻回来,报 {k:'open'},不叫老师。
@@ -279,9 +279,9 @@ try {
   await sleep(600);
   ok('擦掉:笔画没了,两颗钮收起', (await bookState()).inks === 0 && (await wipeBox()) === null && (await goShown()) === false);
 
-  // 七、顶栏「目录」
+  // 七、顶栏的课名就是回目录的按钮
   const tocBtn = await center('#st-toc');
-  ok('一课里顶栏有「目录」', Boolean(tocBtn));
+  ok('一课里顶栏的课名能按', Boolean(tocBtn) && await evaluate(`!document.querySelector('#st-toc').disabled`));
   const nToc = frames.length;
   await tapAt(tocBtn.x, tocBtn.y);
   const onToc = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-page').length === 2 && d.querySelectorAll('.bk-ring').length === 0 && document.querySelector('#st-toc').hidden; })()`, 15000);
@@ -292,7 +292,7 @@ try {
   const scr = (b) => ({ x: c2.left + c2.tx + ((b[0] + b[2]) / 2) * c2.s, y: c2.top + c2.ty + ((b[1] + b[3]) / 2) * c2.s });
   const zj = scr(box('坐井观天'));
   const backFrame = frames.slice(nToc).find((f) => f.t === 'board' && f.body?.k === 'open');
-  ok('按「目录」:翻回目录,《坐井观天》那一行在窗的中间;报 open 目录', Boolean(onToc) && Math.abs(zj.y - (c2.top + c2.h / 2)) < 40 && backFrame?.body?.title === '目录' && backFrame.body.base === `${name}#坐井观天`, JSON.stringify({ zj, c2, backFrame }));
+  ok('按课名:翻回目录,《坐井观天》那一行在窗的中间;报 open 目录', Boolean(onToc) && Math.abs(zj.y - (c2.top + c2.h / 2)) < 40 && backFrame?.body?.title === '目录' && backFrame.body.base === `${name}#坐井观天`, JSON.stringify({ zj, c2, backFrame }));
   console.log('  ', await shot('6-回到目录.png'));
   // 目录上点字:不弹田字格(点在一行的字上 = 点这一项;点在空处什么都不做)
   const nNoPick = frames.length;
@@ -345,7 +345,7 @@ try {
   console.log('  ', await shot('9-点过去.png'));
 
   // 十、顶栏的上一课、下一课:课名两边一对箭头;点了翻过去、报 open,不叫老师
-  const navState = () => evaluate(`({ on: document.querySelector('#st-nav').classList.contains('on'), prev: !document.querySelector('#st-prev').hidden, next: !document.querySelector('#st-next').hidden, ttl: document.querySelector('#st-ttl').textContent })`);
+  const navState = () => evaluate(`({ on: document.querySelector('#st-nav').classList.contains('on'), prev: !document.querySelector('#st-prev').disabled, next: !document.querySelector('#st-next').disabled, ttl: document.querySelector('#st-ttl').textContent })`);
   const nav0 = await navState();
   ok('一课里:课名两边一对箭头', nav0.on && nav0.prev && nav0.next, JSON.stringify(nav0));
   const n10 = (await day()).messages.length;

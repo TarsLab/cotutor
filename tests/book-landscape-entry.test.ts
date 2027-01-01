@@ -22,10 +22,10 @@ const live = new Function('pending', `
   const visit = p => { current = p; LS.l.at = p.id; motionShow(p); };
   const bpGo = e => visit(e.page);
   ${LANDSCAPE_ENTRY_JS}
-  return { dir:()=>visit(dir), click:motionButton.onclick, button:motionButton, label, RD,
+  return { dir:()=>visit(dir), turned:()=>{ motionTurned = performance.now(); }, wait:()=>{ motionFrom = 0; }, click:motionButton.onclick, button:motionButton, label, RD,
     show:k=>{ spot=k; visit(page); }, scene:()=>landscape?.url };
 `)(pending) as {
-  dir():void; click():void; button:{ hidden:boolean }; label:{ textContent:string };
+  dir():void; turned():void; wait():void; click():void; button:{ hidden:boolean }; label:{ textContent:string };
   RD:{ generation:string; mode:string; k:number }; show(k:number):void; scene():string|undefined;
 };
 const finish = async (i:number, canvas = true) => {
@@ -70,3 +70,14 @@ assert.ok(live.button.hidden);
 await finish(7);
 assert.equal(live.scene(),undefined);
 assert.equal(live.label.textContent,'');
+// 按箭头翻来的课，按钮晚一步露面时可能正在手指底下。头半秒按了不算，过后照常。
+live.dir();
+live.turned();
+live.show(1);
+await finish(9);
+assert.equal(live.button.hidden,false);
+live.click();
+assert.equal(live.scene(),undefined);
+live.wait();
+live.click();
+assert.equal(live.scene(),'诗@2/1/b&play=landscape');

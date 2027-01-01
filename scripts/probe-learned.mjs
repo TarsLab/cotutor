@@ -158,7 +158,9 @@ try {
     await page.waitForTimeout(400);
     await shot('9-' + name);
     assert.equal(await page.locator('.ln-flag span').isVisible(), size !== phone);
-    assert.equal(await page.locator('.ln-nav').isVisible(), size !== phone);
+    // 手机上只留课名那一段，照样能回目录
+    assert.equal(await page.locator('.ln-nav button').last().isVisible(), size !== phone);
+    assert.ok(await page.locator('.ln-toc').isVisible());
     const [w, l] = [await why.boundingBox(), await page.locator('#ln-back').boundingBox()];
     assert.ok(w.x >= 0 && w.x + w.width <= size.width && (size !== phone || w.y > l.y + l.height));
     if (size !== phone) {

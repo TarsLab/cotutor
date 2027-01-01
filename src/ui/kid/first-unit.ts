@@ -19,14 +19,15 @@ export const UNIT_ENTRY_CSS = String.raw`
   #st-unit:active { scale:.97; }
   #stage:is(.book-squares,.book-cell,:has(#book-film:not([hidden]))) #st-unit { display:none; }
   #st-reader #reader-unit { background:#fff0cb; color:#754112; font:600 18px system-ui,sans-serif; height:46px; }
-  /* 远近尺有时也在页眉。按剩下的宽度换行，给左右翻课和课名留位置。 */
+  /* 远近尺有时也在页眉。剩下的宽度放不下两个按钮，或手机太窄时换到第二行，给翻页条留位置。 */
   #stage.bp .top:has(#st-unit:not([hidden])) { container:unit-bar / inline-size; }
-  @container unit-bar (max-width:530px) {
-    #st-unit:not([hidden]) {
-      position:absolute; right:calc(env(safe-area-inset-right) + 12px); top:calc(var(--back-top) + 50px);
-      padding-inline:10px; font-size:15px;
-    }
+  @container unit-bar (max-width:560px) {
+    #st-unit:not([hidden]) { padding-inline:10px; font-size:15px; }
     #st-unit svg { display:none; }
+    #st-motion:not([hidden]) ~ #st-unit { position:absolute; right:calc(env(safe-area-inset-right) + 12px); top:calc(var(--back-top) + 50px); }
+  }
+  @container unit-bar (max-width:350px) {
+    #st-unit { position:absolute; right:calc(env(safe-area-inset-right) + 12px); top:calc(var(--back-top) + 50px); }
   }
 `;
 

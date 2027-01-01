@@ -25,7 +25,7 @@ function fixture(page: PageSource = book, reel = false) {
     const liveDispatch = e => dispatches.push(e.type), cvGhost = noop, syncSquareVoice = noop;
     let focused = false;
     const classList = { toggle:(k,on)=>{ if (k === 'book-squares') focused = on; }, remove:noop, contains:()=>false };
-    const document = { body:{ classList } }, $ = () => ({ classList });
+    const document = { body:{ classList } }, $ = () => ({ classList, setAttribute:noop });
     const tcOpen = () => null, tcSync = noop, pickHide = noop, cwShow = noop, hwMenu = noop;
     const unitPage = noop, motionShow = noop;
     const lnBook = noop, lnStage = noop, rdUi = noop, renderGo = give => controls.push(give), tutorColor = () => 'blue';

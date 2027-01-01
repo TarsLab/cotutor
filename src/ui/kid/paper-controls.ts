@@ -17,30 +17,36 @@ export const PAPER_CONTROLS_CSS = PAPER_CSS + String.raw`
     background:var(--ctl-paper); border-bottom:4px solid var(--ctl-pine);
     box-shadow:var(--ctl-stack);
   }
-  #st-nav { display:contents; }
-  #st-prev, #st-next, #st-toc { display:none; }
-  #stage.bp.bk #st-nav.on, .ln-nav, #stage.bp.bk #st-toc:not([hidden]), #ln .ln-toc {
-    display:flex; align-items:center; height:40px; border-radius:20px; color:var(--ctl-ink);
-    background:var(--ctl-paper); box-shadow:var(--ctl-stack); font-size:16px; font-weight:600;
+  /* 翻页条:左箭头、课名、右箭头合成一条，课名那一段就是回目录的按钮。
+     平板上定宽，再长的课名也不撑开，箭头才不挪。原地连着按不会按到课名和右边的按钮。挤的时候整条收窄。 */
+  #st-nav { display:none; }
+  #stage.bp.bk #st-nav.on, .ln-nav {
+    display:grid; grid-template:44px / auto minmax(0,1fr) auto; flex:0 1 auto; min-width:0; height:44px; overflow:hidden;
+    border-radius:22px; color:var(--ctl-ink); background:var(--ctl-paper); box-shadow:var(--ctl-stack); font-size:18px; font-weight:600;
   }
-  #stage.bp.bk #st-nav.on, .ln-nav { min-width:0; flex:0 1 auto; }
-  #stage.bp.bk #st-nav.on .ttl:not(:empty), .ln-nav b {
-    min-width:0; padding:0 2px; background:none; box-shadow:none; border-radius:0;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;
+  #stage.bp.bk #st-nav.turns, .ln-nav { flex-basis:288px; }
+  #st-nav button, #ln .ln-nav button {
+    display:grid; place-items:center; grid-row:1; width:44px; height:100%; padding:0; background:none; color:var(--ctl-pine); touch-action:manipulation;
   }
-  #stage.bp.bk #st-nav.on #st-prev[hidden] + .ttl { padding-left:16px; }
-  #stage.bp.bk #st-nav.on .ttl:has(+ #st-next[hidden]) { padding-right:16px; }
-  #stage.bp.bk #st-nav.on button:not([hidden]), #ln .ln-nav button {
-    display:grid; place-items:center; flex:none; width:46px; height:40px; padding:0;
-    border:0; border-radius:20px; background:none; color:var(--ctl-pine);
+  #st-nav #st-toc, #ln .ln-nav .ln-toc {
+    display:flex; grid-column:2; justify-content:center; gap:6px; width:100%; min-width:0; padding:0 18px 0 14px; color:inherit;
   }
-  #ln .ln-nav button { width:42px; }
-  .ln-nav button:disabled { opacity:.28; }
-  #stage.bp.bk #st-nav.on button:active, #ln .ln-nav button:active { background:var(--ctl-mint); }
+  #st-nav.turns #st-toc, #ln .ln-nav .ln-toc { padding:0 6px; box-shadow:inset 1px 0 #dbe9e1,inset -1px 0 #dbe9e1; }
+  #stage #st-nav [hidden] { display:none; }
+  #st-nav button:enabled:active, #ln .ln-nav button:enabled:active { background:var(--ctl-mint); }
+  /* 到头的箭头变淡，留着位置。课名没有目录可回时只收起小图标。 */
+  :is(#st-nav,.ln-nav) button:disabled { cursor:default; opacity:1; }
+  :is(#st-nav,.ln-nav) button:disabled > svg { opacity:.28; }
+  :is(#st-toc,.ln-toc):disabled .toc-ic { display:none; }
+  #st-nav button svg, .ln-nav svg { width:22px; height:22px; }
+  .toc-ic { display:flex; flex:none; color:var(--ctl-pine); }
+  :is(#st-nav,.ln-nav) .toc-ic svg { width:19px; height:19px; }
+  #st-ttl, .ln-nav b { display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
   /* 练习册没有目录。纸签不接收触摸，纸下仍能写、点和翻页。 */
   #stage.bp.bk.workbook #st-nav.on:has(#st-ttl:empty) { display:none; }
-  #stage.bp.bk.workbook #st-nav.on { pointer-events:none; max-width:min(48vw,420px); border-radius:7px 16px 16px 7px; }
-  #stage.bp.bk.workbook #st-nav.on #st-ttl.ttl:not(:empty) {
+  #stage.bp.bk.workbook #st-nav.on { pointer-events:none; max-width:min(48vw,420px); height:40px; grid-template-rows:40px; border-radius:7px 16px 16px 7px; }
+  #stage.workbook #st-nav #st-toc { padding:0; }
+  #stage.bp.bk.workbook #st-nav.on #st-ttl:not(:empty) {
     display:flex; align-items:center; gap:9px; min-width:0; padding:0 10px 0 0;
   }
   #st-ttl .wb-name { overflow:hidden; text-overflow:ellipsis; }
@@ -67,25 +73,17 @@ export const PAPER_CONTROLS_CSS = PAPER_CSS + String.raw`
     #st-ttl :is(.wb-name,.wb-mark) { display:none; }
     #stage.bp.bk.workbook #st-nav.on {
       position:absolute; z-index:-1; top:calc(var(--back-top) + 28px); left:calc(var(--back-left) + 5px);
-      height:44px; min-width:70px; max-width:none; border-radius:0 0 9px 9px;
+      height:44px; grid-template-rows:44px; min-width:70px; max-width:none; border-radius:0 0 9px 9px;
       background:var(--ctl-cream); justify-content:center;
     }
-    #stage.bp.bk.workbook #st-nav.on #st-ttl.ttl:not(:empty) { padding:18px 0 0; }
+    #stage.bp.bk.workbook #st-nav.on #st-ttl:not(:empty) { padding:18px 0 0; }
     #st-ttl .wb-page { padding:0 7px; box-shadow:none; }
   }
-  #st-nav button svg, .ln-nav svg { width:22px; height:22px; }
-  #stage.bp.bk #st-toc:not([hidden]), #ln .ln-toc {
-    flex:none; gap:6px; padding:0 16px 0 12px; color:var(--ctl-pine);
-    background:linear-gradient(#f4fcf8,var(--ctl-mint));
-  }
-  #st-toc svg, .ln-toc svg { width:20px; height:20px; }
-  #stage.bp.bk #st-toc:active { box-shadow:inset 0 1px 4px #1e493940,0 0 0 1px #bdd7ca; }
-  /* 手机两支箭头都在时，给中间的课名留出至少三个字。 */
-  @media (max-width:400px) {
-    #stage.bp.bk:not(.cw-reading) .top { gap:6px; }
-    #stage.bp.bk:not(.cw-reading) #st-toc:not([hidden]) { padding-inline:10px; }
-    #stage.bp.bk #st-toc svg { display:none; }
-    #stage.bp.bk #st-nav.on button:not([hidden]) { width:40px; }
-    #stage.bp.bk #st-nav.on .ttl:not(:empty) { font-size:16px; }
+  /* 手机上翻页条占满返回键右边。右边还有按钮时收起小图标，位置留给课名。 */
+  @media (max-width:560px) {
+    #stage.bp.bk .top { gap:6px; }
+    #stage.bp.bk #st-nav.on, .ln-nav { font-size:16px; }
+    #stage.bp.bk #st-nav.turns, .ln-nav { flex:1 1 0; }
+    #stage .top:has(:is(#st-motion,#st-unit):not([hidden])) .toc-ic, .ln-top:has(.ln-done:not([hidden])) .toc-ic { display:none; }
   }
 `;

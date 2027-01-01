@@ -40,15 +40,15 @@ export const LEARNED_CSS = String.raw`
   .ln-why{flex:none;display:flex;align-items:center;height:32px;padding:0 13px;border-radius:16px;background:#fff6de;border:1px solid #e1cda4;box-shadow:0 2px #e2cda8,0 4px 8px #65491314;color:#69502f;font-size:14px;white-space:nowrap;pointer-events:none!important}
   #ln .ln-done{display:flex;align-items:center;gap:7px;flex:none;height:48px;padding:0 22px 0 18px;border-radius:24px;background:linear-gradient(#d54536,#bf322b);color:#fff;font-size:18px;font-weight:700;white-space:nowrap;box-shadow:inset 0 1px #fff5,0 3px #972b24,0 6px 10px #8e272030}
   .ln-done svg{width:20px;height:20px}#ln .ln-done:disabled{opacity:1}
-  #ln .ln-top button:active{transform:scale(.96);filter:brightness(.94)}
+  #ln .ln-top>button:active{transform:scale(.96);filter:brightness(.94)}
   @media (max-width:680px){
-    .ln-nav,.ln-toc span,.ln-flag span{display:none!important}#ln .ln-toc{padding:0 10px}
+    .ln-nav button:not(.ln-toc),.ln-top .sp,.ln-flag span{display:none!important}.ln-top{gap:6px}#ln .ln-done{margin-left:auto}
     #ln .ln-flag{width:46px;height:36px;top:-16px;padding:0;justify-content:center;border-radius:12px 0 0 12px}
     .ln-tip{right:64px;bottom:16px}
     .ln-why{position:absolute;left:var(--back-left);top:calc(var(--back-top) + 54px)}
     #ln .ln-done{height:44px;padding:0 16px 0 13px;font-size:16px}
   }
-  @media (prefers-reduced-motion:reduce){.ln-book.slide :is(.ln-line,.ln-veil){transition:none}#ln .ln-top button:active{transform:none}}
+  @media (prefers-reduced-motion:reduce){.ln-book.slide :is(.ln-line,.ln-veil){transition:none}#ln .ln-top>button:active{transform:none}}
 `;
 
 export const LEARNED_JS = String.raw`
@@ -118,8 +118,9 @@ export const LEARNED_JS = String.raw`
   const lnPaper = h('div', { class: 'ln-book' }), lnScroll = h('div', { class: 'ln-scroll' }, lnPaper);
   const lnGo = step => lnShow(LN.book.courses[LN.course + step]?.page);
   const lnPrev = h('button', { type: 'button', 'aria-label': '上一课', html: ICON.prev, on: { click: () => lnGo(-1) } }), lnNext = h('button', { type: 'button', 'aria-label': '下一课', html: ICON.next, on: { click: () => lnGo(1) } });
-  const lnName = h('b'), lnNav = h('span', { class: 'ln-nav' }, lnPrev, lnName, lnNext), lnWhy = h('span', { class: 'ln-why' });
-  const lnToc = h('button', { type: 'button', class: 'ln-toc', 'aria-label': '目录', html: ICON.toc + '<span>目录</span>', on: { click: () => lnShow(LN.book.toc[0].on) } });
+  const lnName = h('b'), lnToc = h('button', { type: 'button', class: 'ln-toc', on: { click: () => lnShow(LN.book.toc[0].on) } },
+    h('i', { class: 'toc-ic', role: 'img', 'aria-label': '目录', html: ICON.toc }), lnName);
+  const lnNav = h('span', { class: 'ln-nav' }, lnPrev, lnToc, lnNext), lnWhy = h('span', { class: 'ln-why' });
   const lnDone = h('button', { type: 'button', class: 'ln-done', html: lnTick + '就到这儿', on: { click: () => void lnSave() } });
   const lnClose = () => {
     LN.visit++; LN.pdf?.close();
@@ -130,7 +131,7 @@ export const LEARNED_JS = String.raw`
   };
   const lnBack = backCapsule(lnClose, 'ln-back');
   const lnEl = h('section', { id: 'ln', hidden: true, 'aria-label': '学到这儿' }, lnScroll,
-    h('div', { class: 'ln-top' }, lnBack.el, lnNav, lnWhy, h('span', { class: 'sp' }), lnToc, lnDone));
+    h('div', { class: 'ln-top' }, lnBack.el, lnNav, lnWhy, h('span', { class: 'sp' }), lnDone));
   document.body.append(lnEl);
   const lnSheet = n => LN.book.pages.find(p => p.n === n);
   /** 一处在长条上多高(页宽 1000)。存的是整页的千分比，显示时页底裁掉了一条 */
@@ -158,10 +159,11 @@ export const LEARNED_JS = String.raw`
     const { book, k } = LN, y = (lnScroll.scrollTop + lnScroll.clientHeight * .4) / k;
     const page = book.pages.filter(p => p.top <= y).at(-1) ?? book.pages[0];
     LN.course = book.courses.filter(c => c.page <= page.n).length - 1;
-    lnNav.hidden = LN.course < 0;
+    // 停在目录上时没有课名，也不用再回目录
+    lnNav.hidden = LN.course < 0 || book.toc.some(e => e.on === page.n);
     lnName.textContent = book.courses[LN.course]?.title ?? '';
     lnPrev.disabled = LN.course < 1; lnNext.disabled = LN.course >= book.courses.length - 1;
-    lnToc.hidden = !book.toc.length || book.toc.some(e => e.on === page.n);
+    lnToc.disabled = !book.toc.length;
   };
   /** 看得见的几页和前后各一页才画，走远的收掉画布 */
   const lnPaint = () => {
@@ -201,7 +203,7 @@ export const LEARNED_JS = String.raw`
     if (PREVIEW || REEL || S.offline || S.tutor || LN.owner || !t) return;
     const visit = ++LN.visit;
     LN.owner = name; lnBack.set(t);
-    lnNav.hidden = lnWhy.hidden = lnToc.hidden = lnDone.hidden = true;
+    lnNav.hidden = lnWhy.hidden = lnDone.hidden = true;
     lnEl.hidden = false; $('#home').inert = true;
     try {
       const [book, mod] = await Promise.all([api('GET', '/api/kid/learned?tutor=' + encodeURIComponent(name)), import('/stage/cover.js?v=' + STAGE_V)]);

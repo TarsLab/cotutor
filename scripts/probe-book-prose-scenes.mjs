@@ -544,9 +544,9 @@ async function run() {
       await loops(tracks);
     }
     if (observe) {
-      const toc = await page.locator('#st-toc').boundingBox();
+      const toc = await page.locator('#st-nav').boundingBox();
       const panel = await bar.boundingBox();
-      assert.ok(toc && toc.x + toc.width + 6 <= panel.x, title + '目录与环境声按钮要能分开点');
+      assert.ok(toc && toc.x + toc.width + 6 <= panel.x, title + '翻页条与环境声按钮要能分开点');
     }
     assert.deepEqual(await page.locator('#landscape-left, #landscape-right').allTextContents(), sides);
     if (chapters) assert.equal(await page.locator('#landscape-middle').textContent(), scene.design.slider.middle ?? '');

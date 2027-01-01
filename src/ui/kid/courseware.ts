@@ -44,7 +44,7 @@ export const COURSE_CSS = String.raw`
   #stage.cw-reading #st-ttl {display:flex;align-items:center}.cw-name{min-width:0;overflow:hidden;text-overflow:ellipsis}#st-ttl .cw-num{white-space:nowrap;flex:none;font-size:15px}
   @media (orientation:portrait){#cw-folder .cw-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(max-width:680px){.cw-layer{padding-inline:12px}.cw-bar{gap:7px;padding:14px 0}.cw-bar strong{font-size:18px}.cw-bar button{font-size:15px;padding:0 12px}#cw-folder .cw-bar{padding-bottom:12px}.cw-list,#cw-folder .cw-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;padding-inline:5px}.cw-label,.cw-list .cw-add{font-size:16px}.cw-pages{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 10px}.cw-pages [aria-pressed]:after{width:22px;height:22px;line-height:22px}
-    #stage.bp.cw-reading .top{gap:6px;flex-wrap:wrap}#stage.bp.bk.cw-reading #st-nav.on{flex:1 1 0}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #st-nav.on{flex:1 0 calc(100% - 86px)}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #cw-all{margin-left:76px}#stage.bp.bk.cw-reading #st-ttl:not(:empty){font-size:15px;padding-inline:9px}#stage.bp.bk.cw-reading #st-toc:not([hidden]){padding-inline:10px}#stage.cw-reading #st-toc svg{display:none}#cw-all{font-size:13px;padding-inline:10px}#st-ttl .cw-num{font-size:14px}
+    #stage.bp.cw-reading .top{gap:6px;flex-wrap:wrap}#stage.bp.bk.cw-reading #st-nav.on{flex:1 1 0;font-size:15px}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #st-nav.on{flex:1 0 calc(100% - 86px)}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #cw-all{margin-left:auto}#cw-all{font-size:13px;padding-inline:10px}#st-ttl .cw-num{font-size:14px}
   }
 `;
 
@@ -56,7 +56,7 @@ export const COURSE_JS = String.raw`
     document.body.append(el);return el;
   };
   const cwFolder = cwLayer('cw-folder'), cwDir = cwLayer('cw-dir');
-  const cwAll = cwButton('',()=>cwPick(CW.pages)); cwAll.id='cw-all'; cwAll.hidden=true; $('#st-toc').before(cwAll);
+  const cwAll = cwButton('',()=>cwPick(CW.pages)); cwAll.id='cw-all'; cwAll.hidden=true; $('#st-nav').after(cwAll);
   const cwPage = () => LS.l && lessonPage(LS.l)?.kind === 'courseware' ? lessonPage(LS.l) : null;
   const cwClose = () => {
     CW.owner=null;CW.signature='';cwFolder.hidden=true;$('.cw-list',cwFolder).replaceChildren();$('#home').inert=!!S.tutor || REEL;

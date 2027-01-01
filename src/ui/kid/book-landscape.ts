@@ -18,12 +18,10 @@ export const LANDSCAPE_CSS = String.raw`
   #stage.bp.bk #st-nav.on ~ #st-motion { flex:none; }
   @media (max-width:560px), (orientation:portrait) and (max-width:944px) {
     #stage.bp.bk .top:has(#st-motion:not([hidden])) { gap:6px; }
-    #stage.bp.bk .top:has(#st-motion:not([hidden])) #st-toc { padding-inline:8px; }
-    #stage.bp.bk .top:has(#st-motion:not([hidden])) #st-toc svg { display:none; }
     #stage.bp.bk #st-nav.on ~ #st-motion { padding-inline:10px; font-size:15px; }
     #stage.bp.bk #st-nav.on ~ #st-motion svg { display:none; }
   }
-  /* 窄屏仍保留翻课、目录和完整触点，回首页只留箭头。 */
+  /* 窄屏仍保留翻页条和完整触点，回首页只留箭头。 */
   @media (max-width:389px) {
     #stage.bp.bk .top:has(#st-nav.on ~ #st-motion:not([hidden])) {
       padding-inline:calc(env(safe-area-inset-left) + 8px) calc(env(safe-area-inset-right) + 8px);
@@ -32,7 +30,6 @@ export const LANDSCAPE_CSS = String.raw`
     #stage.bp.bk #st-nav.on ~ #st-motion:not([hidden]) ~ #st-x { width:44px; justify-content:center; padding:0; }
     #stage.bp.bk #st-nav.on ~ #st-motion:not([hidden]) ~ #st-x .ct-logo { display:none; }
     #stage.bp.bk #st-nav.on ~ #st-motion { padding-inline:8px; }
-    #stage.bp.bk .top:has(#st-motion:not([hidden])) .ttl { font-size:15px; }
   }
   @media (orientation:landscape) and (min-width:870px) {
     #stage.bp.bk:has(#landscape-bar:not([hidden])) .top:has(#st-motion:not([hidden])) {
@@ -104,7 +101,7 @@ export const LANDSCAPE_CSS = String.raw`
   #landscape-stops button[aria-pressed="true"] { color:#fff; background:#416b5d; }
   #landscape-bar[data-notes] label span { display:none; }
   #landscape-bar[data-notes] #landscape-distance { height:28px; margin:0; }
-  /* 横屏下第四句常贴在窗底，随目录放在上沿，不压住最后一行字。 */
+  /* 横屏下第四句常贴在窗底，和翻页条一起放在上沿，不压住最后一行字。 */
   @media (orientation:landscape) and (min-width:870px) {
     #landscape-bar:not([hidden]) {
       bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:calc(16px + env(safe-area-inset-right));
@@ -118,21 +115,19 @@ export const LANDSCAPE_CSS = String.raw`
     }
     #landscape-bar:not([hidden]) { bottom:calc(10dvh + env(safe-area-inset-bottom)); }
   }
-  /* 主画面贴近页底时，竖屏将滑杆与目录并排放在页眉。 */
+  /* 主画面贴近页底时，竖屏将滑杆与翻页条并排放在页眉。 */
   @media (orientation:portrait) and (min-width:730px) {
     #stage { --landscape-width:clamp(320px,100vw - 420px,448px); }
     #landscape-bar[data-coast]:not([hidden]) {
       bottom:auto; top:calc(8px + env(safe-area-inset-top)); right:12px;
       left:auto; translate:none; width:var(--landscape-width); gap:3px; padding-inline:4px;
     }
-    /* 目录在滑杆上层。给两个控件分别留位，长课名沿用原来的省略规则。 */
+    /* 翻页条在滑杆上层。给两个控件分别留位，翻页条收窄，课名放不下时省略。 */
     @media (max-width:944px) {
       #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) .top { right:calc(var(--landscape-width) + 4px); gap:6px; }
-      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) .top .ttl { font-size:16px; }
-      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) #st-toc { padding-inline:8px; }
-      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) #st-toc svg { display:none; }
+      #stage.bp.bk:has(#landscape-bar[data-coast]:not([hidden])) .toc-ic { display:none; }
     }
-    /* 目录旁给滑杆留够行程，避免从终点回拉到太阳时手指还没移出点按范围。 */
+    /* 翻页条旁给滑杆留够行程，避免从终点回拉到太阳时手指还没移出点按范围。 */
     @media (max-width:800px) {
       #landscape-bar[data-coast]:not([hidden]) { font-size:15px; }
       #landscape-bar[data-coast] #landscape-middle:empty { display:none; }
@@ -549,6 +544,8 @@ export const LANDSCAPE_JS = String.raw`
 export const LANDSCAPE_ENTRY_JS = String.raw`
   // motionHome 只认首页点下的同一本、同一篇、同一话题。换页即作废。
   let motionOffer = null, motionJump = null, motionHome = null;
+  // 手机上「看动画」晚一步冒出来，正落在右箭头刚才的位置。按箭头翻来的，露面头半秒不接手指，免得连按时点进动画。
+  let motionTurned = -Infinity, motionFrom = 0;
   const motionShow = p => {
     if (motionHome && p && (p.src !== motionHome.book || p.entry !== motionHome.entry || S.thread !== motionHome.thread)) motionHome = null;
     if (motionJump && motionJump !== p?.entry) motionJump = null;
@@ -571,6 +568,8 @@ export const LANDSCAPE_ENTRY_JS = String.raw`
       if (!info?.canvas) return;
       motionButton.querySelector('small').textContent = first ? '《' + first.title + '》' : '';
       motionButton.hidden = false;
+      const now = performance.now();
+      motionFrom = now - motionTurned < 3000 ? now + 500 : 0;
       if (jump && !first && !document.hidden && !landscape && !RD.mode && readerTapOk()) motionStart(offer);
     });
   };
@@ -579,7 +578,7 @@ export const LANDSCAPE_ENTRY_JS = String.raw`
     landscapeOpen(offer.title, offer.url + '&play=landscape');
   };
   motionButton.onclick = () => {
-    if (!motionOffer || motionButton.hidden || document.hidden || !LS.on || !S.stage || REEL || PREVIEW || film) return;
+    if (!motionOffer || motionButton.hidden || document.hidden || !LS.on || !S.stage || REEL || PREVIEW || film || performance.now() < motionFrom) return;
     if (motionOffer.first) {
       motionJump = motionOffer.first.page.entry;
       bpGo(motionOffer.first);

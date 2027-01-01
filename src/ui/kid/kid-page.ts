@@ -133,7 +133,6 @@ ${faviconLinks()}
   #stage.cv { position:fixed; inset:0; width:auto; transform:none; border-radius:0; box-shadow:none; z-index:20; }
   #stage.cv .top { min-height:56px; box-sizing:border-box; padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 12px) 6px calc(env(safe-area-inset-left) + 12px); gap:12px; }
   #stage.cv #st-x { order:-1; }
-  #stage.cv .top .ttl { font-size:18px; }
   /* 页上点字:孩子点中的字词,田字格浮在页上面(右手时在右上,左手时在左上) */
   #st-pick { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 72px); right:calc(env(safe-area-inset-right) + 16px); padding:54px 14px 12px; background:#fff; border-radius:24px; box-shadow:0 10px 36px rgba(60,50,30,.22), 0 0 0 1px rgba(60,50,30,.06); animation:st-pick-in .22s cubic-bezier(.2,.8,.2,1); }
   #st-pick.book-bubble { padding:14px; }
@@ -202,12 +201,9 @@ ${faviconLinks()}
   #stage.cv #cv-cap { display:block !important; position:absolute; z-index:2; top:calc(env(safe-area-inset-top) + 68px); left:50%; translate:-50% 0; width:max-content; max-width:min(720px, calc(100% - 200px)); box-sizing:border-box; padding:10px 18px; border-radius:16px; background:#fffffff2; box-shadow:0 4px 18px #0000001f; font-size:20px; line-height:1.45; font-weight:600; color:var(--ink); opacity:0; pointer-events:none; transition:opacity .3s; }
   #stage.cv #cv-cap.on { opacity:1; }
   /* 板铺到顶,顶栏是浮在板上的一层(只有按钮收触摸;顶上不垫纸色渐隐:它会把课本头两行罩虚,几颗钮各自垫实底);
-     左上的老师胶囊回上一层;老师板卡的题目有字才露,垫白底 */
+     左上的老师胶囊回上一层 */
   #stage.bp .top { position:absolute; left:0; right:0; top:0; z-index:4; min-height:0; border:0; background:none; padding:var(--back-top) calc(env(safe-area-inset-right) + 16px) 24px var(--back-left); pointer-events:none; }
   #stage.bp .top > * { pointer-events:auto; }
-  #stage.bp .top .ttl { flex:0 1 auto; }
-  #stage.bp .top .ttl:empty { display:none; }
-  #stage.bp .top .ttl:not(:empty) { padding:10px 16px; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; }
   ${PAPER_CONTROLS_CSS}
   #stage.bp #st-frame { position:absolute; inset:0; height:100%; }
   /* 老师签高 124:「给老师看」在签上方 12 点(笔 + 字),「擦掉」在签正下方 12 点(舞台里的 .bk-wipe);两颗同一个样子:贴屏幕边、靠边那侧不圆,白底细边带影 */
@@ -290,8 +286,6 @@ ${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back, #ln-back)')}
   }
   /* 作业本的顶栏:窗停在哪一天(星期几加小字日子);没有拍照、相册(在最后那张白纸上) */
   #st-ttl small { margin-left:6px; font-size:13px; font-weight:500; color:var(--dim); }
-  #stage.bp.bk.hw #st-nav.on { flex:none; }
-  /* 手机上作业本的顶栏挤:拍照、相册、目录只留图标 */
   /* 孩子从纸上交的画:节前一张——图(点开看大图)、几笔、接着画 */
   /* 输入条:一个框、一颗发送 */
   #bar { padding:8px 16px calc(env(safe-area-inset-bottom) + 12px); }
@@ -454,7 +448,7 @@ ${BOOK_JOURNEY_CSS}${HOME_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button>${LANDSCAPE_ENTRY}${UNIT_ENTRY}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${UNIT_GAME_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><button type="button" id="st-toc" hidden><span id="st-ttl"></span></button><button type="button" id="st-next" hidden></button></span>${LANDSCAPE_ENTRY}${UNIT_ENTRY}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${READER_HTML}${LANDSCAPE_HTML}${UNIT_GAME_HTML}${FILM_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1445,12 +1439,16 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     else if (!workbook || !$('#st-ttl .wb-page')) $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
-    $('#st-toc').hidden = !d.toc;
     lnBook(p);
-    $('#st-nav').classList.toggle('on', d.toc || workbook);
-    $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
-    if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
-    if (d.next) $('#st-next').setAttribute('aria-label', '下一课:' + d.next);
+    // 课本的一课里才有箭头。目录还没取到时也先占好位置，取到后再能按
+    const turns = p?.kind === 'book' && p.title !== '目录', bar = d.toc || turns || workbook;
+    $('#st-nav').classList.toggle('on', bar);
+    $('#st-nav').classList.toggle('turns', turns);
+    $('#st-toc').hidden = !bar; $('#st-toc').disabled = !d.toc;
+    for (const [id, name, to] of [['#st-prev', '上一课', d.prev], ['#st-next', '下一课', d.next]]) {
+      $(id).hidden = !turns; $(id).disabled = !to;
+      $(id).setAttribute('aria-label', name + (to ? ':' + to : ''));
+    }
     const past = hwp ? (REEL ? S.reel?.f?.past : BP.past?.marks) : null;
     const go = (hwp || p?.kind === 'courseware') && BP.go ? BP.go : null;
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
@@ -1756,10 +1754,11 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     lsShow();
   };
   $('#st-prev').innerHTML = ICON.prev; $('#st-next').innerHTML = ICON.next;
-  $('#st-prev').addEventListener('click', () => bpGo(BP.nb && BP.nb.prev));
-  $('#st-next').addEventListener('click', () => bpGo(BP.nb && BP.nb.next));
-  /** 课本的一课里按「目录」:翻回目录,窗停在这一课那一行;报给服务端(它照样翻,不叫老师) */
-  $('#st-toc').innerHTML = ICON.toc + '<span>目录</span>';
+  const bpTurn = (e) => { motionTurned = performance.now(); bpGo(e); };
+  $('#st-prev').addEventListener('click', () => bpTurn(BP.nb && BP.nb.prev));
+  $('#st-next').addEventListener('click', () => bpTurn(BP.nb && BP.nb.next));
+  /** 课本的一课里按课名:翻回目录,窗停在这一课那一行;报给服务端(它照样翻,不叫老师) */
+  $('#st-toc').prepend(h('i', { class: 'toc-ic', role: 'img', 'aria-label': '目录', html: ICON.toc }));
   $('#st-toc').addEventListener('click', () => {
     const p0 = LS.l && lessonPage(LS.l);
     if (p0?.kind === 'courseware') { cwDirectory(); return; }
@@ -2253,7 +2252,7 @@ __PHONICS_JS__
     frame.remove(); frame = null;
     stageClosed();
     $('#stage').classList.remove('on', 'hw', 'lcp', 'book-toc', 'workbook');
-    $('#st-ttl').textContent = ''; $('#st-nav').classList.remove('on');
+    $('#st-ttl').textContent = ''; $('#st-nav').classList.remove('on', 'turns');
     $('#st-toc').hidden = $('#st-prev').hidden = $('#st-next').hidden = true;
     renderSubtitle();
   };

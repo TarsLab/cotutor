@@ -118,6 +118,19 @@ try {
   await page.frameLocator('#st-frame').locator('.bk-board[data-phase=ready]').waitFor();
   const title = await page.locator('#st-ttl').textContent();
   assert.ok(title.includes('表内乘'));
+  // 课名长短不同，平板上两支箭头都不挪。到头的那支变淡留位，每段都够手指按
+  const strip = () => page.evaluate(() => ['#st-prev', '#st-toc', '#st-next'].map(s => { const b = document.querySelector(s), r = b.getBoundingClientRect(); return { x: r.x, w: r.width, h: r.height, off: b.disabled }; }));
+  const first = await strip(), names = [title];
+  assert.ok(first.every(b => b.w >= 44 && b.h >= 44), '翻页条每段够手指按');
+  for (const way of ['#st-next', '#st-prev']) {
+    await tap(way);
+    await page.waitForFunction(t => document.querySelector('#st-ttl').textContent !== t, names.at(-1));
+    names.push(await page.locator('#st-ttl').textContent());
+    const now = await strip();
+    assert.deepEqual([now[0].x, now[2].x], [first[0].x, first[2].x]);
+  }
+  assert.equal(names.at(-1), title);
+  await page.frameLocator('#st-frame').locator('.bk-board[data-phase=ready]').waitFor();
   await tap('#st-toc');
   await page.locator('#stage.book-toc').waitFor();
   for (const [size] of sizes) {

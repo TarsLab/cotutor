@@ -43,7 +43,7 @@ export function useBookCells({
   const deskCam = useRef<{ from: Cam; to: Cam }>();
   const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** 这一格要是被白板或顶栏挡着,书挪到刚好露出它 */
-  const revealCell = (): void => {
+  const revealCell = (immediate = false): void => {
     const c = padCell.current, v = view.current;
     if (!c || !v || !deskHeight.current) return;
     const [vw, vh] = vsize(), now = cam.current;
@@ -53,7 +53,7 @@ export function useBookCells({
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     const from = deskCam.current && camTo.current === deskCam.current.to ? deskCam.current.from : { ...now };
     const to = clamp({ s: now.s, cx: now.cx + dx / now.s, cy: now.cy + dy / now.s });
-    moveTo(to, !still());
+    moveTo(to, !immediate && !still());
     deskCam.current = { from, to };
   };
   /** 白板收起了:书挪回开白板前的地方 */

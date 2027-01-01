@@ -61,8 +61,6 @@
   .kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) :is(.bk-blank-clear,.bk-blank-next) { right:auto; left:calc(100% + 16px); }
   .bk-cell-desk[data-shape=wide] .bk-blank-frame { width:min(100vw - 150px,var(--ratio) * var(--h)); }
   .bk-prose-paper[data-shape=wide] .bk-blank-frame { width:calc(100vw - 150px); }
-  .bk-cell-desk[data-shape=wide] .bk-blank-desk::before { min-width:54px; }
-  .bk-cell-desk[data-shape=wide] .bk-blank-desk::after { flex:0; }
 }
 @media (max-height:465px) {
   .bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk { --zoom-h:49vh; --desk-bottom:max(3vh,env(safe-area-inset-bottom)); }

@@ -21,7 +21,7 @@ export function useBookSync({
   camera: { zoom, cam, lookedN, pendingFrame, moved, squareFocus, glide, viewBox, moveTo, clamp, vsize, apply,
     goStrip, goMarks, goCard, goLook, camFor, hanziTell, deskHeight, settled, pageTop, viewScale, landscapeCam,
     focusCam, reportTimer },
-  cells: { cellsRev, paintCells, deskCam, closePad },
+  cells: { cellsRev, paintCells, deskCam, closePad, revealCell },
   layers: { ink, sInk, paintTeacher, paintPast, paintInk, teacherKey, stripKeyRef, paintStrip },
   reading: { readPrevK, paintRead, speakingBoxes },
   answers: { pendingFollow, closeLesson, focusArea },
@@ -37,7 +37,7 @@ export function useBookSync({
     | 'viewBox' | 'moveTo' | 'clamp' | 'vsize' | 'apply' | 'goStrip' | 'goMarks' | 'goCard' | 'goLook'
     | 'camFor' | 'hanziTell' | 'deskHeight' | 'settled' | 'pageTop' | 'viewScale' | 'landscapeCam'
     | 'focusCam' | 'reportTimer'>;
-  cells: Pick<BookCells, 'cellsRev' | 'paintCells' | 'deskCam' | 'closePad'>;
+  cells: Pick<BookCells, 'cellsRev' | 'paintCells' | 'deskCam' | 'closePad' | 'revealCell'>;
   layers: Pick<BookLayers, 'ink' | 'sInk' | 'paintTeacher' | 'paintPast' | 'paintInk' | 'teacherKey'
     | 'stripKeyRef' | 'paintStrip'>;
   reading: Pick<BookReading, 'readPrevK' | 'paintRead' | 'speakingBoxes'>;
@@ -233,6 +233,12 @@ export function useBookSync({
       if (readonly && latest.current.view) {
         moveTo(camFor(latest.current.view), false);
       } else {
+        // 窗和白板各自量尺寸，谁先收到转屏不一定。先按新高度让出当前格，再判断孩子是否把格子滚走了。
+        const desk = deskHeight.current && view.current?.parentElement?.querySelector('.bk-cell-desk .bk-blank-desk');
+        if (desk) {
+          cancelAnimationFrame(glide.current);
+          deskHeight.current = desk.getBoundingClientRect().height;
+        }
         const c = cam.current, hw = geo.current?.hw;
         const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
         const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
@@ -256,6 +262,7 @@ export function useBookSync({
         if (framed) cancelAnimationFrame(glide.current);
         if (!framed && flipped && untouched && back!.wide === size[0] > size[1]) {
           cam.current = clamp(back!.from);
+          if (desk) revealCell(true);
           back = null;
           apply();
           moved.current = true;
@@ -278,6 +285,7 @@ export function useBookSync({
         const from = previous && hw?.more && Math.abs((captureBottom(hw, previous[1], c.s) - c.cy) * c.s - previous[1] / 2) < 1
           ? { ...c, cy: hw.tail } : c;
         cam.current = framed ?? (anchor ? focusCam(anchor, false) : clamp(from));
+        if (desk) revealCell(true);
         // 同一方向里窗大小又变(Safari 工具栏收放)，没被挪过就接着记；转了方向就记下转走前的窗
         if (flipped) back = { wide: previous![0] > previous![1], from: { ...from }, after: { ...cam.current }, key: geo.current?.key };
         else if (back && untouched) back = { ...back, after: { ...cam.current } };

@@ -117,7 +117,7 @@ export function FishPond({ six }: { six: boolean }) {
   </svg>;
 }
 
-function Pupil({ mia }: { mia: boolean }) {
+export function Pupil({ mia }: { mia: boolean }) {
   const hair = mia ? '#724735' : '#304254', skin = mia ? '#ffc99f' : '#f0b489';
   return <g>
     <ellipse cx="0" cy="185" rx="90" ry="12" fill="#77543b" opacity=".18"/>

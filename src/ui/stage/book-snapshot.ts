@@ -71,8 +71,10 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
     ctx.globalCompositeOperation = 'multiply';
     if (asSeen) {
       for (const rect of svg?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-read-preview rect, .bk-say rect') ?? []) {
-        ctx.globalAlpha = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
-        ctx.fillStyle = getComputedStyle(rect).fill;
+        const style = getComputedStyle(rect);
+        const group = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
+        ctx.globalAlpha = group * Number(style.fillOpacity);
+        ctx.fillStyle = style.fill;
         ctx.fillRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value);
       }
     }

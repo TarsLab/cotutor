@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import type { Geo } from './book-geometry.ts';
 import { englishStudies, type EnglishStudy } from './english-kb2.ts';
 import { Cabinet, Conversation, FishPond } from './english-paper-art.tsx';
+import { EnglishOral } from './english-practice.tsx';
 import './book-english-study.css';
 
 type Scan = { canvas: HTMLCanvasElement; fullHeight: number };
@@ -39,6 +40,7 @@ function BookPicture({ study, scan, step, picked, select }: {
 
 function cardCount(study: EnglishStudy) {
   switch (study.kind) {
+    case 'practice': return study.cards.length;
     case 'talk': return study.lines.length;
     case 'point': return study.items.length;
     case 'sounds': return 3;
@@ -57,6 +59,16 @@ export function EnglishSheet({ study, scan, onClose }: {
   const all = (n: number) => seen === (1 << n) - 1;
   let prompt: string, hint: string, ready: boolean, scene: JSX.Element;
   switch (study.kind) {
+    case 'practice': {
+      const card = study.cards[step];
+      prompt = card.question;
+      // 翻过一次就能继续。盖回去再练时，提示和回答一起撤下。
+      const open = seen === 1;
+      ready = seen !== 0;
+      hint = open ? '点一下示例，盖住再说一遍。' : '';
+      scene = <EnglishOral card={card} open={open} toggle={() => setSeen(open ? 2 : 1)}/>;
+      break;
+    }
     case 'words': {
       const cards = last ? [...study.words].reverse() : [study.words[step]];
       ready = all(cards.length);
@@ -115,7 +127,7 @@ export function EnglishSheet({ study, scan, onClose }: {
       <span className="en-step" aria-label={`第 ${step + 1} 步，共 ${count} 步`}>{step + 1} / {count}</span>
     </header>
     <div className="en-body">
-      <div className="en-prompt" aria-live="polite" lang={study.kind === 'point' ? 'en' : 'zh'}>{prompt}</div>
+      <div className="en-prompt" aria-live="polite" lang={/^[A-Za-z]/.test(prompt) ? 'en' : 'zh'}>{prompt}</div>
       <div className="en-scene" key={step}>{scene}</div>
       <div className="en-hint">{hint}</div>
     </div>
@@ -151,7 +163,7 @@ export function EnglishActivities({ geo, host, fingerprint, onOpen, onFocus }: {
     {createPortal(studies.map(study => {
       const sheet = geo.sheets.find(s => s.n === study.page);
       if (!sheet || !geo.drawn.has(study.page)) return null;
-      return <button type="button" key={study.kind} className="en-mark" aria-label={study.title}
+      return <button type="button" key={study.page + study.kind} className="en-mark" aria-label={study.title}
         style={{ left: study.at[0], top: sheet.top + sheet.h * sheet.s * study.at[1] / 1000 }}
         onClick={() => { onOpen(); setOpen(study); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4Q7 2 12 6Q17 2 22 4V20Q17 18 12 22Q7 18 2 20Z" fill="#fff9df"/>

@@ -94,7 +94,27 @@ try {
   await tap('#st-x');
   await tap('#cw-back');
 
-  await tap('.pc.front [data-tile="textbook"]');
+  // 拦住第一次进门，确认孩子仍能立即返回。放开后旧请求不得移走新一轮的封面。
+  const book = '.pc.front [data-tile="textbook"]', opening = page.locator('#book-opening');
+  const enter = '**/api/kid/enter?*';
+  const gate = Promise.withResolvers();
+  await page.route(enter, async route => { await gate.promise; await route.continue(); }, { times: 1 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await Promise.all([page.waitForRequest(enter), tap(book)]);
+  await opening.waitFor();
+  assert.equal(await opening.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  await tap('#st-x');
+  await opening.waitFor({ state: 'detached' });
+  gate.resolve();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const next = Promise.withResolvers();
+  await page.route(enter, async route => { await next.promise; await route.continue(); }, { times: 1 });
+  await Promise.all([page.waitForRequest(enter), tap(book)]);
+  await opening.waitFor();
+  assert.equal(await opening.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  await check('翻开封面', '#book-opening .binding');
+  next.resolve();
+  await opening.waitFor({ state: 'detached', timeout: 4500 });
   await page.frameLocator('#st-frame').locator('.bk-board[data-phase=ready]').waitFor();
   const title = await page.locator('#st-ttl').textContent();
   assert.ok(title.includes('表内乘'));
@@ -110,7 +130,11 @@ try {
   assert.equal(await page.locator('#st-ttl').textContent(), title);
   await check('回到原课', '#st-x, #st-nav, #st-toc', phone);
   await tap('#st-x');
-  console.log(engine, '老师气泡、课件夹、选页、原书目录和横竖屏切换全过');
+  await page.locator(book).waitFor();
+  assert.equal(await page.locator(book).evaluate(el => document.activeElement === el), true);
+  await page.locator('.pc.front .cv .home-ribbon').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#stage.book-toc').count(), 0);
+  console.log(engine, '老师气泡、课件夹、选页、开书返回、原书目录和横竖屏切换全过');
 } finally {
   await browser?.close();
   await service.close();

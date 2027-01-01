@@ -153,6 +153,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'paperTrace'; active: boolean }
   /** 跟学收尾和交卷讲评点亮外层老师签，只有批改中才转动外环。 */
   | { source: typeof STAGE_SOURCE; type: 'paperFeedback'; active: boolean; checking: boolean; guideFinished: boolean }
+  | { source: typeof STAGE_SOURCE; type: 'bookPaint'; page: string }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }
   /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }

@@ -52,6 +52,7 @@ import { PAPER_CONTROLS_CSS } from './paper-controls.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
+import { BOOK_JOURNEY_CSS, BOOK_JOURNEY_JS } from './book-journey.ts';
 import { HOME_BUBBLE_HTML, HOME_CSS, HOME_NIGHT_HTML, HOME_VIEW_JS } from './home-view.ts';
 import { STAND_CSS, STAND_JS } from '../shared/teacher-stand.ts';
 import { LEARNED_CSS, LEARNED_JS } from './learned.ts';
@@ -418,7 +419,7 @@ ${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${LEARNED_CSS}
 ${STAND_CSS}  body.hand-left { --turn:1; }
-${HOME_CSS}${MINE_CSS}</style>
+${BOOK_JOURNEY_CSS}${HOME_CSS}${MINE_CSS}</style>
 <div id="home">
   <i id="home-safe" aria-hidden="true"></i>
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
@@ -950,7 +951,7 @@ ${LEARNED_JS}
       K.entered = back;
     }
   };
-${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
+${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     const turn = MINE.turn;
     try {
       const home = await api('GET', '/api/kid/home');
@@ -1071,6 +1072,7 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     else lsOpenStage();
     $('#home').inert = true;
     $('#tutor').classList.add('on'); pageTheme(false);
+    if (intent.enter && intent.base === 'textbook') bookLift(t);
     setBar('idle');
     loadDay().then(async () => {
       // 返回后立刻又点了课本，等上一页的落笔、擦除和整格替换写进原件，再取新课的首帧。
@@ -1094,6 +1096,7 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
       const page = await api('GET', lessonUrl(t.name, j.date, j.thread)).catch(() => null);
       if (visit !== tutorVisit) return;
       if (!page?.lesson) return closeTutor();
+      if (lessonPage(page.lesson)?.kind !== 'book') bookUncover();
       lcAdopt(page.lesson); lsStart(page.lesson);
       BP.entering = false; renderBar();
       await loadDay();
@@ -1516,6 +1519,8 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
     if ((m.type === 'view' || m.type === 'shot') && m.page && m.page !== LS.l?.at) return;
+    if (m.type === 'bookPaint') { if (m.page === LS.l?.at) bookUncover(); return; }
+    if (m.type === 'error') bookUncover();
     if (m.type === 'unitNext') { unitNext(m.page); return; }
     if (m.type === 'landscapeReady' || m.type === 'landscapeSlide' || m.type === 'landscapeOff') {
       if (landscapeMessage(m)) void unitViewed(m.page);
@@ -1742,6 +1747,7 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
       clearTimeout(hint);
       if (visit !== tutorVisit) return;
     }
+    const book = BP.base === 'textbook' && !BP.entering;
     const folder = BP.base === 'courseware' && S.tutor?.name;
     cwReset();
     playLeave(); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
@@ -1753,7 +1759,10 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     $('#hwk').classList.remove('on'); lsReset();
     $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
     $('#home').inert = REEL;
-    if (K.entered && !S.offline && K.front === K.entered.tutor) K.papers.get(K.front)?.returnTo(K.entered.id);
+    if (K.entered && !S.offline && K.front === K.entered.tutor) {
+      K.papers.get(K.front)?.returnTo(K.entered.id);
+      if (book) bookSettle();
+    }
     K.entered = null;
     S.homeDraw = true; loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
   };
@@ -2201,6 +2210,7 @@ __PHONICS_JS__
     lsStageMsg(m);
   });
   const closeStage = () => {
+    bookUncover();
     previewFlush();
     S.stage = null; pickHide(true);
     frame.remove(); frame = null;

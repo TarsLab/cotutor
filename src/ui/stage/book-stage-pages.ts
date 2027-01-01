@@ -32,7 +32,7 @@ function releaseSharp(cv: HTMLCanvasElement | null) {
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => no(new Error(`照片打不开:${url}`)); img.src = url; });
 
 export function useBookPages({
-  props: { readonly, onMaterial, onError, onReadParts },
+  props: { readonly, onBookPaint, onMaterial, onError, onReadParts },
   scene: { geo, setGeoRev, latest, geoKey, setPhase, whiteH, photoSpace, latestStrip, partsReady, page },
   canvas: { sharp, paper, svg },
   nav: { readOn, taskOn },
@@ -43,7 +43,7 @@ export function useBookPages({
   layers: { ink, paintInk, paintTeacher, stripKeyRef },
   reading: { readParts, sayZones, readPress, readPrevK, paintRead, tocShow },
 }: {
-  props: Pick<BookStageProps, 'readonly' | 'onMaterial' | 'onError' | 'onReadParts'>;
+  props: Pick<BookStageProps, 'readonly' | 'onBookPaint' | 'onMaterial' | 'onError' | 'onReadParts'>;
   scene: Pick<BookScene, 'geo' | 'setGeoRev' | 'latest' | 'geoKey' | 'setPhase' | 'whiteH' | 'photoSpace'
     | 'latestStrip' | 'partsReady' | 'page'>;
   canvas: Pick<BookCanvas, 'sharp' | 'paper' | 'svg'>;
@@ -316,6 +316,13 @@ export function useBookPages({
       // 每页先画一张(从窗里看得见的那页起);照片只画窗附近的(drawNear,apply 里已经起了)
       const order = p.kind === 'photo' || p.kind === 'courseware' ? [] : [...sheets].sort((a, b) => Math.abs(a.top + a.height / 2 - cam.current.cy) - Math.abs(b.top + b.height / 2 - cam.current.cy));
       const initialView = doc && viewBox();
+      // 先画离窗口中央最近的纸。旧笔迹还原完成前，外层仍保留封面。
+      let announced = false;
+      const announce = () => {
+        if (announced || p.kind !== 'book' || restoring) return;
+        announced = true;
+        onBookPaint?.(p.id);
+      };
       for (const sh of order) {
         const cv = base.get(sh.n)!;
         if (doc) {
@@ -350,9 +357,11 @@ export function useBookPages({
           if (cancelled || geo.current !== g) return;
           showPaper();
         }
+        announce();
         if (!g.previewed) peek();
       }
       if (restoring) showPaper(); // 某页没画出来，仍可翻看其余页。
+      announce();
       if (!g.sheets.length) peek();
       scheduleSharp();
       // 点字要的行和字:课本照 PDF 的文字层,照片照认出来的(认完以前一直是空的,等一会儿再拉)

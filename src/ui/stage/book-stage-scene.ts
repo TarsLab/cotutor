@@ -107,6 +107,7 @@ export interface BookStageProps {
   onShot?(box: Box, image: string, space?: PhotoSpace, page?: string): void;
   /** 停在哪一页。课本交窗中央的物理页码(「学到这儿」照它算)，其他页交画好的窗图(练习册在首页半开着露出来)。 */
   onPreview?(preview: StagePreview): void;
+  onBookPaint?(page: string): void;
   onMaterial?(page: string, revision: string, generation?: string): void;
   onError(message: string): void;
 }

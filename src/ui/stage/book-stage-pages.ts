@@ -1,5 +1,5 @@
 /** 铺课本、课件、练习册和照片。按当前来源装入图文与随书索引，视口移动时补邻页，停稳后只重画窗内高清图。 */
-import type { RenderTask } from 'pdfjs-dist';
+import { SharpLayer } from './book-sharp.ts';
 import { attachGuides, bookSummary, openDoc } from './book-material.ts';
 import { frameBox, hwGeo, sourceKey, type Geo } from './book-geometry.ts';
 import { useEffect, useMemo, useRef } from 'react';
@@ -17,17 +17,8 @@ import type { BookReading } from './book-stage-reading.ts';
 
 /** 每页先画的那一张最宽多少像素(iPad 上几页加起来的画布内存要收着) */
 const BASE_PX = 1600;
-/** 窗那一块重画时最多多少像素(iOS 一块画布的上限是 1677 万) */
-const SHARP_MAX_PX = 6_000_000;
 /** 照片画进画布最宽多少像素 */
 const PHOTO_PX = 2000;
-
-/** 高清层不再显示时就归还像素，保留元素供下次放大。 */
-function releaseSharp(cv: HTMLCanvasElement | null) {
-  if (!cv || (!cv.width && !cv.height)) return;
-  cv.style.display = 'none';
-  cv.width = cv.height = 0;
-}
 
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => no(new Error(`照片打不开:${url}`)); img.src = url; });
 
@@ -58,19 +49,17 @@ export function useBookPages({
 }, events: { scheduleShot(): void; peek(): void; tap(x: number, y: number): void }) {
   const { scheduleShot, peek, tap } = events;
   const settle = useRef(0);
-  const sharpTask = useRef<{ cancel(): void } | null>(null);
+  const layer = useMemo(() => new SharpLayer(), []);
   // 移除舞台 iframe 不一定会触发 React 卸载。真正离页时归还所有像素，往返缓存仍要用原画布。
   useEffect(() => {
     const stop = () => {
       window.clearTimeout(settle.current);
-      sharpTask.current?.cancel();
-      sharpTask.current = null;
+      layer.release();
     };
     const leave = (event: PageTransitionEvent) => {
       if (event.persisted) return;
       stop();
       for (const cv of geo.current?.base.values() ?? []) cv.width = cv.height = 0;
-      releaseSharp(sharp.current);
     };
     // main.tsx 在冒泡阶段卸载 React。先归还像素，此时画布 ref 还指向原页。
     window.addEventListener('pagehide', leave, true);
@@ -78,62 +67,24 @@ export function useBookPages({
       window.removeEventListener('pagehide', leave, true);
       stop();
     };
-  }, [geo, sharp, readonly]);
+  }, [geo, layer]);
 
   // ---- 画面 ----
   /** 停下来以后把窗里那一块照屏幕的像素重画一张盖上去(先画的那张放大了糊) */
   const scheduleSharp = (): void => {
     window.clearTimeout(settle.current);
     // 双击、惯性滑动都可能先收到松手通知。动画结束会再排一次，只画停稳的窗。
+    layer.cancelStale();
     const at = cam.current;
-    settle.current = window.setTimeout(() => { if (cam.current === at) void drawSharp(); }, 250);
+    settle.current = window.setTimeout(() => {
+      if (cam.current !== at) return;
+      void layer.draw(() => {
+        const g = geo.current, cv = sharp.current, c = cam.current;
+        if (!g || !cv) return;
+        return { g, cv, box: viewBox(c), need: c.s * (window.devicePixelRatio || 1) };
+      });
+    }, 250);
     scheduleShot();
-  };
-  const drawSharp = async (): Promise<void> => {
-    const g = geo.current, cv = sharp.current;
-    if (!g || !cv) return;
-    sharpTask.current?.cancel();
-    const c = cam.current;
-    const need = c.s * (window.devicePixelRatio || 1);
-    if (!g.pdf || need * BOOK_W <= g.basePx * 1.15) { releaseSharp(cv); return; }
-    const [x0, y0, x1, y1] = viewBox(c);
-    let k = need;
-    const w = (x1 - x0) * k, h = (y1 - y0) * k;
-    if (w * h > SHARP_MAX_PX) k *= Math.sqrt(SHARP_MAX_PX / (w * h));
-    const doc = g.pdf;
-    // 各页露出的部分先画在同一张白底画布，再逐块贴到透明层上，页缝能透出下方的纸色。
-    const tmp = document.createElement('canvas'), part = document.createElement('canvas');
-    tmp.width = Math.max(1, Math.round((x1 - x0) * k));
-    tmp.height = Math.max(1, Math.round((y1 - y0) * k));
-    let task: RenderTask | undefined, cancelled = false;
-    const pending = { cancel() { cancelled = true; task?.cancel(); } };
-    sharpTask.current = pending;
-    try {
-      const ctx = tmp.getContext('2d');
-      if (!ctx) return;
-      for (const sh of g.sheets) {
-        const ix0 = Math.max(x0, 0), iy0 = Math.max(y0, sh.top), ix1 = Math.min(x1, BOOK_W), iy1 = Math.min(y1, sh.top + sh.height);
-        if (ix1 <= ix0 || iy1 <= iy0) continue;
-        const page = await doc.getPage(sh.n);
-        if (cancelled || geo.current !== g || cam.current !== c) return;
-        part.width = Math.max(1, Math.round((ix1 - ix0) * k));
-        part.height = Math.max(1, Math.round((iy1 - iy0) * k));
-        const vp = page.getViewport({ scale: sh.s * k });
-        task = page.render({ canvas: part, viewport: vp, transform: [1, 0, 0, 1, -ix0 * k, (sh.top - iy0) * k], background: '#ffffff', annotationMode: 0 });
-        await task.promise;
-        task = undefined;
-        if (cancelled || geo.current !== g || cam.current !== c) return;
-        ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
-      }
-      cv.width = tmp.width; cv.height = tmp.height;
-      cv.getContext('2d')?.drawImage(tmp, 0, 0);
-      Object.assign(cv.style, { display: 'block', left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
-    } catch { /* 重画中断或 PDF 已关闭时继续显示底图。 */ }
-    finally {
-      // RenderTask 也持有目标画布。旧任务收尾不能把下一次重画的取消入口清掉。
-      if (sharpTask.current === pending) sharpTask.current = null;
-      part.width = part.height = tmp.width = tmp.height = 0;
-    }
   };
 
   /** 一张照片的文字层和认字进度，供点字与「看」的荧光使用 */
@@ -214,6 +165,8 @@ export function useBookPages({
     pendingFrame.current = null;
     // 转屏后可能马上交照片。旧页排队的视口上报不能把新照片的页顶记成孩子最后看的位置。
     window.clearTimeout(reportTimer.current);
+    window.clearTimeout(settle.current);
+    layer.cancel();
     let cancelled = false;
     setPhase('loading');
     (async () => {
@@ -269,8 +222,7 @@ export function useBookPages({
         svg.current.setAttribute('viewBox', `0 ${top} ${BOOK_W} ${height - top}`);
         Object.assign(svg.current.style, { top: `${top}px`, width: `${BOOK_W}px`, height: `${height - top}px` });
       }
-      sharpTask.current?.cancel();
-      releaseSharp(sharp.current);
+      layer.release();
       // 这一页上孩子画的、老师的记号照状态摆(换页再回来还在)
       ink.current = (lessonPage(latest.current)?.kid.ink ?? []).map((st) => st.slice());
       paintInk();

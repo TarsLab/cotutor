@@ -19,7 +19,8 @@ import { SNAP_CSS, snapHtml } from '../kid/photo-ui.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
 import { TIAN, TIAN_EDGE, TIAN_GLYPH } from '../../shared/tian.ts';
-import { BTN_CSS, BTN_JS, REPEAT_PICKER, btn, repeatPickerJs } from './ui.ts';
+import { PAPER_CSS } from '../shared/paper.ts';
+import { NOTEBOOK_CSS, BTN_CSS, BTN_JS, REPEAT_PICKER, btn, repeatPickerJs } from './ui.ts';
 
 export const DICTATION_PAGE = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -28,7 +29,8 @@ export const DICTATION_PAGE = `<!doctype html>
 ${faviconLinks()}
 <title>听写</title>
 <style>
-  :root { --ink:#2b2b2b; --dim:#66625b; --line:#e2dfd6; --paper:#fffdf8; --card:#ffffff; --sand:#d8c7a0; --sand2:#e2d4b4;
+${PAPER_CSS}
+  :root { --ink:var(--ctl-ink); --dim:#5c6766; --line:#d8dfd8; --paper:#fffdf8; --card:#ffffff; --sand:#d8c7a0; --sand2:#e2d4b4;
     --accent:#e8743b; --blue:#4f86d1; --pencil:${TIAN.kid};
     /* 课本「我会写」的田字格:蓝线、虚中线 */
     --grid:${TIAN.line};
@@ -43,6 +45,7 @@ ${faviconLinks()}
   .view { display:none; min-height:100%; flex-direction:column; padding:calc(env(safe-area-inset-top) + 10px) max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); gap:18px; }
   .view.on { display:flex; }
   .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+${NOTEBOOK_CSS}
 ${BTN_CSS}
   .hint { color:var(--dim); font-size:17px; }
   .ttl { font-size:22px; font-weight:700; }
@@ -51,41 +54,45 @@ ${BTN_CSS}
 
   /* ---- 书页那两屏共用:顶栏(左边让出胶囊)、滚的那一块、底下的字幕 ---- */
   .bv { height:100vh; height:100dvh; padding:0; gap:0; }
-  .tb { flex:none; position:relative; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:64px; padding:calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 8px 128px; background:var(--paper); border-bottom:1px solid #ece3cf; }
-  .tb .tt { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); font-family:var(--kai); font-size:21px; color:#3a352c; white-space:nowrap; max-width:46%; overflow:hidden; text-overflow:ellipsis; }
+  .tb { flex:none; position:relative; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:64px; padding:calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 8px 128px; background:var(--ctl-paper); border-bottom:1px solid #c9ded2; box-shadow:0 3px 0 #d5dfd9,0 7px 14px #61462715; z-index:2; }
+  .tb .tt { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); font-family:var(--kai); font-size:21px; color:var(--ctl-ink); white-space:nowrap; max-width:46%; overflow:hidden; text-overflow:ellipsis; }
   .scr { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; position:relative; }
-  .sub-bar { position:fixed; z-index:5; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px); transform:translateX(-50%); display:flex; align-items:center; gap:14px; max-width:calc(100vw - 32px); padding:8px 8px 8px 24px; border-radius:34px; background:rgba(43,43,43,.86); color:#fff; white-space:nowrap; }
+  .sub-bar { position:fixed; z-index:5; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px); transform:translateX(-50%); display:flex; align-items:center; gap:14px; max-width:calc(100vw - 32px); padding:8px 8px 8px 24px; border-radius:34px; background:var(--ctl-ink); box-shadow:var(--ctl-key); color:#fff; white-space:nowrap; }
   .sub-bar .st { font-size:19px; overflow:hidden; text-overflow:ellipsis; }
   .sub-bar .tool { min-height:48px; border:0; color:var(--ink); }
   .sub-bar .tool svg { color:var(--sc); }
   .sub-bar.say-only { padding:12px 24px; }
   .tb .say { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; white-space:nowrap; }
-  .tb .say .st { font-size:18px; color:#3a352c; }
+  .tb .say .st { font-size:18px; color:var(--ctl-ink); font-weight:550; }
   .tb .say .tool svg { color:var(--sc); }
   /* 卡开着时「对好了」让开(卡可能落在右下角) */
   #v-page.carded #c-done { visibility:hidden; }
   /* 外面这层不接点(卡落在右下角时点得到卡上的「写好了」) */
   .done-w { position:fixed; z-index:5; right:max(28px, env(safe-area-inset-right)); bottom:calc(env(safe-area-inset-bottom) + 20px); pointer-events:none; }
   .done-w .main { pointer-events:auto; }
-  .seg2 { display:flex; padding:3px; border-radius:24px; background:#f1ece0; }
+  .seg2 { display:flex; padding:3px; border-radius:24px; background:#ede6d8; box-shadow:inset 0 2px 3px #785a3026; }
   .seg2 button { min-height:42px; padding:0 18px; border:0; border-radius:21px; background:transparent; font-size:16px; color:#3a352c; }
-  .seg2 button[aria-pressed="true"] { background:#fff; box-shadow:0 1px 3px rgba(70,55,30,.18); }
+  .seg2 button[aria-pressed="true"] { background:var(--bk-bg); color:var(--bk-ink); font-weight:650; box-shadow:0 0 0 1px var(--bk-line),0 2px 0 var(--bk-line),0 4px 5px #29392b1a; }
 
   /* ---- 选一课:书后的表,照书上的排法(栏名带框、行首编号、词空一格) ---- */
-  #b-volumes { display:flex; flex:none; gap:8px; overflow-x:auto; padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); border-bottom:1px solid #ece3cf; scrollbar-width:none; }
+  #b-volumes { display:flex; flex:none; gap:8px; overflow-x:auto; padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); background:#fff8ed; border-bottom:1px solid #dfcfb3; scrollbar-width:none; }
   #b-volumes[hidden] { display:none; }
   #b-volumes button { flex:none; min-height:44px; padding:6px 14px; border:0; border-radius:12px; background:transparent; font:inherit; font-size:17px; white-space:nowrap; }
-  #b-volumes button[aria-pressed="true"] { background:color-mix(in srgb,var(--sc) 12%,white); color:var(--tutor-ink); font-weight:650; }
+  #b-volumes button[aria-pressed="true"] { background:var(--tutor); box-shadow:inset 0 -3px var(--sc),0 2px 3px #3a2d131a; color:var(--tutor-ink); font-weight:650; }
   #v-book .tb { padding-top:var(--back-top); padding-left:calc(var(--back-left) + 96px); }
   #v-book .dict-repeat { margin-right:auto; }
   .snap-toolbar { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding-left:92px; margin:0 -8px; flex-wrap:wrap; }
   #v-snap .snap { padding-top:0; }
   #v-book.zi { --bk-bg:#fbf7ee; --bk-line:#e3c98f; --bk-ink:#9a6a16; }
-  .bk-pg { position:relative; max-width:1000px; margin:22px auto 160px; padding:34px 56px 40px; background:var(--bk-bg); border:3px solid var(--bk-line); border-radius:4px; }
-  .bk-pg h2 { margin:0 0 18px; text-align:center; font:400 38px/1.3 var(--kai); letter-spacing:18px; text-indent:18px; color:var(--bk-ink); }
-  .bk-sec { display:inline-block; margin:14px 0 8px -12px; padding:2px 12px; border:1.5px solid #b9a3d6; border-radius:4px; background:#fff; color:#6d4fa0; font:22px/1.4 var(--kai); box-shadow:-3px 3px 0 #e6dcf2; }
+  .bk-pg { position:relative; max-width:1000px; margin:22px auto 160px; padding:34px 56px 40px; border:3px solid var(--ctl-paper); border-radius:7px 16px 16px 7px;
+    background:var(--spine),linear-gradient(150deg,var(--bk-bg),transparent 43%),var(--ctl-paper); box-shadow:var(--ctl-edge); }
+  .bk-pg h2 { position:relative; width:fit-content; margin:0 auto 18px; background:linear-gradient(transparent 82%,var(--bk-line) 83% 94%,transparent 95%); font:400 38px/1.3 var(--kai); letter-spacing:18px; text-indent:18px; color:var(--bk-ink); }
+  .bk-pg h2::after, .card .cnt::before { content:''; display:inline-block; width:1.2em; height:1.15em; background:var(--pen) center/contain no-repeat; filter:drop-shadow(0 2px 1px #7c542943); pointer-events:none; }
+  .bk-pg h2::after { position:absolute; top:0; left:100%; }
+  .bk-pg::before { position:absolute; content:''; top:-3px; right:7%; width:24px; height:39px; background:linear-gradient(to right,#f3b539 70%,#fcca66 70%); clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%); pointer-events:none; }
+  .bk-sec { display:inline-block; margin:14px 0 8px -12px; padding:2px 12px; border:1.5px solid var(--bk-line); border-radius:3px 12px 12px 3px; background:var(--bk-bg); color:var(--bk-ink); font:22px/1.4 var(--kai); box-shadow:inset 4px 0 var(--bk-line),0 2px 0 var(--bk-line),0 4px 6px #253e3816; }
   .bk-row { display:grid; grid-template-columns:52px minmax(0, 1fr); align-items:baseline; width:100%; padding:6px 16px; margin:2px 0; border:0; border-radius:10px; background:transparent; text-align:left; font:inherit; color:inherit; }
-  .bk-row .no { font:26px/1.4 'Songti SC', STSong, serif; }
+  .bk-row .no { font:26px/1.4 'Songti SC', STSong, serif; color:var(--bk-ink); }
   .bk-row .ws { display:flex; flex-wrap:wrap; gap:4px 32px; font:31px/1.45 var(--kai); }
   #v-book.zi .bk-row .ws { gap:4px 16px; letter-spacing:4px; }
   .bk-row.gd { grid-template-columns:auto minmax(0, 1fr); gap:18px; }
@@ -93,28 +100,28 @@ ${BTN_CSS}
   /* 平时什么都不画:按住 80ms 还没滚、鼠标移上去才铺一层学科色(同课本目录,no-attention-hints) */
   .bk-row.press, .bk-row:not(.on):hover { background:color-mix(in srgb, var(--sc) 6%, transparent); }
   @media (hover:none) { .bk-row:not(.on):hover { background:transparent; } .bk-row.press { background:color-mix(in srgb, var(--sc) 7%, transparent); } }
-  .bk-row.on { background:color-mix(in srgb, var(--sc) 8.5%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--sc) 38%, transparent); }
+  .bk-row.on { background:var(--tutor); box-shadow:inset 4px 0 var(--sc),0 0 0 1px var(--tutor-line),0 3px 0 var(--tutor-line),0 6px 10px #38241912; }
   .bk-row.on .no { color:var(--tutor-ink); font-weight:700; }
   .bk-row .w { padding:0 6px; margin:0 -6px; min-height:44px; border:0; border-radius:8px; background:transparent; font:inherit; letter-spacing:inherit; }
-  .bk-row .w.off { color:#b3ab9c; text-decoration:line-through; text-decoration-color:rgba(120,110,95,.7); text-decoration-thickness:2px; }
-  .bk-go { position:fixed; z-index:5; left:50%; bottom:calc(env(safe-area-inset-bottom) + 20px); transform:translateX(-50%); display:flex; align-items:center; gap:22px; max-width:calc(100vw - 24px); padding:10px 10px 10px 28px; border-radius:40px; background:#fff; box-shadow:0 10px 30px rgba(70,55,30,.18), 0 0 0 1px #eee6d4; white-space:nowrap; }
+  .bk-row .w.off { color:#8a8177; text-decoration:line-through; text-decoration-color:rgba(120,110,95,.7); text-decoration-thickness:2px; }
+  .bk-go { position:fixed; z-index:5; left:50%; bottom:calc(env(safe-area-inset-bottom) + 20px); transform:translateX(-50%); display:flex; align-items:center; gap:22px; max-width:calc(100vw - 24px); padding:10px 10px 10px 28px; border-radius:26px; background:var(--ctl-paper); box-shadow:0 0 0 1px #d6c9b3,var(--ctl-edge),0 0 32px #46371e20; white-space:nowrap; }
   .bk-go .t { display:flex; flex-direction:column; line-height:1.25; min-width:0; }
   .bk-go b { font:700 22px/1.3 var(--kai); overflow:hidden; text-overflow:ellipsis; }
   .bk-go small { font-size:15px; color:var(--dim); }
   .bk-go .main { min-height:56px; padding:0 30px; font-size:19px; }
 
   /* ---- 听写本:一页纸,词挨着排、排满换行 ---- */
-  .nb { position:relative; max-width:1060px; margin:0 auto; padding:18px 40px 180px 40px; }
-  .nb-hd { display:flex; justify-content:space-between; align-items:baseline; padding-bottom:8px; margin-bottom:22px; border-bottom:1px solid #ece3cf; font-family:var(--kai); color:#8a8170; }
-  .nb-hd b { font-weight:400; font-size:20px; color:#3a352c; }
-  .nb-hd span { font-size:17px; letter-spacing:1px; }
+  .nb { position:relative; max-width:1060px; margin:0 auto; padding:18px 40px 180px 40px; min-height:100%; background:var(--spine),var(--ctl-paper); box-shadow:var(--ctl-edge); }
+  .nb-hd { display:flex; justify-content:space-between; align-items:baseline; padding-bottom:8px; margin-bottom:22px; border-bottom:1px dashed var(--ctl-rule); font-family:var(--kai); color:#8a8170; }
+  .nb-hd b { font-weight:500; font-size:20px; color:var(--ctl-ink); background:linear-gradient(transparent 64%,var(--ctl-cream) 64%); }
+  .nb-hd span { flex:none; font-size:17px; letter-spacing:1px; color:var(--ctl-pine); padding:0 8px; background:var(--ctl-mint); border-radius:4px; box-shadow:0 2px 0 var(--ctl-rule); }
   .nb-ws { display:flex; flex-wrap:wrap; gap:22px 34px; align-items:flex-start; }
   .wd { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
-  .wd .n { font-size:13px; line-height:16px; color:#8a8170; }
-  .wd.cur .n { color:var(--tutor-ink); font-weight:700; }
+  .wd .n { font-size:13px; line-height:16px; color:#686455; padding:0 5px; border-radius:4px; }
+  .wd.cur .n { background:var(--ctl-cream); box-shadow:0 1px 0 var(--ctl-gold); color:#7d4e13; font-weight:700; }
   .wd.ahead { opacity:.45; }
-  .strip { display:flex; border:1.5px solid var(--grid); background:#fff; }
-  .strip.cur { border-color:${TIAN.on}; box-shadow:0 0 0 1.5px ${TIAN.on}; }
+  .strip { display:flex; border:1.5px solid var(--grid); background:#fff; box-shadow:0 2px 0 #bad9e6,0 4px 6px #1f413715; }
+  .strip.cur { border-color:${TIAN.on}; box-shadow:0 0 0 1.5px ${TIAN.on},0 4px 0 var(--ctl-rule),0 6px 8px #1f41371b; }
   .strip .padbox { width:var(--cell); height:var(--cell); }
   .strip .padbox + .padbox { border-left:1.5px solid var(--grid); }
   .strip .grid rect { stroke:none; }
@@ -125,7 +132,7 @@ ${BTN_CSS}
   .ask { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border:1px solid var(--tutor-line); border-radius:22px; background:var(--tutor); color:var(--tutor-ink); font-size:16px; font-weight:600; white-space:nowrap; }
   .ask svg { width:17px; height:17px; flex:none; }
   /* 课本那一行:从表上剪下来的一条,别在页顶 */
-  .nb-book { position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:0 14px; margin:6px 0 26px; padding:12px 22px 12px 18px; border-top:2px solid var(--bk-line); border-bottom:2px solid var(--bk-line); background:var(--bk-bg); box-shadow:0 3px 8px rgba(70,90,50,.08); }
+  .nb-book { position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:0 14px; margin:6px 0 26px; padding:12px 22px 12px 18px; border-top:2px solid var(--bk-line); border-bottom:2px solid var(--bk-line); background:var(--bk-bg); box-shadow:0 2px 0 var(--bk-line),0 5px 9px #2f512216; }
   .nb-book.zi { --bk-bg:#fbf7ee; --bk-line:#e3c98f; --bk-ink:#9a6a16; }
   .nb-book .no { font:24px/1.3 'Songti SC', STSong, serif; }
   .nb-book .ws { display:flex; flex-wrap:wrap; gap:4px 26px; font:26px/1.4 var(--kai); }
@@ -156,17 +163,25 @@ ${BTN_CSS}
   .top path.k { stroke:var(--ink); }
 
   /* ---- 写字卡:贴着那一格(下面放不下放上面),跟着页滚;手机上是底下一张抽屉 ---- */
-  .card { position:absolute; z-index:4; display:flex; gap:18px; padding:18px; background:#fff; border-radius:22px; box-shadow:0 14px 40px rgba(70,55,30,.22), 0 0 0 1px #eee6d4; }
-  .card .caret { position:absolute; left:var(--cx, 60px); width:22px; height:22px; margin-left:-11px; background:#fff; transform:rotate(45deg); }
-  .card.below .caret { top:-11px; box-shadow:-1px -1px 0 #eee6d4; }
+  .card { position:absolute; z-index:4; display:flex; gap:18px; padding:18px; background:linear-gradient(135deg,var(--ctl-mint),#f3faf4); border-radius:20px;
+    box-shadow:0 0 0 1px var(--ctl-rule),0 4px 0 #a1c2b2,0 10px 24px #1e473331; }
+  .card .caret { position:absolute; left:var(--cx, 60px); width:22px; height:22px; margin-left:-11px; background:var(--ctl-mint); transform:rotate(45deg); }
+  .card.below .caret { top:-11px; box-shadow:-1px -1px 0 var(--ctl-rule); }
   .card .pd { position:relative; flex:none; }
-  .card .pd .padbox { width:var(--pad); height:var(--pad); }
+  .card .pd .padbox { width:var(--pad); height:var(--pad); background:var(--ctl-paper); box-shadow:0 0 0 5px var(--ctl-paper),0 7px 0 #b9d5ca,0 9px 13px #2c604624; }
   .card .mdl { position:absolute; left:8px; top:2px; font:34px/1 var(--kai); color:rgba(43,43,43,.45); pointer-events:none; }
   .card .sd2 { flex:1; min-width:150px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
   .card .sd2 .tools { display:flex; flex-direction:column; gap:10px; }
   .card .sd2 .tool { min-height:50px; font-size:16px; padding:0 14px; }
   .card .sd2 .main { min-height:58px; padding:0 18px; font-size:19px; }
-  .card .cnt { font-size:18px; line-height:1.4; color:#3a352c; }
+  .card .cnt { font-size:18px; line-height:1.4; color:var(--ctl-ink); font-weight:600; }
+  .card .cnt::before { vertical-align:-.2em; margin-right:7px; }
+  .card .cnt:empty::before { content:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    /* 在手动提交后才在下一格显出纸边，落笔的 SVG 不移动。 */
+    .strip.cur { animation:mark-cell .22s ease-out; }
+    @keyframes mark-cell { from { box-shadow:0 0 0 5px #eac46688; } }
+  }
   .card .cnt b { color:#b9531c; }
   .card .layer-x { align-self:flex-end; }
   @media (max-width: 640px) {
@@ -184,7 +199,9 @@ ${BTN_CSS}
     .tb .say { position:static; transform:none; flex:1; min-width:0; justify-content:flex-end; }
     .tb .say .st { font-size:15px; overflow:hidden; text-overflow:ellipsis; }
     .bk-pg { margin:12px 8px 150px; padding:22px 12px 26px; }
-    .bk-pg h2 { font-size:28px; }
+    .bk-pg h2 { font-size:28px; letter-spacing:12px; text-indent:12px; }
+    .bk-pg::before { width:16px; height:26px; right:5%; }
+    .bk-sec { margin-left:-8px; }
     .bk-row { grid-template-columns:34px minmax(0, 1fr); padding:6px 8px; }
     .bk-row .ws { font-size:23px; gap:2px 18px; }
     .tb .tt { display:none; }
@@ -192,6 +209,11 @@ ${BTN_CSS}
     .seg2 button { padding:0 10px; font-size:14px; white-space:nowrap; }
     .bk-go { gap:12px; padding-left:18px; }
     .bk-go b { font-size:18px; }
+  }
+  @media (max-height:600px) and (max-width:640px) {
+    .card { padding-top:10px; gap:8px; }
+    .card .sd2,.card .sd2 .tools { gap:7px; }
+    .card .sd2 .tool,.card .sd2 .main { min-height:44px; }
   }
   @media (max-width:700px) {
     #b-snap span, #b-resume span { display:none; }
@@ -211,8 +233,6 @@ ${BTN_CSS}
 
   /* 拍照开始:拍(拍照屏在 photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
 ${SNAP_CSS}
-  /* 拍照开始:拍(拍照屏在 photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
-${SNAP_CSS}
   #v-pick { flex-direction:row; gap:20px; align-items:stretch; height:100vh; height:100dvh; }
   #v-pick.on { display:flex; }
   .shot { flex:1; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; }
@@ -229,7 +249,7 @@ ${SNAP_CSS}
   .side2 .ttl { font-size:22px; }
   .side2 .st { font-size:15px; color:var(--dim); min-height:22px; }
   .wl { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:8px; }
-  .wr { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#fff; border:1px solid var(--line); border-radius:14px; }
+  .wr { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 2px 0 var(--ctl-rule); }
   .wr .t { flex:1; min-width:0; display:flex; flex-direction:column; }
   .wr b { font-size:22px; letter-spacing:2px; }
   .wr input { font:inherit; font-size:22px; letter-spacing:2px; width:100%; border:0; border-bottom:2px solid #e8a26f; background:transparent; padding:0; }
@@ -238,7 +258,7 @@ ${SNAP_CSS}
   .wr.extra { border-style:dashed; }
   .add { display:flex; gap:8px; align-items:center; }
   .add input { flex:1; min-width:0; font:inherit; font-size:18px; min-height:48px; padding:0 14px; border:1px solid var(--line); border-radius:14px; background:#fff; }
-  .fulltxt { display:flex; flex-direction:column; gap:6px; padding:12px; background:#fff; border:1px solid var(--line); border-radius:14px; }
+  .fulltxt { display:flex; flex-direction:column; gap:6px; padding:12px; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 2px 0 var(--ctl-rule); }
   .fulltxt .fh { font-size:14px; color:var(--dim); }
   .fulltxt .ln { line-height:2.1; font-size:19px; }
   .seg { font:inherit; font-size:19px; padding:2px 4px; margin:0 1px; border:0; border-radius:6px; background:transparent; color:var(--ink); cursor:pointer; }

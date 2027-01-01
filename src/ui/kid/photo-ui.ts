@@ -1,6 +1,6 @@
 /**
  * 孩子端的拍照,一个相机、一套骨架。
- * 哪里拍照都用同一个相机图标,字只用「拍照」「相册」「重拍」。主按钮老师的颜色(--sc),次按钮白底。
+ * 哪里拍照都用同一个相机图标,字只用「拍照」「相册」「重拍」。主按钮老师的颜色(--sc),次按钮浅绿底。
  * 语文听写共用这里的拍照屏；单词本和照片册沿用相机、相册图标。
  * 字符串里没有反斜杠与反引号:插进各页的模板字符串。
  */
@@ -29,9 +29,14 @@ export const snapHtml = (o: { id: string; cam: string; lib: string }): string =>
   </div>`;
 };
 
-/** 拍照屏的样式;页面要有 --sc(老师的颜色)、--line、--dim。#snap-cam-btn 加 .alt 让成次要(有「接着写」时) */
+/** 拍照屏的样式;页面要有 PAPER_CSS、--sc(老师的颜色)、--dim。#snap-cam-btn 加 .alt 让成次要(有「接着写」时) */
 export const SNAP_CSS = `
-  .snap { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:58px 0 24px; text-align:center; }
+  #v-snap { background:var(--ctl-desk); }
+  .snap { position:relative; align-self:center; margin:auto 0; width:min(100%,620px); display:flex; flex-direction:column;
+    align-items:center; gap:20px; padding:24px 16px 38px; border-radius:18px; background:var(--ctl-paper);
+    color:var(--ctl-ink); box-shadow:var(--ctl-edge); text-align:center; }
+  .snap::before { content:""; pointer-events:none; width:85%; height:16px;
+    background:radial-gradient(circle at center,#d2c3a5 3px,#f1eadb 4px 5px,transparent 6px) center/35px 16px repeat-x; }
   .snap-av { width:120px; height:120px; flex:none; }
   .snap-av .tfav { width:120px; height:120px; font-size:56px; }
   .snap-ttl { display:flex; align-items:center; gap:20px; }
@@ -40,16 +45,37 @@ export const SNAP_CSS = `
   .snap-sub b { font-size:20px; font-weight:400; }
   .snap-sub span { font-size:16px; color:var(--dim); }
   .snap-btns { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
-  .shoot { position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:64px; padding:0 34px; border-radius:32px; background:var(--sc); color:#fff; border:1px solid var(--sc); font-size:20px; font-weight:600; cursor:pointer; }
-  .shoot.alt { background:#fff; color:var(--ink); border-color:var(--line); }
+  .shoot { position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:64px; padding:0 34px; border-radius:32px; background:var(--sc); color:#fff; border:0; box-shadow:var(--ctl-key); font-size:20px; font-weight:600; cursor:pointer; }
+  .shoot.alt { background:var(--ctl-mint); color:var(--ctl-pine); box-shadow:var(--ctl-stack); }
   .shoot svg { flex:none; }
   .shoot input { position:absolute; inset:0; opacity:0; font-size:200px; cursor:pointer; }
   .shoot:active { transform:scale(.96); filter:brightness(.94); }
-  .pg { position:relative; flex:none; width:60px; height:60px; }
+  .pg { position:relative; flex:none; width:60px; height:60px; box-shadow:0 3px 0 #dfc782,0 6px 9px #60462d26; }
   .pg i { position:absolute; inset:0; display:grid; place-items:center; font-style:normal; font-size:36px; line-height:1; color:#c9b48a; border:1.5px solid #c9a660; background:repeating-linear-gradient(to bottom,#e3cc9a 0 3px,transparent 3px 6px) center/1.5px 100% no-repeat,repeating-linear-gradient(to right,#e3cc9a 0 3px,transparent 3px 6px) center/100% 1.5px no-repeat,#fff; }
-  .pg .cam { position:absolute; right:-11px; bottom:-10px; width:32px; height:32px; border-radius:50%; background:var(--sc); color:#fff; display:grid; place-items:center; box-shadow:0 0 0 2px var(--paper); }
+  .pg .cam { position:absolute; right:-11px; bottom:-10px; width:32px; height:32px; border-radius:50%; background:var(--sc); color:#fff; display:grid; place-items:center; box-shadow:0 0 0 2px var(--ctl-paper),0 4px 5px #67432a3d; }
   /* 今天没写完的拍照听写:拍照屏最上面一块,点了接着写 */
-  .resume { display:flex; align-items:center; gap:24px; padding:12px 12px 12px 26px; background:#fff; border:1px solid var(--line); border-radius:32px; text-align:left; box-shadow:0 2px 10px #00000010; }
+  .resume { display:flex; align-items:center; gap:24px; padding:12px 12px 12px 26px; background:var(--ctl-cream); border-radius:22px; text-align:left; box-shadow:var(--ctl-stack); }
   .resume b { display:block; font-size:20px; } .resume small { display:block; color:var(--dim); font-size:15px; }
-  @media (max-height:600px) { .snap { gap:14px; } .snap-av, .snap-av .tfav { width:84px; height:84px; font-size:40px; } }
+  @media (max-width:520px) {
+    .snap { gap:17px; padding-inline:12px; padding-bottom:24px; }
+    .snap-ttl h1 { font-size:26px; }
+    .snap-btns { width:100%; gap:10px; }
+    .shoot { padding:0 10px; min-height:54px; min-width:108px; font-size:18px; }
+    .resume { gap:10px; padding:12px; flex-wrap:wrap; justify-content:center; }
+    .resume b { font-size:17px; }
+  }
+  @media (max-height:600px) {
+    .snap { gap:12px; padding-bottom:20px; }
+    .snap-av, .snap-av .tfav { width:84px; height:84px; font-size:40px; }
+  }
+  @media (max-height:510px) and (min-width:535px) {
+    .snap { display:grid; grid-template-columns:auto 1fr; justify-items:center; padding-inline:20px; }
+    .snap::before,.snap .resume { grid-column:1 / -1; }
+    .snap-av { grid-row:span 3; }
+    .snap-ttl h1 { font-size:24px; }
+    .snap-sub b { font-size:18px; }
+    .snap-sub span { font-size:14px; }
+    .shoot { min-height:48px; padding:0 20px; }
+    .snap-btns { margin-top:0; }
+  }
 `;

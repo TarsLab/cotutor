@@ -81,7 +81,7 @@ export const repeatPickerJs = (key: 'zhRepeat' | 'enRepeat'): string => `
  * 那页的 #v-check 要一屏高、只滚中间,并给出 --vx-l / --vx-r(.view 的左右内边距):底栏伸到屏幕两边
  */
 export const CHECK_FOOT_CSS = `
-  .cfoot { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 calc(-1 * var(--vx-r)) 0 calc(-1 * var(--vx-l)); padding:14px var(--vx-r) calc(env(safe-area-inset-bottom) + 14px) var(--vx-l); background:#fff; border-top:1px solid var(--line); }
+  .cfoot { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 calc(-1 * var(--vx-r)) 0 calc(-1 * var(--vx-l)); padding:14px var(--vx-r) calc(env(safe-area-inset-bottom) + 14px) var(--vx-l); background:var(--ctl-paper); border-top:1px solid var(--ctl-rule); box-shadow:0 -4px 12px #463a2910; }
   .cfoot .ctip { display:flex; align-items:center; gap:10px; min-width:0; font-size:16px; color:var(--dim); }
   .cfoot .ctip svg { width:22px; height:22px; flex:none; }
   @media (max-width: 600px) { .cfoot .ctip { display:none; } .cfoot { justify-content:flex-end; } }`;
@@ -112,18 +112,52 @@ export const BTN_JS = `
   var setLbl = function (b, t, n) { b.replaceChildren(ico(n), lbl(t)); };
 `;
 
+/** 铅笔只在选课、选词和写字卡的纸签上。图案与字格分离，缩放或落笔时不参与定位。 */
+const pencil = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60">
+  <g transform="translate(6 51) rotate(-43)">
+    <path fill="#87512c" d="M0 0L14 -8H58Q63 -8 63 -3V5Q63 9 58 9H14Z"/>
+    <path fill="#ffdaa0" d="M0 -1L15 -9V7Z"/>
+    <path fill="#173e4b" d="M0 -1L6 -4V2Z"/>
+    <path fill="#efa529" d="M14 -9H50V7H14L16 2L14 -3L16 -6Z"/>
+    <path fill="#ffdb66" d="M14 -9H49V-4H15L16 -6Z"/>
+    <path fill="#ca7323" d="M16 2H49V7H14Z"/>
+    <rect fill="#e77f6c" x="50" y="-9" width="13" height="16" rx="5"/>
+    <rect fill="#ffaf9a" x="54" y="-7" width="7" height="4" rx="2"/>
+    <rect fill="#4b9890" x="46" y="-10" width="9" height="18" rx="2"/>
+    <path fill="#a2dbcb" d="M47 -8H54V-4H47Z"/>
+  </g></svg>`);
+
+/** 听写本共用书脊、桌面和照片边。阴影画在纸外，实际作答大小仍由各页的尺子决定。 */
+export const NOTEBOOK_CSS = `
+  :root {
+    --spine:radial-gradient(circle at 9px 21px,#a39279 2px,#d6c7ae 3px,#fff 3.5px,transparent 4px) 0 0/17px 42px repeat-y,
+      linear-gradient(to right,#dfd2ba45,transparent 16px,#e1d6bd 17px,#fff 18px,transparent 19px);
+    --pen:url("data:image/svg+xml,${pencil}");
+  }
+  body { background:var(--ctl-desk); }
+  body #back.tinted { box-shadow:var(--ctl-key); background-image:linear-gradient(125deg,#fff2,transparent); }
+  .shot .frame, .shotin { box-shadow:0 0 0 5px var(--ctl-paper),0 8px 0 #d6c4a3,0 11px 20px #51361d30; }
+  #v-pick #p-lesson { color:var(--ctl-pine); }
+  #v-pick .add input { background:var(--ctl-paper); box-shadow:inset 0 2px 4px #76644918; }
+  @media (max-width:700px) { :root { --spine:linear-gradient(to right,#d2c6af55,transparent 6px); } }
+`;
+
 /** 两页同一份:次按钮白底、主按钮老师的颜色(--sc),图标 22 / 24 px;页面要有 --sc、--line、--tutor-line、--tutor-ink */
 export const BTN_CSS = `
+  .tool, .dict-repeat, .word-button.alt, .ask { box-shadow:var(--ctl-stack); }
+  .main, .word-button { box-shadow:var(--ctl-key); }
+  :is(.tool,.main,.word-button,.ask):active:not(:disabled) { box-shadow:inset 0 2px 3px #1d3a3436; }
+  :is(button,select,input):focus-visible { outline:3px solid var(--ctl-pine); outline-offset:3px; }
   #p-lesson { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* 保留系统菜单，收起时用与旁边按钮相同的触摸高度。 */
   .dict-repeat { flex:none; appearance:none; -webkit-appearance:none; height:46px; padding:0 32px 0 14px; border:1px solid var(--tutor-line); border-radius:24px; color:var(--tutor-ink); font:inherit; font-size:16px; cursor:pointer;
-    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%2366625b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 16px; }
-  .tool { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:56px; padding:0 20px; border-radius:28px; border:1px solid var(--line); background:#fff; font-size:17px; }
+    background:var(--ctl-paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%2366625b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 16px; }
+  .tool { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:56px; padding:0 20px; border-radius:28px; border:1px solid transparent; background:var(--ctl-paper); font-size:17px; }
   .tool.sm { min-height:48px; font-size:15px; padding:0 16px; }
   .tool:disabled { opacity:.4; }
   .tool svg { width:22px; height:22px; flex:none; }
-  .tool.reveal { border:2px solid var(--tutor-line); background:#fff; color:var(--tutor-ink); font-weight:600; }
-  .main { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:64px; padding:0 40px; border-radius:32px; border:0; background:var(--sc); color:#fff; font-size:20px; font-weight:600; }
+  .tool.reveal { border:2px solid #efce80; background:var(--ctl-cream); color:#704612; font-weight:600; }
+  .main { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:64px; padding:0 40px; border-radius:32px; border:0; background:linear-gradient(125deg,#fff2,transparent 60%),var(--sc); color:#fff; font-size:20px; font-weight:600; }
   .main svg { width:24px; height:24px; flex:none; stroke-width:2.2; }
   .main:disabled { opacity:.45; }
   .main { transition:opacity .25s; }

@@ -1,7 +1,8 @@
 /** 把老师的记号、旧记号、原页笔迹和白纸条按层画在书上。保留没变的节点，避免一句话重复播放落笔动画。 */
 import type { Box } from './book-geometry.ts';
-import { answerType, dotSpots, el, fitTeacherText, pathD, ringPath, seedOf, TEACHER_INK, underPath } from './book-annotations.ts';
+import { answerType, el, fitTeacherText, pathD, TEACHER_INK } from './book-annotations.ts';
 import { useCallback, useRef, useState } from 'react';
+import { pencilElement, pencilShape } from './book-teacher-pencil.ts';
 import { stripElements } from './book-strip-paper.ts';
 import { KID_INK, KID_INK_WIDTH } from '../../chalk/index.ts';
 import { lessonPage, markFresh } from '../../board/lesson.ts';
@@ -54,14 +55,8 @@ export function useBookLayers({
     const have = new Map<string, Element>();
     for (const e of Array.from(layer.children)) if (!e.classList.contains('bk-gone')) have.set(e.getAttribute('data-key') ?? '', e);
     const make = (k: string, text: string, box: Box): SVGElement => {
-      const line = { fill: 'none', stroke: TEACHER_INK, 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' };
-      if (k === '圈') return el('path', { d: pathD(ringPath(box, seedOf(text))), ...line, class: 'bk-mark bk-ring', 'data-text': text, pathLength: '1' });
-      if (k === '划') return el('path', { d: pathD(underPath(box)), ...line, class: 'bk-mark bk-ring', 'data-text': text, pathLength: '1' });
-      if (k === '加点') {
-        const g = el('g', { class: 'bk-mark bk-dots', 'data-text': text });
-        for (const d of dotSpots(box, text)) g.append(el('circle', { cx: String(d.cx), cy: String(d.cy), r: String(d.r), fill: TEACHER_INK }));
-        return g;
-      }
+      const shape = pencilShape(k, text, box);
+      if (shape) return pencilElement(shape, text);
       // 遮:字头上一条(拼音印在字的正上方);盖:印好的字整个盖住(和 book.ts 的 build 一样大)
       const h = box[3] - box[1];
       const r = k === '遮' ? [box[0] - h * 0.1, box[1] - h * 0.95, box[2] - box[0] + h * 0.2, h * 0.9, h * 0.15] : [box[0] - h * 0.25, box[1] - h * 0.2, box[2] - box[0] + h * 0.5, h * 1.4, h * 0.2];
@@ -98,16 +93,12 @@ export function useBookLayers({
         if (!got) return;
         const top = geo.current!.sheets[i].top;
         const g = el('g', { transform: `translate(0 ${top})` });
-        const line = { fill: 'none', stroke: TEACHER_INK, 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' };
         for (const m of got.marks) {
-          const cls = `bk-mark${m.old ? ' bk-old' : ''}`;
-          if (m.k === '圈') g.append(el('path', { d: pathD(ringPath(m.box, seedOf(m.text))), ...line, class: cls }));
-          else if (m.k === '划') g.append(el('path', { d: pathD(underPath(m.box)), ...line, class: cls }));
-          else if (m.k === '加点') {
-            const d = el('g', { class: `${cls} bk-dots` });
-            for (const s2 of dotSpots(m.box, m.text)) d.append(el('circle', { cx: String(s2.cx), cy: String(s2.cy), r: String(s2.r), fill: TEACHER_INK }));
-            g.append(d);
-          }
+          const shape = pencilShape(m.k, m.text, m.box);
+          if (!shape) continue;
+          const mark = pencilElement(shape, m.text, true);
+          if (m.old) mark.classList.add('bk-old');
+          g.append(mark);
         }
         for (const st of got.ink) g.append(el('path', { d: pathD(st), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9', class: 'bk-past-ink' }));
         out.push(g);

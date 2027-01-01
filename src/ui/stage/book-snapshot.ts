@@ -8,8 +8,9 @@ import { paperOffset } from '../../board/photo-strip.ts';
 import type { stripLayout } from '../../board/strip.ts';
 import type { LessonPage } from '../../schema/index.ts';
 import type { Box, Geo } from './book-geometry.ts';
-import { answerType, dotSpots, outlinePaths, pathD, ringPath, seedOf, skeletonDraw, STRIP_FILL,
-  stripType, TEACHER_INK, underPath, type StagePast } from './book-annotations.ts';
+import { answerType, outlinePaths, skeletonDraw, STRIP_FILL,
+  stripType, TEACHER_INK, type StagePast } from './book-annotations.ts';
+import { drawPencil, pencilShape, visiblePencil } from './book-teacher-pencil.ts';
 import { stripArt } from './book-strip-paper.ts';
 import { drawHomeworkCard } from './homework-card.tsx';
 
@@ -86,12 +87,11 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
         if ('boxes' in ring.outline) ctx.stroke(path);
       }
     }
-    ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
+    ctx.fillStyle = TEACHER_INK;
     for (const mark of svg?.querySelectorAll<SVGElement>('.bk-teacher .bk-mark:not(.bk-gone)') ?? []) {
       if (!asSeen && mark.classList.contains('bk-old')) continue;
       ctx.globalAlpha = asSeen ? Number(getComputedStyle(mark).opacity) : 1;
-      if (mark instanceof SVGPathElement) ctx.stroke(new Path2D(mark.getAttribute('d') ?? ''));
-      else for (const dot of mark.querySelectorAll('circle')) { ctx.beginPath(); ctx.arc(dot.cx.baseVal.value, dot.cy.baseVal.value, dot.r.baseVal.value, 0, Math.PI * 2); ctx.fill(); }
+      drawPencil(ctx, visiblePencil(mark), k);
     }
     ctx.globalAlpha = 1;
     // 窗图留着孩子看到的淡记号；交给老师看的图只画新记号。
@@ -107,12 +107,11 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
       const top = g.sheets[i].top;
       ctx.save();
       ctx.translate(0, top);
-      ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
       for (const m of got.marks) {
         if (!asSeen && m.old) continue;
         ctx.globalAlpha = asSeen ? (m.old ? 0.3 : 0.85) : 1;
-        if (m.k === '加点') { for (const d of dotSpots(m.box, m.text)) { ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.fill(); } continue; }
-        ctx.stroke(new Path2D(pathD(m.k === '圈' ? ringPath(m.box, seedOf(m.text)) : underPath(m.box))));
+        const shape = pencilShape(m.k, m.text, m.box);
+        if (shape) drawPencil(ctx, shape, k);
       }
       ctx.globalAlpha = 1; ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
       for (const st of got.ink) { ctx.beginPath(); st.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }

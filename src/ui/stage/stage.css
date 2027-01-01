@@ -107,9 +107,9 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-teacher .bk-mark { opacity: .85; transition: opacity .45s ease; }
 .bk-teacher .bk-mark.bk-old { opacity: .3; }
 .bk-teacher .bk-mark.bk-gone { opacity: 0; }
-.bk-ring { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bk-draw .7s ease-out forwards; }
+.bk-pencil { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bk-draw .7s ease-out forwards; }
 @keyframes bk-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .bk-ring { animation: none; stroke-dashoffset: 0; } .bk-teacher .bk-mark { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bk-pencil { animation: none; stroke-dashoffset: 0; } .bk-teacher .bk-mark { transition: none; } }
 /* 正在读的那一截(book.tsx 的 paintRead)用学科色正片叠底。语文单层高亮略深，暂停变淡，换截、停下淡出。 */
 .bk-kid-rings, .bk-say, .bk-read-preview { mix-blend-mode: multiply; }
 .bk-read-preview { opacity: .06; }

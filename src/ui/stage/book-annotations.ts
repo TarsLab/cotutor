@@ -93,7 +93,14 @@ export function ringPath(box: Box, seed: number): [number, number][] {
 export interface StagePast { marks: { k: string; text: string; box: Box; old?: boolean }[]; ink: [number, number][][] }
 
 /** 划:字下面一道,右头略低一点(手划的) */
-export const underPath = (box: Box): [number, number][] => { const h = box[3] - box[1], y = box[3] + h * 0.14; return [[box[0], y], [box[2], y + h * 0.03]]; };
+export function underPath([l, t, r, b]: Box): [number, number][] {
+  const h = b - t, y = b + h * 0.14;
+  const lift = Math.min(1.8, h * 0.04, (r - l) * 0.025);
+  return Array.from({ length: 13 }, (_, i) => {
+    const u = i / 12;
+    return [l + (r - l) * u, y + h * 0.03 * u + lift * Math.sin(u * Math.PI * 2)];
+  });
+}
 /** 加点:每个字下面一个点(字按框等分;标点不算) */
 export function dotSpots(box: Box, text: string): { cx: number; cy: number; r: number }[] {
   const n = Math.max(1, Array.from(text).filter((c) => !/[\s,，。.!！?？、;；:：「」『』“”"']/.test(c)).length);

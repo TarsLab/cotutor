@@ -136,7 +136,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'view'; page?: string; box: Box; space?: PhotoSpace }
   /** 一节课:窗停下来以后窗里那一块的图(jpeg data URL,长边 1024);页面交给服务端,下一轮附给老师 */
   | { source: typeof STAGE_SOURCE; type: 'shot'; page?: string; box: Box; image: string; space?: PhotoSpace }
-  /** 作业本:窗停在哪一天(YYYY-MM-DD;最后那张白纸是今天);页面顶栏写它 */
+  /** 顶栏书签。作业本报日期，课件和练习册报窗中央的页码。 */
   | { source: typeof STAGE_SOURCE; type: 'day'; day: string; visible: string[]; older?: string }
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }

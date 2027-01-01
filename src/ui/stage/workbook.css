@@ -1,0 +1,43 @@
+/*
+ * 孩子的练习册。原页和笔迹铺在同一个坐标系里，装订边放在页外，纸缝用相邻两张画布之间的空隙。
+ * 写字台只改外观，田字格、长横线、左右手和窄屏的尺寸仍取自 cell-desk.css。
+ */
+.bk-board[data-page-kind=workbook] {
+  background:var(--ctl-desk);
+}
+.bk-board[data-page-kind=workbook] .bk-page {
+  box-shadow:0 0 0 1px #a9a18a55,var(--ctl-edge);
+}
+/* 正在写的格留一圈青边，指向自己的落笔处，不盖住原题。 */
+.bk-board[data-page-kind=workbook] .bk-cell-on {
+  stroke:var(--ctl-pine); fill:var(--ctl-gold); fill-opacity:.17;
+  rx:4px;
+}
+.bk-board[data-page-kind=workbook] .bk-cell-hint {
+  stroke:var(--ctl-pine); fill:var(--ctl-pine);
+}
+/* 纸垫上沿的细压线与裁纸孔留在原有内边距里。 */
+.bk-board[data-page-kind=workbook] .bk-blank-desk {
+  border-radius:18px 18px 0 0;
+  background:
+    radial-gradient(ellipse 3px 2px at center,#8db0a3 55%,#ffffffd9 95%,transparent) top 3px center / 17px 6px repeat-x,
+    linear-gradient(110deg,#f5fcf7,var(--ctl-mint) 64%,#e0efe8);
+  box-shadow:inset 0 2px #fff,inset 0 12px #cee5da,0 -1px #a4c7b9,0 -5px #fffefa,0 -7px #d8cebc,0 -13px 24px #23433626;
+}
+.bk-board[data-page-kind=workbook] .bk-blank-window {
+  background:var(--ctl-paper); outline-color:var(--ctl-pine);
+  box-shadow:0 5px 0 #b2d4c5,0 9px 16px #1b56402e;
+}
+.bk-board[data-page-kind=workbook] :is(.bk-blank-clear,.bk-wipe) {
+  background:var(--ctl-paper); color:var(--ctl-pine); border-color:var(--ctl-rule);
+  box-shadow:var(--ctl-stack);
+}
+.bk-board[data-page-kind=workbook] .bk-blank-next {
+  color:white; border-color:#115d52; background:var(--ctl-pine); box-shadow:var(--ctl-key);
+}
+.bk-board[data-page-kind=workbook] :is(.bk-blank-clear,.bk-wipe,.bk-blank-next):active {
+  box-shadow:inset 0 2px 4px #173e4b47; filter:brightness(.97);
+}
+@media (prefers-reduced-motion:reduce) {
+  .bk-board[data-page-kind=workbook] .bk-blank-desk { animation:none; }
+}

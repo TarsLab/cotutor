@@ -251,11 +251,11 @@ export function useBookCamera({
     const [vw] = vsize();
     return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: hw.tail });
   };
-  /** 窗中间在哪一天;最后那张白纸露出来过半截窗就是今天(手机竖着窗高,白纸在下面露着时中间还在前一天);变了告诉页面 */
+  /** 按窗中央报告课件与练习册的页号、作业本的日期。手机竖屏能露出今天的白纸，中央可能仍在前一天。 */
   const dayTold = useRef('');
   const dayNow = (): void => {
     const g = geo.current, hw = g?.hw, p = lessonPage(latest.current);
-    if (g && p?.kind === 'courseware' && g.key === p.id) {
+    if (g && (p?.kind === 'courseware' || p?.kind === 'workbook') && g.key === sourceKey(p, 0)) {
       const n = String(bookPageAt(g.sheets, cam.current.cy));
       if (dayTold.current !== p.id + n) { dayTold.current = p.id + n; onDayRef.current?.(n, []); }
       return;

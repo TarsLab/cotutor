@@ -8,6 +8,7 @@ import { captureTop, dayLabel, paddedBox, readPreviewBoxes } from './book-geomet
 import { outlinePaths, SVG_NS, TEACHER_INK } from './book-annotations.ts';
 import { BookResources } from './book-resources.tsx';
 import './book-english-reading.css';
+import './workbook.css';
 import { forwardRef } from 'react';
 import { moduleLoader } from './book-module.ts';
 import { PrintedCard } from './homework-card.tsx';
@@ -20,6 +21,7 @@ import { PageMarks } from './book-practice-page.tsx';
 import { LessonGuide, LessonPaper } from './book-lesson-entry.tsx';
 import { PencilButton } from './pencil.tsx';
 import { ProseMarks, ProseSheet, proseEntry } from './book-prose.tsx';
+import { PAPER_CSS } from '../shared/paper.ts';
 import { CellDesk } from './cell-desk.tsx';
 import { NEXT_GAP, SAY_PAD, useBookScene, useBookCanvas, useBookContacts, useBookDesk, useBookNavigation,
   type BookStageHandle, type BookStageProps } from './book-stage-scene.ts';
@@ -142,7 +144,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     <BookResources query={page?.kind === 'book' && generation && area
       ? new URLSearchParams({ b: page.src, generation, page: String(area.page), id: area.id }).toString() : undefined}>
     <div className={`kt-wrap${hand === 'left' ? ' kt-hand-left' : ''}`}>
-      <div className="kt-board bk-board" data-phase={phase} data-marks={marks} data-english={englishReading || undefined}>
+      <style>{PAPER_CSS}</style>
+      <div className="kt-board bk-board" data-page-kind={page?.kind} data-phase={phase} data-marks={marks} data-english={englishReading || undefined}>
         <div className="bk-view" ref={view}
           onPointerDownCapture={e => {
             // 题号和页边铅笔会自己接住按下事件。橡皮从按钮上起笔也要先交给纸，手指仍能点题。

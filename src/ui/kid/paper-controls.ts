@@ -2,13 +2,9 @@
  * 孩子端内联的纸面控件。原书与「学到这儿」共用翻页条，课件夹沿用相同的纸边和按键。
  * 手势和目录热区都按原页坐标算，叠纸只用阴影和背景，不能在 PDF 上再罩一层。
  */
-export const PAPER_CONTROLS_CSS = String.raw`
-  :root {
-    --ctl-paper:#fffefa; --ctl-mint:#e7f5ee; --ctl-ink:#173e4b; --ctl-pine:#126960;
-    --ctl-stack:0 0 0 1px #c9ded2,0 3px 0 #bad3c6,0 6px 12px #21463821;
-    --ctl-key:inset 0 1px 0 #ffffff52,inset 0 -1px 0 #082c311f,0 3px 0 #153e46,0 6px 10px #18443b24;
-    --ctl-desk:radial-gradient(#89795417 1px,transparent 1px) 0 0/16px 16px,linear-gradient(125deg,#f9f3e6,#f3eddf 65%,#ece1cd);
-  }
+import { PAPER_CSS } from '../shared/paper.ts';
+
+export const PAPER_CONTROLS_CSS = PAPER_CSS + String.raw`
   :is(#stage:not(.lcp) #st-x,#ln-back,#cw-back).tinted {
     box-shadow:var(--ctl-key); background-image:linear-gradient(120deg,#ffffff1f,transparent 65%);
   }
@@ -41,6 +37,42 @@ export const PAPER_CONTROLS_CSS = String.raw`
   #ln .ln-nav button { width:42px; }
   .ln-nav button:disabled { opacity:.28; }
   #stage.bp.bk #st-nav.on button:active, #ln .ln-nav button:active { background:var(--ctl-mint); }
+  /* 练习册没有目录。纸签不接收触摸，纸下仍能写、点和翻页。 */
+  #stage.bp.bk.workbook #st-nav.on:has(#st-ttl:empty) { display:none; }
+  #stage.bp.bk.workbook #st-nav.on { pointer-events:none; max-width:min(48vw,420px); border-radius:7px 16px 16px 7px; }
+  #stage.bp.bk.workbook #st-nav.on #st-ttl.ttl:not(:empty) {
+    display:flex; align-items:center; gap:9px; min-width:0; padding:0 10px 0 0;
+  }
+  #st-ttl .wb-name { overflow:hidden; text-overflow:ellipsis; }
+  #st-ttl .wb-mark {
+    flex:none; display:flex; justify-content:center; align-items:center; width:32px; height:40px;
+    background:var(--ctl-pine); box-shadow:inset 4px 0 #0f544e,inset 6px 0 #61a398;
+    border-radius:6px 3px 3px 6px; color:var(--ctl-paper);
+  }
+  #st-ttl .wb-mark::after {
+    content:''; margin-left:4px; width:15px; height:13px; border-radius:2px;
+    background:linear-gradient(#538e82,#538e82) center 4px/10px 1px no-repeat,
+      linear-gradient(#538e82,#538e82) center 8px/10px 1px no-repeat,var(--ctl-cream);
+    box-shadow:0 1px 2px #15483d;
+  }
+  #st-ttl .wb-page {
+    flex:none; padding:3px 9px; line-height:1.4; border-radius:8px; font-size:14px;
+    color:#68440e; background:var(--ctl-cream); box-shadow:0 2px #ebcb86; font-variant-numeric:tabular-nums;
+  }
+  #stage.bp.workbook #st-go:not(.holding) {
+    background:var(--ctl-pine); color:white; border-color:var(--ctl-pine); box-shadow:var(--ctl-key);
+  }
+  @media (max-width:580px) {
+    /* 窄屏的页码从返回钮下方露出来，把题目上沿留给原页。 */
+    #st-ttl :is(.wb-name,.wb-mark) { display:none; }
+    #stage.bp.bk.workbook #st-nav.on {
+      position:absolute; z-index:-1; top:calc(var(--back-top) + 28px); left:calc(var(--back-left) + 5px);
+      height:44px; min-width:70px; max-width:none; border-radius:0 0 9px 9px;
+      background:var(--ctl-cream); justify-content:center;
+    }
+    #stage.bp.bk.workbook #st-nav.on #st-ttl.ttl:not(:empty) { padding:18px 0 0; }
+    #st-ttl .wb-page { padding:0 7px; box-shadow:none; }
+  }
   #st-nav button svg, .ln-nav svg { width:22px; height:22px; }
   #stage.bp.bk #st-toc:not([hidden]), #ln .ln-toc {
     flex:none; gap:6px; padding:0 16px 0 12px; color:var(--ctl-pine);

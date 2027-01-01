@@ -1328,6 +1328,18 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     if (done) lsIdle();
     lsShow();
   };
+  // 练习册打开或翻页时短暂显示页签。等舞台给出窗中央的真实页码，续写时不会先闪一下第一页。
+  let workbookHint;
+  const workbookTitle = (p, n) => {
+    const ttl = $('#st-ttl');
+    const tag = h('span', { class: 'wb-page' }, n + ' / ' + p.sheets.length);
+    ttl.replaceChildren(h('span', { class: 'wb-mark', 'aria-hidden': 'true' }),
+      h('span', { class: 'wb-name' }, p.title), tag);
+    clearTimeout(workbookHint);
+    workbookHint = setTimeout(() => {
+      if (tag.parentNode === ttl) ttl.replaceChildren();
+    }, 2600);
+  };
   /** 课页和录像共用的控件状态。旧录像只从纸面本身恢复能确定的部分。 */
   const lsDesk = (p, hwp) => {
     const toc = p?.kind === 'book' && BP.toc?.page.src === p.src ? BP.toc : null;
@@ -1411,12 +1423,15 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
     $('#stage').classList.toggle('book-toc', p?.kind === 'book' && p.title === '目录');
-    if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
+    const workbook = p?.kind === 'workbook';
+    $('#stage').classList.toggle('workbook', workbook);
+    if (hwp) hwTitle(hwp, d.day || hwp.day);
+    else if (!workbook || !$('#st-ttl .wb-page')) $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
     $('#st-toc').hidden = !d.toc;
     lnBook(p);
-    $('#st-nav').classList.toggle('on', d.toc);
+    $('#st-nav').classList.toggle('on', d.toc || workbook);
     $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
     if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
     if (d.next) $('#st-next').setAttribute('aria-label', '下一课:' + d.next);
@@ -1620,6 +1635,12 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'hanziAt') { tcPlace(m.n, m.at); return; }
     // 作业本:窗停在哪一天(顶栏跟着写);最后那张白纸上按了拍照、从相册选
     if (m.type === 'day' && typeof m.day === 'string') {
+      const page = LS.l && lessonPage(LS.l);
+      if (page?.kind === 'workbook') {
+        const n = Number(m.day);
+        if (Number.isInteger(n) && n > 0 && n <= page.sheets.length) workbookTitle(page, n);
+        return;
+      }
       const course = cwPage();
       if (course) { if (course.sheets.some(s => s.n === Number(m.day))) { CW.n = Number(m.day); cwTitle(course); } return; }
       if (!LS.l || lessonPage(LS.l)?.kind !== 'photo') return;
@@ -2215,7 +2236,7 @@ __PHONICS_JS__
     S.stage = null; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();
-    $('#stage').classList.remove('on', 'hw', 'lcp', 'book-toc');
+    $('#stage').classList.remove('on', 'hw', 'lcp', 'book-toc', 'workbook');
     $('#st-ttl').textContent = ''; $('#st-nav').classList.remove('on');
     $('#st-toc').hidden = $('#st-prev').hidden = $('#st-next').hidden = true;
     renderSubtitle();

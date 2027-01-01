@@ -1,6 +1,6 @@
 /**
  * 英文单词的画法:四线三格、按笔顺写、分段两色。插进孩子端老师页(kid-page.ts)的内联脚本。
- * 插进去的地方要已经有 h(tag, attrs, ...kids)与 sv(tag, attrs)(建 SVG 元素);样式在 kid-page.ts 的 .wg。
+ * 插进去的地方要已经有 h(tag, attrs, ...kids)与 sv(tag, attrs)(建 SVG 元素);样式在 word-card.ts 的 .wg。
  * 念这个词由页面做(老师页走配音与播放仲裁)。脚本里不写反斜杠、反引号、美元加花括号(模板字符串)。
  */
 import { inlineScript } from '../shared/inline-lib.ts';
@@ -24,7 +24,7 @@ const WORD_DRAW = `
     const xh = opts.stage ? 50 : 22;
     const base = { gap: WORD_ADV.gap, space: WORD_ADV.space, chunks: chunks || undefined };
     const merged = wordLayout(w, WORD_G, base);
-    const split = chunks ? wordLayout(w, WORD_G, { ...base, split: true }) : merged;
+    const split = chunks && !opts.joined ? wordLayout(w, WORD_G, { ...base, split: true }) : merged;
     const pad = 0.5, W = split.width + pad * 2, off = (split.width - merged.width) / 2;
     const svg = sv('svg', { viewBox: [-pad * WU, -2.5 * WU, W * WU, 4 * WU].join(' '), width: Math.round(W * xh) });
     svg.style.aspectRatio = W + ' / 4';
@@ -57,7 +57,7 @@ const WORD_DRAW = `
   /** 回到写完的样子(打断正在写的) */
   const wordReset = (grid) => {
     if (grid._run) grid._run.stop();
-    grid._run = null;
+    grid._run = null; grid._want = null;
     for (const x of grid.querySelectorAll('.ink')) x.remove();
     for (const l of grid.querySelectorAll('.lt')) l.classList.add('done');
   };
@@ -66,6 +66,7 @@ const WORD_DRAW = `
     if (!grid) return;
     if (!grid._ready) { grid._want = { slow, only, then }; return; }
     wordReset(grid);
+    if (matchMedia('(prefers-reduced-motion:reduce)').matches) { if (then) then(); return; }
     const sp = slow ? WORD_SLOW : WORD_SPEED;
     const lts = [...grid.querySelectorAll('.lt')].filter((l) => only == null || Number(l.dataset.k) === only);
     const jobs = [];

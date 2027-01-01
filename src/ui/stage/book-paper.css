@@ -1,8 +1,32 @@
-/* 首屏的勋章、题干遮罩及等待纸面。播放器分片尚未到达时也能点收起。 */
+/* 语文、数学共用的答卷、跟学与等待纸面。先装入页边，播放器分片尚未到达时也能点收起。 */
+.bk-page-guide, .bk-page-pad {
+  --bk-paper:#fffefa; --bk-ink:#173e4b; --bk-rule:#d6e5de;
+  --bk-pine:#126960; --bk-mint:#e7f5ee;
+  --bk-key-shadow:inset 0 1px #ffffff40,0 3px #094e47,0 5px 9px #18443b1c;
+  --bk-tab:linear-gradient(100deg,#176b60,#36a286 44%,#18776b);
+  --bk-margin:116px; --bk-side:to right;
+}
+.kt-hand-left :is(.bk-page-guide,.bk-page-pad) { --bk-side:to left; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-guide, .bk-page-pad { --bk-margin:88px; }
+  .bk-page-guide.bk-prose, .bk-page-pad.bk-prose-paper { --bk-margin:84px; }
+}
+/* 纸叠画在留给老师签的空白处。没有额外的边框和覆盖物，卷面、题图和笔迹的坐标不动。 */
+.bk-answer-paper:is([data-roll],.bk-page-rows,.bk-square-lesson,.bk-prose-paper,.bk-lesson-paper) {
+  --bk-spine:calc(var(--gutter,var(--bk-margin)) - 3px);
+  background:linear-gradient(var(--bk-side),#eaf4ee,#e3f0e9 calc(var(--bk-spine) - 12px),
+    #c4d8cd calc(var(--bk-spine) - 5px),#fafbf3 calc(var(--bk-spine) - 4px),
+    #d6e0d3 calc(var(--bk-spine) - 1px),transparent var(--bk-spine)),var(--bk-paper);
+}
+:where(.bk-roll-heading,.bk-lesson-heading)::before {
+  content:""; position:absolute; left:clamp(12px,1.8vw,26px); top:0;
+  width:clamp(14px,1.8vw,22px); height:clamp(30px,5.8vh,48px); pointer-events:none;
+  background:var(--bk-tab); clip-path:polygon(0 0,100% 0,100% 100%,50% 81%,0 100%);
+}
 .bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
 .bk-square-matte { position:absolute; left:0; width:1000px; box-shadow:0 0 0 200vmax white; pointer-events:none; z-index:2; }
 .bk-page-guide {
-  position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
+  position:absolute; inset:calc(64px + 3.6vw) 0 0; background:var(--bk-paper); z-index:4; display:grid; place-items:center;
   touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
   padding-bottom:calc(10px + env(safe-area-inset-bottom));
 }
@@ -11,7 +35,8 @@
 .bk-guide-caption {
   position:absolute; inset:auto 5% env(safe-area-inset-bottom); max-height:13vh; overflow:auto; touch-action:pan-y;
   padding-inline:8px; font:500 clamp(16px,min(2.6vw,3.4vh),25px)/1.45 -apple-system,sans-serif;
-  color:#244d58; background:white; text-align:center; text-wrap:pretty;
+  color:var(--bk-ink); background:var(--bk-mint); text-align:center; text-wrap:pretty;
+  border-radius:12px; box-shadow:0 2px #bddbd0;
 }
 .bk-page-exit, .bk-square-exit {
   position:absolute; right:16px; top:5px; width:44px; height:44px; border:none; border-radius:50%;
@@ -20,19 +45,19 @@
 @media (max-height:550px) {
   .bk-page-guide { padding:0; }
 }
-/* 数学答卷共用的返回、题号和交卷按钮。返回固定在左上角，老师签和工具随写字手换边。 */
+/* 讲稿共用的返回、题号和交卷按钮。返回固定在左上角，老师签和工具随写字手换边。 */
 .bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close {
   position:fixed; inset:calc(env(safe-area-inset-top) + 12px) auto auto calc(env(safe-area-inset-left) + 12px);
   z-index:3; display:flex; align-items:center; justify-content:center; gap:9px;
-  border:none; border-radius:30px; width:98px; height:52px; padding:0;
-  background:#3071d7; box-shadow:0 4px 15px #143e6a24; color:white;
+  border:1px solid #b5d3c8; border-radius:16px; width:98px; height:52px; padding:0;
+  background:var(--bk-paper); box-shadow:0 3px #bed5ca,0 5px 10px #164c3e12; color:var(--bk-pine);
   font:600 19px/1 -apple-system,sans-serif; cursor:pointer;
 }
 .bk-page-close::before { content:""; width:.55em; height:.55em; transform:rotate(45deg); border:solid currentColor; border-width:0 0 3px 3px; }
 .kt-hand-left .bk-page-guide:not(.bk-piano-paper-mode) .bk-page-close { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
 .bk-paper-number {
   display:grid; place-items:center; padding:0; box-sizing:border-box; border:2px solid currentColor; border-radius:50%;
-  background:transparent; color:#087a74; font:600 clamp(19px,2.4vw,29px)/1 -apple-system,sans-serif;
+  background:var(--bk-paper); color:var(--bk-pine); font:600 clamp(19px,2.4vw,29px)/1 -apple-system,sans-serif;
 }
 button.bk-paper-number { cursor:pointer; }
 button.bk-paper-number::after {
@@ -61,8 +86,8 @@ button.bk-paper-number::before {
 .bk-paper-line b { font-weight:inherit; }
 .kt-hand-left .bk-paper-line { justify-content:flex-end; padding-inline:3vw max(114px,10vw); }
 .bk-paper-line > span {
-  position:relative; border-radius:1.15em; background:#e0f5ef; padding:.57em 1em; text-wrap:pretty;
-  max-width:32em; box-shadow:0 3px 10px #16454108;
+  position:relative; border-radius:.75em; background:var(--bk-mint); padding:.57em 1em; text-wrap:pretty;
+  max-width:32em; box-shadow:0 2px #c0dfd3;
 }
 .bk-paper-feedback:not([data-bottom=true]) > span::before {
   content:""; position:absolute; top:calc(50% - .38em); left:-.28em; transform:rotate(45deg);
@@ -107,12 +132,12 @@ button.bk-paper-number::before {
 }
 .kt-hand-left .bk-page-pad footer.bk-paper-actions { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
 .bk-page-pad footer.bk-paper-actions button {
-  pointer-events:auto; width:100px; height:52px; border:0; border-radius:28px; padding:0;
-  background:#087a74; color:white; box-shadow:0 3px 12px #19474920;
+  pointer-events:auto; width:100px; height:52px; border:0; border-radius:16px; padding:0;
+  background:var(--bk-pine); color:white; box-shadow:var(--bk-key-shadow);
   font:600 18px/1 -apple-system,sans-serif; white-space:nowrap; cursor:pointer;
 }
 .bk-page-pad footer.bk-paper-actions button:disabled {
-  visibility:visible; opacity:1; background:#edf3f4; color:#71888d; box-shadow:none; cursor:default;
+  visibility:visible; opacity:1; background:#f5f8f5; color:#5b7370; box-shadow:0 2px #ccddd6; cursor:default;
 }
 .bk-answer-paper.bk-crossing footer.bk-paper-actions { opacity:.12; }
 @media (max-width:640px), (max-height:465px) {
@@ -130,11 +155,15 @@ button.bk-paper-number::before {
 }
 .bk-paper-confirm { display:flex; gap:12px; margin-top:.6em; pointer-events:auto; }
 .bk-paper-confirm button {
-  border:none; padding:0 1.25em; border-radius:2em; min-height:44px; flex:1;
+  border:none; padding:0 1.25em; border-radius:14px; min-height:44px; flex:1;
   background:white; color:#12514b; font:600 clamp(16px,1.65vw,20px)/1 -apple-system,sans-serif;
   box-shadow:0 2px 8px #27434115; cursor:pointer; touch-action:manipulation; white-space:nowrap;
 }
-.bk-paper-confirm .bk-paper-anyway { background:#087a74; color:white; }
+.bk-paper-confirm .bk-paper-anyway { background:var(--bk-pine); color:white; }
+.bk-answer-paper :is(.bk-page-close,.bk-try-actions button,.bk-try-tools button,.bk-roll-heading button,
+    .bk-explore-speech button,.bk-paper-actions button):enabled:active {
+  box-shadow:inset 0 2px 4px #083c3b30;
+}
 @media (max-width:480px) {
   .bk-paper-confirm button { padding:0 .6em; }
   .bk-paper-confirm { gap:6px; }

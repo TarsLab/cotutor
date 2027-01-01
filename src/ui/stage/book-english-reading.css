@@ -1,0 +1,15 @@
+/* PDF 英语课本和拍照书共用原有的词框和插图框。只改读到时的纸色与描边，暂停、换句和预备仍由原来的播放状态控制。 */
+.bk-board[data-english] .bk-hit,
+.bk-board[data-english] .bk-read rect,
+.bk-board[data-english] .bk-zone-hint {
+  fill:#f8bf42; stroke:#126960; stroke-width:2px; vector-effect:non-scaling-stroke;
+}
+.bk-board[data-english] .bk-hit { fill-opacity:.22; }
+.bk-board[data-english] .bk-zone-hint { stroke-opacity:.42; }
+.bk-board[data-english] .bk-say g:not(.bk-soft,.bk-wait,.bk-gone) { opacity:.75; }
+.bk-board[data-english] .bk-say rect {
+  fill:#ffda67; fill-opacity:.45; stroke:#267c70; stroke-opacity:.9; stroke-width:2px; vector-effect:non-scaling-stroke;
+}
+.bk-board[data-english] .bk-say g[data-say^="z."] rect { fill-opacity:.18; stroke-width:3px; }
+.bk-board[data-english] .bk-say .bk-soft rect,
+.bk-board[data-english] .bk-say .bk-wait rect { fill:#126960; fill-opacity:1; }

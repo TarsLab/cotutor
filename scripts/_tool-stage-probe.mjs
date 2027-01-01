@@ -74,6 +74,7 @@ async function followTo(tab, stage, q, start, tools, shot) {
       await stage.locator('.bk-lesson-guide').waitFor({ state: 'detached' });
       return i;
     }
+    await stage.locator(here).getByRole('button', { name: '下一问' }).tap();
   }
 }
 

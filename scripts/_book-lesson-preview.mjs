@@ -23,6 +23,8 @@ export async function previewLessonJudges(root, handle) {
 
 export async function previewLessonTools(tab, pages, plans) {
   const bindings = new Map();
+  // 二下的同一题可能同时用线索卡和手动教具。只给本问登记的那一个公开脚本授权。
+  const motion = new Set(['time-workbench', 'time-workbench-span', 'unit-workbench', 'regroup-bench', 'zoom-workbench', 'wayfinder-trip']);
   const key = (page, zone, mode, slot, start) => JSON.stringify([String(page), zone, mode, slot, start]);
   for (const page of pages) walkZones(page.zones, q => {
     const plan = plans[q.id];
@@ -32,7 +34,8 @@ export async function previewLessonTools(tab, pages, plans) {
         if (/^(?:trial-|page-|example-)/.test(id))
           bindings.set(key(page.page, q.id, 'paper', slot, plan.starts[i]), id);
       const ref = entry.stage?.instrument;
-      if (entry.kind === 'lesson' && ref?.api === 2 && ref.modes[0] === 'guide' && ref.id.startsWith('scene-'))
+      if (entry.kind === 'lesson' && ref?.api === 2 && ref.modes[0] === 'guide' &&
+          (ref.id.startsWith('scene-') || (ref.params.manualNext === true && motion.has(ref.id))))
         bindings.set(key(page.page, q.id, 'guide', ref.slot, plan.starts[i]), ref.id);
     });
     plan.paper?.rows.forEach(({ sheet }, i) => {

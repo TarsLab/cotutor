@@ -299,6 +299,12 @@ try {
   const follow = async route => {
     const from = calls.length;
     await page.evaluate(route => { window.guidePeak = 0; window.lesson(true, route); }, route);
+    if (route === 'chain') for (const at of [15, 16]) {
+      const button = page.locator('.bk-lesson-guide[data-start="' + at + '"]').getByRole('button', { name: '下一问' });
+      await button.waitFor();
+      assert.deepEqual(calls.slice(from).map(r => +r.start), at === 15 ? [15] : [15, 16], '按下一问前保留示范，不取后面的教具');
+      await button.click();
+    }
     await page.locator('.bk-roll-current[data-start="17"]').getByRole('button', { name: '请点这里' }).waitFor();
     return () => calls.slice(from).map(r => [r.start, r.slot]);
   };

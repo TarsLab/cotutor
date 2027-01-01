@@ -1,6 +1,6 @@
 /* 语文与数学的作答面板共用白纸底层。 */
 .bk-page-pad {
-  position:absolute; inset:0; z-index:5; background:white; color:#173e48; box-sizing:border-box;
+  position:absolute; inset:0; z-index:5; background:var(--bk-paper); color:var(--bk-ink); box-sizing:border-box;
   overscroll-behavior:contain; user-select:none; -webkit-user-select:none; font-variant-numeric:tabular-nums;
 }
 .bk-page-note { text-align:center; }

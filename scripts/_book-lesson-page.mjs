@@ -149,13 +149,11 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
         if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
         else await page.touchscreen.tap(from.x, from.y);
       }
-      // 示范讲完会自动换问。在同一次读取中核对入口和内容，不能等气泡检查完才读下一问的空白板。
       const boardText = await stage.locator(at + '[data-demo=ready] .bk-roll-current .bk-lesson-answer')
         .evaluate(el => [...el.children].map(line => line.textContent), undefined, { timeout: 30000 });
       assert.deepEqual(boardText, frames.at(-1).demo, zone + ' 示范 ' + start);
       const next = nextGuideStart(zone, start);
       if (single) assert.equal(next, undefined, '自评只听自己点的那一行');
-      // 长表题的下一问会自动开始。截图前记录已播次数，避免截图期间切题而漏计下一问第一句。
       const [after, medals] = await Promise.all([played(board), medal(zone).count(), checkGuideEnding(page, guide, next === undefined)]);
       const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
       assert.ok(after - before >= speeches, zone + ' 每次操作的数数和讲解都要播完');
@@ -165,6 +163,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
       assert.ok(next > start);
       past.push(start);
       before = after;
+      await guide.getByRole('button', { name: '下一问' }).tap();
       start = next;
     }
     if (!single) {

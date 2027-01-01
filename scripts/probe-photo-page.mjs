@@ -252,6 +252,20 @@ try {
   await holdPhoto(.09, .82);
   ok('按住 tall:词卡下面按自然拼读拆成 t · all', await until(`[...document.querySelectorAll('#st-pick:not([hidden]) .pk-ph span')].map(x => x.textContent).join('·') === 't·all'`, 3000), await evaluate(`document.querySelector('#st-pick')?.innerText`));
   console.log('  ', await shot('4b-朗读词卡.png'));
+  const readCalls = tts.requests.length, originalInk = (await pageState()).inks;
+  await tap('.pk-ph button:last-child');
+  ok('点 all 只重写这一组字母', await until("document.querySelectorAll('.pk-wd .lt:not(.dim)').length === 3 && document.querySelector('.pk-ph button:last-child').ariaPressed === 'true'"));
+  await tap('.pk-wd > .pk-actions button:last-child');
+  ok('独立试写纸只有空白四线三格和操作按钮', await until("document.querySelectorAll('.pk-pad[open] .grid line').length === 4 && !document.querySelector('.pk-pad .lt, .pk-pad .pk-ph, .pk-pad text, .pk-pad path')"));
+  const writeAt = await center('.pk-pad svg');
+  await pen('mousePressed', writeAt.x, writeAt.y - 90);
+  await pen('mouseMoved', writeAt.x, writeAt.y + 20);
+  await pen('mouseReleased', writeAt.x, writeAt.y + 20);
+  ok('独立试写一笔，原件上没有新增笔迹', await until("document.querySelectorAll('.pk-pad .pk-ink path').length === 1") && (await pageState()).inks === originalInk);
+  console.log('  ', await shot('4c-独立试写.png'));
+  await tap('.pk-pad .pk-actions button:first-child');
+  await tap('.pk-pad .pk-actions button:last-child');
+  ok('撤笔回到当前词卡，没有新增配音', await until("!document.querySelector('.pk-pad[open], .pk-pad .pk-ink path') && document.querySelector('.pk-wd')?.dataset.w === 'tall'") && tts.requests.length === readCalls);
   if (!(await evaluate(`document.querySelector('#st-pick').hidden`))) await tap('#st-pick-x');
 
   // 在口语课翻到刚才在英语书里见过的旧页，翻页只记住窗的位置。

@@ -86,7 +86,7 @@ function Blackboard({ frame, art }: { frame: LessonFrame; art?: BoardArt }) {
   const { demo, views } = frame;
   if (!demo) return null;
   if (views?.board) return art?.board && <TeachingTree frame={art.board} disabled/>;
-  const layer = art?.main && <InstrumentArt frame={art.main}/>;
+  const layer = art?.main && <InstrumentArt frame={art.main} spec={frameTool(frame)}/>;
   if (views?.notes) {
     return <div className="bk-page-art bk-side">
       <svg viewBox={viewport(frame)} aria-hidden="true" textAnchor="middle">

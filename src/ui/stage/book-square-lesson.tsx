@@ -24,7 +24,7 @@ export function SquareLesson({ index, onNext, onReview, ...props }: PageProps & 
   const starts = bookPlan(props.zone)?.starts;
   const past = useMemo(() => starts?.slice(first, index), [first, index, starts]);
   if (!starts) return null;
-  return <PageGuide {...props} past={past} onNext={at => onNext?.(starts.indexOf(at))}
+  return <PageGuide {...props} past={past} onNext={onNext && (at => onNext(starts.indexOf(at)))}
     onReview={at => onReview(at === undefined ? undefined : starts.indexOf(at))}/>;
 }
 

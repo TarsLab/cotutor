@@ -2,7 +2,7 @@
 .bk-page-guide.bk-lesson-guide.bk-explore-start[data-roll] {
   grid-template-rows:auto minmax(0,1fr) auto;
 }
-.bk-explore-start .bk-roll-heading { gap:10px; color:#295660; }
+.bk-explore-start .bk-roll-heading { gap:10px; color:var(--bk-ink); }
 .bk-lesson-guide[data-roll-layout="interactive"] .bk-explore-choose {
   /* WebKit 的原生选择器会忽略最小高度。仍用系统选项列表，放大手指按下的区域。 */
   appearance:none; -webkit-appearance:none; min-height:44px; padding-inline:10px 26px;
@@ -17,7 +17,7 @@
 .bk-try-content {
   box-sizing:border-box; padding:clamp(16px,4vh,40px) 12px; width:min(100%,880px); margin:auto;
   display:flex; align-items:center; flex-direction:column; gap:clamp(16px,3.5vh,32px);
-  font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.6 -apple-system,sans-serif; color:#173f49;
+  font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.6 -apple-system,sans-serif; color:var(--bk-ink);
 }
 .bk-try-question {
   display:flex; flex-direction:column; align-items:center; gap:inherit; min-width:0; max-width:100%;
@@ -34,7 +34,7 @@
 .bk-try-prompt { max-width:24em; margin:0; font-weight:600; text-wrap:balance; overflow-wrap:anywhere; }
 .bk-try-bottom {
   box-sizing:border-box; width:100%; display:flex; flex-direction:column; align-items:center;
-  gap:10px; padding:clamp(8px,2vh,21px) 0; border-top:1px solid #dce5e3;
+  gap:10px; padding:clamp(8px,2vh,21px) 0; border-top:1px solid var(--bk-rule); background:linear-gradient(#f2f9f4,transparent);
   font:500 clamp(19px,min(3.4vw,4.5vh),34px)/1.45 -apple-system,sans-serif;
 }
 .bk-try-hint {
@@ -46,13 +46,13 @@
 .bk-try-actions,.bk-try-tools,.bk-try-help { display:flex; gap:clamp(7px,1.6vw,16px); justify-content:center; flex-wrap:wrap; }
 :where(.bk-try-content,.bk-try-bottom) button,.bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) {
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:.35em;
-  background:white; color:#175e62; border:1.5px solid #aacec9; border-radius:16px; cursor:pointer;
+  background:var(--bk-paper); color:var(--bk-pine); border:1.5px solid #aacec9; border-radius:14px; box-shadow:0 2px #cee2d8; cursor:pointer;
   min-height:46px; min-width:44px; padding:.49em 1.1em; -webkit-tap-highlight-color:transparent;
   touch-action:manipulation; font:600 clamp(17px,min(2.5vw,3.4vh),24px)/1.4 -apple-system,sans-serif;
 }
 .bk-roll-heading :is(.bk-explore-skip,.bk-try-back,.bk-try-write) { font-size:clamp(15px,1.8vw,22px); padding:.35em .65em; white-space:nowrap; }
 .bk-try-tools button,.bk-roll-heading .bk-try-write {
-  background:#08776c; border-color:#08776c; color:white;
+  background:var(--bk-pine); border-color:var(--bk-pine); box-shadow:var(--bk-key-shadow); color:white;
 }
 .bk-try-tools button { padding-inline:1em; }
 @media (min-width:760px) and (orientation:landscape) {

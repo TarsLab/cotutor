@@ -74,6 +74,20 @@ function markers(page, questions, errors) {
   return buttons.length;
 }
 
+// 口诀表等宽表只在行内横滚，不能用屏外单元格的最右端代替可见边缘。
+// 若题面往左伸出滚动起点，孩子无法再往左滑，仍须按遮挡报告。
+function inMargin(el, left, side) {
+  const r=el.getBoundingClientRect();
+  if (!r.width) return false;
+  if (!left) return r.left<side;
+  if (innerWidth-r.right>=side) return false;
+  for (let p=el.parentElement; p && !p.matches('.bk-math-paper'); p=p.parentElement) {
+    if (p.scrollWidth>p.clientWidth && ['auto','scroll'].includes(getComputedStyle(p).overflowX)
+        && innerWidth-p.getBoundingClientRect().right>=side) return false;
+  }
+  return true;
+}
+
 async function paper({id:zone,sizes,approved},errors,handIn) {
   const plan = bookPlan(zone);
   if (!plan.groups.length) return 0;
@@ -106,11 +120,10 @@ async function paper({id:zone,sizes,approved},errors,handIn) {
     mount.classList.toggle('kt-hand-left',left);
     const prefix=zone+' '+innerWidth+' '+(left?'左手':'右手');
     if (container.scrollWidth>container.clientWidth+2) errors.push(prefix+' 答卷溢出 '+(container.scrollWidth-container.clientWidth));
-    // 头像和交卷键固定在舞台的页边。滚动后每一格都有可能经过它们，检查声明侧边留白的答卷。
+    // 头像和交卷键固定在舞台的页边。滚动后每行都可能经过它们，纯文字题干也要留出这一列。
     const side=innerWidth<=640||innerHeight<=465?86:110;
-    for(const el of paper.querySelectorAll('[data-side-room] :is(button,.bk-blank-target,th,td,.bk-math-prompt)')){
-      const r=el.getBoundingClientRect();
-      if(r.width>0&&(left?innerWidth-r.right:r.left)<side){
+    for(const el of paper.querySelectorAll('.bk-math-paper :is(button,.bk-blank-target,th,td,.bk-math-prompt)')){
+      if(inMargin(el,left,side)){
         errors.push(prefix+' 页边压住 '+(el.textContent.slice(0,24)||el.className));
         break;
       }

@@ -3,7 +3,7 @@
  * 不因中途离开一行或从弧顶接上就失效。原生翻页另用整页探针验证。
  */
 import assert from 'node:assert/strict';
-import { guideMotion, landingDuration } from '../src/ui/stage/book-guide-gesture.ts';
+import { cueAboveLabel, cueOnText, guideMotion, landingDuration } from '../src/ui/stage/book-guide-gesture.ts';
 
 // 只有声明了时长的点按逐帧落位。旧题、减少动态效果以及非法时长都直接落位。
 for (const ms of [undefined, null, false, '540', -1, 0, 1.5, NaN, Infinity, 1001]) {
@@ -17,6 +17,34 @@ for (const ms of [540, 840, 1000]) {
 }
 
 const point = (x: number, y = 0) => ({ x, y });
+// 竖着读统计图时，多云两个字要露出来，换到隔壁条形、字在手掌以外或字还没画时不撤掉手。
+const cloudy = { left: 148, right: 184, top: 316, bottom: 332 };
+assert.deepEqual(cueAboveLabel(point(166, 300), .76, [cloudy]), { start: 0, end: 1, ring: false });
+assert.equal(cueAboveLabel(point(203, 300), .76, [cloudy]), undefined);
+assert.equal(cueAboveLabel(point(166, 272), .76, [cloudy]), undefined);
+assert.equal(cueAboveLabel(point(166, 300), 1, []), undefined);
+// 竖式圈数，长词不挡住中间的字。数量条左右两个方向的箭头都须让开沿线最高的字。
+const digit = { left: 5, right: 35, top: -17, bottom: 17 };
+const phrase = { left: 70, right: 165, top: -20, bottom: 20 };
+assert.equal(cueOnText(point(20), undefined, 1, [digit]), 'ring');
+assert.equal(cueOnText(point(100), undefined, 1, [phrase]), 30);
+assert.equal(cueOnText(point(0), point(200), 1, [digit, phrase]), 26);
+assert.equal(cueOnText(point(200), point(0), 1, [digit, phrase]), 26);
+assert.equal(cueOnText(point(0, 30), point(200, 30), 1, [digit, phrase]), undefined);
+assert.equal(cueOnText(point(0), point(65), 1, [phrase]), undefined);
+const drop = cueOnText(point(20), point(20, 120), 1, [digit]);
+assert.deepEqual(drop, { start: .2, end: 1, ring: true });
+assert.equal(cueOnText(point(20), point(20, 35), 1, [digit]), undefined);
+const lower = { ...phrase, left: 210, right: 325, top: 115, bottom: 155 };
+const link = cueOnText(point(260, 135), point(105), .76, [phrase, lower]);
+assert.ok(typeof link === 'object' && !link.ring && link.end - link.start >= .4);
+assert.ok(135 * (1 - link.start) < lower.top && 135 * (1 - link.end) > phrase.bottom);
+for (const scale of [.32, .78, 1.3]) {
+  const tall = { ...phrase, bottom: 80 };
+  const move = cueOnText(point(0), point(200), scale, [tall]);
+  assert.ok(typeof move === 'number' && move * scale < Math.min(42, Math.max(24, scale * 48)));
+}
+
 for (const span of [36, 74, 148, 222]) {
   const motion = (x: number, y: number) => guideMotion(point(0), point(span), point(x, y));
   const jump = motion(0, 0);

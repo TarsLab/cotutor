@@ -8,8 +8,10 @@ import { paperOffset } from '../../board/photo-strip.ts';
 import type { stripLayout } from '../../board/strip.ts';
 import type { LessonPage } from '../../schema/index.ts';
 import type { Box, Geo } from './book-geometry.ts';
-import { answerType, dotSpots, outlinePaths, pathD, ringPath, seedOf, skeletonDraw, slotSkeletons, STRIP_FILL,
-  stripType, TEACHER_INK, underPath, type StagePast } from './book-annotations.ts';
+import { answerType, outlinePaths, skeletonDraw, STRIP_FILL,
+  stripType, TEACHER_INK, type StagePast } from './book-annotations.ts';
+import { drawPencil, pencilShape, visiblePencil } from './book-teacher-pencil.ts';
+import { stripArt } from './book-strip-paper.ts';
 import { drawHomeworkCard } from './homework-card.tsx';
 
 const PAPER = '#f4f1ea';
@@ -69,8 +71,10 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
     ctx.globalCompositeOperation = 'multiply';
     if (asSeen) {
       for (const rect of svg?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-read-preview rect, .bk-say rect') ?? []) {
-        ctx.globalAlpha = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
-        ctx.fillStyle = getComputedStyle(rect).fill;
+        const style = getComputedStyle(rect);
+        const group = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
+        ctx.globalAlpha = group * Number(style.fillOpacity);
+        ctx.fillStyle = style.fill;
         ctx.fillRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value);
       }
     }
@@ -85,12 +89,11 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
         if ('boxes' in ring.outline) ctx.stroke(path);
       }
     }
-    ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
+    ctx.fillStyle = TEACHER_INK;
     for (const mark of svg?.querySelectorAll<SVGElement>('.bk-teacher .bk-mark:not(.bk-gone)') ?? []) {
       if (!asSeen && mark.classList.contains('bk-old')) continue;
       ctx.globalAlpha = asSeen ? Number(getComputedStyle(mark).opacity) : 1;
-      if (mark instanceof SVGPathElement) ctx.stroke(new Path2D(mark.getAttribute('d') ?? ''));
-      else for (const dot of mark.querySelectorAll('circle')) { ctx.beginPath(); ctx.arc(dot.cx.baseVal.value, dot.cy.baseVal.value, dot.r.baseVal.value, 0, Math.PI * 2); ctx.fill(); }
+      drawPencil(ctx, visiblePencil(mark), k);
     }
     ctx.globalAlpha = 1;
     // 窗图留着孩子看到的淡记号；交给老师看的图只画新记号。
@@ -106,12 +109,11 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
       const top = g.sheets[i].top;
       ctx.save();
       ctx.translate(0, top);
-      ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
       for (const m of got.marks) {
         if (!asSeen && m.old) continue;
         ctx.globalAlpha = asSeen ? (m.old ? 0.3 : 0.85) : 1;
-        if (m.k === '加点') { for (const d of dotSpots(m.box, m.text)) { ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.fill(); } continue; }
-        ctx.stroke(new Path2D(pathD(m.k === '圈' ? ringPath(m.box, seedOf(m.text)) : underPath(m.box))));
+        const shape = pencilShape(m.k, m.text, m.box);
+        if (shape) drawPencil(ctx, shape, k);
       }
       ctx.globalAlpha = 1; ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
       for (const st of got.ink) { ctx.beginPath(); st.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
@@ -133,14 +135,15 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
       const [sx1, sy1, sx2, sy2] = strip.lay.rect;
       ctx.fillStyle = STRIP_FILL; ctx.fillRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
       for (const slot of strip.lay.slots) {
+        const { layers, marks } = stripArt(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0);
+        ctx.save();
+        if (slot.item.kind === 'shape') ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
+        for (const { d, fill } of layers) { ctx.fillStyle = fill; ctx.fill(new Path2D(d)); }
         if (slot.item.kind === 'write') {
           const type = stripType(slot);
           ctx.fillStyle = type.color; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = type.align; ctx.textBaseline = 'middle';
-          ctx.fillText(slot.item.text, type.x, type.y, type.width); continue;
-        }
-        ctx.save();
-        ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
-        for (const sk of slotSkeletons(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0)) skeletonDraw(ctx, sk);
+          ctx.fillText(slot.item.text, type.x, type.y, type.width);
+        } else for (const sk of marks) skeletonDraw(ctx, sk);
         ctx.restore();
       }
       ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';

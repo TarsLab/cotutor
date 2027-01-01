@@ -298,7 +298,7 @@ export async function checkBodyTap(page, stage, zone) {
     0, zone + ' 点原题正文应留在课本上');
 }
 
-// 跟学只保留教具和「收起」。同一个收起动作，应回到发起讲解的课本或答卷。
+// 跟学时示范和换问不打开答卷。收起应回到发起讲解的课本或答卷。
 export async function checkGuideActions(guide) {
   assert.equal(await guide.locator('.bk-lesson-write, .bk-page-submit, .bk-piano-write').count(), 0);
   assert.equal(await guide.getByRole('button', { name: /我来写|接着写|继续写|看答卷/ }).count(), 0);
@@ -309,6 +309,7 @@ export async function checkGuideActions(guide) {
 export async function checkGuideEnding(page, guide, finished) {
   const bubble = page.locator('#stage #cv-hold[data-voice=guide-finished] + .vb-say:visible');
   if (!finished) return assert.equal(await bubble.count(), 0, '不应显示讲完提示');
+  assert.equal(await guide.locator('.bk-explore-next').count(), 0, '末组讲完不再换问');
   await bubble.waitFor({ timeout: 1800 });
   assert.equal(await bubble.locator('.vb-t b').textContent(), '讲完啦');
   assert.equal(await bubble.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
@@ -672,10 +673,12 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await follow('swipe', .5, i - .5, 7.5, i - .5);
   }
   await sum(/8 × 4/u, '左图', 3);
+  await lesson.getByRole('button', { name: '下一步' }).tap();
   await step('[data-mode="slide"]:enabled');
   assert.equal(await past.count(), 1);
   await follow('drag', 7.5, 1.5, 8.5, 1.5);
   await sum(/8 × 4/u, '中图', 3);
+  await lesson.getByRole('button', { name: '下一步' }).tap();
   await step('[data-step="turn"]:enabled');
   assert.deepEqual(await past.locator('.bk-square-name').allTextContents(), ['左图', '中图']);
   assert.deepEqual(await past.locator('.bk-square-filled').allTextContents(), ['32', '32']);

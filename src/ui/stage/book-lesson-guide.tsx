@@ -6,8 +6,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { ScratchContent, ScratchDemo } from './book-lesson-scratch.tsx';
 import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
-import { manualGuideTurn, nextGuideStart } from '../../schema/book-guide-roll.ts';
-import { lessonHeading } from './book-lesson-heading.ts';
+import { manualGuideTurn } from '../../schema/book-guide-roll.ts';
+import { lessonHeading, lessonSubtitle } from './book-lesson-heading.ts';
 import { lessonEntry } from './book-lesson-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -60,7 +60,8 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   const action = !paused && !finished ? frame.action : undefined;
   const cue = frame.presentation?.gestures?.[beat];
   const area = cue?.area;
-  const tapMotionMs = frameTool(frame)?.params.tapMotionMs;
+  const params = frameTool(frame)?.params;
+  const tapMotionMs = params?.tapMotionMs;
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete, tapMotionMs);
   const plan = mathLessonPlan(zone);
   const part = plan?.parts[plan.starts.indexOf(start)];
@@ -71,7 +72,7 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
   useLayoutEffect(() => { move(done ? 1 : preview ?? -1, done); }, [done, move, preview]);
   if (frame.demo && frame.views?.demo) return <BookView id={frame.views.demo} slot="demo" start={start}
     data={frameData(frame)} paused={paused} onFailure={onFailure}/>;
-  const layer = <InstrumentArt frame={art}/>;
+  const layer = <InstrumentArt frame={art} spec={frameTool(frame)}/>;
   if (trial) return <ScratchDemo frame={frame} task={trial} paused={paused} art={layer}/>;
   const notes = frame.views?.notes;
   return <button type="button" className={'bk-page-art' + (notes ? ' bk-side' : '') + (action ? ' bk-page-action' : '')}
@@ -81,7 +82,8 @@ function Picture({ frame, zone, start, paused, finished, count, complete, art, m
     {!frame.presentation?.hideTitle && <span className="bk-lesson-title">{frame.title}</span>}
     <svg viewBox={viewport(frame)} aria-hidden="true" textAnchor="middle">
       {layer}
-      {action && preview === null && <TouchCue ring={tapDuration(tapMotionMs) > 0} {...(cue?.rise && action.gesture !== 'tap'
+      {action && preview === null && <TouchCue ring={tapDuration(tapMotionMs) > 0} clearText={!area && !params?.manualNext}
+        {...(cue?.rise && action.gesture !== 'tap'
         ? { ...action, rise: cue.rise } : action)}/>}
     </svg>
     {action && action.gesture !== 'tap' && <span ref={surface} className="bk-roll-origin" data-area={!!area || undefined}/>}
@@ -185,8 +187,9 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   if (!frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const ready = frame.demo && spoken === index;
-  const next = nextGuideStart(zone, start);
+  const { next, finished } = manualGuideTurn(zone, start, !!ready, !!onNext);
   const advance = next !== undefined && onNext ? () => {
+    if (voice.isPaused()) return;
     if (art && index === frames.length - 1 && matchesBoard(frame, index, position)) saved.set(start, { main: art });
     onNext(next);
   } : undefined;
@@ -194,9 +197,9 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   // 探究题讲完只停在当前小问。手动换问后先读题，不自动进入下一段示范。
   const part = explore?.starts.indexOf(start) ?? -1;
   const work = explore?.parts[part]?.work;
-  const manual = !!explore || manualGuideTurn(script);
   const lesson = mathLessonPlan(zone);
   const listen = lesson?.parts[lesson.starts.indexOf(start)]?.sheet.listen;
+  const subtitle = !onPrompt && !listen && !paused && silent === index ? lessonSubtitle(frame) : undefined;
   const cumulative = !!frame.views?.overview;
   // 窄屏教具最窄约 224px。800 格中的最后 60 格已接近滚动条，同一问的图须从头到尾保持同一比例。
   const nearScroll = !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
@@ -237,19 +240,18 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
       {onWrite && <button type="button" className="bk-try-write" disabled={paused} onClick={onWrite}>我来写</button>}
       {panel && work && records && <button type="button" className="bk-work-open" disabled={paused}
         onClick={() => setWriting(true)}>{panel.workLabel(work)}</button>}
-      {manual && ready && advance && <button type="button" className="bk-explore-next"
+      {advance && <button type="button" className="bk-explore-next"
         disabled={paused} onClick={advance}>下一问</button>}
     </div>
     {roll.replay}
     <GuideRoll current={start} voice={voice} past={roll.past} onReview={onReview}
       overview={overview && frame.views?.overview && <BookView id={frame.views.overview} slot="overview"
         start={start} data={overview.picture} paused/>}
-      ready={!!ready && !(manual && advance)} onNext={manual ? undefined : advance}>
+      ready={finished}>
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
         <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
-    {!onPrompt && !listen && !paused && silent === index &&
-      <div className="bk-guide-caption" role="status">{frame.speech}</div>}
+    {subtitle && <div className="bk-guide-caption" role="status">{subtitle}</div>}
     {onPrompt && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>

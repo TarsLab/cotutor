@@ -24,8 +24,7 @@ export function outlinePaths(outline: RingOutline): string[] {
   });
 }
 /** 白纸条的底色(盖住下面的题;比纸色白一点,孩子看得出这是一条白纸) */
-export const STRIP_FILL = '#ffffff';
-export const STRIP_EDGE = '#d9c9a3';
+export const STRIP_FILL = '#fffefa';
 /** 相同的册内框用于舞台和窗图，两边各留出排字时预留的 4 个单位。 */
 export function answerType(space: PhotoSpace | null, box: Box) {
   const [l, t, r, b] = paperBox(space, box);
@@ -45,7 +44,7 @@ export function fitTeacherText(layer: Element) {
 export function stripType(slot: StripSlot) {
   const [l, t, r, b] = slot.box;
   return { x: slot.column ? l : (l + r) / 2, y: (t + b) / 2, align: slot.column ? 'start' as const : 'center' as const,
-    color: slot.column === 'label' ? '#736754' : slot.column ? TEACHER_INK : '#1e1e1e', width: slot.column ? r - l : STRIP_TEXT_W };
+    color: slot.column === 'label' ? '#736754' : slot.column ? TEACHER_INK : '#173e4b', width: slot.column ? r - l : STRIP_TEXT_W };
 }
 /** 白纸条里一样图形的骨架摆到页上(转过的照转到的样子) */
 export const slotSkeletons = (slot: StripSlot, deg: number): ChalkSkeleton[] => (slot.scene ? (deg ? turnedSkeletons(slot.scene, { turn: Object.fromEntries(slot.scene.turns.map((t) => [t.id, deg])) }) : slot.scene.skeletons) : []);
@@ -94,7 +93,14 @@ export function ringPath(box: Box, seed: number): [number, number][] {
 export interface StagePast { marks: { k: string; text: string; box: Box; old?: boolean }[]; ink: [number, number][][] }
 
 /** 划:字下面一道,右头略低一点(手划的) */
-export const underPath = (box: Box): [number, number][] => { const h = box[3] - box[1], y = box[3] + h * 0.14; return [[box[0], y], [box[2], y + h * 0.03]]; };
+export function underPath([l, t, r, b]: Box): [number, number][] {
+  const h = b - t, y = b + h * 0.14;
+  const lift = Math.min(1.8, h * 0.04, (r - l) * 0.025);
+  return Array.from({ length: 13 }, (_, i) => {
+    const u = i / 12;
+    return [l + (r - l) * u, y + h * 0.03 * u + lift * Math.sin(u * Math.PI * 2)];
+  });
+}
 /** 加点:每个字下面一个点(字按框等分;标点不算) */
 export function dotSpots(box: Box, text: string): { cx: number; cy: number; r: number }[] {
   const n = Math.max(1, Array.from(text).filter((c) => !/[\s,，。.!！?？、;；:：「」『』“”"']/.test(c)).length);

@@ -1,5 +1,5 @@
 /**
- * 数学课本在临时家庭用真实手势跟学。旧页只能看，暂停要同时拦住语音和自动翻页，
+ * 数学课本在临时家庭用真实手势跟学。旧页只能看，暂停要同时拦住语音和换问，
  * 避免只验证最后一幅答案，却漏掉回看时重播、自动跳过动作或指错提问位置。
  */
 import assert from 'node:assert/strict';
@@ -29,8 +29,8 @@ export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid
   const voice = await played(guide);
   assert.equal(await guide.locator('.bk-touch-cue, .bk-page-action').count(), 0);
   if (atDemo) {
-    // 越过自动接讲的 1.6 秒，仍应停在当前示范。
-    await page.waitForTimeout(1900);
+    const button = guide.locator('.bk-explore-next');
+    if (await button.count()) assert.ok(await button.isDisabled(), '回看时不能换问');
   } else {
     const size = page.viewportSize();
     for (const viewport of [{ width: 768, height: 1024 }, size]) {

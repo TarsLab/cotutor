@@ -27,6 +27,7 @@
  * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(见文末启动):`?tutor=` 只管这一次打开哪位老师;`?device=` 一直留着。
  */
 import { createHash } from 'node:crypto';
+import { WORD_CARD_CSS, WORD_CARD_JS } from './word-card.ts';
 import { wordDrawJs } from './word-draw.ts';
 import { NEUTRAL_COLOR } from '../shared/tutor-color.ts';
 import { faviconLinks } from '../shared/favicon.ts';
@@ -158,6 +159,9 @@ ${faviconLinks()}
   #st-pick .pk-py { height:40px; line-height:40px; font:500 31px Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }
   /* 老师写的田字格(一节课的 hanzi):和点字弹的同一种格,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
      格边 --side 由 tcLayout 算(最大 200,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
+  /* 老师贴出的字条只在格外叠纸，保留田字格的字身比例、虚线与拼音位置。 */
+  #st-pick[data-kind="teacher"] { background:#fffefa; box-shadow:0 3px 0 #d1e2d7, 0 9px 22px #1e493922, 0 0 0 1px #c9ded2; }
+  #st-pick[data-kind="teacher"].anch::before { background:#fffefa; }
   #st-pick .tc { display:flex; align-items:center; gap:14px; }
   #st-pick .tc-art { display:block; flex:none; width:min(208px, 26vw); height:var(--side); object-fit:contain; align-self:flex-end; }
   #st-pick .tc-art[hidden] { display:none; }
@@ -165,7 +169,7 @@ ${faviconLinks()}
   #st-pick .tc.stack .tc-art { align-self:center; width:min(240px, 56vw); height:min(108px, 15vh); }
   #st-pick .tc-rows { display:flex; flex-direction:column; align-items:center; gap:10px; }
   #st-pick .tc-row { display:flex; gap:16px; justify-content:center; align-items:flex-start; }
-  #st-pick .tc-word { display:flex; }
+  #st-pick .tc-word { display:flex; border-radius:3px; box-shadow:0 3px 0 #d0e3d9; }
   #st-pick .tc-cell { display:flex; flex-direction:column; align-items:center; }
   #st-pick .tc-cell + .tc-cell { margin-left:-2px; }
   #st-pick .tc-py { height:calc(var(--pyf) * 1.4); line-height:calc(var(--pyf) * 1.4); font:500 var(--pyf) Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }
@@ -174,18 +178,7 @@ ${faviconLinks()}
   #st-pick.anch.free::before { display:none; }
   .hz .ink { stroke:var(--ink); stroke-width:200; fill:none; stroke-linecap:round; stroke-linejoin:round; }
   .hz .n { position:absolute; right:6px; bottom:2px; font-size:13px; color:#8a857c; line-height:1; }
-  /* 点字弹的四线三格:英文单词写一遍 */
-  #st-pick .pk-wd { padding:4px 8px; max-width:min(520px, 60vw); overflow:hidden; }
-  #st-pick .pk-ph { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; padding:2px 0 4px; }
-  #st-pick .pk-ph span { height:34px; padding:0 12px; display:flex; align-items:center; border-radius:12px; background:color-mix(in srgb, var(--bk, var(--accent)) 12%, #fff); color:var(--bk, var(--accent)); font:700 22px 'Helvetica Neue', Arial, sans-serif; }
-  .wg svg { display:block; max-width:100%; height:auto; overflow:visible; }
-  .wg .grid line { stroke:var(--tint-sand-line); stroke-width:1.2; vector-effect:non-scaling-stroke; }
-  .wg .grid .base { stroke:#b0a89a; }
-  .wg .hit { fill:transparent; }
-  .wg .gh, .wg .ink { fill:none; stroke-width:21; stroke-linecap:round; stroke-linejoin:round; }
-  .wg .gh { stroke:#d9d5cc; }
-  .wg .lt.done .gh, .wg .ink { stroke:var(--ink); }
-  .wg .ft { fill:var(--ink); font-family:"Helvetica Neue",Arial,sans-serif; }
+  ${WORD_CARD_CSS}
   #st-pick-x { position:absolute; top:6px; right:6px; width:44px; height:44px; border-radius:50%; border:0; background:var(--grey, #eeece6); color:var(--ink); display:grid; place-items:center; cursor:pointer; }
   body.hand-left #st-pick-x { right:auto; left:6px; }
   @keyframes st-pick-in { from { opacity:0; scale:.9; } to { opacity:1; scale:1; } }
@@ -1979,6 +1972,7 @@ __PHONICS_JS__
     const was = !box.hidden, beside = box.classList.contains('book-bubble');
     const teacher = was && box.dataset.kind === 'teacher' ? Number(box.dataset.n) : null;
     for (const b of box.querySelectorAll('.hz')) tianzigeReset(b);
+    for (const grid of box.querySelectorAll('.pk-wd .wg')) wordReset(grid);
     box.replaceChildren(); box.hidden = true; box.classList.remove('anch', 'above', 'below', 'free', 'book-bubble'); box.style.removeProperty('--shift'); box.style.left = ''; box.style.top = '';
     delete box.dataset.kind; delete box.dataset.n;
     // 老师写的那张:孩子自己收的(×、长按了别的字、翻页)记进这节课,舞台没在跟着字
@@ -2019,14 +2013,10 @@ __PHONICS_JS__
    * 浮层(板的一角,右手在右上):应用自己弹的,不等老师。点的是什么就弹哪种:
    * 汉字 → 田字格(一笔一笔写,点格子再写一遍);英文单词 → 四线三格写一遍。点别的换成那个,× 收起
    */
+  ${WORD_CARD_JS}
   const FLOATS = [
     // 英文词卡:四线三格里写这个词,下面按自然拼读拆开(t · all);拆不开的只写词。不写音标、中文谐音,不带中文意思
-    { kind: 'word', fits: (t) => /^[A-Za-z][A-Za-z'-]*$/.test(t), make: (t) => {
-      const grid = wordGrid(t, null, { stage: true }), parts = phonicsParts(t);
-      const el = h('div', { class: 'pk-wd', 'data-w': t }, grid);
-      if (parts.length) el.append(h('div', { class: 'pk-ph', 'aria-label': parts.join(' ') }, ...parts.map((x) => h('span', {}, x))));
-      return { el, play: () => wordWrite(grid, false, null, () => {}) };
-    } },
+    { kind: 'word', fits: (t) => /^[A-Za-z][A-Za-z'-]*$/.test(t), make: wordCard },
     { kind: 'tianzige', fits: (t) => /^[\u3400-\u9fff]{1,4}$/.test(t), make: (t, py) => {
       const el = h('div', { class: 'pk-hz', 'data-ch': t });
       // 课本上印着拼音的字(一个字):拼音写在格子上面;照片上的字不写

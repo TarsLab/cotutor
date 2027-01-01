@@ -7,6 +7,7 @@ import type { TeachingToolRef } from '../../schema/book-teaching-tool.ts';
 import type { LessonFrame, LessonPicture } from '../../schema/book-lesson-steps.ts';
 import type { TeachingView } from '../../schema/teaching-tree.ts';
 import type { MathPart } from '../../schema/book-lesson-part.ts';
+import { needsGuideMat } from './book-guide-mat.ts';
 import { TeachingTree } from './book-teaching-tree.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import type { Display, ToolAction, ToolFrame, toolRuntime } from './book-tool-runtime.ts';
@@ -74,9 +75,14 @@ export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, sta
   return { frame, position: frame ? out?.position : undefined, send, move, completed: !lesson || !spec || !!out?.position?.finished };
 }
 
-export function InstrumentArt({ frame }: { frame: ToolFrame }) {
+export function InstrumentArt({ frame, spec }: { frame: ToolFrame; spec?: TeachingToolRef }) {
   // 跟学外层给手势提示留出画幅外的空间，教具本身只能使用画幅内的区域。
   return <svg width="800" height="340" overflow="hidden" pointerEvents="none">
+    {needsGuideMat(frame, spec?.params) && <g data-guide-mat="">
+      <rect x="4" y="8" width="792" height="328" rx="24" fill="#c1dacf"/>
+      <rect x="4" y="3" width="792" height="328" rx="24" fill="#edf6ef" stroke="#d3e8dc" strokeWidth="2"/>
+      <rect x="13" y="11" width="774" height="312" rx="18" fill="#fffef8"/>
+    </g>}
     <g data-instrument-art=""><TeachingTree frame={frame}/></g>
   </svg>;
 }
@@ -88,7 +94,7 @@ export function InstrumentHost({ spec, start, mode, step, beat, fraction, disabl
   const { frame, send, move: display } = useInstrument(spec, mode, start, beat, step, view, part, demo);
   useLayoutEffect(() => { if (mode === 'guide') display(finished ? 1 : fraction ?? -1, finished); }, [mode, display, beat, step, fraction, finished]);
   const paused = useSyncExternalStore(voice?.subscribe ?? subscribe, voice?.isPaused ?? running);
-  if (mode === 'guide') return frame ? <InstrumentArt frame={frame}/> : null;
+  if (mode === 'guide') return frame ? <InstrumentArt frame={frame} spec={spec}/> : null;
   if (frame === null) return null;
   return <div data-paper-nav="" data-instrument-trial="" aria-busy={!frame}
     style={{ width: '100%', contain: 'layout paint style', isolation: 'isolate' }}>

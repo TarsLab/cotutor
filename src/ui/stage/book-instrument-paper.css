@@ -1,16 +1,16 @@
 /* 随书答卷上的题头、原图、手写格和标准选择按钮。 */
-.bk-math-paper { color:#193f50; }
+.bk-math-paper { color:var(--bk-ink); }
 .bk-math-paper .bk-paper-row { padding: .65em 0 .85em; }
 .bk-math-prompt { display:flex; gap:.55em; align-items:baseline; line-height:1.55; text-align:start; }
-.bk-math-index { color:#127769; font:600 .8em/1.5 system-ui,sans-serif; min-width:1.55em;
-  background:#e3f3ec; text-align:center; border-radius:50%; }
+.bk-math-index { color:var(--bk-pine); font:600 .8em/1.5 system-ui,sans-serif; min-width:1.55em;
+  background:var(--bk-mint); text-align:center; border-radius:50%; box-shadow:0 2px #c0dfd3; }
 .bk-math-paper .bk-lesson-crop:not(.bk-lesson-picture > *) { display:block; width:auto; height:auto; max-width:100%; max-height:33vh; margin:.45em auto; object-fit:contain; }
 .bk-math-fields,.bk-math-field,.bk-math-options { display:flex; flex-wrap:wrap; align-items:center; gap:.38em; }
 .bk-math-fields { gap:.5em 1em; margin:.45em 0 0; justify-content:space-evenly; }
 .bk-math-field { max-width:100%; justify-content:center; }
 .bk-math-options { justify-content:center; }
-.bk-math-options button { border:2px solid #a4c6c7; color:#214b58; font:inherit; padding:.12em .52em;
-  background:white; border-radius:.5em; min-height:44px; min-width:46px; touch-action:manipulation; }
-.bk-math-options button[aria-pressed=true] { color:#175ca0; border-color:#2877b7; background:#e6f2ff; }
+.bk-math-options button { border:2px solid #a4c6bd; color:var(--bk-ink); font:inherit; padding:.12em .52em;
+  background:var(--bk-paper); box-shadow:0 2px #b5d3c8; border-radius:.5em; min-height:44px; min-width:46px; touch-action:manipulation; }
+.bk-math-options button[aria-pressed=true] { color:#175ca0; border-color:#2877b7; background:#e6f2ff; box-shadow:inset 0 2px #c3dff5; }
 .bk-math-field[data-blank=expression] .bk-blank-target { width:min(56vw,calc(var(--blank) * 4.2)); }
 .bk-math-field[data-blank=fraction] .bk-blank-target { height:calc(var(--blank) * 1.32); }

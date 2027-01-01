@@ -2,7 +2,7 @@
 .bk-page-art {
   display:flex; align-items:center; justify-content:center; flex-direction:column;
   width:min(76vw, 760px); max-width:100%; height:100%; padding:0; gap:clamp(12px,3vh,28px);
-  background:none; color:#183e48; border:0; opacity:1; white-space:nowrap; touch-action:none;
+  background:none; color:var(--bk-ink); border:0; opacity:1; white-space:nowrap; touch-action:none;
   font:600 clamp(22px, 4.2vw, 36px)/1.35 -apple-system, sans-serif; font-variant-numeric:tabular-nums;
   -webkit-tap-highlight-color:transparent;
 }
@@ -22,13 +22,13 @@
   overflow-x:hidden; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain;
   touch-action:pan-y; scrollbar-width:thin; scrollbar-color:#b9d1ce transparent;
 }
-.bk-roll-past[data-reading] { background:#eef9f6; box-shadow:inset 4px 0 #168477; }
-.kt-hand-left .bk-roll-past[data-reading] { box-shadow:inset -4px 0 #168477; }
+.bk-roll-past[data-reading] { background:var(--bk-mint); box-shadow:inset 4px 0 var(--bk-pine); }
+.kt-hand-left .bk-roll-past[data-reading] { box-shadow:inset -4px 0 var(--bk-pine); }
 .bk-roll-past,.bk-roll-current {
   width:100%; display:grid; grid-template-columns:minmax(0,1fr); place-items:center;
   grid-template-rows:minmax(0,1fr); box-sizing:border-box;
 }
-.bk-roll-past { height:50%; border-bottom:1px solid #d9e5e5; touch-action:pan-y; }
+.bk-roll-past { height:50%; background:#f6faf6; border-bottom:1px solid var(--bk-rule); box-shadow:inset 0 -4px #e9f0e8; touch-action:pan-y; }
 .bk-roll-past > * { pointer-events:none; }
 .bk-roll-current { height:50%; }
 .bk-roll-current:only-child { height:100%; }
@@ -43,3 +43,12 @@
   touch-action:none; pointer-events:auto; cursor:grab;
 }
 .bk-page-art > .bk-roll-origin[data-area] { border-radius:0; }
+/* 数学跟学的下一问在题头，原图题的下一步在纸边。两种播放器可以分别装入。 */
+.bk-explore-next {
+  white-space:nowrap; color:white; background:var(--bk-pine); box-shadow:var(--bk-key-shadow);
+  border:1px solid var(--bk-pine); border-radius:13px; min-height:44px; min-width:46px;
+  font:600 clamp(16px,2vw,24px)/1.3 -apple-system,sans-serif;
+  padding:.32em .61em; touch-action:manipulation; cursor:pointer;
+}
+.bk-explore-next:disabled { opacity:.6; }
+.bk-explore-next:enabled:active { box-shadow:inset 0 2px 4px #083c3b30; }

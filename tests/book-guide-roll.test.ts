@@ -19,7 +19,7 @@ function route(zone: string, start = 0) {
 }
 
 const pages = new Set<number>();
-let total = 0, boards = 0, chains = 0;
+let total = 0, boards = 0, chains = 0, pageTurns = 0;
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   const plan = bookPlan(zone)!;
   pages.add(plan.page);
@@ -31,6 +31,12 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   assert.equal(starts.length, plan.fields.length, zone);
   if ('sequence' in plan) assert.deepEqual(order, plan.sequence.map(i => starts[i]), zone);
   for (const start of starts) {
+    // 普通教具、动景和原图题用同一换问时机。正在操作或末句尚未读完，都不能翻页或报结束。
+    const next = nextGuideStart(zone, start);
+    assert.deepEqual(manualGuideTurn(zone, start, false, true), { next: undefined, finished: false }, zone);
+    assert.deepEqual(manualGuideTurn(zone, start, true, true), { next, finished: next === undefined }, zone);
+    assert.deepEqual(manualGuideTurn(zone, start, true, false), { next: undefined, finished: true }, zone);
+    if (pageTool(zone) && next !== undefined) pageTurns++;
     if (pageTool(zone) === 'grid') continue;
     const page = pageGuide(zone, start, guides[zone]);
     if (page) assert.equal(page.frames.at(-1)?.phase, 'fill', zone);
@@ -51,6 +57,10 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 }
 // 整册每一页都要有跟学入口。课本 PDF 的正文从第六页开始。
 for (let printed = 1; printed <= 100; printed++) assert.ok(pages.has(printed + 5), String(printed));
+assert.equal(pageTurns, 25, '原页的 30 个入口中，五道题各自最后一组不再换问');
+// 同一道题从总讲进入已经讲完，从单格进入还有一张板书。普通题稿无需声明换问参数。
+assert.deepEqual(manualGuideTurn('42-2', 0, true, true), { next: undefined, finished: true });
+assert.deepEqual(manualGuideTurn('42-2', 2, true, true), { next: 4, finished: false });
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);
 assert.deepEqual(route('42-2'), [0]);
@@ -69,24 +79,3 @@ for (const zone of ['84-1', '85-2', '85-3', '85-4']) {
 assert.equal(route('85-1').length, 12);
 for (const reverse of PAGE_STARTS['85-1'].slice(12)) assert.deepEqual(route('85-1', reverse), [reverse]);
 console.log(pages.size + ' 页 ' + Object.keys(PAGE_STARTS).length + ' 个条目，' + total + ' 个入口，' + chains + ' 题接讲，共 ' + boards + ' 张板书');
-
-// 从算式进入也要给下一问留出思考时间。旧讲稿和没有本题编排时保持原节奏。
-const example = structuredClone(guides['34-3']);
-for (const e of example.entries) if (e.kind === 'lesson') delete e.stage!.instrument!.params.manualNext;
-assert.equal(manualGuideTurn(), false);
-assert.equal(manualGuideTurn(example), false);
-const scene = example.entries.at(-1)!;
-assert.ok(scene.kind === 'lesson' && scene.stage?.instrument);
-const ref = scene.stage.instrument;
-ref.params.manualNext = 'true';
-assert.equal(manualGuideTurn(example), false);
-ref.params.manualNext = true;
-assert.equal(manualGuideTurn(example), true);
-delete scene.stage.instrument;
-scene.stage.picture = { kind: 'mathLesson', instrument: ref, tool: { kind: 'tiles' } };
-assert.equal(manualGuideTurn(example), true);
-ref.params.manualNext = false;
-assert.equal(manualGuideTurn(example), false);
-// 同一页的点阵要等孩子换问，篮子题沿用原来的接讲。
-assert.equal(manualGuideTurn(guides['42-1']), true);
-assert.equal(manualGuideTurn(guides['42-2']), false);

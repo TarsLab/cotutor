@@ -3,7 +3,7 @@
  * 手势完结和录音结束分别记拍，回看既不领取配音，也不能替当前板书推进进度。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { nextGuideStart } from '../../schema/book-guide-roll.ts';
+import { manualGuideTurn } from '../../schema/book-guide-roll.ts';
 import { illustrationPlan } from '../../schema/book-illustration.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
@@ -127,7 +127,7 @@ export function PageGuide(props: Props) {
   const panel = state?.start === start ? state.panel : undefined;
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const item = useMemo(() => board(zone, start, script), [zone, start, script]);
-  const next = nextGuideStart(zone, start);
+  const { next, finished } = manualGuideTurn(zone, start, !!panel?.ready, !!onNext);
   const boards = useMemo(() => (past ?? []).flatMap(at => {
     const prior = board(zone, at, script);
     return prior ? [{ start: at, content: <BookView id={prior.id} slot="page" start={at} data={{ ...prior.data, past: true }}/> }] : [];
@@ -140,12 +140,13 @@ export function PageGuide(props: Props) {
     data-phase={panel?.phase} data-step={panel?.step} data-row={panel?.row} data-paused={paused} data-ready={panel?.ready}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <GuideRoll voice={voice} current={start} past={boards} ready={!!panel?.ready} onReview={onReview}
-      onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
+    <GuideRoll voice={voice} current={start} past={boards} ready={finished} onReview={onReview}>
       <LiveBoard key={start} {...props} item={item} continuing={!!boards.length} paused={paused}
         onSilent={setCaption} onPanel={panel => setState({ start, panel })}/>
     </GuideRoll>
     {caption && !paused && <div className="bk-guide-caption" role="status">{caption}</div>}
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
+    {next !== undefined && onNext && <button type="button" className="bk-explore-next" disabled={paused}
+      onClick={() => { if (!voice.isPaused()) onNext(next); }}>下一步</button>}
   </section>;
 }

@@ -1,5 +1,16 @@
 /* 原图练习。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
 .bk-page-guide[data-illustration="fact"] { top:64px; }
+/* 换组按钮跟着收起换边，留在纸外，避免压住原图或改变回看位置。 */
+.bk-page-guide > .bk-explore-next {
+  position:fixed; top:calc(env(safe-area-inset-top) + 80px); left:calc(env(safe-area-inset-left) + 12px);
+  width:98px; height:52px; padding:0; font-size:19px;
+}
+.kt-hand-left .bk-page-guide > .bk-explore-next { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-guide > .bk-explore-next {
+    top:calc(env(safe-area-inset-top) + 66px); width:74px; height:44px; font-size:16px;
+  }
+}
 .bk-page-equation { display:block; color:var(--bk-pine); }
 .bk-page-equation > span { display:block; }
 .bk-page-equation b { color:#ac4709; font-weight:inherit; }

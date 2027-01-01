@@ -218,10 +218,14 @@ try {
   }
   // 原图使用随书手势和命中区。真实拖动、转动三图并听完累计，琴键末步还要检查左右手留白。
   await page.setViewportSize(landscape);
-  for (const [zone, index] of [['76-1.1', 0], ['76-1.4', 2], ['76-1.5', 4],
-    ['76-1.3', 0], ['76-1.3', 1], ['76-1.3', 2], ['76-1.2', 0]]) {
-    const actions = await page.evaluate(item => window.probe.original(item), [zone, index]);
+  const pages = ['76-1.1', '76-1.4', '76-1.5', '76-1.3', '76-1.2']
+    .flatMap(zone => guides[zone].entries.map((_, index) => [zone, index]));
+  for (const item of [['76-1.1', 0, true], ...pages]) {
+    const [zone, index] = item;
+    const { actions, next } = await page.evaluate(item => window.probe.original(item), item);
+    const button = page.getByRole('button', { name: '下一步' });
     for (const action of actions) {
+      assert.equal(await button.count(), 0, '组内还要动手时不能换组');
       const [from, to] = await page.locator(action + ' .bk-touch-cue').evaluate(group => {
         const route = group.querySelector('.bk-touch-route'), dot = group.querySelector('.bk-touch-origin');
         const at = t => {
@@ -237,7 +241,29 @@ try {
       else await page.touchscreen.tap(from.x, from.y);
     }
     if (zone === '76-1.3') await page.locator('.bk-square-blank:enabled').tap();
-    await page.locator('.bk-guide-roll[data-finished]').waitFor();
+    await page.locator('.bk-page-guide[data-ready=true]').waitFor();
+    assert.equal(await page.locator('.bk-guide-roll[data-finished]').count(), Number(next === undefined));
+    assert.equal(await button.count(), Number(next !== undefined));
+    assert.deepEqual(await page.evaluate(() => window.probe.turns), []);
+    if (next === undefined) continue;
+    if (zone === '76-1.3' && index === 0) {
+      for (const size of [{ width: 375, height: 812 }, { width: 812, height: 375 }, landscape]) {
+        await page.setViewportSize(size);
+        for (const left of [true, false]) {
+          await page.evaluate(left => document.getElementById('book').classList.toggle('kt-hand-left', left), left);
+          assert.ok(await button.evaluate((b, left) => {
+            const r = b.getBoundingClientRect();
+            const roll = document.querySelector('.bk-guide-roll').getBoundingClientRect();
+            const exit = document.querySelector('.bk-page-close').getBoundingClientRect();
+            return r.top > exit.bottom && r.width >= 44 && r.height >= 44 &&
+              (left ? r.left >= roll.right : r.right <= roll.left) &&
+              document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b;
+          }, left), size.width + ' 宽的换组按钮不挡图、收起或滚动区域');
+        }
+      }
+    }
+    await button.tap();
+    assert.deepEqual(await page.evaluate(() => window.probe.turns), [next], zone + ' 点一次只进一组');
   }
   console.log(engine, '原图点阵、添减整组、数列、三幅方格和琴键通过');
   // 琴键示范沿用全宽纸，两侧都要给头像和对白留下位置。

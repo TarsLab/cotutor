@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { pageGroups } from '../src/schema/book-squares.ts';
-import { manualGuideTurn, nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { bindBookActivities } from '../src/schema/book-activity.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { BookResources } from '../src/ui/stage/book-resources.tsx';
@@ -23,7 +23,7 @@ const voice = {
   after(ms, fn) { fn(); return noop; },
   async speak() {
     // 末句开始时，示范答卷已在屏幕上，声音还没有结束。
-    if (document.querySelector('.bk-guide-roll[data-finished]')) throw Error('老师还在说话时不能报讲完');
+    if (document.querySelector('.bk-guide-roll[data-finished],.bk-explore-next')) throw Error('老师还在说话时不能报讲完或换问');
   },
   stop: noop, prepare: noop, unlock: noop,
 };
@@ -57,9 +57,9 @@ async function render(lesson, visit) {
   const entry = script.entries[PAGE_STARTS[zone].indexOf(start)];
   const { picture, beats: frames } = entry.stage;
   const expected = entry.frames.at(-1).demo;
-  let closed = false;
+  let closed = false, turned;
   const view = createElement(LessonGuide, {
-    ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
+    ...lesson, voice, onReview: noop, onProgress: noop, onNext: at => { turned = at; }, onClose: () => { closed = true; },
   });
   flushSync(() => root.render(createElement(BookResources, { key: ++key, preview: preview(zone) }, view)));
   const guide = document.querySelector('.bk-lesson-guide');
@@ -68,9 +68,9 @@ async function render(lesson, visit) {
     const exit = guide.querySelector('.bk-square-exit');
     if (closed || !exit || exit.textContent !== '收起' || guide.querySelector('button:not(.bk-page-art,.bk-square-exit,.bk-explore-next)'))
       throw Error(where + ' 收起缺失或多出未编排的按钮');
-    // 动景和普通题混排时沿用整题的换问方式。讲完前和末问都不应显示「下一问」。
+    // 每种教具都等孩子换问。讲完前和末问都不应显示「下一问」。
     const next = guide.querySelectorAll('button.bk-explore-next');
-    const manual = guide.dataset.demo === 'ready' && manualGuideTurn(script) && nextGuideStart(zone, start) !== undefined;
+    const manual = guide.dataset.demo === 'ready' && nextGuideStart(zone, start) !== undefined;
     if (next.length !== Number(manual) || (manual && (next[0].disabled || next[0].textContent !== '下一问')))
       throw Error(where + ' 手动换问的停点有误');
     return exit;
@@ -130,6 +130,14 @@ async function render(lesson, visit) {
       bottom = box.bottom;
     }
   }
+  if (turned !== undefined) throw Error(where + ' 未点下一问就翻页');
+  if (!finished) {
+    const button = guide.querySelector('.bk-explore-next');
+    const r = button.getBoundingClientRect();
+    if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== button) throw Error(where + ' 换问按钮被遮挡');
+    button.click();
+    if (turned !== nextGuideStart(zone, start)) throw Error(where + ' 换问目标有误');
+  }
   exit.click();
   if (!closed) throw Error(where + ' 收起未生效');
 }
@@ -154,17 +162,20 @@ window.probe = {
     const dash = parseFloat(getComputedStyle(ring).strokeDasharray);
     return { earned: mark.dataset.earned === 'true', fraction: dash / ring.pathLength.baseVal };
   },
-  original([zone, index]) {
+  original([zone, index, single]) {
     const script = guides[zone], start = PAGE_STARTS[zone][index];
+    this.turns = [];
     const view = createElement(PageGuide, {
       zone, start, script, voice, onReview: noop, onProgress: noop, onClose: noop,
+      onNext: single ? undefined : at => this.turns.push(at),
     });
     flushSync(() => root.render(createElement(BookResources, { key: ++key, preview: preview(zone) }, view)));
     const { stage, kind } = script.entries[index];
-    return kind === 'page' ? stage.beats.filter(frame => 'direction' in frame).map(({ step }) =>
+    const actions = kind === 'page' ? stage.beats.filter(frame => 'direction' in frame).map(({ step }) =>
       '.bk-page-guide[data-step="' + step + '"] .bk-page-action')
       : stage.motions.filter(m => !m.lit).map(({ step, row }) =>
         '.bk-grid-guide[data-step="' + step + '"][data-row="' + row + '"]');
+    return { actions, next: single ? undefined : nextGuideStart(zone, start) };
   },
   async inspect(batch) {
     const selected = sample ? [...samples.values()] : lessons.filter(row => batchOf(row) === batch);

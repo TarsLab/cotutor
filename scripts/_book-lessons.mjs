@@ -520,10 +520,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       }
       // 示范已经写出、最后一句还没讲完时，不应提前宣告结束。
       await stage.locator(active + '[data-demo=show]').waitFor({ timeout: 30000 });
+      assert.equal(await guide.locator('.bk-explore-next').count(), 0, '末句未完不能换问');
       await checkGuideEnding(page, guide, false);
       await stage.locator(active + '[data-demo=ready]').waitFor({ timeout: 30000 });
       const next = fromPaper && (zone === '88-1' || zone === '94-2') ? undefined : nextGuideStart(zone, start);
       await checkGuideEnding(page, guide, next === undefined);
+      const turn = guide.getByRole('button', { name: '下一问' });
+      assert.equal(await turn.count(), Number(next !== undefined));
       if (history.length === 1) await review({ atDemo: true });
       assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
       const starts = await played(board) - beforeVoice;
@@ -532,7 +535,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await shot(label + '-示范');
       assert.equal(await medal(zone).count(), 0);
       if (next === undefined) {
-        await page.waitForTimeout(1850); // 超过自动接讲的时间，仍应停在最后一张板书。
+        await page.waitForTimeout(1850); // 讲完提示出现后，仍应停在最后一张板书。
         assert.equal(await guide.getAttribute('data-demo'), 'ready');
         assert.deepEqual(await guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents(),
           frames.at(-1).demo, zone + ' 保留最后的完整示范');
@@ -557,12 +560,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       }
       if (fromPaper && zone === '75-1' && next !== undefined) {
         // 从长算式求助，等下一行的箭头出现才收起，仍应回到原算式。
+        await turn.tap();
         await guide.locator('.bk-roll-current[data-start="' + next + '"] .bk-page-action').waitFor({ timeout: 10000 });
       }
       if (fromPaper || next === undefined) break;
       assert.ok(next > start, '每次接着学都进入下一问');
       history.push(start);
       beforeVoice = await played(board);
+      await turn.tap();
       start = next;
     }
     await closeGuide(page, guide, pad, fromPaper);

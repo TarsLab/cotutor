@@ -113,14 +113,7 @@
   display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid var(--bk-rule);
   font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:var(--bk-ink);
 }
-/* 逐问跟学也能停在示范，不依赖探究题的试做区样式。 */
-.bk-roll-heading .bk-explore-next {
-  flex:none; white-space:nowrap; margin-inline-start:8px; color:white; background:var(--bk-pine); box-shadow:var(--bk-key-shadow);
-  border:1px solid var(--bk-pine); border-radius:13px; min-height:44px; min-width:46px;
-  font:600 clamp(16px,2vw,24px)/1.3 -apple-system,sans-serif;
-  padding:.32em .61em; touch-action:manipulation; cursor:pointer;
-}
-.bk-roll-heading .bk-explore-next:disabled { opacity:.6; }
+.bk-roll-heading .bk-explore-next { flex:none; margin-inline-start:8px; }
 @media (max-width:640px) {
   .bk-roll-heading { padding-left:25px; }
   .bk-roll-heading::before { left:6px; width:11px; height:26px; }

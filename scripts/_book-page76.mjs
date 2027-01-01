@@ -327,7 +327,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(await guide.locator('button:visible:not(.bk-square-exit)').count(), 0);
     for (const box of await guide.locator('.bk-page-field').all()) assert.ok(await box.locator('path').count() >= 2);
     await shot('琴键完整答卷');
-    await page.waitForTimeout(1850); // 超过自动接讲的时间，末页仍展示完整示范。
+    await page.waitForTimeout(1850); // 讲完提示出现后，末页仍展示完整示范。
     assert.equal(await guide.getAttribute('data-demo'), 'ready');
     assert.equal(await equation.count(), bothLines);
     assert.equal(await pad.count(), 0);
@@ -558,6 +558,9 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   // 接讲只保留已经完成的示范。每一格只划一次，跨到数列第二行时从新的起点开始。
   const following = async (n, i) => {
     const starts = bookPlan(zone(n)).starts;
+    await stage.locator('.bk-page-guide[data-start="' + starts[i - 1] + '"][data-ready=true]').waitFor({ timeout: 14000 });
+    await checkGuideEnding(page, guide, false);
+    await guide.getByRole('button', { name: '下一步' }).tap();
     await guide.locator('.bk-roll-current[data-start="' + starts[i] + '"] .bk-page-action').waitFor({ timeout: 14000 });
     await checkGuideActions(guide);
     const past = guide.locator('.bk-roll-past');

@@ -2,8 +2,6 @@
  * 数学跟学的接讲顺序。舞台翻页和老师核对回看位置共用，不根据格数猜有几种讲法。
  * starts 是主讲稿里的触点，既有逐问入口，也有从题图和答格进入同一演示的两种入口。
  */
-import type { LessonPicture } from './book-lesson-steps.ts';
-import type { BookFollow } from './book-explanation.ts';
 import { bookPlan } from './book-activity.ts';
 
 /** 同题内的下一张板书。任一答格仍可直接进入它自己的讲法。 */
@@ -31,12 +29,8 @@ export function canReviewGuide(zone: string, current: number, prior: number): bo
   return false;
 }
 
-/** 一题里可能交替出现动景和算式。从任意小问进入，都沿用整题的手动停点。 */
-export function manualGuideTurn(script?: BookFollow): boolean {
-  return !!script?.entries.some(entry => {
-    if (entry.kind !== 'lesson' || !entry.stage) return false;
-    const p = entry.stage.picture as LessonPicture;
-    const ref = p.kind === 'mathLesson' ? p.instrument ?? p.tool.ref : entry.stage.instrument;
-    return ref?.params.manualNext === true;
-  });
+/** 示范和末句都结束，才给孩子换问入口或提示讲完。答格单独求助时只看当前一组。 */
+export function manualGuideTurn(zone: string, start: number, ready: boolean, continuous: boolean) {
+  const next = ready && continuous ? nextGuideStart(zone, start) : undefined;
+  return { next, finished: ready && next === undefined };
 }

@@ -215,6 +215,22 @@ ${BTN_CSS}
     .card .sd2,.card .sd2 .tools { gap:7px; }
     .card .sd2 .tool,.card .sd2 .main { min-height:44px; }
   }
+  /* 横拿手机时，写字格和操作并排。留出上面一行看正在写的字，窄屏也能碰到「写好了」。 */
+  @media (min-width:480px) and (max-height:500px) {
+    :root { --cell:44px; }
+    .nb { padding:12px 16px 340px; }
+    .nb-ws { gap:12px 16px; }
+    .card { position:fixed; left:0 !important; right:0; top:auto !important; bottom:0; flex-direction:row; justify-content:center;
+      gap:20px; padding:12px max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); border-radius:20px 20px 0 0; }
+    .card .caret { display:none; }
+    .card .pd { align-self:center; --pad:min(42vw,55dvh); }
+    .card .sd2 { max-width:310px; align-self:stretch; gap:6px; }
+    .card .sd2 .tools { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    .card .sd2 .tools .tool { padding:0 6px; }
+    .card .sd2 .tools .tool:not([data-undo],[data-clear]) { grid-column:1/-1; }
+    .card .sd2 .tool,.card .sd2 .main { min-height:44px; }
+    .card .cnt { font-size:16px; }
+  }
   @media (max-width:700px) {
     #b-snap span, #b-resume span { display:none; }
     #b-snap, #b-resume { padding:0 12px; }
@@ -870,7 +886,12 @@ ${BTN_JS}
     var nb = $('#n-nb'), el = c.el, a = c.anchor;
     var ar = a.getBoundingClientRect(), nr = nb.getBoundingClientRect();
     el.style.setProperty('--pad', cardPad() + 'px');
-    if (window.innerWidth <= 640) { var scr0 = $('#n-scr'); var bottom = ar.bottom - scr0.getBoundingClientRect().top; var room = scr0.clientHeight - el.offsetHeight - 16; if (bottom > room) scr0.scrollTop += bottom - room; return; }
+    if (getComputedStyle(el).position === 'fixed') {
+      var holder = $('#n-scr'), top = holder.getBoundingClientRect().top + 4, bottom = el.getBoundingClientRect().top - 6;
+      if (ar.bottom > bottom) holder.scrollTop += ar.bottom - bottom;
+      else if (ar.top < top) holder.scrollTop -= top - ar.top;
+      return;
+    }
     // 页底留了一截空(.nb 的下边距),卡总放得在那一格下面;放不下的只会是页很短又在最底下,往下滚就是
     var cw = el.offsetWidth;
     var x = ar.left - nr.left + ar.width / 2;

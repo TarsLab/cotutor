@@ -506,7 +506,117 @@ def classroom(far, mid, p):
         star(p, GOLD, 0, -20, 30, 5)
 
 
+def balloon(p, x, y, size, c, letter, tilt):
+    """字母是与气球一起裁的纸带，边缘、厚度和投影与下面的提篮一致。"""
+    with p.at(x, y, size, tilt):
+        for k in (-1, 1):
+            p.line('805335', [(34*k, 57), (15*k, 117)], 3)
+        p.box('bd6946', -18, 109, 36, 25, 6, 3)
+        p.box('f6b959', -22, 105, 44, 10, 3, 2)
+        p.cut(shade(c, .81), arc(0, -7, 84, 75, 150, 390) + [(21, 78), (-21, 78)], 5)
+        for width, fill in [(67, 'fff2cb'), (55, c)]:
+            p.cut(fill, arc(0, -6, width, 76, 154, 386) + [(width*.24, 78), (-width*.24, 78)], 2)
+        p.box(GOLD, -22, 73, 44, 10, 4, 2)
+        p.line('fff3d1', arc(0, -7, 75, 66, 196, 222), 5, 0)
+        if letter == 'A':
+            p.line(WHITE, [(-25, 25), (-2, -33), (2, -33), (25, 25)], 12, 2)
+            p.line(WHITE, [(-17, 6), (17, 6)], 10, 2)
+        elif letter == 'B':
+            p.line(WHITE, [(-19, 25), (-19, -34), (4, -34)] +
+                   arc(4, -20, 16, 14, -90, 90) + [(-17, -6), (6, -6)] +
+                   arc(6, 9.5, 19, 15.5, -90, 90) + [(-19, 25)], 11, 2)
+        else:
+            p.line(WHITE, arc(2, -4, 27, 30, 44, 316), 12, 2)
+
+
+def letters(far, mid, p):
+    for x, y, s in [(61, 267, 1.36), (422, 205, .9), (711, 125, .77),
+                    (1020, 240, .9), (1291, 145, .74), (1516, 269, 1.4)]:
+        cloud(far, x, y, s)
+    far.oval('ffe7a3', 275, 138, 60)
+    for x, y, r in [(360, 110, 14), (745, 203, 18), (1100, 126, 14), (1231, 234, 19), (600, 253, 12)]:
+        star(far, 'fffbca', x, y, r)
+    for x, y, r in [(110, 308, 330), (537, 374, 342), (938, 353, 292), (1368, 314, 317)]:
+        far.oval('9acdb3', x, y+213, r, 213)
+    balloon(mid, 847, 246, .86, RED, 'A', -11)
+    balloon(mid, 1132, 261, .81, JADE, 'C', 10)
+    balloon(p, 995, 188, 1.01, '6465ab', 'B', 4)
+    for x, y, s in [(301, 393, 1.7), (589, 349, 1), (790, 406, 1.38), (1064, 431, 1.66),
+                    (1294, 380, 1.28), (1530, 405, 2.1)]:
+        cloud(p, x, y, s)
+    # 纸飞机后面断开的飞行轨迹
+    for i in range(14):
+        x = 118 + i*31
+        p.line(WHITE, [(t, 305+19*sin(t/69)) for t in (x, x+12)], 4, 0)
+    with p.at(599, 283, .91, -16):
+        p.cut('ef9c40', [(-60, -35), (89, 0), (-39, 0)], 3)
+        p.cut('bb603c', [(-39, 0), (89, 0), (-37, 37)], 2)
+        p.cut('ffd362', [(-37, 37), (-12, 9), (89, 0)], 2)
+        p.cut('ffbb40', [(-19, 6), (89, 0), (-68, 22)], 3)
+
+
+def pencil(p, x, y, c, angle):
+    with p.at(x, y, angle=angle):
+        p.box(c, -11, -121, 22, 135, 2)
+        p.box(shade(c, .81), 3, -121, 8, 135, 1, 1)
+        p.cut('f8d096', [(-11, -121), (0, -155), (11, -121)], 1)
+        p.cut(c, [(-4, -142), (0, -155), (4, -142)], 1)
+
+
+def satchel(far, mid, p):
+    window(far, 281, 49, 308, 234)
+    for x in [716, 1254]:
+        far.box('c2814c', x, 243, 245, 15, 6, 4)
+        for i, c in enumerate(['c76449', 'e9ac4b', 'f3d891', '609c99', '779dcc']):
+            h = [94, 84, 75, 99, 104][i]
+            with far.at(x+32+30*i, 242, angle=12 if i == 4 else 0):
+                far.box(c, -14, -h, 28, h, 4)
+                far.box(CREAM, -11, -h+12, 22, 7, 2, 1)
+    bench(mid, 330, 'e3b571')
+    for x, c, a in [(443, '5da49a', -4), (1298, 'ce674d', 2), (1305, 'e6a343', -2)]:
+        y = 322 if c != 'e6a343' else 275
+        with mid.at(x, y, angle=a):
+            mid.box(c, -103, -23, 206, 49, 8, 4)
+            mid.box(CREAM, -84, -18, 188, 36, 4, 1)
+            mid.box(shade(CREAM, .85), -80, -4, 180, 2, 0, 0)
+    fruit(mid, 1284, 204, RED, 1.95, 9)
+    for angle, c in [(-21, 'dd5742'), (-6, GOLD), (7, BLUE), (19, JADE)]:
+        pencil(mid, 769, 313, c, angle)
+    mid.box('ef8b54', 720, 265, 99, 113, 19)
+    mid.box('ffaf6c', 714, 261, 111, 24, 9)
+    star(mid, CREAM, 769, 328, 24, 5)
+    with p.at(993, 247, 1, -4):
+        p.box('bc5537', -135, -60, 270, 199, 54, 6)
+        p.box('f3a52d', -144, -76, 288, 196, 52, 5)
+        p.line('924f32', arc(0, -99, 41, 41, 176, 364), 24, 6)
+        p.line('e58342', arc(0, -102, 41, 41, 176, 364), 12, 2)
+        p.box('196970', -118, -106, 236, 252, 54, 6)
+        p.box('2e9591', -111, -101, 222, 236, 52, 4)
+        p.box('54baac', -105, -92, 210, 214, 45, 3)
+        p.line('1c7674', [(-86, 51), (-86, -23)] + arc(0, -23, 86, 51, 180, 360) + [(86, 51)], 6)
+        p.box('f9ca4e', 76, -26, 18, 34, 6, 3)
+        p.oval('fcedcd', 0, -17, 43, d=4)
+        p.oval('ee724c', 0, -17, 35, d=2)
+        star(p, 'ffde61', 0, -17, 30, 5, 8, 2)
+        p.box('d18032', -95, 39, 190, 84, 25, 4)
+        p.box('ffc647', -95, 35, 190, 79, 23, 3)
+        p.box('ffe081', -92, 36, 184, 35, 15, 3)
+        for dx in [-52, 52]:
+            p.box('ad5633', dx-10, 49, 20, 42, 7)
+            p.oval('ffe2a0', dx, 72, 5, d=1)
+    with p.at(836, 392, angle=-8):
+        p.box('f2b9be', -102, -19, 204, 38, 5)
+        for i in range(19):
+            x = -90+i*10
+            p.line('914968', [(x, -15), (x, 3 if i % 3 == 0 else -6)], 2, 0)
+    with p.at(1149, 363, angle=8):
+        p.box(CREAM, -41, -20, 82, 40, 7, 5)
+        p.box(BLUE, -11, -21, 52, 42, 6, 2)
+
+
 SCENES = {
+    'letters': (letters, '9ad6ef', 'fff3cd'),
+    'satchel': (satchel, 'f9d9ae', 'fff2d4'),
     'shop': (shop, 'ffebc6', 'fff4da'),
     'campus': (campus, 'b3e0ec', 'fff5ce'),
     'classroom': (classroom, 'f9e0b4', 'fff1d9'),
@@ -516,8 +626,8 @@ SCENES = {
 }
 
 
-def render(name, preview):
-    draw, sky, horizon = SCENES[name]
+def render(name, preview, scenes=SCENES):
+    draw, sky, horizon = scenes[name]
     layers = [Paper() for _ in range(3)]
     draw(*layers)
     if preview:

@@ -2,6 +2,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { homeSheetNumber } from '../src/runtime/home/home.ts';
 import { homeSheet, type HomeEntry, type HomeFrame } from '../src/ui/kid/home-panels.ts';
 import { HOME_SCENES, homeScene, homePlaceOf, sceneFit } from '../src/ui/kid/home-scene.ts';
 import { check, done } from './_check.ts';
@@ -50,12 +51,34 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
   const math = '数学五年级下册-人教版.pdf', kb = "英语-Kid's Box 2.pdf";
   const samples = [
     ['yuwen', '1 小蝌蚪找妈妈', 'pond'], ['yuwen', '乌鸦喝水', 'crow'], ['yuwen', '望庐山瀑布', 'falls'], ['yuwen', '雪地里的小画家', 'snow'],
+    ['yuwen', '要下雨了', 'rain'], ['yuwen', '8 静夜思', 'moon'], ['yuwen', '小池', 'lotus'], ['yuwen', '黄山奇石', 'peaks'],
+    ['yuwen', '曹冲称象', 'elephant'], ['yuwen', '鹿角和鹿腿', 'deer'], ['yuwen', '赵州桥', 'bridge'], ['yuwen', '海底世界', 'reef'],
+    ['shuxue', '1.百分数的意义', 'kitchen'], ['shuxue', '圆柱的体积', 'blocks'], ['shuxue', '用有序数对确定位置', 'map'],
+    ['shuxue', '速度、时间和路程', 'station'], ['shuxue', '单价、数量和总价', 'shop'], ['shuxue', '1.1～5的认识', 'digits'],
+    ['shuxue', '2.2、5、3的倍数', 'digits'], ['shuxue', '10000以内数的认识', 'digits'], ['shuxue', '可能性 整理和复习', 'sports'],
+    ['shuxue', '练习十八', 'sports', '数学四年级上册-人教版.pdf'], ['shuxue', '平移', 'geometry'], ['shuxue', '平均分', 'kitchen'],
     ['shuxue', '探索图形', 'blocks', math], ['shuxue', '1.分数的意义', 'kitchen'], ['shuxue', '3.圆的面积', 'geometry'], ['shuxue', '认识人民币', 'shop'],
     ['english', 'Unit 1 Hello again!', 'campus', kb], ['english', 'Unit 2 Back to school', 'classroom', kb],
   ];
   for (const [mark, lesson, name, file] of samples) check('课景 ' + lesson, homeScene(mark, lesson, file).name === name);
-  check('相似名、泛称异册及未知课不套景', ['1.百分数的意义', '圆柱的体积', '探索图形', 'toString'].every(title =>
-    homeScene('shuxue', title).name === 'math') && homeScene('english', 'Unit 1 Hello again!', '普通英语.pdf').name === 'sea');
+  check('相似名、泛称异册及未知课不套景', ['圆的面积估算', '数的认识', '探索图形', '整理和复习', '总复习', 'toString'].every(title =>
+    homeScene('shuxue', title).name === 'math') && homeScene('shuxue', '练习十八', '数学三年级下册-人教版.pdf').name === 'math' &&
+    homeScene('english', 'Unit 1 Hello again!', '普通英语.pdf', 3).name === 'sea' && homeScene('yuwen', '古诗二首').name === 'water');
+  const unit1 = 'Unit 1 Hello again!', unit2 = 'Unit 2 Back to school';
+  for (const [title, names] of [[unit1, 'campus campus letters letters letters campus'], [unit2, 'classroom classroom satchel classroom letters satchel']]) {
+    check('课内按页换景 ' + title, names.split(' ').every((name, i) => homeScene('english', title, kb, i + 1).name === name));
+  }
+  const tops = [0, 1200, 2540, 3900, 5100, 6280], view = [0, 2220, 1000, 2860];
+  const mark = { book: kb, lesson: unit1, entry: unit1 + '@9', ...homeSheetNumber(tops, 20, view) };
+  const live = homePlaceOf(kb, { thread: 'now', lesson: unit2, ...homeSheetNumber(tops, 20, [0, 6200, 1000, 6900]) }, mark);
+  check('书签按窗中央找页，当天续课只取自己的页序', homePlaceOf(kb, undefined, mark)?.sheet === 3 && live?.sheet === 6 &&
+    live.lesson === unit2 && !homePlaceOf(kb, { thread: 'now', lesson: unit1 }, mark)?.sheet &&
+    !homeSheetNumber(undefined, 0, view).sheet && !homeSheetNumber(tops, 20, null).sheet && !homeSheetNumber(tops, 20, [0, 0, 1000, 800]).sheet);
+  const look = { label: '字母', n: 1, box: [0, 5160, 1000, 5500] as [number, number, number, number] };
+  check('老师指向和卡片重进跟舞台用相同的窗', homeSheetNumber(tops, 20, view, look).sheet === 5 &&
+    homeSheetNumber(tops, 20, view, { ...look, card: { first: false, repeat: true } }).sheet === 3);
+  const gap = [0, 2400, 1000, 2660];
+  check('没裁页底时页缝按中线分给两页', homeSheetNumber(tops, 0, gap).sheet === 3 && homeSheetNumber(tops, 20, gap).sheet === 2);
   const last = { book: math, lesson: '探索图形', entry: '探索图形@49' };
   check('跨天只认本册，今天的目录或别的材料不借用书签', homePlaceOf(math, undefined, last) === last &&
     !homePlaceOf(kb, undefined, last) && !homePlaceOf(math, { thread: 'today' }, last) && !homePlaceOf(undefined, { thread: 'x', lesson: '乌鸦喝水' }));
@@ -64,9 +87,16 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
   const files = readdirSync(new URL('../assets/scenery/', import.meta.url)).map(f => f.replace('.webp', ''));
   check('景的图都在，没有多余的', [...new Set(ids)].sort().join() === files.sort().join(), JSON.stringify([ids, files]));
   // 近景错开得最多，挪到头也不露边
-  for (const [name, scene] of Object.entries(HOME_SCENES)) for (const [view, w, edge] of [[0, 1180, 462], [0, 1133, 370], [0, 1366, 577], [0, 844, 172], [1, 820, 620], [2, 390, 416]] as const) {
+  for (const [name, scene] of Object.entries(HOME_SCENES)) for (const [view, w, edge] of [[0, 1180, 462], [0, 1133, 370], [0, 1366, 577], [0, 844, 172], [2, 844, 156], [2, 568, 128], [1, 820, 620], [2, 390, 416]] as const) {
     const top = view === 2 && w < 600 ? 124 : 76;
     const fit = sceneFit(scene, w, edge, view, top);
+    if (scene.framed && edge < w * .26) {
+      // 矮横屏的主体不压页签，换边后也不被书挡住；透明图两侧在天空上淡出。
+      const left = fit.x + (820 - 96) * fit.s, right = fit.x + 1170 * fit.s;
+      if (!fit.compact || left < w * .34 || right > w * .64 || fit.y + 385 * fit.s > edge)
+        check('矮横屏完整露出主角 ' + name + ' ' + w, false, JSON.stringify(fit));
+      continue;
+    }
     if (scene.framed && (fit.y + 145 * fit.s < top - 4 || fit.y + 200 * fit.s > edge))
       check('景的主体能看见 ' + name + ' ' + w, false, JSON.stringify(fit));
     const gap = scene.layers.filter(l => l.x + l.w >= 1560).filter(l => fit.x + (l.x + l.w - l.c) * fit.s < w - 1 || (l.x === 0 && fit.x > 1));

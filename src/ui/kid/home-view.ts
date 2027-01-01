@@ -49,6 +49,7 @@ export const HOME_CSS = `
   .home-scene > * { position:absolute; max-width:none; opacity:0; transition:opacity .25s; pointer-events:none; will-change:transform; -webkit-user-drag:none; }
   .home-scene > div { overflow:hidden; }
   .home-scene > div img { position:absolute; left:0; top:0; width:900%; height:100%; max-width:none; }
+  .home-scene.compact > img { mask-image:linear-gradient(to right,transparent,#000 18%,#000 85%,transparent); }
   .home-scene.ready > * { opacity:1; }
   .home-scene.lesson { cursor:pointer; }
   .home-paper { position:absolute; z-index:1; left:0; right:0; background:var(--sheet); }
@@ -156,7 +157,7 @@ export const HOME_VIEW_JS = String.raw`
       paper.rail = h('div', { class: 'home-who' }, paper.who);
       paper.long.append(paper.rail);
     }
-    const place = homeBookPlace(page), scene = homeScene(t.mark, place?.lesson, place?.book);
+    const place = homeBookPlace(page), scene = homeScene(t.mark, place?.lesson, place?.book, place?.sheet);
     const previous = paper.scene.name;
     const dress = force => {
       paper.lesson = !PREVIEW && scene.lesson && scene.name === paper.scene.name ? place : null;
@@ -291,7 +292,8 @@ export const HOME_VIEW_JS = String.raw`
       HV.cam = from + (to - from) * w;
       HV.hop = w < 1 ? Math.abs(Math.sin(w * Math.PI * 4)) * (K.papers.get(K.front)?.sheet.av || 0) * .2 : 0;
       HV.turn = from + (to - from) * u * u * (3 - 2 * u);
-      if (k === 1) HV.walk = null;
+      // 换边没存上时，书架可能已经退回原侧。站定时和书架对齐。
+      if (k === 1) { HV.walk = null; HV.cam = HV.turn = homeRight(); }
       homePlace();
       if (k < 1) requestAnimationFrame(tick);
     };

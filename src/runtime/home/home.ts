@@ -1,9 +1,22 @@
 /** 首页进门时的册封面、续课预览和 activity 铺页方式。 */
-import type { Activity, ActivityBase, HomeTileId } from '../../schema/index.ts';
+import type { Activity, ActivityBase, HomeTileId, Lesson } from '../../schema/index.ts';
+import { BOOK_GAP } from '../../chalk/index.ts';
 
 export function buttonWorkbook(act: Pick<Activity, 'params'>, params: Readonly<Record<string, string>>): string | null {
   const p = act.params.find((x) => x.type === '练习册');
   return p ? params[p.name]?.trim() || p.default || null : null;
+}
+
+/** 窗中央在本课第几张纸上。相对课首计数，合订本换了封面页数也不会串页。 */
+export function homeSheetNumber(tops: readonly number[] | undefined, cut: number, view: readonly number[] | null, look?: Lesson['look']) {
+  // 进入课本的第一帧与 book-stage-pages 一致。普通「看」优先，已看过的卡片保留孩子上次的窗。
+  const box = look && (!look.card || !view) ? look.box : view;
+  if (!tops || !box || tops.length < 2) return {};
+  // 续课记录只有各页的起点。与 bookPageAt 一样，未裁页底时的页缝各归相邻页一半。
+  const middle = (box[1] + box[3]) / 2 + (cut > 0 ? 0 : BOOK_GAP / 2);
+  let sheet = 1;
+  while (sheet < tops.length && tops[sheet] <= middle) sheet++;
+  return sheet > 1 ? { sheet } : {};
 }
 
 export interface KidHomeLive {
@@ -12,6 +25,8 @@ export interface KidHomeLive {
   lesson?: string;
   /** 课本当前目录键，区分同名课和同页第二篇 */
   entry?: string;
+  /** 课内页序，从 1 起。第一页或未记下窗时省略。 */
+  sheet?: number;
 }
 
 export type KidHomeButton =

@@ -6,11 +6,11 @@ import { activityKey, canResume, resumableThreads } from '../resume.ts';
 import { previewOf } from '../journal/preview.ts';
 import { readLesson } from '../journal/lesson-store.ts';
 import { lessonPage } from '../../board/lesson.ts';
-import { BOOK_TOC } from '../../chalk/index.ts';
+import { BOOK_TOC, bookCut, bookSheets } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { activityFile, lectureActivity, listActivities } from '../activities.ts';
 import { lintActivity, resolveParams } from '../activity.ts';
-import { activityLook, type KidCover, type KidHomeButton, type KidHomeTile, type KidHomeLearned, type KidHomeLive } from './home.ts';
+import { activityLook, homeSheetNumber, type KidCover, type KidHomeButton, type KidHomeTile, type KidHomeLearned, type KidHomeLive } from './home.ts';
 import { readIndex } from '../journal/store.ts';
 import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
@@ -100,7 +100,11 @@ async function homeBookPlace(ws: Workspace, file: string, progress: boolean, boo
   clearTimeout(timer);
   if (!index) return {};
   const back = spot && (!spot.source || spot.source === index.sha256) ? bookLesson(index, spot.entry ?? spot.title) : null;
-  const last = back?.entry ? { book: file, lesson: back.title, entry: bookLessonKey(back.entry) } : null;
+  const cut = back && spot?.view ? bookCut(index.pages) : 0;
+  const last = back?.entry ? {
+    book: file, lesson: back.title, entry: bookLessonKey(back.entry),
+    ...(spot?.view && homeSheetNumber(bookSheets(back.pages, undefined, cut).map(s => s.top), cut, spot.view)),
+  } : null;
   let learned: KidHomeLearned | null = null;
   if (progress && canLearn(index)) {
     const at = learnedView(index, await readLearned(ws.root, index.sha256!).catch(() => ({ line: null })));
@@ -130,7 +134,9 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
       continue;
     }
     if (page?.kind === 'book') {
-      live.set(key, { thread, image: null, ...(page.title !== BOOK_TOC ? { lesson: page.title, entry: page.entry } : {}) });
+      live.set(key, { thread, image: null, ...(page.title !== BOOK_TOC ? {
+        lesson: page.title, entry: page.entry, ...homeSheetNumber(page.notebook?.tops, page.cut, lesson.view, lesson.look),
+      } : {}) });
       continue;
     }
     const pv = await previewOf(ws, tutor, date, thread);

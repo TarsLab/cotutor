@@ -32,7 +32,7 @@ export function homeSheet(entries: readonly HomeEntry[], frame: HomeFrame): Home
   const k = wide ? Math.max(.62, Math.min(1.25, W / 1180, H / 820)) : phone ? W / 390 : W / 820;
   const peek = flat ? 30 : HOME_PEEK;
   const [low, high, rise, inset, margin, share] = flat ? [.44, .4, 82, 160, 40, 0] : wide ? [.563, .532, 82, 160, 40, 0] :
-    phone ? [.493, .443, 86, 88, 14, .594] : [.525, .466, 118, 140, 28, .555];
+    phone ? [.493, .443, 86, Math.max(88, 82 / k), 14, .594] : [.525, .466, 118, 140, 28, .555];
   const gap = phone && !wide ? 12 : HOME_GAP;
   const cw = Math.min(W - (inset + margin) * k, wide ? 1120 * k : Infinity);
   const x0 = frame.side === 'left' ? inset * k + (W - (inset + margin) * k - cw) / 2 : W - inset * k - cw - (W - (inset + margin) * k - cw) / 2;
@@ -120,12 +120,19 @@ export function homeSheet(entries: readonly HomeEntry[], frame: HomeFrame): Home
   if (over > spare && !wide) { cells = lay(edge, floor - 8 * k, false, 1); over = bottom(cells) - floor; }
   if (over > 0 && over <= spare) { edge -= over; lift(cells, over); over = 0; }
   if (over > 0) {
-    edge = H * high;
+    // 小手机的两行页签和大书之间要看得见主角。给下面一排至少留一截。
+    const room = phone && !wide ? Math.min(floor - peek - 120, frame.top + .30 * W + rise * k) : 0;
+    edge = Math.max(H * high, room);
     cells = lay(edge, floor - HOME_GAP - peek, true);
     const cut = cells.some(({ rect }) => rect.y < floor - 24 && rect.y + rect.h > floor + 10);
     const next = Math.min(...cells.map(({ rect }) => rect.y).filter(y => y >= floor - 24));
     const by = next - (floor - peek);
-    if (!cut && by > 0 && by <= edge - frame.top - rise * k) { edge -= by; lift(cells, by); }
+    if (!cut && by > 0 && by <= edge - frame.top - rise * k) {
+      const down = floor + 12 - Math.max(...cells.map(({ rect }) => rect.y + rect.h).filter(y => y <= floor + 10));
+      const shift = edge - by < room && down < peek && cells[0].rect.y + cells[0].rect.h + down < floor ? -down : by;
+      edge -= shift;
+      lift(cells, shift);
+    }
   }
   for (const { rect } of cells) rect.x += frame.left;
   const end = bottom(cells);

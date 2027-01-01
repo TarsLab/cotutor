@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { homeSheet, type HomeEntry, type HomeFrame } from '../src/ui/kid/home-panels.ts';
-import { HOME_SCENES, homeScene, sceneFit } from '../src/ui/kid/home-scene.ts';
+import { HOME_SCENES, homeScene, homePlaceOf, sceneFit } from '../src/ui/kid/home-scene.ts';
 import { check, done } from './_check.ts';
 import { kidSend as liveSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
@@ -18,7 +18,7 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
     小课堂多: [...zh.slice(0, 2), entry('练习册', '常竖'), ...zh.slice(3), ...Array.from({ length: 12 }, (_, i) => entry('课' + i, '长横', '中', 'lecture'))],
   };
   const screens: [string, number, number, HomeFrame['kind']][] = [['横', 1180, 820, 'landscape'], ['横带地址栏', 1180, 746, 'landscape'], ['mini 横', 1133, 658, 'landscape'], ['大屏', 1366, 1024, 'landscape'],
-    ['竖', 820, 1180, 'portrait'], ['mini 竖', 744, 1047, 'portrait'], ['手机', 390, 844, 'phone'], ['小手机', 375, 667, 'phone'], ['手机横', 844, 390, 'phone']];
+    ['竖', 820, 1180, 'portrait'], ['mini 竖', 744, 1047, 'portrait'], ['手机', 390, 844, 'phone'], ['小手机', 375, 667, 'phone'], ['窄手机', 320, 568, 'phone'], ['手机横', 844, 390, 'phone']];
   for (const [screen, width, height, kind] of screens) {
     const frame = (side: HomeFrame['side'], notch = 0): HomeFrame => ({ width, height, kind, side, top: kind === 'phone' && height > width ? 124 : 76, foot: 52, left: notch, right: notch });
     const bad: string[] = [];
@@ -46,13 +46,29 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
 // 景：四科各有一张，课里画过的用那一课的，图都在包里
 {
   check('学科的景、没画过的学科和画过的课', homeScene('shuxue').name === 'math' && homeScene('english').name === 'sea' && homeScene(null).name === 'plain' &&
-    homeScene('yuwen', '小蝌蚪找妈妈').name === 'water' && homeScene('yuwen', '12 坐井观天').name === 'well' && homeScene('shuxue', '坐井观天').lesson === null);
+    homeScene('yuwen', '我是什么').name === 'water' && homeScene('yuwen', '12 坐井观天').name === 'well' && homeScene('shuxue', '坐井观天').lesson === null);
+  const math = '数学五年级下册-人教版.pdf', kb = "英语-Kid's Box 2.pdf";
+  const samples = [
+    ['yuwen', '1 小蝌蚪找妈妈', 'pond'], ['yuwen', '乌鸦喝水', 'crow'], ['yuwen', '望庐山瀑布', 'falls'], ['yuwen', '雪地里的小画家', 'snow'],
+    ['shuxue', '探索图形', 'blocks', math], ['shuxue', '1.分数的意义', 'kitchen'], ['shuxue', '3.圆的面积', 'geometry'], ['shuxue', '认识人民币', 'shop'],
+    ['english', 'Unit 1 Hello again!', 'campus', kb], ['english', 'Unit 2 Back to school', 'classroom', kb],
+  ];
+  for (const [mark, lesson, name, file] of samples) check('课景 ' + lesson, homeScene(mark, lesson, file).name === name);
+  check('相似名、泛称异册及未知课不套景', ['1.百分数的意义', '圆柱的体积', '探索图形', 'toString'].every(title =>
+    homeScene('shuxue', title).name === 'math') && homeScene('english', 'Unit 1 Hello again!', '普通英语.pdf').name === 'sea');
+  const last = { book: math, lesson: '探索图形', entry: '探索图形@49' };
+  check('跨天只认本册，今天的目录或别的材料不借用书签', homePlaceOf(math, undefined, last) === last &&
+    !homePlaceOf(kb, undefined, last) && !homePlaceOf(math, { thread: 'today' }, last) && !homePlaceOf(undefined, { thread: 'x', lesson: '乌鸦喝水' }));
+  check('续课优先并保留目录键', homePlaceOf(math, { thread: 'today', lesson: '1.分数的意义', entry: '1.分数的意义@50' }, last)?.entry === '1.分数的意义@50');
   const ids = Object.values(HOME_SCENES).flatMap(s => [...s.layers, ...(s.turn ? [s.turn] : [])].map(l => l.id));
   const files = readdirSync(new URL('../assets/scenery/', import.meta.url)).map(f => f.replace('.webp', ''));
   check('景的图都在，没有多余的', [...new Set(ids)].sort().join() === files.sort().join(), JSON.stringify([ids, files]));
   // 近景错开得最多，挪到头也不露边
   for (const [name, scene] of Object.entries(HOME_SCENES)) for (const [view, w, edge] of [[0, 1180, 462], [0, 1133, 370], [0, 1366, 577], [0, 844, 172], [1, 820, 620], [2, 390, 416]] as const) {
-    const fit = sceneFit(scene, w, edge, view);
+    const top = view === 2 && w < 600 ? 124 : 76;
+    const fit = sceneFit(scene, w, edge, view, top);
+    if (scene.framed && (fit.y + 145 * fit.s < top - 4 || fit.y + 200 * fit.s > edge))
+      check('景的主体能看见 ' + name + ' ' + w, false, JSON.stringify(fit));
     const gap = scene.layers.filter(l => l.x + l.w >= 1560).filter(l => fit.x + (l.x + l.w - l.c) * fit.s < w - 1 || (l.x === 0 && fit.x > 1));
     if (gap.length) check('景铺满 ' + name + ' ' + w, false, gap.map(l => l.id).join());
   }

@@ -10,6 +10,8 @@ export interface KidHomeLive {
   thread: string;
   image: string | null;
   lesson?: string;
+  /** 课本当前目录键，区分同名课和同页第二篇 */
+  entry?: string;
 }
 
 export type KidHomeButton =

@@ -310,6 +310,9 @@ const ix = bookIndexOf();
   const toBack = await ctx.runner.boardEvent(T, date, { k: 'open', thread, base, title: '目录' });
   const lBack = ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson }).lesson;
   check('一课里按「目录」:翻回目录,窗停在刚才那一课那一行', toBack?.say === null && lBack.at === '语文一年级下册.pdf#目录' && JSON.stringify(lBack.view) === JSON.stringify(fish?.box), JSON.stringify([toBack, lBack.at, lBack.view]));
+  const homeBookPage = async () => ((await route('GET', '/api/kid/home', ctx)).json as typeof h).pages.find(c => c.tutor === T);
+  const directory = await homeBookPage();
+  check('今天停在目录时不带另一课的书签', !directory?.last && directory?.tiles.find(x => x.id === 'textbook')?.live?.thread === thread);
   const tocId = '语文一年级下册.pdf#目录';
   const wrong = await Promise.all([
     ctx.runner.boardEvent(T, date, { k: 'open', thread, base: tocId, title: '目录' }),
@@ -338,6 +341,10 @@ const ix = bookIndexOf();
   const homeNow = (await route('GET', '/api/kid/home', ctx)).json as import('../src/app/http/app.ts').KidHome;
   const live = homeNow.pages.find((c) => c.tutor === T)?.tiles?.find((x) => x.id === 'textbook')?.live;
   check('首页课本方砖带停留的课名', live?.thread === thread && live.lesson === '古诗两首', JSON.stringify(live));
+  now = new Date(now.getTime() + 86_400_000);
+  const tomorrow = await homeBookPage();
+  check('隔天不续话题，首页仍能按本册目录找到昨天最后翻到的篇目', !tomorrow?.tiles.find(x => x.id === 'textbook')?.live &&
+    tomorrow?.last?.book === '语文一年级下册.pdf' && tomorrow.last.lesson === '古诗两首' && tomorrow.last.entry === live?.entry && !!live?.entry, JSON.stringify(tomorrow?.last));
   now = new Date(2026, 10, 14, 10, 9);
   const fifth = await kidSend(ctx, T, { text: '这一课讲什么', thread });
   await wait();

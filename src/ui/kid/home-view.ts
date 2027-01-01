@@ -156,10 +156,15 @@ export const HOME_VIEW_JS = String.raw`
       paper.rail = h('div', { class: 'home-who' }, paper.who);
       paper.long.append(paper.rail);
     }
-    const next = homeNext(page), scene = homeScene(t.mark, next?.live?.lesson || page.learned?.line?.title);
-    if (paper.scene.name !== scene.name) { paper.scene.set(scene.name); if (paper.size) homeFit(paper); }
-    paper.lesson = scene.lesson && next?.live ? scene.lesson : null;
-    paper.scene.el.classList.toggle('lesson', Boolean(paper.lesson));
+    const place = homeBookPlace(page), scene = homeScene(t.mark, place?.lesson, place?.book);
+    const previous = paper.scene.name;
+    const dress = force => {
+      paper.lesson = !PREVIEW && scene.lesson && scene.name === paper.scene.name ? place : null;
+      paper.scene.el.classList.toggle('lesson', Boolean(paper.lesson));
+      if (paper.size && (force || previous !== paper.scene.name)) homeFit(paper);
+    };
+    paper.scene.set(scene.name, scene.fallback, () => { dress(true); homePlace(); if (!S.tutor && t.name === K.front) pageTheme(true); });
+    dress();
     const sig = JSON.stringify([t.avatar, t.display, t.subject, t.color]);
     if (paper.who.dataset.sig !== sig) {
       paper.who.dataset.sig = sig;
@@ -169,7 +174,7 @@ export const HOME_VIEW_JS = String.raw`
   };
   const homeFit = paper => {
     const { width, height, kind, top } = paper.size, { edge, av } = paper.sheet, el = paper.rail;
-    paper.scene.size(width, height, edge, homeView(), kind === 'phone' && height > width ? 78 : 0);
+    paper.scene.size(width, height, edge, homeView(), kind === 'phone' && height > width ? 78 : 0, top);
     paper.fitted = paper.sheet;
     el.style.setProperty('--av', av + 'px'); el.style.setProperty('--stop', top + 'px'); el.style.setProperty('--mid', (height - av) / 2 + 'px');
   };
@@ -205,16 +210,21 @@ export const HOME_VIEW_JS = String.raw`
     const all = [...page.tiles.map(b => ({ ...b, key: 'tile/' + b.id })), ...page.buttons.map(b => ({ ...b, key: 'button/' + b.id }))];
     return all.find(b => b.live && homeBook(b)) || all.find(b => homeBook(b) && b.key.startsWith('tile/')) || all.find(b => b.live) || null;
   };
+  const homeBookPlace = (page, next = homeNext(page)) =>
+    next && homeBook(next) ? homePlaceOf(next.cover.book, next.live, page.last) : null;
   const homeFront = () => homeTutorsOf(S.home).find(x => x.t.name === K.front);
   const homeCard = () => {
     const at = homeFront(), next = at && homeNext(at.page), card = next && K.papers.get(K.front).cards.get(next.key);
     return card && !card.inert ? card : null;
   };
   const homeLine = ({ t, page }) => {
-    const next = homeNext(page), at = page.learned?.line, short = s => s && [...s].length <= 12 ? s : '';
+    const next = homeNext(page), place = homeBookPlace(page, next);
     if (!hasTeacher(t)) return next && homeBook(next) ? HOME_SAYS.solo : HOME_SAYS.ask;
-    return short(next?.live?.lesson && HOME_SAYS.last + next.live.lesson) || short(at?.title && HOME_SAYS.at + at.title) ||
-      short(at?.printed && HOME_SAYS.page[0] + at.printed + HOME_SAYS.page[1]) || HOME_SAYS.new;
+    const lesson = place?.lesson || next?.live?.lesson;
+    if (!lesson) return HOME_SAYS.new;
+    // 英文单元号已能对上目录。长标题留在书上，气泡里不借用另一课的进度。
+    const short = lesson.match(/^Unit \d+\b/)?.[0] || lesson;
+    return [...short].length <= 8 ? HOME_SAYS.last + short : HOME_SAYS.new;
   };
   const homeBubble = open => {
     const box = $('#home-bubble'), at = open && !S.offline && !PREVIEW && homeFront();
@@ -289,12 +299,13 @@ export const HOME_VIEW_JS = String.raw`
     homePlace();
     requestAnimationFrame(tick);
   };
-  /** 画过的那一课，点景就进课，打开就放那一课的动画 */
+  /** 点景和点课本走同一扇门。只有《坐井观天》原有的点景播放，绑定当次话题和篇目。 */
   const homeSceneTap = n => {
-    if (PREVIEW || n !== K.front || !K.papers.get(n)?.lesson) return;
+    const paper = K.papers.get(n), place = paper?.lesson;
+    if (PREVIEW || S.offline || S.tutor || n !== K.front || !place) return;
     const card = homeCard();
     if (!card) return;
     card.click();
-    motionHome = true;
+    if (paper.scene.name === 'well' && place.thread && place.entry && S.tutor?.name === n) motionHome = place;
   };
 `;

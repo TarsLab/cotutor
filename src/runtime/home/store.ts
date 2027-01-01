@@ -1,7 +1,7 @@
 /** 按老师、activity 和材料列出孩子能打开的册和小课堂。进门时重新校验归属和可用性。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BUNDLE_ID_RE, HOME_TILES, canonicalSubject, learnedView, learnedWhy, tutorTiles, type Workspace, type Activity, type ActivityRun, type HomeVia, type MessageVia } from '../../schema/index.ts';
+import { BUNDLE_ID_RE, HOME_TILES, bookLessonKey, canonicalSubject, canLearn, learnedView, learnedWhy, tutorTiles, type Workspace, type Activity, type ActivityRun, type HomeVia, type MessageVia } from '../../schema/index.ts';
 import { activityKey, canResume, resumableThreads } from '../resume.ts';
 import { previewOf } from '../journal/preview.ts';
 import { readLesson } from '../journal/lesson-store.ts';
@@ -18,7 +18,9 @@ import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover, shelfCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
-import { learnedBook } from '../learned.ts';
+import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { bookLesson } from '../../board/lesson-fit.ts';
+import { lastSpot } from '../journal/book-last.ts';
 import { readLearned } from '../../memory/learned.ts';
 import { recentCourses } from '../../memory/courseware.ts';
 import { courseAt } from '../courseware.ts';
@@ -87,14 +89,24 @@ async function openableActivity(ws: Workspace, tutor: string, name: string, now:
 
 /** 新放的一册头一回要拆整册 PDF，首页不等它，拆完的下一轮再出方砖 */
 const LEARNED_WAIT = 400;
-async function learnedTile(ws: Workspace, tutor: string, now: Date): Promise<KidHomeLearned | null> {
+// 「学到这儿」是学校进度。另取本册上次翻到的篇目，查目录的方式和 lessonOpen 一致。
+// 只查在学册，和进度合用一次索引。今天能续的话题（包括停在目录的）优先于这枚书签。
+async function homeBookPlace(ws: Workspace, file: string, progress: boolean, bookmark: boolean) {
+  const spot = bookmark ? await lastSpot(ws, file) : null;
+  if (!progress && !spot) return {};
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>(done => { timer = setTimeout(done, LEARNED_WAIT, null); });
-  const book = await Promise.race([learnedBook(ws, tutor, now), late]);
+  const index = await Promise.race([bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), file).catch(() => null), late]);
   clearTimeout(timer);
-  if (!book) return null;
-  const at = learnedView(book.index, await readLearned(ws.root, book.index.sha256!).catch(() => ({ line: null })));
-  return { line: at && { title: at.title, what: at.what, printed: at.printed, why: learnedWhy(at) } };
+  if (!index) return {};
+  const back = spot && (!spot.source || spot.source === index.sha256) ? bookLesson(index, spot.entry ?? spot.title) : null;
+  const last = back?.entry ? { book: file, lesson: back.title, entry: bookLessonKey(back.entry) } : null;
+  let learned: KidHomeLearned | null = null;
+  if (progress && canLearn(index)) {
+    const at = learnedView(index, await readLearned(ws.root, index.sha256!).catch(() => ({ line: null })));
+    learned = { line: at && { title: at.title, what: at.what, printed: at.printed, why: learnedWhy(at) } };
+  }
+  return { ...(last ? { last } : {}), ...(learned ? { learned } : {}) };
 }
 
 type HomeEntry = Extract<KidHomeButton, { kind: 'start' }> | KidHomeTile;
@@ -118,7 +130,7 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
       continue;
     }
     if (page?.kind === 'book') {
-      live.set(key, { thread, image: null, ...(page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
+      live.set(key, { thread, image: null, ...(page.title !== BOOK_TOC ? { lesson: page.title, entry: page.entry } : {}) });
       continue;
     }
     const pv = await previewOf(ws, tutor, date, thread);
@@ -288,9 +300,11 @@ export async function kidHomeView(ws: Workspace, now: Date, preview = true) {
   for (const tutor of tutorOrder(ws)) {
     const t = ws.config.tutors[tutor];
     if (!t.enabled || t.hidden) continue;
-    const { buttons, tiles, album } = await tutorEntries(ws, tutor, now, books, lessons, preview, shelf(tutor));
-    const learned = preview && tutorTiles(t).includes('learned') ? await learnedTile(ws, tutor, now) : null;
-    pages.push({ tutor, buttons, tiles, ...(album ? { album } : {}), ...(learned ? { learned } : {}) });
+    const booksOf = shelf(tutor);
+    const { buttons, tiles, album } = await tutorEntries(ws, tutor, now, books, lessons, preview, booksOf);
+    const bookmark = tiles.some(b => b.cover?.kind === 'book') && ![...tiles, ...buttons].some(b => b.base === 'textbook' && 'live' in b && b.live);
+    const place = preview && booksOf.active ? await homeBookPlace(ws, booksOf.active, tutorTiles(t).includes('learned'), bookmark) : {};
+    pages.push({ tutor, buttons, tiles, ...(album ? { album } : {}), ...place });
   }
   return pages;
 }

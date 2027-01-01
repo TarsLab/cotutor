@@ -47,35 +47,66 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-learned { position: absolute; left: 60px; width: 940px; height: calc(4px * var(--inv, 1)); margin-top: calc(-2px * var(--inv, 1)); border-radius: calc(2px * var(--inv, 1)) 0 0 calc(2px * var(--inv, 1)); background: #d8453b; pointer-events: none; }
 .bk-learned span { position: absolute; right: 0; top: calc(-14px * var(--inv, 1)); height: calc(32px * var(--inv, 1)); padding: 0 calc(9px * var(--inv, 1)) 0 calc(11px * var(--inv, 1)); display: flex; align-items: center; border-radius: calc(10px * var(--inv, 1)) 0 0 calc(10px * var(--inv, 1)); background: #d8453b; color: #ffffff; font-size: calc(14px * var(--inv, 1)); font-weight: 650; white-space: nowrap; }
 @media (max-width: 599px) { .bk-learned span { top: calc(-7px * var(--inv, 1)); width: calc(18px * var(--inv, 1)); height: calc(18px * var(--inv, 1)); padding: 0; font-size: 0; border-radius: calc(7px * var(--inv, 1)) 0 0 calc(7px * var(--inv, 1)); } }
+/* 只给照片画布外面放纸边。叠层不进入照片上的题、手写区或窗图。 */
+.bk-board[data-page-kind=photo] { background:var(--ctl-desk); }
+.bk-board[data-page-kind=photo] canvas.bk-page { box-shadow:0 0 0 4px var(--ctl-paper),0 7px 0 #d6c7a8,0 10px 16px #67472d25; }
 /* 作业本:天与周的分割线(在照片之间空出来的那一截里,场景坐标);字在手机上缩得太小就照 --inv(窗的倍数的倒数,book.tsx 的 apply 设)放大 */
 .bk-div { position: absolute; left: 0; width: 1000px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
-.bk-div .wk { flex: 1; max-height: 80px; margin: 14px 0 8px; background: #dcd5c6; display: flex; align-items: center; justify-content: center; }
-.bk-div .wk span { font-family: 'Songti SC', STSong, serif; font-size: max(19px, calc(13px * var(--inv, 1))); letter-spacing: 2px; color: #4f4b45; white-space: nowrap; }
+.bk-div .wk { flex: 1; max-height: 80px; margin: 15px 0 6px; display: flex; align-items: center; justify-content: center; }
+.bk-div .wk::before,.bk-div .wk::after { content:""; flex:1; border-top:2px dashed #bcb397; margin:0 18px; }
+.bk-div .wk span {
+  padding:2px 26px; border-radius:4px; background:var(--ctl-cream); color:#66502c; box-shadow:0 3px 0 #cfb572,0 6px 8px #68452821;
+  font:600 max(18px,calc(13px * var(--inv,1)))/1.4 -apple-system,"PingFang SC",sans-serif; letter-spacing:2px; white-space:nowrap;
+}
 .bk-div .dy { height: 76px; flex: none; display: flex; align-items: center; justify-content: center; gap: 18px; }
 .bk-div .dy i { width: 100px; height: 1px; background: #b8b0a0; }
 .bk-skip .dy { height: 64px; padding: 0 28px; }
 .bk-skip .dy i { flex: 1; height: 0; border-top: 2px dashed #b8b0a0; }
 .bk-div .dy span { font-family: 'Kaiti SC', STKaiti, KaiTi, serif; font-size: max(24px, calc(15px * var(--inv, 1))); letter-spacing: 4px; color: #2b2b2b; white-space: nowrap; }
+.bk-div:not(.bk-skip) .dy i { width:40px; background:#85a698; height:3px; border-radius:2px; }
+.bk-div:not(.bk-skip) .dy span { color:var(--ctl-pine); font-weight:600; }
+/* 竖持手机时首张纸几乎贴顶。日期靠右，避开左上角的「今天」「目录」，书页坐标不动。 */
+@media (max-width:680px) {
+  .bk-div .wk::after { display:none; }
+  .bk-div .wk { margin-right:22px; }
+  .bk-div .wk span { padding:2px 14px; font-size:clamp(20px,calc(12px * var(--inv,1)),30px); letter-spacing:0; }
+  .bk-div:not(.bk-skip) .dy { justify-content:flex-end; padding-right:32px; }
+}
 /* 字卡纸头及重问时原卡的短暂提亮，位置由课状态给出。 */
-.bk-card-header { position:absolute; left:16px; width:968px; height:56px; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e8e1d5; color:#302e29; font:22px 'Kaiti SC',STKaiti,KaiTi,serif; }
-.bk-card-header button { padding:6px 12px; border:0; background:transparent; color:#8c3c50; font:18px sans-serif; cursor:pointer; }
+.bk-card-header { position:absolute; left:16px; width:968px; height:56px; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid var(--ctl-rule); color:var(--ctl-ink); font:22px 'Kaiti SC',STKaiti,KaiTi,serif; }
+.bk-card-header button { padding:6px 16px; border:0; border-radius:14px; background:var(--ctl-paper); color:var(--ctl-pine); box-shadow:var(--ctl-stack); font:600 18px sans-serif; cursor:pointer; }
 .bk-card-header button + button { margin-left:14px; }
 .bk-pinyin-card { position:absolute; pointer-events:none; }
 .bk-pinyin-card.again { animation:bk-card-again 1.25s ease-out; }
 @keyframes bk-card-again { from { background-color:#f5dfaf; } to { background-color:transparent; } }
 /* 作业本末页拍照区。手机上按 --inv 放大按钮。 */
-.bk-blank { position: absolute; left: 0; width: 1000px; height: var(--bk-capture-h); background: #fffdf8; box-shadow: 0 1px 6px rgba(0, 0, 0, .10); display: flex; justify-content: center; }
-.bk-blank .in { margin-top: 64px; display: flex; flex-direction: column; align-items: center; gap: 16px; transform-origin: top center; transform: scale(max(1, calc(var(--inv, 1) * .9))); color: #2b2b2b; }
-.bk-blank .in > svg { width: 60px; height: 60px; color: var(--bk-c, #2c6bd6); stroke-width: 1.6; }
-.bk-blank b { font-family: 'Kaiti SC', STKaiti, KaiTi, serif; font-size: 32px; font-weight: 400; letter-spacing: 4px; }
-.bk-blank small { font-size: 16px; color: #6b6455; }
+.bk-blank { position: absolute; left: 0; width: 1000px; height: var(--bk-capture-h); background: var(--ctl-paper); box-shadow: var(--ctl-edge),0 -2px 5px #69503318; display: flex; justify-content: center; }
+/* 装订眼和页边只印在预留的首拍白纸上。按钮仍按原来的视窗倍率和纸面坐标定位。 */
+.bk-blank:not(.bk-more)::before {
+  content:""; pointer-events:none; position:absolute; inset:0;
+  background:radial-gradient(circle at center,#d2c3a5 5px,#f1eadb 6px 8px,transparent 9px) center 12px/64px 20px repeat-x,
+    linear-gradient(90deg,transparent 7%,#eeb1a75e 7% 7.2%,transparent 7.2%),
+    repeating-linear-gradient(transparent 0 48px,#bad3c644 48px 50px);
+  mask-image:linear-gradient(90deg,#000 0 12%,transparent 29% 71%,#000 88%),linear-gradient(#000 0 32px,transparent 45px);
+}
+.bk-blank .in { margin-top: 52px; display: flex; flex-direction: column; align-items: center; gap: 16px; transform-origin: top center; transform: scale(max(1, calc(var(--inv, 1) * .9))); color: var(--ctl-ink); }
+.bk-blank .in > svg { width: 162px; height: 74px; color: var(--bk-c,var(--ctl-pine)); filter:drop-shadow(1px 3px 3px #60412529); }
+.bk-blank b { font-family: 'Kaiti SC', STKaiti, KaiTi, serif; font-size: 32px; font-weight: 600; letter-spacing: 3px; }
+.bk-blank small { font-size: 16px; color: #526561; text-align:center; }
 .bk-blank .go { display: flex; gap: 14px; margin-top: 8px; }
 .bk-blank .go span { display: flex; align-items: center; gap: 8px; height: 56px; box-sizing: border-box; padding: 0 28px 0 22px; border-radius: 28px; font-size: 19px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .bk-blank .go svg { width: 22px; height: 22px; }
-.bk-blank .go .cam { background: var(--bk-c, #2c6bd6); color: #ffffff; }
-.bk-blank .go .alb { border: 2px solid var(--bk-c, #2c6bd6); color: var(--bk-c, #2c6bd6); background: #ffffff; }
+.bk-blank .go .cam { background: var(--bk-c,var(--ctl-pine)); color: white; box-shadow: var(--ctl-key); }
+.bk-blank .go .alb { color:var(--ctl-pine); background:var(--ctl-mint); box-shadow:var(--ctl-stack); }
+@media (max-height:480px) {
+  .bk-blank:not(.bk-more) .in { margin-top:28px; gap:8px; }
+  .bk-blank:not(.bk-more) .in > svg { width:110px; height:50px; }
+  .bk-blank:not(.bk-more) b { font-size:24px; }
+  .bk-blank:not(.bk-more) .go { margin-top:4px; }
+  .bk-blank:not(.bk-more) .go span { height:46px; }
+}
 /* 作业本续拍区的间隙、标题和按钮都按屏幕像素排。放大照片后左右拖，按钮仍在窗中间，下面给老师的字幕留位置。 */
-.bk-more { box-shadow: none; background: linear-gradient(transparent calc(12px * var(--inv)), #fffdf8 0); }
+.bk-more { box-shadow: none; background: linear-gradient(transparent calc(12px * var(--inv)), var(--ctl-paper) 0); }
 .bk-more .in { position: absolute; left: var(--bk-capture-x); top: 43%; width: max-content; margin: 0; gap: 16px; transform-origin: center; transform: translate(-50%, -50%) scale(var(--inv)); }
 .bk-more .in > svg { display: none; }
 .bk-more .go { margin-top: 0; }

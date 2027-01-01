@@ -258,27 +258,41 @@ ${faviconLinks()}
   #stage.cv.bp.bk.book-cell #cv-cap { top:calc(env(safe-area-inset-top) + 68px); bottom:auto; }
   #stage.bp.bk.book-cell #cv-type { display:none !important; }
 ${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back, #ln-back)')}
-  /* 作业本的目录:一张纸,一周一排(老的在上),周的那一行写日子;一天一张竖的小卡(那天第一张的缩图,多张的叠一张),卡下写星期几;窗停在的那一天描学科色 */
-  #hwk { position:fixed; inset:0; z-index:40; background:#fffdf8; display:none; flex-direction:column; }
+  /* 作业本目录一周一排，缩图沿用整页比例。当前那天夹上书签，多张照片叠放。 */
+  #hwk { position:fixed; inset:0; z-index:40; display:none; flex-direction:column; background:var(--ctl-desk); color:var(--ctl-ink); }
   #hwk.on { display:flex; }
-  #hwk .hd { display:flex; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 12px) 16px 12px; font-size:18px; }
-  #hwk-x { width:44px; height:44px; border:0; border-radius:50%; background:#0000000a; display:grid; place-items:center; cursor:pointer; }
-  #hwk .ls { flex:1; overflow:auto; width:100%; max-width:920px; margin:0 auto; box-sizing:border-box; padding:4px 20px calc(env(safe-area-inset-bottom) + 28px); display:flex; flex-direction:column; gap:22px; }
-  #hwk section { display:flex; flex-direction:column; gap:10px; }
-  #hwk h4 { margin:0; display:flex; align-items:center; gap:14px; font:400 17px 'Songti SC', STSong, serif; letter-spacing:1px; color:#4f4b45; }
-  #hwk h4::after { content:''; flex:1; height:1px; background:#d9d2c3; }
+  #hwk .hd { display:flex; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 12px) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left)); font-size:18px; }
+  #hwk .hd b, #hwk-x { display:flex; justify-content:center; align-items:center; height:44px; border:0; background:var(--ctl-paper); box-shadow:var(--ctl-stack); color:var(--ctl-ink); }
+  #hwk .hd b { padding:0 18px 0 12px; border-radius:5px 16px 16px 5px; border-left:7px solid var(--bk); }
+  #hwk-x { width:44px; border-radius:50%; cursor:pointer; }
+  #hwk .ls { flex:1; overflow:auto; width:100%; max-width:920px; margin:0 auto; box-sizing:border-box;
+    padding:6px max(20px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) max(20px,env(safe-area-inset-left)); display:flex; flex-direction:column; gap:22px; }
+  #hwk section { display:flex; flex-direction:column; gap:14px; }
+  #hwk h4 { margin:0; display:flex; align-items:center; gap:14px; font-size:16px; font-weight:600; letter-spacing:1px; color:#66502c; }
+  #hwk h4 span { padding:4px 14px; background:var(--ctl-cream); border-radius:4px; box-shadow:0 2px 0 #cfb572,0 4px 6px #6845281f; }
+  #hwk h4::after { content:''; flex:1; border-top:1px dashed #bcb397; }
   #hwk .row { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:18px; }
-  #hwk .c { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0 8px; border:0; border-radius:14px; background:none; font:inherit; color:var(--ink); cursor:pointer; }
-  #hwk .c:active { background:#0000000a; }
-  #hwk .c.cur { background:color-mix(in srgb, var(--bk) 8%, #fff); box-shadow:inset 0 0 0 2.5px var(--bk); }
+  #hwk .c { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; padding:13px 0 10px; border:0; border-radius:10px;
+    background:var(--ctl-paper); box-shadow:var(--ctl-edge); font:inherit; color:var(--ctl-ink); cursor:pointer; }
+  #hwk .c:active, #hwk-x:active { translate:0 2px; }
+  #hwk .c.cur { background:color-mix(in srgb,var(--bk) 6%,var(--ctl-paper)); box-shadow:inset 0 0 0 2.5px var(--bk),var(--ctl-edge); }
+  #hwk .c.cur::after { content:""; pointer-events:none; position:absolute; right:12%; top:-3px; width:clamp(14px,2vw,20px); height:clamp(25px,4vw,40px);
+    background:linear-gradient(90deg,#0001 5%,#fff3 10%,transparent 95%),var(--bk); clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%); }
   #hwk .th { position:relative; width:78%; aspect-ratio:3 / 4; }
-  #hwk .th img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:top; background:#f6f3ea; border:1px solid #e3ddd0; border-radius:4px; box-shadow:0 2px 6px #46371e1a; }
-  #hwk .th .glyph { position:absolute; inset:0; display:grid; place-items:center; border:1px solid #b6c9bd; border-radius:4px; background:#fffdf8; font:36px 'Kaiti SC',STKaiti,KaiTi,serif; }
-  #hwk .c.many .th::before { content:''; position:absolute; inset:0; background:#f1eee5; border:1px solid #e3ddd0; border-radius:4px; transform:translate(6px, -3px) rotate(4deg); }
-  #hwk .c.none .th > span { position:absolute; inset:0; display:grid; place-items:center; border:2px dashed color-mix(in srgb, var(--bk) 45%, #fff); border-radius:6px; background:color-mix(in srgb, var(--bk) 4%, #fff); font-size:14px; color:var(--bk); }
-  #hwk .c b { font-family:'Kaiti SC', STKaiti, KaiTi, serif; font-size:26px; font-weight:400; letter-spacing:3px; line-height:1.2; }
-  #hwk .c.cur b { color:var(--bk); }
-  @media (max-width:600px) { #hwk .row { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; } #hwk .c b { font-size:20px; letter-spacing:2px; } }
+  #hwk .th > * { position:absolute; inset:0; width:100%; height:100%; box-sizing:border-box; border:1px solid #e3ddd0; border-radius:4px; }
+  #hwk .th img { object-fit:cover; object-position:top; background:#f6f3ea; box-shadow:0 2px 4px #46371e1a; }
+  #hwk .th > span { display:grid; place-items:center; }
+  #hwk .th .glyph { border-color:var(--ctl-rule); background:linear-gradient(var(--ctl-mint),var(--ctl-mint)) center/1px 100% no-repeat,
+    linear-gradient(var(--ctl-mint),var(--ctl-mint)) center/100% 1px no-repeat,var(--ctl-paper); font:36px 'Kaiti SC',STKaiti,KaiTi,serif; }
+  #hwk .c.many .th::before { content:''; position:absolute; inset:0; background:#f1eee5; border:1px solid #d3cbb9; border-radius:4px; transform:translate(4px,-3px) rotate(4deg); }
+  #hwk .c.none .th > span { border:2px dashed color-mix(in srgb, var(--bk) 45%, #fff); border-radius:6px; background:color-mix(in srgb, var(--bk) 4%, #fff); font-size:14px; color:var(--bk); }
+  #hwk .c b { font-family:'Kaiti SC', STKaiti, KaiTi, serif; font-size:23px; font-weight:500; letter-spacing:2px; line-height:1.2; }
+  #hwk .c.cur b { color:var(--bk); font-weight:700; }
+  @media (max-width:600px) {
+    #hwk .row { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px 10px; }
+    #hwk .c b { font-size:19px; letter-spacing:1px; }
+    #hwk h4 { font-size:14px; }
+  }
   /* 作业本的顶栏:窗停在哪一天(星期几加小字日子);没有拍照、相册(在最后那张白纸上) */
   #st-ttl small { margin-left:6px; font-size:13px; font-weight:500; color:var(--dim); }
   #stage.bp.bk.hw #st-nav.on { flex:none; }
@@ -307,27 +321,27 @@ __BRAND_CSS__
   body.pending #go { pointer-events:none; }
   #sheet { position:absolute; inset:0; display:none; z-index:30; }
   #sheet.on { display:block; }
-  #sheet .dimmer { position:absolute; inset:0; background:#00000033; }
-  #sheet .panel { position:absolute; left:0; right:0; bottom:0; background:var(--card); border-radius:22px 22px 0 0; padding:18px 20px calc(env(safe-area-inset-bottom) + 24px); display:flex; flex-direction:column; gap:14px; }
-  #sheet .grab { width:40px; height:4px; border-radius:2px; background:var(--line); align-self:center; }
+  #sheet .dimmer { position:absolute; inset:0; background:#42362850; }
+  #sheet .panel { position:absolute; left:0; right:0; bottom:0; background:var(--ctl-paper); color:var(--ctl-ink); box-shadow:0 -10px 30px #4b361525; border-radius:22px 22px 0 0; padding:18px 20px calc(env(safe-area-inset-bottom) + 24px); display:flex; flex-direction:column; gap:14px; }
+  #sheet .grab { width:40px; height:4px; border-radius:2px; background:var(--ctl-rule); align-self:center; }
   #sheet .opts { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:12px; }
   #sheet .opts > [hidden] { display:none; }
-  #sheet label, #sheet .opts button { display:flex; flex-direction:column; align-items:center; gap:8px; padding:18px 0; border-radius:16px; background:var(--paper); font-size:15px; font-weight:600; }
+  #sheet label, #sheet .opts button { display:flex; flex-direction:column; align-items:center; gap:8px; padding:18px 0; border-radius:16px; background:var(--ctl-mint); color:var(--ctl-pine); box-shadow:var(--ctl-stack); font-size:15px; font-weight:600; }
   #sheet .opts button { border:0; color:inherit; font-family:inherit; line-height:inherit; }
   input[type=file] { display:none; }
   /* 发照片屏:看一眼、裁剪 / 圈画 / 转 90°、配一句话,再发 */
-  #ps { position:absolute; inset:0; z-index:40; background:#1d1c1a; color:#fff; display:none; flex-direction:column; }
+  #ps { position:absolute; inset:0; z-index:40; background:var(--ctl-desk); color:var(--ctl-ink); display:none; flex-direction:column; }
   #ps.on { display:flex; }
   /* 发给谁:头像和名字;「发给」按钮用这位老师的颜色,和拍照听写拍完的「开始听写」分得开 */
   #ps-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:calc(env(safe-area-inset-top) + 12px) 16px 0; }
-  #ps-to { display:inline-flex; align-items:center; gap:10px; height:50px; padding:0 18px 0 6px; border-radius:25px; background:#ffffff14; border:1px solid #ffffff26; font-size:17px; }
+  #ps-to { display:inline-flex; align-items:center; gap:10px; height:50px; padding:0 18px 0 6px; border-radius:25px; background:var(--ctl-paper); box-shadow:var(--ctl-stack); font-size:17px; }
   #ps-to:empty { display:none; }
-  #ps-to small { font-size:17px; color:#ffffffb3; }
+  #ps-to small { font-size:17px; color:#526561; }
   #ps-to .av { width:38px; height:38px; font-size:18px; }
   #ps-to .av .ring circle { stroke-width:8; }
-  #ps-answers { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; border-radius:23px; background:#ffffff1f; font-size:16px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  #ps-answers { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; border-radius:23px; background:var(--ctl-paper); box-shadow:var(--ctl-stack); font-size:16px; font-weight:600; cursor:pointer; white-space:nowrap; }
   #ps-answers[hidden] { display:none; }
-  #ps-answers:has(:checked) { background:#fff; color:#1d1c1a; }
+  #ps-answers:has(:checked) { background:var(--ctl-cream); color:var(--ctl-ink); }
   #ps-direct { margin:0; width:20px; height:20px; accent-color:var(--tc); cursor:pointer; }
   #ps-count:empty { display:none; }
   #ps-count:empty + #ps-answers { margin-left:auto; }
@@ -337,7 +351,8 @@ __BRAND_CSS__
   }
   @media (width < 410px) { #ps-top:has(#ps-answers:not([hidden])) #ps-to small { display:none; } }
   #ps .view { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:8px 16px; }
-  #ps .cv { position:relative; }
+  /* 只在画布外添相纸白边，裁剪手柄、圈画与导出沿用同一组原图坐标。 */
+  #ps .cv { position:relative; box-shadow:0 0 0 5px var(--ctl-paper),0 6px 0 #d6c7a8,0 8px 16px #67472d32; }
   #ps canvas { display:block; touch-action:none; }
   #ps.ps-drawing canvas { cursor:crosshair; }
   #ps-crop { position:absolute; inset:0; touch-action:none; }
@@ -353,26 +368,35 @@ __BRAND_CSS__
   #ps-strip { display:flex; gap:10px; overflow-x:auto; padding:12px 16px; }
   #ps-strip .t:first-child { margin-left:auto; }
   #ps-strip .t:last-child { margin-right:auto; }
-  #ps-count { margin-left:auto; }
+  #ps-count { margin-left:auto; color:var(--ctl-ink); font-size:16px; font-weight:600; }
   #ps-strip:empty { display:none; }
-  #ps-strip .t { position:relative; flex:0 0 56px; height:56px; border-radius:10px; border:2px solid transparent; }
-  #ps-strip .t.on { border-color:#fff; }
+  #ps-strip .t { position:relative; flex:0 0 56px; height:56px; border-radius:10px; border:2px solid var(--ctl-paper); box-shadow:var(--ctl-stack); }
+  #ps-strip .t.on { border-color:var(--ctl-pine); box-shadow:0 0 0 1px var(--ctl-pine),0 4px 0 var(--ctl-gold); }
   #ps-strip .t canvas { width:100%; height:100%; object-fit:cover; border-radius:8px; display:block; }
-  #ps-strip .x { position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:12px; background:#fff; color:#1d1c1a; display:grid; place-items:center; }
+  #ps-strip .x { position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:12px; background:var(--ctl-paper); color:var(--ctl-ink); box-shadow:0 1px 4px #47391b55; display:grid; place-items:center; }
   #ps-strip .x::before { content:""; position:absolute; inset:-8px; }
   #ps .tools { display:flex; gap:10px; justify-content:center; padding:8px 16px; }
   #ps .tools[hidden] { display:none; }
-  #ps .tools button { min-width:76px; height:48px; padding:0 14px; border-radius:24px; background:#ffffff1f; color:#fff; font-size:16px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
-  #ps .tools button.ok { background:#fff; color:#1d1c1a; }
+  #ps .tools button { min-width:76px; height:48px; padding:0 14px; border-radius:24px; background:var(--ctl-paper); box-shadow:var(--ctl-stack); color:var(--ctl-pine); font-size:16px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  #ps .tools button.ok { background:var(--ctl-pine); box-shadow:var(--ctl-key); color:white; }
   #ps .tools button:disabled { opacity:.35; }
   #ps .foot { display:flex; gap:12px; padding:12px 16px calc(env(safe-area-inset-bottom) + 14px); }
   #ps .foot[hidden] { display:none; }
   #ps .foot button { flex:1; height:54px; border-radius:27px; font-size:17px; font-weight:600; }
-  #ps-cancel { background:#ffffff1f; color:#fff; }
-  #ps-go { background:var(--accent); color:#fff; }
+  #ps-cancel { background:var(--ctl-mint); color:var(--ctl-pine); box-shadow:var(--ctl-stack); }
+  #ps-go { background:var(--accent); box-shadow:var(--ctl-key); color:#fff; }
   #ps-go:disabled { opacity:.35; }
+  @media (max-height:480px) {
+    #ps-top { padding-top:calc(env(safe-area-inset-top) + 6px); }
+    #ps-to, #ps-answers { height:42px; }
+    #ps-strip { padding-block:8px; }
+    #ps-strip .t { flex-basis:40px; height:40px; }
+    #ps .tools, #ps .foot { padding-block:6px; }
+    #ps .foot { padding-bottom:calc(env(safe-area-inset-bottom) + 8px); }
+    #ps .tools button, #ps .foot button { height:44px; }
+  }
   /* ---- 按压反馈(全局关了系统的点击高亮,这里统一补):三种手感,按下快(60ms)、松开慢(200ms)。
-     圆钮与胶囊:缩到 94% + 暗一档;深色屏上的钮:缩 + 变淡;大块面:缩到 98.5% + 暗一点;行内文字:变淡。
+     圆钮与胶囊:缩到 94% + 暗一档;发照片屏上的钮:缩 + 变淡;大块面:缩到 98.5% + 暗一点;行内文字:变淡。
      板书里的卡在滚动容器里,按下延迟 80ms 才显(不然一滑整屏都在闪);卡里的小钮按着时卡自己不动。交互不是皮肤,写在页面里,主题不用跟 ---- */
   #st-go, #go, .c-tutor .bt,
   #ps .tools button, #ps .foot button, #ps-strip .x,

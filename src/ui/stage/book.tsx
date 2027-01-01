@@ -12,6 +12,7 @@ import './workbook.css';
 import { forwardRef } from 'react';
 import { moduleLoader } from './book-module.ts';
 import { PrintedCard } from './homework-card.tsx';
+import { HomeworkCamera } from './homework-camera.tsx';
 import { BookLandscape } from './book-landscape.tsx';
 import { BOOK_TOC, BOOK_W, KID_INK } from '../../chalk/index.ts';
 import { ringFresh } from '../../board/lesson.ts';
@@ -225,7 +226,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {phase === 'ready' && geo.current?.hw && !geo.current.hw.hasCards ? (
               <div className={geo.current.hw.more ? 'bk-blank bk-more' : 'bk-blank'} style={{ top: `${captureTop(geo.current.hw)}px`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
-                  {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
+                  <HomeworkCamera />
                   <b>{geo.current.hw.shot ? '接着拍下一页' : blankText[0]}</b>
                   {geo.current.hw.shot ? null : <small>{blankText[1]}</small>}
                   <div className="go">

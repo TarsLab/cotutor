@@ -103,9 +103,20 @@ try {
   assert.ok(!await offer.isVisible());
   await teacher.tap();
   await page.route('**/api/kid/homework/example?**&audio=1', r => r.fulfill({ status: 204 }));
+  const silent = page.waitForResponse(r => r.url().includes('/homework/example?') && r.url().includes('audio=1'));
   await offer.tap();
-  await layer.locator('.bk-guide-jump circle').waitFor();
+  assert.equal((await silent).status(), 204);
+  // 只导入题区的课本沿字幕逐步亮出花朵。等第一朵亮起，再看第二朵有没有跟上，并停在提问处。
+  const lights = step => page.frameLocator('#hw-scene iframe')
+    .locator(`.bk-guide[data-step="${step}"] .bk-guide-light:not([fill-opacity="0"])`);
+  await lights(1).waitFor();
+  assert.match(await page.locator('#hw-caption').textContent(), /一朵有八瓣/);
+  await lights(2).nth(1).waitFor();
+  await page.getByText('再看', { exact: true }).waitFor();
+  assert.equal(await lights(2).count(), 2);
+  assert.match(await page.locator('#hw-caption').textContent(), /从八再跳八.*？$/);
   await back.tap();
+  assert.ok(await original.evaluate(el => el.isConnected));
   assert.deepEqual((await readLearned(ws.root, book.sha256)).line, { place: mark, by: 'hand', on: today });
   assert.deepEqual(await lastSpot(ws, book.file), spot);
   assert.deepEqual(errors, []);

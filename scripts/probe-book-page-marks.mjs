@@ -2,6 +2,8 @@
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-page-marks.mjs <数学二上.pdf> [数学三上.pdf]
  * 第二个参数改为 --memory [--no-scroll] 时，在同一课内连续跑 3 × 50 轮，输出逐行 JSON。
  * 加 --paced 使每题至少 700 毫秒。--no-open 只滚动，配合 --no-scroll 测静置对照，均按同样节奏。
+ * 短测可指定 --rounds=次数，另加 --brief-rest 只查两段各 10 秒。短测不代替完整长测。
+ * --lean 省去诊断消息与旧卷面计数，--screen=781|782|813 用高 658 的视窗观察高清门槛，仍然检查像素预算。
  * 在临时家庭走真实课页、补卷和笔迹接口。单元包不含脚本正文，按当前题稿和槽位在本机供件。
  * 直接从原书末格进入整式、切题、转屏、重进，核对回显。可另验三上逐行自评。只写模拟笔迹，不提交批改。
  */
@@ -11,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { buildGuideUnit } from '../src/memory/textbook-guide-pack.ts';
 import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { pageService } from './_page-service.mjs';
@@ -24,6 +27,15 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const root = process.env.COTUTOR_GUIDES ?? fileURLToPath(new URL('../../cotutor-textbook-guides/', import.meta.url));
 const memory = third === '--memory';
 const wide = { width: 1024, height: 768 };
+const { values: flags } = parseArgs({ args: memory ? process.argv.slice(4) : [], options: {
+  'no-scroll': { type: 'boolean' }, 'no-open': { type: 'boolean' }, paced: { type: 'boolean' },
+  'brief-rest': { type: 'boolean' }, lean: { type: 'boolean' }, screen: { type: 'string' },
+  rounds: { type: 'string', default: '150' },
+} });
+const rounds = Number(flags.rounds);
+assert.ok(Number.isInteger(rounds) && rounds >= 1 && rounds <= 150, '长测需要 1～150 轮');
+assert.ok(flags.screen === undefined || ['781', '782', '813'].includes(flags.screen), '视窗宽度需为 781、782 或 813');
+const viewport = flags.screen ? { width: Number(flags.screen), height: 658 } : { width: 744, height: 1047 };
 await run(pdf, '二年级上册', 'multiplication-7-9', 75, ['75-1', '76-1.2', '85-1', '89-4'], multiplication);
 if (third && !memory) await run(third, '三年级上册', 'mass', 38, ['38-2.2'], reflection);
 
@@ -40,10 +52,11 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     });
     assert.equal(r.status, 200, await r.text());
     browser = await playwright.webkit.launch({ executablePath: process.env.WEBKIT_BIN });
-    const screen = memory ? { viewport: { width: 744, height: 1047 }, deviceScaleFactor: 2 } : { viewport: wide };
+    const screen = memory ? { viewport, deviceScaleFactor: 2 } : { viewport: wide };
     const page = await browser.newPage({ ...screen, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     page.setDefaultTimeout(20000);
-    await previewLessonTools(page, pack.content.pages, plans);
+    const delivery = { sourceBytes: 0, sources: 0 };
+    await previewLessonTools(page, pack.content.pages, plans, delivery);
     await prepareSquares(page);
     await page.route('**/api/kid/home*', async route => {
       const home = await (await route.fetch()).json();
@@ -84,12 +97,9 @@ async function run(file, volume, unit, mathPage, zones, inspect) {
     await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
     if (memory) {
       const { measureBook } = await import('./_book-memory.mjs');
-      const flags = process.argv.slice(4);
-      for (const arg of flags) assert.ok(['--no-scroll', '--no-open', '--paced'].includes(arg), '未知长测参数 ' + arg);
-      const open = !flags.includes('--no-open');
-      const stepMs = !open || flags.includes('--paced') ? 700 : 0;
-      await measureBook({ playwright, page, enter, tools, scroll: !flags.includes('--no-scroll'), open, stepMs });
-      assert.deepEqual(errors, []);
+      const open = !flags['no-open'], stepMs = !open || flags.paced ? 700 : 0;
+      await measureBook({ playwright, page, enter, tools, errors, scroll: !flags['no-scroll'], open, stepMs, rounds,
+        brief: !!flags['brief-rest'], lean: !!flags.lean, viewport, delivery, source, pack: pack.sha256 });
       return;
     }
     if (inspect === multiplication) {

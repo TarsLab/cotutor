@@ -21,7 +21,7 @@ export async function previewLessonJudges(root, handle) {
   return (req, res) => withSheetPreview(root, judge, () => handle(req, res));
 }
 
-export async function previewLessonTools(tab, pages, plans) {
+export async function previewLessonTools(tab, pages, plans, delivery) {
   const bindings = new Map();
   // 二下的同一题可能同时用线索卡和手动教具。只给本问登记的那一个公开脚本授权。
   const motion = new Set(['time-workbench', 'time-workbench-span', 'unit-workbench', 'regroup-bench', 'zoom-workbench', 'wayfinder-trip']);
@@ -55,6 +55,10 @@ export async function previewLessonTools(tab, pages, plans) {
     if (!id || ids.some(value => value !== id)) return route.fulfill({ status: 403 });
     const bytes = read(id, 2);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (delivery && params.get('known') !== sha256) {
+      delivery.sourceBytes += bytes.length;
+      delivery.sources++;
+    }
     await route.fulfill({ json: { sha256, bytes: bytes.length,
       ...(starts.length > 1 && { grants: starts.map(start => ({ start })) }),
       ...(params.get('known') === sha256 ? {} : { source: bytes.toString('utf8') }) } });

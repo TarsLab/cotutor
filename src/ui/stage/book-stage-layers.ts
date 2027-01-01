@@ -1,8 +1,9 @@
 /** 把老师的记号、旧记号、原页笔迹和白纸条按层画在书上。保留没变的节点，避免一句话重复播放落笔动画。 */
 import type { Box } from './book-geometry.ts';
-import { answerType, dotSpots, el, fitTeacherText, pathD, ringPath, seedOf, skeletonEl, slotSkeletons, STRIP_EDGE, STRIP_FILL, stripType, TEACHER_INK, underPath } from './book-annotations.ts';
+import { answerType, dotSpots, el, fitTeacherText, pathD, ringPath, seedOf, TEACHER_INK, underPath } from './book-annotations.ts';
 import { useCallback, useRef, useState } from 'react';
-import { BOOK_W, KID_INK, KID_INK_WIDTH } from '../../chalk/index.ts';
+import { stripElements } from './book-strip-paper.ts';
+import { KID_INK, KID_INK_WIDTH } from '../../chalk/index.ts';
 import { lessonPage, markFresh } from '../../board/lesson.ts';
 import { paperBox, paperOffset } from '../../board/photo-strip.ts';
 import type { Lesson } from '../../schema/index.ts';
@@ -133,32 +134,7 @@ export function useBookLayers({
     const st = latestStrip.current;
     const p = lessonPage(latest.current);
     if (!st || !p) { layer.replaceChildren(); return; }
-    const [x1, y1, x2, y2] = st.lay.rect;
-    const out: SVGElement[] = [
-      el('rect', { x: String(x1), y: String(y1), width: String(x2 - x1), height: String(y2 - y1), fill: STRIP_FILL, class: 'bk-strip-bg' }),
-      el('path', { d: `M${x1} ${y1}H${x2}`, stroke: STRIP_EDGE, 'stroke-width': '2', 'stroke-dasharray': '10 8', 'vector-effect': 'non-scaling-stroke', fill: 'none' }),
-    ];
-    for (const slot of st.lay.slots) {
-      if (slot.item.kind === 'write') {
-        const type = stripType(slot);
-        const t = el('text', { x: String(type.x), y: String(type.y), 'text-anchor': type.align === 'center' ? 'middle' : 'start', 'dominant-baseline': 'central', 'font-size': String(slot.font), fill: type.color, class: 'bk-strip-text', 'data-width': String(type.width) });
-        t.textContent = slot.item.text;
-        out.push(t);
-        continue;
-      }
-      const deg = p.kid.turns[`${st.key}#${slot.n}`] ?? 0;
-      const g = el('g', { transform: `translate(${slot.ox} ${slot.oy}) scale(${slot.scale})`, class: 'bk-shape' });
-      for (const k of slotSkeletons(slot, deg)) { const e = skeletonEl(k); if (e) g.append(e); }
-      out.push(g);
-      // 方向盘:右边一颗转的钮(请了转才有)
-      if (slot.scene?.turns.length && canTurnRef.current) {
-        const r = 34, cx = Math.min(BOOK_W - r - 8, slot.box[2] + r + 12), cy = slot.box[1] + r + 8;
-        const b = el('g', { class: 'bk-turn', 'data-item': `${st.key}#${slot.n}`, 'data-deg': String(deg), 'data-x': String(cx), 'data-y': String(cy), 'data-r': String(r) });
-        b.append(el('circle', { cx: String(cx), cy: String(cy), r: String(r), fill: '#fff4d6', stroke: '#e0a800', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }));
-        b.append(el('path', { d: `M${cx + 14} ${cy - 6}A16 16 0 1 0 ${cx + 6} ${cy + 14}M${cx + 14} ${cy - 6}l2 -12M${cx + 14} ${cy - 6}l-12 -2`, fill: 'none', stroke: '#b07d00', 'stroke-width': '3', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }));
-        out.push(b);
-      }
-    }
+    const out = stripElements(st, p.kid.turns, canTurnRef.current);
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     for (const stroke of sInk.current) out.push(el('path', { d: pathD(stroke), ...common }));
     layer.replaceChildren(...out);

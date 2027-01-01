@@ -219,6 +219,9 @@ ${faviconLinks()}
   #st-pick .pk-py { height:40px; line-height:40px; font:500 31px Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }
   /* 老师写的田字格(一节课的 hanzi):和点字弹的同一种格,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
      格边 --side 由 tcLayout 算(最大 200,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
+  /* 老师贴出的字条只在格外叠纸，保留田字格的字身比例、虚线与拼音位置。 */
+  #st-pick[data-kind="teacher"] { background:#fffefa; box-shadow:0 3px 0 #d1e2d7, 0 9px 22px #1e493922, 0 0 0 1px #c9ded2; }
+  #st-pick[data-kind="teacher"].anch::before { background:#fffefa; }
   #st-pick .tc { display:flex; align-items:center; gap:14px; }
   #st-pick .tc-art { display:block; flex:none; width:min(208px, 26vw); height:var(--side); object-fit:contain; align-self:flex-end; }
   #st-pick .tc-art[hidden] { display:none; }
@@ -226,7 +229,7 @@ ${faviconLinks()}
   #st-pick .tc.stack .tc-art { align-self:center; width:min(240px, 56vw); height:min(108px, 15vh); }
   #st-pick .tc-rows { display:flex; flex-direction:column; align-items:center; gap:10px; }
   #st-pick .tc-row { display:flex; gap:16px; justify-content:center; align-items:flex-start; }
-  #st-pick .tc-word { display:flex; }
+  #st-pick .tc-word { display:flex; border-radius:3px; box-shadow:0 3px 0 #d0e3d9; }
   #st-pick .tc-cell { display:flex; flex-direction:column; align-items:center; }
   #st-pick .tc-cell + .tc-cell { margin-left:-2px; }
   #st-pick .tc-py { height:calc(var(--pyf) * 1.4); line-height:calc(var(--pyf) * 1.4); font:500 var(--pyf) Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }

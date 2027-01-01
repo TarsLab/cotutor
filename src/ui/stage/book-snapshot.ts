@@ -8,8 +8,9 @@ import { paperOffset } from '../../board/photo-strip.ts';
 import type { stripLayout } from '../../board/strip.ts';
 import type { LessonPage } from '../../schema/index.ts';
 import type { Box, Geo } from './book-geometry.ts';
-import { answerType, dotSpots, outlinePaths, pathD, ringPath, seedOf, skeletonDraw, slotSkeletons, STRIP_FILL,
+import { answerType, dotSpots, outlinePaths, pathD, ringPath, seedOf, skeletonDraw, STRIP_FILL,
   stripType, TEACHER_INK, underPath, type StagePast } from './book-annotations.ts';
+import { stripArt } from './book-strip-paper.ts';
 import { drawHomeworkCard } from './homework-card.tsx';
 
 const PAPER = '#f4f1ea';
@@ -133,14 +134,15 @@ export function captureWindow({ g, view, scale, page, sharp, svg, past, ink, str
       const [sx1, sy1, sx2, sy2] = strip.lay.rect;
       ctx.fillStyle = STRIP_FILL; ctx.fillRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
       for (const slot of strip.lay.slots) {
+        const { layers, marks } = stripArt(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0);
+        ctx.save();
+        if (slot.item.kind === 'shape') ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
+        for (const { d, fill } of layers) { ctx.fillStyle = fill; ctx.fill(new Path2D(d)); }
         if (slot.item.kind === 'write') {
           const type = stripType(slot);
           ctx.fillStyle = type.color; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = type.align; ctx.textBaseline = 'middle';
-          ctx.fillText(slot.item.text, type.x, type.y, type.width); continue;
-        }
-        ctx.save();
-        ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
-        for (const sk of slotSkeletons(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0)) skeletonDraw(ctx, sk);
+          ctx.fillText(slot.item.text, type.x, type.y, type.width);
+        } else for (const sk of marks) skeletonDraw(ctx, sk);
         ctx.restore();
       }
       ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';

@@ -98,7 +98,9 @@ def studio(samples=48, res=1.5):
     except Exception as e: print('cpu',e)
     sc.view_settings.view_transform='Standard'; sc.view_settings.look='None'
     sc.render.resolution_x=int(W*res); sc.render.resolution_y=int(H*res); sc.render.image_settings.color_mode='RGBA'
-def shoot(path):
-    bpy.context.scene.render.filepath=os.path.abspath(path); bpy.ops.render.render(write_still=True); print('RENDERED',path,flush=True)
+def shoot(path, up=0):
+    """up 是在画稿上沿以外多拍的高度，画稿里的东西大小和位置都不变"""
+    sc=bpy.context.scene; sc.render.resolution_y=round((H+up)*sc.render.resolution_x/W); sc.camera.location.z=up/2*S
+    sc.render.filepath=os.path.abspath(path); bpy.ops.render.render(write_still=True); print('RENDERED',path,flush=True)
     while OBJ:
         o=OBJ.pop(); bpy.data.objects.remove(o)

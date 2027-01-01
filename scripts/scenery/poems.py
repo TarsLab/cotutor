@@ -181,21 +181,25 @@ def moon_valley():
     paper('263650', 60, ridge([(217, 386), (712, 340), (911, 349), (1035, 425), (1211, 349), (1407, 326)]))
 
 
+# 《静夜思》的墙和灯笼绳在画稿上沿以外多画的高度，同 home-scene.ts。手机竖屏让开页签和刘海时整张景往下放，墙仍要盖到屏幕顶上
+TALL = 210
+
+
 def window():
     # 月洞窗，窗棂在左右墙面，圆洞透出后两层。
     cx, cy = 998, 237
-    paper('5f4647', 0, rect(-90, -90, 1700, 830), 7, circle(cx, cy, 235, n=160))
+    paper('5f4647', 0, rect(-90, -TALL-90, 1700, TALL+830), 7, circle(cx, cy, 235, n=160))
     for i, (radius, width, color) in enumerate([(273, 41, '2e3041'), (264, 24, '955e49'),
                                                 (259, 5, 'd7a365'), (244, 11, 'bc7d4c')]):
         paper(color, 10+i*7, circle(cx, cy, radius, n=160), 5,
               circle(cx, cy, radius-width, n=160))
     for x in [57, 286, 515, 1274, 1503]:
-        paper('916455', 6, rect(x, -50, 195, 800))
-        paper('35425c', 13, rect(x+10, -25, 175, 760))
+        paper('916455', 6, rect(x, -TALL-50, 195, TALL+800))
+        paper('35425c', 13, rect(x+10, -TALL-25, 175, TALL+760))
         for j in [0, 1, 2]:
             tx = x+52+j*46
-            paper('80574c', 21, rect(tx-6, -37, 12, 771))
-        for j in [0, 1, 2, 3]:
+            paper('80574c', 21, rect(tx-6, -TALL-37, 12, TALL+771))
+        for j in range(-2, 4):
             ty = 26+j*127
             paper('9f6850', 29, rect(x+4, ty, 188, 10))
             paper('bd865e', 34, rect(x+13, ty+16, 170, 4))
@@ -240,7 +244,7 @@ def desk():
     paper('4e6178', 51, rect(1038, 393, 116, 9))
     paper('f3e2b7', 60, rect(1046, 381, 114, 12))
     paper('985547', 67, rect(1044, 375, 118, 6))
-    line('ca9861', 4, [(613, -22), (613, 125)], 4)
+    line('ca9861', 4, [(613, -TALL-22), (613, 125)], 4)
     oval('f2a351', 10, 613, 182, 57, 68)
     oval('ffd276', 18, 613, 182, 41, 67)
     oval('fff2b4', 24, 613, 182, 18, 66)
@@ -487,4 +491,4 @@ studio(26, 1.5)
 for i, paint in enumerate(SCENES[name]):
     if not layers or str(i) in layers:
         paint()
-        shoot(f'{folder}/{name}-{i}.png')
+        shoot(f'{folder}/{name}-{i}.png', TALL if paint in (window, desk) else 0)

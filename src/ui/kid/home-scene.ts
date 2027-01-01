@@ -13,11 +13,12 @@ const DAY = { sky: 'linear-gradient(#c4e3ea,#fbf1dc 72%)', bar: '#c4e3ea' };
 const HILLS: SceneLayer = { id: 'water-far', x: 0, y: 30.7, w: 1560, h: 629.3, f: .6, c: 14 };
 const LAWN: SceneLayer = { id: 'math-near', x: 584.7, y: 426.7, w: 975.3, h: 233.3, f: .12, c: 52 };
 // 同一画幅内注册的整层纸雕。远景慢，主体居中偏右，近景让开另一边的老师。
-function paperScene(id: string, bar: string, light: string, story = false): Scene {
+// tall 是近处两层在画稿上沿以外多画的高度。手机竖屏让开页签和刘海时整张景往下放，顶上画着整面墙的要靠它盖到屏幕顶。
+function paperScene(id: string, bar: string, light: string, story = false, tall = 0): Scene {
   const depth = story ? [[.6, 14], [.36, 40], [.2, 64], [.1, 96]] : [[.6, 14], [.34, 36], [.12, 56]];
   return {
     framed: true, bar, sky: 'linear-gradient(' + bar + ',' + light + ' 72%)', cx: story ? [780, 900, 973] : [780, 880, 985],
-    layers: depth.map(([f, c], i) => ({ id: id + '-' + i, x: 0, y: 0, w: 1560, h: 660, f, c })),
+    layers: depth.map(([f, c], i) => ({ id: id + '-' + i, x: 0, y: i > 1 ? -tall : 0, w: 1560, h: i > 1 ? 660 + tall : 660, f, c })),
   };
 }
 export const HOME_SCENES: Readonly<Record<string, Scene>> = {
@@ -42,7 +43,8 @@ export const HOME_SCENES: Readonly<Record<string, Scene>> = {
   falls: paperScene('falls', '#cabfe5', '#ffe3bd', true),
   snow: paperScene('snow', '#b2d5e8', '#f5faff', true),
   rain: paperScene('rain', '#97b1c6', '#e2eee2', true),
-  moon: paperScene('moon', '#27385d', '#9aacc9', true),
+  // 屏幕顶上是墙，不是天
+  moon: { ...paperScene('moon', '#27385d', '#9aacc9', true, 210), bar: '#5d4647' },
   lotus: paperScene('lotus', '#a4dbe0', '#fff1c6', true),
   peaks: paperScene('peaks', '#efb888', '#fff3d0', true),
   elephant: paperScene('elephant', '#f8c9a2', '#fff1c7'),

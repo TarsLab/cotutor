@@ -39,6 +39,14 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
     }
     check('首页摆法 ' + screen + ' ' + width + '×' + height, !bad.length, bad.join('；'));
   }
+  // 手机竖屏整张景往下放，顶上露天空。《静夜思》顶上是墙，刘海再深也要盖到屏幕顶
+  const bare: string[] = [];
+  for (const [width, height, notch] of [[390, 844, 0], [375, 812, 50], [402, 874, 62], [440, 956, 62], [375, 667, 20], [320, 568, 20]]) for (const [name, entries] of Object.entries(shelves)) {
+    const frame: HomeFrame = { width, height, kind: 'phone', side: 'left', top: 76 + notch, foot: notch > 20 ? 86 : 52, left: 0, right: 0 };
+    const fit = sceneFit(HOME_SCENES.moon, width, homeSheet(entries, frame).edge, 2, frame.top);
+    if (HOME_SCENES.moon.layers.slice(2).some(wall => fit.y + wall.y * fit.s > 0)) bare.push(name + ' ' + width);
+  }
+  check('《静夜思》的墙盖到屏幕顶', !bare.length, bare.join('；'));
   const ipad: HomeFrame = { width: 1180, height: 820, kind: 'landscape', side: 'left', top: 76, foot: 52, left: 0, right: 0 };
   check('平常六样一屏放得下，九样要滚', homeSheet(zh, ipad).height === 820 && homeSheet(shelves.别的学期, ipad).height > 820);
   const a = homeSheet(zh, ipad).cells, b = homeSheet(zh, { ...ipad, side: 'right' }).cells;

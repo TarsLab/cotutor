@@ -13,6 +13,12 @@ export type GuideArea = { left: number; top: number; right: number; bottom: numb
 const routeRadius = (scale: number) => Math.min(42, Math.max(24, scale * 48));
 const tapRadius = (scale: number) => Math.max(44, scale * 60);
 
+/** 向上读条形时，手掌会盖住零线下的类名。指尖正下方一只手的高度内有字，就保留整根箭头和起点。 */
+export function cueAboveLabel({ x, y }: Position, size: number, text: GuideArea[]) {
+  if (text.some(t => t.left <= x && t.right >= x && t.top >= y && t.top < y + 52 * size && t.bottom > t.top))
+    return { start: 0, end: 1, ring: false };
+}
+
 /** 用屏幕像素比较字框。横箭头挪到字下，连词与落数只画原路线中间的一段。 */
 export function cueOnText(from: Position, to: Position | undefined, scale: number, text: GuideArea[]) {
   const { x, y } = from;

@@ -3,7 +3,7 @@
  * 箭头的大小换回屏幕像素。位置始终跟着当前一格、琴键或数轴刻度，图标不参与命中。
  */
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { cueOnText } from './book-guide-gesture.ts';
+import { cueAboveLabel, cueOnText } from './book-guide-gesture.ts';
 import './book-touch-cue.css';
 
 type Point = [number, number];
@@ -28,6 +28,7 @@ export function TouchCue(props: Gesture & { ring?: boolean; clearText?: boolean 
   const [unit, setUnit] = useState(1);
   const [mark, setMark] = useState<ReturnType<typeof cueOnText>>();
   const clear = props.clearText && !props.ring && !rise && (gesture !== 'drag' || dy !== 0);
+  const upward = gesture === 'swipe' && dx === 0 && dy < 0 && !rise;
   useLayoutEffect(() => {
     const svg = ref.current!.ownerSVGElement!;
     const resize = () => {
@@ -36,17 +37,19 @@ export function TouchCue(props: Gesture & { ring?: boolean; clearText?: boolean 
       const size = Math.min(1, Math.max(.76, window.innerWidth / 760), Math.max(.7, window.innerHeight / 580));
       setUnit(size / Math.abs(matrix.a));
       // 只在起手和转屏时量印字。弧线和指定区域的指示必须紧贴教具。
-      if (clear) {
+      if (clear || upward) {
         const at = (left: number, top: number) => new DOMPoint(left, top).matrixTransform(matrix);
         const text = Array.from(svg.querySelectorAll('[data-instrument-art] text'), el => el.getBoundingClientRect());
-        setMark(cueOnText(at(x, y), gesture === 'tap' ? undefined : at(end, bottom), matrix.a, text));
+        const start = at(x, y);
+        const mark = clear ? cueOnText(start, gesture === 'tap' ? undefined : at(end, bottom), matrix.a, text) : undefined;
+        setMark(mark ?? (upward ? cueAboveLabel(start, size, text) : undefined));
       } else setMark(undefined);
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(svg);
     return () => observer.disconnect();
-  }, [clear, gesture, x, y, end, bottom]);
+  }, [clear, upward, gesture, x, y, end, bottom]);
   const cut = typeof mark === 'object' ? mark : undefined;
   const start = cut?.start ?? 0, finish = cut?.end ?? 1;
   const ax = x + start * dx, ay = y + start * dy, bx = x + finish * dx, by = y + finish * dy;

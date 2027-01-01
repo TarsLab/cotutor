@@ -1,7 +1,7 @@
 /**
  * 老师签和它的泡泡的样子，孩子端和 /dev/voice 共用(设计稿「老师签 · 漫画对白」,2026-12-01 定)。
  * 签上只有头像:闲着、淡下去以后(.ghost,页面定)头像和外面一圈 C 环一起淡到三成(整张签一样淡,环不比头像抢眼),别的时候整张、不画环;签说的话靠泡泡。
- * 泡泡:黑粗边白底、一点错开的硬影子;字是站酷快乐体的子集(src/ui/kid/bubble-font.ts),大、离边框远,给孩子看。
+ * 泡泡、尖角和思考云整张投影，接缝处不露阴影。字是站酷快乐体的子集(src/ui/kid/bubble-font.ts),大、离边框远,给孩子看。
  */
 import { inlineScript } from '../shared/inline-lib.ts';
 import { BUBBLE_FONT } from './bubble-font.ts';
@@ -20,13 +20,18 @@ export const VOICE_CSS = `
   .vb .vb-flag { position:absolute; right:0; bottom:1px; background:#fff; color:#435747; border:1px solid #8b998a; border-radius:5px; padding:0 3px; font:700 11px/1.4 sans-serif; }
   .vb [hidden] { display:none; }
   .vb-nod { animation:vb-nod .28s ease-out; }
-  .vb-say, .vb-think { position:absolute; z-index:3; pointer-events:none; color:#1f1f1f; font-family:'CotutorBubble','PingFang SC',sans-serif; font-weight:400; animation:vb-pop .22s ease-out both; transform-origin:0 100%; }
+  /* /dev/voice 独立于孩子端，保留同色的回退值。 */
+  .vb-say, .vb-think, .book-bubble {
+    --vb-paper:var(--ctl-paper,#fffefa); --vb-ink:var(--ctl-ink,#173e4b);
+    color:var(--vb-ink); filter:drop-shadow(0 3px 0 #bbd3c7) drop-shadow(0 5px 6px #173e4b33);
+  }
+  .vb-say, .vb-think { position:absolute; z-index:3; pointer-events:none; font-family:'CotutorBubble','PingFang SC',sans-serif; font-weight:400; animation:vb-pop .22s ease-out both; transform-origin:0 100%; }
   .vb-say.vb-right, .vb-think.vb-right { transform-origin:100% 100%; }
   .vb-say[hidden], .vb-think[hidden] { display:none; }
-  .vb-say { box-sizing:border-box; display:flex; align-items:center; gap:16px; padding:16px 26px 18px; border:3.5px solid #1f1f1f; border-radius:30px; background:#fff; box-shadow:4px 5px 0 #1f1f1f24; }
+  .vb-say { box-sizing:border-box; display:flex; align-items:center; gap:16px; padding:16px 26px 18px; border:3.5px solid var(--vb-ink); border-radius:30px; background:var(--vb-paper); }
   .vb-t { display:flex; flex-direction:column; gap:4px; }
   .vb-t b { font-weight:400; font-size:28px; line-height:1.3; white-space:nowrap; }
-  .vb-t small { font-size:20px; line-height:1.3; color:#5c564c; white-space:nowrap; }
+  .vb-t small { font-size:20px; line-height:1.3; color:#4b6768; white-space:nowrap; }
   .vb-t small:empty { display:none; }
   .vb-bars { display:flex; align-items:center; gap:4px; height:30px; }
   .vb-bars[hidden] { display:none; }
@@ -34,7 +39,7 @@ export const VOICE_CSS = `
   .vb-tail { position:absolute; top:100%; left:28px; overflow:visible; }
   .vb-say.vb-right .vb-tail { left:auto; right:28px; transform:scaleX(-1); }
   .vb-think { width:300px; height:120px; }
-  .vb-think svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 #1f1f1f24); }
+  .vb-think svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
   .vb-think.vb-right svg { transform:scaleX(-1); }
   .vb-think b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:400; font-size:28px; white-space:nowrap; }
   .vb-dot { animation:vb-dot 1.2s ease-in-out infinite; }

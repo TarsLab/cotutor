@@ -19,7 +19,8 @@ const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process
 const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', shots = opt('--shots');
 if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-const pack = readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+// 快速翻回原课要等跟学题号出现，使用含逐题跟学的同册样本。
+const pack = readFileSync(new URL('../tests/fixtures/math-2a-follow.zones.json', import.meta.url), 'utf8');
 if (shots) mkdirSync(shots, { recursive: true });
 const temp = probeDir('cotutor-learned-'), tutor = 'math-tutor';
 const service = await pageService(temp, { tutor, sandbox: true, mathTextbook: resolve(file) });

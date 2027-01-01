@@ -5,41 +5,40 @@
  * 点一道题，线到它下面；捏住小旗拖，松手落到最近的一道题下面。按「就到这儿」才存，存不上就当没改过，不出字。
  */
 export const LEARNED_CSS = String.raw`
-  .ln-tile{position:absolute;inset:0;background:color-mix(in srgb,var(--sc) 12%,#f6edda);color:#2f2a25}
+  .ln-tile{position:absolute;inset:0;background:linear-gradient(110deg,color-mix(in srgb,var(--sc) 11%,#f6edda),#ebe1c8);color:var(--ctl-ink)}
   .ln-tile i,.ln-tile b,.ln-tile span{position:absolute;box-sizing:border-box}
-  .ln-sheet{background:#fffdf7;border:1px solid #d9ccb0;border-radius:4px}.ln-below{background:#f3eddf}
+  .ln-sheet{background:var(--ctl-paper);border:1px solid #d9ccb0;border-radius:5px;box-shadow:3px -3px #e3dccb,5px -5px #fffdf6,1px 2px 6px #604c292e}
+  .ln-below{background:#f3eddf}
   .ln-bar{border-radius:3px;background:#e3dccb}
   .ln-head{line-height:1.22}.ln-title{position:static!important;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:650;text-wrap:balance}
   .ln-what{position:static!important;display:block;font-size:13px;line-height:1.35;color:#5f5747;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ln-red{height:3px;background:#d8453b}.ln-red.none{height:0;background:none;border-top:2px dashed #e2938b}
-  .ln-page{right:0;display:flex;align-items:center;justify-content:center;background:#d8453b;color:#fff;font-weight:700;white-space:nowrap}
-  .ln-page.none{background:#fbeeea;border:2px solid #d8453b;border-right:0;color:#b9352c}
+  .ln-red{height:3px;background:#d8453b;box-shadow:0 1px 1px #8424232b}.ln-red.none{height:0;background:none;box-shadow:none;border-top:2px dashed #e2938b}
+  .ln-page{right:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#db5042,#c83c31);box-shadow:0 2px #a63227,0 4px 6px #68412b2b;color:#fff;font-weight:700;white-space:nowrap}
+  .ln-page.none{box-shadow:none;background:#fbeeea;border:2px solid #d8453b;border-right:0;color:#b9352c}
   .home-learned.low .caption-detail{display:none}
-  #ln{position:fixed;inset:0;z-index:30;background:#f4f1ea;color:var(--ink);user-select:none;-webkit-user-select:none}
+  #ln{position:fixed;inset:0;z-index:30;background:var(--ctl-desk);color:var(--ctl-ink);user-select:none;-webkit-user-select:none}
   #ln[hidden],#ln [hidden]{display:none!important}
   #ln button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .ln-scroll{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
-  .ln-book{position:relative;width:100%;max-width:1180px;margin:0 auto;overflow:hidden}
+  .ln-book{position:relative;width:100%;max-width:1180px;margin:0 auto;overflow:hidden;box-shadow:0 0 0 1px #d5cab4,4px 0 #fffefa,6px 0 #d9d2bd,0 2px 16px #56432526}
   .ln-sheetbox{position:absolute;left:0;width:100%;background:#fff;box-shadow:0 1px 6px #00000024}
   .ln-sheetbox canvas{display:block;width:100%;height:100%}
   .ln-veil{position:absolute;left:0;right:0;bottom:0;background:#f1ebdd70;pointer-events:none}
   .ln-old{position:absolute;left:6%;right:0;margin-top:-1px;border-top:3px dashed #eaa59d;pointer-events:none}
-  .ln-line{position:absolute;left:6%;right:0;height:4px;margin-top:-2px;border-radius:2px 0 0 2px;background:#d8453b;pointer-events:none}
+  .ln-line{position:absolute;left:6%;right:0;height:4px;margin-top:-2px;border-radius:2px 0 0 2px;background:#d8453b;box-shadow:0 1px 0 #fff9,0 2px 3px #78311e33;pointer-events:none}
   /* 只在点了一道题、松开小旗时滑过去。拖着和转屏时跟手、跟页 */
   .ln-book.slide :is(.ln-line,.ln-veil){transition:top .18s ease-out}
-  #ln .ln-flag{position:absolute;right:0;top:-21px;height:46px;padding:0 10px 0 13px;display:flex;align-items:center;gap:8px;border-radius:14px 0 0 14px;background:#d8453b;color:#fff;font-size:14px;font-weight:650;white-space:nowrap;pointer-events:auto;touch-action:none;cursor:grab}
+  #ln .ln-flag{position:absolute;right:0;top:-21px;height:46px;padding:0 10px 0 13px;display:flex;align-items:center;gap:8px;border-radius:14px 0 0 14px;
+    background:linear-gradient(114deg,#db4e40 10%,#c73a30 76%,#b7362a);box-shadow:inset 0 1px #ffffff63,0 3px #97322d,0 5px 9px #6022113b;color:#fff;font-size:14px;font-weight:650;white-space:nowrap;pointer-events:auto;touch-action:none;cursor:grab}
+  .ln-flag svg{filter:drop-shadow(0 1px #9a3128)}
   /* 手指按得准一些，看得见的旗子不变大 */
   .ln-flag:before{content:'';position:absolute;inset:-8px 0 -8px -14px}
-  .ln-book.drag .ln-flag{box-shadow:0 0 0 5px #d8453b38}
-  .ln-tip{position:absolute;right:150px;bottom:22px;height:40px;padding:0 16px;border-radius:20px;background:#2f2a25;color:#fff;font-size:17px;font-weight:650;line-height:40px;white-space:nowrap}
+  .ln-book.drag .ln-flag{box-shadow:0 0 0 5px #d8453b38,0 6px 12px #60221140;cursor:grabbing}
+  .ln-tip{position:absolute;right:150px;bottom:22px;height:40px;padding:0 16px;border-radius:20px;background:var(--ctl-ink);box-shadow:0 3px 6px #173e4b38;color:#fff;font-size:17px;font-weight:650;line-height:40px;white-space:nowrap}
   .ln-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:var(--back-top) calc(env(safe-area-inset-right) + 16px) 0 var(--back-left);pointer-events:none}
   .ln-top>*{pointer-events:auto}.ln-top .sp{flex:1;pointer-events:none}
-  .ln-nav,#ln .ln-toc{display:flex;align-items:center;height:40px;border-radius:20px;background:#fffffff0;box-shadow:0 2px 10px #00000014;font-size:16px;font-weight:600}
-  .ln-nav{min-width:0;flex:0 1 auto}.ln-nav b{min-width:0;padding:0 2px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #ln .ln-nav button{display:grid;place-items:center;flex:none;width:42px;height:40px;padding:0;border-radius:20px;background:none}.ln-nav button:disabled{opacity:.25}
-  .ln-nav svg{width:22px;height:22px}#ln .ln-toc{gap:6px;flex:none;padding:0 16px 0 12px}.ln-toc svg{width:20px;height:20px}
-  .ln-why{flex:none;display:flex;align-items:center;height:32px;padding:0 13px;border-radius:16px;background:#fdf6e3;border:1px solid #dccfb0;color:#5f5747;font-size:14px;white-space:nowrap;pointer-events:none!important}
-  #ln .ln-done{display:flex;align-items:center;gap:7px;flex:none;height:48px;padding:0 22px 0 18px;border-radius:24px;background:#c9392f;color:#fff;font-size:18px;font-weight:700;white-space:nowrap;box-shadow:0 3px 12px #8e272047}
+  .ln-why{flex:none;display:flex;align-items:center;height:32px;padding:0 13px;border-radius:16px;background:#fff6de;border:1px solid #e1cda4;box-shadow:0 2px #e2cda8,0 4px 8px #65491314;color:#69502f;font-size:14px;white-space:nowrap;pointer-events:none!important}
+  #ln .ln-done{display:flex;align-items:center;gap:7px;flex:none;height:48px;padding:0 22px 0 18px;border-radius:24px;background:linear-gradient(#d54536,#bf322b);color:#fff;font-size:18px;font-weight:700;white-space:nowrap;box-shadow:inset 0 1px #fff5,0 3px #972b24,0 6px 10px #8e272030}
   .ln-done svg{width:20px;height:20px}#ln .ln-done:disabled{opacity:1}
   #ln .ln-top button:active{transform:scale(.96);filter:brightness(.94)}
   @media (max-width:680px){

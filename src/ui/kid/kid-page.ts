@@ -48,6 +48,7 @@ import { UNIT_ENTRY, UNIT_ENTRY_CSS, UNIT_ENTRY_JS } from './first-unit.ts';
 import { UNIT_GAME_CSS, UNIT_GAME_HTML, UNIT_GAME_JS } from './first-unit-game.ts';
 import { LANDSCAPE_CSS, LANDSCAPE_ENTRY, LANDSCAPE_ENTRY_JS, LANDSCAPE_HTML, LANDSCAPE_JS } from './book-landscape.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
+import { PAPER_CONTROLS_CSS } from './paper-controls.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
 import { KID_PREFERENCES_JS } from '../shared/kid-preferences.ts';
@@ -211,20 +212,7 @@ ${faviconLinks()}
   #stage.bp .top .ttl { flex:0 1 auto; }
   #stage.bp .top .ttl:empty { display:none; }
   #stage.bp .top .ttl:not(:empty) { padding:10px 16px; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; }
-  /* 课本的一课里:课名旁边一颗「目录」,点了翻回目录(窗停在这一课那一行);目录页上、照片、白纸上没有 */
-  #st-toc { display:none; }
-  #stage.bp.bk #st-toc:not([hidden]) { display:flex; align-items:center; gap:6px; flex:none; height:40px; padding:0 16px 0 12px; border:0; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; font:inherit; font-size:16px; font-weight:600; color:var(--ink); cursor:pointer; }
-  #st-toc svg { width:20px; height:20px; }
-  /* 课本的一课里:课名两边一对箭头(上一课、下一课,照目录的先后;到头的那颗不出),和课名合成一颗胶囊;别处 #st-nav 不占地方 */
-  #st-nav { display:contents; }
-  #st-prev, #st-next { display:none; }
-  #stage.bp.bk #st-nav.on { display:flex; align-items:center; flex:0 1 auto; min-width:0; height:40px; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; }
-  #stage.bp.bk #st-nav.on .ttl:not(:empty) { padding:0 16px; background:none; box-shadow:none; border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #stage.bp.bk #st-nav.on #st-prev:not([hidden]) + .ttl { padding-left:2px; }
-  #stage.bp.bk #st-nav.on .ttl:has(+ #st-next:not([hidden])) { padding-right:2px; }
-  #stage.bp.bk #st-nav.on #st-prev:not([hidden]), #stage.bp.bk #st-nav.on #st-next:not([hidden]) { display:flex; align-items:center; justify-content:center; flex:none; width:46px; height:40px; padding:0; border:0; border-radius:20px; background:none; color:var(--ink); cursor:pointer; }
-  #st-nav button:active { background:#0000000d; }
-  #st-nav button svg { width:22px; height:22px; }
+  ${PAPER_CONTROLS_CSS}
   #stage.bp #st-frame { position:absolute; inset:0; height:100%; }
   /* 老师签高 124:「给老师看」在签上方 12 点(笔 + 字),「擦掉」在签正下方 12 点(舞台里的 .bk-wipe);两颗同一个样子:贴屏幕边、靠边那侧不圆,白底细边带影 */
   #stage.bp #st-act { position:absolute; z-index:2; top:calc(50% - 62px - 12px - 52px); left:env(safe-area-inset-left); width:88px; padding:0; border:0; }
@@ -1419,6 +1407,7 @@ ${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
     const d = (REEL && S.reel?.f?.desk) || lsDesk(p, hwp);
     if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
+    $('#stage').classList.toggle('book-toc', p?.kind === 'book' && p.title === '目录');
     if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
@@ -2216,7 +2205,7 @@ __PHONICS_JS__
     S.stage = null; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();
-    $('#stage').classList.remove('on', 'hw', 'lcp');
+    $('#stage').classList.remove('on', 'hw', 'lcp', 'book-toc');
     $('#st-ttl').textContent = ''; $('#st-nav').classList.remove('on');
     $('#st-toc').hidden = $('#st-prev').hidden = $('#st-next').hidden = true;
     renderSubtitle();

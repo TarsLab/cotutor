@@ -8,16 +8,16 @@ import { BUBBLE_CHARS } from './bubble-font.ts';
 export const READER_CSS = String.raw`
   #local-reader:not([hidden]) {
     position:absolute; z-index:3; top:50%; translate:0 -50%; left:calc(env(safe-area-inset-left) + 8px);
-    display:grid; padding:4px; border-radius:30px; background:#fffefa; box-shadow:0 2px 12px #30281828;
+    display:grid; padding:4px; border-radius:30px; background:var(--ctl-paper); box-shadow:var(--ctl-stack);
   }
   body.hand-left #local-reader:not([hidden]) { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
   #stage:is(.book-cell,.book-squares,:has(#st-pick:not([hidden]),#book-film:not([hidden]))) #local-reader { visibility:hidden; }
   #local-reader button {
     display:grid; justify-items:center; align-content:center; width:56px; min-height:44px; margin:0; padding:0;
-    cursor:pointer; font:600 15px system-ui,sans-serif; color:var(--ink); border:0; border-radius:25px;
+    cursor:pointer; font:600 15px system-ui,sans-serif; color:var(--ctl-ink); border:0; border-radius:25px;
     background:none; touch-action:manipulation;
   }
-  #local-reader #local-play { height:62px; background:var(--bk,var(--accent)); color:white; }
+  #local-reader #local-play { height:62px; background:var(--bk,var(--accent)); color:white; box-shadow:inset 0 1px #fff5,0 2px #143d47; }
   #local-play svg { width:26px; height:26px; }
   #local-reader #local-options { display:flex; align-items:center; justify-content:center; gap:3px; }
   #local-options::after { content:''; width:6px; height:6px; border:solid currentColor; border-width:2px 2px 0 0; rotate:45deg; }
@@ -27,8 +27,8 @@ export const READER_CSS = String.raw`
   :is(#stage,#home) .book-bubble, #stage #st-pick.book-bubble {
     --shift:0px; --anchor:50%; --edge:106px; position:absolute; z-index:5;
     left:calc(env(safe-area-inset-left) + var(--edge)); right:auto; top:var(--anchor);
-    translate:0 calc(-50% + var(--shift)); background:#fff; color:#1f1f1f; box-sizing:border-box;
-    border:3.5px solid #1f1f1f; border-radius:30px; box-shadow:4px 5px 0 #1f1f1f24;
+    translate:0 calc(-50% + var(--shift)); background:var(--vb-paper); color:var(--vb-ink); box-sizing:border-box;
+    border:3.5px solid var(--vb-ink); border-radius:30px; box-shadow:none;
     transform-origin:0 50%; animation:book-pop .22s ease-out;
   }
   body.hand-left :is(#stage,#home) .book-bubble, body.hand-left #stage #st-pick.book-bubble {
@@ -47,7 +47,7 @@ export const READER_CSS = String.raw`
   #stage:has(#st-reader:not([hidden])) #st-pick { visibility:hidden; }
   #stage:not(.book-cell, :has(.book-bubble:not([hidden]))) #cv-hold[data-reader].vb-rest::after {
     content:attr(data-reader); position:absolute; bottom:-4px; font:400 17px/22px 'CotutorBubble','PingFang SC',sans-serif;
-    color:#1f1f1f; white-space:nowrap;
+    color:var(--ctl-ink); white-space:nowrap;
   }
   :is(#stage,#home) .action-bubble {
     --size:58px; --icon:28px; --gap:14px; --action-font:22px; --say-font:26px; --rate-font:19px;
@@ -66,13 +66,15 @@ export const READER_CSS = String.raw`
   }
   .action-bubble .bubble-action {
     display:flex; align-items:center; justify-content:center; gap:6px; height:var(--size);
-    border-radius:20px; font-size:var(--action-font); background:#eeebe3;
+    border-radius:20px; font-size:var(--action-font); background:var(--ctl-mint);
+    box-shadow:inset 0 0 0 1px #cfe6da,0 3px #bad5c8;
   }
   .bubble-action svg { width:var(--icon); height:var(--icon); flex:none; }
   .bubble-row:not(.column) .bubble-action { flex:1 1 0; }
   .bubble-row:not(.column) .bubble-action.arrow { flex:none; width:var(--size); }
-  .action-bubble .primary { color:#fff; background:var(--bk,var(--accent)); }
-  .action-bubble button:disabled { cursor:default; color:#bcb6aa; opacity:1; }
+  .action-bubble .primary { color:#fff; background:var(--bk,var(--accent)); box-shadow:var(--ctl-key); }
+  .action-bubble .bubble-action:active:not(:disabled) { box-shadow:inset 0 2px 4px #143d472b; }
+  .action-bubble button:disabled { cursor:default; color:#9eb6ad; opacity:1; }
   /* 等配音时用老师在想的云朵。圆点从头像旁边冒出来，取消只占一个小按钮。 */
   .reader-cloud, #st-reader[data-content=waiting] .bubble-tail { display:none; }
   #stage #st-reader[data-content=waiting] {
@@ -83,16 +85,16 @@ export const READER_CSS = String.raw`
   #st-reader[data-content=waiting] .reader-cloud {
     display:block; position:absolute; inset:0; pointer-events:none; z-index:-1;
   }
-  .reader-cloud svg { width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 #1f1f1f24); }
+  .reader-cloud svg { width:100%; height:100%; overflow:visible; }
   body.hand-left .reader-cloud { transform:scaleX(-1); }
   #st-reader[data-content=waiting] .bubble-say { line-height:30px; }
   #st-reader #reader-stop { flex:none; width:88px; height:44px; font-size:18px; --icon:20px; gap:3px; }
-  #reader-speeds { display:flex; gap:4px; padding:5px; background:#eeebe3; border-radius:20px; }
+  #reader-speeds { display:flex; gap:4px; padding:5px; background:var(--ctl-mint); box-shadow:inset 0 2px 3px #234c3b26; border-radius:20px; }
   #reader-speeds button {
     flex:1 1 0; height:44px; border-radius:15px; background:transparent;
     font:600 var(--rate-font) ui-rounded,'SF Pro Rounded','PingFang SC',system-ui,sans-serif;
   }
-  #reader-speeds button[aria-pressed=true] { color:var(--bk,var(--accent)); background:white; box-shadow:0 1px 6px #0003; }
+  #reader-speeds button[aria-pressed=true] { color:var(--bk,var(--accent)); background:white; box-shadow:0 2px #bdcec6,0 3px 6px #12362922; }
   @media (width < 600px) {
     :is(#stage,#home) .book-bubble, #stage #st-pick.book-bubble { --edge:98px; }
     :is(#stage,#home) .action-bubble {
@@ -146,8 +148,8 @@ export const READER_JS = String.raw`
   };
   const bubbleTail = box => box.insertAdjacentHTML('afterbegin',
     '<svg class="bubble-tail" aria-hidden="true" width="28" height="40" viewBox="0 0 28 40">' +
-    '<path d="M22.7 8.5h7.2v19.5h-7.2z" fill="#fff"/>' +
-    '<path d="M26.25 6.75C17 8 9 16 3 33C10 27.5 17 27.5 26.25 29.75" fill="#fff" stroke="#1f1f1f" stroke-width="3.5" stroke-linejoin="round"/></svg>');
+    '<path d="M22.7 8.5h7.2v19.5h-7.2z" fill="var(--vb-paper)"/>' +
+    '<path d="M26.25 6.75C17 8 9 16 3 33C10 27.5 17 27.5 26.25 29.75" fill="var(--vb-paper)" stroke="var(--vb-ink)" stroke-width="3.5" stroke-linejoin="round"/></svg>');
   document.querySelectorAll('.action-bubble').forEach(bubbleTail);
   $('#st-reader .reader-cloud').innerHTML = VB_CLOUD;
   const bubbleButton = (b, action, label = action, arrow = false) => {

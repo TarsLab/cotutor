@@ -14,7 +14,7 @@ const moved = /[/\\]stage[/\\]book-(?:study-guide|multiples-picture|explore-(?:a
 const retired = /[/\\]book-(?:(?:activity|body|campus|distance|division|explore|measure|multiples|operation|practice|product|reasoning|relation|sharing|shop|sorting|study|times|track|unit)-paper|(?:sharing|sorting|times)-choice|lesson-picture|explore-play)\.(?:css|tsx)$/;
 const pageStyles = /[/\\]book-(?:page-guide|grid-guide|piano|square-lesson)\.css$/;
 const deferred = path => pageStyles.test(path) ||
-  /[/\\]book-(?:trial|explore-(?:scratch|start|work)|guide-roll|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/.test(path);
+  /[/\\]book-(?:english-study|trial|explore-(?:scratch|start|work)|guide-roll|instrument-paper|lesson-(?:scratch|guide|paper)|page-pad|study-guide|prose|program)\.css$/.test(path);
 function panelStyles(target) {
   return {
     name: 'book-panel-styles',

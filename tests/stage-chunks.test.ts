@@ -52,7 +52,7 @@ const lessons = {
 };
 checkLessonChunks(lessons);
 const pageStyles = ['book-page-guide', 'book-grid-guide', 'book-piano', 'book-square-lesson'];
-for (const name of ['book-times-choice', 'book-explore-work', 'book-lesson-paper', 'book-page-pad', 'book-guide-roll', ...pageStyles]) {
+for (const name of ['book-english-study', 'book-times-choice', 'book-explore-work', 'book-lesson-paper', 'book-page-pad', 'book-guide-roll', ...pageStyles]) {
   const css = { inputs: { ['src/ui/stage/' + name + '.css']: { bytesInOutput: 1 } } };
   assert.throws(() => checkLessonChunks({ ...lessons, 'out/stage.css': css }), /专用样式/);
 }

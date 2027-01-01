@@ -60,7 +60,9 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
   const key = useMemo(() => ({ scope, part, start, group, zone, slot }), [scope, part, start, group, zone, slot]);
   const [out, set] = useState<{ key: typeof key; frame?: SheetFrame; styles?: string }>();
   const frame = out?.key === key ? out.frame : undefined;
-  useLayoutEffect(() => { current.current = input; controller.current?.refresh(); });
+  // 外部答卷更新、改笔或订正后核对原笔。只交回画面时，不必再复制输入和序列化整行。
+  const change = frame?.edits?.length || frame?.edit !== undefined ? frame : undefined;
+  useLayoutEffect(() => { current.current = input; controller.current?.refresh(); }, [input, change]);
   useLayoutEffect(() => {
     const id = slot === 'answer' ? part.sheet.id : 'tool' in part ? part.sheet.scratch?.id : undefined;
     if (!scope || !id) return;
@@ -101,13 +103,13 @@ function useSurface(part: Row, start: number, group: number, input?: Props) {
               else { input.ink[cell] = ink; live.change(ids[cell], ink); }
             }
           }
-          latest = version(input);
+          latest = frame.edits?.length ? version(input) : stamp;
           state = frame.state;
           set({ key, frame, styles });
           if (frame.tick && !input.disabled && !input.review)
             timer = window.setTimeout(() => controller.current?.send({ type: 'tick' }), frame.tick);
           // 写笔后等父组件给回实际落盘的格。没有改笔时可以直接消费下一步。
-          if (!frame.edits?.length && frame.edit === undefined) next();
+          if (queue.length && !frame.edits?.length && frame.edit === undefined) next();
         });
       };
       controller.current = {

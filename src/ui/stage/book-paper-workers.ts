@@ -1,8 +1,8 @@
 /**
  * 答卷、示范草稿与试做按需借用至多两个 Worker。整卷的几十个小问同时打开时，
- * 各自建立 WASM 会互相抢占首帧预算。这里只共用执行器，每步仍由 Worker 新建独立上下文。
+ * 各自建立 WASM 会互相抢占首帧预算。每步仍由 Worker 新建独立上下文。
  * 同一行的输入次序由调用方管理。收卷立即停止未完成的工作，空闲解释器短暂保留，
- * 避免连续切题反复装载 WASM。队列、题稿、局面和回调都不随解释器保留。
+ * 避免连续切题反复装载 WASM。只复用已核准的静态源码，不保留题目参数、局面和回调。
  */
 import { programWorker } from './book-program-runtime.ts';
 
@@ -10,7 +10,7 @@ type Job = {
   source: string; input: object; signal: AbortSignal; retry: boolean;
   finish(data?: unknown): void;
 };
-type Lane = { worker: Worker; job?: Job; timer?: number; started?: boolean };
+type Lane = { worker: Worker; sources: string[]; cursor: number; job?: Job; timer?: number; started?: boolean };
 const lanes = new Set<Lane>();
 let queue: Job[] = [], users = 0;
 let idleTimer: number | undefined;
@@ -29,6 +29,7 @@ function retire(lane: Lane) {
   if (!lanes.delete(lane)) return;
   window.clearTimeout(lane.timer);
   lane.job = undefined;
+  lane.sources.length = 0;
   lane.worker.terminate();
   if (!lanes.size) {
     cancelExpiry();
@@ -43,7 +44,7 @@ function failed(lane: Lane) {
 }
 function newLane() {
   const worker = programWorker();
-  const lane: Lane = { worker };
+  const lane: Lane = { worker, sources: [], cursor: 0 };
   // 退课时 React 在 pagehide 内收起最后一行。此时才开始监听会错过同一次离场。
   if (!lanes.size) window.addEventListener('pagehide', expire);
   lanes.add(lane);
@@ -74,7 +75,16 @@ function drain() {
       lane ??= newLane();
       lane.job = job;
       lane.timer = window.setTimeout(() => failed(lane!), lane.started ? 1500 : 5000);
-      lane.worker.postMessage({ source: job.source, input: job.input });
+      // 每台执行器独立编号。先按本次授权拿到的源码逐字比较，换版或换执行器时必须重发。
+      // 每次只有一个在途任务，发送失败直接退役，编号不会被另一个任务提前覆盖。
+      const hit = lane.sources.indexOf(job.source);
+      if (hit >= 0) lane.worker.postMessage({ program: hit, input: job.input });
+      else {
+        const program = lane.cursor;
+        lane.worker.postMessage({ program, source: job.source, input: job.input });
+        lane.sources[program] = job.source;
+        lane.cursor = (program + 1) % 4;
+      }
     } catch {
       if (lane) retire(lane);
       job.finish();

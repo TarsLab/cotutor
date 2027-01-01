@@ -9,8 +9,18 @@ import type { ProgramInput } from '../../schema/book-program.ts';
 import type { TeachingTreeInput } from '../../schema/teaching-tree.ts';
 
 const engine = newQuickJSWASMModuleFromVariant(variant);
-self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramInput | TeachingTreeInput | SheetInput }>) => {
+// 共用执行器按宿主编号留四份静态源码。编号仅用于此 Worker 的消息，脚本看不到编号和其他源码。
+const programs: string[] = [];
+self.onmessage = async ({ data }: MessageEvent<{ program?: number; source?: string; input: ProgramInput | TeachingTreeInput | SheetInput }>) => {
   try {
+    let source = data.source;
+    if (data.program !== undefined) {
+      const i = data.program;
+      if (!Number.isInteger(i) || i < 0 || i >= 4) throw new Error();
+      if (source !== undefined) programs[i] = source;
+      else source = programs[i];
+    }
+    if (typeof source !== 'string') throw new Error();
     const module = await engine;
     const ctx = module.newContext();
     try {
@@ -24,7 +34,7 @@ self.onmessage = async ({ data }: MessageEvent<{ source: string; input: ProgramI
       ctx.runtime.setInterruptHandler(() => performance.now() > until);
       // 教具由宿主传入固定种子。独立探究程序沿用原来的环境。
       const setup = 'api' in data.input ? 'delete globalThis.Date; delete Math.random; ' : '';
-      const result = ctx.evalCode(setup + 'JSON.stringify((\n' + data.source + '\n)(' + 'JSON.parse(' + JSON.stringify(JSON.stringify(data.input)) + ')))',
+      const result = ctx.evalCode(setup + 'JSON.stringify((\n' + source + '\n)(' + 'JSON.parse(' + JSON.stringify(JSON.stringify(data.input)) + ')))',
         'lesson.js', { type: 'global', strict: true });
       if (result.error) {
         result.error.dispose();

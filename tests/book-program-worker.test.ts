@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 let reply: string | undefined;
 interface WorkerScope {
-  onmessage?(message: { data: { source: string; input: object } }): Promise<void>;
+  onmessage?(message: { data: { program?: number; source?: string; input: object } }): Promise<void>;
   postMessage(data: string): void;
 }
 const worker: WorkerScope = {
@@ -35,3 +35,21 @@ for (const mode of ['guide', 'paper']) {
 }
 assert.equal(await run({ api: 3 }, 200), '', '正式答卷仍用独立预算');
 assert.equal(await run({}, 100), '', '独立探究仍用独立预算');
+
+
+// 复用的只有源字符串，每次求值仍有自己的全局对象、输入和种子。独占任务不能覆盖答卷编号。
+const program = 's => [s.seed, globalThis.n = (globalThis.n || 0) + 1, typeof programs]';
+async function step(seed: number, program?: number, source?: string) {
+  reply = undefined;
+  await worker.onmessage!({ data: { program, source, input: { api: 3, seed } } });
+  return reply;
+}
+assert.equal(await step(1, 0), '', '不能执行尚未收到的源码');
+assert.equal(await step(2, 0, program), '[2,1,"undefined"]');
+assert.equal(await step(3, 1, 's => s.seed'), '3');
+assert.equal(await step(4, undefined, '() => 9'), '9');
+assert.equal(await step(5, 0), '[5,1,"undefined"]');
+assert.equal(await step(6, 1), '6');
+assert.equal(await step(7, 0, '() => 42'), '42');
+assert.equal(await step(8, 0), '42');
+for (const i of [-1, 0.5, 4]) assert.equal(await step(9, i, program), '');

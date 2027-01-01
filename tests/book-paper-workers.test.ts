@@ -10,7 +10,7 @@ import { toolRuntime } from '../src/ui/stage/book-tool-runtime.ts';
 
 const workers: FakeWorker[] = [], timers = new Map<number, () => void>();
 let serial = 0;
-type Message = { source: string; input: { api?: number; state?: object; picture?: object; id?: number } };
+type Message = { source?: string; program: number; input: { api?: number; state?: object; picture?: object; id?: number } };
 class FakeWorker {
   url: string;
   log: Message[] = [];
@@ -135,7 +135,7 @@ const secondRun = paperSession('right', secondPaper.signal, () => ({ id: 32 }), 
 assert.equal(timers.size, 0);
 secondRun({ id: 32 }, true, done);
 assert.equal(workers.length, count);
-assert.deepEqual(idle.log.at(-1), { source: 'right', input: { id: 32 } });
+assert.deepEqual(idle.log.at(-1), { program: 1, source: 'right', input: { id: 32 } });
 busy.send('{}');
 idle.send('{}');
 assert.deepEqual(results.slice(3), [{}, { id: 32 }]);
@@ -182,4 +182,38 @@ view.close();
 lane.send(JSON.stringify({ state: { x: 6 }, tree: ['div', {}] }));
 assert.deepEqual(seen, [{ x: 4 }, { x: 5 }]);
 assert.equal(timers.size, 0);
+window.dispatchEvent(new Event('pagehide'));
+
+// 脚本编号只在一台 Worker 内有效。重开同一题换输入，换版要传新源码，环形覆盖后必须补发。
+const activeRows = new AbortController();
+const send = (source: string, id: number) => {
+  const job = paperSession(source, activeRows.signal, () => ({}), 64);
+  job({ id }, true, value => assert.ok(value));
+  const current = workers.find(w => !w.terminated && w.log.at(-1)?.input.id === id)!;
+  assert.equal(current.log.at(-1)?.input.id, id);
+  return current;
+};
+const left = send('same', 31), right = send('same', 32);
+assert.notEqual(left, right);
+for (const w of [left, right]) {
+  assert.equal(w.log[0].source, 'same');
+  w.send('{}');
+}
+assert.equal(send('same', 33), left);
+assert.deepEqual(left.log.at(-1), { program: left.log[0].program, input: { id: 33 } });
+left.send('{}');
+for (let i = 0; i < 4; i++) {
+  assert.equal(send('version-' + i, 34 + i), left);
+  assert.equal(left.log.at(-1)?.source, 'version-' + i);
+  left.send('{}');
+}
+assert.equal(send('same', 38).log.at(-1)?.source, 'same');
+left.send('{}');
+activeRows.abort();
+timers.values().next().value!();
+assert.ok(left.terminated && right.terminated);
+const again = new AbortController();
+paperSession('same', again.signal, () => ({}), 64)({}, true, () => {});
+assert.equal(workers.at(-1)!.log[0].source, 'same');
+again.abort();
 window.dispatchEvent(new Event('pagehide'));

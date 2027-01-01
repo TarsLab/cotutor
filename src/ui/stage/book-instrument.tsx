@@ -78,7 +78,7 @@ export function useInstrument(spec: TeachingToolRef | undefined, mode: Mode, sta
 export function InstrumentArt({ frame, spec }: { frame: ToolFrame; spec?: TeachingToolRef }) {
   // 跟学外层给手势提示留出画幅外的空间，教具本身只能使用画幅内的区域。
   return <svg width="800" height="340" overflow="hidden" pointerEvents="none">
-    {needsGuideMat(frame, spec?.params.manualNext === true) && <g data-guide-mat="">
+    {needsGuideMat(frame, spec?.params) && <g data-guide-mat="">
       <rect x="4" y="8" width="792" height="328" rx="24" fill="#c1dacf"/>
       <rect x="4" y="3" width="792" height="328" rx="24" fill="#edf6ef" stroke="#d3e8dc" strokeWidth="2"/>
       <rect x="13" y="11" width="774" height="312" rx="18" fill="#fffef8"/>

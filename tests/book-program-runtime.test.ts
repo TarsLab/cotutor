@@ -10,8 +10,9 @@ import { onInvalidFrame, programRuntime } from '../src/ui/stage/book-program-run
 const timers = new Map<number, () => void>();
 let worker: FakeWorker;
 let rejectedUrl = '';
+type Message = { program: number; source?: string; input: ProgramInput };
 class FakeWorker {
-  messages: { source: string; input: ProgramInput }[] = [];
+  messages: Message[] = [];
   terminated = 0;
   onmessage!: (message: { data: string }) => void;
   onmessageerror!: () => void;
@@ -21,7 +22,11 @@ class FakeWorker {
     this.url = url;
     worker = this;
   }
-  postMessage(message: { source: string; input: ProgramInput }) { this.messages.push(structuredClone(message)); }
+  postMessage(message: Message) {
+    assert.equal(message.program, 0);
+    assert.equal(message.source, this.messages.length ? undefined : bundle.source);
+    this.messages.push(structuredClone(message));
+  }
   terminate() { this.terminated++; }
 }
 Object.assign(globalThis, {
@@ -62,7 +67,7 @@ for (const [i, random] of [0, .25, .999].entries()) {
   const input = { action: 'spin', state: String(i), random };
   assert.equal(runtime.step(input.action, input.state, random), true);
   assert.equal(timers.has(1200), true);
-  assert.deepEqual(worker!.messages.at(-1), { source: bundle.source, input });
+  assert.deepEqual(worker!.messages.at(-1), { program: 0, input });
   answer({ state: String(i + 1) });
   assert.deepEqual(frames.at(-1), { frame: { ...frame, state: String(i + 1) }, input });
 }

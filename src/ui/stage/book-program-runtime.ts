@@ -30,6 +30,8 @@ export function onInvalidFrame(bundle: ProgramBundle, report: () => void) {
 export function isolatedRuntime<Input extends object, Frame>(source: string,
   parse: (raw: unknown) => Frame, show: (frame: Frame, input: Input) => void, fallback: (invalid: boolean) => void, limit = 32768) {
   const worker = programWorker();
+  // 独占 Worker 只有这一份程序。首帧传源码，之后只传编号和当帧输入，关掉再开仍从头传。
+  let sent = false;
   let timer: number | undefined, input: Input | undefined, closed = false;
   function close() {
     if (closed) return;
@@ -64,7 +66,10 @@ export function isolatedRuntime<Input extends object, Frame>(source: string,
       if (closed || input) return false;
       input = next;
       timer = window.setTimeout(fail, opening ? 4500 : 1200);
-      try { worker.postMessage({ source, input }); } catch { fail(); return false; }
+      try {
+        worker.postMessage(sent ? { program: 0, input } : { program: 0, source, input });
+        sent = true;
+      } catch { fail(); return false; }
       return true;
     },
   };

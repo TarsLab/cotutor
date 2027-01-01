@@ -276,6 +276,11 @@ export function useBookPages({
       paintInk();
       paintTeacher(latest.current);
       // 书上的格只用纸张尺寸和分块，可和 PDF 一起装。讲解要从画好的 PDF 取方格纹理，留到后面再装。
+      // 英语入口按页出现。分块和页图先到的等另一方，其他学科仍按原节奏刷新。
+      const englishMarks = !readonly && p.kind === 'book' && p.layout === 'english' && !!p.notebook;
+      const showEnglishMarks = () => {
+        if (englishMarks && g.drawn.size && g.zones?.length) setGeoRev(n => n + 1);
+      };
       const material = bookLines?.then(j => {
         if (cancelled || geo.current !== g) return null;
         if (Array.isArray(j?.pages)) g.lines = j.pages;
@@ -285,6 +290,7 @@ export function useBookPages({
         g.practiceZones = j?.practiceZones;
         g.blankSizes = j?.blankSizes;
         paintCells();
+        showEnglishMarks();
         return j;
       });
       // 换了一页从页宽看起;老师让看过哪里就到那里;录像照孩子停下的窗
@@ -352,6 +358,7 @@ export function useBookPages({
           if (g) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); }
         }
         g.drawn.add(sh.n);
+        showEnglishMarks();
         if (restoring && visibleDrawn(g, viewBox())) {
           await material;
           if (cancelled || geo.current !== g) return;

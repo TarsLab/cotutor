@@ -132,6 +132,49 @@ try {
       console.log('✓', engine, tag, title, 'PDF', n);
     }
   }
+  // 用原书首屏的词卡。只暂停第二页取图，让前一页的分块、PDF 渲染和手势仍按真实顺序工作。
+  const file = kb.title + '.pdf';
+  const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), file);
+  const unit = bookLesson(index, 'Unit 2 Back to school');
+  await rememberBook(ws, file, unit.title, new Date(), [0, 100, 1000, 800], bookLessonKey(unit.entry), index.sha256);
+  await page.route('**/stage/pdf/pdf.min.mjs', route => {
+    if (!route.request().frame().parentFrame()) return route.continue();
+    return route.fulfill({ contentType: 'text/javascript', body: `
+      export * from '/stage/pdf/pdf.min.mjs?original';
+      import * as pdf from '/stage/pdf/pdf.min.mjs?original';
+      export function getDocument(options) {
+        const task = pdf.getDocument(options);
+        task.promise.then(doc => {
+          const get = doc.getPage.bind(doc);
+          let second = 0;
+          doc.getPage = async n => {
+            // 首次量尺寸，第二次取图。
+            if (n === ${unit.pages[1].n} && ++second === 2) await new Promise(resume => window.resumePage = resume);
+            return get(n);
+          };
+        });
+        return task;
+      }` });
+  });
+  await page.reload();
+  await page.locator('.tab[data-tutor=english-tutor]').tap();
+  await page.locator('.pc.front[data-tutor=english-tutor] .home-textbook').tap();
+  await stage.locator('.bk-board[data-phase=ready]').waitFor();
+  const frame = await (await page.locator('#st-frame').elementHandle()).contentFrame();
+  await frame.waitForFunction(() => !!window.resumePage);
+  await stage.locator('.en-mark[aria-label="教室里的两种柜子"]').tap();
+  const card = stage.locator('.en-study .en-word');
+  assert.equal((await card.innerText()).trim(), '翻开词卡');
+  await card.tap();
+  assert.equal((await card.innerText()).trim(), 'bookcase');
+  assert.equal(await stage.locator('.en-mark').count(), 2);
+  await frame.evaluate(() => window.resumePage());
+  await stage.locator('.en-mark[aria-label="整理书包"]').waitFor({ state: 'attached' });
+  assert.equal((await card.innerText()).trim(), 'bookcase');
+  await stage.locator('.en-study .en-back').tap();
+  await page.locator('#st-x').tap();
+  await page.locator('#st-frame').waitFor({ state: 'detached' });
+  console.log('✓', engine, '后页未画完就能翻开词卡，后页画完后仍停在原词');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

@@ -77,7 +77,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   } = props;
   const { page, phase, geo, geoKey, stripInk } = scene;
   const englishReading = page?.kind === 'book' ? page.layout === 'english' : page?.kind === 'photo' && page.read;
-  const english = useEnglish(!readonly && page?.kind === 'book' && page.layout === 'english' && !!page.notebook && scene.partsReady);
+  // 词卡只依赖本页图与分块。首屏可点时，后面的 PDF 页可能还没画完。
+  const english = useEnglish(!readonly && page?.kind === 'book' && page.layout === 'english' && !!page.notebook);
   const { view, paper, sharp, landscape, svg } = canvas;
   const { readOn, nextOn, nextEl, canMark } = nav;
   const { pen, lastHand } = contacts;
@@ -244,7 +245,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {learnedSheet ? <div className="bk-learned" style={{ top: `${learnedTop}px` }} aria-hidden="true"><span>学到这儿</span></div> : null}
           </div>
         </div>
-        {english && geo.current && paper.current && page?.kind === 'book' && <english.EnglishActivities key={geoKey}
+        {english && phase === 'ready' && geo.current?.key === geoKey && paper.current && page?.kind === 'book' && <english.EnglishActivities key={geoKey}
           geo={geo.current} host={paper.current} fingerprint={page.notebook?.source} onOpen={() => camera.unpickHere(true)}
           onFocus={active => props.onSquareFocus?.(page.id, active)}/>}
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}

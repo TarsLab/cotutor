@@ -10,45 +10,58 @@ export const MINE_CSS = `
   #mine-btn { position:absolute; right:calc(env(safe-area-inset-right) + var(--hx) - 6px); bottom:env(safe-area-inset-bottom); height:44px; display:flex; align-items:center; gap:6px; padding:0 6px; color:#5f5646; font-size:16px; font-weight:650; line-height:1; letter-spacing:.08em; pointer-events:auto; touch-action:manipulation; }
   #mine-btn[hidden], #mine[hidden], #mine-scrim[hidden], #mine [hidden] { display:none; }
   #mine-btn:disabled { opacity:.4; filter:grayscale(1); }
-  #mine-scrim { position:absolute; inset:0; z-index:4; background:#3c301e1c; }
-  #mine { position:absolute; right:calc(env(safe-area-inset-right) + var(--hx)); bottom:calc(100% + 6px); width:740px; max-width:calc(100% - 2 * var(--hx) - env(safe-area-inset-left) - env(safe-area-inset-right)); pointer-events:auto; outline:0; border-radius:20px; background:#fffefa; box-shadow:0 0 0 1px #5242281f,0 14px 44px #46321447; transform-origin:calc(100% - 32px) 100%; animation:mine-up .18s ease-out; }
-  #mine::after { content:""; position:absolute; right:22px; bottom:-9px; width:20px; height:20px; border-radius:0 0 4px; background:#fffefa; transform:rotate(45deg); box-shadow:1px 1px #5242281f; }
+  #mine-scrim { position:absolute; inset:0; z-index:4; background:#213c372b; }
+  #mine { position:absolute; right:calc(env(safe-area-inset-right) + var(--hx)); bottom:calc(100% + 6px); width:740px; max-width:calc(100% - 2 * var(--hx) - env(safe-area-inset-left) - env(safe-area-inset-right)); pointer-events:auto; outline:0; border-radius:20px; background:var(--ctl-paper); box-shadow:var(--ctl-edge),0 17px 44px #46321442; transform-origin:calc(100% - 32px) 100%; animation:mine-up .18s ease-out; }
+  #mine::after { content:""; position:absolute; right:22px; bottom:-10px; width:20px; height:20px; border-radius:0 0 4px; background:var(--ctl-paper); transform:rotate(45deg); box-shadow:2px 2px #dacdac,3px 3px #fffefa,4px 4px #dacdac; }
   @keyframes mine-up { from { opacity:0; transform:translateY(12px) scale(.97); } }
-  .mine-in { position:relative; z-index:1; display:flex; padding:16px 24px 24px; border-radius:inherit; background:#fffefa; max-height:calc(100vh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height:calc(100svh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
+  .mine-in { position:relative; z-index:1; display:flex; padding:16px 24px 24px; border-radius:inherit; background:var(--ctl-paper); max-height:calc(100vh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height:calc(100svh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
   .mine-in::-webkit-scrollbar { display:none; }
-  .mine-in h2 { margin:0; height:44px; display:flex; align-items:center; color:#4b4438; font-size:17px; font-weight:650; letter-spacing:.06em; }
-  #mine-x { position:absolute; z-index:2; right:10px; top:10px; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; color:#857a67; }
+  .mine-in h2 { margin:0; height:44px; display:flex; align-items:center; color:var(--ctl-ink); font-size:17px; font-weight:650; letter-spacing:.06em; }
+  #mine-x { position:absolute; z-index:2; right:10px; top:10px; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; color:var(--ctl-pine); background:var(--ctl-paper); box-shadow:var(--ctl-stack); }
   #mine button { transition:transform .12s ease,filter .12s ease; touch-action:manipulation; }
   #mine button:active { transform:scale(.96); filter:brightness(.95); }
   #home[data-dev=portrait] #mine, #home[data-dev=phone] #mine { width:512px; }
   #home[data-dev=phone] #mine-x { top:10px; right:8px; }
   /* 标题和 × 始终留在上沿，窄屏只滚下面的选项。 */
-  #home #mine-prefs { flex-direction:column; gap:0; padding:0; color:#4b4438; overflow:hidden; }
-  #mine-prefs header { flex:none; display:flex; align-items:center; height:64px; padding:0 24px; border-bottom:1px solid #ebe5d7; }
-  #mine-prefs h2 { font-size:19px; }
+  #home #mine-prefs { flex-direction:column; gap:0; padding:0; color:var(--ctl-ink); overflow:hidden; }
+  #mine-prefs header { flex:none; display:flex; align-items:center; height:64px; padding:0 24px;
+    background:linear-gradient(105deg,#d2eee1,#eaf6ec); border-bottom:1px solid var(--ctl-rule); }
+  #mine-prefs h2 { font-size:19px; gap:12px; }
+  #mine-prefs h2 svg { flex:none; filter:drop-shadow(0 2px 1px #16453835); }
   #mine-pref-scroll { overflow-y:auto; overscroll-behavior:contain; padding:18px 24px 10px; }
-  #mine-pref-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px 32px; }
+  #mine-pref-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 44px; }
   #mine-pref-grid h3 { margin:0 0 10px; display:flex; align-items:center; gap:9px; font-size:17px; letter-spacing:.05em; font-weight:650; }
-  #mine-pref-grid h3 svg { color:#a44f31; }
+  #home[data-dev=landscape] #mine-pref-grid {
+    background:linear-gradient(90deg,transparent,#9075350e 45%,#cfbf9a77 50%,#9075350e 55%,transparent) center/24px 100% no-repeat;
+  }
+  #mine-pref-grid h3 svg {
+    color:var(--ctl-pine); background:var(--ctl-mint); border-radius:8px; box-shadow:0 2px #b9d5c7;
+    box-sizing:content-box; padding:4px;
+  }
+  #mine-pref-grid :is(#mine-effects,#mine-rates) h3 svg { color:#89511b; background:var(--ctl-cream); box-shadow:0 2px #eac481; }
   .mine-row { display:flex; justify-content:space-between; gap:8px; align-items:center; min-height:48px; font-size:16px; font-weight:550; }
   .mine-row + .mine-row { margin-top:6px; }
-  .mine-opts { display:flex; flex:1; max-width:78%; border-radius:14px; padding:3px; background:#f4f0e7; }
+  .mine-opts { display:flex; flex:1; max-width:78%; border-radius:14px; padding:3px; color:#48645e; background:#ecf2ec; box-shadow:inset 0 2px 3px #20453c18; }
   .mine-opts button { flex:1; min-width:44px; height:44px; border-radius:11px; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .mine-opts button[aria-pressed=true] { color:#8f4024; background:#fffefa; box-shadow:0 1px 4px #62441925,inset 0 0 0 1.5px #ba7256; }
+  .mine-opts button[aria-pressed=true] { color:white; background:var(--ctl-pine); box-shadow:inset 0 1px 0 #ffffff59,0 2px 0 #11463e,0 3px 5px #224d3e25; }
   #mine-prefs button[role=switch] { width:100%; }
-  .mine-switch { width:54px; padding:3px; border-radius:18px; background:#c6bfb3; }
-  .mine-switch::before { content:""; display:block; width:26px; height:26px; border-radius:50%; background:white; box-shadow:0 1px 3px #52422855; }
-  [aria-checked=true] .mine-switch { background:#a44f31; }
+  .mine-switch { width:54px; padding:3px; border-radius:18px; background:#bbcac3; box-shadow:inset 0 2px 3px #1c372e35; }
+  .mine-switch::before { content:""; display:block; width:26px; height:26px; border-radius:50%; background:var(--ctl-paper); box-shadow:0 2px 0 #908d7c88,0 3px 5px #223f3938; }
+  [aria-checked=true] .mine-switch { background:var(--ctl-pine); }
   [aria-checked=true] .mine-switch::before { margin-left:auto; }
   #mine-prefs p, #mine-prefs footer { color:#746956; font-size:15px; }
   #mine-prefs p { margin:6px 0 0; line-height:1.6; }
-  #mine-prefs footer { display:flex; align-items:center; justify-content:space-between; margin-top:20px; border-top:1px solid #ebe5d7; padding-top:8px; }
-  #mine-prefs footer button { color:#924728; font-size:16px; font-weight:600; min-width:78px; height:44px; border-radius:14px; }
-  #mine-prefs footer #mine-reset-yes { background:#a44f31; color:white; }
-  #home:not([data-dev=landscape]) #mine-pref-grid { grid-template-columns:1fr; gap:20px; }
+  #mine-prefs footer { display:flex; align-items:center; justify-content:space-between; margin-top:18px; border-top:1px dashed #ccbda2; padding-top:8px; }
+  #mine-prefs footer button { color:var(--ctl-pine); font-size:16px; font-weight:600; min-width:78px; height:44px; border-radius:14px; }
+  #mine-prefs footer #mine-reset-yes { background:var(--ctl-cream); color:#764719; box-shadow:0 2px #deaf63; }
+  #home:not([data-dev=landscape]) #mine-pref-grid { grid-template-columns:minmax(0,1fr); gap:16px; }
   #home[data-dev=phone] #mine-pref-scroll { padding:14px 16px 10px; }
   #home[data-dev=phone] #mine-prefs header { padding:0 16px; }
-  @media (max-width:360px) { .mine-opts button { font-size:14px; } }
+  @media (max-width:360px) {
+    .mine-opts button { font-size:14px; padding:0; }
+    #mine-prefs footer { font-size:13px; }
+    #mine-prefs footer button { min-width:64px; padding:0 4px; font-size:15px; }
+  }
   @media (prefers-reduced-motion:reduce) { #mine { animation:none; } }
 `;
 
@@ -57,10 +70,22 @@ const CLOSE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" strok
 
 const mineIcon = (d: string, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
 
+// 封面露一截黄书签。图是装饰，标题仍由原来的文字朗读。
+const PREFERENCE_BOOK = `<svg width="38" height="40" viewBox="0 0 38 40" aria-hidden="true">
+  <g transform="rotate(-8 19 20)">
+    <rect x="4" y="3" width="29" height="34" rx="4" fill="#16574f"/>
+    <rect x="6" y="5" width="26" height="30" rx="3" fill="#fff4cf"/>
+    <path fill="#eeb740" d="M21 26h7v13l-3.5-3-3.5 3z"/>
+    <rect x="4" y="2" width="29" height="30" rx="4" fill="#359685"/>
+    <path d="M10 2v30" stroke="#236b64" stroke-width="2"/>
+    <rect x="14" y="8" width="15" height="12" rx="2" fill="#fffefa"/>
+    <path d="M17 12h9m-9 4h6" stroke="#719785" stroke-width="1.5" stroke-linecap="round"/>
+  </g></svg>`;
+
 /** 放进首页最底下、翻页小点那一行 */
 export const MINE_HTML = `<button type="button" id="mine-btn" aria-expanded="false" aria-controls="mine" hidden>${ME}我的</button>
     <div id="mine" role="dialog" aria-label="使用习惯" tabindex="-1" hidden><div class="mine-in" id="mine-prefs">
-      <header><h2>使用习惯</h2></header>
+      <header><h2>${PREFERENCE_BOOK}使用习惯</h2></header>
       <div id="mine-pref-scroll">
         <div id="mine-pref-grid">
           <section id="mine-homework"><h3>${mineIcon('M5 3h14v18H5zM9 8h6M9 12h6M9 16h3')}检查作业</h3></section>

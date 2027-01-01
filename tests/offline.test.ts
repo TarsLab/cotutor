@@ -43,6 +43,10 @@ const page = new Response('真的孩子端', { status: 200 });
   check('离线页:不说错误、连接、服务器(孩子端永远没有错误)', !/错误|失败|连接|服务器|error/i.test(text.replace(/<script>[\s\S]*<\/script>/, '')));
   check('离线页:通了自己刷新回去', text.includes('/api/health') && text.includes('location.reload'));
   check('离线页:不缓存', off?.headers.get('cache-control') === 'no-store');
+  check('重开时的纸面和夜景在页面里，不向断线的电脑要素材',
+    text.includes('<svg') && text.includes('--ctl-edge') && !/<link\b|\b(?:src|href)=|url\(|@import/i.test(text));
+  const english = await down('https://ming.local/dictation?lang=en&tutor=english-tutor');
+  check('英文听写带参数重开也能看到同一张休息纸签', !!english && await english.text() === text);
   const slow = worker(() => new Promise(() => {}), 30);
   const late = await slow('https://ming.local/dictation');
   check('一直没回应(电脑睡着了):到点给离线页', Boolean(late && (await late.text()).includes('老师们休息中')));

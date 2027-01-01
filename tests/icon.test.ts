@@ -1,86 +1,30 @@
-/** 主屏幕图标与 manifest:iPad「添加到主屏幕」用的两样——PNG 现画(尺寸 / 签名 / 双 C 的像素对得上)、清单是 standalone。 */
-import { inflateSync } from 'node:zlib';
-import { mkdtempSync, rmSync } from 'node:fs';
+/** 主屏幕图标与 manifest:iPad「添加到主屏幕」用的两样——渲好的 PNG(边长对、不透明、剪的是 logo.ts 那两个 C)、清单是 standalone。首页左上角的纸标也在这里查。 */
+import { loadImage } from '@napi-rs/canvas';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ICON_SIZES, appIconPng, webManifest } from '../src/ui/shared/icon.ts';
-import { LOGO_CLAY } from '../src/ui/shared/logo.ts';
+import { ICON_SIZES, LOGO_MARK_FILE, appIconFile, webManifest } from '../src/ui/shared/icon.ts';
+import { LOGO_BIG, OUT_R } from '../src/ui/shared/logo.ts';
+import { decodePng } from '../src/ui/shared/png.ts';
 import { check, done } from './_check.ts';
 
-/** 极简 PNG 解码:只认本模块写出来的那种(8 位真彩、filter 0) */
-const hex = (h: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as [number, number, number];
-
-function decode(png: Buffer): { w: number; h: number; at: (x: number, y: number) => [number, number, number] } {
-  check('PNG 签名', png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
-  check('IHDR 在第一块', png.subarray(12, 16).toString('ascii') === 'IHDR');
-  const w = png.readUInt32BE(16);
-  const h = png.readUInt32BE(20);
-  check('8 位真彩无 alpha', png[24] === 8 && png[25] === 2);
-  let off = 8;
-  const idat: Buffer[] = [];
-  let sawEnd = false;
-  while (off < png.length) {
-    const len = png.readUInt32BE(off);
-    const type = png.subarray(off + 4, off + 8).toString('ascii');
-    const data = png.subarray(off + 8, off + 8 + len);
-    // 每块的 CRC 都得对
-    const crc = png.readUInt32BE(off + 8 + len);
-    check(`${type} 的 CRC`, crc === crc32(png.subarray(off + 4, off + 8 + len)));
-    if (type === 'IDAT') idat.push(data);
-    if (type === 'IEND') sawEnd = true;
-    off += len + 12;
-  }
-  check('有 IEND 且没有多余字节', sawEnd && off === png.length);
-  const raw = inflateSync(Buffer.concat(idat));
-  check('像素数据的长度', raw.length === h * (w * 3 + 1), `${raw.length}`);
-  return {
-    w,
-    h,
-    at: (x, y) => {
-      const k = y * (w * 3 + 1) + 1 + x * 3;
-      check('每行 filter 都是 0', raw[y * (w * 3 + 1)] === 0);
-      return [raw[k], raw[k + 1], raw[k + 2]];
-    },
+for (const size of ICON_SIZES) {
+  const file = readFileSync(appIconFile(size)), { w, h, px } = decodePng(file)!;
+  // IHDR 的第 25 字节是色彩类型，2 是没有 alpha 的真彩
+  check(`${size} 的图标边长对、不透明`, w === size && h === size && file[25] === 2);
+  // 100 见方的坐标 → 像素：标志缩到九成，画面横着看得到 128（scripts/scenery/logo.py）。deg 顺时针，0 是右
+  const light = (r: number, deg: number): number => {
+    const at = (v: number): number => Math.round(size * (.5 + r * v * .9 / 128)), a = deg * Math.PI / 180;
+    const k = (at(Math.sin(a)) * size + at(Math.cos(a))) * 3;
+    return (px[k] + px[k + 1] + px[k + 2]) / 3;
   };
+  const big = [90, 180, 270].map(a => light(OUT_R, a)), small = [118, 208, 298].map(a => light(LOGO_BIG.inR, a));
+  const ground = [light(OUT_R, 0), light(LOGO_BIG.inR, LOGO_BIG.tilt), light(0, 0), light(60, 225)];
+  check(`${size} 的图标上大 C 开口朝右、小 C 侧着头，大的比小的亮`, Math.min(...big) > 215 && small.every(v => v > 170 && v < 215) && Math.max(...ground) < 130, JSON.stringify([big, small, ground].map(x => x.map(Math.round))));
 }
-
-function crc32(buf: Buffer): number {
-  let c = -1;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  return (c ^ -1) >>> 0;
-}
-
 {
-  // 双 C:陶土色底、白线,两个 C 占 100 见方画布的 0.62,大号那一档(小 C 侧头 28°)
-  const png = appIconPng(180);
-  const img = decode(png);
-  check('180 见方', img.w === 180 && img.h === 180);
-  const near = (a: [number, number, number], b: [number, number, number]) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
-  const clay = hex(LOGO_CLAY);
-  const white: [number, number, number] = [255, 255, 255];
-  const soft = clay.map((v) => Math.round(v + (255 - v) * 0.75)) as [number, number, number];
-  // 100 见方的坐标 → 像素(两个 C 缩到 0.62,围着中心)
-  const at = (u: number, v: number) => img.at(Math.floor((50 + (u - 50) * 0.62) * 1.8), Math.floor((50 + (v - 50) * 0.62) * 1.8));
-  const deg = (a: number, r: number): [number, number] => [50 + r * Math.cos((a * Math.PI) / 180), 50 + r * Math.sin((a * Math.PI) / 180)];
-  check('四角是陶土色', near(img.at(2, 2), clay) && near(img.at(177, 177), clay), img.at(2, 2).join());
-  check('中间是陶土色', near(at(50, 50), clay), at(50, 50).join());
-  check('上面、左边是白的大 C', near(at(50, 10), white) && near(at(10, 50), white), at(50, 10).join());
-  check('右边开口是陶土色', near(at(90, 50), clay), at(90, 50).join());
-  check('小 C 淡一档的白', near(at(50, 31), soft), at(50, 31).join());
-  check('小 C 侧头 28°:开口在右下', near(at(...deg(28, 19)), clay) && near(at(...deg(0, 19)), soft), at(...deg(28, 19)).join());
-  check('抗锯齿:环边上有中间色', (() => {
-    for (let y = 0; y < 90; y++) {
-      const c = img.at(90, y);
-      if (!near(c, clay) && !near(c, white)) return true;
-    }
-    return false;
-  })());
-  check('同一尺寸走缓存(同一个 buffer)', appIconPng(180) === png);
-  check('512 也画得出来', decode(appIconPng(512)).w === 512);
-  check('尺寸有上下限', decode(appIconPng(4)).w === 16 && decode(appIconPng(9999)).w === 1024);
+  const mark = await loadImage(readFileSync(LOGO_MARK_FILE));
+  check('首页纸标够三倍屏用', mark.width === 162 && mark.height === 162);
 }
 
 {
@@ -110,13 +54,15 @@ function crc32(buf: Buffer): number {
     if (href === '/manifest.webmanifest') check(`页面引了 ${href}`, page.includes(`href="${href}"`));
     const r = await get(href);
     check(`${href} 给得出`, r.status === 200, JSON.stringify(r.status));
-    if (href.endsWith('.png')) check(`${href} 是 PNG`, r.contentType === 'image/png' && Buffer.from(r.body!).subarray(1, 4).toString('ascii') === 'PNG');
+    if (href.endsWith('.png')) check(`${href} 是 PNG`, r.contentType === 'image/png' && r.file === appIconFile(href === '/icon-180.png' ? 180 : 192));
     else check('清单的 content-type', (r.contentType ?? '').startsWith('application/manifest+json'));
   }
   for (const path of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']) {
     const icon = await get(path);
-    check(`Safari 从 ${path} 取到 180 像素的双 C`, icon.status === 200 && icon.contentType === 'image/png' && icon.body && Buffer.from(icon.body).equals(appIconPng(180)));
+    check(`Safari 从 ${path} 取到 180 像素的双 C`, icon.status === 200 && icon.contentType === 'image/png' && icon.file === appIconFile(180));
   }
+  const logo = await get('/kid/logo.webp');
+  check('首页左上角是纸标，不写标题', page.includes('<img id="home-mark" src="/kid/logo.webp" alt="cotutor"') && logo.contentType === 'image/webp' && logo.file === LOGO_MARK_FILE && !page.includes('<h1>小明的老师们'));
   check('没登记的尺寸 404', (await get('/icon-64.png')).status === 404);
   rmSync(home, { recursive: true, force: true });
   check('尺寸表就这三个', ICON_SIZES.join() === '180,192,512');

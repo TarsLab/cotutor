@@ -2,7 +2,7 @@
  * 内联进 kid-page 的首页外观：一页课本页，上面是纸雕小景，下面的纸从屏底盖上来，书和入口立在纸边上，老师站在一边。
  * 排法在 home-panels.ts 的 homeSheet，景在 home-scene.ts，入口的格子和角签在 assets/home.css。规矩见 docs/dev/首页与听写.md#首页的样子。
  *
- * 叠放次序：页(0) < 告示(1) < 招牌和页签(3) < 「我的」的遮罩(4) < 屏底那条纸和「我的」(5) < 老师气泡(6、7) < 天黑(9)。
+ * 叠放次序：页(0) < 告示(1) < 纸标和页签(3) < 「我的」的遮罩(4) < 屏底那条纸和「我的」(5) < 老师气泡(6、7) < 天黑(9)。
  * 页里面：景(0) < 纸(1) < 入口(2) < 老师(5)。景用 sticky 钉住，老师用 sticky 停在页签下面，所以往上推是原生滚动，脚本只挪景的错位。
  */
 import { HOME_SAYS } from './bubble-actions.ts';
@@ -15,28 +15,21 @@ export const HOME_CSS = `
   /* 量刘海用，不画东西 */
   #home-safe { position:absolute; visibility:hidden; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
-  /* 招牌和页签是贴在景上的两张纸条，纸推上来从它们后面过 */
-  #home-head { position:absolute; z-index:3; inset:0 0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:calc(env(safe-area-inset-top) + var(--head)) calc(env(safe-area-inset-right) + var(--hx)) 0 calc(env(safe-area-inset-left) + var(--hx)); pointer-events:none; }
-  #home-head > * { pointer-events:auto; background:var(--sheet); box-shadow:0 2px 5px #34281838; }
-  #home #ttl { box-sizing:border-box; display:flex; align-items:center; gap:9px; min-width:0; height:40px; margin:7px 0 0; padding:0 16px 0 12px; border-radius:4px 12px 12px 4px; color:#5f5646; }
-  #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:600 19px/1.2 var(--song); letter-spacing:.05em; }
-  #home #ct-mark { flex:none; color:#a44f31; }
-  #ttl .ct-logo { width:22px; height:auto; }
-  #tabs { flex:none; display:flex; gap:4px; max-width:calc(100% - 116px); min-width:0; padding:5px; border-radius:18px; overflow-x:auto; scrollbar-width:none; }
+  /* 左上角是 cotutor 的纸标，只当招牌，点了没反应。页签是贴在景上的一张纸条。纸推上来从它们后面过 */
+  #home-head { position:absolute; z-index:3; inset:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:calc(env(safe-area-inset-top) + var(--head)) calc(env(safe-area-inset-right) + var(--hx)) 0 calc(env(safe-area-inset-left) + var(--hx)); pointer-events:none; }
+  #home-head > * { pointer-events:auto; }
+  #home-mark { flex:none; filter:drop-shadow(0 2px 3px #34281840); -webkit-touch-callout:none; }
+  #tabs { display:flex; gap:4px; min-width:0; padding:5px; border-radius:18px; background:var(--sheet); box-shadow:0 2px 5px #34281838; overflow-x:auto; scrollbar-width:none; }
   #tabs .tab { flex:none; min-width:92px; height:44px; padding:0 14px; border-radius:13px; color:color-mix(in srgb,var(--sc) 72%,#25362a); font-size:18px; font-weight:650; line-height:1; letter-spacing:.1em; white-space:nowrap; transition:background .2s,color .2s; touch-action:manipulation; }
   #tabs .tab.front { background:var(--sc); color:#fff; }
   #tabs .tab:focus-visible { outline-offset:-4px; }
   #home[data-dev=portrait] #tabs .tab { min-width:84px; }
-  #home[data-dev=portrait] #ttl h1 { font-size:18px; }
-  /* 手机竖着放不下一行：招牌在上，页签在下面靠右 */
+  #home[data-dev=phone] #home-mark { width:44px; height:44px; }
+  /* 手机竖着，纸标和四科页签要排得下一行 */
   @media (orientation:portrait) {
-    #home[data-dev=phone] { --head:14px; }
-    #home[data-dev=phone] #home-head { flex-direction:column; gap:8px; }
-    #home[data-dev=phone] #ttl { margin:0; max-width:100%; }
-    #home[data-dev=phone] #tabs { align-self:flex-end; max-width:100%; }
-    #home[data-dev=phone] #tabs .tab { min-width:74px; }
+    #home[data-dev=phone] #home-head { gap:8px; }
+    #home[data-dev=phone] #tabs .tab { min-width:0; letter-spacing:.04em; }
   }
-  #home[data-dev=phone] #ttl h1 { font-size:16px; }
 
   #deck { position:absolute; inset:0; }
   #deck[hidden], #home-dots[hidden] { display:none; }
@@ -110,8 +103,7 @@ export const HOME_CSS = `
   body.offline #rest { display:block; position:absolute; z-index:10; left:50%; top:var(--note); translate:-50% 0; margin:0; box-sizing:border-box; width:max-content; max-width:calc(100% - 36px); text-align:center; font:600 clamp(20px,2.3vw,27px)/1.45 var(--song); letter-spacing:.06em; }
   body.offline .home-who .ring { rotate:90deg; }
   body.offline.hand-left .home-who .ring { rotate:-90deg; }
-  body.offline #ct-mark :is(.ct-go,.ct-gi) { transform:rotate(90deg); }
-  /* 矮横屏没地方贴告示，收到招牌和页签中间一行 */
+  /* 矮横屏没地方贴告示，收到纸标和页签中间一行 */
   @media (orientation:landscape) and (max-height:519px) {
     body.gated.local-books #gate { top:calc(env(safe-area-inset-top) + 17px); padding:8px 18px; font-size:16px; }
     body.offline #rest { padding:8px 20px 10px; font-size:18px; }
@@ -143,7 +135,7 @@ export const HOME_VIEW_JS = String.raw`
   const homeMeasure = () => {
     const home = $('#home'), pad = getComputedStyle($('#home-safe')), px = k => parseFloat(pad['padding' + k]) || 0;
     const width = home.clientWidth, height = home.clientHeight, kind = home.dataset.dev;
-    HV.frame = { width, height, kind, top: px('Top') + (kind === 'phone' && height > width ? 124 : 76), foot: 52 + px('Bottom'), left: px('Left'), right: px('Right') };
+    HV.frame = { width, height, kind, top: px('Top') + 76, foot: 52 + px('Bottom'), left: px('Left'), right: px('Right') };
   };
   const homeFrame = () => ({ ...HV.frame, side: homeRight() ? 'right' : 'left' });
   /** 每位老师一页的景和老师。lesson 是续着的那一课，画过就用它的景 */

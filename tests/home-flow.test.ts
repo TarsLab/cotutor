@@ -21,7 +21,7 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
   const screens: [string, number, number, HomeFrame['kind']][] = [['横', 1180, 820, 'landscape'], ['横带地址栏', 1180, 746, 'landscape'], ['mini 横', 1133, 658, 'landscape'], ['大屏', 1366, 1024, 'landscape'],
     ['竖', 820, 1180, 'portrait'], ['mini 竖', 744, 1047, 'portrait'], ['手机', 390, 844, 'phone'], ['小手机', 375, 667, 'phone'], ['窄手机', 320, 568, 'phone'], ['手机横', 844, 390, 'phone']];
   for (const [screen, width, height, kind] of screens) {
-    const frame = (side: HomeFrame['side'], notch = 0): HomeFrame => ({ width, height, kind, side, top: kind === 'phone' && height > width ? 124 : 76, foot: 52, left: notch, right: notch });
+    const frame = (side: HomeFrame['side'], notch = 0): HomeFrame => ({ width, height, kind, side, top: 76, foot: 52, left: notch, right: notch });
     const bad: string[] = [];
     for (const [name, entries] of Object.entries(shelves)) for (const side of ['left', 'right'] as const) {
       const sheet = homeSheet(entries, frame(side)), cells = sheet.cells, floor = height - 52, at = name + ' ' + side;
@@ -88,8 +88,7 @@ import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
   check('景的图都在，没有多余的', [...new Set(ids)].sort().join() === files.sort().join(), JSON.stringify([ids, files]));
   // 近景错开得最多，挪到头也不露边
   for (const [name, scene] of Object.entries(HOME_SCENES)) for (const [view, w, edge] of [[0, 1180, 462], [0, 1133, 370], [0, 1366, 577], [0, 844, 172], [2, 844, 156], [2, 568, 128], [1, 820, 620], [2, 390, 416]] as const) {
-    const top = view === 2 && w < 600 ? 124 : 76;
-    const fit = sceneFit(scene, w, edge, view, top);
+    const top = 76, fit = sceneFit(scene, w, edge, view, top);
     if (scene.framed && edge < w * .26) {
       // 矮横屏的主体不压页签，换边后也不被书挡住；透明图两侧在天空上淡出。
       const left = fit.x + (820 - 96) * fit.s, right = fit.x + 1170 * fit.s;

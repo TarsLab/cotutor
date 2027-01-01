@@ -34,7 +34,6 @@ import { faviconLinks } from '../shared/favicon.ts';
 import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock.ts';
 import { inlineScript } from '../shared/inline-lib.ts';
 import { KID_IMAGE_LIMIT } from '../../schema/conversation.ts';
-import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
 import { TIAN, TIAN_GLYPH } from '../../shared/tian.ts';
 import { albumSvg, cameraSvg } from './photo-ui.ts';
 import { AUDIO_CLIENT_JS } from './audio-client.ts';
@@ -103,10 +102,6 @@ ${faviconLinks()}
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   .ic svg { display:block; }
   h1 { font-size:20px; font-weight:600; margin:0; color:var(--dim); }
-  /* 标题前那颗 logo(src/ui/shared/brand.ts titleLogo):不在标题里面(#title 的字会整段换掉);孩子端跟标题同色(家长端各页是彩色的) */
-  #ttl { display:flex; align-items:center; gap:10px; }
-  #ct-mark { display:flex; color:var(--dim); -webkit-tap-highlight-color:transparent; }
-  #ct-mark .ct-go, #ct-mark .ct-gi { transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
   /* 老师头像 = C 形开口环(Cotutor 的 C,开口朝右、朝着老师说出来的话):环是 r=44 的圆(周长 276.46),
      描 80% 留 20%,转 36° 让缺口居中在右;环是学科色(currentColor),里面一个白底圆放图或字。会动的只改 dasharray 与转角 */
   .av { position:relative; display:grid; place-items:center; font-weight:700; flex:0 0 auto; }
@@ -305,7 +300,6 @@ ${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back, #ln-back)')}
   #go { width:36px; height:36px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; }
   /* 录像栏(reel-dock.ts,话题与听写共用):直接打开 /reel(不在家长页的 iframe 里)时在孩子的屏幕底下 */
 __REEL_DOCK_CSS__
-__BRAND_CSS__
   /* 直接打开孩子的屏幕(调试)时录像栏在它自己底下:压在按住浮层、小课堂上面 */
   body.rlk #reel { position:relative; z-index:25; background:var(--paper); }
   /* 录像里孩子在打字:底下垫一块示意的键盘,老师页挪到它上面 */
@@ -446,7 +440,7 @@ ${STAND_CSS}  body.hand-left { --turn:1; }
 ${BOOK_JOURNEY_CSS}${HOME_CSS}${MINE_CSS}</style>
 <div id="home">
   <i id="home-safe" aria-hidden="true"></i>
-  <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
+  <header id="home-head"><img id="home-mark" src="/kid/logo.webp" alt="cotutor" width="54" height="54" draggable="false"><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
   <div class="deck" id="deck" hidden><div id="pages"></div></div>
   <p id="gate" role="status"><span></span><small></small></p>
   <div id="home-foot"><div id="home-dots" aria-hidden="true" hidden></div>
@@ -498,7 +492,6 @@ __LIVE_JS__
 __AUDIO_JS__
 __VOICE_VIEW_JS__
 __VOICE_JS__
-__BRAND_JS__
 
   /** 页面的模式:{} = 孩子端;reel = 录像里孩子的屏幕;preview = 家长端「首页」里的预览 */
   const MODE = __MODE__;
@@ -576,7 +569,7 @@ ${STAND_JS}  /** 老师头像:学科色的 C 形开口环 + 白底圆里的图�
   // ---- 状态 ----
   /** 铺页的话题:on = 这个话题的页面是板;base = 现在的底(照片路径,null 白板,undefined 还没定);label = 方砖上的字(不拍照直接开始时发它);workbook = 首页按钮挂的那一册练习册 */
   const BP = { synthesize: false, vision: false, base: null, toc: null, entering: false, nb: null, past: null, loading: null, jump: 0, dayView: '', go: null };
-  const S = { home: null, tutor: null, day: null, date: null, sections: [], pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null, homeDraw: true };
+  const S = { home: null, tutor: null, day: null, date: null, sections: [], pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null };
   // 实时的老师这一次(连、发、收、画在下面「实时的老师」那一块):on = 这位老师这一次走实时;ready = 嘴连上了;
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
   // turnJob = 最近开始写的那一轮;hushed = 孩子轻点签停下的、脑还在写的那几轮(写完也不念,不算老师在想)
@@ -950,7 +943,7 @@ ${LEARNED_JS}
   new ResizeObserver(alignHome).observe($('#pages'));
   const renderHome = () => {
     const H = S.home;
-    document.title = H.title; $('#title').textContent = H.title;
+    document.title = H.title;
     homeDev();
     homeMeasure();
     if (!HV.walk) HV.cam = HV.turn = homeRight();
@@ -961,7 +954,6 @@ ${LEARNED_JS}
     const back = names.length && !K.names.length ? takeFront() : null;
     K.names = names;
     if (!names.includes(K.front)) K.front = names.includes(back?.tutor) ? back.tutor : names[0] || null;
-    if (names.length && S.homeDraw) { S.homeDraw = false; ctReplay(ctMark, 'ct-draw'); }
     renderDeck(list);
     homeAccess();
     if (CW.owner) cwOpen(CW.owner);
@@ -1809,7 +1801,7 @@ ${BOOK_JOURNEY_JS}${HOME_VIEW_JS}${MINE_JS}  const loadHome = async () => {
       if (book) bookSettle();
     }
     K.entered = null;
-    S.homeDraw = true; loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
+    loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
   };
   // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上套 shared/tian.ts 的 TIAN_GLYPH 摆正、居中);
   // 写 = 每一笔的中线用粗线沿着描、外面套这一笔的轮廓做 clipPath,stroke-dashoffset 从头长到尾,和线条笔一个手法;数据没有的字只显示字形不动 ----
@@ -4428,7 +4420,7 @@ ${CHOICES_JS}
 </html>
 `;
 
-const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
+const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR))
   .replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 

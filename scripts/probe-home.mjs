@@ -60,7 +60,7 @@ try {
   }
   const kindOf = (w, h) => Math.min(w, h) < 600 ? 'phone' : w > h ? 'landscape' : 'portrait';
   const geometry = (sheet, items, side = 'left') => {
-    const kind = kindOf(sheet.width, sheet.height), want = homeSheet(items, { width: sheet.width, height: sheet.height, kind, side, top: kind === 'phone' && sheet.height > sheet.width ? 124 : 76, foot: 52, left: 0, right: 0 });
+    const kind = kindOf(sheet.width, sheet.height), want = homeSheet(items, { width: sheet.width, height: sheet.height, kind, side, top: 76, foot: 52, left: 0, right: 0 });
     return sheet.cells.length === items.length && sheet.cells.every((cell, i) => cell.id === items[i].id) && want.cells.every(({ id, rect }) => {
       const cell = sheet.cells.find(c => c.id === id);
       return cell && ['x','y','w','h'].every(k => Math.abs(rect[k] - cell[k]) < 1);
@@ -77,7 +77,7 @@ try {
       const bounds = (s) => document.querySelector(s).getBoundingClientRect(), front = document.querySelector('.pc.front');
       const at = (s) => front.querySelector(s).getBoundingClientRect(), who = at('.home-who button'), book = at('.bt'), paper = at('.home-paper'), next = at('.bt:nth-of-type(2)');
       return { snap: getComputedStyle(pages).scrollSnapType, native: getComputedStyle(pages).overflowX, page: getComputedStyle(sheets[0]).overflowY,
-        active: document.querySelector('#tabs [aria-selected=true]')?.dataset.tutor, tabBottom: bounds('#tabs').bottom, titleRight: bounds('#ttl').right, tabLeft: bounds('#tabs').left, titleBottom: bounds('#ttl').bottom, tabTop: bounds('#tabs').top,
+        active: document.querySelector('#tabs [aria-selected=true]')?.dataset.tutor, tabBottom: bounds('#tabs').bottom, mark: bounds('#home-mark').toJSON(), tabLeft: bounds('#tabs').left, tabTop: bounds('#tabs').top,
         who: { x: who.x, mid: who.y + who.height / 2, bottom: who.bottom }, book: { x: book.x, y: book.y }, paper: paper.top, right: bounds('#pages').right, nextLeft: sheets[1].getBoundingClientRect().left,
         sheets: sheets.map(el => ({ tutor: el.dataset.tutor, width: el.clientWidth, height: el.clientHeight,
           cells: [...el.querySelectorAll('.bt')].map(bt => ({ id:bt.dataset.entry,
@@ -97,7 +97,7 @@ try {
         bodyW: document.scrollingElement.scrollWidth, bodyH: document.scrollingElement.scrollHeight };
     })()`);
     ok(file + ' 原生横翻和页内竖滚，一次露出一张纸', metrics.snap === 'x mandatory' && metrics.native === 'auto' && metrics.page === 'auto' && Math.abs(metrics.nextLeft - metrics.right - 14) <= 1);
-    ok(file + ' 招牌和页签贴在景上、互不压着，大书探进景里', metrics.active === 'chinese-tutor' && (metrics.titleRight <= metrics.tabLeft || metrics.titleBottom <= metrics.tabTop) && metrics.tabBottom < metrics.book.y && metrics.book.y < metrics.paper - 40, JSON.stringify(metrics.book));
+    ok(file + ' 纸标和页签并排贴在景上，大书探进景里', metrics.active === 'chinese-tutor' && metrics.mark.width === (w === 390 ? 44 : 54) && metrics.mark.right <= metrics.tabLeft && metrics.mark.top >= metrics.tabTop && metrics.mark.bottom <= metrics.tabBottom && metrics.tabBottom < metrics.book.y && metrics.book.y < metrics.paper - 40, JSON.stringify(metrics.book));
     ok(file + ' 老师站在左边的纸边上、竖直居中，不压着书', Math.abs(metrics.who.mid - h / 2) < 1 && metrics.who.x < 20 && metrics.who.x + 74 < metrics.book.x && metrics.who.bottom > metrics.paper - 60, JSON.stringify([metrics.who, metrics.paper]));
     ok(file + ' 三科各有各的景', metrics.scenes.map(list => list[0]).join() === 'water-far.webp,math-far.webp,sea-far.webp', JSON.stringify(metrics.scenes));
     ok(file + ' 三位老师每一格的读序、坐标与分格一致', metrics.sheets.every(sheet => geometry(sheet, expected(home.tutors.find(t => t.name === sheet.tutor), home.pages.find(p => p.tutor === sheet.tutor)))));
@@ -105,7 +105,6 @@ try {
     ok(file + ' 续册有书签和接着，题签是叠在左下角的角签', metrics.resumes && metrics.bound);
     ok(file + ' 屏幕自身没有溢出', metrics.bodyW === w && metrics.bodyH <= h + 1);
     if (who !== 'chinese-tutor') await pick(who);
-    await evaluate(`Promise.all(document.querySelector('#ct-mark').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))`);
     await until("document.querySelector('.pc.front .home-scene.ready')");
     await evaluate(`Promise.all([...document.querySelectorAll('.pc.front img')].map((img) => img.decode().catch(() => {})))`);
     console.log('  ', await shot(file + '.png'));
@@ -265,29 +264,29 @@ try {
   const miniLayout = () => evaluate(`(() => {
     const rect = (s) => document.querySelector(s).getBoundingClientRect();
     const pages = document.querySelector('#pages'), front = rect('#pages .pc.front');
-    const desk = rect('#home'), title = rect('#ttl'), tab = rect('#tabs .front'), tabs = rect('#tabs');
+    const desk = rect('#home'), mark = rect('#home-mark'), tab = rect('#tabs .front'), tabs = rect('#tabs');
     return { teacher: document.querySelector('#tabs .front').dataset.tutor,
-      deskLeft: desk.left, deskRight: desk.right, titleLeft: title.left, titleRight: title.right, tabsLeft: tabs.left, tabsRight: tabs.right,
+      deskLeft: desk.left, deskRight: desk.right, markLeft: mark.left, markRight: mark.right, tabsLeft: tabs.left, tabsRight: tabs.right,
       inset: pages.getBoundingClientRect().left, sheetLeft: front.left,
       tabVisible: tab.left >= tabs.left - 1 && tab.right <= tabs.right + 1 };
   })()`);
-  const onDesk = (m, w) => Math.abs(m.deskLeft) <= 1 && Math.abs(m.deskRight - w) <= 1 && m.titleLeft >= 0 && m.titleRight <= m.tabsLeft && m.tabsRight <= w;
+  const onDesk = (m, w) => Math.abs(m.deskLeft) <= 1 && Math.abs(m.deskRight - w) <= 1 && m.markLeft >= 0 && m.markRight <= m.tabsLeft && m.tabsRight <= w;
   for (const [w, h] of [[1133, 658], [744, 1047], [1133, 658], [744, 1047]]) {
     await device(w, h, 2, true);
     const m = await miniLayout();
     ok('iPad mini 转到 ' + w + '，页签和书页仍对准刚选的英语', m.teacher === 'english-tutor' && m.tabVisible && Math.abs(m.sheetLeft - m.inset) <= 1 && onDesk(m, w), JSON.stringify(m));
   }
-  // 家里多一科时，标题让出位置，四张页签都完整。探针只有三科，量的时候临时补一张。
+  // 家里多一科时，四张页签都完整，纸标不缩。探针只有三科，量的时候临时补一张。
   for (const [w, h] of [[375, 667], [744, 1047]]) {
     await device(w, h, 2, true);
     const four = await evaluate(`(() => {
       const tabs = document.querySelector('#tabs'), more = tabs.lastElementChild.cloneNode(true);
       more.removeAttribute('id'); tabs.append(more);
-      const r = { need: tabs.scrollWidth, room: tabs.clientWidth, title: document.querySelector('#ttl').offsetWidth, row: getComputedStyle(document.querySelector('#home-head')).flexDirection };
+      const r = { need: tabs.scrollWidth, room: tabs.clientWidth, mark: document.querySelector('#home-mark').getBoundingClientRect().width };
       more.remove();
       return r;
     })()`);
-    ok(w + ' 宽放得下四科页签，标题还看得见', four.need <= four.room && four.title >= 100, JSON.stringify(four));
+    ok(w + ' 宽放得下四科页签，纸标照原来大小', four.need <= four.room && four.mark === (w === 375 ? 44 : 54), JSON.stringify(four));
   }
   // WebKit 换过页宽以后，还可能回送上一次的停靠位置。
   await evaluate("document.querySelector('#pages').scrollTo({ left: 758, behavior: 'instant' })");
@@ -302,7 +301,7 @@ try {
     document.body.append(edge); window.scrollTo(389, 0);
   })()`);
   const shifted = await miniLayout();
-  ok('外层有横向偏移时页签本和孩子名牌仍在视口内', onDesk(shifted, 744), JSON.stringify(shifted));
+  ok('外层有横向偏移时纸标和页签仍在视口内', onDesk(shifted, 744), JSON.stringify(shifted));
   await evaluate("document.querySelector('#old-edge').remove(); window.scrollTo(0, 0)");
   await device(390, 844, 2, true);
   // 从第一页用横向滚轮翻到数学，再点页签翻回。输入经浏览器命中测试。

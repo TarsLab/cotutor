@@ -9,7 +9,7 @@
  */
 import { faviconLinks } from '../shared/favicon.ts';
 import { NEUTRAL_COLOR } from '../shared/tutor-color.ts';
-import { BRAND_CSS, BRAND_FOOTER, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { BRAND_CSS, BRAND_FOOTER, BRAND_JS, TITLE_LOGO } from '../shared/brand.ts';
 import { KID_LOG_JS } from '../kid/kid-log.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock.ts';
@@ -40,7 +40,7 @@ ${faviconLinks()}
   button:disabled:active { transform:none; filter:none; }
   #home { min-height:100%; padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 40px); max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:18px; overflow-x:clip; }
   h1 { font-size:20px; font-weight:600; margin:0; color:var(--dim); }
-  /* 标题前那颗 logo(brand.ts titleLogo):彩色,打开时画出来、悬停点一下头 */
+  /* 标题前那颗 logo(brand.ts TITLE_LOGO):彩色,打开时画出来、悬停点一下头 */
   #ttl { display:flex; align-items:center; gap:10px; }
   #ct-mark { display:flex; color:var(--dim); -webkit-tap-highlight-color:transparent; }
   #ct-mark .ct-go, #ct-mark .ct-gi { transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
@@ -189,7 +189,7 @@ ${REEL_DOCK_CSS}
 </style>
 <div id="home">
   <div id="phead">
-    <div id="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><h1 id="title">${title}</h1></div>
+    <div id="ttl"><span id="ct-mark" class="ct-draw ct-hover">${TITLE_LOGO}</span><h1 id="title">${title}</h1></div>
     <a class="devl" href="/dev" target="_blank" title="工作台:细调 activity(新窗口)">工作台<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 2h6v6"/><path d="M10 2 3 9"/></svg></a>
     <nav id="ptabs" class="ptabs"><a href="/parent/home">首页</a><a class="on" href="/parent">记录</a><a href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav>
   </div>

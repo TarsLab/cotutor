@@ -1,7 +1,7 @@
 /**
  * cotutor 的品牌标记(LICENSE 附加条件第 2 条):logo、名字、仓库链接,只在这里定义一份。
- * 家长端各页的页脚用 BRAND_FOOTER,工作台的页头用 brandLogo + BRAND_CSS(logo 点了回概览,仓库链接是它下面那条「GitHub · 好用就点个 ★」);「XX的老师们」前面的那颗用 titleLogo(孩子端首页、家长端记录与首页,
- * ):家长端彩色;孩子端跟标题同色、不带链接(首页的颜色是分给老师的,孩子端也没有外链)。
+ * 家长端各页的页脚用 BRAND_FOOTER,工作台的页头用 brandLogo + BRAND_CSS(logo 点了回概览,仓库链接是它下面那条「GitHub · 好用就点个 ★」);家长端各页标题前面的那颗用彩色的 TITLE_LOGO。
+ * 孩子端首页左上角是一枚纸标(icon.ts),不带链接(孩子端没有外链)。
  * 孩子端回首页的胶囊「‹ logo」用 BACK_LOGO:单色、不带链接、不动。
  * 听写的录像页(/parent/dictation/reel)是全屏播放器,不放。
  * 哪几页带它见 tests/brand.test.ts:每页都带、孩子端一个都不带。
@@ -29,7 +29,7 @@ export interface BrandLogoOpts {
   innerOpacity?: number;
 }
 
-/** logo 的 SVG(几何在 src/ui/shared/logo.ts,网页图标与主屏幕图标同一份) */
+/** logo 的 SVG(几何在 src/ui/shared/logo.ts,网页图标同一份) */
 export function brandLogo({ size = 18, outer = 'currentColor', inner = outer, innerOpacity = 1 }: BrandLogoOpts = {}): string {
   return `<svg class="ct-logo" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${logoBody(logoGeom(size), { outer, inner, innerOpacity })}</svg>`;
 }
@@ -38,10 +38,8 @@ export function brandLogo({ size = 18, outer = 'currentColor', inner = outer, in
  *  老师页、听写、口语课共用这一份,小课堂舞台用 logo.ts 画同一颗(28 px 是大号那档,和这里一样) */
 export const BACK_LOGO = brandLogo({ size: 28 });
 
-/** 「XX的老师们」前面那颗:家长端彩色;孩子端单色,颜色随所在处(跟标题同色) */
-export function titleLogo(parent: boolean): string {
-  return parent ? brandLogo({ size: 26, outer: LOGO_INK, inner: LOGO_CLAY }) : brandLogo({ size: 26 });
-}
+/** 家长端各页标题前面那颗 */
+export const TITLE_LOGO = brandLogo({ size: 26, outer: LOGO_INK, inner: LOGO_CLAY });
 
 /** logo 的动作(类名带 ct- 前缀):.ct-draw 画出来一次、.ct-nod 点一下头(都用 BRAND_JS 的 ctReplay 重放);放在 .ct-hover 里的,悬停时点一下头。「减弱动态效果」就都不动 */
 export const BRAND_CSS = `

@@ -1,7 +1,7 @@
 /**
  * 品牌标记(src/ui/shared/brand.ts,LICENSE 附加条件第 2 条):家长端各页的页脚、PIN 页、工作台页头都带;
  * 孩子端的页面(含家长端 iframe 里开的 /reel、/preview)不带页脚与仓库链接;录像两页是全屏播放器,不带。
- * 「XX的老师们」前面的 logo:家长端记录与首页彩色,孩子端首页跟标题同色。
+ * 家长端记录与首页标题前面是彩色的 logo,孩子端首页左上角是纸标,不画平线的那颗。
  */
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,10 +45,7 @@ for (const p of [...KID, ...PLAYERS]) {
 /** 标题前那颗:#ct-mark 里的 SVG */
 const mark = (h: string): string => /<span id="ct-mark"[^>]*>(<svg[\s\S]*?<\/svg>)/.exec(h)?.[1] ?? '';
 for (const p of ['/parent', '/parent/home']) check(`${p} 标题前是彩色的 logo`, mark(await html(p)).includes(`stroke="${LOGO_CLAY}"`), p);
-for (const p of ['/', '/reel', '/preview']) {
-  const m = mark(await html(p));
-  check(`${p} 标题前是单色的 logo(跟标题同色)`, m.includes('stroke="currentColor"') && !m.includes(LOGO_CLAY), p);
-}
+for (const p of ['/', '/reel', '/preview']) check(`${p} 左上角是纸标`, (await html(p)).includes('<img id="home-mark"') && !mark(await html(p)), p);
 // 回首页的胶囊「‹ logo」:老师页、听写、小课堂舞台同一颗单色 logo,不放老师头像、不动
 const { BACK_LOGO } = await import('../src/ui/shared/brand.ts');
 const { BACK_CONTENT, BACK_CAPSULE_CSS, BACK_CAPSULE_JS, TUTOR_FACE_JS } = await import('../src/ui/kid/tutor-face.ts');

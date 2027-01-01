@@ -70,7 +70,7 @@ import { UsageError } from '../../shared/errors.ts';
 import { redactHome } from '../../shared/home.ts';
 import type { Workspace } from '../../schema/index.ts';
 import { configGapsOf, upgradeConfig } from '../cli/migrate.ts';
-import { APPLE_TOUCH_ICON_PATHS, ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
+import { APPLE_TOUCH_ICON_PATHS, ICON_SIZES, LOGO_MARK_FILE, appIconFile, webManifest } from '../../ui/shared/icon.ts';
 import { faviconResponse } from '../../ui/shared/favicon.ts';
 import { cookieOf, createAccess, gatePage, isKidPath, remoteHttp, type Access, type Who } from './access.ts';
 import { avatarChoices, avatarFile, currentAvatar, shownAvatar } from './avatars.ts';
@@ -170,7 +170,7 @@ export interface RouteResult {
   file?: string;
   /** vault 附件固定 MIME，SVG 独立打开时也在禁用脚本的沙箱中。 */
   sandboxFile?: boolean;
-  /** 现生成的二进制(主屏幕图标、网页图标) */
+  /** 现生成的二进制(网页图标这些) */
   body?: Uint8Array;
   contentType?: string;
   /** file / body 的缓存策略;不给 = 一天(配音、课包这些不会变);头像会被 figshot 换掉,给 no-cache。json 不给 = no-store(笔顺数据例外,给一天) */
@@ -1723,6 +1723,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (p === '/kid/theme.css') return { status: 200, html: t.css, contentType: 'text/css; charset=utf-8' };
       return { status: 200, json: { ...t.manifest, theme: ws.config.kid.theme, source: t.source, ...(t.error ? { error: t.error } : {}) } };
     }
+    if (method === 'GET' && p === '/kid/logo.webp') return { status: 200, file: LOGO_MARK_FILE, contentType: 'image/webp' };
     // 孩子首页的景(包根 assets/scenery/，哪张用在哪见 src/ui/kid/home-scene.ts)
     const scenery = /^\/kid\/scenery\/([a-z0-9-]+\.webp)$/.exec(p);
     if (method === 'GET' && scenery) {
@@ -1762,15 +1763,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/dev') return { status: 200, html: DEV_PAGE };
     // 按钮样张:老师页那颗「头像 + 按住说话」的每一种样子,调动画时看这一页
     if (p === '/dev/voice') return { status: 200, html: VOICE_GALLERY_PAGE };
-    // 主屏幕清单用 workspace 的标题，图标共用 cotutor 的双 C。
+    // 主屏幕清单用 workspace 的标题，图标共用 cotutor 的纸雕双 C。图标也 no-cache，换了 logo 重加主屏幕就是新的
     if (p === '/manifest.webmanifest') return { status: 200, json: webManifest(ws.config.title), contentType: 'application/manifest+json; charset=utf-8' };
     // 孩子端的离线页(offline-sw.ts):平板打开时电脑关了、睡着了,给「老师们还没到」,不给浏览器的报错
     if (p === '/sw.js') return { status: 200, body: Buffer.from(KID_SW_JS), contentType: 'text/javascript; charset=utf-8', cacheControl: 'no-cache' };
     const icon = /^\/icon-(\d{2,4})\.png$/.exec(p);
     if (icon || APPLE_TOUCH_ICON_PATHS.includes(p)) {
-      const n = icon ? Number(icon[1]) : 180;
-      if (!(ICON_SIZES as readonly number[]).includes(n)) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, body: appIconPng(n), contentType: 'image/png' };
+      const n = ICON_SIZES.find((s) => s === (icon ? Number(icon[1]) : 180));
+      return n ? { status: 200, file: appIconFile(n), contentType: 'image/png', cacheControl: 'no-cache' } : { status: 404, json: { error: 'not_found' } };
     }
     // 网页图标(src/ui/shared/favicon.ts):所有页面都是 cotutor 的双 C;no-cache:换了 logo 马上见到
     const fav = faviconResponse(p);

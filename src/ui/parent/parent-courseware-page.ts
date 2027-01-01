@@ -2,7 +2,7 @@
  * 家长的课件页。草稿和已发布课件共用选页器，范围框与缩图双向同步。家长预览始终能翻整个原件。
  */
 import { faviconLinks } from '../shared/favicon.ts';
-import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { BRAND_CSS, BRAND_JS, TITLE_LOGO } from '../shared/brand.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { inlineScript } from '../shared/inline-lib.ts';
 
@@ -30,7 +30,7 @@ dialog{border:0;border-radius:18px;padding:0;width:min(980px,95vw);height:min(89
 ${BRAND_CSS}
 @media(max-width:720px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:18px}nav{width:100%;order:3}.bar,.file,.album,.head,.fields{padding:12px}.file{gap:10px;flex-wrap:wrap}.file .grow{min-width:60%}.file .actions{width:100%;justify-content:flex-end}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.scroll{padding:12px}.preview{padding:0 0 15px}dialog:not(.short){width:100%;height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top)}.fields{gap:9px}.fields .name,.fields .range{flex-basis:100%}.fields select{flex:1}.fields p{font-size:13px}.head{gap:8px}.head button{padding-inline:10px}.intro p{font-size:13px}.head h2{font-size:17px}button{font-size:14px}}
 </style></head><body><main>
-<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span>家长</div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a href="/parent/books">课本</a><a aria-current="page" href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
+<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${TITLE_LOGO}</span>家长</div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a href="/parent/books">课本</a><a aria-current="page" href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div class="intro"><div><h1>课件</h1><p>传一份 PDF 或几张图片，选好孩子和老师一起看的页。</p></div><button id="upload" class="primary" disabled>传课件</button></div>
 <p id="status" role="status"></p><div id="cards"></div>
 <label class="album card">孩子能从相册加课件<input type="checkbox" role="switch" id="album" disabled></label></main>

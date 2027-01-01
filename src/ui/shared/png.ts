@@ -1,5 +1,5 @@
 /**
- * 最小 PNG 编解码(8 位,只用 node:zlib):编码给主屏幕图标与网页图标现画用(不往仓里塞图片文件)、课本分块的预览图(src/app/cli/textbook.ts)用;
+ * 最小 PNG 编解码(8 位,只用 node:zlib):编码给网页图标与托盘图标现画用(不往仓里塞图片文件)、课本分块的预览图(src/app/cli/textbook.ts)用;
  * 解码只给预览图读页图(pdftoppm、PyMuPDF 出的 8 位灰度 / 真彩、不隔行)。
  */
 import { deflateSync, inflateSync } from 'node:zlib';

@@ -156,12 +156,12 @@ export function homePlaceOf(book: string | undefined, live?: { lesson?: string; 
 
 /** base 线对着纸的上沿。屏太宽时照宽度放大，多出来的裁天空。右边多留 100，近景往左让的时候不露边 */
 export function sceneFit(scene: Scene, width: number, edge: number, view: 0 | 1 | 2, top = 0) {
-  // 手机横放只剩一条景窗，按宽铺满会把主角挡在书架下。收在招牌和页签之间，两边淡入同色的天空。
+  // 手机横放只剩一条景窗，按宽铺满会把主角挡在书架下。收在纸标和页签之间，两边淡入同色的天空。
   if (scene.framed && edge < width * .26) {
     const s = edge / 450;
     return { s, x: width / 2 - 975 * s, y: 0, compact: true };
   }
-  // 竖放时让开两行页签。
+  // 竖放时让开页签。
   if (scene.framed && view === 2 && edge > width * .55) {
     const cx = Math.min(scene.cx[2], 840 + Math.max(0, edge - top) * .54);
     const s = Math.max((edge - top * .72) / 565, width / 2 / (1460 - cx));

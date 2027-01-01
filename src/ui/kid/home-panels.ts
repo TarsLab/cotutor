@@ -120,7 +120,7 @@ export function homeSheet(entries: readonly HomeEntry[], frame: HomeFrame): Home
   if (over > spare && !wide) { cells = lay(edge, floor - 8 * k, false, 1); over = bottom(cells) - floor; }
   if (over > 0 && over <= spare) { edge -= over; lift(cells, over); over = 0; }
   if (over > 0) {
-    // 小手机的两行页签和大书之间要看得见主角。给下面一排至少留一截。
+    // 小手机的页签和大书之间要看得见主角。给下面一排至少留一截。
     const room = phone && !wide ? Math.min(floor - peek - 120, frame.top + .30 * W + rise * k) : 0;
     edge = Math.max(H * high, room);
     cells = lay(edge, floor - HOME_GAP - peek, true);

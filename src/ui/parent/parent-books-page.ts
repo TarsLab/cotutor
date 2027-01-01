@@ -3,7 +3,7 @@
  * 已核对原件的册由家长确认入册，其他册保留助手入口。结果页五秒重读一次，整册录音另查。
  */
 import { faviconLinks } from '../shared/favicon.ts';
-import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { BRAND_CSS, BRAND_JS, TITLE_LOGO } from '../shared/brand.ts';
 import { LESSON_CSS, LESSON_JS } from './parent-book-lesson.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { TEXTBOOK_BADGE_CSS, TEXTBOOK_BADGE_JS } from './parent-textbook-notice.ts';
@@ -60,7 +60,7 @@ ${TEXTBOOK_BADGE_CSS}
 .cover span{display:block}.cover:not(:has(img)){justify-content:center;align-items:center;text-align:center;line-height:1.3}
 @media(max-width:760px){.other{flex-wrap:wrap;gap:8px}.other .actions{width:100%;justify-content:flex-end;gap:7px}.other .grow{min-width:65%}.choice{margin:0 12px 10px;font-size:13px}.semester{flex-wrap:wrap}.intro{flex-wrap:wrap;align-items:center}.intro:not(.result-head) p{display:none}.intro button{padding-inline:10px}.other .btn,.other button{padding-inline:6px}.cover{padding:3px}.other .cover{padding:2px}.other .toggle{margin-right:auto}}
 </style></head><body><main>
-<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
+<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${TITLE_LOGO}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div class="center-links"><a id="textbook-link" href="/parent/member#textbook-center">课本中心 <span>试听样课、下载分块 ›</span></a><a id="textbook-badge" href="/parent/member#textbook-updates" hidden></a></div>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>

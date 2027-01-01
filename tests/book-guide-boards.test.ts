@@ -2,12 +2,20 @@
 import assert from 'node:assert/strict';
 import type { LessonFrame } from '../src/schema/book-lesson-steps.ts';
 import { matchesBoard, missingBoards, type GuideBoards } from '../src/ui/stage/book-guide-boards.ts';
+import { lessonSubtitle } from '../src/ui/stage/book-lesson-heading.ts';
 import type { ToolFrame } from '../src/ui/stage/book-tool-runtime.ts';
 
 const last: LessonFrame = {
   title: '看图', caption: '示范', speech: '说一说', summary: '看图', step: 1, phase: 'result', ms: 1000,
   picture: { kind: 'objects' }, demo: ['两组'],
 };
+// 缺音时只略去板书已经完整显示的句子，旁注与示范可能替换掉那句。
+const balloon = { caption: '花形都放一起。', speech: '花形都放一起。' };
+assert.equal(lessonSubtitle(balloon), undefined);
+assert.equal(lessonSubtitle({ ...balloon, speech: '再找找，还有一只。' }), '再找找，还有一只。');
+assert.equal(lessonSubtitle({ ...balloon, views: { notes: 'notes' } }), balloon.speech);
+assert.equal(lessonSubtitle({ ...balloon, demo: ['三只'] }), balloon.speech);
+
 const pos = { beat: 2, step: 1, fraction: -1, finished: false, demo: last.demo };
 const notes = { ...last, views: { notes: 'note' } };
 const board = { ...last, views: { board: 'whole' } };

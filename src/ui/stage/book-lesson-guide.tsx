@@ -7,7 +7,7 @@ import { ScratchContent, ScratchDemo } from './book-lesson-scratch.tsx';
 import { explorePlan, mathLessonPlan } from '../../schema/book-activity.ts';
 import { pageCues } from '../../schema/book-voice-cues.ts';
 import { manualGuideTurn, nextGuideStart } from '../../schema/book-guide-roll.ts';
-import { lessonHeading } from './book-lesson-heading.ts';
+import { lessonHeading, lessonSubtitle } from './book-lesson-heading.ts';
 import { lessonEntry } from './book-lesson-modules.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -199,6 +199,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
   const manual = !!explore || manualGuideTurn(script);
   const lesson = mathLessonPlan(zone);
   const listen = lesson?.parts[lesson.starts.indexOf(start)]?.sheet.listen;
+  const subtitle = !onPrompt && !listen && !paused && silent === index ? lessonSubtitle(frame) : undefined;
   const cumulative = !!frame.views?.overview;
   // 窄屏教具最窄约 224px。800 格中的最后 60 格已接近滚动条，同一问的图须从头到尾保持同一比例。
   const nearScroll = !!boards.length && frames.some(f => f.action && f.action.from[0] > 740);
@@ -250,8 +251,7 @@ function Guided({ panel, zone, start, voice, script, records, onProgress, onClos
       {waiting ? <div role="status" className="bk-page-art">正在打开…</div> :
         <Picture zone={zone} start={start} beat={index} onFailure={onClose} key={index} frame={frame} art={art} move={move} paused={paused} finished={acted === index} count={count} complete={complete}/>}
     </GuideRoll>
-    {!onPrompt && !listen && !paused && silent === index &&
-      <div className="bk-guide-caption" role="status">{frame.speech}</div>}
+    {subtitle && <div className="bk-guide-caption" role="status">{subtitle}</div>}
     {onPrompt && <div className="bk-explore-speech">
       <small aria-label={'第' + (index + 1) + '步，共' + frames.length + '步'}>{index + 1} / {frames.length}</small>
       <span key={index} aria-label={frame.demo ? '老师的讲法' : undefined}>{frame.speech}</span>

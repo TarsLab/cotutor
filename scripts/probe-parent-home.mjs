@@ -67,7 +67,27 @@ try {
   const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails)); return r.result?.result?.value; };
   const until = async (expr, n = 40) => { for (let i = 0; i < n; i++) { if (await evaluate(expr).catch(() => false)) return true; await sleep(250); } return false; };
   const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, name), Buffer.from(r.result.data, 'base64')); return join(shots, name); };
-  const tap = async (expr) => { const r = await evaluate(`(() => { const el = ${expr}; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 }); await sleep(150); };
+  const tap = async (expr, preview = false) => {
+    // 上一次点击让家长页平滑滚到设置项。把预览拉回后，合成线程还可能送来滚动位移。
+    // 连续两帧位置相同，且在家长页和缩小的预览里都能命中，再按下。
+    const r = await evaluate(`(async () => {
+      const f = ${preview} ? document.querySelector('#pvf') : null, d = f ? f.contentDocument : document, el = ${expr};
+      el.scrollIntoView({ block: f ? 'nearest' : 'center', inline: 'nearest', behavior: 'instant' });
+      f?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      let last;
+      for (let i = 0; i < 60; i++) {
+        await new Promise(requestAnimationFrame);
+        const fr = f?.getBoundingClientRect(), k = f ? fr.width / f.offsetWidth : 1, b = el.getBoundingClientRect();
+        const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+        const x = (fr?.left ?? 0) + cx * k, y = (fr?.top ?? 0) + cy * k;
+        if (x === last?.x && y === last.y && (!f || document.elementFromPoint(x, y) === f) && el.contains(d.elementFromPoint(cx, cy))) return { x, y };
+        last = { x, y };
+      }
+    })()`);
+    if (!r) throw new Error('点不到 ' + expr);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    await sleep(preview ? 200 : 150);
+  };
   const byTitle = (text) => `[...document.querySelectorAll('#body .it')].find((x) => x.querySelector('b')?.textContent === '${text}')`;
   const byText = (sel, text) => `[...document.querySelectorAll('${sel}')].find((x) => x.textContent.includes('${text}'))`;
   const typeInto = async (sel, text) => { await evaluate(`(() => { const el = document.querySelector('${sel}'); el.focus(); el.value = ''; el.dispatchEvent(new Event('input')); })()`); await send('Input.insertText', { text }); await sleep(100); };
@@ -77,11 +97,7 @@ try {
   await send('Page.navigate', { url: `${base}/parent/home` });
   // 预览里的东西(iframe 同源,直接读它的 DOM);点预览里的东西用 CDP 鼠标(iframe 缩着,坐标照缩放算)
   const pv = (expr) => `(() => { const d = document.querySelector('#pvf').contentDocument; return d ? (${expr}) : null; })()`;
-  const tapPv = async (expr) => {
-    const r = await evaluate(`(() => { const f = document.querySelector('#pvf'), d = f.contentDocument, el = ${expr}; el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); f.scrollIntoView({ block: 'center', behavior: 'instant' }); const fr = f.getBoundingClientRect(), k = fr.width / f.offsetWidth, b = el.getBoundingClientRect(); return { x: fr.left + (b.left + b.width / 2) * k, y: fr.top + (b.top + b.height / 2) * k }; })()`);
-    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
-    await sleep(200);
-  };
+  const tapPv = expr => tap(expr, true);
   const front = pv(`d.querySelector('#deck .pc.front')?.dataset.tutor`);
   const drag = async (sel, dx) => {
     const g = await evaluate(`(() => { const el = ${sel}; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);

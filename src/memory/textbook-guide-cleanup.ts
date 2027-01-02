@@ -34,6 +34,7 @@ async function generation(dir: string, source: string) {
   if (pack.programs) {
     const release = await installedGuidePrograms(dir);
     if (!release) return;
+    for (const unit of release.units) objects.add(unit.sha256 + '.zones.json');
     for (const name of resourceFiles(release.resources ?? []).keys()) objects.add(join('resources', name));
     if (release.tools) for (const name of toolFiles(release.tools).keys()) objects.add(join('tools', name));
     for (const p of release.programs ?? []) {

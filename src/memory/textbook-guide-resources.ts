@@ -7,8 +7,8 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkSceneLayers, SceneLayersSchema } from '../schema/scene-layers.ts';
-import { pageScenes, type BookScene, type GuideRelease, type ZonePack } from '../schema/index.ts';
-import type { GuideResource } from '../schema/textbook-guides.ts';
+import { pageScenes, type BookScene, type ZonePack } from '../schema/index.ts';
+import type { GuideContents, GuideResource } from '../schema/textbook-guides.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
 import { cacheFiles, object } from './textbook-guide-files.ts';
 import { parseZonePack } from './textbook-pack.ts';
@@ -65,7 +65,7 @@ function landscape(raw: unknown, r: GuideResource, scene: BookScene, read: Read)
   return layers;
 }
 
-export function checkGuideResources(release: GuideRelease, packs: ZonePack[], read: Read) {
+export function checkGuideResources(release: GuideContents, packs: ZonePack[], read: Read) {
   if (packs.length !== release.units.length || packs.some(p => p.content.source.sha256 !== release.source ||
       p.content.extractor !== release.extractor)) throw Error('随书资源原件或单元不符');
   for (const r of release.resources ?? []) {
@@ -101,7 +101,7 @@ export async function loadResourceFiles(objects: string, resources: GuideResourc
   return (sha256: string) => data.get(sha256)!;
 }
 
-export async function prepareGuideResources(objects: string, release: GuideRelease, receive: ReceiveGuideClip) {
+export async function prepareGuideResources(objects: string, release: GuideContents, receive: ReceiveGuideClip) {
   const packs = [];
   for (const unit of release.units) {
     const raw = await object(join(objects, unit.sha256 + '.zones.json'), unit);

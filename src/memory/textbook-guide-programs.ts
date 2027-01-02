@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { BookProgramSchema } from '../schema/book-program.ts';
 import { verifyGuidePrograms } from '../schema/guide-programs.ts';
 import { GuideReleaseSchema, type GuideProgram, type GuideRelease, type PackedZone, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
+import { LocalGuideSchema, type GuideContents, type LocalGuide } from '../schema/textbook-guides.ts';
 import { walkZones, zoneFile } from '../schema/zones.ts';
 import { checkGuideMp3 } from '../shared/guide-mp3.ts';
 import { compileActivity } from './textbook-activity-index.ts';
@@ -131,6 +132,20 @@ export async function prepareGuidePrograms(objects: string, pack: ZonePack, page
   return JSON.stringify(GuideReleaseSchema.parse(release));
 }
 
+/** 本机同步没有签名可验。单元、动景和教具仍按清单摘要逐件核对，并从原单元重建每处绑定。 */
+export async function prepareLocalGuide(objects: string, pack: ZonePack, local: LocalGuide, receive: ReceiveGuideClip) {
+  if (local.source !== pack.content.source.sha256 || local.revision !== pack.content.revision || local.extractor !== pack.content.extractor)
+    throw new Error('本机清单与这册讲稿不符');
+  if (!local.tools && toolIds(pack).length) throw new Error('本机清单缺少随书教具');
+  await cacheFiles(objects, new Map(local.units.map(({ sha256, bytes }) => [sha256 + '.zones.json', { sha256, bytes }])), receive);
+  if (local.resources) await prepareGuideResources(objects, local, receive);
+  if (local.tools) await prepareGuideTools(objects, pack, local, receive);
+  return localReceipt(local);
+}
+
+/** 制稿仓按同一份字节计算摘要，用来判断家里装的是不是这一版。 */
+export const localReceipt = (local: LocalGuide) => JSON.stringify(LocalGuideSchema.parse(local));
+
 // 只能在册锁内修复，调用处已确认安装代没有变化，签名清单也与该代登记的摘要相同。
 export async function repairProgramReceipt(dir: string, receipt: string, expected: string) {
   if (digest(receipt) !== expected) throw new Error('同一修订的互动清单不一致');
@@ -142,13 +157,13 @@ export async function repairProgramReceipt(dir: string, receipt: string, expecte
 }
 
 export async function installedGuidePrograms(dir: string) {
-  return signedReceipt(dir, await readZoneBook(dir));
+  return receiptOf(dir, await readZoneBook(dir));
 }
 
 // 工作台手校或删除页面后，册的发布记录仍然存在。只让原装且逐字未变的页继续用这一代的画面。
 export async function installedResourceRefs(dir: string, pages: number[]) {
   const book = await readZoneBook(dir);
-  const release = await signedReceipt(dir, book);
+  const release = await receiptOf(dir, book);
   if (!book || !release?.resources) return;
   const original = await originalPages(dir, book, new Set(pages));
   const resources = release.resources.filter(r => r.targets.some(t => original.has(t.page)));
@@ -167,7 +182,7 @@ async function originalPages(dir: string, book: NonNullable<Awaited<ReturnType<t
 
 export async function readTeachingTool(objects: string, dir: string, source: string, request: ToolRequest) {
   const book = await readZoneBook(dir);
-  const release = await signedReceipt(dir, book);
+  const release = await receiptOf(dir, book);
   if (!book || !release?.tools || release.source !== source ||
       !(await originalPages(dir, book, new Set([request.page]))).has(request.page)) return;
   return loadTeachingTool(objects, release, request);
@@ -176,20 +191,27 @@ export async function readTeachingTool(objects: string, dir: string, source: str
 /** 一次交卷只复核一次签名与原页，逐问取本次实际提交的判据。 */
 export async function readSheetJudges(objects: string, dir: string, source: string, page: number, zone: Zone, starts: number[]) {
   const book = await readZoneBook(dir);
-  const release = await signedReceipt(dir, book);
+  const release = await receiptOf(dir, book);
   if (!book || !release?.tools || release.source !== source ||
       !(await originalPages(dir, book, new Set([page]))).has(page)) throw Error('随书判据未绑定到本版原页');
   return loadSheetJudges(objects, release, page, zone, starts);
 }
 
-async function signedReceipt(dir: string, book: Awaited<ReturnType<typeof readZoneBook>>) {
+// 有发布提交的安装代必须验签。本机同步的代没有提交，只认与登记摘要一致的本机清单，两种清单不能互相顶替。
+async function receiptOf(dir: string, book: Awaited<ReturnType<typeof readZoneBook>>): Promise<GuideContents | undefined> {
   const meta = book?.pack;
   if (!meta?.programs) return;
   const path = join(dir, guideProgramReceipt);
   if (!(await lstat(path)).isFile()) throw new Error('本机互动清单无效');
   const raw = await readFile(path);
   if (digest(raw) !== meta.programs) throw new Error('本机互动清单已改变');
-  const r = GuideReleaseSchema.parse(JSON.parse(raw.toString('utf8')));
+  const data = JSON.parse(raw.toString('utf8'));
+  if (!meta.commit) {
+    const local = LocalGuideSchema.parse(data);
+    if (local.source !== meta.sha256 || local.revision !== meta.revision) throw new Error('本机清单与安装代不符');
+    return local;
+  }
+  const r = GuideReleaseSchema.parse(data);
   if ((!r.programs && !r.resources && !r.tools) || r.source !== meta.sha256 || r.commit !== meta.commit || r.revision !== meta.revision)
     throw new Error('本机互动清单与安装代不符');
   verifyGuidePrograms(r);

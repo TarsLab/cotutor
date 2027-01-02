@@ -188,3 +188,21 @@ export const GuideReleaseSchema = z
       audio.reduce((sum, a) => sum + a.bytes, 0) <= 512 * 1024 * 1024;
   }, '讲稿文件地址、摘要或录音大小与交付方式不符');
 export type GuideRelease = z.infer<typeof GuideReleaseSchema>;
+
+/**
+ * 备课电脑开服时从制稿仓现编的整册资源清单。不经会员服务，也不签名，只由本机同步写进安装代，
+ * 摘要登记在 book.json。没有发布提交的安装代才认它，会员清单始终要验签。
+ */
+export const LocalGuideSchema = z.strictObject({
+  v: z.literal(1), local: z.literal(true), title, source: hash, extractor: positive, revision: positive,
+  units: z.array(z.strictObject({
+    id: MemberId, title, sha256: hash, bytes: positive.max(64 * 1024 * 1024), parts: parts.optional(),
+  })).min(1).max(256),
+  resources: z.array(GuideResourceSchema).min(1).max(38).optional(),
+  tools: GuideToolsSchema.optional(),
+}).refine(b => !!(b.resources || b.tools), '本机清单没有动景或教具')
+  .refine(b => new Set(b.units.map(u => u.id)).size === b.units.length &&
+    (!b.tools || b.units.every(u => u.parts)), '本机清单的单元重复或缺少逐题索引');
+export type LocalGuide = z.infer<typeof LocalGuideSchema>;
+/** 安装后按页取动景、按问取教具，只用两种清单共有的这几项。 */
+export type GuideContents = Pick<GuideRelease, 'source' | 'extractor' | 'revision' | 'units' | 'resources' | 'tools' | 'programs'>;

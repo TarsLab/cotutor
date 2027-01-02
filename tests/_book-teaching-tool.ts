@@ -59,7 +59,7 @@ const entries = hits.map((hit, i) => ({
 }));
 const stage = { v: 1, source: sha256, questions: [{ zone, anchor, entries }] };
 const compile = (q = source, s = stage) => compileGuideUnit(base, [{ name: '题稿', text: JSON.stringify(q) }], [], JSON.stringify(s));
-export { compile, entries, sha256, source, stage, zone };
+export { base, compile, entries, sha256, source, stage, zone };
 
 /** 家庭接口和浏览器探针共用一张有选择、手写两格的模拟原页。 */
 export async function installMathPractice(ws: Workspace, file: string, now: Date) {

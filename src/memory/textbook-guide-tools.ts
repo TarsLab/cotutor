@@ -5,8 +5,8 @@
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { GuideRelease, PackedPage, PackedZone, Zone, ZonePack } from '../schema/index.ts';
-import type { GuideTools } from '../schema/textbook-guides.ts';
+import type { PackedPage, PackedZone, Zone, ZonePack } from '../schema/index.ts';
+import type { GuideContents, GuideTools } from '../schema/textbook-guides.ts';
 import { independentGradingProblem } from '../schema/book-independent.ts';
 import type { TeachingToolRef } from '../schema/book-teaching-tool.ts';
 import type { ReceiveGuideClip } from './textbook-guide-audio.ts';
@@ -135,7 +135,7 @@ export async function checkToolFiles(objects: string, tools: GuideTools) {
   }
 }
 
-export async function prepareGuideTools(objects: string, pack: ZonePack, release: GuideRelease, receive: ReceiveGuideClip) {
+export async function prepareGuideTools(objects: string, pack: ZonePack, release: GuideContents, receive: ReceiveGuideClip) {
   const tools = release.tools!;
   const ids = new Map(toolScripts(pack).map(s => [s.id, s.api]));
   if (ids.size !== tools.scripts.length || tools.scripts.some(s => ids.get(s.id) !== s.api))
@@ -167,14 +167,14 @@ export async function prepareGuideTools(objects: string, pack: ZonePack, release
 }
 
 export type ToolRequest = { page: number; zone: Zone; start: number | number[]; slot: string; mode: 'guide' | 'paper' | 'answer' };
-export async function loadTeachingTool(objects: string, release: GuideRelease, request: ToolRequest) {
+export async function loadTeachingTool(objects: string, release: GuideContents, request: ToolRequest) {
   if (!['guide', 'paper', 'answer'].includes(request.mode)) return;
   const lookup = await boundScripts(objects, release, request);
   return lookup?.(request.start, request.slot, request.mode);
 }
 
 /** 家庭服务只按有签名的本问取判据。一次交卷复核一次单元和绑定表，同一判据只取一次正文。 */
-export async function loadSheetJudges(objects: string, release: GuideRelease, page: number, zone: Zone, starts: number[]) {
+export async function loadSheetJudges(objects: string, release: GuideContents, page: number, zone: Zone, starts: number[]) {
   const lookup = await boundScripts(objects, release, { page, zone });
   const scripts = new Map<number, string>();
   for (const start of starts) {
@@ -185,7 +185,7 @@ export async function loadSheetJudges(objects: string, release: GuideRelease, pa
   return scripts;
 }
 
-async function boundScripts(objects: string, release: GuideRelease, { page, zone }: Pick<ToolRequest, 'page' | 'zone'>) {
+async function boundScripts(objects: string, release: GuideContents, { page, zone }: Pick<ToolRequest, 'page' | 'zone'>) {
   const tools = release.tools;
   if (!tools) return;
   const dir = join(objects, 'tools');

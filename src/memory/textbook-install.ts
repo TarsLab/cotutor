@@ -13,7 +13,8 @@ import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHa
   findSource, sourceCache, loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
 export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { prepareGuideAudio, type ReceiveGuideClip } from './textbook-guide-audio.ts';
-import { guideProgramReceipt, prepareGuidePrograms, repairProgramReceipt } from './textbook-guide-programs.ts';
+import { guideProgramReceipt, guideProgramsComplete, localReceipt, prepareGuidePrograms, prepareLocalGuide, repairProgramReceipt } from './textbook-guide-programs.ts';
+import type { LocalGuide } from '../schema/textbook-guides.ts';
 import { toolIds } from './textbook-guide-tools.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
@@ -122,16 +123,28 @@ export async function updateBasicZonePack(ws: Workspace, data: string, book: Mem
   return {...result,rollback:result.rollback};
 }
 
-/** 开服时同一修订也可能改过讲词。摘要相同就省去 PDF 提取，确实要换才在册锁里备份。 */
-export async function updateLocalGuide(ws: Workspace, data: string, backup: () => Promise<void>) {
-  const pack = parseZonePack(data);
-  const root = installedZonesDir(ws.root, pack.content.source.sha256);
-  const active = await activeZoneDir(root);
-  if (active !== root && (await readZoneBook(active))?.pack?.digest === pack.sha256) return null;
-  return install(ws, data, pack, { backup });
+/** 只有本机同步带得进来的动景和教具。清单没有签名，文件由制稿仓当场编出。 */
+export type LocalResources = { guide: LocalGuide; receive: ReceiveGuideClip };
+
+/** 这一册已装的本机清单摘要。缺件、坏件都当作没装，下次开服重新补齐。 */
+export async function installedLocalGuide(ws: Workspace, source: string) {
+  const root = installedZonesDir(ws.root, source), active = await activeZoneDir(root);
+  const pack = active === root ? undefined : (await readZoneBook(active))?.pack;
+  if (pack?.programs && !pack.commit && await guideProgramsComplete(guideObjectsDir(ws.root, source), active)) return pack.programs;
 }
 
-type Options = { guard?: GuideUpdateGuard; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; firstOnly?: boolean;
+/** 开服时同一修订也可能改过讲词、动景或教具。都没变就省去 PDF 提取，确实要换才在册锁里备份。 */
+export async function updateLocalGuide(ws: Workspace, data: string, backup: () => Promise<void>, local?: LocalResources) {
+  const pack = parseZonePack(data), source = pack.content.source.sha256;
+  const root = installedZonesDir(ws.root, source);
+  const active = await activeZoneDir(root);
+  const old = active === root ? undefined : (await readZoneBook(active))?.pack;
+  // 会员已经装了同一份讲稿，动景和教具以它签名的清单为准。
+  if (old?.digest === pack.sha256 && (!local || old.commit || await installedLocalGuide(ws, source) === hash(localReceipt(local.guide)))) return null;
+  return install(ws, data, pack, { backup, local });
+}
+
+type Options = { guard?: GuideUpdateGuard; release?: GuideRelease; receive?: ReceiveGuideClip; backup?: () => Promise<void>; local?: LocalResources; firstOnly?: boolean;
   update?: { book:MemberTextbook; token:string; take:number[] } };
 
 function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
@@ -141,15 +154,17 @@ function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
 }
 
 async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
-  const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
-  if (!release && !ws.sandbox && toolIds(pack).length) throw Error('随书教具需要签名的整册清单');
+  const books = ws.paths.textbooks, c = pack.content, { release, backup, update, local } = opts;
+  if (!release && !local && !ws.sandbox && toolIds(pack).length) throw Error('随书教具需要签名的整册清单');
   // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
   if (interactiveMath(c) && (release || c.pages.some(hasPageGuide)))
     checkedActivityIndex(c, !!release);
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
   const audio = await prepareGuideAudio(ws.root, pack, release, opts.receive);
-  const receipt = release && await prepareGuidePrograms(guideObjectsDir(ws.root, id.sha256), pack, pages, release, opts.receive);
+  const objects = guideObjectsDir(ws.root, id.sha256);
+  const receipt = release ? await prepareGuidePrograms(objects, pack, pages, release, opts.receive)
+    : local && await prepareLocalGuide(objects, pack, local.guide, local.receive);
   const programs = receipt ? hash(receipt) : undefined;
   index.file = file;
   index.title = file.replace(/\.pdf$/i, '');
@@ -191,7 +206,8 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
     const stored = active === legacy ? null : await readFile(join(active, '.index.json'), 'utf8')
       .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
     const previous = stored?.sha256 === id.sha256 && stored.index?.v === index.v && stored.index.pages?.length === index.pages.length ? stored.index : null;
-    if (!update && current !== root && previous && meta?.pack?.commit === release?.commit && meta?.pack?.digest === pack.sha256 && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
+    if (!update && current !== root && previous && meta?.pack?.commit === release?.commit && meta?.pack?.digest === pack.sha256 &&
+      (!local || meta.pack.programs === programs) && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
       const installed = saved ?? await readZoneDir(active);
       if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
         applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) {
@@ -236,7 +252,6 @@ async function installPrepared(ws: Workspace, data: string, pack: ZonePack, opts
       const now = await stat(pdf);
       if (now.ino !== before.ino || now.ctimeMs !== before.ctimeMs || now.size !== before.size) throw new Error('安装期间 PDF 已更换');
       if (!release) {
-        const objects = guideObjectsDir(ws.root, id.sha256);
         await mkdir(objects, { recursive: true });
         const tmp = join(objects, generation + '.tmp');
         // 原包只留带引用的原始 content，保留字段顺序以便复核摘要，避免再存一份 base64。
